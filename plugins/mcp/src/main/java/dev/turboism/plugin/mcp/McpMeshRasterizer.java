@@ -731,7 +731,7 @@ final class McpMeshRasterizer {
                 }
             }
             if (mesh.pixels() != null && mesh.opacity() > 0.0F && indices.length >= 3) {
-                final byte[] maskAlpha = maskBuffer.resolveMaskAlpha(mesh.maskIds());
+                final McpClippingMaskBuffer.MaskLayer maskLayer = maskBuffer.resolveMaskAlpha(mesh.maskIds());
                 for (int t = 0; t + 2 < indices.length; t += 3) {
                     final int i0 = indices[t];
                     final int i1 = indices[t + 1];
@@ -760,7 +760,7 @@ final class McpMeshRasterizer {
                             mesh.blendMode(),
                             mesh.multiplyColor(),
                             mesh.screenColor(),
-                            maskAlpha,
+                            maskLayer,
                             mesh.invertedMask());
                 }
             }
@@ -884,7 +884,7 @@ final class McpMeshRasterizer {
                     sx[v] = offsetX + (pos[v * 2] - minModelX) * scale;
                     sy[v] = offsetY + (pos[v * 2 + 1] - minModelY) * scale;
                 }
-                final byte[] maskAlpha = maskBuffer.resolveMaskAlpha(mesh.maskIds());
+                final McpClippingMaskBuffer.MaskLayer maskLayer = maskBuffer.resolveMaskAlpha(mesh.maskIds());
                 for (int t = 0; t + 2 < indices.length; t += 3) {
                     final int i0 = indices[t];
                     final int i1 = indices[t + 1];
@@ -913,7 +913,7 @@ final class McpMeshRasterizer {
                             mesh.blendMode(),
                             mesh.multiplyColor(),
                             mesh.screenColor(),
-                            maskAlpha,
+                            maskLayer,
                             mesh.invertedMask());
                 }
             } else if (entry.artPath() != null) {
@@ -923,7 +923,7 @@ final class McpMeshRasterizer {
                         || path.points().size() < 2) {
                     continue;
                 }
-                final byte[] maskAlpha = maskBuffer.resolveMaskAlpha(path.maskIds());
+                final McpClippingMaskBuffer.MaskLayer maskLayer = maskBuffer.resolveMaskAlpha(path.maskIds());
                 rasterizeArtPath(
                         canvas,
                         outWidth,
@@ -934,7 +934,7 @@ final class McpMeshRasterizer {
                         offsetY,
                         minModelX,
                         minModelY,
-                        maskAlpha,
+                        maskLayer,
                         path.invertedMask());
             }
         }
@@ -1081,7 +1081,7 @@ final class McpMeshRasterizer {
                                 path.maskIds(),
                                 path.invertedMask())
                         : path;
-                final byte[] maskAlpha = maskBuffer.resolveMaskAlpha(effectivePath.maskIds());
+                final McpClippingMaskBuffer.MaskLayer maskLayer = maskBuffer.resolveMaskAlpha(effectivePath.maskIds());
                 rasterizeArtPath(
                         canvas,
                         outWidth,
@@ -1092,7 +1092,7 @@ final class McpMeshRasterizer {
                         transform.offsetY(),
                         transform.minModelX(),
                         transform.minModelY(),
-                        maskAlpha,
+                        maskLayer,
                         effectivePath.invertedMask());
                 continue;
             }
@@ -1136,7 +1136,7 @@ final class McpMeshRasterizer {
                     && meshMinY <= outHeight;
             if (intersectsView && mesh.pixels() != null && effectiveOpacity > 0.0F && indices.length >= 3) {
                 final int texturedVerts = Math.min(vertexCount, uvVertexCount);
-                final byte[] maskAlpha = maskBuffer.resolveMaskAlpha(mesh.maskIds());
+                final McpClippingMaskBuffer.MaskLayer maskLayer = maskBuffer.resolveMaskAlpha(mesh.maskIds());
                 for (int t = 0; t + 2 < indices.length; t += 3) {
                     final int i0 = indices[t];
                     final int i1 = indices[t + 1];
@@ -1170,7 +1170,7 @@ final class McpMeshRasterizer {
                             mesh.blendMode(),
                             mesh.multiplyColor(),
                             mesh.screenColor(),
-                            maskAlpha,
+                            maskLayer,
                             mesh.invertedMask());
                 }
             }
@@ -2272,7 +2272,7 @@ final class McpMeshRasterizer {
             final double offsetY,
             final double minModelX,
             final double minModelY,
-            final byte[] maskAlpha,
+            final McpClippingMaskBuffer.MaskLayer maskLayer,
             final boolean invertedMask) {
         final List<ArtPathPoint> controlPoints = path.points();
         if (controlPoints.size() < 2) {
@@ -2373,8 +2373,8 @@ final class McpMeshRasterizer {
                     continue;
                 }
                 double srcA = cov * path.opacity();
-                if (maskAlpha != null) {
-                    final double maskCov = (maskAlpha[canvasRow + px] & CHANNEL_MASK) / CHANNEL_SCALE;
+                if (maskLayer != null) {
+                    final double maskCov = maskLayer.sampleAlpha(px, py) / CHANNEL_SCALE;
                     srcA *= invertedMask ? (1.0 - maskCov) : maskCov;
                 }
                 if (srcA <= 0.0) {
@@ -2589,7 +2589,7 @@ final class McpMeshRasterizer {
             final BlendMode blendMode,
             final Color multiplyColor,
             final Color screenColor,
-            final byte[] maskAlpha,
+            final McpClippingMaskBuffer.MaskLayer maskLayer,
             final boolean invertedMask) {
         final double area = edgeFunction(x0, y0, x1, y1, x2, y2);
         if (!Double.isFinite(area) || Math.abs(area) < MIN_AREA_EPSILON) {
@@ -2636,8 +2636,8 @@ final class McpMeshRasterizer {
                     continue;
                 }
                 double srcA = (srcAInt / CHANNEL_SCALE) * opacity;
-                if (maskAlpha != null) {
-                    final double maskCov = (maskAlpha[rowOffset + px] & CHANNEL_MASK) / CHANNEL_SCALE;
+                if (maskLayer != null) {
+                    final double maskCov = maskLayer.sampleAlpha(px, py) / CHANNEL_SCALE;
                     srcA *= invertedMask ? (1.0 - maskCov) : maskCov;
                 }
                 if (srcA <= 0.0) {
