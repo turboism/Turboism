@@ -611,6 +611,121 @@ class ClosureUndoProjectionClassificationTest {
         assertEquals(0, invocations.get(), "No callback may ever be invoked on fail-closed paths");
     }
 
+    @Test
+    void selectionStatesDoNotOverrideStage1Stage2OrCoreTargetFallbackSemantics() {
+        final VerifiedMemberResolver fullResolver = resolver(fullSelectors(), "5.3.05");
+        final NativeHistoryClosureRuleCatalog testCatalog = new NativeHistoryClosureRuleCatalog(
+                true,
+                List.of(
+                        rule(
+                                "texture-model-image-local-simple",
+                                NativeHistoryClosureRuleCatalog.EntryKind.LOCAL_SIMPLE_UNDO,
+                                TextureModelImageLocalClosure.class,
+                                "a",
+                                "MODEL_IMAGE",
+                                "textureImage",
+                                CubismOperation.UPDATE_MODEL_TEXTURES),
+                        rule(
+                                "physics-settings-lambda",
+                                NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO,
+                                PhysicsGroupListLambdaClosure.class,
+                                null,
+                                "PHYSICS_SETTINGS",
+                                "settings",
+                                CubismOperation.UPDATE_PHYSICS_SETTINGS)));
+        final GenericUndoableDecoder decoder = new GenericUndoableDecoder(testCatalog);
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+        final AtomicInteger invocations = new AtomicInteger();
+
+        // 1. Stage 1 domain projection carrying changed non-empty selection lists keeps Stage 1 semantics
+        final LambdaUndoDouble stage1ChangedSelection = new LambdaUndoDouble(
+                        invocations,
+                        new AutoYureExtensionDouble(new WarpDeformerDouble("def-auto-sel", "HairDeformer")),
+                        new SafeClosureDouble(invocations),
+                        new SafeClosureDouble(invocations))
+                .withSelection(List.of("sel-a"), List.of("sel-b"));
+        assertStage1Projected(
+                decode(decoder, registry, fullResolver, stage1ChangedSelection, "Auto-yure with selection"),
+                "AUTO_YURE",
+                "def-auto-sel",
+                "HairDeformer",
+                "binding",
+                CubismOperation.UPDATE_AUTO_YURE_BINDING);
+
+        // 2. Stage 1 domain projection carrying empty selection lists keeps Stage 1 semantics
+        final LambdaUndoDouble stage1EmptySelection = new LambdaUndoDouble(
+                        invocations,
+                        new TextureAtlasDouble("atlas-sel-1", "MainAtlas"),
+                        new SafeClosureDouble(invocations),
+                        new SafeClosureDouble(invocations))
+                .withSelection(List.of(), List.of());
+        assertStage1Projected(
+                decode(decoder, registry, fullResolver, stage1EmptySelection, "Atlas with empty selection"),
+                "TEXTURE_ATLAS",
+                "atlas-sel-1",
+                "MainAtlas",
+                "atlasLayout",
+                CubismOperation.UPDATE_MODEL_TEXTURES);
+
+        // 3. Stage 2 LambdaUndo carrying changed selection lists keeps Stage 2 semantics
+        final LambdaUndoDouble stage2LambdaSelection = new LambdaUndoDouble(
+                        invocations,
+                        null,
+                        new SafeClosureDouble(invocations),
+                        new PhysicsGroupListLambdaClosure(invocations))
+                .withSelection(List.of(), List.of("sel-a"));
+        assertStage2Classified(
+                decode(decoder, registry, fullResolver, stage2LambdaSelection, "Physics lambda with selection"),
+                GenericUndoableDecoder.DIAGNOSTIC_LAMBDA_UNDO_CLASSIFIED,
+                "PHYSICS_SETTINGS",
+                "physics-settings",
+                null,
+                "settings",
+                CubismOperation.UPDATE_PHYSICS_SETTINGS);
+
+        // 4. Stage 2 LocalSimpleUndo carrying changed selection lists keeps Stage 2 semantics
+        final LocalSimpleUndoDouble stage2LocalSelection = new LocalSimpleUndoDouble(
+                        invocations,
+                        new TextureModelImageLocalClosure(invocations, new ModelImageDouble("tex-sel-1", "FaceTex")),
+                        new SafeClosureDouble(invocations))
+                .withSelection(List.of("sel-a"), List.of());
+        assertStage2Classified(
+                decode(decoder, registry, fullResolver, stage2LocalSelection, "Local simple with selection"),
+                GenericUndoableDecoder.DIAGNOSTIC_LOCAL_SIMPLE_UNDO_CLASSIFIED,
+                "MODEL_IMAGE",
+                "tex-sel-1",
+                "FaceTex",
+                "textureImage",
+                CubismOperation.UPDATE_MODEL_TEXTURES);
+
+        // 5. Conservative coreTarget fallback (resolvedTarget present, semanticProperty empty)
+        // must NOT overwrite property to "selection" when selection lists are present
+        final LambdaUndoDouble coreTargetWithSelection = new LambdaUndoDouble(
+                        invocations,
+                        new WarpDeformerDouble("warp-core-1", "CoreWarp"),
+                        new SafeClosureDouble(invocations),
+                        new SafeClosureDouble(invocations))
+                .withSelection(List.of("sel-a"), List.of("sel-b"));
+        final HistoryEntryDetail coreTargetDetail =
+                decode(decoder, registry, fullResolver, coreTargetWithSelection, "Core target with selection");
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, coreTargetDetail.detailLevel());
+        assertEquals(
+                GenericUndoableDecoder.DIAGNOSTIC_LAMBDA_UNDO,
+                coreTargetDetail.degradationCode().orElseThrow());
+        assertEquals("WARP_DEFORMER", coreTargetDetail.targets().get(0).type());
+        assertEquals(
+                Optional.of("warp-core-1"), coreTargetDetail.targets().get(0).id());
+        assertEquals("genericUndo", coreTargetDetail.changes().get(0).property().orElseThrow());
+        assertEquals(
+                HistoryEditContext.Kind.DOCUMENT,
+                coreTargetDetail.changes().get(0).context().kind());
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(coreTargetDetail).operation());
+
+        assertEquals(0, invocations.get(), "No callback may ever be invoked when selection states are present");
+    }
+
     private static Optional<NativeHistoryClosureRuleCatalog.ClosureRule> matchRule(
             final NativeHistoryClosureRuleCatalog catalog,
             final NativeHistoryClosureRuleCatalog.EntryKind kind,
@@ -715,6 +830,18 @@ class ClosureUndoProjectionClassificationTest {
         s.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.undoable.class", internal(BaseUndoable.class)));
         s.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.selection.class", internal(SelectionUndoDouble.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.entry.pre-selection",
+                BaseUndoable.class,
+                "getPreSelectionState",
+                "()Ljava/util/List;"));
+        s.add(method(
+                "cubism.editor-history.semantic.entry.post-selection",
+                BaseUndoable.class,
+                "getPostSelectionState",
+                "()Ljava/util/List;"));
+        s.add(StaticSelector.classSelector(
                 "cubism.editor-history.semantic.lambda-undo.class", internal(LambdaUndoDouble.class)));
         s.add(method(
                 "cubism.editor-history.semantic.lambda-undo.target-data",
@@ -727,7 +854,13 @@ class ClosureUndoProjectionClassificationTest {
         s.add(method("cubism.editor-model.guid.value", GuidDouble.class, "getValue", "()Ljava/lang/String;"));
         s.add(method("cubism.editor-model.id.value", IdDouble.class, "getValue", "()Ljava/lang/String;"));
         s.add(StaticSelector.classSelector(
+                "cubism.editor-model.part-source.class", internal(SelectionUndoDouble.class)));
+        s.add(StaticSelector.classSelector(
+                "cubism.editor-model.art-mesh-source.class", internal(SelectionUndoDouble.class)));
+        s.add(StaticSelector.classSelector(
                 "cubism.editor-model.deformer-source.class", internal(WarpDeformerDouble.class)));
+        s.add(StaticSelector.classSelector(
+                "cubism.editor-model.warp-source.class", internal(WarpDeformerDouble.class)));
         s.add(StaticSelector.classSelector(
                 "cubism.editor-model.warp-deformer-source.class", internal(WarpDeformerDouble.class)));
         s.add(method(
@@ -822,7 +955,25 @@ class ClosureUndoProjectionClassificationTest {
         return s;
     }
 
-    static class BaseUndoable {}
+    static class BaseUndoable {
+        private List<?> preSelectionState;
+        private List<?> postSelectionState;
+
+        public List<?> getPreSelectionState() {
+            return preSelectionState;
+        }
+
+        public List<?> getPostSelectionState() {
+            return postSelectionState;
+        }
+
+        void setSelectionState(final List<?> preSelectionState, final List<?> postSelectionState) {
+            this.preSelectionState = preSelectionState;
+            this.postSelectionState = postSelectionState;
+        }
+    }
+
+    public static final class SelectionUndoDouble extends BaseUndoable {}
 
     public static final class LambdaUndoDouble extends BaseUndoable {
         private final AtomicInteger invocations;
@@ -839,6 +990,11 @@ class ClosureUndoProjectionClassificationTest {
             this.targetData = targetData;
             this.undoFunc = undoFunc;
             this.redoFunc = redoFunc;
+        }
+
+        LambdaUndoDouble withSelection(final List<?> preSelection, final List<?> postSelection) {
+            setSelectionState(preSelection, postSelection);
+            return this;
         }
 
         public Object getTargetData() {
@@ -873,6 +1029,11 @@ class ClosureUndoProjectionClassificationTest {
             this.invocations = invocations;
             this.onUndo = onUndo;
             this.onRedo = onRedo;
+        }
+
+        LocalSimpleUndoDouble withSelection(final List<?> preSelection, final List<?> postSelection) {
+            setSelectionState(preSelection, postSelection);
+            return this;
         }
 
         public Object getOnUndo() {

@@ -211,21 +211,10 @@ final class GenericUndoableDecoder implements NativeHistoryDecoder {
             final Optional<String> semanticProperty,
             final Optional<String> customId,
             final String diagnosticCode) {
-        final Optional<String> preCount = selectionCount(resolver, PRE_SELECTION, entry);
-        final Optional<String> postCount = selectionCount(resolver, POST_SELECTION, entry);
-        final boolean hasSelection = preCount.isPresent() || postCount.isPresent();
         final HistoryTarget target =
                 resolvedTarget.orElseGet(() -> new HistoryTarget("DOCUMENT", customId, Optional.empty()));
         final HistoryChange change;
-        if (hasSelection) {
-            change = new HistoryChange(
-                    HistoryChange.Operation.SET,
-                    Optional.of(0),
-                    Optional.of("selection"),
-                    preCount,
-                    postCount,
-                    new HistoryEditContext(HistoryEditContext.Kind.DOCUMENT, Optional.empty(), List.of()));
-        } else if (resolvedTarget.isPresent() && semanticProperty.isPresent()) {
+        if (resolvedTarget.isPresent() && semanticProperty.isPresent()) {
             change = new HistoryChange(
                     HistoryChange.Operation.SET,
                     Optional.of(0),
@@ -233,6 +222,26 @@ final class GenericUndoableDecoder implements NativeHistoryDecoder {
                     Optional.empty(),
                     customId,
                     new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()));
+        } else if (resolvedTarget.isEmpty()) {
+            final Optional<List<?>> preSelection = selectionList(resolver, PRE_SELECTION, entry);
+            final Optional<List<?>> postSelection = selectionList(resolver, POST_SELECTION, entry);
+            if (hasEffectiveSelectionChange(preSelection, postSelection)) {
+                change = new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("selection"),
+                        selectionCount(preSelection),
+                        selectionCount(postSelection),
+                        new HistoryEditContext(HistoryEditContext.Kind.DOCUMENT, Optional.empty(), List.of()));
+            } else {
+                change = new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("genericUndo"),
+                        Optional.empty(),
+                        customId,
+                        new HistoryEditContext(HistoryEditContext.Kind.DOCUMENT, Optional.empty(), List.of()));
+            }
         } else {
             change = new HistoryChange(
                     HistoryChange.Operation.SET,
@@ -276,14 +285,43 @@ final class GenericUndoableDecoder implements NativeHistoryDecoder {
                 && resolver.isInstance(UNDOABLE_BASE_CLASS, entry);
     }
 
-    private static Optional<String> selectionCount(
+    private static Optional<List<?>> selectionList(
             final VerifiedMemberResolver resolver, final String alias, final Object entry) {
         if (!NativeHistoryDecoderRegistry.authorized(
                 resolver, EditorHistorySemanticSelectorContract.SELECTION_REQUIRED_ALIASES)) {
             return Optional.empty();
         }
         final Object raw = safeInvoke(resolver, alias, entry);
-        return raw instanceof List<?> list ? Optional.of(Integer.toString(list.size())) : Optional.empty();
+        return raw instanceof List<?> list ? Optional.of(list) : Optional.empty();
+    }
+
+    private static boolean hasEffectiveSelectionChange(
+            final Optional<List<?>> preSelection, final Optional<List<?>> postSelection) {
+        if (preSelection.isEmpty() && postSelection.isEmpty()) {
+            return false;
+        }
+        try {
+            if (preSelection.isPresent() && postSelection.isPresent()) {
+                final List<?> pre = preSelection.orElseThrow();
+                final List<?> post = postSelection.orElseThrow();
+                return !(pre.isEmpty() && post.isEmpty()) && !pre.equals(post);
+            }
+            final List<?> present = preSelection.orElseGet(postSelection::orElseThrow);
+            return !present.isEmpty();
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+    }
+
+    private static Optional<String> selectionCount(final Optional<List<?>> selection) {
+        if (selection.isEmpty()) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.of(Integer.toString(selection.orElseThrow().size()));
+        } catch (RuntimeException unavailable) {
+            return Optional.empty();
+        }
     }
 
     private static Object safeInvoke(final VerifiedMemberResolver resolver, final String alias, final Object receiver) {
