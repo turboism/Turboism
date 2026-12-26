@@ -175,8 +175,10 @@ class GenerateCommandTablesTest(unittest.TestCase):
 
     def test_export_collected_animation_narrows_when_any_required_selector_narrows(self) -> None:
         required = GEN.FILE_COMMAND_ALIASES["EXPORT_COLLECTED_ANIMATION"]
-        self.assertEqual(19, len(required))
+        self.assertEqual(21, len(required))
         for narrowed_alias in (
+            "cubism.editor-command.canvas.scene-view",
+            "cubism.editor-command.canvas.scene-doc",
             "cubism.editor-command.file.animation.save-animation",
             "cubism.editor-command.file.serialize.write-xml",
             "cubism.editor-command.file.resource.set-src-file",
