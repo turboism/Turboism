@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.39
+version: 0.68.40
 kind: feature
 status: preview
 delivery: store-candidate
@@ -19,7 +19,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| 버전 | `0.68.39` |
+| 버전 | `0.68.40` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
 | 공개 카탈로그 | 136 도구 · 23 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
@@ -297,9 +297,13 @@ url = "http://127.0.0.1:43123/mcp"
 
 ## 변경 이력
 
-### 0.68.39
+### 0.68.40
 
 - `PartPackageService`와 `UserFileAccessService` 파일 권한을 기반으로 하는 대화 상자 없는 `.cmp3` Cubism 파츠 패키지 검사·내보내기·가져오기 도구(`turboism.documents.inspect_part_package`, `turboism.documents.export_part_package`, `turboism.documents.import_part_package`)를 추가했습니다.
+
+### 0.68.39
+
+- `turboism.parameter_controller.read` 및 `turboism.parameter_controller.write`를 확장하여 4가지 평가 모드(`SINGLE_POINT_POSITION`, `DIRECTION`, `AIM`, `AREA_POSITION`), 접촉 클램프 플래그(`enablePreStartContact`, `enablePostEndContact`), 크로스 트랙 `targetTrackGuid`, 마커 `pointColor`, 그리고 Cubism 5.3+ `selectLock`을 지원합니다.
 
 ### 0.68.38
 

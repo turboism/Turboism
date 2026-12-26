@@ -1450,6 +1450,7 @@ public final class CubismFacadeImpl implements CubismFacade {
     private final dev.turboism.sdk.cubism.template.ModelTemplateService modelTemplateService;
     private final dev.turboism.sdk.cubism.deformpath.DeformPathService deformPathService;
     private final dev.turboism.sdk.cubism.model.PartPackageService partPackageService;
+    private final dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink;
     private final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime;
     final ParameterLifecycleCoordinator parameterLifecycle;
     final PartLifecycleCoordinator partLifecycle;
@@ -1493,6 +1494,7 @@ public final class CubismFacadeImpl implements CubismFacade {
         this.modelTemplateService = builder.modelTemplateService;
         this.deformPathService = builder.deformPathService;
         this.partPackageService = builder.partPackageService;
+        this.externalAppLink = builder.externalAppLink;
         this.psdExportService = builder.psdExportService;
         this.psdReplaceService = builder.psdReplaceService;
         this.pluginScope = builder.pluginScope;
@@ -1549,6 +1551,8 @@ public final class CubismFacadeImpl implements CubismFacade {
                 dev.turboism.sdk.cubism.deformpath.DeformPathService.unavailable();
         private dev.turboism.sdk.cubism.model.PartPackageService partPackageService =
                 dev.turboism.sdk.cubism.model.PartPackageService.unavailable();
+        private dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink =
+                dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.unavailable();
         private RuntimePsdExportService psdExportService;
         private RuntimePsdReplaceService psdReplaceService;
         private dev.turboism.sdk.plugin.DisposableScope pluginScope;
@@ -1843,6 +1847,18 @@ public final class CubismFacadeImpl implements CubismFacade {
         }
 
         /**
+         * Sets the External-Application WebSocket link service.
+         *
+         * @param externalAppLink external-app link service
+         * @return this builder
+         */
+        public Builder externalAppLink(
+                final dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink) {
+            this.externalAppLink = Objects.requireNonNull(externalAppLink, "externalAppLink");
+            return this;
+        }
+
+        /**
          * Sets the editor-backed native bridge services port.
          *
          * @param editorBridgeServices editor bridge port
@@ -2045,6 +2061,107 @@ public final class CubismFacadeImpl implements CubismFacade {
     public dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime() {
         requireModelRead("coreRuntime");
         return CubismFacadeAdapters.permissionCheckedCoreRuntime(this, coreRuntime);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink() {
+        requireActiveScope();
+        final dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService delegate = externalAppLink;
+        return new dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService() {
+            private void requireRead(final String op) {
+                requireActiveScope();
+                permissionGate.require(PermissionIds.TURBOISM_NETWORK, op);
+            }
+
+            private void requireWrite(final String op) {
+                requireActiveScope();
+                permissionGate.require(PermissionIds.TURBOISM_NETWORK, op);
+                permissionGate.require(PermissionIds.TURBOISM_PROCESS, op);
+            }
+
+            @Override
+            public boolean isAvailable() {
+                requireRead("externalAppLink.isAvailable");
+                return delegate.isAvailable();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.externalapp.ExternalAppLinkStatus status() {
+                requireRead("externalAppLink.status");
+                return delegate.status();
+            }
+
+            @Override
+            public List<dev.turboism.sdk.cubism.externalapp.ExternalAppSessionSummary> activeSessions() {
+                requireRead("externalAppLink.activeSessions");
+                return delegate.activeSessions();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult start(
+                    final dev.turboism.sdk.cubism.externalapp.ExternalAppLinkConfig config) {
+                requireWrite("externalAppLink.start");
+                return delegate.start(config);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult stop() {
+                requireWrite("externalAppLink.stop");
+                return delegate.stop();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult restart(
+                    final dev.turboism.sdk.cubism.externalapp.ExternalAppLinkConfig config) {
+                requireWrite("externalAppLink.restart");
+                return delegate.restart(config);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.externalapp.ExternalAppAuthState getAuth(
+                    final String clientToken, final String origin) {
+                requireRead("externalAppLink.getAuth");
+                return delegate.getAuth(clientToken, origin);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult setAuth(
+                    final String clientToken, final String origin, final boolean authorized) {
+                requireWrite("externalAppLink.setAuth");
+                return delegate.setAuth(clientToken, origin, authorized);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult revokeAuth(
+                    final String clientToken, final String origin) {
+                requireWrite("externalAppLink.revokeAuth");
+                return delegate.revokeAuth(clientToken, origin);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult saveAuth() {
+                requireWrite("externalAppLink.saveAuth");
+                return delegate.saveAuth();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult clearOldAuth() {
+                requireWrite("externalAppLink.clearOldAuth");
+                return delegate.clearOldAuth();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult resetAuth() {
+                requireWrite("externalAppLink.resetAuth");
+                return delegate.resetAuth();
+            }
+
+            @Override
+            public List<dev.turboism.sdk.cubism.externalapp.ExternalAppAuthorizedClient> listAuthorizedClients() {
+                requireRead("externalAppLink.listAuthorizedClients");
+                return delegate.listAuthorizedClients();
+            }
+        };
     }
 
     @Override

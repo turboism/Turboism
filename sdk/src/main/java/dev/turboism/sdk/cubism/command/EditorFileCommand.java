@@ -74,7 +74,8 @@ public enum EditorFileCommand {
      * Export the active animation document together with its linked resources into a self-contained
      * directory package or deterministic ZIP archive without UI dialogs.
      */
-    EXPORT_COLLECTED_ANIMATION(UserFileMode.WRITE, Set.of()),
+    // Record scope: collected animation export selectors are pinned on every reviewed release.
+    EXPORT_COLLECTED_ANIMATION(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
     /**
      * Exports one or more Parts (and optionally their subtrees, linked parameters, deformers,
      * brushes, and textures) from the active modeling document as a native {@code .cmp3} part

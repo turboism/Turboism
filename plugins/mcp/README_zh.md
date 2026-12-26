@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.39
+version: 0.68.40
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.39` |
+| 版本 | `0.68.40` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
 | 公开目录 | 136 个工具 · 23 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
@@ -378,9 +378,13 @@ url = "http://127.0.0.1:43123/mcp"
 
 ## 更新日志
 
-### 0.68.39
+### 0.68.40
 
 - 新增由 `PartPackageService` 与 `UserFileAccessService` 文件授权支持的无弹窗 `.cmp3` Cubism 部件包检查、导出和导入工具（`turboism.documents.inspect_part_package`、`turboism.documents.export_part_package`、`turboism.documents.import_part_package`）。
+
+### 0.68.39
+
+- 扩展 `turboism.parameter_controller.read` 与 `turboism.parameter_controller.write`，支持全部四种评估模式（`SINGLE_POINT_POSITION`、`DIRECTION`、`AIM`、`AREA_POSITION`）、接触钳制标志（`enablePreStartContact`、`enablePostEndContact`）、跨轨道 `targetTrackGuid`、标记 `pointColor` 以及 Cubism 5.3+ 的 `selectLock`。
 
 ### 0.68.38
 

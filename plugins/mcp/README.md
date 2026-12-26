@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.39
+version: 0.68.40
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.39` |
+| Version | `0.68.40` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 141 tools · 23 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -572,9 +572,13 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ## Changelog
 
-### 0.68.39
+### 0.68.40
 
 - Add modal-free `.cmp3` Cubism part package inspection, export, and import tools (`turboism.documents.inspect_part_package`, `turboism.documents.export_part_package`, `turboism.documents.import_part_package`) backed by `PartPackageService` and `UserFileAccessService` grants.
+
+### 0.68.39
+
+- Extend `turboism.parameter_controller.read` and `turboism.parameter_controller.write` with all four assessor modes (`SINGLE_POINT_POSITION`, `DIRECTION`, `AIM`, `AREA_POSITION`), contact clamping flags (`enablePreStartContact`, `enablePostEndContact`), cross-track `targetTrackGuid`, marker `pointColor`, and Cubism 5.3+ `selectLock`.
 
 ### 0.68.38
 
