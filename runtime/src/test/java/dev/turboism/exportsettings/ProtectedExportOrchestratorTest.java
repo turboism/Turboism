@@ -1837,11 +1837,13 @@ class ProtectedExportOrchestratorTest {
             final var vetoOwner = broker.pluginOwner("test.protected.veto");
             final var obsOwner = broker.pluginOwner("test.protected.obs");
             broker.subscribe(vetoOwner, ExportLifecycleEvent.BeforeVeto.class, events::add);
+            final java.util.concurrent.atomic.AtomicReference<CountDownLatch> settledLatch =
+                    new java.util.concurrent.atomic.AtomicReference<>(successSettled);
             broker.subscribe(obsOwner, ExportLifecycleEvent.Before.class, events::add);
             broker.subscribe(obsOwner, ExportLifecycleEvent.On.class, events::add);
             broker.subscribe(obsOwner, ExportLifecycleEvent.After.class, e -> {
                 events.add(e);
-                successSettled.countDown();
+                settledLatch.get().countDown();
             });
 
             final Fixture fixture = new Fixture(tempDir);
@@ -1872,10 +1874,7 @@ class ProtectedExportOrchestratorTest {
             // Failure path: BeforeVeto, Before, After(succeeded=false) and NO On.
             events.clear();
             final CountDownLatch failureSettled = new CountDownLatch(1);
-            broker.subscribe(
-                    broker.pluginOwner("test.protected.fail"),
-                    ExportLifecycleEvent.After.class,
-                    e -> failureSettled.countDown());
+            settledLatch.set(failureSettled);
             final Fixture failFixture = new Fixture(tempDir);
             failFixture.host.vanishArtMeshAfterCensus = true;
             final ProtectedExportOrchestrator failOrchestrator = failFixture.orchestrator();

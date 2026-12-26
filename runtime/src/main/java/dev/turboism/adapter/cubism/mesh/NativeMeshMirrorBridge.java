@@ -145,6 +145,7 @@ public final class NativeMeshMirrorBridge {
      * the contribution may still be missing at bind time, in which case the recording is kept
      * and the installer's contribution observer calls back here once it arrives.
      */
+    // Reference equality detects whether pending attach state changed concurrently.
     @SuppressWarnings("ReferenceEquality")
     public static void replayPendingAttach() {
         final Binding binding = INSTALLED.get();
@@ -499,6 +500,7 @@ public final class NativeMeshMirrorBridge {
         };
     }
 
+    // Reference equality compares host view and binding instance identities.
     @SuppressWarnings("ReferenceEquality")
     private static void observeGuideAxis(
             final Binding binding,

@@ -9,10 +9,15 @@ public final class RuntimeDiagnostics {
 
     /** Severity of one framework diagnostic record. */
     public enum Level {
+        /** Fine-grained trace diagnostics for low-level debugging. */
         TRACE,
+        /** Detailed diagnostic events useful during development and troubleshooting. */
         DEBUG,
+        /** Informational lifecycle and operational milestones. */
         INFO,
+        /** Recoverable anomalies or degraded conditions. */
         WARN,
+        /** Failures that impaired an operation or subsystem. */
         ERROR
     }
 
@@ -20,8 +25,11 @@ public final class RuntimeDiagnostics {
     @FunctionalInterface
     public interface Sink {
         /**
-         * Whether callers should prepare optional diagnostics at this level. Implementations
+         * Reports whether callers should prepare optional diagnostics at this level. Implementations
          * must be cheap and thread-safe; existing sinks accept every level by default.
+         *
+         * @param level diagnostic severity to query
+         * @return {@code true} if diagnostics at {@code level} should be emitted
          */
         default boolean isEnabled(final Level level) {
             return true;
@@ -53,6 +61,8 @@ public final class RuntimeDiagnostics {
      * Replaces the process-wide diagnostics sink; rejects a null sink. Diagnostics emitted before
      * the first sink is installed are buffered (bounded by {@code PENDING_LIMIT}) and replayed to
      * the new sink in order, so premain-phase records are not silently dropped.
+     *
+     * @param sink non-null diagnostics sink to install
      */
     public static void install(final Sink sink) {
         final java.util.List<Entry> pending;
@@ -77,8 +87,11 @@ public final class RuntimeDiagnostics {
     /**
      * Checks the installed sink without taking the startup-buffer lock. High-frequency callers
      * can skip diagnostic-only host reads and message construction when the level is disabled.
-     * Returns false before installation or if the sink fails; ordinary ungated startup records
+     * Returns {@code false} before installation or if the sink fails; ordinary ungated startup records
      * still use the bounded premain buffer.
+     *
+     * @param level diagnostic severity to query
+     * @return {@code true} if a sink is installed and accepts {@code level}
      */
     public static boolean isEnabled(final Level level) {
         try {
@@ -89,27 +102,53 @@ public final class RuntimeDiagnostics {
         }
     }
 
-    /** Routes a TRACE diagnostic for the given component; skips on blank text. */
+    /**
+     * Routes a TRACE diagnostic for the given component; skips on blank text.
+     *
+     * @param component subsystem name emitting the diagnostic
+     * @param message human-readable diagnostic message
+     */
     public static void trace(final String component, final String message) {
         write(Level.TRACE, component, message, null);
     }
 
-    /** Routes a DEBUG diagnostic for the given component; skips on blank text. */
+    /**
+     * Routes a DEBUG diagnostic for the given component; skips on blank text.
+     *
+     * @param component subsystem name emitting the diagnostic
+     * @param message human-readable diagnostic message
+     */
     public static void debug(final String component, final String message) {
         write(Level.DEBUG, component, message, null);
     }
 
-    /** Routes an INFO diagnostic for the given component; skips on blank text. */
+    /**
+     * Routes an INFO diagnostic for the given component; skips on blank text.
+     *
+     * @param component subsystem name emitting the diagnostic
+     * @param message human-readable diagnostic message
+     */
     public static void info(final String component, final String message) {
         write(Level.INFO, component, message, null);
     }
 
-    /** Routes a WARN diagnostic for the given component; skips on blank text. */
+    /**
+     * Routes a WARN diagnostic for the given component; skips on blank text.
+     *
+     * @param component subsystem name emitting the diagnostic
+     * @param message human-readable diagnostic message
+     */
     public static void warn(final String component, final String message) {
         write(Level.WARN, component, message, null);
     }
 
-    /** Routes an ERROR diagnostic with the optional failure for the given component. */
+    /**
+     * Routes an ERROR diagnostic with the optional failure for the given component.
+     *
+     * @param component subsystem name emitting the diagnostic
+     * @param message human-readable diagnostic message
+     * @param failure associated throwable, or {@code null} if none
+     */
     public static void error(final String component, final String message, final Throwable failure) {
         write(Level.ERROR, component, message, failure);
     }

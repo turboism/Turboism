@@ -65,6 +65,7 @@ public final class EventSubscriptionPermissionCatalog {
     private static final ClassValue<CachedEventPermissions> CACHE = new ClassValue<>() {
         @Override
         protected CachedEventPermissions computeValue(final Class<?> type) {
+            // ClassValue is only queried with Class<? extends TurboismEvent> keys.
             @SuppressWarnings("unchecked")
             final Set<String> permissions = computeRequiredPermissions((Class<? extends EventBus.TurboismEvent>) type);
             final String[] array = permissions.toArray(String[]::new);

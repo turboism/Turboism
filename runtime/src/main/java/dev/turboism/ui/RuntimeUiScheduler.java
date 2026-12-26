@@ -215,6 +215,7 @@ public final class RuntimeUiScheduler implements UiScheduler, AutoCloseable {
             EdtCallback.<RuntimeException>throwAny(failure);
         }
 
+        // Type-erased rethrow propagates the original exception from the scheduled UI task.
         @SuppressWarnings("unchecked")
         private static <T extends Throwable> void throwAny(final Throwable failure) throws T {
             throw (T) failure;

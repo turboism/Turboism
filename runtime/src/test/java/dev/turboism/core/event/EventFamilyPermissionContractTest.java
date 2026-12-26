@@ -118,10 +118,32 @@ class EventFamilyPermissionContractTest {
         // Family roots and observation phases remain unwidened.
         assertEquals(Set.of(PermissionIds.BACKUP), requiredPermissions(BackupLifecycleEvent.class));
         assertEquals(Set.of(PermissionIds.ACTION_INVOCATION), requiredPermissions(ActionInvocationEvent.class));
+        assertEquals(Set.of(PermissionIds.ACTION_INVOCATION), requiredPermissions(ActionInvocationEvent.Family.class));
         assertEquals(Set.of(PermissionIds.EXPORT_OBSERVE), requiredPermissions(ExportLifecycleEvent.class));
         assertEquals(Set.of(PermissionIds.EXPORT_OBSERVE), requiredPermissions(ExportLifecycleEvent.Before.class));
         assertEquals(Set.of(PermissionIds.EXPORT_OBSERVE), requiredPermissions(ExportLifecycleEvent.On.class));
         assertEquals(Set.of(PermissionIds.EXPORT_OBSERVE), requiredPermissions(ExportLifecycleEvent.After.class));
+
+        // BeforeVeto events belong to their sealed family roots and are covered by runtimeOwnedFamilies().
+        assertTrue(ActionInvocationEvent.Family.class.isAssignableFrom(ActionInvocationEvent.BeforeVeto.class));
+        assertTrue(ProjectFileLifecycleEvent.class.isAssignableFrom(ProjectFileLifecycleEvent.BeforeVeto.class));
+        assertTrue(EditorExitEvent.class.isAssignableFrom(EditorExitEvent.BeforeVeto.class));
+        assertTrue(BackupLifecycleEvent.class.isAssignableFrom(BackupLifecycleEvent.BeforeVeto.class));
+        assertTrue(ExportLifecycleEvent.class.isAssignableFrom(ExportLifecycleEvent.BeforeVeto.class));
+        for (final Class<?> beforeVeto : List.of(
+                ProjectFileLifecycleEvent.BeforeVeto.class,
+                EditorExitEvent.BeforeVeto.class,
+                BackupLifecycleEvent.BeforeVeto.class,
+                ActionInvocationEvent.BeforeVeto.class,
+                ExportLifecycleEvent.BeforeVeto.class)) {
+            assertTrue(
+                    RuntimeEventContractCatalog.runtimeOwnedFamilies().stream()
+                            .anyMatch(family -> family.isAssignableFrom(beforeVeto)),
+                    "Expected runtimeOwnedFamilies() to cover " + beforeVeto.getName());
+            assertTrue(
+                    RuntimeEventContractCatalog.isRuntimeOwned(beforeVeto),
+                    "Expected isRuntimeOwned to cover " + beforeVeto.getName());
+        }
     }
 
     @Test
@@ -266,6 +288,7 @@ class EventFamilyPermissionContractTest {
 
             final List<dev.turboism.sdk.event.TurboismEvent> forgedEvents = List.of(
                     invocation,
+                    new ActionInvocationEvent.BeforeVeto(invocation),
                     new ActionInvocationEvent.Before(invocation),
                     new ActionInvocationEvent.On(invocation),
                     new ActionInvocationEvent.After(invocation, true, 0L, Optional.empty()),
@@ -278,7 +301,7 @@ class EventFamilyPermissionContractTest {
                     new PluginLifecycleEvent.On("plugin.target", 1L, PluginLifecycleEvent.Phase.ENABLE),
                     new PluginLifecycleEvent.After(lifecycle));
 
-            assertEquals(12, forgedEvents.size());
+            assertEquals(13, forgedEvents.size());
             for (final dev.turboism.sdk.event.TurboismEvent event : forgedEvents) {
                 assertFalse(
                         RuntimeEventContractCatalogAllows.publish(owner, event),

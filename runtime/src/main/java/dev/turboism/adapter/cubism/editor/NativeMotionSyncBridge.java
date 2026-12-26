@@ -477,8 +477,10 @@ final class NativeMotionSyncBridge {
         final int estimatedKeyframes = Math.max(1, frames.length - offsetFrames);
         final Map<String, List<MotionSyncSettings.BakedKeyframe>> keyframesByRawId = new LinkedHashMap<>();
 
+        // Verified MotionSync analyzer initial-state accessor returns Map<String, Float>.
         @SuppressWarnings("unchecked")
         final Map<String, Float> prevParams = (Map<String, Float>) resolver.invoke(ALIAS_ANALYZER_INITIAL, analyzer);
+        // Verified MotionSync analyzer working-state accessor returns Map<String, Float>.
         @SuppressWarnings("unchecked")
         final Map<String, Float> workParams = (Map<String, Float>) resolver.invoke(ALIAS_ANALYZER_INITIAL, analyzer);
         recordFrameValues(keyframesByRawId, startFrame, prevParams, estimatedKeyframes);
@@ -492,6 +494,7 @@ final class NativeMotionSyncBridge {
                 }
                 final int evalFrame = startFrame + i;
                 final int outputFrame = evalFrame - offsetFrames;
+                // Verified MotionSync step invocation returns evaluated parameter Map<String, Float>.
                 @SuppressWarnings("unchecked")
                 final Map<String, Float> evaluated =
                         (Map<String, Float>) stepSite.invoke(analyzer, sample, evalFrame, prevParams, workParams);
@@ -799,6 +802,7 @@ final class NativeMotionSyncBridge {
                 : resolver.readStaticField(ALIAS_USE_CASE_COMMON);
         resolver.invoke(ALIAS_MAPPING_SET_USE_CASE, mapping, useCase);
 
+        // Verified MotionSync mapping accessor returns mutable Cubism parameter List<Object>.
         @SuppressWarnings("unchecked")
         final List<Object> nativeCubismParams = (List<Object>) resolver.invoke(ALIAS_MAPPING_CUBISM_PARAMS, mapping);
         nativeCubismParams.clear();
@@ -813,6 +817,7 @@ final class NativeMotionSyncBridge {
                     cp.smooth()));
         }
 
+        // Verified MotionSync mapping accessor returns mutable audio parameter List<Object>.
         @SuppressWarnings("unchecked")
         final List<Object> nativeAudioParams = (List<Object>) resolver.invoke(ALIAS_MAPPING_AUDIO_PARAMS, mapping);
         nativeAudioParams.clear();
@@ -827,6 +832,7 @@ final class NativeMotionSyncBridge {
                     ap.enabled()));
         }
 
+        // Verified MotionSync mapping accessor returns mutable host Map<Object, Object>.
         @SuppressWarnings("unchecked")
         final Map<Object, Object> nativeMappingMap = (Map<Object, Object>) resolver.invoke(ALIAS_MAPPING_MAP, mapping);
         nativeMappingMap.clear();
@@ -838,6 +844,7 @@ final class NativeMotionSyncBridge {
                     ? resolver.readStaticField(ALIAS_SETTING_TYPE_SHAPE)
                     : resolver.readStaticField(ALIAS_SETTING_TYPE_INFLUENCY);
             resolver.invoke(ALIAS_MAPPING_ITEM_SET_TYPE, nativeItem, nativeType);
+            // Verified MotionSync mapping-item accessor returns mutable detail Map<Object, Object>.
             @SuppressWarnings("unchecked")
             final Map<Object, Object> nativeDetails =
                     (Map<Object, Object>) resolver.invoke(ALIAS_MAPPING_ITEM_DETAILS, nativeItem);
