@@ -209,28 +209,31 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
             final int depth,
             final int count,
             final NativeHistoryDecodeContext context) {
-        if (!NativeHistoryDecoderRegistry.authorized(
-                resolver, EditorHistorySemanticSelectorContract.SIMPLE_REQUIRED_ALIASES)) {
+        final boolean simpleAuthorized = NativeHistoryDecoderRegistry.authorized(
+                resolver, EditorHistorySemanticSelectorContract.SIMPLE_REQUIRED_ALIASES);
+        final boolean listAuthorized = NativeHistoryDecoderRegistry.authorized(
+                resolver, EditorHistorySemanticSelectorContract.LIST_REQUIRED_ALIASES);
+        if (!simpleAuthorized && !listAuthorized) {
             return;
         }
 
-        final WriterScan scan = new WriterScan(resolver);
+        final WriterScan scan = new WriterScan(resolver, simpleAuthorized, listAuthorized);
         scan.root(root, nativeChildren, projectedCount, depth, count);
         if (!scan.complete()) {
             // A bounded scan that cannot prove the complete writer order must not allow any
-            // discovered SimpleUndo to read live state: an unseen writer may be later in the
-            // truncated or unknown portion of the graph.
-            for (final Object simple : scan.simpleEntries()) {
-                context.withholdLivePostState(simple);
+            // discovered SimpleUndo or ListUndo to read live state: an unseen writer may be later
+            // in the truncated or unknown portion of the graph.
+            for (final Object writerEntry : scan.writerEntries()) {
+                context.withholdLivePostState(writerEntry);
             }
             return;
         }
         for (final WriterScan.Writer writer : scan.writers()) {
             // An unreadable-but-positioned node (for example the host's selection undo child)
-            // only threatens SimpleUndos visited before it: writes execute in child order, so
+            // only threatens writers visited before it: writes execute in child order, so
             // an earlier-positioned node cannot be a later writer of the same target. Nodes
             // after it stay readable; the live value provably remains their own result.
-            final boolean laterUnknownNode = scan.hasUnknownNodeAfter(scan.simpleVisitOrdinal(writer.entry()));
+            final boolean laterUnknownNode = scan.hasUnknownNodeAfter(scan.writerVisitOrdinal(writer.entry()));
             if (laterUnknownNode || scan.lastWriter(writer.target()) != writer.entry()) {
                 context.withholdLivePostState(writer.entry());
             }
@@ -240,19 +243,24 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
     /** Bounded, selector-only writer scan over one top-level group and its nested descendants. */
     private static final class WriterScan {
         private final VerifiedMemberResolver resolver;
+        private final boolean simpleAuthorized;
+        private final boolean listAuthorized;
         private final java.util.IdentityHashMap<Object, Boolean> visited = new java.util.IdentityHashMap<>();
         private final java.util.IdentityHashMap<Object, Object> lastWriters = new java.util.IdentityHashMap<>();
         private final List<Writer> writers = new ArrayList<>();
-        private final List<Object> simpleEntries = new ArrayList<>();
-        private final java.util.IdentityHashMap<Object, Integer> simpleVisitOrdinals =
+        private final List<Object> writerEntries = new ArrayList<>();
+        private final java.util.IdentityHashMap<Object, Integer> writerVisitOrdinals =
                 new java.util.IdentityHashMap<>();
         private final List<Integer> unknownVisitOrdinals = new ArrayList<>();
         private int visits;
         private int nodes;
         private boolean complete = true;
 
-        private WriterScan(final VerifiedMemberResolver resolver) {
+        private WriterScan(
+                final VerifiedMemberResolver resolver, final boolean simpleAuthorized, final boolean listAuthorized) {
             this.resolver = resolver;
+            this.simpleAuthorized = simpleAuthorized;
+            this.listAuthorized = listAuthorized;
         }
 
         private void root(
@@ -272,31 +280,68 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
             if (!enter(entry, depth)) return;
             final int visitOrdinal = visits++;
 
-            final boolean simple;
-            try {
-                simple = resolver.isExactInstance("cubism.editor-history.semantic.simple.class", entry);
-            } catch (RuntimeException unavailable) {
-                unknownVisitOrdinals.add(visitOrdinal);
-                return;
-            }
-            if (simple) {
-                simpleEntries.add(entry);
-                simpleVisitOrdinals.put(entry, visitOrdinal);
-                final Object target;
+            if (simpleAuthorized) {
+                final boolean simple;
                 try {
-                    target = resolver.invoke("cubism.editor-history.semantic.simple.target", entry);
+                    simple = resolver.isExactInstance("cubism.editor-history.semantic.simple.class", entry);
                 } catch (RuntimeException unavailable) {
-                    complete = false;
+                    unknownVisitOrdinals.add(visitOrdinal);
                     return;
                 }
-                if (target == null) {
-                    complete = false;
-                } else {
-                    final Writer writer = new Writer(entry, target);
-                    writers.add(writer);
-                    lastWriters.put(target, entry);
+                if (simple) {
+                    writerEntries.add(entry);
+                    writerVisitOrdinals.put(entry, visitOrdinal);
+                    final Object target;
+                    try {
+                        target = resolver.invoke("cubism.editor-history.semantic.simple.target", entry);
+                    } catch (RuntimeException unavailable) {
+                        complete = false;
+                        return;
+                    }
+                    if (target == null) {
+                        complete = false;
+                    } else {
+                        final Writer writer = new Writer(entry, target);
+                        writers.add(writer);
+                        lastWriters.put(target, entry);
+                    }
+                    return;
                 }
-                return;
+            }
+
+            if (listAuthorized) {
+                final boolean listUndo;
+                try {
+                    listUndo = resolver.isExactInstance("cubism.editor-history.semantic.list.class", entry);
+                } catch (RuntimeException unavailable) {
+                    unknownVisitOrdinals.add(visitOrdinal);
+                    return;
+                }
+                if (listUndo) {
+                    writerEntries.add(entry);
+                    writerVisitOrdinals.put(entry, visitOrdinal);
+                    final Object targetList;
+                    try {
+                        targetList = resolver.invoke("cubism.editor-history.semantic.list.target", entry);
+                    } catch (RuntimeException unavailable) {
+                        complete = false;
+                        return;
+                    }
+                    if (!(targetList instanceof List<?> targets)
+                            || targets.size() > NativeHistoryDecodeContext.MAX_NODES) {
+                        complete = false;
+                        return;
+                    }
+                    writers.add(new Writer(entry, targetList));
+                    lastWriters.put(targetList, entry);
+                    for (final Object element : targets) {
+                        if (element != null) {
+                            writers.add(new Writer(entry, element));
+                            lastWriters.put(element, entry);
+                        }
+                    }
+                    return;
+                }
             }
 
             if (NativeHistoryDecoderRegistry.authorized(
@@ -330,7 +375,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
             }
             if (!group) {
                 // An unknown leaf class is positioned in child order even without a mapping;
-                // it only withholds SimpleUndos visited before it (see withholdEarlierWriters).
+                // it only withholds writers visited before it (see withholdEarlierWriters).
                 unknownVisitOrdinals.add(visitOrdinal);
                 return;
             }
@@ -381,12 +426,12 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
             return writers;
         }
 
-        private List<Object> simpleEntries() {
-            return simpleEntries;
+        private List<Object> writerEntries() {
+            return writerEntries;
         }
 
-        private Integer simpleVisitOrdinal(final Object simple) {
-            return simpleVisitOrdinals.get(simple);
+        private Integer writerVisitOrdinal(final Object writerEntry) {
+            return writerVisitOrdinals.get(writerEntry);
         }
 
         private boolean hasUnknownNodeAfter(final Integer ordinal) {

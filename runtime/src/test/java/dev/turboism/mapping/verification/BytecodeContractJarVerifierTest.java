@@ -325,6 +325,129 @@ final class BytecodeContractJarVerifierTest {
                 summary);
     }
 
+    @Test
+    void verifiesHostSlotsScratchSlotsAndWildcardMethodWithConcreteDescriptor() throws Exception {
+        final ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "com/live2d/cubism/SlotHost", null, "java/lang/Object", null);
+        // Instance method (II)V -> paramSlots = 3 (this=0, arg1=1, arg2=2), accesses slot 3 via ISTORE/IINC,
+        // slot 4 is NOT accessed, maxLocals = 5.
+        final var mv = writer.visitMethod(Opcodes.ACC_PUBLIC, "compute", "(II)V", null, null);
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ILOAD, 1);
+        mv.visitVarInsn(Opcodes.ISTORE, 3);
+        mv.visitIincInsn(3, 1);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(1, 5);
+        mv.visitEnd();
+        writer.visitEnd();
+        final byte[] classBytes = writer.toByteArray();
+
+        final Map<String, HostTableJarVerifier.JarInventory> jars = Map.of(
+                "5.3.00",
+                HostTableJarVerifier.JarInventory.fromClassesAndBytecode(
+                        Set.of("com/live2d/cubism/SlotHost"), Map.of("com/live2d/cubism/SlotHost", classBytes)));
+
+        final Path validContract = writeFile("slots-valid.json", """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "slots-valid",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3.00",
+                  "methods": {
+                    "validSlots": {
+                      "owner": "com/live2d/cubism/SlotHost",
+                      "method": "compute",
+                      "descriptor": "(II)V",
+                      "hostSlots": {
+                        "this": 0,
+                        "arg1": 1,
+                        "arg2": 2,
+                        "localTemp": 3
+                      },
+                      "scratchSlots": {
+                        "budget": 3,
+                        "safetyMargin": 1,
+                        "names": ["s0", "s1"],
+                        "slotGroups": {
+                          "pair": [0, 2]
+                        }
+                      }
+                    },
+                    "wildcardMethodConcreteDesc": {
+                      "owner": "com/live2d/cubism/SlotHost",
+                      "method": "*",
+                      "descriptor": "(II)V",
+                      "scratchSlots": {
+                        "budget": 2,
+                        "safetyMargin": 0
+                      }
+                    }
+                  }
+                }
+                """);
+
+        final var validResult = BytecodeContractJarVerifier.verifyInventories(jars, List.of(validContract));
+        assertTrue(validResult.isSuccess(), validResult.formatFailureSummary());
+        assertEquals(1, validResult.wildcardMemberSkipped());
+        assertEquals(Set.of("slots-valid#wildcardMethodConcreteDesc"), validResult.wildcardMemberEntries());
+
+        final var baselineFail = BytecodeContractJarVerifier.verifyBaseline(validResult, Set.of(), Set.of(), Set.of());
+        assertFalse(baselineFail.isSuccess());
+        assertEquals(Set.of("slots-valid#wildcardMethodConcreteDesc"), baselineFail.unexpectedWildcardMembers());
+
+        final var baselinePass = BytecodeContractJarVerifier.verifyBaseline(
+                validResult, Set.of(), Set.of("slots-valid#wildcardMethodConcreteDesc"), Set.of());
+        assertTrue(baselinePass.isSuccess(), baselinePass.formatFailureSummary());
+
+        final Path invalidContract = writeFile("slots-invalid.json", """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "slots-invalid",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3.00",
+                  "methods": {
+                    "outOfBoundsHostSlot": {
+                      "owner": "com/live2d/cubism/SlotHost",
+                      "method": "compute",
+                      "descriptor": "(II)V",
+                      "hostSlots": {
+                        "tooHigh": 5
+                      }
+                    },
+                    "unaccessedHostSlot": {
+                      "owner": "com/live2d/cubism/SlotHost",
+                      "method": "compute",
+                      "descriptor": "(II)V",
+                      "hostSlots": {
+                        "ghost": 4
+                      }
+                    },
+                    "outOfBoundsSlotGroup": {
+                      "owner": "com/live2d/cubism/SlotHost",
+                      "method": "compute",
+                      "descriptor": "(II)V",
+                      "scratchSlots": {
+                        "budget": 2,
+                        "safetyMargin": 0,
+                        "slotGroups": {
+                          "overflow": [0, 2]
+                        }
+                      }
+                    }
+                  }
+                }
+                """);
+
+        final var invalidResult = BytecodeContractJarVerifier.verifyInventories(jars, List.of(invalidContract));
+        assertFalse(invalidResult.isSuccess());
+        final String summary = invalidResult.formatFailureSummary();
+        assertTrue(summary.contains("hostSlot 'tooHigh'=5 out of bounds (maxLocals=5)"), summary);
+        assertTrue(summary.contains("hostSlot 'ghost'=4 not accessed in method body"), summary);
+        assertTrue(summary.contains("scratchSlots.slotGroups.overflow offset=2 >= budget=2"), summary);
+    }
+
     private static byte[] generateClassBytes(final String internalName, final Map<String, String> methods) {
         final ClassWriter writer = new ClassWriter(0);
         writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);

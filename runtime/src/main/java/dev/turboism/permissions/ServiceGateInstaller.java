@@ -434,6 +434,56 @@ public final class ServiceGateInstaller {
     }
 
     /**
+     * Validates a gate table against one interface and returns an immutable method-name-keyed map.
+     *
+     * @param api the SDK interface the table guards; must not be null
+     * @param rows the gate rows to validate; must not be null
+     * @return an immutable map keyed by method name
+     * @throws NullPointerException if {@code api} or {@code rows} is null
+     * @throws IllegalArgumentException if the table does not match {@code api}
+     */
+    public static Map<String, ServiceGate> admitTable(final Class<?> api, final List<ServiceGate> rows) {
+        Objects.requireNonNull(api, "api");
+        return Map.copyOf(admit(api, rows));
+    }
+
+    /**
+     * Metadata extracted from an installed {@link ServiceGateInstaller} proxy so unified boundary
+     * proxies can collapse it into a single proxy layer over the underlying delegate.
+     *
+     * @param api the guarded SDK interface
+     * @param delegate the underlying service implementation
+     * @param checker the permission checker
+     * @param scope the registration-adopting scope, or {@code null}
+     * @param scopeActive the owning scope liveness probe, or {@code null}
+     * @param table the validated method-name-keyed gate table
+     */
+    public record InstalledGate(
+            Class<?> api,
+            Object delegate,
+            PermissionChecker checker,
+            DisposableScope scope,
+            BooleanSupplier scopeActive,
+            Map<String, ServiceGate> table) {}
+
+    /**
+     * Extracts the underlying delegate and gate metadata when {@code value} is a proxy created by
+     * {@link #install}, or returns {@code null} otherwise.
+     *
+     * @param value candidate service object
+     * @return extracted gate metadata, or {@code null} if {@code value} is not a service-gate proxy
+     */
+    public static InstalledGate unwrapInstalled(final Object value) {
+        if (value != null
+                && Proxy.isProxyClass(value.getClass())
+                && Proxy.getInvocationHandler(value) instanceof Handler handler) {
+            return new InstalledGate(
+                    handler.api, handler.delegate, handler.checker, handler.scope, handler.scopeActive, handler.table);
+        }
+        return null;
+    }
+
+    /**
      * Checks one table against one interface and keys it by method name.
      *
      * @throws IllegalArgumentException when the table and the interface disagree

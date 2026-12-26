@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.atlas;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.io.IOException;
 import java.io.InputStream;
@@ -25,6 +26,9 @@ import org.objectweb.asm.Opcodes;
  * {@code doc.model.texture.r.a(CModelSource)}.
  */
 public final class TextureAtlasUiListDelegate {
+
+    private static final String CONTRACT_ID = "atlas-ui-list";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     private static final String LOG_COMPONENT = "texture-atlas-ui";
     private static final String UI_LIST_FALLBACK = "Fast image-list update failed, falling back cleanly to native";

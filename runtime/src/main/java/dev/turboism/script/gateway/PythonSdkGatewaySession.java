@@ -3,6 +3,7 @@ package dev.turboism.script.gateway;
 import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.event.RuntimeEventContractCatalog;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.script.shm.SharedMemoryArena;
 import dev.turboism.sdk.config.ConfigRegistrationException;
 import dev.turboism.sdk.config.ConfigSchemaValidationException;
@@ -144,6 +145,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     private final PluginEventBus pluginEventBus;
     private final PluginDescriptor pluginDescriptor;
     private final Set<String> grantedPermissionIds;
+    private final PermissionChecker sessionPermissionChecker;
     private final boolean narrowed;
     private final ObjectHandleRegistry handles;
     private final SdkDispatchTable dispatcher;
@@ -514,6 +516,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         if (allowedPermissions == null) {
             this.narrowed = false;
             this.grantedPermissionIds = Set.copyOf(callerGranted);
+            this.sessionPermissionChecker = GatewayPermissionPolicy.checkerForPermissionIds(this.grantedPermissionIds);
             this.effectiveContext = callerContext;
         } else {
             for (String requested : allowedPermissions) {
@@ -526,6 +529,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             }
             this.narrowed = true;
             this.grantedPermissionIds = Set.copyOf(allowedPermissions);
+            this.sessionPermissionChecker = GatewayPermissionPolicy.checkerForPermissionIds(this.grantedPermissionIds);
             this.effectiveContext = GatewayPermissionPolicy.narrowContext(callerContext, this.grantedPermissionIds);
         }
         this.rootContextHandleId = handles.register(this.ownerId, this.effectiveContext, PluginContext.class.getName());
@@ -708,16 +712,22 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         final String member = dispatcher.memberName(methodId);
         final HandleCapabilityScope callScope =
                 checkReceiverPermissions(receiver, receiverScope, member, args.length, dispatcher.isReadOnly(methodId));
-        if (receiver instanceof EventBus bus && "publishCustom".equals(member) && args.length == 2) {
-            return withCapabilityScope(callScope, () -> {
-                final String eventId = fromWire(args[0], String.class);
-                final Map<String, ?> payload = decodeCustomEventPayload(args[1]);
-                bus.publishCustom(eventId, payload);
-                return null;
-            });
+        final Object effectiveReceiver = receiver instanceof EventBus bus ? effectiveEventBus(bus) : receiver;
+        if (effectiveReceiver instanceof EventBus bus) {
+            if ("subscribe".equals(member) && args.length >= 2) {
+                enforceEventBusSubscribeType(args[0]);
+            }
+            if ("publishCustom".equals(member) && args.length == 2) {
+                return withCapabilityScope(callScope, () -> {
+                    final String eventId = fromWire(args[0], String.class);
+                    final Map<String, ?> payload = decodeCustomEventPayload(args[1]);
+                    bus.publishCustom(eventId, payload);
+                    return null;
+                });
+            }
         }
         final Callable<Object> call =
-                () -> withCapabilityScope(callScope, () -> dispatcher.invoke(methodId, receiver, args, this));
+                () -> withCapabilityScope(callScope, () -> dispatcher.invoke(methodId, effectiveReceiver, args, this));
         final Object raw;
         final SyncCallbackTurn scopedTurn = findScopedEventTurn(receiver);
         if (scopedTurn != null) {
@@ -966,25 +976,23 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         if (receiver instanceof EventBus bus && "subscribe".equals(memberName) && args.length == 3) {
             final HandleCapabilityScope callScope =
                     checkReceiverPermissions(receiver, receiverScope, memberName, args.length, false);
+            final EventBus effectiveBus = effectiveEventBus(bus);
             return withCapabilityScope(callScope, () -> {
-                final Class<?> rawEventType = fromWire(args[0], Class.class);
-                if (!EventBus.TurboismEvent.class.isAssignableFrom(rawEventType)) {
-                    throw new IllegalArgumentException(
-                            "Event type must implement TurboismEvent: " + rawEventType.getName());
-                }
+                final Class<? extends EventBus.TurboismEvent> eventType = enforceEventBusSubscribeType(args[0]);
                 final EventPriority priority = fromWire(args[1], EventPriority.class);
                 final Consumer listener = fromWire(args[2], Consumer.class);
-                final Registration reg = bus.subscribe((Class) rawEventType, priority, listener);
+                final Registration reg = effectiveBus.subscribe((Class) eventType, priority, listener);
                 return toWire(reg);
             });
         }
         if (receiver instanceof EventBus bus && "publishCustom".equals(memberName) && args.length == 2) {
             final HandleCapabilityScope callScope =
                     checkReceiverPermissions(receiver, receiverScope, memberName, args.length, false);
+            final EventBus effectiveBus = effectiveEventBus(bus);
             return withCapabilityScope(callScope, () -> {
                 final String eventId = fromWire(args[0], String.class);
                 final Map<String, ?> payload = decodeCustomEventPayload(args[1]);
-                bus.publishCustom(eventId, payload);
+                effectiveBus.publishCustom(eventId, payload);
                 return null;
             });
         }
@@ -993,13 +1001,14 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 && (args.length == 3 || args.length == 4)) {
             final HandleCapabilityScope callScope =
                     checkReceiverPermissions(receiver, receiverScope, memberName, args.length, false);
+            final EventBus effectiveBus = effectiveEventBus(bus);
             return withCapabilityScope(callScope, () -> {
                 final String providerId = fromWire(args[0], String.class);
                 final String eventId = fromWire(args[1], String.class);
                 final EventPriority priority =
                         args.length == 4 ? fromWire(args[2], EventPriority.class) : EventPriority.NORMAL;
                 final Consumer<PluginCustomEvent> listener = fromWire(args[args.length - 1], Consumer.class);
-                final Registration reg = bus.subscribeCustom(providerId, eventId, priority, listener);
+                final Registration reg = effectiveBus.subscribeCustom(providerId, eventId, priority, listener);
                 return toWire(reg);
             });
         }
@@ -1104,13 +1113,15 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             if ("id".equals(kind)) {
                 final int rawMethodId = ((Number) Objects.requireNonNull(op.get("m"), "methodId")).intValue();
                 final int methodId = translateMethodId(rawMethodId);
+                final String member = dispatcher.memberName(methodId);
                 final HandleCapabilityScope callScope = checkReceiverPermissions(
-                        receiver,
-                        receiverScope,
-                        dispatcher.memberName(methodId),
-                        arr.length,
-                        dispatcher.isReadOnly(methodId));
-                results.add(withCapabilityScope(callScope, () -> dispatcher.invoke(methodId, receiver, arr, this)));
+                        receiver, receiverScope, member, arr.length, dispatcher.isReadOnly(methodId));
+                final Object effectiveReceiver = receiver instanceof EventBus bus ? effectiveEventBus(bus) : receiver;
+                if (effectiveReceiver instanceof EventBus && "subscribe".equals(member) && arr.length >= 2) {
+                    enforceEventBusSubscribeType(arr[0]);
+                }
+                results.add(withCapabilityScope(
+                        callScope, () -> dispatcher.invoke(methodId, effectiveReceiver, arr, this)));
                 resultScopes.add(callScope);
             } else if ("ov".equals(kind)) {
                 final String owner = String.valueOf(op.get("o"));
@@ -1132,7 +1143,12 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                     }
                     throw new IllegalArgumentException("Unknown batch overload: " + owner + "#" + member);
                 }
-                results.add(withCapabilityScope(callScope, () -> dispatcher.invoke(methodId, receiver, arr, this)));
+                final Object effectiveReceiver = receiver instanceof EventBus bus ? effectiveEventBus(bus) : receiver;
+                if (effectiveReceiver instanceof EventBus && "subscribe".equals(member) && arr.length >= 2) {
+                    enforceEventBusSubscribeType(arr[0]);
+                }
+                results.add(withCapabilityScope(
+                        callScope, () -> dispatcher.invoke(methodId, effectiveReceiver, arr, this)));
                 resultScopes.add(callScope);
             } else {
                 throw new IllegalArgumentException("Unknown transaction batch kind: " + kind);
@@ -1256,6 +1272,22 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
 
     void setPermissionCheckObserverForTest(final Runnable observer) {
         this.permissionCheckObserver = observer;
+    }
+
+    private EventBus effectiveEventBus(final EventBus bus) {
+        return narrowed ? GatewayPermissionPolicy.ensureNarrowedEventBus(bus, sessionPermissionChecker) : bus;
+    }
+
+    private Class<? extends EventBus.TurboismEvent> enforceEventBusSubscribeType(final Object wireEventType)
+            throws Exception {
+        final Class<?> rawEventType = fromWire(wireEventType, Class.class);
+        if (rawEventType == null || !EventBus.TurboismEvent.class.isAssignableFrom(rawEventType)) {
+            throw new IllegalArgumentException("Event type must implement TurboismEvent: "
+                    + (rawEventType == null ? "null" : rawEventType.getName()));
+        }
+        final Class<? extends EventBus.TurboismEvent> eventType = rawEventType.asSubclass(EventBus.TurboismEvent.class);
+        GatewayPermissionPolicy.checkEventSubscriptionPermissions(eventType, sessionPermissionChecker);
+        return eventType;
     }
 
     private HandleCapabilityScope checkReceiverPermissions(

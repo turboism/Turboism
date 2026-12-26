@@ -133,6 +133,20 @@ public final class NativeEditToggleShowTransformer implements ModuleClassFileTra
                 classfileBuffer,
                 loader,
                 writer -> new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -154,7 +168,7 @@ public final class NativeEditToggleShowTransformer implements ModuleClassFileTra
                             @Override
                             public void visitInsn(final int opcode) {
                                 if (opcode == Opcodes.RETURN) {
-                                    injectIngress(mv);
+                                    injectIngress(mv, classVersion);
                                 }
                                 super.visitInsn(opcode);
                             }
@@ -183,7 +197,7 @@ public final class NativeEditToggleShowTransformer implements ModuleClassFileTra
      * FatalErrors.rethrowIfFatal(ignored); }
      * </pre>
      */
-    private void injectIngress(final MethodVisitor mv) {
+    private void injectIngress(final MethodVisitor mv, final int classVersion) {
         final Label start = new Label();
         final Label end = new Label();
         final Label handler = new Label();
@@ -192,7 +206,7 @@ public final class NativeEditToggleShowTransformer implements ModuleClassFileTra
 
         mv.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
         mv.visitLabel(start);
-        SlotBridgeEmitter.emitGetSlot(mv, ingressKey);
+        SlotBridgeEmitter.emitGetSlot(mv, classVersion, ingressKey);
         mv.visitInsn(Opcodes.DUP);
         mv.visitTypeInsn(Opcodes.INSTANCEOF, "java/lang/Runnable");
         mv.visitJumpInsn(Opcodes.IFNE, ingress);
