@@ -68,6 +68,54 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.extended.auto-yure-config.ctor": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.auto-yure-config.get-root-direction": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.auto-yure-config.is-flip": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.auto-yure-config.is-sync-left-right": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.auto-yure-extension.add-config": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.auto-yure-extension.class": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.extended.auto-yure-extension.ctor": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.auto-yure-extension.get-config": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.blend-shape": [
       {
         "versions": "5.0.00-5.3.05",
@@ -158,6 +206,18 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.controllable.add-extension": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.controllable.get-extensions": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.convert-id-model": [
       {
         "versions": "5.0.00-5.3.05",
@@ -194,9 +254,21 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.model-source.get-texture-manager": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.model-source.get-viewer-setting": [
       {
         "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.model-source.update-instances": [
+      {
+        "versions": "5.1.00-5.3.05",
         "template": 1
       }
     ],
@@ -374,6 +446,12 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.texture-atlas.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.extended.texture-atlas.get-height": [
       {
         "versions": "5.0.00-5.3.05",
@@ -410,6 +488,12 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.texture-manager.get-texture-atlases": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.validate-deformer-dialog": [
       {
         "versions": "5.0.00-5.3.05",
@@ -425,6 +509,24 @@
     "cubism.editor-command.extended.viewer-setting.reorganize": [
       {
         "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.warp-deformer.class": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.extended.yure-deform-config.ctor": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.yure-root-direction.value-of": [
+      {
+        "versions": "5.1.00-5.3.05",
         "template": 1
       }
     ]
