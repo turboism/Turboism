@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.triangulation;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.ArrayList;
 import java.util.List;
 import org.objectweb.asm.ClassReader;
@@ -15,6 +16,9 @@ import org.objectweb.asm.Type;
 
 /** Exact native local-builder weave; its original membership/append branches remain intact. */
 final class TriangleListEdgeBuilderPatcher implements Opcodes {
+
+    private static final String CONTRACT_ID = "triangulation-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final String OWNER = TriangulationEdgeIndexPatcher.OWNER;
     private static final String EDGE = TriangulationEdgeIndexPatcher.EDGE;
     private static final String POINT = TriangulationEdgeIndexPatcher.POINT;
