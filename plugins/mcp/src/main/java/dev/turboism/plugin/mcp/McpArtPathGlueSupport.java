@@ -167,6 +167,22 @@ final class McpArtPathGlueSupport {
                     null));
         } catch (UnsupportedOperationException failure) {
             return envelope(readFailure(operation, "UNAVAILABLE", "NO_VERIFIED_PROVIDER", noProviderMessage, null));
+        } catch (McpDomainSupport.Stale failure) {
+            final Map<String, Object> state = safeStateToken.get();
+            return envelope(readFailure(
+                    operation,
+                    state == null ? "UNAVAILABLE" : "AVAILABLE",
+                    "STALE_STATE",
+                    safeMessage(failure),
+                    state));
+        } catch (McpExpectedState.ValidationException failure) {
+            final Map<String, Object> state = safeStateToken.get();
+            return envelope(readFailure(
+                    operation,
+                    state == null ? "UNAVAILABLE" : "AVAILABLE",
+                    failure.code(),
+                    safeMessage(failure),
+                    state));
         } catch (IllegalArgumentException failure) {
             final Map<String, Object> state = safeStateToken.get();
             return envelope(readFailure(
@@ -196,6 +212,94 @@ final class McpArtPathGlueSupport {
                 entry("limit", limit),
                 entry("total", all.size()),
                 entry("nextOffset", nextOffset));
+    }
+
+    static <T> Map<String, Object> page(
+            final List<T> all,
+            final int offset,
+            final int limit,
+            final StateView context,
+            final Function<T, Map<String, Object>> projector) {
+        final Map<String, Object> result = page(all, offset, limit, projector);
+        final Map<String, Object> snapshot = snapshotState(context);
+        result.put(McpListQuery.SNAPSHOT_STATE, snapshot);
+        if (snapshot == null) {
+            result.put(McpListQuery.SNAPSHOT_STATE_AVAILABILITY, "UNAVAILABLE");
+        }
+        return result;
+    }
+
+    static Map<String, Object> snapshotState(final StateView context) {
+        if (context == null || context.history().availability() != HistorySnapshot.Availability.AVAILABLE) {
+            return null;
+        }
+        return new McpExpectedState.Snapshot(
+                        context.document().documentId(),
+                        context.modelSnapshot().modelId(),
+                        context.history().generation(),
+                        context.history().revision())
+                .toMap();
+    }
+
+    void verifyReadExpectedState(final Map<String, Object> arguments, final StateView actual) {
+        if (!arguments.containsKey(McpListQuery.EXPECTED_STATE)) return;
+        final Map<String, Object> expected = copyObject(arguments.get(McpListQuery.EXPECTED_STATE), "expectedState");
+        final boolean fullToken =
+                expected.containsKey("historyAvailability") || expected.containsKey("providerVersion");
+        final Map<String, Object> core = new LinkedHashMap<>();
+        for (String key : List.of("documentId", "modelId", "historyGeneration", "historyRevision")) {
+            if (expected.containsKey(key)) core.put(key, expected.get(key));
+        }
+        if (fullToken) {
+            only(
+                    expected,
+                    "documentId",
+                    "modelId",
+                    "historyAvailability",
+                    "historyGeneration",
+                    "historyRevision",
+                    "providerVersion");
+            if (!(expected.get("historyAvailability") instanceof String avail) || avail.isBlank()) {
+                throw new McpExpectedState.ValidationException(
+                        "INVALID_ARGUMENT", "expectedState.historyAvailability must be a non-blank string");
+            }
+            if (!(expected.get("providerVersion") instanceof String version) || version.isBlank()) {
+                throw new McpExpectedState.ValidationException(
+                        "INVALID_ARGUMENT", "expectedState.providerVersion must be a non-blank string");
+            }
+        }
+        final McpExpectedState.Snapshot parsed = McpExpectedState.parseRequired(fullToken ? core : expected);
+        if (actual.history().availability() != HistorySnapshot.Availability.AVAILABLE) {
+            throw new McpExpectedState.ValidationException("HISTORY_UNAVAILABLE", "Native Undo history is unavailable");
+        }
+        if (!actual.document().documentId().equals(parsed.documentId())) {
+            throw new McpDomainSupport.Stale(
+                    "expectedState does not match current documentId. " + McpListQuery.STALE_RECOVERY_HINT);
+        }
+        if (!actual.modelSnapshot().modelId().equals(parsed.modelId())) {
+            throw new McpDomainSupport.Stale(
+                    "expectedState does not match current modelId. " + McpListQuery.STALE_RECOVERY_HINT);
+        }
+        if (actual.history().generation() != parsed.historyGeneration()) {
+            throw new McpDomainSupport.Stale(
+                    "expectedState does not match current historyGeneration. " + McpListQuery.STALE_RECOVERY_HINT);
+        }
+        if (actual.history().revision() != parsed.historyRevision()) {
+            throw new McpDomainSupport.Stale(
+                    "expectedState does not match current historyRevision. " + McpListQuery.STALE_RECOVERY_HINT);
+        }
+        if (fullToken) {
+            if (!Objects.equals(
+                    expected.get("historyAvailability"),
+                    actual.history().availability().name())) {
+                throw new McpDomainSupport.Stale("expectedState does not match current historyAvailability. "
+                        + McpListQuery.STALE_RECOVERY_HINT);
+            }
+            if (!Objects.equals(expected.get("providerVersion"), actual.providerVersion())) {
+                throw new McpDomainSupport.Stale(
+                        "expectedState does not match current providerVersion. " + McpListQuery.STALE_RECOVERY_HINT);
+            }
+        }
     }
 
     void requireExpectedState(
@@ -634,8 +738,12 @@ final class McpArtPathGlueSupport {
                         entry("offset", nonNegativeInteger()),
                         entry("limit", integer(1, maxLimit)),
                         entry("total", nonNegativeInteger()),
-                        entry("nextOffset", nullableNonNegativeInteger())),
-                List.of("items", "offset", "limit", "total", "nextOffset"));
+                        entry("nextOffset", nullableNonNegativeInteger()),
+                        entry(McpListQuery.SNAPSHOT_STATE, nullable(McpExpectedState.schema())),
+                        entry(
+                                McpListQuery.SNAPSHOT_STATE_AVAILABILITY,
+                                enumSchema(List.of("AVAILABLE", "UNAVAILABLE")))),
+                List.of("items", "offset", "limit", "total", "nextOffset", McpListQuery.SNAPSHOT_STATE));
     }
 
     static Map<String, Object> historySchema() {

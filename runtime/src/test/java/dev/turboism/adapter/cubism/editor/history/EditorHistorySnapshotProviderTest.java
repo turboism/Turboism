@@ -311,6 +311,55 @@ class EditorHistorySnapshotProviderTest {
     }
 
     @Test
+    void aBeforeVetoShortCircuitsTheMoveAndPublishesNoPhase() throws Exception {
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final Manager manager = new Manager();
+            manager.entries.add(new Entry("First", true));
+            manager.entries.add(new Entry("Second", true));
+            manager.position = 2;
+            Host.document = new Document(manager);
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final dev.turboism.core.event.RuntimeEventBroker.Owner observer = broker.admit("history-veto");
+            final List<String> phases = new java.util.concurrent.CopyOnWriteArrayList<>();
+            broker.subscribe(
+                    observer.key(),
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Before.class,
+                    event -> phases.add("before"));
+            broker.subscribe(
+                    observer.key(),
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.On.class,
+                    event -> phases.add("on"));
+            broker.subscribe(
+                    observer.key(),
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After.class,
+                    event -> phases.add("after"));
+            final List<String> vetoes = new java.util.concurrent.CopyOnWriteArrayList<>();
+            broker.subscribe(
+                    observer.key(), dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.BeforeVeto.class, event -> {
+                        vetoes.add(event.kind() + ":" + event.targetPosition().orElse(-1));
+                        event.cancel("history locked");
+                    });
+            observer.activate();
+            final EditorHistorySnapshotProvider provider =
+                    new EditorHistorySnapshotProvider(() -> Optional.of(resolver()), () -> 9);
+            provider.attachEventBroker(broker);
+            final HistorySnapshot before = provider.snapshot();
+
+            final HistoryMoveResult result = provider.moveTo(before, 1);
+
+            assertEquals(HistoryMoveResult.Outcome.NO_CHANGE, result.outcome());
+            assertEquals("history.move.vetoed", result.diagnosticId().orElseThrow());
+            assertEquals(List.of("MOVE_TO:1"), vetoes);
+            assertEquals(2, manager.position, "a vetoed move must leave the host cursor untouched");
+            assertEquals(List.of(), phases, "a vetoed move publishes no Before, On or After");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     void bindingIdentityRejectsDocumentAndManagerFocusDrift() {
         final Manager firstManager = managerAt(1);
         final Document firstDocument = new Document(firstManager);

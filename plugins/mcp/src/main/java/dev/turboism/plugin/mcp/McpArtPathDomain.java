@@ -176,12 +176,13 @@ final class McpArtPathDomain {
     }
 
     private Map<String, Object> list(final Map<String, Object> arguments) {
-        only(arguments, "operation", "offset", "limit");
+        only(arguments, "operation", "offset", "limit", McpListQuery.EXPECTED_STATE);
         final int offset = optionalInteger(arguments, "offset", 0, 0, Integer.MAX_VALUE);
         final int limit = optionalInteger(arguments, "limit", DEFAULT_LIMIT, 1, MAX_LIMIT);
         final Context context = context();
+        SUPPORT.verifyReadExpectedState(arguments, context);
         return SUPPORT.success(
-                "list", context, page(context.artPaths().all(), offset, limit, McpArtPathDomain::artPath));
+                "list", context, page(context.artPaths().all(), offset, limit, context, McpArtPathDomain::artPath));
     }
 
     private Map<String, Object> get(final Map<String, Object> arguments) {
@@ -192,12 +193,15 @@ final class McpArtPathDomain {
     }
 
     private Map<String, Object> brushes(final Map<String, Object> arguments) {
-        only(arguments, "operation", "offset", "limit");
+        only(arguments, "operation", "offset", "limit", McpListQuery.EXPECTED_STATE);
         final int offset = optionalInteger(arguments, "offset", 0, 0, Integer.MAX_VALUE);
         final int limit = optionalInteger(arguments, "limit", DEFAULT_LIMIT, 1, MAX_LIMIT);
         final Context context = context();
+        SUPPORT.verifyReadExpectedState(arguments, context);
         return SUPPORT.success(
-                "brushes", context, page(context.artPaths().brushes(), offset, limit, McpArtPathDomain::brushPreset));
+                "brushes",
+                context,
+                page(context.artPaths().brushes(), offset, limit, context, McpArtPathDomain::brushPreset));
     }
 
     private Map<String, Object> defaultBrush(final Map<String, Object> arguments) {
@@ -1361,7 +1365,10 @@ final class McpArtPathDomain {
                                                 integerSchema(
                                                         "Maximum items to return (list or brushes, 1..200).",
                                                         1,
-                                                        MAX_LIMIT))),
+                                                        MAX_LIMIT)),
+                                        entry(
+                                                McpListQuery.EXPECTED_STATE,
+                                                oneOf(McpExpectedState.schema(), SUPPORT.stateTokenSchema()))),
                                 List.of("operation"))),
                 entry(
                         "outputSchema",

@@ -1,6 +1,12 @@
 package dev.turboism.plugin.mcp;
 
 import static dev.turboism.plugin.mcp.McpSchemas.*;
+import static dev.turboism.plugin.mcp.McpToolArgParsers.optionalBoolean;
+import static dev.turboism.plugin.mcp.McpToolArgParsers.optionalFloat;
+import static dev.turboism.plugin.mcp.McpToolArgParsers.optionalNonNegativeInt;
+import static dev.turboism.plugin.mcp.McpToolArgParsers.optionalNullableBoolean;
+import static dev.turboism.plugin.mcp.McpToolArgParsers.optionalTrimmedText;
+import static dev.turboism.plugin.mcp.McpToolArgParsers.requiredTrimmedText;
 import static dev.turboism.plugin.mcp.McpWriteResults.envelope;
 
 import dev.turboism.sdk.cubism.CubismFacade;
@@ -168,7 +174,7 @@ final class McpExpressionPoseTools {
     }
 
     private Map<String, Object> window(final Map<String, Object> args) {
-        final String action = requiredText(args, ARG_ACTION, MAX_NAME_LENGTH);
+        final String action = requiredTrimmedText(args, ARG_ACTION, MAX_NAME_LENGTH);
         try {
             final ViewerWindowState state =
                     switch (action) {
@@ -179,7 +185,7 @@ final class McpExpressionPoseTools {
                         case ACTION_SAVE_PROJECT -> execution.ui(() -> service().saveProject());
                         case ACTION_SAVE_PROJECT_AS -> saveProjectAs(args);
                         case ACTION_PREVIEW_EXPRESSION -> {
-                            final String name = requiredText(args, ARG_NAME, MAX_NAME_LENGTH);
+                            final String name = requiredTrimmedText(args, ARG_NAME, MAX_NAME_LENGTH);
                             yield execution.ui(() -> service().previewExpression(name));
                         }
                         case ACTION_SYNC_POSE_PREVIEW ->
@@ -193,7 +199,7 @@ final class McpExpressionPoseTools {
     }
 
     private ViewerWindowState openProject(final Map<String, Object> args) {
-        final String grantId = requiredText(args, ARG_GRANT_ID, MAX_NAME_LENGTH);
+        final String grantId = requiredTrimmedText(args, ARG_GRANT_ID, MAX_NAME_LENGTH);
         final String session = McpRequestRegistry.currentSessionId();
         try (McpFileGrantDomain.Lease lease =
                 grants.consumeAllowedExtensions(session, grantId, UserFileMode.READ, MODEL3_EXTENSIONS)) {
@@ -202,7 +208,7 @@ final class McpExpressionPoseTools {
     }
 
     private ViewerWindowState saveProjectAs(final Map<String, Object> args) {
-        final String grantId = requiredText(args, ARG_GRANT_ID, MAX_NAME_LENGTH);
+        final String grantId = requiredTrimmedText(args, ARG_GRANT_ID, MAX_NAME_LENGTH);
         final String session = McpRequestRegistry.currentSessionId();
         try (McpFileGrantDomain.Lease lease =
                 grants.consumeAllowedExtensions(session, grantId, UserFileMode.WRITE, MODEL3_EXTENSIONS)) {
@@ -211,7 +217,7 @@ final class McpExpressionPoseTools {
     }
 
     private Map<String, Object> expressions(final Map<String, Object> args) {
-        final String action = requiredText(args, ARG_ACTION, MAX_NAME_LENGTH);
+        final String action = requiredTrimmedText(args, ARG_ACTION, MAX_NAME_LENGTH);
         try {
             return switch (action) {
                 case ACTION_LIST -> {
@@ -229,21 +235,21 @@ final class McpExpressionPoseTools {
                     yield envelope(out);
                 }
                 case ACTION_GET -> {
-                    final String name = requiredText(args, ARG_NAME, MAX_NAME_LENGTH);
+                    final String name = requiredTrimmedText(args, ARG_NAME, MAX_NAME_LENGTH);
                     final ExpressionSnapshot snapshot =
                             execution.ui(() -> service().expression(name));
                     yield envelope(expressionPayload(action, snapshot));
                 }
                 case ACTION_CREATE -> {
-                    final String name = requiredText(args, ARG_NAME, MAX_NAME_LENGTH);
-                    final String fileName = optionalText(args, ARG_FILE_NAME, MAX_NAME_LENGTH);
+                    final String name = requiredTrimmedText(args, ARG_NAME, MAX_NAME_LENGTH);
+                    final String fileName = optionalTrimmedText(args, ARG_FILE_NAME, MAX_NAME_LENGTH);
                     final ExpressionSnapshot snapshot =
                             execution.ui(() -> service().createExpression(name, fileName));
                     yield envelope(expressionPayload(action, snapshot));
                 }
                 case ACTION_IMPORT -> {
-                    final String name = requiredText(args, ARG_NAME, MAX_NAME_LENGTH);
-                    final String grantId = requiredText(args, ARG_GRANT_ID, MAX_NAME_LENGTH);
+                    final String name = requiredTrimmedText(args, ARG_NAME, MAX_NAME_LENGTH);
+                    final String grantId = requiredTrimmedText(args, ARG_GRANT_ID, MAX_NAME_LENGTH);
                     final String session = McpRequestRegistry.currentSessionId();
                     try (McpFileGrantDomain.Lease lease =
                             grants.consumeAllowedExtensions(session, grantId, UserFileMode.READ, EXP3_EXTENSIONS)) {
@@ -259,14 +265,14 @@ final class McpExpressionPoseTools {
                     yield envelope(expressionPayload(action, snapshot));
                 }
                 case ACTION_SAVE -> {
-                    final String name = requiredText(args, ARG_NAME, MAX_NAME_LENGTH);
+                    final String name = requiredTrimmedText(args, ARG_NAME, MAX_NAME_LENGTH);
                     final ExpressionSnapshot snapshot =
                             execution.ui(() -> service().saveExpression(name));
                     yield envelope(expressionPayload(action, snapshot));
                 }
                 case ACTION_SAVE_TO -> {
-                    final String name = requiredText(args, ARG_NAME, MAX_NAME_LENGTH);
-                    final String grantId = requiredText(args, ARG_GRANT_ID, MAX_NAME_LENGTH);
+                    final String name = requiredTrimmedText(args, ARG_NAME, MAX_NAME_LENGTH);
+                    final String grantId = requiredTrimmedText(args, ARG_GRANT_ID, MAX_NAME_LENGTH);
                     final String session = McpRequestRegistry.currentSessionId();
                     try (McpFileGrantDomain.Lease lease =
                             grants.consumeAllowedExtensions(session, grantId, UserFileMode.WRITE, EXP3_EXTENSIONS)) {
@@ -276,7 +282,7 @@ final class McpExpressionPoseTools {
                     }
                 }
                 case ACTION_DELETE -> {
-                    final String name = requiredText(args, ARG_NAME, MAX_NAME_LENGTH);
+                    final String name = requiredTrimmedText(args, ARG_NAME, MAX_NAME_LENGTH);
                     final ViewerWindowState state = execution.ui(() -> service().deleteExpression(name));
                     yield envelope(windowPayload(action, state));
                 }
@@ -288,7 +294,7 @@ final class McpExpressionPoseTools {
     }
 
     private Map<String, Object> pose(final Map<String, Object> args) {
-        final String action = requiredText(args, ARG_ACTION, MAX_NAME_LENGTH);
+        final String action = requiredTrimmedText(args, ARG_ACTION, MAX_NAME_LENGTH);
         try {
             return switch (action) {
                 case ACTION_GET -> {
@@ -296,12 +302,12 @@ final class McpExpressionPoseTools {
                     yield envelope(posePayload(action, snapshot));
                 }
                 case ACTION_CREATE -> {
-                    final String fileName = optionalText(args, ARG_FILE_NAME, MAX_NAME_LENGTH);
+                    final String fileName = optionalTrimmedText(args, ARG_FILE_NAME, MAX_NAME_LENGTH);
                     final PoseSnapshot snapshot = execution.ui(() -> service().createPose(fileName));
                     yield envelope(posePayload(action, snapshot));
                 }
                 case ACTION_IMPORT -> {
-                    final String grantId = requiredText(args, ARG_GRANT_ID, MAX_NAME_LENGTH);
+                    final String grantId = requiredTrimmedText(args, ARG_GRANT_ID, MAX_NAME_LENGTH);
                     final String session = McpRequestRegistry.currentSessionId();
                     try (McpFileGrantDomain.Lease lease =
                             grants.consumeAllowedExtensions(session, grantId, UserFileMode.READ, POSE3_EXTENSIONS)) {
@@ -320,7 +326,7 @@ final class McpExpressionPoseTools {
                     yield envelope(posePayload(action, snapshot));
                 }
                 case ACTION_SAVE_TO -> {
-                    final String grantId = requiredText(args, ARG_GRANT_ID, MAX_NAME_LENGTH);
+                    final String grantId = requiredTrimmedText(args, ARG_GRANT_ID, MAX_NAME_LENGTH);
                     final String session = McpRequestRegistry.currentSessionId();
                     try (McpFileGrantDomain.Lease lease =
                             grants.consumeAllowedExtensions(session, grantId, UserFileMode.WRITE, POSE3_EXTENSIONS)) {
@@ -341,7 +347,7 @@ final class McpExpressionPoseTools {
     }
 
     private static ExpressionUpdateRequest parseExpressionUpdate(final Map<String, Object> args) {
-        final String name = requiredText(args, ARG_NAME, MAX_NAME_LENGTH);
+        final String name = requiredTrimmedText(args, ARG_NAME, MAX_NAME_LENGTH);
         final Integer fadeInMs = optionalNonNegativeInt(args, ARG_FADE_IN_MS, MAX_FADE_MS);
         final boolean clearFadeInMs = optionalBoolean(args, ARG_CLEAR_FADE_IN_MS, false);
         final Integer fadeOutMs = optionalNonNegativeInt(args, ARG_FADE_OUT_MS, MAX_FADE_MS);
@@ -361,9 +367,9 @@ final class McpExpressionPoseTools {
                 }
                 @SuppressWarnings("unchecked")
                 final Map<String, Object> entry = (Map<String, Object>) map;
-                final String parameterId = requiredText(entry, ARG_PARAMETER_ID, MAX_NAME_LENGTH);
+                final String parameterId = requiredTrimmedText(entry, ARG_PARAMETER_ID, MAX_NAME_LENGTH);
                 final Boolean enabled = optionalNullableBoolean(entry, ARG_ENABLED);
-                final String rawBlend = optionalText(entry, ARG_BLEND_MODE, 64);
+                final String rawBlend = optionalTrimmedText(entry, ARG_BLEND_MODE, 64);
                 final BlendMode blendMode = rawBlend == null ? null : BlendMode.fromExp3Name(rawBlend);
                 final Float value = optionalFloat(entry, ARG_VALUE);
                 updates.add(new ExpressionParameterUpdate(parameterId, enabled, blendMode, value));
@@ -390,9 +396,9 @@ final class McpExpressionPoseTools {
                 }
                 @SuppressWarnings("unchecked")
                 final Map<String, Object> entry = (Map<String, Object>) map;
-                final String partId = requiredText(entry, ARG_PART_ID, MAX_NAME_LENGTH);
+                final String partId = requiredTrimmedText(entry, ARG_PART_ID, MAX_NAME_LENGTH);
                 final Integer groupIndex = optionalNonNegativeInt(entry, ARG_GROUP_INDEX, MAX_GROUP_INDEX);
-                final String linkPartId = optionalText(entry, ARG_LINK_PART_ID, MAX_NAME_LENGTH);
+                final String linkPartId = optionalTrimmedText(entry, ARG_LINK_PART_ID, MAX_NAME_LENGTH);
                 updates.add(new PoseRowUpdate(partId, groupIndex, linkPartId));
             }
         }
@@ -497,78 +503,6 @@ final class McpExpressionPoseTools {
 
     private static Map<String, Object> error(final RuntimeException failure) {
         return McpPhysicsDomain.error(failure);
-    }
-
-    private static String requiredText(final Map<String, Object> args, final String key, final int maxLength) {
-        final String value = optionalText(args, key, maxLength);
-        if (value == null) {
-            throw new IllegalArgumentException(key + " is required");
-        }
-        return value;
-    }
-
-    private static String optionalText(final Map<String, Object> args, final String key, final int maxLength) {
-        final Object raw = args.get(key);
-        if (raw == null) {
-            return null;
-        }
-        if (!(raw instanceof String text)) {
-            throw new IllegalArgumentException(key + " must be a string");
-        }
-        final String trimmed = text.trim();
-        if (trimmed.isEmpty()) {
-            return null;
-        }
-        if (trimmed.length() > maxLength) {
-            throw new IllegalArgumentException(key + " exceeds maximum length " + maxLength);
-        }
-        return trimmed;
-    }
-
-    private static boolean optionalBoolean(final Map<String, Object> args, final String key, final boolean fallback) {
-        final Boolean value = optionalNullableBoolean(args, key);
-        return value == null ? fallback : value.booleanValue();
-    }
-
-    private static Boolean optionalNullableBoolean(final Map<String, Object> args, final String key) {
-        final Object raw = args.get(key);
-        if (raw == null) {
-            return null;
-        }
-        if (raw instanceof Boolean b) {
-            return b;
-        }
-        throw new IllegalArgumentException(key + " must be a boolean");
-    }
-
-    private static Integer optionalNonNegativeInt(final Map<String, Object> args, final String key, final int max) {
-        final Object raw = args.get(key);
-        if (raw == null) {
-            return null;
-        }
-        if (!(raw instanceof Number number)) {
-            throw new IllegalArgumentException(key + " must be an integer");
-        }
-        final int value = number.intValue();
-        if (value < 0 || value > max) {
-            throw new IllegalArgumentException(key + " must be between 0 and " + max);
-        }
-        return value;
-    }
-
-    private static Float optionalFloat(final Map<String, Object> args, final String key) {
-        final Object raw = args.get(key);
-        if (raw == null) {
-            return null;
-        }
-        if (!(raw instanceof Number number)) {
-            throw new IllegalArgumentException(key + " must be a number");
-        }
-        final float value = number.floatValue();
-        if (!Float.isFinite(value)) {
-            throw new IllegalArgumentException(key + " must be finite");
-        }
-        return value;
     }
 
     private static Map<String, Object> definition(

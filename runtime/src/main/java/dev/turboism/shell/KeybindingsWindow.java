@@ -1,12 +1,18 @@
 package dev.turboism.shell;
 
+import dev.turboism.core.io.DurableFile;
+import dev.turboism.core.io.WriteOptions;
 import dev.turboism.internal.core.KeybindingService;
 import dev.turboism.keybinding.KeyStrokeCodec;
+import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.Font;
 import java.awt.KeyboardFocusManager;
 import java.awt.Window;
 import java.awt.event.ComponentAdapter;
@@ -20,7 +26,9 @@ import java.awt.event.WindowEvent;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -30,6 +38,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiFunction;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
@@ -40,6 +52,7 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
+import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.JToggleButton;
 import javax.swing.KeyStroke;
@@ -61,6 +74,13 @@ import javax.swing.table.TableRowSorter;
  */
 final class KeybindingsWindow implements AutoCloseable {
 
+    private static final String TRANSFER_THREAD_NAME = "turboism-keybindings-transfer";
+    private static final int PREVIEW_WIDTH = 620;
+    private static final int PREVIEW_HEIGHT = 460;
+    private static final Color CONFLICT_BANNER_BG = new Color(0xFFF7E6);
+    private static final Color CONFLICT_BANNER_BORDER = new Color(0xE6B800);
+    private static final Color CONFLICT_BANNER_FG = new Color(0x664D03);
+
     @FunctionalInterface
     interface ConfirmPrompt {
         boolean confirm(Window owner, String title, String message);
@@ -76,12 +96,22 @@ final class KeybindingsWindow implements AutoCloseable {
         Path choose(Window owner, String title, boolean save);
     }
 
+    @FunctionalInterface
+    interface ImportPreviewConfirmer {
+        boolean confirm(Window owner, KeybindingService.ProfileImportPreview preview);
+    }
+
     private final PluginLocalization i18n;
     private final KeybindingService keybindings;
     private final BiFunction<Window, String, String> capturer;
     private final ConfirmPrompt confirmer;
     private final MessagePrompt messenger;
     private final FilePrompt fileChooser;
+    private final Executor transferExecutor;
+    private final ExecutorService ownedTransferExecutor;
+    private final ImportPreviewConfirmer previewConfirmer;
+    private final AtomicBoolean closed = new AtomicBoolean();
+    private final AtomicBoolean transferInProgress = new AtomicBoolean();
     private JDialog dialog;
     private Model model;
     private JTable table;
@@ -95,6 +125,8 @@ final class KeybindingsWindow implements AutoCloseable {
     private JButton clear;
     private JButton disable;
     private JButton remove;
+    private JButton addNative;
+    private JButton refreshButton;
     private JButton resetAll;
     private JButton importProfile;
     private JButton exportProfile;
@@ -104,14 +136,19 @@ final class KeybindingsWindow implements AutoCloseable {
     private boolean updatingFilterFromRecorder;
 
     KeybindingsWindow(final PluginLocalization i18n, final KeybindingService keybindings) {
-        this(i18n, keybindings, null, null, null, null);
+        this(i18n, keybindings, null, null, null, null, null, null);
+    }
+
+    KeybindingsWindow(
+            final PluginLocalization i18n, final KeybindingService keybindings, final Executor transferExecutor) {
+        this(i18n, keybindings, null, null, null, null, transferExecutor, null);
     }
 
     KeybindingsWindow(
             final PluginLocalization i18n,
             final KeybindingService keybindings,
             final BiFunction<Window, String, String> capturer) {
-        this(i18n, keybindings, capturer, null, null, null);
+        this(i18n, keybindings, capturer, null, null, null, null, null);
     }
 
     KeybindingsWindow(
@@ -121,18 +158,42 @@ final class KeybindingsWindow implements AutoCloseable {
             final ConfirmPrompt confirmer,
             final MessagePrompt messenger,
             final FilePrompt fileChooser) {
+        this(i18n, keybindings, capturer, confirmer, messenger, fileChooser, null, null);
+    }
+
+    KeybindingsWindow(
+            final PluginLocalization i18n,
+            final KeybindingService keybindings,
+            final BiFunction<Window, String, String> capturer,
+            final ConfirmPrompt confirmer,
+            final MessagePrompt messenger,
+            final FilePrompt fileChooser,
+            final Executor transferExecutor,
+            final ImportPreviewConfirmer previewConfirmer) {
         this.i18n = Objects.requireNonNull(i18n, "i18n");
         this.keybindings = Objects.requireNonNull(keybindings, "keybindings");
         this.capturer = capturer != null ? capturer : this::capture;
         this.confirmer = confirmer != null ? confirmer : CoreDialogs::confirm;
         this.messenger = messenger != null ? messenger : CoreDialogs::message;
         this.fileChooser = fileChooser != null ? fileChooser : this::chooseProfileFile;
+        if (transferExecutor != null) {
+            this.transferExecutor = transferExecutor;
+            this.ownedTransferExecutor = null;
+        } else {
+            this.ownedTransferExecutor =
+                    RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName(TRANSFER_THREAD_NAME));
+            this.transferExecutor = this.ownedTransferExecutor;
+        }
+        this.previewConfirmer = previewConfirmer != null ? previewConfirmer : this::showImportPreviewDialog;
     }
 
     void show() {
         CoreDialogs.onEdt(() -> {
+            if (closed.get()) return;
             if (dialog == null) dialog = createDialog();
-            if (feedback != null) feedback.showIdle(text("keybindings.table.hint"));
+            if (feedback != null && !transferInProgress.get()) {
+                feedback.showIdle(text("keybindings.table.hint"));
+            }
             refresh();
             CoreDialogs.show(dialog);
         });
@@ -140,6 +201,10 @@ final class KeybindingsWindow implements AutoCloseable {
 
     @Override
     public void close() {
+        closed.set(true);
+        if (ownedTransferExecutor != null) {
+            ownedTransferExecutor.shutdownNow();
+        }
         CoreDialogs.onEdt(() -> {
             stopRecordKeys();
             if (dialog != null) dialog.dispose();
@@ -156,6 +221,8 @@ final class KeybindingsWindow implements AutoCloseable {
             clear = null;
             disable = null;
             remove = null;
+            addNative = null;
+            refreshButton = null;
             resetAll = null;
             importProfile = null;
             exportProfile = null;
@@ -223,6 +290,7 @@ final class KeybindingsWindow implements AutoCloseable {
         table.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(final MouseEvent event) {
+                if (transferInProgress.get() || !table.isEnabled()) return;
                 if (!SwingUtilities.isLeftMouseButton(event) || event.getClickCount() != 2) return;
                 final int viewRow = table.rowAtPoint(event.getPoint());
                 if (viewRow < 0) return;
@@ -283,11 +351,12 @@ final class KeybindingsWindow implements AutoCloseable {
         remove = new JButton(text("keybindings.remove"));
         remove.setToolTipText(text("keybindings.remove.tooltip"));
         remove.addActionListener(ignored -> mutate(row -> keybindings.removeRow(row.id())));
-        final JButton addNative = new JButton(text("keybindings.add-native"));
+        addNative = new JButton(text("keybindings.add-native"));
         addNative.setToolTipText(text("keybindings.add-native.tooltip"));
         addNative.addActionListener(ignored -> addNativeCommand());
-        final JButton refresh = new JButton(text("common.refresh"));
-        refresh.addActionListener(ignored -> {
+        refreshButton = new JButton(text("common.refresh"));
+        refreshButton.addActionListener(ignored -> {
+            if (transferInProgress.get()) return;
             if (feedback != null) feedback.showIdle(text("keybindings.table.hint"));
             refresh();
         });
@@ -316,7 +385,7 @@ final class KeybindingsWindow implements AutoCloseable {
         buttons.add(disable);
         buttons.add(addNative);
         buttons.add(remove);
-        buttons.add(refresh);
+        buttons.add(refreshButton);
         buttons.add(close);
 
         feedback = new ActionFeedback(i18n);
@@ -329,6 +398,7 @@ final class KeybindingsWindow implements AutoCloseable {
         value.add(filtering, BorderLayout.NORTH);
         value.add(tableEmptyState, BorderLayout.CENTER);
         value.add(bottom, BorderLayout.SOUTH);
+        this.dialog = value;
         updateTableEmptyState();
         updateButtons();
         return value;
@@ -483,8 +553,9 @@ final class KeybindingsWindow implements AutoCloseable {
 
     private void updateButtons() {
         if (bind == null) return;
+        final boolean busy = transferInProgress.get();
         final KeybindingService.Row row = selected();
-        final boolean selected = row != null;
+        final boolean selected = !busy && row != null;
         bind.setEnabled(selected);
         clear.setEnabled(selected);
         disable.setEnabled(selected && !row.disabled());
@@ -499,6 +570,7 @@ final class KeybindingsWindow implements AutoCloseable {
 
     /** Runs a row mutation then re-reads the snapshot; failures surface inline in {@link ActionFeedback}. */
     private void mutate(final java.util.function.Consumer<KeybindingService.Row> mutation) {
+        if (transferInProgress.get()) return;
         final KeybindingService.Row row = selected();
         if (row == null) return;
         try {
@@ -515,6 +587,7 @@ final class KeybindingsWindow implements AutoCloseable {
     }
 
     private void bindSelected() {
+        if (transferInProgress.get()) return;
         stopRecordKeys();
         final KeybindingService.Row row = selected();
         if (row == null) return;
@@ -532,6 +605,7 @@ final class KeybindingsWindow implements AutoCloseable {
     }
 
     private void resetAllBindings() {
+        if (transferInProgress.get()) return;
         stopRecordKeys();
         if (!confirmer.confirm(dialog, text("keybindings.reset-all.title"), text("keybindings.reset-all.confirm"))) {
             return;
@@ -550,33 +624,22 @@ final class KeybindingsWindow implements AutoCloseable {
     }
 
     private void importProfile() {
+        if (closed.get() || transferInProgress.get()) return;
         stopRecordKeys();
-        final Path file = fileChooser.choose(dialog, text("keybindings.import.title"), false);
+        final Path file = fileChooser.choose(resolveDialogOwner(), text("keybindings.import.title"), false);
         if (file == null) return;
+        if (!tryBeginTransfer(text("keybindings.import.busy"))) return;
         try {
-            if (Files.isSymbolicLink(file)) {
-                messenger.show(dialog, text("keybindings.import.error.title"), text("keybindings.import.error.failed"));
-                return;
-            }
-            if (Files.size(file) > KeybindingService.MAX_PROFILE_BYTES) {
-                messenger.show(
-                        dialog, text("keybindings.import.error.title"), text("keybindings.import.error.too-large"));
-                return;
-            }
-            final String json = Files.readString(file, StandardCharsets.UTF_8);
-            keybindings.importProfileJson(json);
-            if (feedback != null) {
-                feedback.showIdle(text("keybindings.table.hint"));
-            }
-            refresh();
-        } catch (IOException | RuntimeException failure) {
-            messenger.show(dialog, text("keybindings.import.error.title"), text("keybindings.import.error.failed"));
+            transferExecutor.execute(() -> runImportPreviewOnWorker(file));
+        } catch (RejectedExecutionException rejected) {
+            finishTransfer();
         }
     }
 
     private void exportProfile() {
+        if (closed.get() || transferInProgress.get()) return;
         stopRecordKeys();
-        final Path chosen = fileChooser.choose(dialog, text("keybindings.export.title"), true);
+        final Path chosen = fileChooser.choose(resolveDialogOwner(), text("keybindings.export.title"), true);
         if (chosen == null) return;
         final Path file = chosen.getFileName() != null
                         && !chosen.getFileName()
@@ -585,14 +648,474 @@ final class KeybindingsWindow implements AutoCloseable {
                                 .endsWith(".json")
                 ? chosen.resolveSibling(chosen.getFileName() + ".json")
                 : chosen;
+        if (!tryBeginTransfer(text("keybindings.export.busy"))) return;
         try {
-            final String json = keybindings.exportProfileJson();
-            Files.writeString(file, json, StandardCharsets.UTF_8);
-            if (feedback != null) {
-                feedback.showIdle(text("keybindings.table.hint"));
+            transferExecutor.execute(() -> runExportCheckOnWorker(file));
+        } catch (RejectedExecutionException rejected) {
+            finishTransfer();
+        }
+    }
+
+    private void runImportPreviewOnWorker(final Path file) {
+        boolean handedOff = false;
+        try {
+            if (closed.get()) return;
+            String json = null;
+            KeybindingService.ProfileImportPreview preview = null;
+            Throwable failure = null;
+            try {
+                if (Files.isSymbolicLink(file)) {
+                    throw new SymlinkRejectedException("keybinding profile is a symbolic link: " + file);
+                }
+                if (Files.size(file) > KeybindingService.MAX_PROFILE_BYTES) {
+                    throw new KeybindingService.ProfileValidationException(
+                            KeybindingService.ProfileValidationError.TOO_LARGE,
+                            "keybinding profile exceeds " + KeybindingService.MAX_PROFILE_BYTES + " bytes");
+                }
+                json = Files.readString(file, StandardCharsets.UTF_8);
+                preview = keybindings.previewImportProfileJson(json);
+            } catch (IOException | RuntimeException ex) {
+                failure = ex;
             }
-        } catch (IOException | RuntimeException failure) {
-            messenger.show(dialog, text("keybindings.export.error.title"), text("keybindings.export.error.failed"));
+            final String capturedJson = json;
+            final KeybindingService.ProfileImportPreview capturedPreview = preview;
+            final Throwable capturedFailure = failure;
+            CoreDialogs.onEdt(() -> handleImportPreviewOnEdt(capturedJson, capturedPreview, capturedFailure));
+            handedOff = true;
+        } finally {
+            if (!handedOff) {
+                finishTransfer();
+            }
+        }
+    }
+
+    private void handleImportPreviewOnEdt(
+            final String json, final KeybindingService.ProfileImportPreview preview, final Throwable failure) {
+        boolean handedOffToApply = false;
+        try {
+            if (!isUiAlive()) return;
+            if (failure != null) {
+                final String message = localizedImportError(failure);
+                if (feedback != null) {
+                    feedback.showError(message, null);
+                }
+                messenger.show(resolveDialogOwner(), text("keybindings.import.error.title"), message);
+                return;
+            }
+            final boolean accepted = previewConfirmer.confirm(resolveDialogOwner(), preview);
+            if (!accepted || !isUiAlive()) {
+                if (isUiAlive() && feedback != null) {
+                    feedback.showIdle(text("keybindings.table.hint"));
+                }
+                return;
+            }
+            if (feedback != null) {
+                feedback.showBusy(text("keybindings.import.applying"));
+            }
+            try {
+                transferExecutor.execute(() -> runImportApplyOnWorker(json, preview));
+                handedOffToApply = true;
+            } catch (RejectedExecutionException rejected) {
+                // Window closed or executor shut down between preview and apply; finally releases busy state.
+            }
+        } finally {
+            if (!handedOffToApply) {
+                finishTransfer();
+            }
+        }
+    }
+
+    private void runImportApplyOnWorker(final String json, final KeybindingService.ProfileImportPreview preview) {
+        boolean handedOff = false;
+        try {
+            if (closed.get()) return;
+            Throwable failure = null;
+            try {
+                keybindings.importProfileJson(json);
+            } catch (RuntimeException ex) {
+                failure = ex;
+            }
+            final Throwable capturedFailure = failure;
+            CoreDialogs.onEdt(() -> completeImportOnEdt(preview, capturedFailure));
+            handedOff = true;
+        } finally {
+            if (!handedOff) {
+                finishTransfer();
+            }
+        }
+    }
+
+    private void completeImportOnEdt(final KeybindingService.ProfileImportPreview preview, final Throwable failure) {
+        try {
+            if (!isUiAlive()) return;
+            if (failure != null) {
+                final String message = localizedImportError(failure);
+                if (feedback != null) {
+                    feedback.showError(message, null);
+                }
+                messenger.show(resolveDialogOwner(), text("keybindings.import.error.title"), message);
+                return;
+            }
+            refresh();
+            if (feedback != null) {
+                final int conflictCount =
+                        Math.max(preview.predictedConflicts(), model != null ? model.shadowedCount() : 0);
+                if (conflictCount > 0) {
+                    feedback.showSuccess(
+                            i18n.format("keybindings.import.success.conflicts", preview.totalChanges(), conflictCount),
+                            text("keybindings.import.action.show-conflicts"),
+                            this::showOnlyConflicts);
+                } else {
+                    feedback.showSuccess(i18n.format("keybindings.import.success", preview.totalChanges()));
+                }
+            }
+        } finally {
+            finishTransfer();
+        }
+    }
+
+    private void runExportCheckOnWorker(final Path file) {
+        boolean handedOff = false;
+        try {
+            if (closed.get()) return;
+            final boolean exists = Files.exists(file, LinkOption.NOFOLLOW_LINKS);
+            if (exists) {
+                CoreDialogs.onEdt(() -> handleExportOverwriteOnEdt(file));
+                handedOff = true;
+                return;
+            }
+            Throwable failure = null;
+            try {
+                writeExportedProfile(file);
+            } catch (IOException | RuntimeException ex) {
+                failure = ex;
+            }
+            final Throwable capturedFailure = failure;
+            CoreDialogs.onEdt(() -> completeExportOnEdt(file, capturedFailure));
+            handedOff = true;
+        } finally {
+            if (!handedOff) {
+                finishTransfer();
+            }
+        }
+    }
+
+    private void handleExportOverwriteOnEdt(final Path file) {
+        boolean handedOffToWrite = false;
+        try {
+            if (!isUiAlive()) return;
+            final String fileName =
+                    file.getFileName() != null ? file.getFileName().toString() : file.toString();
+            final boolean overwrite = confirmer.confirm(
+                    resolveDialogOwner(),
+                    text("keybindings.export.overwrite.title"),
+                    i18n.format("keybindings.export.overwrite.confirm", fileName));
+            if (!overwrite || !isUiAlive()) {
+                if (isUiAlive() && feedback != null) {
+                    feedback.showIdle(text("keybindings.table.hint"));
+                }
+                return;
+            }
+            try {
+                transferExecutor.execute(() -> runExportWriteOnWorker(file));
+                handedOffToWrite = true;
+            } catch (RejectedExecutionException rejected) {
+                // Window closed or executor shut down between confirmation and write.
+            }
+        } finally {
+            if (!handedOffToWrite) {
+                finishTransfer();
+            }
+        }
+    }
+
+    private void runExportWriteOnWorker(final Path file) {
+        boolean handedOff = false;
+        try {
+            if (closed.get()) return;
+            Throwable failure = null;
+            try {
+                writeExportedProfile(file);
+            } catch (IOException | RuntimeException ex) {
+                failure = ex;
+            }
+            final Throwable capturedFailure = failure;
+            CoreDialogs.onEdt(() -> completeExportOnEdt(file, capturedFailure));
+            handedOff = true;
+        } finally {
+            if (!handedOff) {
+                finishTransfer();
+            }
+        }
+    }
+
+    private void writeExportedProfile(final Path file) throws IOException {
+        final String json = keybindings.exportProfileJson();
+        final Path normalized = file.toAbsolutePath().normalize();
+        final Path parent = normalized.getParent();
+        if (parent != null) {
+            Files.createDirectories(parent);
+        }
+        DurableFile.at(normalized)
+                .withOptions(WriteOptions.DEFAULT.withAtomicity(WriteOptions.Atomicity.PREFERRED))
+                .replace(json.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private void completeExportOnEdt(final Path file, final Throwable failure) {
+        try {
+            if (!isUiAlive()) return;
+            if (failure != null) {
+                final String message = localizedExportError(failure);
+                if (feedback != null) {
+                    feedback.showError(message, null);
+                }
+                messenger.show(resolveDialogOwner(), text("keybindings.export.error.title"), message);
+                return;
+            }
+            if (feedback != null) {
+                feedback.showSuccess(i18n.format(
+                        "keybindings.export.success", file.toAbsolutePath().toString()));
+            }
+        } finally {
+            finishTransfer();
+        }
+    }
+
+    private void showOnlyConflicts() {
+        if (!isUiAlive()) return;
+        stopRecordKeys();
+        recordedStroke = null;
+        if (filterField != null && !filterField.getText().isEmpty()) {
+            filterField.setText("");
+        }
+        if (conflictsOnly != null && !conflictsOnly.isSelected()) {
+            conflictsOnly.setSelected(true);
+        }
+        applyFilter();
+    }
+
+    private boolean isUiAlive() {
+        return !closed.get() && dialog != null;
+    }
+
+    private Window resolveDialogOwner() {
+        return dialog != null && dialog.isDisplayable() ? dialog : null;
+    }
+
+    boolean isTransferInProgress() {
+        return transferInProgress.get();
+    }
+
+    private boolean tryBeginTransfer(final String busyMessage) {
+        if (closed.get() || !transferInProgress.compareAndSet(false, true)) {
+            return false;
+        }
+        applyTransferBusyOnEdt(true, busyMessage);
+        return true;
+    }
+
+    private void finishTransfer() {
+        transferInProgress.set(false);
+        if (!closed.get()) {
+            CoreDialogs.onEdt(() -> {
+                if (isUiAlive()) {
+                    applyTransferBusyOnEdt(false, null);
+                }
+            });
+        }
+    }
+
+    private void applyTransferBusyOnEdt(final boolean busy, final String busyMessage) {
+        final boolean enabled = !busy;
+        if (importProfile != null) importProfile.setEnabled(enabled);
+        if (exportProfile != null) exportProfile.setEnabled(enabled);
+        if (resetAll != null) resetAll.setEnabled(enabled);
+        if (addNative != null) addNative.setEnabled(enabled);
+        if (refreshButton != null) refreshButton.setEnabled(enabled);
+        if (table != null) table.setEnabled(enabled);
+        updateButtons();
+        if (busy && feedback != null && busyMessage != null) {
+            feedback.showBusy(busyMessage);
+        }
+    }
+
+    private boolean showImportPreviewDialog(final Window owner, final KeybindingService.ProfileImportPreview preview) {
+        final boolean[] accepted = {false};
+        final JDialog previewDialog = createImportPreviewDialog(owner, preview, accepted);
+        previewDialog.setVisible(true);
+        previewDialog.dispose();
+        return accepted[0];
+    }
+
+    /** Builds the modal import diff preview dialog (package-private for UI verification and screenshots). */
+    JDialog createImportPreviewDialog(
+            final Window owner, final KeybindingService.ProfileImportPreview preview, final boolean[] accepted) {
+        final JDialog previewDialog =
+                TurboismWindowFactory.dialog(owner, text("keybindings.import.preview.title"), true);
+        previewDialog.setLayout(new BorderLayout(0, 8));
+        previewDialog.setSize(PREVIEW_WIDTH, PREVIEW_HEIGHT);
+        previewDialog.setMinimumSize(new Dimension(500, 340));
+        previewDialog.setResizable(true);
+
+        final JPanel content = new JPanel(new BorderLayout(0, 10));
+        content.setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
+
+        if (preview.predictedConflicts() > 0) {
+            final JPanel banner = new JPanel(new BorderLayout());
+            banner.setBackground(CONFLICT_BANNER_BG);
+            banner.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(CONFLICT_BANNER_BORDER),
+                    BorderFactory.createEmptyBorder(8, 10, 8, 10)));
+            final JLabel notice = new JLabel("<html><body style='width: 480px'>"
+                    + escapeHtml(
+                            i18n.format("keybindings.import.preview.conflicts-warning", preview.predictedConflicts()))
+                    + "</body></html>");
+            notice.setForeground(CONFLICT_BANNER_FG);
+            notice.setFont(notice.getFont().deriveFont(Font.BOLD));
+            banner.add(notice, BorderLayout.CENTER);
+            content.add(banner, BorderLayout.NORTH);
+        }
+
+        final JTextArea summary = new JTextArea(formatImportPreviewSummary(preview));
+        summary.setEditable(false);
+        summary.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
+        summary.setLineWrap(true);
+        summary.setWrapStyleWord(true);
+        summary.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+        summary.setCaretPosition(0);
+        final JScrollPane scroll = new JScrollPane(summary);
+        scroll.setPreferredSize(new Dimension(PREVIEW_WIDTH - 40, PREVIEW_HEIGHT - 160));
+        content.add(scroll, BorderLayout.CENTER);
+
+        final JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 8));
+        final JButton cancelButton = new JButton(text("keybindings.import.preview.cancel"));
+        cancelButton.addActionListener(ignored -> {
+            accepted[0] = false;
+            previewDialog.setVisible(false);
+        });
+        final JButton applyButton = new JButton(text("keybindings.import.preview.apply"));
+        applyButton.setEnabled(preview.hasChanges());
+        applyButton.addActionListener(ignored -> {
+            accepted[0] = true;
+            previewDialog.setVisible(false);
+        });
+        footer.add(cancelButton);
+        footer.add(applyButton);
+
+        previewDialog.add(content, BorderLayout.CENTER);
+        previewDialog.add(footer, BorderLayout.SOUTH);
+        previewDialog.getRootPane().setDefaultButton(preview.hasChanges() ? applyButton : cancelButton);
+        previewDialog.setLocationRelativeTo(owner);
+        return previewDialog;
+    }
+
+    /** Formats a localized diff preview summary for the import confirmation dialog. */
+    String formatImportPreviewSummary(final KeybindingService.ProfileImportPreview preview) {
+        if (!preview.hasChanges()) {
+            return text("keybindings.import.preview.no-changes");
+        }
+        final StringBuilder out = new StringBuilder();
+        appendChangeSection(out, "keybindings.import.preview.section.plugin", preview.pluginChanges(), false);
+        appendChangeSection(out, "keybindings.import.preview.section.native", preview.nativeChanges(), false);
+        appendChangeSection(out, "keybindings.import.preview.section.custom", preview.customNativeChanges(), true);
+        return out.toString().trim();
+    }
+
+    private void appendChangeSection(
+            final StringBuilder out,
+            final String headingKey,
+            final List<KeybindingService.BindingChange> changes,
+            final boolean customSection) {
+        if (changes.isEmpty()) {
+            return;
+        }
+        out.append(text(headingKey)).append(" (").append(changes.size()).append(")\n");
+        for (final KeybindingService.BindingChange change : changes) {
+            final String label = change.label().isBlank() ? change.id() : change.label();
+            out.append("  • [")
+                    .append(changeKindLabel(change.kind()))
+                    .append("] ")
+                    .append(label)
+                    .append(": ")
+                    .append(displayPreviewValue(change.currentValue(), customSection))
+                    .append(" → ")
+                    .append(displayPreviewValue(change.incomingValue(), customSection))
+                    .append('\n');
+        }
+        out.append('\n');
+    }
+
+    private String changeKindLabel(final KeybindingService.ChangeKind kind) {
+        return switch (kind) {
+            case ADDED -> text("keybindings.import.preview.change.added");
+            case MODIFIED -> text("keybindings.import.preview.change.modified");
+            case REMOVED -> text("keybindings.import.preview.change.removed");
+        };
+    }
+
+    private String displayPreviewValue(final String value, final boolean customSection) {
+        if (value == null || value.isBlank()) {
+            return text(
+                    customSection
+                            ? "keybindings.import.preview.value.none"
+                            : "keybindings.import.preview.value.default");
+        }
+        if ("DISABLED".equals(value)) {
+            return text("keybindings.disabled");
+        }
+        return value;
+    }
+
+    private String localizedImportError(final Throwable failure) {
+        if (failure instanceof SymlinkRejectedException) {
+            return text("keybindings.import.error.symlink-rejected");
+        }
+        if (failure instanceof KeybindingService.ProfileValidationException validation) {
+            final String key = "keybindings.import.error."
+                    + validation.errorCode().name().toLowerCase(Locale.ROOT).replace('_', '-');
+            if (i18n.contains(key)) {
+                return text(key);
+            }
+        }
+        if (isPermissionDenied(failure)) {
+            return text("keybindings.import.error.permission-denied");
+        }
+        if (failure instanceof IOException) {
+            return text("keybindings.import.error.io-read");
+        }
+        return text("keybindings.import.error.failed");
+    }
+
+    private String localizedExportError(final Throwable failure) {
+        if (isPermissionDenied(failure)) {
+            return text("keybindings.export.error.permission-denied");
+        }
+        if (failure instanceof IOException) {
+            return text("keybindings.export.error.io-write");
+        }
+        return text("keybindings.export.error.failed");
+    }
+
+    private static boolean isPermissionDenied(final Throwable failure) {
+        Throwable cursor = failure;
+        while (cursor != null) {
+            if (cursor instanceof AccessDeniedException) {
+                return true;
+            }
+            cursor = cursor.getCause();
+        }
+        return false;
+    }
+
+    private static String escapeHtml(final String raw) {
+        return raw.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
+    private static final class SymlinkRejectedException extends IOException {
+        private static final long serialVersionUID = 1L;
+
+        private SymlinkRejectedException(final String message) {
+            super(message);
         }
     }
 
@@ -612,6 +1135,7 @@ final class KeybindingsWindow implements AutoCloseable {
     }
 
     private void addNativeCommand() {
+        if (transferInProgress.get()) return;
         stopRecordKeys();
         final JDialog form = TurboismWindowFactory.dialog(dialog, text("keybindings.add-native.title"), true);
         form.setLayout(new BorderLayout(8, 8));
@@ -851,6 +1375,16 @@ final class KeybindingsWindow implements AutoCloseable {
 
         boolean hasCollision(final int index) {
             return rows.get(index).conflict() || !collidingCommands(index).isEmpty();
+        }
+
+        int shadowedCount() {
+            int count = 0;
+            for (final KeybindingService.Row row : rows) {
+                if (row.conflict()) {
+                    count++;
+                }
+            }
+            return count;
         }
 
         @Override
