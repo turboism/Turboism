@@ -659,7 +659,13 @@ public final class PythonPluginManifestReader {
      * @param warnings non-fatal deprecation or migration warnings produced during manifest normalization
      */
     public record ParsedPythonPlugin(PluginDescriptor descriptor, PythonPluginSpec spec, List<String> warnings) {
-        /** Normalizes nullable warning list to an immutable copy. */
+        /**
+         * Validates required fields and normalizes a nullable warning list to an immutable copy.
+         *
+         * @param descriptor validated plugin descriptor
+         * @param spec resolved Python plugin execution spec
+         * @param warnings non-fatal deprecation or migration warnings
+         */
         public ParsedPythonPlugin {
             Objects.requireNonNull(descriptor, "descriptor");
             Objects.requireNonNull(spec, "spec");

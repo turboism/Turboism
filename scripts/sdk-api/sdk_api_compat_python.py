@@ -251,7 +251,7 @@ def _extract_docstring_deprecation(doc: str | None) -> dict[str, Any] | None:
     lines = [line.strip() for line in doc.splitlines()]
     for idx, line in enumerate(lines):
         if line == "Deprecated:" and idx + 1 < len(lines):
-            note = " ".join(l for l in lines[idx + 1 :] if l)
+            note = " ".join(part for part in lines[idx + 1 :] if part)
             if note:
                 return _parse_deprecation_message(note)
         if "is deprecated" in line.lower():
