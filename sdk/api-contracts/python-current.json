@@ -21704,7 +21704,8 @@
         },
         "ExportLifecycleEvent.After": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "ExportLifecycleEvent"
           ],
           "fields": {
             "descriptor": {
@@ -21728,7 +21729,8 @@
         },
         "ExportLifecycleEvent.Before": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "ExportLifecycleEvent"
           ],
           "fields": {
             "descriptor": {
@@ -21949,7 +21951,8 @@
         },
         "ExportLifecycleEvent.On": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "ExportLifecycleEvent"
           ],
           "fields": {
             "descriptor": {
