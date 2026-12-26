@@ -31,6 +31,15 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+from turboism_dev.plugin_sources import (
+    PLUGIN_ROOT,
+    PLUGIN_SOURCE_BUCKET,
+    iter_plugin_main_java_files,
+)
+
 
 CORE_PRODUCTION_ROOTS = (
     "sdk/src/main/java",
@@ -52,8 +61,7 @@ CORE_ROOT_TO_MODULE: dict[str, str] = {
     "runtime/src/main/java": "runtime",
     "runtime/src/tooling/java": "runtime/tooling",
 }
-PLUGIN_ROOT = "plugins"
-PLUGIN_REPORT_BUCKET = "plugins/**/src/main/java"
+PLUGIN_REPORT_BUCKET = PLUGIN_SOURCE_BUCKET
 
 # Recorded per-module ratchet ceilings for production Java sources (core + runtime tooling +
 # plugins). Unlisted plugins (including plugins/shared/*) default to 0. Lower entries whenever
@@ -65,7 +73,7 @@ SUPPRESS_WARNINGS_MAXIMUM_BY_MODULE: dict[str, int] = {
     "core/compatibility-policy": 0,
     "core/event-processor": 0,
     "bootstrap": 1,
-    "runtime": 303,
+    "runtime": 302,
     "runtime/tooling": 0,
     "plugins/acp": 8,
     "plugins/history-panel": 1,
@@ -294,14 +302,10 @@ def scan_repository(repo_root: Path) -> list[SuppressionFinding]:
             rel_path = java_file.relative_to(repo_root).as_posix()
             text = java_file.read_text(encoding="utf-8")
             findings.extend(scan_java_text(rel_path, text))
-    plugins_dir = repo_root / PLUGIN_ROOT
-    if plugins_dir.is_dir():
-        for java_file in sorted(plugins_dir.rglob("*.java")):
-            rel_path = java_file.relative_to(repo_root).as_posix()
-            if "/src/main/java/" not in rel_path:
-                continue
-            text = java_file.read_text(encoding="utf-8")
-            findings.extend(scan_java_text(rel_path, text))
+    for java_file in iter_plugin_main_java_files(repo_root):
+        rel_path = java_file.relative_to(repo_root).as_posix()
+        text = java_file.read_text(encoding="utf-8")
+        findings.extend(scan_java_text(rel_path, text))
     return findings
 
 

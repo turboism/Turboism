@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.mapping.verification.EditorCommandModelingVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorAddParameterForRotationDeformerRequest;
@@ -520,7 +521,7 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
 
     private static Method resolveCollectionAddMethod() {
         try {
-            return Collection.class.getMethod("add", Object.class);
+            return ReflectAccess.publicMethod(Collection.class, "add", Object.class);
         } catch (NoSuchMethodException e) {
             throw new ExceptionInInitializerError(e);
         }
