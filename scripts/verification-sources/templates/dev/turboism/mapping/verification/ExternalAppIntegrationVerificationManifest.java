@@ -175,6 +175,50 @@ public final class ExternalAppIntegrationVerificationManifest {
             "cubism.editor-command.external-app.start",
             "cubism.editor-command.external-app.stop");
 
+    /** Common verified selector aliases required by the external-application link service on Cubism 5.1.00+. */
+    public static final Set<String> LINK_SERVICE_COMMON_ALIASES = Set.of(
+            "cubism.editor-command.external-app.companion",
+            "cubism.editor-command.external-app.connected",
+            "cubism.editor-command.external-app.get-port",
+            "cubism.editor-command.external-app.get-remote",
+            "cubism.editor-command.external-app.instance",
+            "cubism.editor-command.external-app.manager",
+            "cubism.editor-command.external-app.set-port",
+            "cubism.editor-command.external-app.set-remote",
+            "cubism.editor-command.external-app.start",
+            "cubism.editor-command.external-app.stop",
+            "cubism.editor-command.external-app.sessions",
+            "cubism.editor-command.external-app.set-callback",
+            "cubism.editor-command.external-app.callback-field",
+            "cubism.editor-command.external-app.auth-instance",
+            "cubism.editor-command.external-app.auth-get-data",
+            "cubism.editor-command.external-app.auth-data-get-apps",
+            "cubism.editor-command.external-app.auth-save",
+            "cubism.editor-command.external-app.auth-load",
+            "cubism.editor-command.external-app.auth-clear",
+            "cubism.editor-command.external-app.auth-clear-old",
+            "cubism.editor-command.external-app.auth-exists",
+            "cubism.editor-command.external-app.auth-entry-access-time",
+            "cubism.editor-command.external-app.auth-entry-authorized",
+            "cubism.editor-command.external-app.auth-entry-unauthorized",
+            "cubism.editor-command.external-app.session-name",
+            "cubism.editor-command.external-app.session-token",
+            "cubism.editor-command.external-app.session-authorized",
+            "cubism.editor-command.external-app.session-connected",
+            "cubism.editor-command.external-app.session-id");
+
+    /** V1 authorization selector aliases for Cubism 5.1.00–5.1.01 (token-only auth API). */
+    public static final Set<String> AUTH_V1_ALIASES =
+            Set.of("cubism.editor-command.external-app.auth-get-v1", "cubism.editor-command.external-app.auth-set-v1");
+
+    /** V2 authorization selector aliases for Cubism 5.1.02+ (origin-scoped auth API and reset). */
+    public static final Set<String> AUTH_V2_ALIASES = Set.of(
+            "cubism.editor-command.external-app.auth-get-v2",
+            "cubism.editor-command.external-app.auth-set-v2",
+            "cubism.editor-command.external-app.auth-reset",
+            "cubism.editor-command.external-app.auth-entry-origin",
+            "cubism.editor-command.external-app.session-origin");
+
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
         final ReviewedSliceRecord record =
                 ReviewedSliceRecord.requireReviewed(RECORDS, artifact, "external-app-integration");

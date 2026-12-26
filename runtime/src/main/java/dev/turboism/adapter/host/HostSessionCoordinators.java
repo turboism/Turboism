@@ -55,6 +55,7 @@ final class HostSessionCoordinators {
     private final EditorObjectLifecycleCoordinator editorObjectLifecycle = new EditorObjectLifecycleCoordinator();
     private final DynamicEditorCommandAdapter dynamicEditorCommands =
             new DynamicEditorCommandAdapter(editorObjectLifecycle.clipboardEvents());
+    private final DynamicExternalAppLinkService dynamicExternalAppLink = new DynamicExternalAppLinkService();
     private final ParameterLifecycleCoordinator parameterLifecycle = new ParameterLifecycleCoordinator();
     private final PartLifecycleCoordinator partLifecycle = new PartLifecycleCoordinator();
     private final TextureAtlasLayoutCoordinator textureAtlasLayouts = new TextureAtlasLayoutCoordinator();
@@ -287,6 +288,21 @@ final class HostSessionCoordinators {
         return dynamicEditorCommands;
     }
 
+    DynamicExternalAppLinkService dynamicExternalAppLink() {
+        return dynamicExternalAppLink;
+    }
+
+    void publishExternalAppLinkStateChanged(
+            final dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent event) {
+        final RuntimeEventBroker broker;
+        synchronized (eventBrokerLock) {
+            broker = attachedEventBroker;
+        }
+        if (broker != null && event != null) {
+            broker.publishRuntime(event);
+        }
+    }
+
     ParameterLifecycleCoordinator parameterLifecycle() {
         return parameterLifecycle;
     }
@@ -512,6 +528,7 @@ final class HostSessionCoordinators {
         textureAtlasNativeInvocations.deactivate();
         editorObjectLifecycle.clipboardEvents().deactivate();
         dynamicEditorCommands.deactivate();
+        dynamicExternalAppLink.deactivate();
         final Outcome outcome = Outcome.attempt(dynamic::deactivate);
         recordDetachStep(timeline, mark, "bindings");
         final long bindingsMillis = (System.nanoTime() - mark[0]) / 1_000_000L;

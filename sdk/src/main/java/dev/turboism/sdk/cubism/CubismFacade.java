@@ -109,6 +109,20 @@ public interface CubismFacade {
     }
 
     /**
+     * Returns the optional native Cubism external-application WebSocket link lifecycle, session
+     * telemetry, and client authorization service.
+     *
+     * <p>Available on Cubism Editor {@code 5.1.00} and later. On earlier hosts, returns
+     * {@link dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService#unavailable()}.</p>
+     *
+     * @return the external-application link service
+     */
+    @dev.turboism.sdk.CubismEditor(from = "5.1.00")
+    default dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink() {
+        return dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.unavailable();
+    }
+
+    /**
      * Returns the host runtime identity and version snapshot.
      *
      * @return the runtime
