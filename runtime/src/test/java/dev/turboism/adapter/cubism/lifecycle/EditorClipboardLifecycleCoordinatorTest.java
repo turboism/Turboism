@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.lifecycle;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.core.event.PluginEventBus;
@@ -131,6 +132,116 @@ class EditorClipboardLifecycleCoordinatorTest {
                                     EditorClipboardLifecycleEvent.Operation.PASTE, true)),
                     List.copyOf(events));
         }
+    }
+
+    @Test
+    void vetoedCommandIsRejectedAndPublishesNoLifecyclePhase() throws Exception {
+        final List<EditorClipboardLifecycleEvent> events = new CopyOnWriteArrayList<>();
+        final List<EditorClipboardLifecycleEvent.BeforeVeto> vetoes = new CopyOnWriteArrayList<>();
+        final RuntimeEventBroker broker = createBroker(events);
+        final var owner = broker.admit("dev.test.clipboard.veto");
+        broker.subscribe(owner.key(), EditorClipboardLifecycleEvent.BeforeVeto.class, event -> {
+            vetoes.add(event);
+            event.cancel("clipboard locked");
+        });
+        owner.activate();
+        final boolean[] executed = {false};
+
+        try (var coordinator = new EditorClipboardLifecycleCoordinator()) {
+            coordinator.attachEventBroker(broker);
+            coordinator.connect(Set.of(EditorCommand.COPY, EditorCommand.CUT, EditorCommand.PASTE));
+
+            final EditorCommandResult result = coordinator.observeCommand(EditorCommand.COPY, () -> {
+                executed[0] = true;
+                return executed(EditorCommand.COPY);
+            });
+            flushEdt();
+
+            assertFalse(executed[0], "a vetoed command must never reach the native executor");
+            assertEquals(EditorCommandResult.Status.REJECTED, result.status());
+            assertEquals(1, vetoes.size());
+            assertEquals(
+                    EditorClipboardLifecycleEvent.Operation.COPY, vetoes.get(0).operation());
+            assertTrue(events.isEmpty(), "a vetoed command publishes no Before, On or After");
+        }
+    }
+
+    @Test
+    void vetoedShortcutIsConsumedWhileTextFieldFocusStaysFiltered() throws Exception {
+        final List<EditorClipboardLifecycleEvent> events = new CopyOnWriteArrayList<>();
+        final List<EditorClipboardLifecycleEvent.Operation> vetoes = new CopyOnWriteArrayList<>();
+        final RuntimeEventBroker broker = createBroker(events);
+        final var owner = broker.admit("dev.test.clipboard.shortcut.veto");
+        broker.subscribe(owner.key(), EditorClipboardLifecycleEvent.BeforeVeto.class, event -> {
+            vetoes.add(event.operation());
+            event.cancel("clipboard locked");
+        });
+        owner.activate();
+
+        try (var coordinator = new EditorClipboardLifecycleCoordinator()) {
+            coordinator.attachEventBroker(broker);
+            coordinator.connect(Set.of(EditorCommand.COPY, EditorCommand.CUT, EditorCommand.PASTE));
+
+            // Text-field focus never consults the veto and never emits an event.
+            final KeyEvent textFieldKey = shortcutKey(KeyEvent.VK_V);
+            assertFalse(coordinator.handleKeyEvent(textFieldKey, new JTextField()));
+            assertFalse(textFieldKey.isConsumed());
+            assertTrue(vetoes.isEmpty());
+            assertTrue(events.isEmpty());
+
+            final KeyEvent paste = shortcutKey(KeyEvent.VK_V);
+            assertTrue(coordinator.handleKeyEvent(paste, new JPanel()), "a vetoed shortcut is consumed");
+            assertTrue(paste.isConsumed());
+            final KeyEvent cut = shortcutKey(KeyEvent.VK_X);
+            assertTrue(coordinator.handleKeyEvent(cut, new JPanel()));
+            final KeyEvent copy = shortcutKey(KeyEvent.VK_C);
+            assertTrue(coordinator.handleKeyEvent(copy, new JPanel()));
+            flushEdt();
+
+            assertEquals(
+                    List.of(
+                            EditorClipboardLifecycleEvent.Operation.PASTE,
+                            EditorClipboardLifecycleEvent.Operation.CUT,
+                            EditorClipboardLifecycleEvent.Operation.COPY),
+                    List.copyOf(vetoes));
+            assertTrue(events.isEmpty(), "a vetoed shortcut publishes no Before, On or After");
+        }
+    }
+
+    @Test
+    void vetoedButtonPressBlocksTheActionAndPublishesNoLifecyclePhase() throws Exception {
+        final List<EditorClipboardLifecycleEvent> events = new CopyOnWriteArrayList<>();
+        final List<EditorClipboardLifecycleEvent.Operation> vetoes = new CopyOnWriteArrayList<>();
+        final RuntimeEventBroker broker = createBroker(events);
+        final var owner = broker.admit("dev.test.clipboard.button.veto");
+        broker.subscribe(owner.key(), EditorClipboardLifecycleEvent.BeforeVeto.class, event -> {
+            vetoes.add(event.operation());
+            event.cancel("clipboard locked");
+        });
+        owner.activate();
+
+        try (var coordinator = new EditorClipboardLifecycleCoordinator()) {
+            coordinator.attachEventBroker(broker);
+            coordinator.connect(Set.of(EditorCommand.COPY, EditorCommand.CUT, EditorCommand.PASTE));
+
+            final JButton button = new JButton();
+            button.setActionCommand("CMD_PASTE");
+            final MouseEvent press = buttonEvent(button, MouseEvent.MOUSE_PRESSED);
+            final MouseEvent release = buttonEvent(button, MouseEvent.MOUSE_RELEASED);
+
+            coordinator.handleAwtEvent(press);
+            coordinator.handleAwtEvent(release);
+            flushEdt();
+
+            assertTrue(press.isConsumed(), "a vetoed press must never arm the button action");
+            assertTrue(release.isConsumed(), "the matching release must not fire the action");
+            assertEquals(List.of(EditorClipboardLifecycleEvent.Operation.PASTE), List.copyOf(vetoes));
+            assertTrue(events.isEmpty(), "a vetoed button publishes no Before, On or After");
+        }
+    }
+
+    private static MouseEvent buttonEvent(final JButton button, final int id) {
+        return new MouseEvent(button, id, System.currentTimeMillis(), 0, 1, 1, 1, false);
     }
 
     private static KeyEvent shortcutKey(final int keyCode) {

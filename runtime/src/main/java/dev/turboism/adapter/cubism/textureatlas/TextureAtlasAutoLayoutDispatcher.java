@@ -82,6 +82,14 @@ public final class TextureAtlasAutoLayoutDispatcher {
             return false;
         }
         final java.util.Optional<String> selectedAlgorithm = java.util.Optional.of(algorithmId);
+        // A locked atlas layout refuses the plugin algorithm before any phase is published, so the
+        // selection produces neither a Before nor a settled After for this invocation.
+        if (lifecycleEvents
+                .veto(TextureAtlasLifecycleEvent.Operation.AUTO_LAYOUT, selectedAlgorithm)
+                .isPresent()) {
+            algorithms.release(lease);
+            return false;
+        }
         lifecycleEvents.before(TextureAtlasLifecycleEvent.Operation.AUTO_LAYOUT, selectedAlgorithm);
         try {
             final boolean applied = invoke(lease, selected.parallel());

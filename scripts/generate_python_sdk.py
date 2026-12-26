@@ -1628,6 +1628,37 @@ def compute_dispatch_table_hash(members: list[AdmittedMember]) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
+# One class file holds a bounded number of unique constant-pool entries, so the literal tables
+# (member names and canonical signature keys) are emitted into sibling part classes once the
+# admitted surface grows past a safe ceiling. Each part class carries at most LITERAL_PART_MEMBERS
+# members of names plus signatures, which keeps every generated class far below the JVM
+# 65535-entry class-file limit while the public dispatcher keeps its exact API.
+LITERAL_PART_MEMBERS = 4000
+
+
+def literal_part_class_name(part_index: int) -> str:
+    return f"GeneratedSdkDispatchLiterals{part_index}"
+
+
+def literal_part_index(method_id: int) -> int:
+    return method_id // LITERAL_PART_MEMBERS
+
+
+def emit_literal_part_method(
+    method_name: str,
+    parameter_name: str,
+    body_line,
+    chunk_members: list[AdmittedMember],
+) -> list[str]:
+    parameter_type = "String[]" if parameter_name == "names" else "Map<String, Integer>"
+    emitted = [f"    static void {method_name}(final {parameter_type} {parameter_name}) {{"]
+    for m in chunk_members:
+        emitted.append(f"        {body_line(m)}")
+    emitted.append("    }")
+    emitted.append("")
+    return emitted
+
+
 def render_java_dispatcher(
     admitted_classes: list[ClassInfo],
     members: list[AdmittedMember],
@@ -1636,6 +1667,7 @@ def render_java_dispatcher(
     CHUNK_SIZE = 200
     table_hash = compute_dispatch_table_hash(members)
     lines: list[str] = []
+    part_lines: dict[int, list[str]] = {}
     lines.append("package dev.turboism.script.gateway;")
     lines.append("")
     lines.append("import java.util.LinkedHashMap;")
@@ -1930,17 +1962,22 @@ def render_java_dispatcher(
     lines.append("    private static String[] buildMemberNames() {")
     lines.append("        final String[] names = new String[MEMBER_COUNT];")
     for idx in range(num_name_chunks):
-        lines.append(f"        populateMemberNames{idx}(names);")
+        part = literal_part_index(members[idx * NAME_CHUNK].method_id) if members else 0
+        lines.append(f"        {literal_part_class_name(part)}.populateMemberNames{idx}(names);")
     lines.append("        return names;")
     lines.append("    }")
     lines.append("")
     for idx in range(num_name_chunks):
         sub = members[idx * NAME_CHUNK : (idx + 1) * NAME_CHUNK]
-        lines.append(f"    private static void populateMemberNames{idx}(final String[] names) {{")
-        for m in sub:
-            lines.append(f'        names[{m.method_id}] = "{m.name}";')
-        lines.append("    }")
-        lines.append("")
+        part = literal_part_index(sub[0].method_id) if sub else 0
+        part_lines.setdefault(part, []).extend(
+            emit_literal_part_method(
+                f"populateMemberNames{idx}",
+                "names",
+                lambda m: f'names[{m.method_id}] = "{m.name}";',
+                sub,
+            )
+        )
     lines.append("    @Override")
     lines.append("    public String memberName(final int methodId) {")
     lines.append("        if (methodId < 0 || methodId >= MEMBER_COUNT) {")
@@ -2042,19 +2079,22 @@ def render_java_dispatcher(
         f"        final Map<String, Integer> map = new LinkedHashMap<>({len(members) * 2 + 16});"
     )
     for idx in range(num_sig_chunks):
-        lines.append(f"        populateSignatureChunk{idx}(map);")
+        part = literal_part_index(members[idx * SIG_CHUNK].method_id) if members else 0
+        lines.append(f"        {literal_part_class_name(part)}.populateSignatureChunk{idx}(map);")
     lines.append("        return Map.copyOf(map);")
     lines.append("    }")
     lines.append("")
     for idx in range(num_sig_chunks):
         sub = members[idx * SIG_CHUNK : (idx + 1) * SIG_CHUNK]
-        lines.append(
-            f"    private static void populateSignatureChunk{idx}(final Map<String, Integer> map) {{"
+        part = literal_part_index(sub[0].method_id) if sub else 0
+        part_lines.setdefault(part, []).extend(
+            emit_literal_part_method(
+                f"populateSignatureChunk{idx}",
+                "map",
+                lambda m: f'map.put("{canonical_member_key(m)}", {m.method_id});',
+                sub,
+            )
         )
-        for m in sub:
-            lines.append(f'        map.put("{canonical_member_key(m)}", {m.method_id});')
-        lines.append("    }")
-        lines.append("")
 
     # Class index
     CLASS_CHUNK = 300
@@ -2219,6 +2259,32 @@ def render_java_dispatcher(
     lines.append("")
     output_file.parent.mkdir(parents=True, exist_ok=True)
     output_file.write_text("\n".join(lines), encoding="utf-8")
+    for part_index in sorted(part_lines):
+        part_name = literal_part_class_name(part_index)
+        part_document = [
+            "package dev.turboism.script.gateway;",
+            "",
+            "import java.util.Map;",
+            "",
+            "/**",
+            " * Build-time generated literal tables for one bounded slice of the public {@code :sdk}",
+            " * surface.",
+            " *",
+            " * <p>{@link GeneratedSdkDispatcher} owns the routing API; this sibling class owns the",
+            " * member-name and canonical-signature literals of one member slice, so no single generated",
+            " * class approaches the JVM class-file constant-pool limit.</p>",
+            " */",
+            f"final class {part_name} {{",
+            "",
+            f"    private {part_name}() {{}}",
+            "",
+            *part_lines[part_index],
+            "}",
+            "",
+        ]
+        (output_file.parent / f"{part_name}.java").write_text(
+            "\n".join(part_document), encoding="utf-8"
+        )
 
 
 def descriptor_allowed_for_record(rc: ClassInfo, admitted_classes: list[ClassInfo]) -> bool:

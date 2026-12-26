@@ -130,6 +130,13 @@ public final class TextureAtlasLayoutCoordinator implements AutoCloseable {
         if (current.isEmpty() || !samePlanningState(expected, current.orElseThrow())) {
             return failed(TextureAtlasLayoutFailureCode.TARGET_STALE, "The texture atlas target is stale.");
         }
+        if (lifecycleEvents
+                .veto(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, Optional.empty())
+                .isPresent()) {
+            return failed(
+                    TextureAtlasLayoutFailureCode.VETOED,
+                    "A subscriber locked the texture atlas layout for this invocation.");
+        }
         lifecycleEvents.before(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, Optional.empty());
         try {
             final TextureAtlasLayoutProvider.ApplyOutcome outcome =

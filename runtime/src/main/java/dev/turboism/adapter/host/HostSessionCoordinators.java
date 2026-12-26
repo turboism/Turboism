@@ -74,6 +74,8 @@ final class HostSessionCoordinators {
     private final dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutSelection textureAtlasSelection;
     private final dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutDispatcher
             textureAtlasAutoLayoutDispatch;
+    private final dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents textureAtlasLifecycleEvents =
+            new dev.turboism.adapter.cubism.textureatlas.TextureAtlasLifecycleEvents();
     /**
      * Observes edits the Cubism user interface performed, which never enter the Turboism facade.
      * The listener itself only signals this session; every host read and publication is posted to
@@ -157,7 +159,10 @@ final class HostSessionCoordinators {
         this.textureAtlasAlgorithms.bindSelection(textureAtlasSelection);
         this.textureAtlasAutoLayoutDispatch =
                 new dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutDispatcher(
-                        textureAtlasAlgorithms, textureAtlasSelection, runtimeTextureAtlasLayouts());
+                        textureAtlasAlgorithms,
+                        textureAtlasSelection,
+                        runtimeTextureAtlasLayouts(),
+                        textureAtlasLifecycleEvents);
         this.editorStartupIngressRetry =
                 editorLifecycleEvents.registerStartupListener(ignored -> nativeEditIngress.retryBinding());
         this.editorUiReadyIngressRetry = editorUiLifecycle.subscribe(snapshot -> {
@@ -186,6 +191,7 @@ final class HostSessionCoordinators {
             }
             attachedEventBroker = target;
             projectFileLifecycle.attachEventBroker(target);
+            textureAtlasLifecycleEvents.attachEventBroker(target);
             editorLifecycleEvents.attachEventBroker(target);
             nativeEditIngress.attachEventBroker(target);
             paletteAppearanceCoordinator.attachEventBroker(target);
@@ -325,6 +331,30 @@ final class HostSessionCoordinators {
 
     java.util.function.BooleanSupplier textureAtlasAutoLayoutDispatch() {
         return textureAtlasAutoLayoutDispatch.callback();
+    }
+
+    /**
+     * Synchronous veto the verified native automatic-layout entry consults before the host packs.
+     *
+     * <p>The entry returns without laying out when a {@code TextureAtlasLifecycleEvent.BeforeVeto}
+     * subscriber cancels, so a hand-tuned UV arrangement survives both a plugin layout and the
+     * host's own packing.</p>
+     */
+    java.util.function.Predicate<Object> textureAtlasNativeLayoutVeto() {
+        return ignored -> textureAtlasLifecycleEvents
+                .veto(
+                        dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.Operation.AUTO_LAYOUT,
+                        selectedTextureAtlasAlgorithm())
+                .isPresent();
+    }
+
+    private java.util.Optional<String> selectedTextureAtlasAlgorithm() {
+        final String algorithmId = textureAtlasSelection.selection().algorithmId();
+        return algorithmId == null
+                        || dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutSelection.NATIVE_ALGORITHM_ID.equals(
+                                algorithmId)
+                ? java.util.Optional.empty()
+                : java.util.Optional.of(algorithmId);
     }
 
     EditorObjectLifecycleCoordinator editorObjectLifecycle() {
