@@ -8,6 +8,7 @@ import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationDocument;
 import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationScene;
+import dev.turboism.sdk.cubism.model.AnimationSceneTrackSettings;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import dev.turboism.sdk.cubism.model.CubismModel;
@@ -101,6 +102,22 @@ public final class CubismAnimationTestFixtures {
             @Override
             public Optional<String> linkedSceneGuid() {
                 return Optional.empty();
+            }
+
+            @Override
+            public Optional<AnimationSceneTrackSettings> sceneTrackSettings() {
+                calls.add("track.sceneTrackSettings");
+                return Optional.empty();
+            }
+
+            @Override
+            public void setWorkAreaReferenced(final boolean referenced) {
+                calls.add("track.setWorkAreaReferenced:" + referenced);
+            }
+
+            @Override
+            public void setTimeRemapped(final boolean enabled) {
+                calls.add("track.setTimeRemapped:" + enabled);
             }
         };
     }
