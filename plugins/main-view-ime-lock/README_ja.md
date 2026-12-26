@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.main-view-ime-lock
-version: 0.1.3
+version: 0.1.4
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism のメインビュー操作中に IME 変換を一時停止し、単一�
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.1.3` |
+| バージョン | `0.1.4` |
 | プラグイン ID | `dev.turboism.plugin.main-view-ime-lock` |
 | カテゴリ | `workflow` |
 | タグ | ime, input-method, shortcuts, viewport, workspace |
@@ -77,7 +77,7 @@ Turboism の標準リリースパッケージに同梱されており、プラ�
 
 ## ステータスと制限事項
 
-- プレビュー版です。AWT `InputContext` を英数入力サブセットへ切り替え、編集欄ではロケール既定のサブセットへ戻すとともに、フォールバックとしてコンポーネントの入力メソッドを無効化します。AWT `InputContext` のモード変更を無視するサードパーティ製 TSF IME では、IME 側の表示インジケーターが変わらない場合があります。
+- プレビュー版です。文字サブセットを変更せずに AWT `InputContext` の変換状態を切り替えることで Windows の半角変換モードを維持しつつ、フォールバックとしてコンポーネントの入力メソッドを無効化します。AWT `InputContext` の変換状態変更を無視するサードパーティ製 TSF IME では、IME 側の表示インジケーターが変わらない場合があります。
 
 ## トラブルシューティング
 
@@ -86,9 +86,13 @@ Turboism の標準リリースパッケージに同梱されており、プラ�
 
 ## 変更履歴
 
-### 0.1.3
+### 0.1.4
 
 - ローカライズされた README を修正し、Cubism 互換性ドキュメントを自動生成の互換性マトリクスと整合させました。
+
+### 0.1.3
+
+- 文字サブセットを設定せずに AWT `InputContext` の変換状態を切り替えることで、Windows の半角英数字および記号の変換モードを維持するようにしました。
 
 ### 0.1.2
 

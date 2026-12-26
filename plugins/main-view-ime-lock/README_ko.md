@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.main-view-ime-lock
-version: 0.1.3
+version: 0.1.4
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism 메인 뷰를 조작하는 동안 입력기(IME) 조합을 자동으로 �
 
 | 항목 | 값 |
 |---|---|
-| 버전 | `0.1.3` |
+| 버전 | `0.1.4` |
 | 플러그인 ID | `dev.turboism.plugin.main-view-ime-lock` |
 | 카테고리 | `workflow` |
 | 태그 | ime, input-method, shortcuts, viewport, workspace |
@@ -77,7 +77,7 @@ Turboism 표준 릴리스 패키지에 포함되며 플러그인 디렉터리에
 
 ## 상태 및 제한 사항
 
-- 프리뷰 상태입니다. AWT `InputContext`를 영문 입력 하위 집합으로 전환하고 편집 필드에서는 로캘 기본 하위 집합으로 복원하며, 폴백으로 컴포넌트 입력기를 비활성화합니다. AWT `InputContext` 모드 변경을 무시하는 서드파티 TSF 입력기에서는 입력기 표시기가 바뀌지 않을 수 있습니다.
+- 프리뷰 상태입니다. 문자 하위 집합을 변경하지 않고 AWT `InputContext` 조합 상태만 전환하여 Windows에서 반각 변환 모드를 유지하며, 폴백으로 컴포넌트 입력기를 비활성화합니다. AWT `InputContext` 조합 상태 변경을 무시하는 서드파티 TSF 입력기에서는 입력기 표시기가 바뀌지 않을 수 있습니다.
 
 ## 문제 해결
 
@@ -86,9 +86,13 @@ Turboism 표준 릴리스 패키지에 포함되며 플러그인 디렉터리에
 
 ## 변경 이력
 
-### 0.1.3
+### 0.1.4
 
 - 현지화된 README를 수정하고 Cubism 호환성 문서를 자동 생성 호환성 매트릭스와 일치시켰습니다.
+
+### 0.1.3
+
+- 문자 하위 집합을 설정하지 않고 AWT `InputContext` 조합 상태만 전환하여 Windows의 반각 영숫자 및 문장 부호 변환 모드를 유지하도록 수정했습니다.
 
 ### 0.1.2
 

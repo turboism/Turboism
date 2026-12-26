@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.main-view-ime-lock
-version: 0.1.3
+version: 0.1.4
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.1.3` |
+| 版本 | `0.1.4` |
 | 插件 ID | `dev.turboism.plugin.main-view-ime-lock` |
 | 分类 | `workflow` |
 | 标签 | ime, input-method, shortcuts, viewport, workspace |
@@ -77,7 +77,7 @@ Turboism 在标准发行包中内置此插件，并同步发布至插件目录�
 
 ## 状态与限制
 
-- 预览版。插件通过 AWT `InputContext` 在英文输入子集与本地输入子集之间切换，并在回退路径上禁用组件输入法。忽略 AWT `InputContext` 模式切换的第三方 TSF 输入法可能不会同步更新自身状态指示器。
+- 预览版。插件在不修改字符子集的情况下切换 AWT `InputContext` 组合状态，以在 Windows 上保留半角转换模式，并在回退路径上禁用组件输入法。忽略 AWT `InputContext` 组合状态变更的第三方 TSF 输入法可能不会同步更新自身状态指示器。
 
 ## 故障排查
 
@@ -86,9 +86,13 @@ Turboism 在标准发行包中内置此插件，并同步发布至插件目录�
 
 ## 更新日志
 
-### 0.1.3
+### 0.1.4
 
 - 修复本地化 README 并使 Cubism 兼容性文档与自动生成的兼容性矩阵保持一致。
+
+### 0.1.3
+
+- 通过仅切换 AWT `InputContext` 组合状态而不设置字符子集，保留 Windows 下的半角字母数字与标点转换模式。
 
 ### 0.1.2
 
