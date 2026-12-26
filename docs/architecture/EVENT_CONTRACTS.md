@@ -22,6 +22,18 @@ Every `CancellableEvent` `Before` state shares one cancelled-path contract: `can
 
 An `After` therefore always has its matching `Before`, which is why subscribers that react to `After` must still check `succeeded()`: an operation the host rejects or fails *after* the `Before` phase is published as a paired `After` with `succeeded=false`, and that outcome means the document surface did not change.
 
+#### Post-hoc (`HOST_UI`) observation exception boundary
+
+Some producers only witness a transition the host has already performed. They have no pre-operation interception point, so they publish **`On` and `After` only** — never a fabricated `Before`, and never a new pre-operation bytecode hook. A subscriber treats that pair as a settled snapshot observation, not as a three-phase lifecycle:
+
+- `SelectionObservationPublisher` — a host selection change reported by the woven parameter-row gate publishes `SelectionChangedEvent` plus `CubismOperationLifecycleEvent` `On`/`After` for `CHANGE_SELECTION`, and `RELOAD_DOCUMENT` / `REINITIALIZE_MODEL` on document reload and model reinitialization.
+- `RuntimeProjectWorkTimeService` — `ProjectWorkTimeChangedEvent` and the `ProjectWorkTimeService` baseline snapshot the host work timer.
+- `TextureAtlasLifecycleEvents.reinitializeTextureAtlas` — a host-observed atlas reinitialization publishes `CubismOperationLifecycleEvent` `On`/`After` with `HOST_UI`.
+- `ProjectDocumentLifecycleEvents.switchedDocument` — an observed active-document identity change publishes `ProjectDocumentLifecycleEvent` `On`/`After` plus the semantic `SWITCH_DOCUMENT` `On`/`After`.
+- `NativeEditIngress` — `observeRecordedEntry()` publishes post-commit `HistoryLifecycleEvent` `On`/`After`; the separately verified edit-begin hook is what publishes the pre-commit `Before`.
+
+This boundary is an exception, not a gap. Every event family that brackets a controllable operation — `AppearanceChangedEvent`, `CubismOperationLifecycleEvent` for runtime-owned document and model operations, `EditorClipboardLifecycleEvent`, `ProjectDocumentLifecycleEvent`, `ProjectFileLifecycleEvent`, and `TextureAtlasLifecycleEvent` — publishes a synchronous `Before` before the runtime-owned operation runs, while a post-hoc observation cannot precede or veto the host transition it reports. `sdk/event-coverage.md` documents the same split for native origins.
+
 #### Complete Tier 1 Inventory (27 families)
 
 | Event Family | Package | `Before` Dispatch Mode |

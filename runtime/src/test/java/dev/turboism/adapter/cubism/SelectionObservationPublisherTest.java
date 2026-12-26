@@ -427,6 +427,34 @@ class SelectionObservationPublisherTest {
     }
 
     @Test
+    void beforeOnlySemanticSubscriberActivatesObservation() {
+        final Object previousGate = installHostGate();
+        try {
+            final MutableHostSource source = new MutableHostSource();
+            scheduler = directScheduler();
+            lane = new SharedAsyncHostReadLane(16);
+            broker = new RuntimeEventBroker(scheduler);
+            publisher = new SelectionObservationPublisher(
+                    source, lane, scheduler, broker, broker.observationBaseline(SelectionObservation.class));
+            final RuntimeEventBroker.Owner owner = broker.admit("plugin.before-only");
+            broker.subscribe(
+                    owner.key(), dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.Before.class, event -> {});
+            owner.activate();
+
+            // A plugin that only wants the pre-operation phase is still observation demand;
+            // dropping it would leave the Before phase without any host read behind it.
+            publisher.signalDemand();
+
+            Await.condition(
+                    "a Before-only subscriber must still activate observation",
+                    () -> source.reads.get() > 0,
+                    Duration.ofSeconds(5));
+        } finally {
+            restoreGate(previousGate);
+        }
+    }
+
+    @Test
     void selectionTransitionPublishesChangeSelectionOperationLifecycleEvents() throws Exception {
         final MutableHostSource source = new MutableHostSource();
         harness(source);

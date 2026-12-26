@@ -85,6 +85,11 @@ public final class TextureAtlasAutoLayoutDispatcher {
         lifecycleEvents.before(TextureAtlasLifecycleEvent.Operation.AUTO_LAYOUT, selectedAlgorithm);
         try {
             final boolean applied = invoke(lease, selected.parallel());
+            // On reports that the layout provably took effect, so a rejected, missing, or
+            // failed plan settles as Before -> After(succeeded=false) without an On phase.
+            if (applied) {
+                lifecycleEvents.on(TextureAtlasLifecycleEvent.Operation.AUTO_LAYOUT);
+            }
             lifecycleEvents.after(TextureAtlasLifecycleEvent.Operation.AUTO_LAYOUT, applied, selectedAlgorithm);
             return applied;
         } catch (RuntimeException | Error failure) {

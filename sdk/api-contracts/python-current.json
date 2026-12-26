@@ -2181,6 +2181,11 @@
               "annotation": "AppearanceChangedEvent",
               "has_default": true,
               "order": 0
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
             }
           },
           "is_dataclass": true,

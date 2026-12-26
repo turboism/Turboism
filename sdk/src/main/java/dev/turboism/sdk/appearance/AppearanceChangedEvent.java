@@ -9,8 +9,9 @@ import java.util.Objects;
  *
  * <p>The record is the settled change. Its nested states report the surrounding phases:
  * {@link Before} announces the transition the coordinator is about to attempt, {@link On} reports
- * the appearance that became effective, and {@link After} reports the settled change. All three are
- * asynchronous observations: an appearance subscriber never vetoes the host apply.</p>
+ * the appearance that became effective, and {@link After} reports the settled change together with
+ * whether it reached its requested result. All three are asynchronous observations: an appearance
+ * subscriber never vetoes the host apply.</p>
  *
  * <p>The compact constructor rejects {@code null} components and a blank origin plugin id.</p>
  *
@@ -80,16 +81,35 @@ public record AppearanceChangedEvent(AppearanceStatus previous, AppearanceStatus
     /**
      * State published after the appearance change settled.
      *
+     * <p>Every {@code Before} is paired with exactly one {@code After}. {@code succeeded} reports
+     * whether the transition reached its requested result: a no-change apply, a rolled-back failed
+     * apply, and a failed or unchanged restore settle as {@code succeeded == false}, and those
+     * branches publish no {@link On} phase because the effective appearance never changed.</p>
+     *
      * @param change the settled transition
+     * @param succeeded whether the transition reached its requested result
      */
-    public record After(AppearanceChangedEvent change) implements Family {
+    public record After(AppearanceChangedEvent change, boolean succeeded) implements Family {
         /**
          * Creates a new {@code After} instance.
          *
          * @param change the change
+         * @param succeeded whether the transition reached its requested result
          */
         public After {
             change = Objects.requireNonNull(change, "change");
+        }
+
+        /**
+         * Creates a settled {@code After} for a transition that reached its requested result.
+         *
+         * <p>Retained so existing {@code new AppearanceChangedEvent.After(change)} callers keep
+         * compiling and keep linking against the same constructor descriptor.</p>
+         *
+         * @param change the change
+         */
+        public After(final AppearanceChangedEvent change) {
+            this(change, true);
         }
     }
 }

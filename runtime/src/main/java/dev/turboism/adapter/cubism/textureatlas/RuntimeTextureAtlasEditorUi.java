@@ -22,6 +22,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
+import javax.swing.event.ChangeEvent;
 import javax.swing.event.ChangeListener;
 
 /** Binds the editor-session read service to the active host view and generation. */
@@ -35,8 +36,7 @@ public final class RuntimeTextureAtlasEditorUi implements AutoCloseable {
     private final TextureAtlasLifecycleEvents lifecycleEvents = new TextureAtlasLifecycleEvents();
     private final CopyOnWriteArrayList<Consumer<Object>> bindListeners = new CopyOnWriteArrayList<>();
     private final Registration panelBindRegistration;
-    private final ChangeListener tabChangeListener =
-            event -> lifecycleEvents.on(TextureAtlasLifecycleEvent.Operation.DATA_MODEL_CHANGED);
+    private final ChangeListener tabChangeListener = this::onObservedTabChanged;
     private final HierarchyListener tabHierarchyListener = this::onObservedTabbedPaneHierarchyChanged;
     private final WindowListener windowCloseListener = new WindowAdapter() {
         @Override
@@ -127,7 +127,21 @@ public final class RuntimeTextureAtlasEditorUi implements AutoCloseable {
         if (!rebindTabbedPane(view)) {
             return;
         }
+        // Binding the host editor view makes the atlas editor observable, which is the same
+        // transition the data-model capture reports. Exactly one of them announces the complete
+        // OPEN_EDITOR trio per session, so a repeated bind never repeats or orphans a phase.
+        if (!lifecycleEvents.claimOpenEditorAnnouncement()) {
+            return;
+        }
+        lifecycleEvents.before(TextureAtlasLifecycleEvent.Operation.OPEN_EDITOR, Optional.empty());
+        lifecycleEvents.on(TextureAtlasLifecycleEvent.Operation.OPEN_EDITOR);
         lifecycleEvents.after(TextureAtlasLifecycleEvent.Operation.OPEN_EDITOR, true, Optional.empty());
+    }
+
+    private void onObservedTabChanged(final ChangeEvent event) {
+        lifecycleEvents.before(TextureAtlasLifecycleEvent.Operation.DATA_MODEL_CHANGED, Optional.empty());
+        lifecycleEvents.on(TextureAtlasLifecycleEvent.Operation.DATA_MODEL_CHANGED);
+        lifecycleEvents.after(TextureAtlasLifecycleEvent.Operation.DATA_MODEL_CHANGED, true, Optional.empty());
     }
 
     private boolean rebindTabbedPane(final Object view) {
