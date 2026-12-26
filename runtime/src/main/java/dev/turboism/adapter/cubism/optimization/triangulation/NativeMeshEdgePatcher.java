@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.HashMap;
 import java.util.Map;
 import org.objectweb.asm.ClassReader;
@@ -13,6 +14,9 @@ import org.objectweb.asm.Opcodes;
 
 /** Exact native suffix weave. Preparation and mutation admission are required separately. */
 final class NativeMeshEdgePatcher implements Opcodes {
+
+    private static final String CONTRACT_ID = "triangulation-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     static final String MESH = "com/live2d/graphics3d/editableMesh/GEditableMesh2";
     private static final String LIST = "com/live2d/type/CArrayList";
     private static final String HELPER = "dev/turboism/adapter/cubism/optimization/triangulation/NativeMeshEdgeLookup";

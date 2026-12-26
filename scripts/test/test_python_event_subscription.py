@@ -9,8 +9,9 @@ import threading
 import types
 import unittest
 import warnings
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNTIME_PATH = ROOT / "scripts" / "python_sdk_template" / "_runtime.py"
@@ -226,7 +227,9 @@ class PythonEventSubscriptionTest(unittest.TestCase):
             RT.register_event_subscribers(FakeCtx(FakeBus(fail_on_custom=True)), Target())
         self.assertEqual(closed, ["sub:dev.turboism.sdk.cubism.event.SelectionChangedEvent"])
 
-    def test_handle_callback_frame_closes_returned_coroutine_and_sends_error_cbr(self) -> None:
+    def test_handle_callback_frame_closes_returned_coroutine_and_sends_error_cbr(
+        self,
+    ) -> None:
         sent_frames: list[dict[str, Any]] = []
 
         async def _sample_coro() -> int:
@@ -270,6 +273,103 @@ class PythonEventSubscriptionTest(unittest.TestCase):
             self.assertEqual(frame["id"], expected_req)
             self.assertIs(frame["ok"], False)
             self.assertIn("async callbacks are not supported", frame["msg"])
+
+    def test_interface_inheriting_record_wire_serialization_and_tx_checks(self) -> None:
+        class _FakeTurboismEvent(RT.SdkObject):
+            __turboism_type__: ClassVar[str] = "dev.turboism.sdk.event.EventBus$TurboismEvent"
+
+        class _FakeParamEvent(_FakeTurboismEvent):
+            __turboism_type__: ClassVar[str] = "dev.turboism.sdk.cubism.event.ParameterValueEvent"
+
+        @dataclass(frozen=True)
+        class _FakeParamEventOn(RT.SdkRecord, _FakeParamEvent):
+            __turboism_type__: ClassVar[str] = (
+                "dev.turboism.sdk.cubism.event.ParameterValueEvent$On"
+            )
+            parameter: Any = None
+            old_value: float = 0.0
+            new_value: float = 1.0
+
+        class _FakeParamHandle(RT.SdkObject):
+            __turboism_type__: ClassVar[str] = "dev.turboism.sdk.cubism.model.Parameter"
+
+        conn = RT.BridgeConnection.__new__(RT.BridgeConnection)
+        conn._closed = False
+        conn._handle_lock = threading.Lock()
+        conn._handle_proxies = {}
+        conn.enqueue_release = lambda _hid: None
+
+        # Classification helpers must exclude SdkRecord subclasses that inherit SdkObject interfaces
+        self.assertFalse(RT._is_handle_proxy_class(_FakeParamEventOn))
+        self.assertTrue(RT._is_handle_proxy_class(_FakeParamHandle))
+
+        live_param = _FakeParamHandle(42, conn)
+        ev = _FakeParamEventOn(parameter=live_param, old_value=0.25, new_value=0.75)
+        self.assertIsInstance(ev, RT.SdkRecord)
+        self.assertIsInstance(ev, _FakeParamEvent)
+        self.assertIsInstance(ev, _FakeTurboismEvent)
+        self.assertFalse(RT._is_handle_proxy(ev))
+        self.assertTrue(RT._is_handle_proxy(live_param))
+        self.assertIs(_FakeParamEventOn._invoke, RT.SdkRecord._invoke)
+        self.assertIs(_FakeParamEventOn._invoke_overload, RT.SdkRecord._invoke_overload)
+
+        # to_wire must encode the record as {"$r": ..., "f": ...}, never as a handle {"$h": ...}
+        wire = conn.to_wire(ev)
+        self.assertEqual(
+            wire,
+            {
+                "$r": "dev.turboism.sdk.cubism.event.ParameterValueEvent$On",
+                "f": {
+                    "parameter": {
+                        "$h": 42,
+                        "$t": "dev.turboism.sdk.cubism.model.Parameter",
+                    },
+                    "old_value": 0.25,
+                    "new_value": 0.75,
+                },
+            },
+        )
+
+        # _extract_handle must reject interface-inheriting SdkRecord instances
+        with self.assertRaises(TypeError):
+            RT._extract_handle(ev)
+
+        # _contains_uncommitted_tx_ref must recurse into SdkRecord fields even when record inherits SdkObject
+        tx = RT.DeferredAuthoringTransaction("Test Tx", conn)
+        pending_param = _FakeParamHandle._create_pending(0, tx)
+        ev_with_pending = _FakeParamEventOn(parameter=pending_param, old_value=0.0, new_value=1.0)
+        self.assertFalse(RT._contains_uncommitted_tx_ref(ev))
+        self.assertTrue(RT._contains_uncommitted_tx_ref(ev_with_pending))
+        self.assertEqual(
+            conn.to_wire(ev_with_pending)["f"]["parameter"],
+            {"$tx_ref": 0},
+        )
+
+        # _make_pending_handle & from_wire("$h") must not instantiate SdkRecord classes as handle proxies
+        prev_reg = RT._GENERATED_CLASSES.get(_FakeParamEventOn.__turboism_type__)
+        RT._GENERATED_CLASSES[_FakeParamEventOn.__turboism_type__] = _FakeParamEventOn
+        try:
+            pending = tx._make_pending_handle(1, _FakeParamEventOn.__turboism_type__)
+            self.assertIs(type(pending), RT.SdkObject)
+            decoded_h = conn.from_wire({"$h": 99, "$t": _FakeParamEventOn.__turboism_type__})
+            self.assertIs(type(decoded_h), RT.SdkObject)
+        finally:
+            if prev_reg is None:
+                RT._GENERATED_CLASSES.pop(_FakeParamEventOn.__turboism_type__, None)
+            else:
+                RT._GENERATED_CLASSES[_FakeParamEventOn.__turboism_type__] = prev_reg
+
+        # MRO fallback event type validation must accept interface-inheriting record events
+        old_cache = RT._KNOWN_EVENT_TYPES_CACHE
+        RT._KNOWN_EVENT_TYPES_CACHE = None
+        try:
+            self.assertTrue(
+                RT._is_valid_event_type_class(
+                    _FakeParamEventOn, _FakeParamEventOn.__turboism_type__
+                )
+            )
+        finally:
+            RT._KNOWN_EVENT_TYPES_CACHE = old_cache
 
 
 if __name__ == "__main__":

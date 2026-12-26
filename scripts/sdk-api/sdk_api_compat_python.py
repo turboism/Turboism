@@ -485,12 +485,29 @@ def _extract_class(
     classes_out[qualname] = cls_record
 
 
+def _extract_type_var_bound(call: ast.Call) -> str | None:
+    """If ``call`` is ``TypeVar(...)``, return its bound annotation string (or ``Any``)."""
+    func = call.func
+    is_tv = (isinstance(func, ast.Name) and func.id == "TypeVar") or (
+        isinstance(func, ast.Attribute) and func.attr == "TypeVar"
+    )
+    if not is_tv:
+        return None
+    for kw in call.keywords:
+        if kw.arg == "bound":
+            if isinstance(kw.value, ast.Constant) and isinstance(kw.value.value, str):
+                return kw.value.value
+            return ast.unparse(kw.value)
+    return "Any"
+
+
 def _extract_module_ast(tree: ast.Module) -> dict[str, Any]:
     exports: set[str] = set()
     constants: dict[str, dict[str, Any]] = {}
     functions: dict[str, list[dict[str, Any]]] = {}
     overloads: dict[str, list[dict[str, Any]]] = {}
     classes: dict[str, dict[str, Any]] = {}
+    type_vars: dict[str, str] = {}
     deferred_classes: dict[str, ast.ClassDef] = {}
     explicit_all: list[str] | None = None
 
@@ -524,6 +541,15 @@ def _extract_module_ast(tree: ast.Module) -> dict[str, Any]:
                     c_rec["deprecation"] = c_dep
                 constants[name] = c_rec
         elif isinstance(stmt, ast.Assign):
+            if (
+                len(stmt.targets) == 1
+                and isinstance(stmt.targets[0], ast.Name)
+                and isinstance(stmt.value, ast.Call)
+            ):
+                tv_bound = _extract_type_var_bound(stmt.value)
+                if tv_bound is not None:
+                    type_vars[stmt.targets[0].id] = tv_bound
+                    continue
             deferred_node = (
                 deferred_classes.get(stmt.value.id) if isinstance(stmt.value, ast.Name) else None
             )
@@ -586,12 +612,15 @@ def _extract_module_ast(tree: ast.Module) -> dict[str, Any]:
     if explicit_all is not None:
         exports = set(explicit_all)
 
-    return {
+    result: dict[str, Any] = {
         "exports": sorted(exports),
         "constants": dict(sorted(constants.items())),
         "functions": dict(sorted(functions.items())),
         "classes": dict(sorted(classes.items())),
     }
+    if type_vars:
+        result["type_vars"] = dict(sorted(type_vars.items()))
+    return result
 
 
 def extract_python_module_from_source(module_name: str, source: str) -> dict[str, Any]:
@@ -698,12 +727,15 @@ def extract_python_package_surface(pkg_root: Path) -> dict[str, Any]:
                 if c_dep is not None:
                     cls_merged["deprecation"] = c_dep
                 merged_classes[cls_name] = cls_merged
-            modules[mod_name] = {
+            merged_mod: dict[str, Any] = {
                 "exports": merged_exports,
                 "constants": merged_constants,
                 "functions": merged_functions,
                 "classes": merged_classes,
             }
+            if pyi_data.get("type_vars"):
+                merged_mod["type_vars"] = dict(pyi_data["type_vars"])
+            modules[mod_name] = merged_mod
         else:
             modules[mod_name] = py_data
 
@@ -845,6 +877,8 @@ def _is_subtype(sub: str, sup: str) -> bool:
     # An unparameterized generic class (e.g. SdkFuture) represents Class[Any, ...] per PEP 484.
     if sub_parsed is not None and sup_parsed is None:
         return sub_parsed[0] == _normalize_base_name(sup_clean)
+    if sub_parsed is None and sup_parsed is not None:
+        return _normalize_base_name(sub_clean) == sup_parsed[0]
 
     if sub_parsed is None or sup_parsed is None:
         return _normalize_base_name(sub_clean) == _normalize_base_name(sup_clean)
@@ -879,23 +913,73 @@ def _is_subtype(sub: str, sup: str) -> bool:
     return False
 
 
-def _param_type_compatible(old_ann: str | None, new_ann: str | None) -> bool:
+def _substitute_type_vars(annotation: str | None, type_vars: dict[str, str] | None) -> str | None:
+    """Replace module-level TypeVar names in ``annotation`` with their upper bounds."""
+    if not annotation or not type_vars:
+        return annotation
+    try:
+        expr = ast.parse(annotation, mode="eval")
+    except SyntaxError:
+        return annotation
+
+    class _Replacer(ast.NodeTransformer):
+        def visit_Name(self, node: ast.Name) -> ast.AST:
+            bound = type_vars.get(node.id)
+            if bound is None:
+                return node
+            try:
+                return ast.parse(bound, mode="eval").body
+            except SyntaxError:
+                return node
+
+    replaced = _Replacer().visit(expr)
+    return ast.unparse(replaced)
+
+
+def _param_type_compatible(
+    old_ann: str | None,
+    new_ann: str | None,
+    *,
+    old_type_vars: dict[str, str] | None = None,
+    new_type_vars: dict[str, str] | None = None,
+) -> bool:
     """Contravariant parameter type check: accepting a wider type (or Any) is compatible."""
     if old_ann is None or new_ann is None or old_ann == new_ann:
         return True
-    return _is_subtype(old_ann, new_ann)
+    if _is_subtype(old_ann, new_ann):
+        return True
+    old_sub = _substitute_type_vars(old_ann, old_type_vars)
+    new_sub = _substitute_type_vars(new_ann, new_type_vars)
+    if (old_sub != old_ann or new_sub != new_ann) and old_sub is not None and new_sub is not None:
+        return _is_subtype(old_sub, new_sub)
+    return False
 
 
-def _return_type_compatible(old_ann: str | None, new_ann: str | None) -> bool:
+def _return_type_compatible(
+    old_ann: str | None,
+    new_ann: str | None,
+    *,
+    old_type_vars: dict[str, str] | None = None,
+    new_type_vars: dict[str, str] | None = None,
+) -> bool:
     """Covariant return type check: returning a subtype or narrowing from Any is compatible."""
     if old_ann is None or new_ann is None or old_ann == new_ann:
         return True
-    return _is_subtype(new_ann, old_ann)
+    if _is_subtype(new_ann, old_ann):
+        return True
+    old_sub = _substitute_type_vars(old_ann, old_type_vars)
+    new_sub = _substitute_type_vars(new_ann, new_type_vars)
+    if (old_sub != old_ann or new_sub != new_ann) and old_sub is not None and new_sub is not None:
+        return _is_subtype(new_sub, old_sub)
+    return False
 
 
 def _signature_incompatible_reason(
     old_sig: dict[str, Any],
     new_sig: dict[str, Any],
+    *,
+    old_type_vars: dict[str, str] | None = None,
+    new_type_vars: dict[str, str] | None = None,
 ) -> str | None:
     """Return None if ``new_sig`` is backward-compatible with ``old_sig``, else a diagnostic reason."""
     if old_sig["is_async"] != new_sig["is_async"]:
@@ -940,7 +1024,12 @@ def _signature_incompatible_reason(
                 return (
                     f"optional parameter '{op['name']}' lost its default value and became required"
                 )
-            if not _param_type_compatible(op["annotation"], np["annotation"]):
+            if not _param_type_compatible(
+                op["annotation"],
+                np["annotation"],
+                old_type_vars=old_type_vars,
+                new_type_vars=new_type_vars,
+            ):
                 return f"parameter '{op['name']}' type changed incompatibly from '{op['annotation']}' to '{np['annotation']}'"
         elif new_vararg is not None:
             # Positional calls still accepted via *args, but keyword calls fail if op was pos_or_kw without **kwargs.
@@ -964,7 +1053,12 @@ def _signature_incompatible_reason(
             continue
         if op["has_default"] and not np["has_default"]:
             return f"optional keyword-only parameter '{name}' lost its default value and became required"
-        if not _param_type_compatible(op["annotation"], np["annotation"]):
+        if not _param_type_compatible(
+            op["annotation"],
+            np["annotation"],
+            old_type_vars=old_type_vars,
+            new_type_vars=new_type_vars,
+        ):
             return f"keyword-only parameter '{name}' type changed incompatibly from '{op['annotation']}' to '{np['annotation']}'"
 
     # Any newly added keyword-only parameter MUST have a default.
@@ -975,7 +1069,12 @@ def _signature_incompatible_reason(
 
     old_ret = old_sig["return_annotation"]
     new_ret = new_sig["return_annotation"]
-    if not _return_type_compatible(old_ret, new_ret):
+    if not _return_type_compatible(
+        old_ret,
+        new_ret,
+        old_type_vars=old_type_vars,
+        new_type_vars=new_type_vars,
+    ):
         return f"return type changed incompatibly from '{old_ret}' to '{new_ret}'"
 
     return None
@@ -988,6 +1087,9 @@ def _check_callable_overloads(
     old_sigs: list[dict[str, Any]],
     new_sigs: list[dict[str, Any]] | None,
     violations: list[CompatibilityViolation],
+    *,
+    old_type_vars: dict[str, str] | None = None,
+    new_type_vars: dict[str, str] | None = None,
 ) -> None:
     if not new_sigs:
         violations.append(
@@ -1008,7 +1110,12 @@ def _check_callable_overloads(
         reasons: list[str] = []
         matched = False
         for new_sig in new_sigs:
-            reason = _signature_incompatible_reason(old_sig, new_sig)
+            reason = _signature_incompatible_reason(
+                old_sig,
+                new_sig,
+                old_type_vars=old_type_vars,
+                new_type_vars=new_type_vars,
+            )
             if reason is None:
                 matched = True
                 break
@@ -1031,11 +1138,22 @@ def _check_callable_overloads(
 def _matching_baseline_sig_deprecation(
     new_sig: dict[str, Any],
     old_sigs: list[dict[str, Any]] | None,
+    *,
+    old_type_vars: dict[str, str] | None = None,
+    new_type_vars: dict[str, str] | None = None,
 ) -> dict[str, Any] | None:
     if not old_sigs:
         return None
     for old_sig in old_sigs:
-        if _signature_incompatible_reason(old_sig, new_sig) is None:
+        if (
+            _signature_incompatible_reason(
+                old_sig,
+                new_sig,
+                old_type_vars=old_type_vars,
+                new_type_vars=new_type_vars,
+            )
+            is None
+        ):
             dep = old_sig.get("deprecation")
             if dep is not None:
                 return dep
@@ -1065,6 +1183,9 @@ def _check_python_deprecations(
             old_c = old_mod.get("constants", {}).get(cname, {})
             entries.append((f"{mod_name}.{cname}", cinfo.get("deprecation"), old_c.get("deprecation")))
 
+        old_type_vars = old_mod.get("type_vars") or {}
+        new_type_vars = new_mod.get("type_vars") or {}
+
         for fname, fsigs in sorted(new_mod.get("functions", {}).items()):
             old_fsigs = old_mod.get("functions", {}).get(fname)
             sym = f"{mod_name}.{fname}"
@@ -1074,7 +1195,12 @@ def _check_python_deprecations(
                     (
                         label,
                         sig.get("deprecation"),
-                        _matching_baseline_sig_deprecation(sig, old_fsigs),
+                        _matching_baseline_sig_deprecation(
+                            sig,
+                            old_fsigs,
+                            old_type_vars=old_type_vars,
+                            new_type_vars=new_type_vars,
+                        ),
                     )
                 )
 
@@ -1102,7 +1228,12 @@ def _check_python_deprecations(
                         (
                             label,
                             sig.get("deprecation"),
-                            _matching_baseline_sig_deprecation(sig, old_msigs),
+                            _matching_baseline_sig_deprecation(
+                                sig,
+                                old_msigs,
+                                old_type_vars=old_type_vars,
+                                new_type_vars=new_type_vars,
+                            ),
                         )
                     )
 
@@ -1265,6 +1396,8 @@ def check_python_compatibility(
                     )
 
         # 3. Module functions
+        old_type_vars = old_mod.get("type_vars") or {}
+        new_type_vars = new_mod.get("type_vars") or {}
         old_funcs = old_mod.get("functions", {})
         new_funcs = new_mod.get("functions", {})
         for fname in sorted(old_funcs):
@@ -1275,6 +1408,8 @@ def check_python_compatibility(
                 old_sigs=old_funcs[fname],
                 new_sigs=new_funcs.get(fname),
                 violations=violations,
+                old_type_vars=old_type_vars,
+                new_type_vars=new_type_vars,
             )
 
         # 4. Classes
@@ -1438,6 +1573,8 @@ def check_python_compatibility(
                     old_sigs=old_methods[mname],
                     new_sigs=new_methods.get(mname),
                     violations=violations,
+                    old_type_vars=old_type_vars,
+                    new_type_vars=new_type_vars,
                 )
 
     _check_python_deprecations(baseline, current, violations, current_version=current_version)

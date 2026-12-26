@@ -385,7 +385,11 @@ public abstract class BaseWidget {
         by_code = {(v.code, v.symbol) for v in violations}
         self.assertIn(("JAVA_DEPRECATED_MISSING_SINCE", "dev.turboism.sdk.Marker"), by_code)
         self.assertIn(
-            ("JAVA_DEPRECATED_MISSING_SINCE", "dev.turboism.sdk.BaseWidget.mutableCount"), by_code
+            (
+                "JAVA_DEPRECATED_MISSING_SINCE",
+                "dev.turboism.sdk.BaseWidget.mutableCount",
+            ),
+            by_code,
         )
         self.assertIn(
             (
@@ -1402,7 +1406,6 @@ class SdkFuture(Generic[_T]):
 
     def test_backup_open_stream_return_change_is_strictly_rejected_without_allowlist(self) -> None:
         self.assertFalse(hasattr(sdk_api_compat_python, "_ALLOWED_RETURN_TYPE_MIGRATIONS"))
-
         base_backup = extract_python_module_from_source(
             "turboism.cubism.backup",
             """from __future__ import annotations
@@ -1607,7 +1610,10 @@ class Color:
             extract_python_module_from_source("turboism.geom", defaults_broken_src),
         )
         default_codes = {(v.code, v.symbol) for v in default_violations}
-        self.assertIn(("PY_DATACLASS_FIELD_DEFAULT_REMOVED", "turboism.geom.Vec2.y"), default_codes)
+        self.assertIn(
+            ("PY_DATACLASS_FIELD_DEFAULT_REMOVED", "turboism.geom.Vec2.y"),
+            default_codes,
+        )
         self.assertIn(("PY_DATACLASS_REQUIRED_FIELD_ADDED", "turboism.geom.Vec2.z"), default_codes)
         self.assertTrue(all(v.remediation for v in default_violations))
 
@@ -1704,7 +1710,9 @@ class Color:
             self.assertIn("turboism", data["modules"])
             self.assertIn("turboism._runtime", data["modules"])
 
-    def test_synthetic_param_name_upgrade_allowed_but_semantic_renames_rejected(self) -> None:
+    def test_synthetic_param_name_upgrade_allowed_but_semantic_renames_rejected(
+        self,
+    ) -> None:
         synthetic_base = extract_python_module_from_source(
             "turboism.demo",
             """class Service:
@@ -2038,6 +2046,42 @@ class Service:
                 v1_baseline, direct_rm_surface, current_version="0.70.20"
             )
             self.assertEqual(v_v1, [])
+
+    def test_bounded_typevar_generalization_is_backward_compatible(self) -> None:
+        old_src = (
+            "from typing import Callable\n"
+            "class EventBus:\n"
+            "    class TurboismEvent:\n"
+            "        pass\n"
+            "    def subscribe(self, type: type[EventBus.TurboismEvent] | str, "
+            "listener: Callable[[EventBus.TurboismEvent], None]) -> None: ...\n"
+        )
+        new_compatible_src = (
+            "from typing import Callable, TypeVar\n"
+            '_E = TypeVar("_E", bound="EventBus.TurboismEvent")\n'
+            "class EventBus:\n"
+            "    class TurboismEvent:\n"
+            "        pass\n"
+            "    def subscribe(self, type: type[_E] | str, "
+            "listener: Callable[[_E], None]) -> None: ...\n"
+        )
+        new_incompatible_src = (
+            "from typing import Callable, TypeVar\n"
+            '_E = TypeVar("_E", bound="int")\n'
+            "class EventBus:\n"
+            "    class TurboismEvent:\n"
+            "        pass\n"
+            "    def subscribe(self, type: type[_E] | str, "
+            "listener: Callable[[_E], None]) -> None: ...\n"
+        )
+        old_surface = extract_python_module_from_source("turboism.event", old_src)
+        compat_surface = extract_python_module_from_source("turboism.event", new_compatible_src)
+        incompat_surface = extract_python_module_from_source("turboism.event", new_incompatible_src)
+
+        self.assertEqual(check_python_compatibility(old_surface, compat_surface), [])
+        violations = check_python_compatibility(old_surface, incompat_surface)
+        self.assertEqual(len(violations), 1)
+        self.assertEqual(violations[0].code, "PY_METHOD_SIGNATURE_CHANGED")
 
 
 if __name__ == "__main__":
