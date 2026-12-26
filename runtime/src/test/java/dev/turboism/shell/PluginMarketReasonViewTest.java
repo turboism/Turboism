@@ -39,7 +39,7 @@ class PluginMarketReasonViewTest {
                 final var permission = new CatalogPermission("turboism.file.read", "application", reason, truncated);
                 final var release = release(List.of(), List.of(permission));
                 final JEditorPane pane = PluginMarketReasonView.permissions(
-                        localization("_zh_Hans"), release, README_URL, ignored -> {});
+                        localization("_zh_Hans"), "Demo Plugin", false, release, README_URL, ignored -> {});
                 assertEquals(truncated ? 1 : 0, linkCount(pane));
                 assertEquals(truncated, release.hasTruncatedReasons());
                 if (truncated) {
@@ -97,7 +97,12 @@ class PluginMarketReasonViewTest {
         SwingUtilities.invokeAndWait(() -> {
             final var permission = new CatalogPermission("turboism.file.read", "application", reason, true);
             final JEditorPane pane = PluginMarketReasonView.permissions(
-                    localization("_en"), release(List.of(), List.of(permission)), README_URL, ignored -> {});
+                    localization("_en"),
+                    "Demo Plugin",
+                    false,
+                    release(List.of(), List.of(permission)),
+                    README_URL,
+                    ignored -> {});
             final HTMLDocument document = (HTMLDocument) pane.getDocument();
             assertEquals(1, linkCount(pane), "only the generated README link may be active");
             assertFalse(document.getIterator(HTML.Tag.IMG).isValid());
@@ -162,8 +167,8 @@ class PluginMarketReasonViewTest {
         final var rel = release(List.of(), List.of(uiPerm, filePerm, procPerm));
 
         SwingUtilities.invokeAndWait(() -> {
-            final JEditorPane pane =
-                    PluginMarketReasonView.permissions(localization("_zh_Hans"), rel, README_URL, ignored -> {});
+            final JEditorPane pane = PluginMarketReasonView.permissions(
+                    localization("_zh_Hans"), "Demo Plugin", false, rel, README_URL, ignored -> {});
             final String text = plainText(pane);
             assertTrue(text.contains("高风险"));
             assertTrue(text.contains("中风险"));
@@ -182,11 +187,48 @@ class PluginMarketReasonViewTest {
     }
 
     @Test
+    void rendersPluginIdentityTrustBadgeVersionAndAccurateCopyForOfficialAndZeroPermissionPlugins() throws Exception {
+        final PluginLocalization zh = localization("_zh_Hans");
+        final var zeroPermRelease = release(List.of(), List.of());
+        final var permRelease =
+                release(List.of(), List.of(new CatalogPermission("turboism.file.read", "application", "Read config")));
+
+        SwingUtilities.invokeAndWait(() -> {
+            final JEditorPane officialZeroPane = PluginMarketReasonView.permissions(
+                    zh, "Official Tool", true, zeroPermRelease, README_URL, ignored -> {});
+            final String officialZeroText = plainText(officialZeroPane);
+            assertTrue(officialZeroText.contains("Official Tool"));
+            assertTrue(officialZeroText.contains("官方"));
+            assertTrue(officialZeroText.contains("v1.0.0"));
+            assertTrue(officialZeroText.contains(zh.text("market.permissions.none")));
+            assertFalse(officialZeroText.contains(zh.text("market.permission.confirm.message")));
+
+            final JEditorPane officialPermPane = PluginMarketReasonView.permissions(
+                    zh, "Official Tool", true, permRelease, README_URL, ignored -> {});
+            final String officialPermText = plainText(officialPermPane);
+            assertTrue(officialPermText.contains("Official Tool"));
+            assertTrue(officialPermText.contains("官方"));
+            assertTrue(officialPermText.contains("v1.0.0"));
+            assertTrue(officialPermText.contains(zh.text("market.permission.confirm.message.official")));
+            assertFalse(officialPermText.contains(zh.text("market.permission.confirm.message")));
+
+            final JEditorPane thirdPartyPermPane = PluginMarketReasonView.permissions(
+                    zh, "Community Tool", false, permRelease, README_URL, ignored -> {});
+            final String thirdPartyPermText = plainText(thirdPartyPermPane);
+            assertTrue(thirdPartyPermText.contains("Community Tool"));
+            assertTrue(thirdPartyPermText.contains("第三方"));
+            assertTrue(thirdPartyPermText.contains("v1.0.0"));
+            assertTrue(thirdPartyPermText.contains(zh.text("market.permission.confirm.message")));
+        });
+    }
+
+    @Test
     void localizesNewMarketStatusAndPermissionKeysAcrossAllSixBundles() {
         final List<String> suffixes = List.of("", "_en", "_zh_Hans", "_zh_Hant", "_ja", "_ko");
         final List<String> keys = List.of(
                 "market.status.select-plugin",
                 "market.permission.confirm.continue",
+                "market.permission.confirm.message.official",
                 "market.permissions.none",
                 "market.permissions.count",
                 "market.permissions.toggle.show",
@@ -200,7 +242,16 @@ class PluginMarketReasonViewTest {
                 "market.permission.name.host-unsafe",
                 "market.permission.name.file-read",
                 "market.permission.name.file-write",
-                "market.permission.name.network-fetch");
+                "market.permission.name.network-fetch",
+                "market.deeplink.banner.title.install",
+                "market.deeplink.banner.title.update",
+                "market.deeplink.banner.message.install",
+                "market.deeplink.banner.message.update",
+                "market.deeplink.banner.confirm.install",
+                "market.deeplink.banner.confirm.update",
+                "market.rollback.checking-dependents",
+                "market.rollback.check-failed",
+                "market.readme.operation-in-progress");
         for (String suffix : suffixes) {
             final PluginLocalization i18n = localization(suffix);
             for (String key : keys) {
