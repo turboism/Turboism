@@ -4897,6 +4897,7 @@ def render_pyproject_dist(
     version: str,
 ) -> None:
     """Emit a standalone PEP 621 PyPI-ready distribution layout and pure-Python wheel under ``dist_dir``."""
+    import json
     import shutil
 
     dist_dir.mkdir(parents=True, exist_ok=True)
@@ -4916,6 +4917,15 @@ def render_pyproject_dist(
             cleaned = raw_line.strip()
             if cleaned and not cleaned.startswith("#"):
                 perm_ids.append(cleaned)
+    reviewed_releases_path = ROOT / "compatibility/cubism/reviewed-releases.json"
+    reviewed_cubism_versions: list[str] = []
+    if reviewed_releases_path.is_file():
+        reviewed_data = json.loads(reviewed_releases_path.read_text(encoding="utf-8"))
+        for release in reviewed_data.get("releases", []):
+            if isinstance(release, dict) and isinstance(release.get("version"), str):
+                ver = release["version"].strip()
+                if ver and ver not in reviewed_cubism_versions:
+                    reviewed_cubism_versions.append(ver)
     cli_data_lines = [
         '"""Build-time metadata for the ``turboism-plugin`` CLI."""',
         "from __future__ import annotations",
@@ -4925,6 +4935,9 @@ def render_pyproject_dist(
         "    {",
         *[f"        {pid!r}," for pid in sorted(set(perm_ids))],
         "    }",
+        ")",
+        "REVIEWED_CUBISM_VERSIONS: tuple[str, ...] = (",
+        *[f"    {ver!r}," for ver in reviewed_cubism_versions],
         ")",
         "",
     ]
