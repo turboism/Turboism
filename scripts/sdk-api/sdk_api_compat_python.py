@@ -1031,13 +1031,11 @@ def _check_callable_overloads(
 def _matching_baseline_sig_deprecation(
     new_sig: dict[str, Any],
     old_sigs: list[dict[str, Any]] | None,
-    *,
-    symbol: str,
 ) -> dict[str, Any] | None:
     if not old_sigs:
         return None
     for old_sig in old_sigs:
-        if _signature_incompatible_reason(old_sig, new_sig, symbol=symbol) is None:
+        if _signature_incompatible_reason(old_sig, new_sig) is None:
             dep = old_sig.get("deprecation")
             if dep is not None:
                 return dep
@@ -1076,7 +1074,7 @@ def _check_python_deprecations(
                     (
                         label,
                         sig.get("deprecation"),
-                        _matching_baseline_sig_deprecation(sig, old_fsigs, symbol=sym),
+                        _matching_baseline_sig_deprecation(sig, old_fsigs),
                     )
                 )
 
@@ -1104,7 +1102,7 @@ def _check_python_deprecations(
                         (
                             label,
                             sig.get("deprecation"),
-                            _matching_baseline_sig_deprecation(sig, old_msigs, symbol=sym),
+                            _matching_baseline_sig_deprecation(sig, old_msigs),
                         )
                     )
 
