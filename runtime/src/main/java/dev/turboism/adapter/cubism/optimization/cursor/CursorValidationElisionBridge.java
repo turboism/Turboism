@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.cursor;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.AWTEvent;
 import java.awt.Component;
@@ -96,7 +97,7 @@ public final class CursorValidationElisionBridge implements AutoCloseable {
         if (active.get()) {
             throw new IllegalStateException("cursor validation elision already installed");
         }
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         synchronized (properties) {
             if (properties.containsKey(VALIDATE_PROPERTY)
                     || properties.containsKey(OUTSIDE_PROPERTY)

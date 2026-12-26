@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.mapping.verification.HostConflictPolygonsVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract;
@@ -414,7 +415,7 @@ final class EditorHostConflictPolygonAccess {
                     + " for Cubism " + version + ".");
         }
         try {
-            final Field field = ownerClass.getField(fieldName);
+            final Field field = ReflectAccess.publicField(ownerClass, fieldName);
             return field.get(null);
         } catch (NoSuchFieldException | IllegalAccessException failure) {
             throw new IllegalStateException(
@@ -436,7 +437,7 @@ final class EditorHostConflictPolygonAccess {
                     "Host conflict-polygon table is missing " + methodKey + " for Cubism " + version + ".");
         }
         try {
-            return ownerClass.getMethod(methodName, parameterTypes);
+            return ReflectAccess.publicMethod(ownerClass, methodName, parameterTypes);
         } catch (NoSuchMethodException missing) {
             throw new IllegalStateException(
                     "Host conflict-polygon method (" + methodKey + ") could not be resolved for Cubism " + version

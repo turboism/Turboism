@@ -9,6 +9,7 @@ import dev.turboism.adapter.cubism.optimization.modelupdate.UnchangedFramePredic
 import dev.turboism.adapter.cubism.optimization.modelupdate.UnchangedFramePredicate.Frame;
 import dev.turboism.adapter.cubism.optimization.modelupdate.UnchangedFramePredicate.ParamSet;
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.ProjectFileOperationResult;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
@@ -406,7 +407,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
     /** Occupies the callback/after/stats slots; refuses to replace another installation. */
     public synchronized void install() {
         if (active.get()) throw new IllegalStateException("model-update skip already installed");
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         synchronized (properties) {
             if (properties.containsKey(CALLBACK_PROPERTY)
                     || properties.containsKey(AFTER_PROPERTY)

@@ -82,6 +82,10 @@ SDK_FAMILY_BOUNDARIES: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     (
+        "dev.turboism.sdk.cubism.model.ParameterControllerMarker#selectLock",
+        ("cubism.editor-model.parameter-controller.select-lock",),
+    ),
+    (
         "dev.turboism.sdk.cubism.model.ParameterController",
         (
             "cubism.editor-model.parameter-controller.read",

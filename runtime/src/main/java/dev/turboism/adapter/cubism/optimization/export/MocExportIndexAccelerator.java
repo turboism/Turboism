@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.export;
 
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.io.ByteArrayOutputStream;
 import java.lang.invoke.MethodHandle;
@@ -36,13 +37,14 @@ public final class MocExportIndexAccelerator {
     private static final String METHOD_GET_SOURCES = "getSources";
     private static final String METHOD_GET_GUID = "getGuid";
 
-    private static final ClassValue<MethodHandle> GET_ALL_ART_MESHES_HANDLE =
-            new ZeroArgHandleCache(METHOD_GET_ALL_ART_MESHES, List.class);
-    private static final ClassValue<MethodHandle> GET_DRAWABLE_SOURCE_SET_HANDLE =
-            new ZeroArgObjectHandleCache(METHOD_GET_DRAWABLE_SOURCE_SET);
-    private static final ClassValue<MethodHandle> GET_SOURCES_HANDLE =
-            new ZeroArgHandleCache(METHOD_GET_SOURCES, List.class);
-    private static final ClassValue<MethodHandle> GET_GUID_HANDLE = new ZeroArgObjectHandleCache(METHOD_GET_GUID);
+    private static final ReflectCaches.PerClassCache<MethodHandle> GET_ALL_ART_MESHES_HANDLE =
+            zeroArgHandleCache(METHOD_GET_ALL_ART_MESHES, List.class);
+    private static final ReflectCaches.PerClassCache<MethodHandle> GET_DRAWABLE_SOURCE_SET_HANDLE =
+            zeroArgObjectHandleCache(METHOD_GET_DRAWABLE_SOURCE_SET);
+    private static final ReflectCaches.PerClassCache<MethodHandle> GET_SOURCES_HANDLE =
+            zeroArgHandleCache(METHOD_GET_SOURCES, List.class);
+    private static final ReflectCaches.PerClassCache<MethodHandle> GET_GUID_HANDLE =
+            zeroArgObjectHandleCache(METHOD_GET_GUID);
 
     private static final ThreadLocal<ExportCacheScopeState> CACHE_SCOPE = new ThreadLocal<>();
 
@@ -719,19 +721,11 @@ public final class MocExportIndexAccelerator {
         }
     }
 
-    private static final class ZeroArgHandleCache extends ClassValue<MethodHandle> {
-        private final String methodName;
-        private final Class<?> returnType;
-
-        ZeroArgHandleCache(final String methodName, final Class<?> returnType) {
-            this.methodName = methodName;
-            this.returnType = returnType;
-        }
-
-        @Override
-        protected MethodHandle computeValue(final Class<?> type) {
+    private static ReflectCaches.PerClassCache<MethodHandle> zeroArgHandleCache(
+            final String methodName, final Class<?> returnType) {
+        return ReflectCaches.perClass(type -> {
             try {
-                final var method = type.getMethod(methodName);
+                final var method = dev.turboism.core.reflect.ReflectAccess.publicMethod(type, methodName);
                 if (!returnType.isAssignableFrom(method.getReturnType())) {
                     return null;
                 }
@@ -739,20 +733,13 @@ public final class MocExportIndexAccelerator {
             } catch (ReflectiveOperationException ignored) {
                 return null;
             }
-        }
+        });
     }
 
-    private static final class ZeroArgObjectHandleCache extends ClassValue<MethodHandle> {
-        private final String methodName;
-
-        ZeroArgObjectHandleCache(final String methodName) {
-            this.methodName = methodName;
-        }
-
-        @Override
-        protected MethodHandle computeValue(final Class<?> type) {
+    private static ReflectCaches.PerClassCache<MethodHandle> zeroArgObjectHandleCache(final String methodName) {
+        return ReflectCaches.perClass(type -> {
             try {
-                final var method = type.getMethod(methodName);
+                final var method = dev.turboism.core.reflect.ReflectAccess.publicMethod(type, methodName);
                 if (method.getReturnType() == void.class) {
                     return null;
                 }
@@ -762,6 +749,6 @@ public final class MocExportIndexAccelerator {
             } catch (ReflectiveOperationException ignored) {
                 return null;
             }
-        }
+        });
     }
 }

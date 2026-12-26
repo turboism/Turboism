@@ -1,12 +1,15 @@
 package dev.turboism.core.reflect;
 
 import java.lang.reflect.AccessibleObject;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InaccessibleObjectException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Single entry point for locating and opening host members that are not public.
@@ -80,7 +83,344 @@ public final class ReflectAccess {
         }
     };
 
+    private static final ClassValue<List<Field>> DECLARED_FIELDS = new ClassValue<>() {
+        @Override
+        protected List<Field> computeValue(final Class<?> type) {
+            return List.of(type.getDeclaredFields());
+        }
+    };
+
+    private static final ClassValue<List<Method>> DECLARED_METHODS = new ClassValue<>() {
+        @Override
+        protected List<Method> computeValue(final Class<?> type) {
+            return List.of(type.getDeclaredMethods());
+        }
+    };
+
+    private static final ClassValue<List<Method>> PUBLIC_METHODS = new ClassValue<>() {
+        @Override
+        protected List<Method> computeValue(final Class<?> type) {
+            return List.of(type.getMethods());
+        }
+    };
+
+    private static final ClassValue<List<Constructor<?>>> DECLARED_CONSTRUCTORS = new ClassValue<>() {
+        @Override
+        protected List<Constructor<?>> computeValue(final Class<?> type) {
+            return List.of(type.getDeclaredConstructors());
+        }
+    };
+
+    private static final ClassValue<List<Constructor<?>>> PUBLIC_CONSTRUCTORS = new ClassValue<>() {
+        @Override
+        protected List<Constructor<?>> computeValue(final Class<?> type) {
+            return List.of(type.getConstructors());
+        }
+    };
+
+    private static final ClassValue<ConcurrentHashMap<String, Optional<Field>>> PUBLIC_FIELDS = new ClassValue<>() {
+        @Override
+        protected ConcurrentHashMap<String, Optional<Field>> computeValue(final Class<?> type) {
+            return new ConcurrentHashMap<>();
+        }
+    };
+
+    private static final ClassValue<ConcurrentHashMap<List<Class<?>>, Optional<Constructor<?>>>>
+            DECLARED_CTOR_BY_PARAMS = new ClassValue<>() {
+                @Override
+                protected ConcurrentHashMap<List<Class<?>>, Optional<Constructor<?>>> computeValue(
+                        final Class<?> type) {
+                    return new ConcurrentHashMap<>();
+                }
+            };
+
+    private static final ClassValue<ConcurrentHashMap<List<Class<?>>, Optional<Constructor<?>>>> PUBLIC_CTOR_BY_PARAMS =
+            new ClassValue<>() {
+                @Override
+                protected ConcurrentHashMap<List<Class<?>>, Optional<Constructor<?>>> computeValue(
+                        final Class<?> type) {
+                    return new ConcurrentHashMap<>();
+                }
+            };
+
     private ReflectAccess() {}
+
+    /**
+     * Returns all fields declared directly on {@code type}.
+     *
+     * @param type the declaring class; {@code null} yields an empty list
+     * @return immutable list of declared fields
+     */
+    public static List<Field> declaredFields(final Class<?> type) {
+        return type == null ? List.of() : DECLARED_FIELDS.get(type);
+    }
+
+    /**
+     * Returns all methods declared directly on {@code type}.
+     *
+     * @param type the declaring class; {@code null} yields an empty list
+     * @return immutable list of declared methods
+     */
+    public static List<Method> declaredMethods(final Class<?> type) {
+        return type == null ? List.of() : DECLARED_METHODS.get(type);
+    }
+
+    /**
+     * Returns all public methods on {@code type} (including inherited public methods).
+     *
+     * @param type the target class; {@code null} yields an empty list
+     * @return immutable list of public methods
+     */
+    public static List<Method> publicMethods(final Class<?> type) {
+        return type == null ? List.of() : PUBLIC_METHODS.get(type);
+    }
+
+    /**
+     * Returns all constructors declared directly on {@code type}.
+     *
+     * @param type the declaring class; {@code null} yields an empty list
+     * @return immutable list of declared constructors
+     */
+    public static List<Constructor<?>> declaredConstructors(final Class<?> type) {
+        return type == null ? List.of() : DECLARED_CONSTRUCTORS.get(type);
+    }
+
+    /**
+     * Returns all public constructors on {@code type}.
+     *
+     * @param type the target class; {@code null} yields an empty list
+     * @return immutable list of public constructors
+     */
+    public static List<Constructor<?>> publicConstructors(final Class<?> type) {
+        return type == null ? List.of() : PUBLIC_CONSTRUCTORS.get(type);
+    }
+
+    /**
+     * Finds and opens a field declared directly on {@code type}.
+     *
+     * @param type the declaring class
+     * @param name the exact field name
+     * @return the opened declared field
+     * @throws NoSuchFieldException when {@code type} declares no such field
+     */
+    public static Field declaredField(final Class<?> type, final String name) throws NoSuchFieldException {
+        if (type == null || name == null) {
+            throw new NoSuchFieldException(String.valueOf(name));
+        }
+        return open(MethodHandleCache.declaredField(type, name));
+    }
+
+    /**
+     * Finds and opens a field declared directly on {@code type}, or returns {@code null} if absent.
+     *
+     * @param type the declaring class
+     * @param name the exact field name
+     * @return the opened declared field, or {@code null} when absent
+     */
+    public static Field optionalDeclaredField(final Class<?> type, final String name) {
+        if (type == null || name == null) {
+            return null;
+        }
+        try {
+            return open(MethodHandleCache.declaredField(type, name));
+        } catch (NoSuchFieldException absent) {
+            return null;
+        }
+    }
+
+    /**
+     * Finds a public field on {@code type} (including inherited public fields).
+     *
+     * @param type the target class
+     * @param name the exact field name
+     * @return the public field
+     * @throws NoSuchFieldException when no such public field exists
+     */
+    public static Field publicField(final Class<?> type, final String name) throws NoSuchFieldException {
+        final Field found = optionalPublicField(type, name);
+        if (found == null) {
+            throw new NoSuchFieldException((type == null ? "null" : type.getName()) + "." + name);
+        }
+        return found;
+    }
+
+    /**
+     * Finds a public field on {@code type}, or returns {@code null} if absent.
+     *
+     * @param type the target class
+     * @param name the exact field name
+     * @return the public field, or {@code null} when absent
+     */
+    public static Field optionalPublicField(final Class<?> type, final String name) {
+        if (type == null || name == null) {
+            return null;
+        }
+        return PUBLIC_FIELDS
+                .get(type)
+                .computeIfAbsent(name, fieldName -> {
+                    try {
+                        return Optional.of(type.getField(fieldName));
+                    } catch (NoSuchFieldException absent) {
+                        return Optional.empty();
+                    }
+                })
+                .orElse(null);
+    }
+
+    /**
+     * Finds and opens a method declared directly on {@code type}.
+     *
+     * @param type the declaring class
+     * @param name the exact method name
+     * @param parameterTypes exact parameter types
+     * @return the opened declared method
+     * @throws NoSuchMethodException when no matching declared method exists
+     */
+    public static Method declaredMethod(final Class<?> type, final String name, final Class<?>... parameterTypes)
+            throws NoSuchMethodException {
+        if (type == null || name == null) {
+            throw new NoSuchMethodException(String.valueOf(name));
+        }
+        return MethodHandleCache.declared(type, name, parameterTypes == null ? NO_PARAMETER_TYPES : parameterTypes);
+    }
+
+    /**
+     * Finds and opens a method declared directly on {@code type}, or returns {@code null} if absent.
+     *
+     * @param type the declaring class
+     * @param name the exact method name
+     * @param parameterTypes exact parameter types
+     * @return the opened declared method, or {@code null} when absent
+     */
+    public static Method optionalDeclaredMethod(
+            final Class<?> type, final String name, final Class<?>... parameterTypes) {
+        if (type == null || name == null) {
+            return null;
+        }
+        try {
+            return MethodHandleCache.declared(type, name, parameterTypes == null ? NO_PARAMETER_TYPES : parameterTypes);
+        } catch (NoSuchMethodException absent) {
+            return null;
+        }
+    }
+
+    /**
+     * Finds a public method on {@code type} (including inherited public methods).
+     *
+     * @param type the target class
+     * @param name the exact method name
+     * @param parameterTypes exact parameter types
+     * @return the public method
+     * @throws NoSuchMethodException when no matching public method exists
+     */
+    public static Method publicMethod(final Class<?> type, final String name, final Class<?>... parameterTypes)
+            throws NoSuchMethodException {
+        if (type == null || name == null) {
+            throw new NoSuchMethodException(String.valueOf(name));
+        }
+        return MethodHandleCache.method(type, name, parameterTypes == null ? NO_PARAMETER_TYPES : parameterTypes);
+    }
+
+    /**
+     * Finds a public method on {@code type}, or returns {@code null} if absent.
+     *
+     * @param type the target class
+     * @param name the exact method name
+     * @param parameterTypes exact parameter types
+     * @return the public method, or {@code null} when absent
+     */
+    public static Method optionalPublicMethod(
+            final Class<?> type, final String name, final Class<?>... parameterTypes) {
+        if (type == null || name == null) {
+            return null;
+        }
+        try {
+            return MethodHandleCache.method(type, name, parameterTypes == null ? NO_PARAMETER_TYPES : parameterTypes);
+        } catch (NoSuchMethodException absent) {
+            return null;
+        }
+    }
+
+    /**
+     * Finds and opens a constructor declared directly on {@code type}.
+     *
+     * @param type the declaring class
+     * @param parameterTypes exact constructor parameter types
+     * @return the opened declared constructor
+     * @throws NoSuchMethodException when no matching declared constructor exists
+     */
+    public static Constructor<?> declaredConstructor(final Class<?> type, final Class<?>... parameterTypes)
+            throws NoSuchMethodException {
+        final Constructor<?> found = optionalDeclaredConstructor(type, parameterTypes);
+        if (found == null) {
+            throw new NoSuchMethodException((type == null ? "null" : type.getName()) + ".<init>");
+        }
+        return found;
+    }
+
+    /**
+     * Finds and opens a constructor declared directly on {@code type}, or returns {@code null} if
+     * absent.
+     *
+     * @param type the declaring class
+     * @param parameterTypes exact constructor parameter types
+     * @return the opened declared constructor, or {@code null} when absent
+     */
+    public static Constructor<?> optionalDeclaredConstructor(final Class<?> type, final Class<?>... parameterTypes) {
+        if (type == null) {
+            return null;
+        }
+        final Class<?>[] params = parameterTypes == null ? NO_PARAMETER_TYPES : parameterTypes;
+        final List<Class<?>> key = params.length == 0 ? List.of() : List.of(params);
+        final Optional<Constructor<?>> found = DECLARED_CTOR_BY_PARAMS.get(type).computeIfAbsent(key, unused -> {
+            try {
+                return Optional.of(open(type.getDeclaredConstructor(params)));
+            } catch (NoSuchMethodException absent) {
+                return Optional.empty();
+            }
+        });
+        return found.orElse(null);
+    }
+
+    /**
+     * Finds a public constructor on {@code type}.
+     *
+     * @param type the target class
+     * @param parameterTypes exact constructor parameter types
+     * @return the public constructor
+     * @throws NoSuchMethodException when no matching public constructor exists
+     */
+    public static Constructor<?> publicConstructor(final Class<?> type, final Class<?>... parameterTypes)
+            throws NoSuchMethodException {
+        final Constructor<?> found = optionalPublicConstructor(type, parameterTypes);
+        if (found == null) {
+            throw new NoSuchMethodException((type == null ? "null" : type.getName()) + ".<init>");
+        }
+        return found;
+    }
+
+    /**
+     * Finds a public constructor on {@code type}, or returns {@code null} if absent.
+     *
+     * @param type the target class
+     * @param parameterTypes exact constructor parameter types
+     * @return the public constructor, or {@code null} when absent
+     */
+    public static Constructor<?> optionalPublicConstructor(final Class<?> type, final Class<?>... parameterTypes) {
+        if (type == null) {
+            return null;
+        }
+        final Class<?>[] params = parameterTypes == null ? NO_PARAMETER_TYPES : parameterTypes;
+        final List<Class<?>> key = params.length == 0 ? List.of() : List.of(params);
+        final Optional<Constructor<?>> found = PUBLIC_CTOR_BY_PARAMS.get(type).computeIfAbsent(key, unused -> {
+            try {
+                return Optional.of(type.getConstructor(params));
+            } catch (NoSuchMethodException absent) {
+                return Optional.empty();
+            }
+        });
+        return found.orElse(null);
+    }
 
     /**
      * Returns the immutable superclass chain starting at {@code type} and walking up via

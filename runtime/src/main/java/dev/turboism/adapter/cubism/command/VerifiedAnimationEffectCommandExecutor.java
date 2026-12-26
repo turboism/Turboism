@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.EditorCommandAnimationVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -364,7 +365,7 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
 
     private static Method resolveListAddMethod() {
         try {
-            return List.class.getMethod("add", Object.class);
+            return ReflectAccess.publicMethod(List.class, "add", Object.class);
         } catch (NoSuchMethodException e) {
             throw new ExceptionInInitializerError(e);
         }

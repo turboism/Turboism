@@ -1540,6 +1540,7 @@ scripts/test/test_check_golden_snapshots.py
 scripts/test/test_check_remote_hygiene.py
 scripts/test/test_check_suppress_warnings.py
 scripts/test/test_reusable_commit_hygiene.py
+scripts/test/test_sync_downstream_rulesets.py
 scripts/test/test_check_sdk_cubism_annotations.py
 scripts/test/test_check_throwable_containment.py
 scripts/test/test_cubism_host_validation_arguments.sh

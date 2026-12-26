@@ -2,6 +2,8 @@ package dev.turboism.adapter.cubism.optimization.meshsetup;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.reflect.HostSlotRegistry;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
@@ -116,7 +118,7 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
             // The reviewed buffer wrappers differ per attribute, so the getter is discovered by name and
             // opened on its discovered descriptor.
             bufferGetters[i] = HostHandles.virtual(
-                    mesh.getMethod(SkippedFrameMeshSetupElisionTarget.BUFFER_GETTERS.get(i)),
+                    ReflectAccess.publicMethod(mesh, SkippedFrameMeshSetupElisionTarget.BUFFER_GETTERS.get(i)),
                     MethodType.methodType(Object.class, Object.class));
         }
 
@@ -154,7 +156,7 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
     /** Occupies the predicate/complete/failure/stats slots; refuses another installation. */
     public synchronized void install() {
         if (active.get()) throw new IllegalStateException("mesh setup elision already installed");
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         synchronized (properties) {
             if (properties.containsKey(PREDICATE_PROPERTY)
                     || properties.containsKey(COMPLETE_PROPERTY)
@@ -375,7 +377,7 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
         try {
             final AtomicBoolean flag = skippedFrameSlot;
             if (flag != null) return flag.get();
-            final Object slot = System.getProperties().get(OptimizationProperties.MODEL_UPDATE_SKIPPED_FRAME);
+            final Object slot = HostSlotRegistry.get(OptimizationProperties.MODEL_UPDATE_SKIPPED_FRAME);
             if (!(slot instanceof AtomicBoolean published)) return false;
             skippedFrameSlot = published;
             return published.get();
@@ -389,7 +391,7 @@ public final class SkippedFrameMeshSetupElisionBridge implements AutoCloseable {
         try {
             final AtomicLong counter = skippedFrameEpochSlot;
             if (counter != null) return counter.get();
-            final Object slot = System.getProperties().get(OptimizationProperties.MODEL_UPDATE_SKIPPED_FRAME_EPOCH);
+            final Object slot = HostSlotRegistry.get(OptimizationProperties.MODEL_UPDATE_SKIPPED_FRAME_EPOCH);
             if (!(slot instanceof AtomicLong published)) return 0L;
             skippedFrameEpochSlot = published;
             return published.get();

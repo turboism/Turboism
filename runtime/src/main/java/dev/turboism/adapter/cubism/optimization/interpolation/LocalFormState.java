@@ -105,19 +105,19 @@ final class LocalFormState {
         }
         multiply = objectGetter(form, "getMultiplyColor");
         screen = objectGetter(form, "getScreenColor");
-        Class<?> color = form.getMethod("getMultiplyColor").getReturnType();
+        Class<?> color = ReflectAccess.publicMethod(form, "getMultiplyColor").getReturnType();
         channels = new MethodHandle[4];
         int i = 0;
         for (String name : List.of("getA", "getR", "getG", "getB"))
             channels[i++] = MethodHandles.publicLookup()
-                    .unreflect(color.getMethod(name))
+                    .unreflect(ReflectAccess.publicMethod(color, name))
                     .asType(MethodType.methodType(float.class, Object.class));
         width = slots.length + 8;
     }
 
     private static MethodHandle objectGetter(Class<?> c, String method) throws ReflectiveOperationException {
         return MethodHandles.publicLookup()
-                .unreflect(c.getMethod(method))
+                .unreflect(ReflectAccess.publicMethod(c, method))
                 .asType(MethodType.methodType(Object.class, Object.class));
     }
     /** Distinct forms must not share mutable colors; coordinates are checked by the bridge. */
