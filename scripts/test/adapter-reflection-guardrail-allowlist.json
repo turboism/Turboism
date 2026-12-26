@@ -97,9 +97,9 @@
       "rationale": "Legacy kernel/context ClassValue cache and direct getDeclaredMethod call; pending migration to dev.turboism.core.reflect."
     },
     "runtime/src/main/java/dev/turboism/kernel/context/SdkBoundaryProxy.java": {
-      "category": "legacy-reflection-mixed",
-      "maxOccurrences": 7,
-      "rationale": "Legacy kernel/context ClassValue caches and direct getMethod call; pending migration to dev.turboism.core.reflect."
+      "category": "legacy-classvalue-cache",
+      "maxOccurrences": 6,
+      "rationale": "Legacy kernel/context hand-rolled ClassValue caches; pending migration to dev.turboism.core.reflect.ReflectCaches.perClass."
     },
     "runtime/src/main/java/dev/turboism/kernel/context/SdkCarrierTraversal.java": {
       "category": "legacy-classvalue-cache",

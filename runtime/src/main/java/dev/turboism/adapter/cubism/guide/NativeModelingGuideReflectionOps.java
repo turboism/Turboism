@@ -5,6 +5,7 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
@@ -45,20 +46,10 @@ final class NativeModelingGuideReflectionOps {
             new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<DrawKey, Optional<MethodHandle>> NAMED_DRAW_HANDLES =
             new ConcurrentHashMap<>();
-    private static final ClassValue<ConcurrentHashMap<String, Optional<MethodHandle>>> ZERO_ARG_HANDLES =
-            new ClassValue<>() {
-                @Override
-                protected ConcurrentHashMap<String, Optional<MethodHandle>> computeValue(final Class<?> type) {
-                    return new ConcurrentHashMap<>();
-                }
-            };
-    private static final ClassValue<ConcurrentHashMap<String, Optional<MethodHandle>>> FLOAT_GETTER_HANDLES =
-            new ClassValue<>() {
-                @Override
-                protected ConcurrentHashMap<String, Optional<MethodHandle>> computeValue(final Class<?> type) {
-                    return new ConcurrentHashMap<>();
-                }
-            };
+    private static final ReflectCaches.PerClassCache<ConcurrentHashMap<String, Optional<MethodHandle>>>
+            ZERO_ARG_HANDLES = ReflectCaches.perClass(ignored -> new ConcurrentHashMap<>());
+    private static final ReflectCaches.PerClassCache<ConcurrentHashMap<String, Optional<MethodHandle>>>
+            FLOAT_GETTER_HANDLES = ReflectCaches.perClass(ignored -> new ConcurrentHashMap<>());
     private static final ConcurrentHashMap<Class<?>, Optional<Constructor<?>>> VECTOR_CONSTRUCTORS =
             new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<ClassLoader, Optional<Constructor<?>>> POINT_CONSTRUCTORS =
