@@ -452,13 +452,27 @@ public final class UniformLocationLifecycleTransformer implements ClassFileTrans
             final Observer[] observer = {null};
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                int version,
+                                int access,
+                                String className,
+                                String signature,
+                                String superName,
+                                String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, className, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 int access, String method, String desc, String signature, String[] exceptions) {
                             MethodVisitor original = super.visitMethod(access, method, desc, signature, exceptions);
                             if (!desc.equals(role.methods.get(method))) return original;
-                            return observer[0] =
-                                    new Observer(original, role, locals.get(method), elidedError, errorReceiver);
+                            return observer[0] = new Observer(
+                                    original, classVersion, role, locals.get(method), elidedError, errorReceiver);
                         }
                     },
                     ClassReader.EXPAND_FRAMES);
@@ -500,6 +514,7 @@ public final class UniformLocationLifecycleTransformer implements ClassFileTrans
     private record Handler(Label start, Label end, Label target, String type) {}
 
     private static final class Observer extends MethodVisitor {
+        private final int classVersion;
         private final Role role;
         private final int base;
         /**
@@ -517,12 +532,13 @@ public final class UniformLocationLifecycleTransformer implements ClassFileTrans
         private final List<Handler> originalHandlers = new ArrayList<>();
         private final Label bodyStart = new Label(), bodyEnd = new Label(), exceptionalExit = new Label();
 
-        Observer(MethodVisitor visitor, Role role, int base) {
-            this(visitor, role, base, false, -1);
+        Observer(MethodVisitor visitor, int classVersion, Role role, int base) {
+            this(visitor, classVersion, role, base, false, -1);
         }
 
-        Observer(MethodVisitor visitor, Role role, int base, boolean elision, int errorGl) {
+        Observer(MethodVisitor visitor, int classVersion, Role role, int base, boolean elision, int errorGl) {
             super(Opcodes.ASM9, visitor);
+            this.classVersion = classVersion;
             this.role = role;
             this.base = base;
             this.elision = elision;
@@ -711,7 +727,7 @@ public final class UniformLocationLifecycleTransformer implements ClassFileTrans
                     done = new Label();
             super.visitTryCatchBlock(start, end, failure, "java/lang/Throwable");
             super.visitLabel(start);
-            SlotBridgeEmitter.emitGetSlot(this, property);
+            SlotBridgeEmitter.emitGetSlot(this, classVersion, property);
             this.visitInsn(Opcodes.DUP);
             this.visitTypeInsn(Opcodes.INSTANCEOF, "java/lang/invoke/MethodHandle");
             super.visitJumpInsn(Opcodes.IFEQ, discard);

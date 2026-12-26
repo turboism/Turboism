@@ -280,11 +280,13 @@ public final class AutoMeshPanelAttachTransformer implements ClassFileTransforme
     /** Second pass: writes the attach call immediately before the single constructor return. */
     private final class AttachMethodVisitor extends MethodVisitor {
 
+        private final int classVersion;
         private final List<String> frameLocals = List.of(ownerInternalName, OBJECT_TYPE);
         private boolean emitted;
 
-        private AttachMethodVisitor(final MethodVisitor delegate) {
+        private AttachMethodVisitor(final MethodVisitor delegate, final int classVersion) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
         }
 
         @Override
@@ -311,7 +313,7 @@ public final class AutoMeshPanelAttachTransformer implements ClassFileTransforme
             final Label complete = new Label();
             super.visitTryCatchBlock(tryStart, tryEnd, handler, THROWABLE_TYPE);
             super.visitLabel(tryStart);
-            SlotBridgeEmitter.emitGetSlot(mv, NativeAutoMeshBridge.ATTACH_KEY);
+            SlotBridgeEmitter.emitGetSlot(mv, classVersion, NativeAutoMeshBridge.ATTACH_KEY);
             super.visitInsn(Opcodes.DUP);
             super.visitJumpInsn(Opcodes.IFNULL, noBridge);
             super.visitTypeInsn(Opcodes.CHECKCAST, FUNCTION_TYPE);

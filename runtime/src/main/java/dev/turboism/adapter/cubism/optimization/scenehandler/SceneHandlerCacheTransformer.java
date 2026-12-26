@@ -231,6 +231,20 @@ public final class SceneHandlerCacheTransformer implements ClassFileTransformer 
         final int[] localSites = {0};
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -244,7 +258,7 @@ public final class SceneHandlerCacheTransformer implements ClassFileTransformer 
                                 || !SceneHandlerCacheTarget.INPUT_EVENT_DESCRIPTOR.equals(descriptor)) {
                             return mv;
                         }
-                        return wrapInputEvent(mv, localSites);
+                        return wrapInputEvent(mv, classVersion, localSites);
                     }
                 },
                 ClassReader.EXPAND_FRAMES);
@@ -258,7 +272,8 @@ public final class SceneHandlerCacheTransformer implements ClassFileTransformer 
         return output;
     }
 
-    private MethodVisitor wrapInputEvent(final MethodVisitor downstream, final int[] localSites) {
+    private MethodVisitor wrapInputEvent(
+            final MethodVisitor downstream, final int classVersion, final int[] localSites) {
         return new MethodVisitor(Opcodes.ASM9, downstream) {
             private boolean sawTraverse;
             private boolean sawAddAll;
@@ -281,7 +296,7 @@ public final class SceneHandlerCacheTransformer implements ClassFileTransformer 
                     sawTraverse = true;
                     super.visitInsn(Opcodes.DUP);
                     super.visitVarInsn(Opcodes.ASTORE, scratchSceneSlot);
-                    SlotBridgeEmitter.emitGetSlot(mv, SceneHandlerCacheBridge.GET_PROPERTY);
+                    SlotBridgeEmitter.emitGetSlot(mv, classVersion, SceneHandlerCacheBridge.GET_PROPERTY);
                     super.visitInsn(Opcodes.DUP);
                     super.visitTypeInsn(Opcodes.INSTANCEOF, FUNCTION);
                     final Label noFunction = new Label();
@@ -330,7 +345,7 @@ public final class SceneHandlerCacheTransformer implements ClassFileTransformer 
                     completed = true;
                     localSites[0]++;
                     super.visitVarInsn(Opcodes.ASTORE, scratchListSlot);
-                    SlotBridgeEmitter.emitGetSlot(mv, SceneHandlerCacheBridge.PUT_PROPERTY);
+                    SlotBridgeEmitter.emitGetSlot(mv, classVersion, SceneHandlerCacheBridge.PUT_PROPERTY);
                     super.visitInsn(Opcodes.DUP);
                     super.visitTypeInsn(Opcodes.INSTANCEOF, BIFUNCTION);
                     final Label skipPut = new Label();
@@ -407,6 +422,20 @@ public final class SceneHandlerCacheTransformer implements ClassFileTransformer 
         final int[] localSites = {0};
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -424,7 +453,7 @@ public final class SceneHandlerCacheTransformer implements ClassFileTransformer 
                                 || (SceneHandlerCacheTarget.ENTITIES_REMOVE_METHOD.equals(methodName)
                                         && SceneHandlerCacheTarget.ENTITIES_REMOVE_DESCRIPTOR.equals(descriptor))) {
                             localSites[0]++;
-                            return wrapInvalidator(mv, 1);
+                            return wrapInvalidator(mv, classVersion, 1);
                         }
                         if ((SceneHandlerCacheTarget.ENTITIES_REMOVE_ALL_METHOD.equals(methodName)
                                         && SceneHandlerCacheTarget.ENTITIES_REMOVE_ALL_DESCRIPTOR.equals(descriptor))
@@ -433,7 +462,7 @@ public final class SceneHandlerCacheTransformer implements ClassFileTransformer 
                                 || (SceneHandlerCacheTarget.ENTITIES_REMOVE_IF_METHOD.equals(methodName)
                                         && SceneHandlerCacheTarget.ENTITIES_REMOVE_IF_DESCRIPTOR.equals(descriptor))) {
                             localSites[0]++;
-                            return wrapInvalidator(mv, 0);
+                            return wrapInvalidator(mv, classVersion, 0);
                         }
                         return mv;
                     }
@@ -474,6 +503,20 @@ public final class SceneHandlerCacheTransformer implements ClassFileTransformer 
         final int[] localSites = {0};
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -490,7 +533,7 @@ public final class SceneHandlerCacheTransformer implements ClassFileTransformer 
                         if (SceneHandlerCacheTarget.COMPONENTS_ADD_DESCRIPTOR.equals(descriptor)
                                 || SceneHandlerCacheTarget.COMPONENTS_REMOVE_DESCRIPTOR.equals(descriptor)) {
                             localSites[0]++;
-                            return wrapInvalidator(mv, 1);
+                            return wrapInvalidator(mv, classVersion, 1);
                         }
                         return mv;
                     }
@@ -510,12 +553,13 @@ public final class SceneHandlerCacheTransformer implements ClassFileTransformer 
         return HostClassWriters.newFrameWriter(reader, loader);
     }
 
-    private static MethodVisitor wrapInvalidator(final MethodVisitor downstream, final int argumentSlot) {
+    private static MethodVisitor wrapInvalidator(
+            final MethodVisitor downstream, final int classVersion, final int argumentSlot) {
         return new MethodVisitor(Opcodes.ASM9, downstream) {
             @Override
             public void visitCode() {
                 super.visitCode();
-                SlotBridgeEmitter.emitGetSlot(mv, SceneHandlerCacheBridge.INVALIDATE_PROPERTY);
+                SlotBridgeEmitter.emitGetSlot(mv, classVersion, SceneHandlerCacheBridge.INVALIDATE_PROPERTY);
                 super.visitInsn(Opcodes.DUP);
                 super.visitTypeInsn(Opcodes.INSTANCEOF, CONSUMER);
                 final Label skip = new Label();
