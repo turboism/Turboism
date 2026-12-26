@@ -166,7 +166,8 @@ public final class ExportDeepCopySupport {
         if (progress == null) {
             return;
         }
-        final Method setter = ReflectAccess.open(progress.getClass().getMethod(PROGRESS_SETTER, boolean.class));
+        final Method setter =
+                ReflectAccess.open(ReflectAccess.publicMethod(progress.getClass(), PROGRESS_SETTER, boolean.class));
         setter.invoke(progress, state);
     }
 
@@ -259,11 +260,12 @@ public final class ExportDeepCopySupport {
                 final Class<?> copyParamClass = load(COPY_PARAM_CLASS, loader);
                 final Class<?> copyKindClass = load(COPY_PARAM_KIND_CLASS, loader);
                 this.function0Class = load(FUNCTION0_CLASS, loader);
-                this.newCopyParam = copyParamClass.getConstructor(copyKindClass, boolean.class);
-                this.copyKind = ReflectAccess.open(copyKindClass.getField(COPY_KIND_NEW_IDENTITIES))
+                this.newCopyParam = ReflectAccess.publicConstructor(copyParamClass, copyKindClass, boolean.class);
+                this.copyKind = ReflectAccess.open(ReflectAccess.publicField(copyKindClass, COPY_KIND_NEW_IDENTITIES))
                         .get(null);
-                this.driveCopy = ReflectAccess.open(copyParamClass.getMethod(COPY_DRIVER, function0Class));
-                this.deepCopy = ReflectAccess.open(modelClass.getMethod(DEEP_COPY, copyParamClass));
+                this.driveCopy =
+                        ReflectAccess.open(ReflectAccess.publicMethod(copyParamClass, COPY_DRIVER, function0Class));
+                this.deepCopy = ReflectAccess.open(ReflectAccess.publicMethod(modelClass, DEEP_COPY, copyParamClass));
                 this.verify = verify(optionalClass(VERIFY_CONTEXT_CLASS, loader), modelClass);
                 this.setup = optionalMethod(modelClass, SETUP);
                 this.getTextureManager = optionalMethod(modelClass, GET_TEXTURE_MANAGER);
@@ -271,15 +273,17 @@ public final class ExportDeepCopySupport {
                 final Class<?> extendedInterpolationClass = optionalClass(EXTENDED_INTERPOLATION_CLASS, loader);
                 this.extendedInterpolation = extendedInterpolationClass == null
                         ? null
-                        : ReflectAccess.open(extendedInterpolationClass.getField(EXTENDED_INTERPOLATION_SINGLETON))
+                        : ReflectAccess.open(ReflectAccess.publicField(
+                                        extendedInterpolationClass, EXTENDED_INTERPOLATION_SINGLETON))
                                 .get(null);
                 this.extendedInterpolationEnabled = extendedInterpolationClass == null
                         ? null
-                        : ReflectAccess.open(extendedInterpolationClass.getMethod(EXTENDED_INTERPOLATION_ENABLED));
+                        : ReflectAccess.open(
+                                ReflectAccess.publicMethod(extendedInterpolationClass, EXTENDED_INTERPOLATION_ENABLED));
                 this.extendedInterpolationRebuild = extendedInterpolationClass == null
                         ? null
-                        : ReflectAccess.open(
-                                extendedInterpolationClass.getMethod(EXTENDED_INTERPOLATION_ENABLED, modelClass));
+                        : ReflectAccess.open(ReflectAccess.publicMethod(
+                                extendedInterpolationClass, EXTENDED_INTERPOLATION_ENABLED, modelClass));
             } catch (ReflectiveOperationException refusal) {
                 throw new IllegalStateException("Turboism cannot reach the host export copy engine", refusal);
             }
@@ -296,7 +300,8 @@ public final class ExportDeepCopySupport {
                 return null;
             }
             try {
-                return ReflectAccess.open(getTextureManager.getReturnType().getMethod(GET_TEXTURE_ATLASES));
+                return ReflectAccess.open(
+                        ReflectAccess.publicMethod(getTextureManager.getReturnType(), GET_TEXTURE_ATLASES));
             } catch (NoSuchMethodException | SecurityException absent) {
                 return null;
             }
@@ -311,7 +316,7 @@ public final class ExportDeepCopySupport {
 
         private static Method optionalMethod(final Class<?> owner, final String name, final Class<?>... parameters) {
             try {
-                return ReflectAccess.open(owner.getMethod(name, parameters));
+                return ReflectAccess.open(ReflectAccess.publicMethod(owner, name, parameters));
             } catch (NoSuchMethodException | SecurityException absent) {
                 return null;
             }

@@ -4,6 +4,7 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbolValues;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.optionalHostSymbol;
 
+import dev.turboism.core.reflect.ReflectAccess;
 import java.io.File;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -84,23 +85,23 @@ final class PsdModelImporter {
         }
 
         final Object psdDoc = loadPsdDocument(psdDocClass, psdFile);
-        final Constructor<?> layeredCtor = layeredImageClass.getConstructor(psdDocClass, File.class, String.class);
+        final Constructor<?> layeredCtor =
+                ReflectAccess.publicConstructor(layeredImageClass, psdDocClass, File.class, String.class);
         final Object layeredImage = layeredCtor.newInstance(psdDoc, psdFile, psdFile.getName());
 
         final String modelName = stripExtension(psdFile.getName());
         final Object modelSource = newModelSource(modelSourceClass, modelName);
 
         final int ratio = recommendedPreviewRatio(layeredImage);
-        final Object textureManager =
-                modelSourceClass.getMethod(GET_TEXTURE_MANAGER_METHOD).invoke(modelSource);
-        textureManager
-                .getClass()
-                .getMethod(SET_PREVIEW_REDUCTION_RATIO_METHOD, int.class)
+        final Object textureManager = ReflectAccess.publicMethod(modelSourceClass, GET_TEXTURE_MANAGER_METHOD)
+                .invoke(modelSource);
+        ReflectAccess.publicMethod(textureManager.getClass(), SET_PREVIEW_REDUCTION_RATIO_METHOD, int.class)
                 .invoke(textureManager, ratio);
 
-        final Object importer =
-                psdImportClass.getField(OBFUSCATED_STATIC_INSTANCE_FIELD).get(null);
-        final Object groupUndo = groupUndoClass.getDeclaredConstructor().newInstance();
+        final Object importer = ReflectAccess.publicField(psdImportClass, OBFUSCATED_STATIC_INSTANCE_FIELD)
+                .get(null);
+        final Object groupUndo =
+                ReflectAccess.declaredConstructor(groupUndoClass).newInstance();
         invokePsdImport(
                 psdImportClass,
                 importer,
@@ -114,14 +115,14 @@ final class PsdModelImporter {
                 loader,
                 cubismVersion);
 
-        final Method openModelDocument = appCtrl.getClass()
-                .getMethod(
-                        OPEN_MODEL_DOCUMENT_METHOD,
-                        String.class,
-                        modelSourceClass,
-                        File.class,
-                        boolean.class,
-                        progressClass);
+        final Method openModelDocument = ReflectAccess.publicMethod(
+                appCtrl.getClass(),
+                OPEN_MODEL_DOCUMENT_METHOD,
+                String.class,
+                modelSourceClass,
+                File.class,
+                boolean.class,
+                progressClass);
         openModelDocument.invoke(appCtrl, psdFile.getName(), modelSource, null, true, null);
 
         refreshEditorPalettes(appCtrl);
@@ -185,7 +186,8 @@ final class PsdModelImporter {
         }
 
         final Object psdDoc = loadPsdDocument(psdDocClass, psdFile);
-        final Constructor<?> layeredCtor = layeredImageClass.getConstructor(psdDocClass, File.class, String.class);
+        final Constructor<?> layeredCtor =
+                ReflectAccess.publicConstructor(layeredImageClass, psdDocClass, File.class, String.class);
         final Object layeredImage = layeredCtor.newInstance(psdDoc, psdFile, psdFile.getName());
         return new ParsedPsd(
                 loader, modelSourceClass, layeredImageClass, psdImportClass, groupUndoClass, psdFile, layeredImage);
@@ -212,8 +214,7 @@ final class PsdModelImporter {
         Objects.requireNonNull(modelSource, "modelSource");
         Objects.requireNonNull(groupUndo, "groupUndo");
         Objects.requireNonNull(parsed, "parsed");
-        final Object importer = parsed.psdImportClass()
-                .getField(OBFUSCATED_STATIC_INSTANCE_FIELD)
+        final Object importer = ReflectAccess.publicField(parsed.psdImportClass(), OBFUSCATED_STATIC_INSTANCE_FIELD)
                 .get(null);
         invokePsdImport(
                 parsed.psdImportClass(),
@@ -240,10 +241,10 @@ final class PsdModelImporter {
             Object layeredImage) {}
 
     private static Object loadPsdDocument(final Class<?> psdDocClass, final File psdFile) throws Exception {
-        final Field companionField = psdDocClass.getField(OBFUSCATED_STATIC_INSTANCE_FIELD);
+        final Field companionField = ReflectAccess.publicField(psdDocClass, OBFUSCATED_STATIC_INSTANCE_FIELD);
         final Object companion = companionField.get(null);
-        final Method loader =
-                companion.getClass().getMethod(OBFUSCATED_INVOKE_METHOD, File.class, boolean.class, boolean.class);
+        final Method loader = ReflectAccess.publicMethod(
+                companion.getClass(), OBFUSCATED_INVOKE_METHOD, File.class, boolean.class, boolean.class);
         return loader.invoke(companion, psdFile, false, false);
     }
 
@@ -254,7 +255,7 @@ final class PsdModelImporter {
                 return ctor.newInstance(name, false);
             }
         }
-        return modelSourceClass.getConstructor(String.class).newInstance(name);
+        return ReflectAccess.publicConstructor(modelSourceClass, String.class).newInstance(name);
     }
 
     private static void invokePsdImport(
@@ -274,23 +275,29 @@ final class PsdModelImporter {
         final Class<?> modeClass = modeClassName == null ? null : loadOrNull(loader, modeClassName);
         if (modeClass != null) {
             try {
-                final Method fiveArg = psdImportClass.getMethod(
+                final Method fiveArg = ReflectAccess.publicMethod(
+                        psdImportClass,
                         OBFUSCATED_INVOKE_METHOD,
                         modelSourceClass,
                         File.class,
                         layeredImageClass,
                         modeClass,
                         groupUndoClass);
-                final Object defaultMode =
-                        modeClass.getField(OBFUSCATED_STATIC_INSTANCE_FIELD).get(null);
+                final Object defaultMode = ReflectAccess.publicField(modeClass, OBFUSCATED_STATIC_INSTANCE_FIELD)
+                        .get(null);
                 fiveArg.invoke(importer, modelSource, psdFile, layeredImage, defaultMode, groupUndo);
                 return;
             } catch (NoSuchMethodException ignored) {
                 // Fall back to the 4-argument 5.2/5.3.00 signature.
             }
         }
-        final Method fourArg = psdImportClass.getMethod(
-                OBFUSCATED_INVOKE_METHOD, modelSourceClass, File.class, layeredImageClass, groupUndoClass);
+        final Method fourArg = ReflectAccess.publicMethod(
+                psdImportClass,
+                OBFUSCATED_INVOKE_METHOD,
+                modelSourceClass,
+                File.class,
+                layeredImageClass,
+                groupUndoClass);
         fourArg.invoke(importer, modelSource, psdFile, layeredImage, groupUndo);
     }
 
@@ -304,8 +311,8 @@ final class PsdModelImporter {
 
     static void refreshEditorPalettes(final Object appCtrl) {
         try {
-            final Object updateManager =
-                    appCtrl.getClass().getMethod(GET_UPDATE_MANAGER_METHOD).invoke(appCtrl);
+            final Object updateManager = ReflectAccess.publicMethod(appCtrl.getClass(), GET_UPDATE_MANAGER_METHOD)
+                    .invoke(appCtrl);
             if (updateManager == null) return;
             invokeIfPresent(updateManager, UPDATE_PROJECT_METHOD);
             invokeBooleanIfPresent(updateManager, UPDATE_PART_METHOD, false);
@@ -317,7 +324,7 @@ final class PsdModelImporter {
 
     private static void invokeIfPresent(final Object target, final String methodName) {
         try {
-            target.getClass().getMethod(methodName).invoke(target);
+            ReflectAccess.publicMethod(target.getClass(), methodName).invoke(target);
         } catch (Exception ignored) {
             // Optional palette refresh method may be absent on older Cubism builds.
         }
@@ -325,7 +332,8 @@ final class PsdModelImporter {
 
     private static void invokeBooleanIfPresent(final Object target, final String methodName, final boolean arg) {
         try {
-            target.getClass().getMethod(methodName, boolean.class).invoke(target, arg);
+            ReflectAccess.publicMethod(target.getClass(), methodName, boolean.class)
+                    .invoke(target, arg);
         } catch (Exception ignored) {
             // Optional palette refresh method may be absent on older Cubism builds.
         }
@@ -334,10 +342,10 @@ final class PsdModelImporter {
     private static int recommendedPreviewRatio(final Object layeredImage) {
         int maxEdge = 0;
         try {
-            final Object width =
-                    layeredImage.getClass().getMethod(GET_WIDTH_METHOD).invoke(layeredImage);
-            final Object height =
-                    layeredImage.getClass().getMethod(GET_HEIGHT_METHOD).invoke(layeredImage);
+            final Object width = ReflectAccess.publicMethod(layeredImage.getClass(), GET_WIDTH_METHOD)
+                    .invoke(layeredImage);
+            final Object height = ReflectAccess.publicMethod(layeredImage.getClass(), GET_HEIGHT_METHOD)
+                    .invoke(layeredImage);
             if (width instanceof Number w && height instanceof Number h) {
                 maxEdge = Math.max(w.intValue(), h.intValue());
             }

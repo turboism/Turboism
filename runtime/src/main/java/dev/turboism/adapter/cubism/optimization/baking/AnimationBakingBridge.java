@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.baking;
 
+import dev.turboism.core.reflect.HostSlotRegistry;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -212,7 +214,7 @@ public final class AnimationBakingBridge {
             RUNTIME_ENABLED.set(enabledByDefault);
             refreshFlagsLocked();
         }
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         properties.put(SLOT_ENTER_SESSION, (Function<Object, Object>) AnimationBakingBridge::enterFromSlot);
         properties.put(SLOT_EXIT_SESSION, (Consumer<Object>) AnimationBakingBridge::exitBakeSession);
         properties.put(SLOT_SUPPRESS_REPAINT, (Predicate<Object>) AnimationBakingBridge::shouldSuppressRepaint);
@@ -233,7 +235,7 @@ public final class AnimationBakingBridge {
     /** Withdraws all published bridge slots and releases any retained bake-session state. */
     public static void unpublish() {
         PUBLISHED.set(false);
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         properties.remove(SLOT_ENTER_SESSION);
         properties.remove(SLOT_EXIT_SESSION);
         properties.remove(SLOT_SUPPRESS_REPAINT);
@@ -863,7 +865,7 @@ public final class AnimationBakingBridge {
         try {
             final Object cached = REPAINT_METHOD_CACHE.computeIfAbsent(component.getClass(), cls -> {
                 try {
-                    return cls.getMethod("repaint");
+                    return ReflectAccess.publicMethod(cls, "repaint");
                 } catch (final NoSuchMethodException ignored) {
                     return MISSING_REPAINT_METHOD;
                 }
