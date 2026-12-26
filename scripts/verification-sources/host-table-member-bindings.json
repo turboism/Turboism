@@ -6336,11 +6336,7 @@
       },
       "coreItemGetIdMethod": {
         "kind": "member",
-        "owners": [
-          "com/live2d/sdk/cubism/core/CubismParameterView",
-          "com/live2d/sdk/cubism/core/CubismPartView",
-          "com/live2d/sdk/cubism/core/CubismDrawableView"
-        ],
+        "owners": [ "com/live2d/sdk/cubism/core/CubismParameterView", "com/live2d/sdk/cubism/core/CubismPartView", "com/live2d/sdk/cubism/core/CubismDrawableView" ],
         "memberKind": "method",
         "descriptor": "()Ljava/lang/String;"
       },

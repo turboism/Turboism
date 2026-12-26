@@ -103,7 +103,9 @@ class ReviewedReleasesTest(unittest.TestCase):
             invalid_mutations = [
                 lambda d: d["releases"][0].update(companionArtifacts=[]),
                 lambda d: d["releases"][0].update(companionArtifacts="not-a-list"),
-                lambda d: d["releases"][0]["companionArtifacts"][0].update(name="Live2D_Cubism.jar"),
+                lambda d: d["releases"][0]["companionArtifacts"][0].update(
+                    name="Live2D_Cubism.jar"
+                ),
                 lambda d: d["releases"][0]["companionArtifacts"][0].update(name="../bad.jar"),
                 lambda d: d["releases"][0]["companionArtifacts"][0].update(name="not-a-jar.txt"),
                 lambda d: d["releases"][0]["companionArtifacts"][1].update(
