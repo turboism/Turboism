@@ -18,6 +18,9 @@ import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
+import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventPriority;
+import dev.turboism.sdk.event.EventThreadAffinity;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
 import dev.turboism.sdk.plugin.DisposableScope;
@@ -33,6 +36,7 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -130,11 +134,39 @@ final class PythonEventAffinityAndGovernanceIntegrationTest {
                 List.of(PermissionIds.TURBOISM_EVENT_SUBSCRIBE, PermissionIds.TURBOISM_CUBISM_BACKUP_OBSERVE);
         final List<PluginPermission> granted = permIds.stream().map(this::perm).toList();
         final PluginEventBus eventBus = new PluginEventBus(broker, owner.key(), PermissionChecker.from(granted));
+        final EventBus remoteBus = eventBus.asRemoteAsync();
+        final List<EventPriority> registeredPriorities = new CopyOnWriteArrayList<>();
+        final List<String> dispatchOrder = new CopyOnWriteArrayList<>();
+        final EventBus recordingBus = new EventBus() {
+            @Override
+            public <T extends TurboismEvent> dev.turboism.sdk.plugin.Registration subscribe(
+                    final Class<T> type, final Consumer<T> listener) {
+                return subscribe(type, EventPriority.NORMAL, EventThreadAffinity.ASYNC, listener);
+            }
+
+            @Override
+            public <T extends TurboismEvent> dev.turboism.sdk.plugin.Registration subscribe(
+                    final Class<T> type,
+                    final EventPriority priority,
+                    final EventThreadAffinity threadAffinity,
+                    final Consumer<T> listener) {
+                registeredPriorities.add(priority);
+                return remoteBus.subscribe(type, priority, threadAffinity, event -> {
+                    dispatchOrder.add(priority.name());
+                    listener.accept(event);
+                });
+            }
+
+            @Override
+            public <T extends TurboismEvent> void publish(final T event) {
+                remoteBus.publish(event);
+            }
+        };
         final Path dataDir = Files.createDirectories(home.resolve("data/standalone-priority"));
         final Path outFile = dataDir.resolve("priority_order.txt");
         final PluginContext context = FakePluginContext.builder()
                 .disposableScope(scope)
-                .eventBus(eventBus)
+                .eventBus(recordingBus)
                 .paths(dev.turboism.test.plugin.FakePluginPaths.of(dataDir))
                 .permissions(granted)
                 .build();
@@ -192,7 +224,17 @@ final class PythonEventAffinityAndGovernanceIntegrationTest {
                 }
                 Thread.sleep(20L);
             }
-            assertEquals(List.of("HIGH", "LOW"), lines, "HIGH priority subscriber must execute before LOW");
+            assertEquals(
+                    List.of(EventPriority.LOW, EventPriority.HIGH),
+                    registeredPriorities,
+                    "Standalone @subscribe_event declarations must preserve their declared priorities");
+            assertEquals(
+                    List.of("HIGH", "LOW"), dispatchOrder, "Broker must dispatch HIGH priority subscriber before LOW");
+            assertEquals(2, lines.size(), "Both Python subscribers must execute end-to-end");
+            assertEquals(
+                    Set.of("HIGH", "LOW"),
+                    Set.copyOf(lines),
+                    "Both HIGH and LOW Python subscribers must receive the event");
 
             host.disablePlugin(session);
             host.shutdownPlugin(session);

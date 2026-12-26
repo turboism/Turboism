@@ -1067,7 +1067,18 @@ public final class PythonHostManager implements AutoCloseable {
             String canonicalSignature,
             String failureBoundary,
             boolean noFailureInterception) {
-        /** Backward-compatible constructor defaulting {@code threadAffinity} to {@link EventThreadAffinity#ASYNC}. */
+        /**
+         * Backward-compatible constructor defaulting {@code threadAffinity} to {@link EventThreadAffinity#ASYNC}.
+         *
+         * @param eventType fully-qualified Java {@code TurboismEvent} class name
+         * @param customProviderId optional custom event provider plugin ID, or {@code null}
+         * @param customEventId optional custom event topic ID, or {@code null}
+         * @param priority dispatch priority
+         * @param callbackId worker callback identifier
+         * @param canonicalSignature stable human-readable subscriber signature
+         * @param failureBoundary optional explicit failure boundary override, or {@code null}
+         * @param noFailureInterception whether centralized failure interception is disabled
+         */
         public DiscoveredEventSubscriber(
                 final String eventType,
                 final String customProviderId,
