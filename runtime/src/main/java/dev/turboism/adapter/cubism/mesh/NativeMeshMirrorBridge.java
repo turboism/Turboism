@@ -145,6 +145,7 @@ public final class NativeMeshMirrorBridge {
      * the contribution may still be missing at bind time, in which case the recording is kept
      * and the installer's contribution observer calls back here once it arrives.
      */
+    // Reference equality detects whether pending attach state changed concurrently.
     @SuppressWarnings("ReferenceEquality")
     public static void replayPendingAttach() {
         final Binding binding = INSTALLED.get();
@@ -410,7 +411,8 @@ public final class NativeMeshMirrorBridge {
                     ? MeshMirrorGeometry.project(line, coordinate(source, "getX"), coordinate(source, "getY"))
                     : MeshMirrorGeometry.reflect(line, coordinate(source, "getX"), coordinate(source, "getY"));
             final Object vectorType = original == null ? source : original;
-            final Constructor<?> constructor = vectorType.getClass().getConstructor(float.class, float.class);
+            final Constructor<?> constructor =
+                    ReflectAccess.publicConstructor(vectorType.getClass(), float.class, float.class);
             return constructor.newInstance(point.x(), point.y());
         } catch (ReflectiveOperationException | RuntimeException failure) {
             return original;
@@ -499,6 +501,7 @@ public final class NativeMeshMirrorBridge {
         };
     }
 
+    // Reference equality compares host view and binding instance identities.
     @SuppressWarnings("ReferenceEquality")
     private static void observeGuideAxis(
             final Binding binding,

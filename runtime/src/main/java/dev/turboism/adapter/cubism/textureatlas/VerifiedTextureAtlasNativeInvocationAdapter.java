@@ -116,7 +116,7 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
         final IdentityHashMap<Object, Object> originalTransforms = new IdentityHashMap<>();
         final LinkedHashMap<String, SourceRect> sourceRects = new LinkedHashMap<>();
         final IdentityHashMap<Object, int[]> imageSizes = new IdentityHashMap<>();
-        final IdentityHashMap<Object, Optional<TextureAtlasOutlineExtractor.Extraction>> imageOutlines =
+        final IdentityHashMap<Object, Optional<TextureAtlasModelImageOutline.OccupancyGrid>> imageGrids =
                 new IdentityHashMap<>();
         int index = 0;
         for (Object item : nativeItems) {
@@ -138,10 +138,8 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
             final int fullHeight = roundedUp(resolver.invoke(ITEM_HEIGHT, item));
             imageSizes.put(item, new int[] {fullWidth, fullHeight});
             final Object editLayer = resolver.invoke(ITEM_EDIT_LAYER, item);
-            final Optional<TextureAtlasOutlineExtractor.Extraction> imageOutline =
-                    Optional.ofNullable(TextureAtlasModelImageOutline.read(resolver, editLayer, fullWidth, fullHeight));
-            imageOutlines.put(item, imageOutline);
-            final SourceRect rect = sourceRect(resolver, item, modelImage, fullWidth, fullHeight, imageOutline);
+            final SourceRect rect =
+                    sourceRect(resolver, item, editLayer, modelImage, fullWidth, fullHeight, imageGrids);
             final String id = ITEM_ID_PREFIX + index++;
             byId.put(id, item);
             originalTransforms.put(item, copyTransform(resolver.readField(ITEM_CURRENT_TRANSFORM, item)));
@@ -171,7 +169,7 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
                 byId,
                 sourceRects,
                 imageSizes,
-                imageOutlines,
+                imageGrids,
                 overflow,
                 List.copyOf(overflow),
                 originalTransforms,
@@ -208,7 +206,9 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
                 new IdentityHashMap<>();
         private final IdentityHashMap<Object, Object> imageLayers = new IdentityHashMap<>();
         private final IdentityHashMap<Object, int[]> imageSizes;
-        private final IdentityHashMap<Object, Optional<TextureAtlasOutlineExtractor.Extraction>> imageOutlines;
+        private final IdentityHashMap<Object, Optional<TextureAtlasModelImageOutline.OccupancyGrid>> imageGrids;
+        private final IdentityHashMap<Object, Optional<TextureAtlasOutlineExtractor.Extraction>> imageOutlines =
+                new IdentityHashMap<>();
         private final IdentityHashMap<Object, Optional<CombinedOutline>> combinedOutlines = new IdentityHashMap<>();
         private static final String DRAW_DATA_SHAPES_DIAG = "drawDataShapes";
         private static final String IMAGE_ALPHA_DIAG = "imageAlpha";
@@ -229,7 +229,7 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
                 final LinkedHashMap<String, Object> byId,
                 final Map<String, SourceRect> sourceRects,
                 final IdentityHashMap<Object, int[]> imageSizes,
-                final IdentityHashMap<Object, Optional<TextureAtlasOutlineExtractor.Extraction>> imageOutlines,
+                final IdentityHashMap<Object, Optional<TextureAtlasModelImageOutline.OccupancyGrid>> imageGrids,
                 final List<Object> overflow,
                 final List<Object> originalOverflow,
                 final IdentityHashMap<Object, Object> originalTransforms,
@@ -248,7 +248,7 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
             this.byId = byId;
             this.sourceRects = Map.copyOf(sourceRects);
             this.imageSizes = imageSizes;
-            this.imageOutlines = imageOutlines;
+            this.imageGrids = imageGrids;
             this.overflow = overflow;
             this.originalOverflow = originalOverflow;
             this.originalTransforms = originalTransforms;
@@ -408,6 +408,10 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
             final boolean hasMeshShapes = meshShapes != null && !meshShapes.isEmpty();
             final TextureAtlasOutlineExtractor.Extraction imageExtraction = imageOutlines
                     .computeIfAbsent(item, ignored -> {
+                        final Optional<TextureAtlasModelImageOutline.OccupancyGrid> cachedGrid = imageGrids.get(item);
+                        if (cachedGrid != null) {
+                            return cachedGrid.map(TextureAtlasModelImageOutline::trace);
+                        }
                         final Object layer = imageLayers.get(item);
                         final int[] size = imageSizes.get(item);
                         if (layer == null || size == null) return Optional.empty();
@@ -421,13 +425,18 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
                 final var meshOnly = TextureAtlasOutlineExtractor.extract(meshShapes);
                 return meshOnly == null ? Optional.empty() : Optional.of(new CombinedOutline(meshOnly, true, false));
             }
-            final var combined = new ArrayList<java.awt.Shape>(
-                    meshShapes.size() + imageExtraction.outline().rings().size());
-            combined.addAll(meshShapes);
-            combined.addAll(TextureAtlasModelImageOutline.toShapes(imageExtraction.outline()));
-            final var merged = TextureAtlasOutlineExtractor.extract(combined);
+            final java.awt.geom.Area meshArea = TextureAtlasOutlineExtractor.union(meshShapes);
+            if (meshArea == null || meshArea.isEmpty()) {
+                return Optional.of(new CombinedOutline(imageExtraction, false, true));
+            }
+            final java.awt.geom.Area imageArea = TextureAtlasOutlineExtractor.union(
+                    TextureAtlasModelImageOutline.toShapes(imageExtraction.outline()));
+            if (imageArea != null && !imageArea.isEmpty()) {
+                meshArea.add(imageArea);
+            }
+            final var merged = TextureAtlasOutlineExtractor.extractFromArea(meshArea);
             if (merged == null) return Optional.of(new CombinedOutline(imageExtraction, false, true));
-            final var result = merged.holesFilled() == (merged.holesFilled() || imageExtraction.holesFilled())
+            final var result = merged.holesFilled() || !imageExtraction.holesFilled()
                     ? merged
                     : new TextureAtlasOutlineExtractor.Extraction(merged.outline(), true, merged.ringCount());
             return Optional.of(new CombinedOutline(result, true, true));
@@ -670,10 +679,11 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
     private static SourceRect sourceRect(
             VerifiedMemberResolver resolver,
             Object item,
+            Object editLayer,
             boolean modelImage,
             int fullWidth,
             int fullHeight,
-            Optional<TextureAtlasOutlineExtractor.Extraction> imageOutline) {
+            IdentityHashMap<Object, Optional<TextureAtlasModelImageOutline.OccupancyGrid>> imageGrids) {
         if (modelImage) {
             // ITEM_MODEL_RECT returns CRect, not GRectF. Union readable mesh bounds so
             // meshes overhanging the image never clip or overlap neighbors.
@@ -687,14 +697,25 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
                 number(resolver.invoke(RECT_Y, rect)).doubleValue(),
                 number(resolver.invoke(RECT_WIDTH, rect)).doubleValue(),
                 number(resolver.invoke(RECT_HEIGHT, rect)).doubleValue());
-        final java.awt.geom.Rectangle2D pixelBounds = imageOutline
-                .map(extraction -> TextureAtlasModelImageOutline.boundsOf(extraction.outline()))
-                .orElse(null);
+        if (coversImage(meshRect, fullWidth, fullHeight)) {
+            return meshRect;
+        }
+        final TextureAtlasModelImageOutline.OccupancyGrid grid =
+                TextureAtlasModelImageOutline.scan(resolver, editLayer, fullWidth, fullHeight);
+        imageGrids.put(item, Optional.ofNullable(grid));
+        final java.awt.geom.Rectangle2D pixelBounds = grid == null ? null : grid.bounds();
         if (pixelBounds == null) return meshRect;
         return unionRect(
                 meshRect,
                 new SourceRect(
                         pixelBounds.getX(), pixelBounds.getY(), pixelBounds.getWidth(), pixelBounds.getHeight()));
+    }
+
+    private static boolean coversImage(SourceRect rect, int fullWidth, int fullHeight) {
+        return rect.x() <= 0.0
+                && rect.y() <= 0.0
+                && rect.x() + rect.width() >= fullWidth
+                && rect.y() + rect.height() >= fullHeight;
     }
 
     private static SourceRect readMeshRectSafely(VerifiedMemberResolver resolver, Object item) {
@@ -768,6 +789,7 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
         return list;
     }
 
+    // instanceof List<?> verifies the host collection before narrowing to mutable List<Object>.
     @SuppressWarnings("unchecked")
     private static List<Object> mutableList(final Object value) {
         if (!(value instanceof List<?> list)) throw new IllegalArgumentException("Native mutable list is unavailable.");

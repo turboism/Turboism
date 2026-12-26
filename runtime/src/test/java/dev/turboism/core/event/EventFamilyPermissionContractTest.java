@@ -16,6 +16,7 @@ import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
+import dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditorExitEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
@@ -98,10 +99,42 @@ class EventFamilyPermissionContractTest {
                 Set.of(PermissionIds.ACTION_INTERCEPT), requiredPermissions(ActionInvocationEvent.BeforeVeto.class));
         assertEquals(
                 Set.of(PermissionIds.BACKUP_INTERCEPT), requiredPermissions(BackupLifecycleEvent.BeforeVeto.class));
+        assertEquals(
+                Set.of(PermissionIds.HISTORY_INTERCEPT), requiredPermissions(HistoryLifecycleEvent.BeforeVeto.class));
+        assertEquals(
+                Set.of(PermissionIds.CLIPBOARD_INTERCEPT),
+                requiredPermissions(EditorClipboardLifecycleEvent.BeforeVeto.class));
+        assertEquals(
+                Set.of(PermissionIds.TEXTURE_ATLAS_INTERCEPT),
+                requiredPermissions(TextureAtlasLifecycleEvent.BeforeVeto.class));
+
+        // The observe permission alone never grants a hook-family veto.
+        assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(HistoryLifecycleEvent.class));
+        assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(TextureAtlasLifecycleEvent.class));
 
         // Family roots and observation phases remain unwidened.
         assertEquals(Set.of(PermissionIds.BACKUP), requiredPermissions(BackupLifecycleEvent.class));
         assertEquals(Set.of(PermissionIds.ACTION_INVOCATION), requiredPermissions(ActionInvocationEvent.class));
+        assertEquals(Set.of(PermissionIds.ACTION_INVOCATION), requiredPermissions(ActionInvocationEvent.Family.class));
+
+        // All four BeforeVeto events belong to their sealed family roots and are covered by runtimeOwnedFamilies().
+        assertTrue(ActionInvocationEvent.Family.class.isAssignableFrom(ActionInvocationEvent.BeforeVeto.class));
+        assertTrue(ProjectFileLifecycleEvent.class.isAssignableFrom(ProjectFileLifecycleEvent.BeforeVeto.class));
+        assertTrue(EditorExitEvent.class.isAssignableFrom(EditorExitEvent.BeforeVeto.class));
+        assertTrue(BackupLifecycleEvent.class.isAssignableFrom(BackupLifecycleEvent.BeforeVeto.class));
+        for (final Class<?> beforeVeto : List.of(
+                ProjectFileLifecycleEvent.BeforeVeto.class,
+                EditorExitEvent.BeforeVeto.class,
+                BackupLifecycleEvent.BeforeVeto.class,
+                ActionInvocationEvent.BeforeVeto.class)) {
+            assertTrue(
+                    RuntimeEventContractCatalog.runtimeOwnedFamilies().stream()
+                            .anyMatch(family -> family.isAssignableFrom(beforeVeto)),
+                    "Expected runtimeOwnedFamilies() to cover " + beforeVeto.getName());
+            assertTrue(
+                    RuntimeEventContractCatalog.isRuntimeOwned(beforeVeto),
+                    "Expected isRuntimeOwned to cover " + beforeVeto.getName());
+        }
     }
 
     @Test
@@ -239,6 +272,7 @@ class EventFamilyPermissionContractTest {
 
             final List<dev.turboism.sdk.event.TurboismEvent> forgedEvents = List.of(
                     invocation,
+                    new ActionInvocationEvent.BeforeVeto(invocation),
                     new ActionInvocationEvent.Before(invocation),
                     new ActionInvocationEvent.On(invocation),
                     new ActionInvocationEvent.After(invocation, true, 0L, Optional.empty()),
@@ -251,7 +285,7 @@ class EventFamilyPermissionContractTest {
                     new PluginLifecycleEvent.On("plugin.target", 1L, PluginLifecycleEvent.Phase.ENABLE),
                     new PluginLifecycleEvent.After(lifecycle));
 
-            assertEquals(12, forgedEvents.size());
+            assertEquals(13, forgedEvents.size());
             for (final dev.turboism.sdk.event.TurboismEvent event : forgedEvents) {
                 assertFalse(
                         RuntimeEventContractCatalogAllows.publish(owner, event),
@@ -318,6 +352,12 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_PROJECT_INTERCEPT;
         private static final String EDITOR_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_EDITOR_INTERCEPT;
+        private static final String HISTORY_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_HISTORY_INTERCEPT;
+        private static final String CLIPBOARD_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_CLIPBOARD_INTERCEPT;
+        private static final String TEXTURE_ATLAS_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_TEXTURE_ATLAS_INTERCEPT;
         private static final String BACKUP_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_BACKUP_INTERCEPT;
         private static final String ACTION_INTERCEPT =

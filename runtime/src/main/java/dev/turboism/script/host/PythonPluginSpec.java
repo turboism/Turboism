@@ -1,4 +1,4 @@
-package dev.turboism.kernel;
+package dev.turboism.script.host;
 
 import java.nio.file.Path;
 import java.util.Objects;

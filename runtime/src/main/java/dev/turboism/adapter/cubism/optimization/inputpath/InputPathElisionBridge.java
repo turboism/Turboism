@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.inputpath;
 
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.Component;
 import java.awt.Cursor;
@@ -113,7 +114,7 @@ public final class InputPathElisionBridge implements AutoCloseable {
      */
     public synchronized void install(final boolean production) {
         if (active.get()) throw new IllegalStateException("input path elision already installed");
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         synchronized (properties) {
             if (properties.containsKey(FOCUS_PROPERTY)
                     || properties.containsKey(CURSOR_PROPERTY)

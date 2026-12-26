@@ -1,7 +1,9 @@
 package dev.turboism.adapter.cubism.warpalt;
 
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -19,30 +21,29 @@ import org.objectweb.asm.Type;
 
 /** Reads the dispatcher's view without probing obfuscated, potentially mutating event methods. */
 final class WarpAltMirrorActionContext {
+    private static final String CONTRACT_ID = "warp-alt-mirror-native-method";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final MethodType VIEW_GETTER_TYPE = MethodType.methodType(Object.class, Object.class);
     private final WarpAltMirrorHostProfile profile;
-    private final ClassValue<Optional<MethodHandle>> getters = new ClassValue<>() {
-        @Override
-        protected Optional<MethodHandle> computeValue(Class<?> type) {
-            if (!type.getName().equals(profile.actionDispatchOwner().replace('/', '.'))) return Optional.empty();
+    private final ReflectCaches.PerClassCache<Optional<MethodHandle>> getters;
+
+    WarpAltMirrorActionContext(WarpAltMirrorHostProfile profile) {
+        this.profile = Objects.requireNonNull(profile, "profile");
+        this.getters = ReflectCaches.perClass(type -> {
+            if (!type.getName().equals(this.profile.actionDispatchOwner().replace('/', '.'))) return Optional.empty();
             try {
-                Method getter = type.getDeclaredMethod(profile.actionViewMethod());
+                Method getter = ReflectAccess.declaredMethod(type, this.profile.actionViewMethod());
                 int flags = getter.getModifiers();
                 if (!Modifier.isPublic(flags)
                         || !Modifier.isFinal(flags)
                         || Modifier.isStatic(flags)
-                        || !Type.getMethodDescriptor(getter).equals(profile.actionViewDescriptor())
+                        || !Type.getMethodDescriptor(getter).equals(this.profile.actionViewDescriptor())
                         || getter.getReturnType().getClassLoader() != type.getClassLoader()) return Optional.empty();
-                ReflectAccess.open(getter);
                 return Optional.of(MethodHandles.lookup().unreflect(getter).asType(VIEW_GETTER_TYPE));
             } catch (NoSuchMethodException | IllegalAccessException missing) {
                 return Optional.empty();
             }
-        }
-    };
-
-    WarpAltMirrorActionContext(WarpAltMirrorHostProfile profile) {
-        this.profile = Objects.requireNonNull(profile, "profile");
+        });
     }
 
     Object view(Object manager) throws ReflectiveOperationException {

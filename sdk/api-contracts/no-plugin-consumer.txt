@@ -18,8 +18,7 @@ dev.turboism.sdk.cubism.CubismActivitySnapshot
 dev.turboism.sdk.cubism.DeformerType
 dev.turboism.sdk.cubism.DocumentKind
 dev.turboism.sdk.cubism.EditorExitResult
-dev.turboism.sdk.cubism.ProjectContentKind
-dev.turboism.sdk.cubism.ProjectFileOperationType
+dev.turboism.sdk.cubism.ProjectFileOperationResult
 dev.turboism.sdk.cubism.ResourceKind
 dev.turboism.sdk.cubism.backup.BackupArtifact
 dev.turboism.sdk.cubism.backup.BackupDocumentStatus
@@ -80,7 +79,6 @@ dev.turboism.sdk.cubism.event.DrawableVisibilityEvent
 dev.turboism.sdk.cubism.event.EditorExitEvent
 dev.turboism.sdk.cubism.event.PartNameEvent
 dev.turboism.sdk.cubism.event.PartOpacityEvent
-dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent
 dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent
 dev.turboism.sdk.cubism.event.RotationDeformerFormEvent
 dev.turboism.sdk.cubism.event.WarpDeformerGridEvent
@@ -88,9 +86,11 @@ dev.turboism.sdk.cubism.export.ExportSettingsContribution
 dev.turboism.sdk.cubism.export.ExportSettingsDecisionCallback
 dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService
 dev.turboism.sdk.cubism.history.HistoryEntryId
+dev.turboism.sdk.cubism.hook.AnimationFileHooks
 dev.turboism.sdk.cubism.hook.DeformerHooks
 dev.turboism.sdk.cubism.hook.DrawableHooks
 dev.turboism.sdk.cubism.hook.EditorLifecycleHooks
+dev.turboism.sdk.cubism.hook.ModelFileHooks
 dev.turboism.sdk.cubism.hook.ParameterHooks
 dev.turboism.sdk.cubism.hook.PartHooks
 dev.turboism.sdk.cubism.hook.SemanticOperationHooks
@@ -131,7 +131,6 @@ dev.turboism.sdk.cubism.preview.PreviewFrameSourceClosedException
 dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutService
 dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutTarget
 dev.turboism.sdk.cubism.textureatlas.TextureAtlasSizeBucket
-dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork
 dev.turboism.sdk.event.EventPriority
 dev.turboism.sdk.event.EventSubscriberHandler
 dev.turboism.sdk.event.EventSubscriberRegistrar

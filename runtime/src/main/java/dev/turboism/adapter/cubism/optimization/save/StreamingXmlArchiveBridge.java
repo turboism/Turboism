@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.save;
 
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.io.IOException;
 import java.io.OutputStream;
@@ -165,10 +166,13 @@ public final class StreamingXmlArchiveBridge {
         try {
             final Class<?> lambdaIface = Class.forName(
                     FUNCTION2_CLASS, false, archiveWriter.getClass().getClassLoader());
-            final java.lang.reflect.Method method = archiveWriter
-                    .getClass()
-                    .getMethod(
-                            ADD_FILE_ENTRY_METHOD, String.class, String.class, compressOption.getClass(), lambdaIface);
+            final java.lang.reflect.Method method = ReflectAccess.publicMethod(
+                    archiveWriter.getClass(),
+                    ADD_FILE_ENTRY_METHOD,
+                    String.class,
+                    String.class,
+                    compressOption.getClass(),
+                    lambdaIface);
             return (String) method.invoke(archiveWriter, entryPath, tag, compressOption, fallbackWriter);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -186,10 +190,13 @@ public final class StreamingXmlArchiveBridge {
             final byte[] rawXml = serializeRawFallback(pending);
             final ClassLoader loader = archiveWriter.getClass().getClassLoader();
             final Class<?> lambdaIface = Class.forName(FUNCTION2_CLASS, false, loader);
-            final java.lang.reflect.Method addEntry = archiveWriter
-                    .getClass()
-                    .getMethod(
-                            ADD_FILE_ENTRY_METHOD, String.class, String.class, compressOption.getClass(), lambdaIface);
+            final java.lang.reflect.Method addEntry = ReflectAccess.publicMethod(
+                    archiveWriter.getClass(),
+                    ADD_FILE_ENTRY_METHOD,
+                    String.class,
+                    String.class,
+                    compressOption.getClass(),
+                    lambdaIface);
             final Object writerLambda = java.lang.reflect.Proxy.newProxyInstance(
                     loader, new Class<?>[] {lambdaIface}, (proxy, method, args) -> {
                         if (FUNCTION2_INVOKE_METHOD.equals(method.getName())

@@ -1898,6 +1898,359 @@ def case_host_mapping_allowlist_ceilings_and_stale_rejection(root: Path) -> None
     )
 
 
+def case_adapter_reflection_guardrail_rejects_all_five_primitives(root: Path) -> None:
+    samples = [
+        (
+            "DirectReflect.java",
+            "package dev.turboism.adapter.cubism.sample;\n"
+            "final class DirectReflect {\n"
+            '    Object f(Class<?> c) throws Exception { return c.getDeclaredField("x"); }\n'
+            "}\n",
+            "direct reflection call '.getDeclaredField(...)'",
+        ),
+        (
+            "RawClassValue.java",
+            "package dev.turboism.adapter.cubism.sample;\n"
+            "final class RawClassValue {\n"
+            "    private static final ClassValue<String> C = new ClassValue<>() {\n"
+            "        @Override protected String computeValue(Class<?> t) { return t.getName(); }\n"
+            "    };\n"
+            "}\n",
+            "hand-rolled ClassValue cache",
+        ),
+        (
+            "WeakReflectCache.java",
+            "package dev.turboism.adapter.cubism.sample;\n"
+            "import java.lang.ref.SoftReference;\n"
+            "import java.util.Map;\n"
+            "import java.util.WeakHashMap;\n"
+            "final class WeakReflectCache {\n"
+            "    private static final Map<ClassLoader, SoftReference<Object>> CACHE = new WeakHashMap<>();\n"
+            "}\n",
+            "hand-rolled WeakHashMap reflection cache",
+        ),
+        (
+            "DirectSlot.java",
+            "package dev.turboism.adapter.cubism.sample;\n"
+            "final class DirectSlot {\n"
+            '    void publish(Object v) { System.getProperties().put("k", v); }\n'
+            "}\n",
+            "direct System.getProperties() slot access",
+        ),
+        (
+            "CustomLoader.java",
+            "package dev.turboism.adapter.cubism.sample;\n"
+            "final class CustomLoader extends ClassLoader {}\n",
+            "private extends ClassLoader subclass",
+        ),
+    ]
+    for filename, content, expected_snippet in samples:
+        rel_path = f"runtime/src/main/java/dev/turboism/adapter/cubism/sample/{filename}"
+        write(root, rel_path, content)
+        res = run(root, "adapter-reflection-guardrail")
+        assert res.returncode == 1, f"{filename} must be rejected, got:\n{res.stdout}"
+        assert expected_snippet in res.stdout, f"expected '{expected_snippet}' in:\n{res.stdout}"
+        (root / rel_path).unlink()
+
+
+def case_adapter_reflection_guardrail_allows_shared_infra_comments_and_non_reflection_maps(
+    root: Path,
+) -> None:
+    write(
+        root,
+        "runtime/src/main/java/dev/turboism/adapter/cubism/sample/CleanBridge.java",
+        "package dev.turboism.adapter.cubism.sample;\n"
+        "import dev.turboism.core.reflect.HostSlotRegistry;\n"
+        "import dev.turboism.core.reflect.ReflectAccess;\n"
+        "import dev.turboism.core.reflect.ReflectCaches;\n"
+        "import java.util.Map;\n"
+        "import java.util.WeakHashMap;\n"
+        "import java.util.concurrent.ThreadPoolExecutor;\n"
+        "/** Docs mention System.getProperties(), ClassValue, and getDeclaredField safely. */\n"
+        "final class CleanBridge {\n"
+        '    private static final String NOTE = "System.getProperties() extends ClassLoader";\n'
+        "    private static final Map<ClassLoader, ThreadPoolExecutor> POOLS = new WeakHashMap<>();\n"
+        "    private static final ReflectCaches.PerClassCache<String> CACHE = ReflectCaches.perClass(Class::getName);\n"
+        "    void ok(Class<?> c) throws Exception {\n"
+        '        ReflectAccess.declaredField(c, "x");\n'
+        '        HostSlotRegistry.put("k", "v");\n'
+        "    }\n"
+        "}\n",
+    )
+    res = run(root, "adapter-reflection-guardrail")
+    assert res.returncode == 0, f"clean bridge must pass, got:\n{res.stdout}"
+
+
+def case_adapter_reflection_guardrail_allowlist_ceilings_and_stale_rejection(root: Path) -> None:
+    rel_path = "runtime/src/main/java/dev/turboism/adapter/cubism/sample/LegacyBridge.java"
+    write(
+        root,
+        rel_path,
+        "package dev.turboism.adapter.cubism.sample;\n"
+        "final class LegacyBridge {\n"
+        '    void publish(Object v) { System.getProperties().put("k", v); }\n'
+        "}\n",
+    )
+    write(
+        root,
+        "scripts/test/adapter-reflection-guardrail-allowlist.json",
+        '{"entries": {"' + rel_path + '": {"maxOccurrences": 1}}}\n',
+    )
+    allowed = run(root, "adapter-reflection-guardrail")
+    assert allowed.returncode == 0, f"allowlisted file must pass, got:\n{allowed.stdout}"
+
+    write(
+        root,
+        rel_path,
+        "package dev.turboism.adapter.cubism.sample;\n"
+        "final class LegacyBridge {\n"
+        '    void publish(Object v) { System.getProperties().put("k", v); System.getProperties().remove("k"); }\n'
+        "}\n",
+    )
+    exceeded = run(root, "adapter-reflection-guardrail")
+    assert exceeded.returncode == 1, f"exceeding maxOccurrences must fail, got:\n{exceeded.stdout}"
+    assert "exceeds allowlisted maxOccurrences (1)" in exceeded.stdout
+
+    write(
+        root,
+        rel_path,
+        "package dev.turboism.adapter.cubism.sample;\nfinal class LegacyBridge {}\n",
+    )
+    stale = run(root, "adapter-reflection-guardrail")
+    assert stale.returncode == 1, f"stale allowlist entry must fail closed, got:\n{stale.stdout}"
+    assert "stale adapter-reflection-guardrail allowlist entry" in stale.stdout
+
+
+def case_protected_api_declarations(root: Path) -> None:
+    """Protected nested types, constructors, methods, fields, and tags are scanned like public API."""
+    (root / "sdk/src/main/java/dev/turboism/sample/Sample.java").unlink()
+    write(
+        root,
+        "sdk/src/main/java/dev/turboism/sample/ProtectedGaps.java",
+        """package dev.turboism.sample;
+
+/** Documented outer base class. */
+public abstract class ProtectedGaps {
+
+    protected int undocumentedField;
+
+    protected ProtectedGaps(int seed) {
+        this.undocumentedField = seed;
+    }
+
+    protected int compute(int value) {
+        return value + 1;
+    }
+
+    /** Missing param and return tags on protected method. */
+    protected String format(int value) {
+        return Integer.toString(value);
+    }
+
+    /** Missing param tag on protected constructor. */
+    protected ProtectedGaps(int a, int b) {
+        this.undocumentedField = a + b;
+    }
+
+    @Override
+    protected Object clone() throws CloneNotSupportedException {
+        return super.clone();
+    }
+
+    protected static class NestedProtected {
+
+        protected int nestedMethod() {
+            return 1;
+        }
+    }
+}
+""",
+    )
+    # Package-private outer class hides its protected members from public/protected Javadoc reachability.
+    write(
+        root,
+        "sdk/src/main/java/dev/turboism/sample/PackagePrivateOuter.java",
+        """package dev.turboism.sample;
+
+abstract class PackagePrivateOuter {
+    protected int hiddenField;
+    protected PackagePrivateOuter() {}
+    protected int hiddenMethod(int x) { return x; }
+    protected static class HiddenNested {
+        protected void hiddenNestedMethod() {}
+    }
+}
+""",
+    )
+
+    type_method = run(root, "javadoc")
+    assert type_method.returncode == 1, "undocumented protected types and methods must fail"
+    assert "NestedProtected" in type_method.stdout
+    assert "compute" in type_method.stdout
+    assert "nestedMethod" in type_method.stdout
+    assert "clone" not in type_method.stdout, "@Override protected method must stay exempt"
+    assert "PackagePrivateOuter" not in type_method.stdout
+    assert "HiddenNested" not in type_method.stdout
+    assert "hiddenMethod" not in type_method.stdout
+
+    ctors = run(root, "javadoc-constructors")
+    assert ctors.returncode == 1, "undocumented protected constructor must fail"
+    assert "ProtectedGaps.java:8" in ctors.stdout
+    assert "PackagePrivateOuter" not in ctors.stdout
+
+    members = run(root, "javadoc-members")
+    assert members.returncode == 1, "undocumented protected field must fail"
+    assert "undocumentedField" in members.stdout
+    assert "hiddenField" not in members.stdout
+
+    tags = run(root, "javadoc-tags")
+    assert tags.returncode == 1, "missing @param/@return tags on protected declarations must fail"
+    assert "missing @param tag for format(value)" in tags.stdout
+    assert "missing @return tag for format" in tags.stdout
+    assert "missing @param tag for ProtectedGaps(a)" in tags.stdout
+    assert "missing @param tag for ProtectedGaps(b)" in tags.stdout
+
+    # Replacing with a fully documented protected API must pass all Javadoc rules.
+    write(
+        root,
+        "sdk/src/main/java/dev/turboism/sample/ProtectedGaps.java",
+        """package dev.turboism.sample;
+
+/** Documented outer base class. */
+public abstract class ProtectedGaps {
+
+    /** Documented protected field. */
+    protected int documentedField;
+
+    /**
+     * Documented protected constructor.
+     *
+     * @param seed initial value
+     */
+    protected ProtectedGaps(int seed) {
+        this.documentedField = seed;
+    }
+
+    /**
+     * Documented protected method.
+     *
+     * @param value input value
+     * @return incremented value
+     */
+    protected int compute(int value) {
+        return value + 1;
+    }
+
+    @Override
+    protected Object clone() throws CloneNotSupportedException {
+        return super.clone();
+    }
+
+    /** Documented protected nested type. */
+    protected static class NestedProtected {
+
+        /**
+         * Documented nested protected method.
+         *
+         * @return constant value
+         */
+        protected int nestedMethod() {
+            return 1;
+        }
+    }
+}
+""",
+    )
+    clean = run(root, "javadoc,javadoc-constructors,javadoc-members,javadoc-tags")
+    assert clean.returncode == 0, f"fully documented protected API must pass, got:\n{clean.stdout}"
+
+
+def case_no_timers_scans_nested_shared_plugin_sources(root: Path) -> None:
+    clean_main = "plugins/shared/settings-binding/src/main/java/dev/turboism/plugin/settingsbinding/CleanShared.java"
+    test_only = "plugins/shared/settings-binding/src/test/java/dev/turboism/plugin/settingsbinding/SharedTimerTest.java"
+    write(
+        root,
+        clean_main,
+        "package dev.turboism.plugin.settingsbinding;\n"
+        "public final class CleanShared {\n"
+        "    int compute(int x) { return x + 1; }\n"
+        "}\n",
+    )
+    write(
+        root,
+        test_only,
+        "package dev.turboism.plugin.settingsbinding;\n"
+        "public final class SharedTimerTest {\n"
+        "    void test() throws InterruptedException { Thread.sleep(1); }\n"
+        "}\n",
+    )
+    clean_result = run(root, "no-timers")
+    assert clean_result.returncode == 0, (
+        f"clean nested shared plugin source and test must pass no-timers, got:\n{clean_result.stdout}"
+    )
+
+    bad_main = "plugins/shared/declarative-mesh/src/main/java/dev/turboism/plugin/declarativemesh/PollingSharedBad.java"
+    write(
+        root,
+        bad_main,
+        "package dev.turboism.plugin.declarativemesh;\n"
+        "import javax.swing.Timer;\n"
+        "public final class PollingSharedBad {\n"
+        "    Timer create() { return new Timer(16, e -> {}); }\n"
+        "}\n",
+    )
+    bad_result = run(root, "no-timers")
+    assert bad_result.returncode == 1, (
+        f"forbidden timer in plugins/shared/<lib>/src/main/java must fail no-timers, got:\n{bad_result.stdout}"
+    )
+    assert bad_main in bad_result.stdout, f"expected {bad_main} in output:\n{bad_result.stdout}"
+
+
+def case_host_mapping_scans_nested_shared_plugin_sources(root: Path) -> None:
+    clean_main = "plugins/shared/psd/src/main/java/dev/turboism/plugin/psd/CleanPsdShared.java"
+    test_only = (
+        "plugins/shared/psd/src/test/java/dev/turboism/plugin/psd/PsdSharedHostFixtureTest.java"
+    )
+    write(
+        root,
+        clean_main,
+        "package dev.turboism.plugin.psd;\n"
+        "public final class CleanPsdShared {\n"
+        '    static final String EXTENSION = "psd";\n'
+        "}\n",
+    )
+    write(
+        root,
+        test_only,
+        "package dev.turboism.plugin.psd;\n"
+        "public final class PsdSharedHostFixtureTest {\n"
+        '    static final String FIXTURE = "com/live2d/cubism/h";\n'
+        "}\n",
+    )
+    clean_result = run(root, "host-mapping-externalization")
+    assert clean_result.returncode == 0, (
+        f"clean nested shared plugin source and test must pass host-mapping-externalization, got:\n{clean_result.stdout}"
+    )
+
+    bad_main = (
+        "plugins/shared/psd/src/main/java/dev/turboism/plugin/psd/HardcodedHostSharedBad.java"
+    )
+    write(
+        root,
+        bad_main,
+        "package dev.turboism.plugin.psd;\n"
+        "public final class HardcodedHostSharedBad {\n"
+        '    static final String OBFUSCATED = "com/live2d/cubism/h";\n'
+        "}\n",
+    )
+    bad_result = run(root, "host-mapping-externalization")
+    assert bad_result.returncode == 1, (
+        "hardcoded host mapping in plugins/shared/<lib>/src/main/java must fail "
+        f"host-mapping-externalization, got:\n{bad_result.stdout}"
+    )
+    assert bad_main in bad_result.stdout, f"expected {bad_main} in output:\n{bad_result.stdout}"
+
+
 CASES = (
     case_clean_baseline,
     case_undocumented_type,
@@ -1910,6 +2263,7 @@ CASES = (
     case_nested_public_type,
     case_interface_implicit_nested_type,
     case_package_private_members_are_not_public_api,
+    case_protected_api_declarations,
     case_qualified_override_is_exempt,
     case_multiline_signature_documented,
     case_multiline_signature_undocumented,
@@ -1952,11 +2306,16 @@ CASES = (
     case_no_timers_rejects_forbidden_primitives,
     case_no_timers_ignores_comments_strings_and_tests,
     case_no_timers_allowlist_and_stale_entry_rejection,
+    case_no_timers_scans_nested_shared_plugin_sources,
     case_host_mapping_rejects_hardcoded_obfuscated_mappings,
     case_host_mapping_allows_json_backed_non_obfuscated_and_comments,
     case_host_mapping_rejects_constants_jp_live2d_and_short_classes,
     case_host_mapping_allows_descriptors_gc_anchors_and_display_strings,
     case_host_mapping_allowlist_ceilings_and_stale_rejection,
+    case_host_mapping_scans_nested_shared_plugin_sources,
+    case_adapter_reflection_guardrail_rejects_all_five_primitives,
+    case_adapter_reflection_guardrail_allows_shared_infra_comments_and_non_reflection_maps,
+    case_adapter_reflection_guardrail_allowlist_ceilings_and_stale_rejection,
     case_validation_catalog_passes_and_fails_closed_on_parity_drift,
 )
 

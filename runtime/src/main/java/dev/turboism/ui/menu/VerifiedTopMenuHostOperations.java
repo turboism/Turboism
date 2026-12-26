@@ -149,6 +149,7 @@ public final class VerifiedTopMenuHostOperations implements TopMenuHostOperation
                 () -> refresh(menuBar));
     }
 
+    // Verified host menu bar list is narrowed to mutable List<Object> for removal.
     @SuppressWarnings("unchecked")
     private void removeFromHostList(final Object menuBar, final Object menu) {
         final List<Object> mutable = (List<Object>) menus(menuBar);

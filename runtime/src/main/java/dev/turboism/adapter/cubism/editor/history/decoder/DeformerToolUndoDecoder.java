@@ -5,6 +5,7 @@ import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorC
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -223,18 +224,18 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
         final List<String> parts = new ArrayList<>(4);
         final Object sync = safeInvoke(resolver, AUTO_YURE_CONFIG_SYNC, config);
         if (sync instanceof Boolean b) {
-            parts.add("sync=" + b);
+            parts.add(HistoryVocabulary.encodeValueToken("AUTO_YURE_SYNC", HistoryVocabulary.encodeBoolean(b)));
         }
         final String rootDir = enumName(safeInvoke(resolver, AUTO_YURE_CONFIG_ROOT_DIR, config));
         if (!rootDir.isEmpty()) {
-            parts.add("root=" + rootDir);
+            parts.add(HistoryVocabulary.encodeValueToken("AUTO_YURE_ROOT", rootDir));
         }
         final Object flip = safeInvoke(resolver, AUTO_YURE_CONFIG_FLIP, config);
         if (flip instanceof Boolean b) {
-            parts.add("flip=" + b);
+            parts.add(HistoryVocabulary.encodeValueToken("AUTO_YURE_FLIP", HistoryVocabulary.encodeBoolean(b)));
         }
-        paramId.ifPresent(id -> parts.add("param=" + id));
-        return Optional.of(parts.isEmpty() ? "present" : String.join(";", parts));
+        paramId.ifPresent(id -> parts.add(HistoryVocabulary.encodeValueToken("AUTO_YURE_PARAM", id)));
+        return Optional.of(encodeSummaryParts(parts));
     }
 
     private static Optional<String> summarizeAutoYureStatusConfig(
@@ -245,26 +246,27 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
         final List<String> parts = new ArrayList<>(6);
         final Object enabled = safeInvoke(resolver, AUTO_YURE_STATUS_CONFIG_ENABLED, config);
         if (enabled instanceof Boolean b) {
-            parts.add("enabled=" + b);
+            parts.add(HistoryVocabulary.encodeValueToken("AUTO_YURE_ENABLED", HistoryVocabulary.encodeBoolean(b)));
         }
         final Object sync = safeInvoke(resolver, AUTO_YURE_STATUS_CONFIG_SYNC, config);
         if (sync instanceof Boolean b) {
-            parts.add("sync=" + b);
+            parts.add(HistoryVocabulary.encodeValueToken("AUTO_YURE_SYNC", HistoryVocabulary.encodeBoolean(b)));
         }
         final String rootDir = enumName(safeInvoke(resolver, AUTO_YURE_STATUS_CONFIG_ROOT_DIR, config));
         if (!rootDir.isEmpty()) {
-            parts.add("root=" + rootDir);
+            parts.add(HistoryVocabulary.encodeValueToken("AUTO_YURE_ROOT", rootDir));
         }
         final Object flip = safeInvoke(resolver, AUTO_YURE_STATUS_CONFIG_FLIP, config);
         if (flip instanceof Boolean b) {
-            parts.add("flip=" + b);
+            parts.add(HistoryVocabulary.encodeValueToken("AUTO_YURE_FLIP", HistoryVocabulary.encodeBoolean(b)));
         }
         final Object entries = safeInvoke(resolver, AUTO_YURE_STATUS_CONFIG_ENTRIES, config);
         if (entries instanceof List<?> list) {
-            parts.add("entries=" + list.size());
+            parts.add(HistoryVocabulary.encodeValueToken("AUTO_YURE_ENTRIES", Integer.toString(list.size())));
         }
-        targetCount.ifPresent(count -> parts.add("targets=" + count));
-        return Optional.of(parts.isEmpty() ? "present" : String.join(";", parts));
+        targetCount.ifPresent(
+                count -> parts.add(HistoryVocabulary.encodeValueToken("AUTO_YURE_TARGETS", Integer.toString(count))));
+        return Optional.of(encodeSummaryParts(parts));
     }
 
     private static Optional<String> summarizeOriginalShapeBackup(
@@ -275,21 +277,33 @@ final class DeformerToolUndoDecoder implements NativeHistoryDecoder {
         final List<String> parts = new ArrayList<>(4);
         final Object available = safeInvoke(resolver, ORIGINAL_SHAPE_BACKUP_AVAILABLE, backup);
         if (available instanceof Boolean b) {
-            parts.add("available=" + b);
+            parts.add(
+                    HistoryVocabulary.encodeValueToken("ORIGINAL_SHAPE_AVAILABLE", HistoryVocabulary.encodeBoolean(b)));
         }
         final Object autoRefresh = safeInvoke(resolver, ORIGINAL_SHAPE_BACKUP_AUTO_REFRESH, backup);
         if (autoRefresh instanceof Boolean b) {
-            parts.add("autoRefresh=" + b);
+            parts.add(HistoryVocabulary.encodeValueToken(
+                    "ORIGINAL_SHAPE_AUTO_REFRESH", HistoryVocabulary.encodeBoolean(b)));
         }
         final String method = enumName(safeInvoke(resolver, ORIGINAL_SHAPE_BACKUP_CREATION_METHOD, backup));
         if (!method.isEmpty()) {
-            parts.add("method=" + method);
+            parts.add(HistoryVocabulary.encodeValueToken("ORIGINAL_SHAPE_METHOD", method));
         }
         final Object positions = safeInvoke(resolver, ORIGINAL_SHAPE_BACKUP_POSITIONS, backup);
         if (positions instanceof float[] coords) {
-            parts.add("positions=" + coords.length);
+            parts.add(HistoryVocabulary.encodeValueToken("ORIGINAL_SHAPE_POSITIONS", Integer.toString(coords.length)));
         }
-        return Optional.of(parts.isEmpty() ? "present" : String.join(";", parts));
+        return Optional.of(encodeSummaryParts(parts));
+    }
+
+    private static String encodeSummaryParts(final List<String> parts) {
+        if (parts.isEmpty()) {
+            return HistoryVocabulary.encodeValueToken("PRESENT");
+        }
+        if (parts.size() == 1) {
+            return parts.get(0);
+        }
+        return HistoryVocabulary.encodeValueToken("SUMMARY_LIST", parts);
     }
 
     private static Optional<String> resolveParameterId(final VerifiedMemberResolver resolver, final Object entry) {

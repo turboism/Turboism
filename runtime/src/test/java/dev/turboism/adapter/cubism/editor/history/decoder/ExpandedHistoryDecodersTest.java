@@ -226,12 +226,27 @@ class ExpandedHistoryDecodersTest {
         assertTrue(faEdit.degradationCode().isEmpty());
         assertEquals("FORM_ANIMATION", faEdit.targets().get(0).type());
         assertEquals("guid-1", faEdit.targets().get(0).id().orElseThrow());
-        assertEquals("local", faEdit.targets().get(0).displayName().orElseThrow());
+        assertTrue(faEdit.targets().get(0).displayName().isEmpty());
         assertEquals("frame", faEdit.changes().get(0).property().orElseThrow());
         assertEquals(
-                "frame=24;scope=local;objects=1;keys=guid-1",
+                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                        "FORM_ANIMATION_SINGLE_FRAME_WITH_KEYS",
+                        "24",
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "FORM_ANIMATION_SCOPE_LOCAL"),
+                        "1",
+                        "guid-1"),
                 faEdit.changes().get(0).before().orElseThrow());
-        assertTrue(faEdit.changes().get(0).after().orElseThrow().startsWith("frame=24;scope=local;objects=2;keys="));
+        final var faAfterParsed = dev.turboism.sdk.cubism.history.HistoryVocabulary.standard()
+                .parseValueToken(faEdit.changes().get(0).after().orElseThrow())
+                .orElseThrow();
+        assertEquals(
+                "FORM_ANIMATION_SINGLE_FRAME_WITH_KEYS", faAfterParsed.entry().name());
+        assertEquals("24", faAfterParsed.arguments().get(0));
+        assertEquals(
+                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("FORM_ANIMATION_SCOPE_LOCAL"),
+                faAfterParsed.arguments().get(1));
+        assertEquals("2", faAfterParsed.arguments().get(2));
 
         final HistoryEntryDetail faAll = decodeOk(
                 registry,
@@ -245,13 +260,15 @@ class ExpandedHistoryDecodersTest {
         assertEquals(HistoryAction.DetailLevel.FULL, faAll.detailLevel());
         assertTrue(faAll.degradationCode().isEmpty());
         assertEquals("FORM_ANIMATION", faAll.targets().get(0).type());
-        assertEquals("allFrames", faAll.targets().get(0).displayName().orElseThrow());
+        assertTrue(faAll.targets().get(0).displayName().isEmpty());
         assertEquals("frames", faAll.changes().get(0).property().orElseThrow());
         assertEquals(
-                "globalObjects=1;globalFrames=2;localObjects=1;localFrames=1",
+                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                        "FORM_ANIMATION_ALL_FRAMES", "1", "2", "1", "1"),
                 faAll.changes().get(0).before().orElseThrow());
         assertEquals(
-                "globalObjects=2;globalFrames=3;localObjects=1;localFrames=2",
+                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                        "FORM_ANIMATION_ALL_FRAMES", "2", "3", "1", "2"),
                 faAll.changes().get(0).after().orElseThrow());
 
         // Texture atlas update decoder (1)
@@ -315,10 +332,30 @@ class ExpandedHistoryDecodersTest {
         assertEquals("warp-7", yureMgr.targets().get(0).id().orElseThrow());
         assertEquals("autoYureConfig", yureMgr.changes().get(0).property().orElseThrow());
         assertEquals(
-                "sync=false;root=TOP;flip=false;param=ParamHair",
+                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "AUTO_YURE_SYNC",
+                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(false)),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("AUTO_YURE_ROOT", "TOP"),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "AUTO_YURE_FLIP",
+                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(false)),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "AUTO_YURE_PARAM", "ParamHair")),
                 yureMgr.changes().get(0).before().orElseThrow());
         assertEquals(
-                "sync=true;root=BOTTOM;flip=true;param=ParamHair",
+                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "AUTO_YURE_SYNC",
+                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(true)),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("AUTO_YURE_ROOT", "BOTTOM"),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "AUTO_YURE_FLIP",
+                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(true)),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "AUTO_YURE_PARAM", "ParamHair")),
                 yureMgr.changes().get(0).after().orElseThrow());
 
         final HistoryEntryDetail yureStatus = decodeOk(
@@ -337,10 +374,36 @@ class ExpandedHistoryDecodersTest {
         assertEquals("ParamHair", yureStatus.targets().get(0).id().orElseThrow());
         assertEquals("config", yureStatus.changes().get(0).property().orElseThrow());
         assertEquals(
-                "enabled=false;sync=false;root=TOP;flip=false;entries=1;targets=2",
+                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "AUTO_YURE_ENABLED",
+                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(false)),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "AUTO_YURE_SYNC",
+                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(false)),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("AUTO_YURE_ROOT", "TOP"),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "AUTO_YURE_FLIP",
+                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(false)),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("AUTO_YURE_ENTRIES", "1"),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("AUTO_YURE_TARGETS", "2")),
                 yureStatus.changes().get(0).before().orElseThrow());
         assertEquals(
-                "enabled=true;sync=true;root=BOTTOM;flip=true;entries=2;targets=2",
+                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "AUTO_YURE_ENABLED",
+                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(true)),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "AUTO_YURE_SYNC",
+                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(true)),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("AUTO_YURE_ROOT", "BOTTOM"),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "AUTO_YURE_FLIP",
+                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(true)),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("AUTO_YURE_ENTRIES", "2"),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("AUTO_YURE_TARGETS", "2")),
                 yureStatus.changes().get(0).after().orElseThrow());
 
         final HistoryEntryDetail origShape = decodeOk(
@@ -359,10 +422,32 @@ class ExpandedHistoryDecodersTest {
         assertEquals("warp-8", origShape.targets().get(0).id().orElseThrow());
         assertEquals("originalShape", origShape.changes().get(0).property().orElseThrow());
         assertEquals(
-                "available=true;autoRefresh=false;method=AUTO;positions=4",
+                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "ORIGINAL_SHAPE_AVAILABLE",
+                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(true)),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "ORIGINAL_SHAPE_AUTO_REFRESH",
+                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(false)),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "ORIGINAL_SHAPE_METHOD", "AUTO"),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "ORIGINAL_SHAPE_POSITIONS", "4")),
                 origShape.changes().get(0).before().orElseThrow());
         assertEquals(
-                "available=true;autoRefresh=true;method=MANUAL;positions=6",
+                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "ORIGINAL_SHAPE_AVAILABLE",
+                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(true)),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "ORIGINAL_SHAPE_AUTO_REFRESH",
+                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(true)),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "ORIGINAL_SHAPE_METHOD", "MANUAL"),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "ORIGINAL_SHAPE_POSITIONS", "6")),
                 origShape.changes().get(0).after().orElseThrow());
 
         final HistoryEntryDetail autoFace =

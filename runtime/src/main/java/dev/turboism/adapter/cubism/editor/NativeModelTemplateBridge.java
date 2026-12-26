@@ -7,13 +7,13 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.sdk.cubism.template.ModelTemplateService;
 import dev.turboism.sdk.json.Json;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.lang.ref.SoftReference;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -32,7 +32,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicReference;
@@ -120,7 +119,8 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
     private static final String INVALID_MAPPING = "Template ArtMesh mapping references an unknown ArtMesh ID";
     private static final String HOST_FAILURE = "Native Model Template invocation failed";
 
-    private static final Map<ClassLoader, SoftReference<LoaderHandles>> HANDLES_CACHE = new WeakHashMap<>();
+    private static final ReflectCaches.PerClassLoaderCache<LoaderHandles> HANDLES_CACHE =
+            ReflectCaches.perClassLoader(LoaderHandles::new);
 
     private final ClassLoader hostLoader;
     private final String cubismVersion;
@@ -900,16 +900,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
     }
 
     private static LoaderHandles handlesFor(final ClassLoader loader) {
-        synchronized (HANDLES_CACHE) {
-            final SoftReference<LoaderHandles> ref = HANDLES_CACHE.get(loader);
-            final LoaderHandles cached = ref == null ? null : ref.get();
-            if (cached != null) {
-                return cached;
-            }
-            final LoaderHandles created = new LoaderHandles(loader);
-            HANDLES_CACHE.put(loader, new SoftReference<>(created));
-            return created;
-        }
+        return HANDLES_CACHE.get(loader);
     }
 
     private static Path ensureDirectory(final Path dir) throws IOException {
@@ -1025,7 +1016,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
                 return resolved;
             }
             final Class<?> appType = type(loader, APP);
-            final Field companionField = appType.getField(COMPANION);
+            final Field companionField = ReflectAccess.publicField(appType, COMPANION);
             final Class<?> modelViewType = type(loader, MODEL_VIEW);
             final Class<?> mainModeType = type(loader, MAIN_MODE);
             resolved = new HostTypes(companionField, modelViewType, mainModeType);
@@ -1038,7 +1029,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
             if (cached != null) {
                 return cached;
             }
-            final Method resolved = sourceType.getMethod(SAVE_MODEL, File.class, boolean.class);
+            final Method resolved = ReflectAccess.publicMethod(sourceType, SAVE_MODEL, File.class, boolean.class);
             final Method existing = saveModelMethods.putIfAbsent(sourceType, resolved);
             return existing == null ? resolved : existing;
         }
@@ -1048,7 +1039,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
             if (cached != null) {
                 return cached;
             }
-            final Method resolved = sourceType.getMethod(SET_NAME, String.class);
+            final Method resolved = ReflectAccess.publicMethod(sourceType, SET_NAME, String.class);
             final Method existing = setNameMethods.putIfAbsent(sourceType, resolved);
             return existing == null ? resolved : existing;
         }
@@ -1075,7 +1066,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
             if (cached != null) {
                 return cached;
             }
-            final Method resolved = imageType.getMethod(WRITE_PNG, OutputStream.class);
+            final Method resolved = ReflectAccess.publicMethod(imageType, WRITE_PNG, OutputStream.class);
             final Method existing = writePngMethods.putIfAbsent(imageType, resolved);
             return existing == null ? resolved : existing;
         }
@@ -1086,7 +1077,8 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
             if (cached != null) {
                 return cached;
             }
-            final Object unit = api.unitType().getField("INSTANCE").get(null);
+            final Object unit =
+                    ReflectAccess.publicField(api.unitType(), "INSTANCE").get(null);
             final Object created = Proxy.newProxyInstance(
                     api.function0Type().getClassLoader(),
                     new Class<?>[] {api.function0Type()},

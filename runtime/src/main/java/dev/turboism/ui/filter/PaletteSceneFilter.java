@@ -79,6 +79,7 @@ final class PaletteSceneFilter {
         return haystack.contains(keyword);
     }
 
+    // instanceof List<?> verifies the host scene-docs list before narrowing to List<Object>.
     @SuppressWarnings("unchecked")
     static List<Object> sceneDocs(final Object palette) {
         final Object value = PaletteFilterHostOperations.invoke(
@@ -86,6 +87,7 @@ final class PaletteSceneFilter {
         return value instanceof List<?> list ? (List<Object>) list : List.of();
     }
 
+    // instanceof List<?> verifies the host table-data list before narrowing to List<Object>.
     @SuppressWarnings("unchecked")
     static List<Object> tableData(final Object palette) {
         final Object value = PaletteFilterHostOperations.field(palette, HOST_TABLE_DATA_VALUE);

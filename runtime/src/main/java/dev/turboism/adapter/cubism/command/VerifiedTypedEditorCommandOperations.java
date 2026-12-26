@@ -649,6 +649,31 @@ final class VerifiedTypedEditorCommandOperations {
         return fileOps.encodeRenderedVideoOffEdt(command, staging);
     }
 
+    CollectedAnimationExporter.CollectedAnimationStaging prepareCollectedAnimationOnEdt(
+            final ResolvedEditorFileCommand command) {
+        Objects.requireNonNull(command, "command");
+        if (!command.command().supports(resolver.cubismVersion())) {
+            return CollectedAnimationExporter.CollectedAnimationStaging.immediate(
+                    new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, command.commandId()));
+        }
+        final VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
+                resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier);
+        return fileOps.prepareCollectedAnimationOnEdt(command);
+    }
+
+    EditorCommandResult exportCollectedAnimationOffEdt(
+            final ResolvedEditorFileCommand command,
+            final CollectedAnimationExporter.CollectedAnimationStaging staging) {
+        Objects.requireNonNull(command, "command");
+        Objects.requireNonNull(staging, "staging");
+        if (!command.command().supports(resolver.cubismVersion())) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, command.commandId());
+        }
+        final VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
+                resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier);
+        return fileOps.exportCollectedAnimationOffEdt(command, staging);
+    }
+
     EditorCommandResult executeCreateSceneFromSounds(
             final java.util.List<File> soundFiles, final java.util.Optional<String> targetModelName) {
         final VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(

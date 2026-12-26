@@ -227,7 +227,8 @@ final class McpParameterDomain {
         final String checked = requireText(uri, "uri", 512);
         if (PARAMETERS_URI.equals(McpListQuery.base(checked))) {
             final var query = McpListQuery.parse(checked);
-            return query.finish(linked(entry("parameters", parameters(activeModel(), query))));
+            final McpExpectedState.Snapshot snapshot = query.resolveState(cubism);
+            return query.finish(linked(entry("parameters", parameters(activeModel(), query))), snapshot);
         }
         if (!checked.startsWith(PARAMETER_URI_PREFIX)) {
             throw new InputException("Unknown MCP parameter resource: " + checked);

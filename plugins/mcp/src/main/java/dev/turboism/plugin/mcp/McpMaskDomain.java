@@ -93,20 +93,20 @@ final class McpMaskDomain {
                         this::read),
                 McpRegisteredTool.typed(
                         McpMaskSchemas.definition(WRITE),
-                        McpOperationEffect.TRANSACTION_CONTROL,
+                        McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.objects.write",
                                 versions,
                                 List.of(
                                         McpVersionSupport.OperationSupport.available(
                                                 "clip_mask_batch",
-                                                McpOperationEffect.TRANSACTION_CONTROL,
-                                                false,
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
-                                                "Batched ArtMesh or Part clip-mask replacement or clearing in one Undo transaction."))),
+                                                "Batched ArtMesh or Part clip-mask replacement or clearing in one Undo transaction or joined outer transaction."))),
                         execution,
                         this::write),
                 McpRegisteredTool.typed(
@@ -161,7 +161,12 @@ final class McpMaskDomain {
             List<String> documents = List.of(), grantIds = List.of();
             for (var entry : args.entrySet()) {
                 switch (entry.getKey()) {
-                    case DOCUMENT, MODEL, McpListQuery.CONTAINS, McpListQuery.PAGE, McpListQuery.SIZE -> {}
+                    case DOCUMENT,
+                            MODEL,
+                            McpListQuery.CONTAINS,
+                            McpListQuery.PAGE,
+                            McpListQuery.SIZE,
+                            McpListQuery.EXPECTED_STATE -> {}
                     case OFFSET -> offset = McpDomainSupport.integer(entry.getValue());
                     case PSD_IDS -> documents = ids(entry.getValue(), MAX_OBJECTS, false);
                     case GRANTS -> grantIds = ids(entry.getValue(), PsdSources.MAX_FILES, false);
@@ -187,6 +192,7 @@ final class McpMaskDomain {
                     : execution.ui(() -> {
                         var initial = context.get();
                         requireOptionalScope(args, initial);
+                        query.resolveState(initial.binding());
                         return initial.binding();
                     });
             for (var id : grantIds) {
@@ -200,7 +206,9 @@ final class McpMaskDomain {
             final int start = offset;
             return execution.ui(() -> applyPsd(selection, requestedPolicy, previewOnly, expected, args, start, query));
         } catch (RuntimeException e) {
-            return envelope(Map.of("ok", false, "error", code(e)));
+            final String errorCode = code(e);
+            final String message = e.getMessage() == null ? errorCode : e.getMessage();
+            return envelope(Map.of("ok", false, "error", errorCode, "message", message));
         }
     }
 
@@ -247,7 +255,11 @@ final class McpMaskDomain {
             McpListQuery query) {
         var initial = context.get();
         requireOptionalScope(args, initial);
-        if (expected != null && !expected.equals(initial.binding())) throw new IllegalStateException();
+        final McpExpectedState.Snapshot snapshot = query.resolveState(initial.binding());
+        if (expected != null && !expected.equals(initial.binding())) {
+            throw new McpDomainSupport.Stale(
+                    "Active model state changed while reading PSD grants. " + McpListQuery.STALE_RECOVERY_HINT);
+        }
         var model = initial.model();
         var available = model.psdDocuments();
         final var bindings = new ArrayList<Map<String, Object>>();
@@ -340,7 +352,7 @@ final class McpMaskDomain {
             out.put(LAYERS, bindings);
             if (!query.paged() && bindingCount > offset + bindings.size()) out.put(NEXT, offset + bindings.size());
         }
-        return envelope(query.finish(out));
+        return envelope(query.finish(out, snapshot));
     }
 
     private static void indexPsdLayers(List<PsdLayerSnapshot> layers, Map<String, PsdLayerSnapshot> byId) {
@@ -481,8 +493,8 @@ final class McpMaskDomain {
                 }
             }
             final RuntimeException[] innerFailure = new RuntimeException[1];
-            final var tx = cubism.authoringTransactions()
-                    .execute(AuthoringTransactionOptions.of("MCP clipping masks"), () -> {
+            final var tx = McpTransactionDomain.executeOrJoin(
+                    cubism.authoringTransactions(), AuthoringTransactionOptions.of("MCP clipping masks"), () -> {
                         try {
                             if (!nonEmptyBatch.isEmpty()) {
                                 model.replaceArtMeshClipMasks(nonEmptyBatch);
@@ -616,6 +628,7 @@ final class McpMaskDomain {
     }
 
     private static String code(RuntimeException e) {
+        if (e instanceof McpExpectedState.ValidationException validation) return validation.code();
         return McpDomainSupport.errorCode(e, "READ_OR_PREFLIGHT_FAILED");
     }
 

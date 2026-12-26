@@ -4,6 +4,7 @@ import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.profile.CubismExportHostProfile;
 import dev.turboism.internal.Requirements;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
@@ -42,6 +43,8 @@ public final class ProtectedExportChooserRedirectTransformer implements ClassFil
 
     /** Reviewed bytecode contract covering the Export Settings and Protected Export transformers. */
     public static final String CONTRACT_ID = "protected-export-ingress";
+
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     private static final String FUNCTION2_DESC = "Lkotlin/jvm/functions/Function2;";
 
@@ -98,6 +101,20 @@ public final class ProtectedExportChooserRedirectTransformer implements ClassFil
                 classfileBuffer,
                 loader,
                 writer -> new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -109,11 +126,21 @@ public final class ProtectedExportChooserRedirectTransformer implements ClassFil
                                 super.visitMethod(access, name, descriptor, signature, exceptions);
                         if (moc3HostMethod.equals(name) && moc3HostDescriptor.equals(descriptor)) {
                             return new RedirectMethodVisitor(
-                                    delegate, markerFound, moc3Shape, moc3ChooserName, moc3ChooserDescriptor);
+                                    delegate,
+                                    classVersion,
+                                    markerFound,
+                                    moc3Shape,
+                                    moc3ChooserName,
+                                    moc3ChooserDescriptor);
                         }
                         if (gatedHostMethod.equals(name) && gatedHostDescriptor.equals(descriptor)) {
                             return new RedirectMethodVisitor(
-                                    delegate, markerFound, gatedShape, gatedChooserName, gatedChooserDescriptor);
+                                    delegate,
+                                    classVersion,
+                                    markerFound,
+                                    gatedShape,
+                                    gatedChooserName,
+                                    gatedChooserDescriptor);
                         }
                         return delegate;
                     }
@@ -122,6 +149,7 @@ public final class ProtectedExportChooserRedirectTransformer implements ClassFil
     }
 
     private final class RedirectMethodVisitor extends MethodVisitor {
+        private final int classVersion;
         private final boolean[] markerFound;
         private final boolean[] shape;
         private final String chooserName;
@@ -133,11 +161,13 @@ public final class ProtectedExportChooserRedirectTransformer implements ClassFil
 
         private RedirectMethodVisitor(
                 final MethodVisitor delegate,
+                final int classVersion,
                 final boolean[] markerFound,
                 final boolean[] shape,
                 final String chooserName,
                 final String chooserDescriptor) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.markerFound = markerFound;
             this.shape = shape;
             this.chooserName = chooserName;
@@ -208,7 +238,7 @@ public final class ProtectedExportChooserRedirectTransformer implements ClassFil
             try {
                 super.visitTryCatchBlock(tryStart, tryEnd, handler, "java/lang/Throwable");
                 super.visitLabel(tryStart);
-                SlotBridgeEmitter.emitGetSlot(mv, CubismExportHostProfile.CHOOSER_REDIRECT_KEY);
+                SlotBridgeEmitter.emitGetSlot(mv, classVersion, CubismExportHostProfile.CHOOSER_REDIRECT_KEY);
                 // stack: [picked, callback]
                 super.visitInsn(Opcodes.DUP);
                 super.visitJumpInsn(Opcodes.IFNONNULL, haveCallback);

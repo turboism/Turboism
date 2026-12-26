@@ -699,7 +699,7 @@ class PluginMarketWindowAsyncTest {
                 PluginCatalog.FORMAT, 2, 1L, Instant.now(), "0".repeat(64), "test-key", List.of(pyPlugin));
         final var pyDetail = new dev.turboism.pluginmanagement.PluginReleaseCompatibility.CompatibilityDetail(
                 dev.turboism.pluginmanagement.PluginReleaseCompatibility.Rejection.PYTHON_VERSION,
-                dev.turboism.kernel.PythonInterpreterPreflight.CODE_RUNTIME_UNAVAILABLE,
+                dev.turboism.script.host.PythonInterpreterPreflight.CODE_RUNTIME_UNAVAILABLE,
                 Optional.of(">=3.11"),
                 Optional.empty(),
                 Optional.empty());
@@ -780,6 +780,567 @@ class PluginMarketWindowAsyncTest {
                 }
             }
         }
+    }
+
+    @Test
+    void marketDependencyOrchestrationConfirmsOnceInstallsInTopologicalOrderAndAbortsOnPrerequisiteFailure()
+            throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
+        final PluginLocalization en = ShellResultLocalizerTest.loadLocalizationForTest(
+                "META-INF/turboism/i18n/messages.properties", Locale.ENGLISH);
+
+        // Build two valid plugin JARs: recent-preview (dependency) and recent-project-board (target)
+        final byte[] depJar = buildMinimalJar("dev.turboism.plugin.recent-preview", "1.0.0", List.of());
+        final byte[] targetJar = buildMinimalJar(
+                "dev.turboism.plugin.recent-project-board",
+                "1.0.0",
+                List.of(
+                        "{\"id\":\"dev.turboism.plugin.recent-preview\",\"type\":\"required\",\"version\":\"[1.0.0,2.0.0)\"}"));
+        final var preparer = new dev.turboism.distribution.LocalPluginJarPreparer();
+        final var depPrep = (dev.turboism.distribution.LocalPluginJarPreparer.Prepared) preparer.prepare(
+                java.nio.file.Files.write(home.resolve("dep-src.jar"), depJar), home.resolve("prep-dep"));
+        final var targetPrep = (dev.turboism.distribution.LocalPluginJarPreparer.Prepared) preparer.prepare(
+                java.nio.file.Files.write(home.resolve("target-src.jar"), targetJar), home.resolve("prep-target"));
+
+        final String depUrl =
+                "https://github.com/turboism/recent-preview/releases/download/v1.0.0/recent-preview-1.0.0.jar";
+        final String targetUrl =
+                "https://github.com/turboism/recent-project-board/releases/download/v1.0.0/recent-project-board-1.0.0.jar";
+
+        final CatalogRelease depRelease = new CatalogRelease(
+                "1.0.0",
+                "stable",
+                "active",
+                Instant.parse("2026-10-13T10:00:00Z"),
+                "workflow",
+                List.of("preview"),
+                "[0.67.0,1.0.0)",
+                false,
+                List.of(),
+                List.of("windows-x64", "linux-x64", "macos-arm64"),
+                List.of(),
+                List.of(),
+                "https://github.com/turboism/recent-preview/releases/tag/v1.0.0",
+                Optional.empty(),
+                new CatalogArtifact(
+                        "application/java-archive",
+                        "recent-preview-1.0.0.jar",
+                        depUrl,
+                        depPrep.value().jarSha256(),
+                        depPrep.value().descriptorSha256(),
+                        depJar.length),
+                false);
+        final CatalogRelease targetRelease = new CatalogRelease(
+                "1.0.0",
+                "stable",
+                "active",
+                Instant.parse("2026-10-13T10:00:00Z"),
+                "workflow",
+                List.of("board"),
+                "[0.67.0,1.0.0)",
+                false,
+                List.of(),
+                List.of("windows-x64", "linux-x64", "macos-arm64"),
+                List.of(new dev.turboism.pluginmanagement.PluginCatalog.CatalogDependency(
+                        "dev.turboism.plugin.recent-preview", "[1.0.0,2.0.0)", "required", "before", Optional.empty())),
+                List.of(),
+                "https://github.com/turboism/recent-project-board/releases/tag/v1.0.0",
+                Optional.empty(),
+                new CatalogArtifact(
+                        "application/java-archive",
+                        "recent-project-board-1.0.0.jar",
+                        targetUrl,
+                        targetPrep.value().jarSha256(),
+                        targetPrep.value().descriptorSha256(),
+                        targetJar.length),
+                false);
+
+        final CatalogPlugin depPlugin = new CatalogPlugin(
+                "dev.turboism.plugin.recent-preview",
+                "recent-preview",
+                "Recent Preview",
+                "Preview dependency",
+                "official",
+                "Turboism",
+                "MIT",
+                "https://github.com/turboism/recent-preview",
+                "https://github.com/turboism/recent-preview/issues",
+                Map.of(),
+                List.of(depRelease));
+        final CatalogPlugin targetPlugin = new CatalogPlugin(
+                "dev.turboism.plugin.recent-project-board",
+                "recent-project-board",
+                "Recent Project Board",
+                "Board plugin",
+                "official",
+                "Turboism",
+                "MIT",
+                "https://github.com/turboism/recent-project-board",
+                "https://github.com/turboism/recent-project-board/issues",
+                Map.of(),
+                List.of(targetRelease));
+        final PluginCatalog catalog = new PluginCatalog(
+                PluginCatalog.FORMAT,
+                2,
+                1L,
+                Instant.now(),
+                "0".repeat(64),
+                "test-key",
+                List.of(depPlugin, targetPlugin));
+
+        // --- Scenario A: Happy path confirms once and downloads dep before target ---
+        final java.util.List<String> requestedUrls =
+                java.util.Collections.synchronizedList(new java.util.ArrayList<>());
+        final java.util.concurrent.atomic.AtomicBoolean failDepDownload =
+                new java.util.concurrent.atomic.AtomicBoolean(false);
+        final PluginCatalogClient client = new PluginCatalogClient(
+                PluginCatalogClient.CATALOG_URI, PluginCatalogClient.SIGNATURE_URI, Duration.ofSeconds(5), uri -> {
+                    requestedUrls.add(uri.toString());
+                    if (uri.toString().equals(depUrl)) {
+                        if (failDepDownload.get()) {
+                            return simpleHttpResponse(uri, 500, "Server error");
+                        }
+                        return binaryHttpResponse(uri, depJar);
+                    }
+                    if (uri.toString().equals(targetUrl)) {
+                        return binaryHttpResponse(uri, targetJar);
+                    }
+                    return simpleHttpResponse(uri, 404, "Not found");
+                });
+
+        final Path happyHome = home.resolve("happy");
+        final PendingPluginOperations happyPending = new PendingPluginOperations(happyHome);
+        try (var mgmt = new RuntimePluginManagementService(happyHome, Optional::empty, List::of);
+                var market = new PluginMarketService(
+                        happyHome,
+                        client,
+                        new PluginCatalogVerifier(),
+                        new PluginCatalogStateStore(happyHome),
+                        happyPending,
+                        mgmt,
+                        Optional::empty,
+                        dev.turboism.core.FrameworkBuildInfo.current().apiVersion(),
+                        ignored -> {})) {
+            final var snap = market.snapshot(catalog).toCompletableFuture().get(5, TimeUnit.SECONDS);
+            final var window = new PluginMarketWindow(en, market, mgmt, Locale.ENGLISH);
+            final java.util.concurrent.atomic.AtomicInteger confirmCount =
+                    new java.util.concurrent.atomic.AtomicInteger();
+            final java.util.List<String> confirmedDeps = new java.util.ArrayList<>();
+            window.setDependencyInstallConfirmer((target, plan) -> {
+                confirmCount.incrementAndGet();
+                for (final var step : plan.dependencySteps()) {
+                    confirmedDeps.add(step.plugin().id());
+                }
+                return true;
+            });
+            final JDialog[] dialogRef = new JDialog[1];
+            try {
+                SwingUtilities.invokeAndWait(() -> {
+                    dialogRef[0] = (JDialog) invokeReturn(window, "createDialog");
+                    final var model = get(window, "tableModel");
+                    invoke(model, "setSnapshot", PluginMarketService.MarketSnapshot.class, snap);
+                    set(window, "snapshot", snap);
+                    invokeStartInstall(window, targetPlugin, targetRelease);
+                });
+
+                final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                while (System.nanoTime() < deadline
+                        && mgmt.pendingChanges().changes().size() < 2) {
+                    Thread.sleep(25);
+                }
+                assertEquals(1, confirmCount.get(), "Merged dependency confirmation must prompt exactly once");
+                assertEquals(List.of("dev.turboism.plugin.recent-preview"), confirmedDeps);
+                assertEquals(
+                        List.of(depUrl, targetUrl),
+                        requestedUrls.stream()
+                                .filter(u -> u.equals(depUrl) || u.equals(targetUrl))
+                                .toList(),
+                        "Dependency must download before target");
+                assertEquals(2, mgmt.pendingChanges().changes().size());
+            } finally {
+                window.close();
+                if (dialogRef[0] != null) {
+                    SwingUtilities.invokeAndWait(() -> dialogRef[0].dispose());
+                }
+            }
+        }
+
+        // --- Scenario B: Prerequisite download fails -> target must NOT be downloaded ---
+        requestedUrls.clear();
+        failDepDownload.set(true);
+        final Path abortHome = home.resolve("abort");
+        final PendingPluginOperations abortPending = new PendingPluginOperations(abortHome);
+        try (var mgmt = new RuntimePluginManagementService(abortHome, Optional::empty, List::of);
+                var market = new PluginMarketService(
+                        abortHome,
+                        client,
+                        new PluginCatalogVerifier(),
+                        new PluginCatalogStateStore(abortHome),
+                        abortPending,
+                        mgmt,
+                        Optional::empty,
+                        dev.turboism.core.FrameworkBuildInfo.current().apiVersion(),
+                        ignored -> {})) {
+            final var snap = market.snapshot(catalog).toCompletableFuture().get(5, TimeUnit.SECONDS);
+            final var window = new PluginMarketWindow(en, market, mgmt, Locale.ENGLISH);
+            window.setDependencyInstallConfirmer((target, plan) -> true);
+            final JDialog[] dialogRef = new JDialog[1];
+            try {
+                SwingUtilities.invokeAndWait(() -> {
+                    dialogRef[0] = (JDialog) invokeReturn(window, "createDialog");
+                    final var model = get(window, "tableModel");
+                    invoke(model, "setSnapshot", PluginMarketService.MarketSnapshot.class, snap);
+                    set(window, "snapshot", snap);
+                    invokeStartInstall(window, targetPlugin, targetRelease);
+                });
+
+                final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+                final boolean[] sawError = new boolean[1];
+                while (System.nanoTime() < deadline) {
+                    SwingUtilities.invokeAndWait(() -> {
+                        final ActionFeedback feedback = (ActionFeedback) get(window, "actionFeedback");
+                        sawError[0] = feedback.isErrorTone();
+                    });
+                    if (sawError[0]) {
+                        break;
+                    }
+                    Thread.sleep(25);
+                }
+                assertTrue(sawError[0], "Prerequisite failure must report error feedback");
+                assertFalse(
+                        requestedUrls.contains(targetUrl),
+                        "Target plugin must NOT be downloaded when prerequisite dependency fails");
+                assertTrue(mgmt.pendingChanges().changes().isEmpty());
+            } finally {
+                window.close();
+                if (dialogRef[0] != null) {
+                    SwingUtilities.invokeAndWait(() -> dialogRef[0].dispose());
+                }
+            }
+        }
+    }
+
+    @Test
+    void loadedReadmeRemainsStableDuringActivePluginOperationWithoutUnavailableFlicker() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
+        final PluginCatalogClient remoteClient = new PluginCatalogClient(
+                PluginCatalogClient.CATALOG_URI, PluginCatalogClient.SIGNATURE_URI, Duration.ofSeconds(5), uri -> {
+                    if (uri.toString().contains("dev.turboism.stable")
+                            && uri.toString().endsWith("/README.md")) {
+                        return simpleHttpResponse(
+                                uri, 200, "# Stable Remote README\n\nKeep reading while operation runs.");
+                    }
+                    throw new IOException("Offline");
+                });
+        final CatalogPlugin plugin = new CatalogPlugin(
+                "dev.turboism.stable",
+                "stable",
+                "Stable Plugin",
+                "Stable summary",
+                "official",
+                "Turboism",
+                "MIT",
+                "https://github.com/turboism/stable",
+                "https://github.com/turboism/stable/issues",
+                Map.of(),
+                List.of(release("1.0.0")));
+        final PluginCatalog catalog = new PluginCatalog(
+                PluginCatalog.FORMAT, 2, 1L, Instant.now(), "0".repeat(64), "test-key", List.of(plugin));
+
+        try (var mgmt = new RuntimePluginManagementService(home, Optional::empty, List::of);
+                var market = new PluginMarketService(
+                        home,
+                        remoteClient,
+                        new PluginCatalogVerifier(),
+                        new PluginCatalogStateStore(home),
+                        new PendingPluginOperations(home),
+                        mgmt,
+                        Optional::empty,
+                        dev.turboism.core.FrameworkBuildInfo.current().apiVersion(),
+                        ignored -> {})) {
+            final var snap = market.snapshot(catalog).toCompletableFuture().get(5, TimeUnit.SECONDS);
+            final var window = new PluginMarketWindow(localization(), market, mgmt, Locale.ENGLISH);
+            final JDialog[] dialogRef = new JDialog[1];
+            final CompletableFuture<OperationResult> inFlight = new CompletableFuture<>();
+            try {
+                SwingUtilities.invokeAndWait(() -> {
+                    dialogRef[0] = (JDialog) invokeReturn(window, "createDialog");
+                    final var model = get(window, "tableModel");
+                    invoke(model, "setSnapshot", PluginMarketService.MarketSnapshot.class, snap);
+                    set(window, "snapshot", snap);
+                    invoke(window, "updateDetailPane", CatalogPlugin.class, plugin);
+                });
+
+                final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                final String[] readmeText = new String[1];
+                while (System.nanoTime() < deadline) {
+                    SwingUtilities.invokeAndWait(() -> {
+                        final JEditorPane pane = (JEditorPane) get(window, "readmePane");
+                        readmeText[0] = pane.getText();
+                    });
+                    if (readmeText[0] != null && readmeText[0].contains("Stable Remote README")) {
+                        break;
+                    }
+                    Thread.sleep(25);
+                }
+                assertTrue(readmeText[0] != null && readmeText[0].contains("Stable Remote README"));
+
+                SwingUtilities.invokeAndWait(() -> {
+                    invokeRunOperation(window, plugin, () -> inFlight);
+                    assertEquals(PluginMarketWindow.PluginOperationPhase.RUNNING, window.operationPhase(plugin.id()));
+                    final JEditorPane pane = (JEditorPane) get(window, "readmePane");
+                    assertTrue(pane.getText().contains("Stable Remote README"));
+                    assertFalse(pane.getText().contains("market.readme.unavailable"));
+                });
+
+                inFlight.complete(OperationResult.accepted("OK", "ok"));
+                SwingUtilities.invokeAndWait(() -> {
+                    final JEditorPane pane = (JEditorPane) get(window, "readmePane");
+                    assertTrue(pane.getText().contains("Stable Remote README"));
+                    assertFalse(pane.getText().contains("market.readme.unavailable"));
+                });
+            } finally {
+                inFlight.complete(OperationResult.accepted("OK", "ok"));
+                window.close();
+                if (dialogRef[0] != null) {
+                    SwingUtilities.invokeAndWait(() -> dialogRef[0].dispose());
+                }
+            }
+        }
+    }
+
+    @Test
+    void rollbackPreflightPreventsReentrancyFailsClosedOnDependencyErrorAndProvidesRetryOnInstallFailure()
+            throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
+        final List<PluginInfo> installed = List.of(new PluginInfo(
+                "dev.turboism.multi",
+                "Multi Plugin",
+                "1.2.0",
+                "",
+                "ENABLED",
+                "ENABLED",
+                false,
+                Optional.empty(),
+                "workflow",
+                List.of()));
+        final PluginCatalogClient offlineClient = new PluginCatalogClient(
+                PluginCatalogClient.CATALOG_URI, PluginCatalogClient.SIGNATURE_URI, Duration.ofSeconds(5), uri -> {
+                    throw new IOException("Offline download");
+                });
+        final CatalogPlugin multi = new CatalogPlugin(
+                "dev.turboism.multi",
+                "multi",
+                "Multi Plugin",
+                "Multi summary",
+                "official",
+                "Turboism",
+                "MIT",
+                "https://github.com/turboism/multi",
+                "https://github.com/turboism/multi/issues",
+                Map.of(),
+                List.of(release("1.2.0"), release("1.1.0")));
+        final PluginCatalog catalog = new PluginCatalog(
+                PluginCatalog.FORMAT, 2, 1L, Instant.now(), "0".repeat(64), "test-key", List.of(multi));
+
+        try (var mgmt = new RuntimePluginManagementService(home, Optional::empty, () -> installed);
+                var market = new PluginMarketService(
+                        home,
+                        offlineClient,
+                        new PluginCatalogVerifier(),
+                        new PluginCatalogStateStore(home),
+                        new PendingPluginOperations(home),
+                        mgmt,
+                        Optional::empty,
+                        dev.turboism.core.FrameworkBuildInfo.current().apiVersion(),
+                        ignored -> {})) {
+            final var snap = market.snapshot(catalog).toCompletableFuture().get(5, TimeUnit.SECONDS);
+            final var window = new PluginMarketWindow(localization(), market, mgmt, Locale.ENGLISH);
+            final AtomicInteger checkCalls = new AtomicInteger();
+            final AtomicInteger confirmCalls = new AtomicInteger();
+            final List<CompletableFuture<List<String>>> checkFutures =
+                    List.of(new CompletableFuture<>(), new CompletableFuture<>(), new CompletableFuture<>());
+            window.setRollbackDependentsChecker((pluginId, targetVersion) -> {
+                final int idx = checkCalls.getAndIncrement();
+                return idx < checkFutures.size() ? checkFutures.get(idx) : CompletableFuture.completedFuture(List.of());
+            });
+            window.setRollbackConfirmer((name, currentVer, targetVer, dependents) -> {
+                confirmCalls.incrementAndGet();
+                return true;
+            });
+
+            final JDialog[] dialogRef = new JDialog[1];
+            try {
+                SwingUtilities.invokeAndWait(() -> {
+                    dialogRef[0] = (JDialog) invokeReturn(window, "createDialog");
+                    final var model = get(window, "tableModel");
+                    invoke(model, "setSnapshot", PluginMarketService.MarketSnapshot.class, snap);
+                    set(window, "snapshot", snap);
+                    invoke(window, "updateDetailPane", CatalogPlugin.class, multi);
+
+                    final JComboBox<?> selector = findByName(dialogRef[0], "market.version.selector", JComboBox.class);
+                    selector.setSelectedIndex(1); // 1.1.0 -> rollback
+
+                    final JButton primary = findByName(dialogRef[0], "market.action.primary", JButton.class);
+                    assertEquals("market.action.rollback", primary.getText());
+                    assertTrue(primary.isEnabled());
+
+                    // 1. Trigger rollback twice while dependency check is still in flight
+                    primary.doClick();
+                    primary.doClick();
+                    assertEquals(1, checkCalls.get(), "Reentrant rollback clicks must only trigger one check");
+                    assertEquals(
+                            PluginMarketWindow.PluginOperationPhase.ROLLBACK_PREFLIGHT,
+                            window.operationPhase("dev.turboism.multi"));
+
+                    final JButton disabledPrimary = findByName(dialogRef[0], "market.action.primary", JButton.class);
+                    final JComboBox<?> disabledSelector =
+                            findByName(dialogRef[0], "market.version.selector", JComboBox.class);
+                    assertFalse(disabledPrimary.isEnabled(), "Rollback button must be disabled during preflight");
+                    assertFalse(disabledSelector.isEnabled(), "Version selector must be disabled during preflight");
+
+                    final ActionFeedback feedback = (ActionFeedback) get(window, "actionFeedback");
+                    assertTrue(feedback.statusText().contains("market.rollback.checking-dependents"));
+                    assertTrue(feedback.progressBar().isVisible());
+                });
+
+                // 2. Fail dependency check -> must fail closed (no confirmation dialog) and offer Retry
+                checkFutures.get(0).completeExceptionally(new IllegalStateException("metadata read error"));
+                SwingUtilities.invokeAndWait(() -> {
+                    assertEquals(0, confirmCalls.get(), "Failed dependency check must never prompt rollback confirm");
+                    assertEquals(
+                            PluginMarketWindow.PluginOperationPhase.IDLE, window.operationPhase("dev.turboism.multi"));
+                    final ActionFeedback feedback = (ActionFeedback) get(window, "actionFeedback");
+                    assertTrue(feedback.isErrorTone());
+                    assertTrue(feedback.statusText().contains("market.rollback.check-failed"));
+                    assertTrue(feedback.retryButton().isVisible()
+                            && feedback.retryButton().isEnabled());
+
+                    // Click retry on dependency check failure -> re-enters ROLLBACK_PREFLIGHT
+                    feedback.retryButton().doClick();
+                    assertEquals(2, checkCalls.get());
+                    assertEquals(
+                            PluginMarketWindow.PluginOperationPhase.ROLLBACK_PREFLIGHT,
+                            window.operationPhase("dev.turboism.multi"));
+                });
+
+                // 3. Second check succeeds -> confirms -> download fails -> ActionFeedback offers Retry
+                checkFutures.get(1).complete(List.of("Peer Plugin 1.0.0"));
+
+                final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                final boolean[] retryReady = new boolean[1];
+                while (System.nanoTime() < deadline) {
+                    SwingUtilities.invokeAndWait(() -> {
+                        final ActionFeedback feedback = (ActionFeedback) get(window, "actionFeedback");
+                        retryReady[0] = feedback.isErrorTone()
+                                && feedback.retryButton().isVisible()
+                                && window.operationPhase("dev.turboism.multi")
+                                        == PluginMarketWindow.PluginOperationPhase.IDLE;
+                    });
+                    if (retryReady[0]) {
+                        break;
+                    }
+                    Thread.sleep(25);
+                }
+                assertTrue(retryReady[0], "Rollback install failure must expose clickable Retry button");
+
+                SwingUtilities.invokeAndWait(() -> {
+                    assertEquals(1, confirmCalls.get());
+                    final ActionFeedback feedback = (ActionFeedback) get(window, "actionFeedback");
+                    feedback.retryButton().doClick();
+                    assertEquals(
+                            3,
+                            checkCalls.get(),
+                            "Clicking Retry after rollback install failure must re-enter startRollback preflight");
+                    assertEquals(
+                            PluginMarketWindow.PluginOperationPhase.ROLLBACK_PREFLIGHT,
+                            window.operationPhase("dev.turboism.multi"));
+                });
+            } finally {
+                for (var future : checkFutures) {
+                    future.complete(List.of());
+                }
+                window.close();
+                if (dialogRef[0] != null) {
+                    SwingUtilities.invokeAndWait(() -> dialogRef[0].dispose());
+                }
+            }
+        }
+    }
+
+    private static void invokeStartInstall(
+            final PluginMarketWindow window, final CatalogPlugin plugin, final CatalogRelease release) {
+        try {
+            final Method m = PluginMarketWindow.class.getDeclaredMethod(
+                    "startInstallOrUpdate",
+                    CatalogPlugin.class,
+                    PluginMarketService.CatalogPluginLocalized.class,
+                    CatalogRelease.class);
+            m.setAccessible(true);
+            m.invoke(
+                    window,
+                    plugin,
+                    new PluginMarketService.CatalogPluginLocalized(plugin.name(), plugin.summary()),
+                    release);
+        } catch (ReflectiveOperationException failure) {
+            throw new AssertionError(failure);
+        }
+    }
+
+    private static HttpURLConnection binaryHttpResponse(final java.net.URI uri, final byte[] bytes) throws IOException {
+        return new HttpURLConnection(uri.toURL()) {
+            @Override
+            public void disconnect() {}
+
+            @Override
+            public boolean usingProxy() {
+                return false;
+            }
+
+            @Override
+            public void connect() {}
+
+            @Override
+            public int getResponseCode() {
+                return 200;
+            }
+
+            @Override
+            public long getContentLengthLong() {
+                return bytes.length;
+            }
+
+            @Override
+            public InputStream getInputStream() {
+                return new ByteArrayInputStream(bytes);
+            }
+        };
+    }
+
+    private static byte[] buildMinimalJar(
+            final String id, final String version, final List<String> dependencyJsonObjects) throws IOException {
+        final String deps = String.join(",", dependencyJsonObjects);
+        final String descriptor = "{\"format\":\"turboism.plugin.meta\",\"schemaVersion\":3,\"id\":\"" + id
+                + "\",\"name\":\"" + id + "\",\"version\":\"" + version + "\",\"description\":\"Test\","
+                + "\"entrypoints\":[\"example.Plugin\"],\"turboismApi\":\"[0.67.0,1.0.0)\","
+                + "\"authors\":[{\"name\":\"Test\"}],\"license\":\"MIT\",\"website\":\"https://example.test\",\"resources\":[],"
+                + "\"i18n\":{\"baseName\":\"META-INF/turboism/i18n/messages\",\"locales\":[]},"
+                + "\"dependencies\":[" + deps + "],\"permissions\":[],\"capabilities\":[],"
+                + "\"environment\":{\"requiresCubism\":false,\"ui\":\"none\"},"
+                + "\"category\":\"development\",\"tags\":[\"test\"]}";
+        final var out = new java.io.ByteArrayOutputStream();
+        try (var jar = new java.util.jar.JarOutputStream(out)) {
+            jar.putNextEntry(new java.util.zip.ZipEntry("META-INF/turboism/plugin.json"));
+            jar.write(descriptor.getBytes(StandardCharsets.UTF_8));
+            jar.closeEntry();
+            jar.putNextEntry(new java.util.zip.ZipEntry("META-INF/turboism/i18n/messages.properties"));
+            jar.write("plugin.name=Test\nplugin.description=Test\n".getBytes(StandardCharsets.UTF_8));
+            jar.closeEntry();
+            jar.putNextEntry(new java.util.zip.ZipEntry("example/Plugin.class"));
+            jar.write(new byte[] {0});
+            jar.closeEntry();
+        }
+        return out.toByteArray();
     }
 
     private static <T extends Component> T findByName(final Container root, final String name, final Class<T> type) {

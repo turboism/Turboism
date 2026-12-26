@@ -36,6 +36,7 @@ public final class PluginContextEnvironment {
     private final dev.turboism.recentpreview.RecentPreviewCacheRegistry recentPreviewCacheRegistry;
     private final dev.turboism.screenshot.SharedScreenshotCaptureEngine screenshotCaptureEngine;
     private final java.util.function.BooleanSupplier generationAdmission;
+    private final BoundaryPolicy.GenerationGate generationGate;
 
     PluginContextEnvironment(
             final RuntimeHostAdapterAccess hostAccess,
@@ -53,7 +54,8 @@ public final class PluginContextEnvironment {
             final McpConnectionService mcpConnectionService,
             final dev.turboism.recentpreview.RecentPreviewCacheRegistry recentPreviewCacheRegistry,
             final dev.turboism.screenshot.SharedScreenshotCaptureEngine screenshotCaptureEngine,
-            final java.util.function.BooleanSupplier generationAdmission) {
+            final java.util.function.BooleanSupplier generationAdmission,
+            final BoundaryPolicy.GenerationGate generationGate) {
         this.hostAccess = hostAccess;
         this.hostAdapters = Objects.requireNonNull(hostAdapters, "hostAdapters");
         this.servicesFactory = Objects.requireNonNull(servicesFactory, "servicesFactory");
@@ -70,6 +72,7 @@ public final class PluginContextEnvironment {
         this.recentPreviewCacheRegistry = recentPreviewCacheRegistry;
         this.screenshotCaptureEngine = screenshotCaptureEngine;
         this.generationAdmission = Objects.requireNonNull(generationAdmission, "generationAdmission");
+        this.generationGate = generationGate;
     }
 
     /**
@@ -245,6 +248,16 @@ public final class PluginContextEnvironment {
         return generationAdmission;
     }
 
+    /**
+     * Returns the per-generation admission gate shared with the unified SDK boundary proxy, or
+     * {@code null} for standalone contexts.
+     *
+     * @return generation gate or {@code null}
+     */
+    public BoundaryPolicy.GenerationGate generationGate() {
+        return generationGate;
+    }
+
     static DefaultCubismServicesFactory defaultServicesFactory(
             final RuntimeHostAdapterAccess hostAccess, final UserFileAccessService userFiles) {
         return DefaultCubismServicesFactory.fromHostAccess(hostAccess, userFiles);
@@ -272,6 +285,7 @@ public final class PluginContextEnvironment {
                 new dev.turboism.recentpreview.RecentPreviewCacheRegistry();
         private dev.turboism.screenshot.SharedScreenshotCaptureEngine screenshotCaptureEngine;
         private java.util.function.BooleanSupplier generationAdmission = () -> true;
+        private BoundaryPolicy.GenerationGate generationGate;
 
         Builder(final RuntimeHostAdapterAccess hostAccess) {
             this.hostAccess = Objects.requireNonNull(hostAccess, "hostAccess");
@@ -439,6 +453,17 @@ public final class PluginContextEnvironment {
         }
 
         /**
+         * Sets the per-generation admission gate shared with the unified SDK boundary proxy.
+         *
+         * @param generationGate generation gate, or {@code null} for standalone contexts
+         * @return this builder
+         */
+        public Builder generationGate(final BoundaryPolicy.GenerationGate generationGate) {
+            this.generationGate = generationGate;
+            return this;
+        }
+
+        /**
          * Builds the immutable {@link PluginContextEnvironment}.
          *
          * @return assembled environment
@@ -465,7 +490,8 @@ public final class PluginContextEnvironment {
                     mcpConnectionService,
                     recentPreviewCacheRegistry,
                     screenshotCaptureEngine,
-                    generationAdmission);
+                    generationAdmission,
+                    generationGate);
         }
     }
 }

@@ -143,6 +143,7 @@ public final class NativeParameterAppearanceBridge {
 
     // INSTALLED holds the live bridge; a different instance means the binding was revoked.
     /** Replays exact host row widgets supplied by the verified palette-operation selector. */
+    // Reference equality compares installed bridge and host row component identities.
     @SuppressWarnings("ReferenceEquality")
     public static void replayExistingRows(final Iterable<?> rows) {
         Objects.requireNonNull(rows, "rows");

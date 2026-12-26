@@ -370,7 +370,7 @@ public final class ExtendedInterpolationParallelBridge {
     }
 
     private static Field openField(final Class<?> owner, final String name) throws NoSuchFieldException {
-        final Field field = owner.getDeclaredField(name);
+        final Field field = ReflectAccess.declaredField(owner, name);
         ReflectAccess.open(field);
         return field;
     }
@@ -381,7 +381,9 @@ public final class ExtendedInterpolationParallelBridge {
             return null;
         }
         try {
-            return MethodHandles.publicLookup().unreflect(owner.getMethod(name)).asType(erasedType);
+            return MethodHandles.publicLookup()
+                    .unreflect(ReflectAccess.publicMethod(owner, name))
+                    .asType(erasedType);
         } catch (final ReflectiveOperationException unavailable) {
             return null;
         }
@@ -428,7 +430,8 @@ public final class ExtendedInterpolationParallelBridge {
             this.drawableSourceSet = openField(modelSourceClass, FIELD_DRAWABLE_SET);
             this.deformerSourceSet = openField(modelSourceClass, FIELD_DEFORMER_SET);
             this.controllableClass = Class.forName(CONTROLLABLE_CLASS, false, loader);
-            this.getExtensions = lookup.unreflect(this.controllableClass.getMethod(METHOD_GET_EXTENSIONS))
+            this.getExtensions = lookup.unreflect(
+                            ReflectAccess.publicMethod(this.controllableClass, METHOD_GET_EXTENSIONS))
                     .asType(MethodType.methodType(Object.class, Object.class));
             this.getKeyforms = tryOptionalMethod(
                     this.controllableClass, METHOD_GET_KEYFORMS, MethodType.methodType(Object.class, Object.class));
@@ -439,8 +442,8 @@ public final class ExtendedInterpolationParallelBridge {
             this.warpGetPositions = tryOptionalMethod(
                     this.warpFormClass, METHOD_GET_POSITIONS, MethodType.methodType(float[].class, Object.class));
             this.extInterpClass = Class.forName(EXT_INTERP_CLASS, false, loader);
-            this.setupFormStructure = lookup.unreflect(
-                            this.extInterpClass.getMethod(METHOD_SETUP_FORM_STRUCTURE, boolean.class, boolean.class))
+            this.setupFormStructure = lookup.unreflect(ReflectAccess.publicMethod(
+                            this.extInterpClass, METHOD_SETUP_FORM_STRUCTURE, boolean.class, boolean.class))
                     .asType(MethodType.methodType(void.class, Object.class, boolean.class, boolean.class));
         }
     }

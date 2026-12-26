@@ -142,6 +142,20 @@ public final class SkippedFrameUploadElisionTransformer implements ClassFileTran
             final UploadVisitor[] applied = {null};
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                final int version,
+                                final int access,
+                                final String className,
+                                final String signature,
+                                final String superName,
+                                final String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, className, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 final int access,
@@ -155,7 +169,7 @@ public final class SkippedFrameUploadElisionTransformer implements ClassFileTran
                                     || !SkippedFrameUploadElisionTarget.DESCRIPTOR.equals(descriptor)) {
                                 return visitor;
                             }
-                            applied[0] = new UploadVisitor(visitor);
+                            applied[0] = new UploadVisitor(visitor, classVersion);
                             return applied[0];
                         }
                     },
@@ -186,6 +200,7 @@ public final class SkippedFrameUploadElisionTransformer implements ClassFileTran
      * leads to the dirty-flag clearing, so only the upload block is skipped.
      */
     private final class UploadVisitor extends MethodVisitor {
+        private final int classVersion;
         private final Label deferredJoin = new Label();
         private final Label uploadHandler = new Label();
         private Label joinLabel;
@@ -195,8 +210,9 @@ public final class SkippedFrameUploadElisionTransformer implements ClassFileTran
 
         private int iload3Ifeq, guards, wrappedCalls, genNotifies, genCalls, maxVar = 3;
 
-        UploadVisitor(final MethodVisitor visitor) {
+        UploadVisitor(final MethodVisitor visitor, final int classVersion) {
             super(Opcodes.ASM9, visitor);
+            this.classVersion = classVersion;
         }
 
         private int consumePending() {
@@ -363,7 +379,7 @@ public final class SkippedFrameUploadElisionTransformer implements ClassFileTran
             final Label discard = new Label(), resume = new Label();
             super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
             super.visitLabel(start);
-            SlotBridgeEmitter.emitGetSlot(this, SkippedFrameUploadElisionBridge.PREDICATE_PROPERTY);
+            SlotBridgeEmitter.emitGetSlot(this, classVersion, SkippedFrameUploadElisionBridge.PREDICATE_PROPERTY);
             this.visitInsn(Opcodes.DUP);
             this.visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/BiPredicate");
             super.visitJumpInsn(Opcodes.IFEQ, discard);
@@ -393,7 +409,7 @@ public final class SkippedFrameUploadElisionTransformer implements ClassFileTran
             final Label discard = new Label(), done = new Label();
             super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
             super.visitLabel(start);
-            SlotBridgeEmitter.emitGetSlot(this, property);
+            SlotBridgeEmitter.emitGetSlot(this, classVersion, property);
             this.visitInsn(Opcodes.DUP);
             this.visitTypeInsn(Opcodes.INSTANCEOF, "java/lang/Runnable");
             super.visitJumpInsn(Opcodes.IFEQ, discard);
@@ -423,7 +439,7 @@ public final class SkippedFrameUploadElisionTransformer implements ClassFileTran
             super.visitVarInsn(Opcodes.ASTORE, tmp);
             super.visitTryCatchBlock(start, end, inner, "java/lang/Throwable");
             super.visitLabel(start);
-            SlotBridgeEmitter.emitGetSlot(this, SkippedFrameUploadElisionBridge.FAILURE_PROPERTY);
+            SlotBridgeEmitter.emitGetSlot(this, classVersion, SkippedFrameUploadElisionBridge.FAILURE_PROPERTY);
             this.visitInsn(Opcodes.DUP);
             this.visitTypeInsn(Opcodes.INSTANCEOF, "java/lang/Runnable");
             super.visitJumpInsn(Opcodes.IFEQ, discard);

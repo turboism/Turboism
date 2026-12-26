@@ -7,6 +7,8 @@ import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
 import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
+import dev.turboism.sdk.cubism.model.AnimationBezierHandlePair;
+import dev.turboism.sdk.cubism.model.AnimationCurveTools;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationEyeBlinkEffect;
 import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
@@ -15,31 +17,41 @@ import dev.turboism.sdk.cubism.model.AnimationFormKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationFormObjectTrack;
 import dev.turboism.sdk.cubism.model.AnimationFormPoint;
 import dev.turboism.sdk.cubism.model.AnimationFormScope;
+import dev.turboism.sdk.cubism.model.AnimationIntervalCapabilities;
 import dev.turboism.sdk.cubism.model.AnimationKeyframe;
+import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchOperation;
+import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchResult;
 import dev.turboism.sdk.cubism.model.AnimationLipSyncEffect;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationSceneTrackSettings;
 import dev.turboism.sdk.cubism.model.AnimationTemplate;
 import dev.turboism.sdk.cubism.model.AnimationTemplateApplyResult;
 import dev.turboism.sdk.cubism.model.AnimationTemplateRow;
+import dev.turboism.sdk.cubism.model.AnimationTextStyle;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
+import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.Point2;
+import java.awt.Font;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
@@ -694,7 +706,7 @@ final class EditorTimelineProjections {
                 core.requireCurrent();
                 final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
                 final Object rootTrack = rootTrack();
-                final Object created = createTrack(core, sceneSource, kind, trackName);
+                final Object created = createTrack(core, sceneSource, kind, trackName, false);
                 final int insertIndex = core.list(
                                 core.resolver.invoke("cubism.editor-model.track-group.children", rootTrack),
                                 "Editor animation root track children")
@@ -711,7 +723,8 @@ final class EditorTimelineProjections {
                                 created,
                                 insertIndex,
                                 Boolean.TRUE),
-                        () -> containsTrack(core, rootTrack, created));
+                        () -> containsTrack(core, rootTrack, created)
+                                && verifyTrackDefaultInvariants(core, created, kind));
                 return projector.track(created, sceneSource, fileContent, 1);
             });
         }
@@ -734,7 +747,7 @@ final class EditorTimelineProjections {
                 requireBindableSceneReference(core, fileContent, sceneSource, kind, binding);
                 final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
                 final Object rootTrack = rootTrack();
-                final Object created = createTrack(core, sceneSource, kind, trackName);
+                final Object created = createTrack(core, sceneSource, kind, trackName, true);
                 final int insertIndex = core.list(
                                 core.resolver.invoke("cubism.editor-model.track-group.children", rootTrack),
                                 "Editor animation root track children")
@@ -744,7 +757,7 @@ final class EditorTimelineProjections {
                         rootTrack,
                         "Turboism: Add Bound Animation Track",
                         () -> {
-                            applyTrackAssetBinding(core, created, kind, binding, resolvedFile);
+                            applyTrackAssetBinding(core, sceneSource, created, kind, binding, resolvedFile, true);
                             core.resolver.invoke(
                                     "cubism.editor-model.track-group.add-child",
                                     rootTrack,
@@ -1242,6 +1255,449 @@ final class EditorTimelineProjections {
             });
         }
 
+        @Override
+        public AnimationKeyframeBatchResult applyKeyframeBatch(final List<AnimationKeyframeBatchOperation> operations) {
+            Objects.requireNonNull(operations, "operations");
+            if (operations.size() > AnimationScene.MAX_KEYFRAME_BATCH_OPERATIONS) {
+                throw new IllegalArgumentException("batch operation count (" + operations.size()
+                        + ") exceeds maximum of " + AnimationScene.MAX_KEYFRAME_BATCH_OPERATIONS);
+            }
+            for (final AnimationKeyframeBatchOperation operation : operations) {
+                Objects.requireNonNull(operation, "operation");
+            }
+            if (operations.isEmpty()) {
+                return new AnimationKeyframeBatchResult(0, 0, 0);
+            }
+            return EditorHostThread.dispatch(
+                    "Cubism animation keyframe batch write", () -> applyKeyframeBatchOnEdt(operations));
+        }
+
+        private AnimationKeyframeBatchResult applyKeyframeBatchOnEdt(
+                final List<AnimationKeyframeBatchOperation> operations) {
+            core.requireWriteAuthorization();
+            core.requireCurrent();
+            final Map<String, ProjectedAttribute> byGuid = new LinkedHashMap<>();
+            collectProjectedAttributes(tracks, byGuid);
+
+            final Map<String, ProjectedAttribute> targetAttrs = new LinkedHashMap<>();
+            final Map<String, Object> mutableSequences = new HashMap<>();
+            final Map<String, Set<Integer>> simulatedFrames = new HashMap<>();
+            int projectedBudget = 0;
+
+            for (final AnimationKeyframeBatchOperation op : operations) {
+                final ProjectedAttribute pa = byGuid.get(op.attributeGuid());
+                if (pa == null) {
+                    throw new NoSuchElementException("Animation attribute not found in scene: " + op.attributeGuid());
+                }
+                if (!targetAttrs.containsKey(pa.guid())) {
+                    pa.requireWritableAttribute();
+                    targetAttrs.put(pa.guid(), pa);
+                    simulatedFrames.put(pa.guid(), new HashSet<>(core.keyframeFrames(pa.nativeAttribute())));
+                }
+                final Set<Integer> frames = simulatedFrames.get(pa.guid());
+                if (op instanceof AnimationKeyframeBatchOperation.SetScalar setScalar) {
+                    if (pa.kind() != AnimationAttributeKind.FLOAT && pa.kind() != AnimationAttributeKind.INTEGER) {
+                        throw new IllegalArgumentException(
+                                "scalar keyframes only apply to float or integer attributes: " + pa.guid());
+                    }
+                    if (setScalar.curveType().isPresent()) {
+                        requireMutableFloatSequence(pa, mutableSequences);
+                    }
+                    frames.add(setScalar.frame());
+                    projectedBudget += 1;
+                } else if (op instanceof AnimationKeyframeBatchOperation.SetPoint setPoint) {
+                    if (pa.kind() != AnimationAttributeKind.POINT) {
+                        throw new IllegalArgumentException(
+                                "x/y keyframes only apply to point attributes: " + pa.guid());
+                    }
+                    frames.add(setPoint.frame());
+                    projectedBudget += 1;
+                } else if (op instanceof AnimationKeyframeBatchOperation.RemoveKeyframe remove) {
+                    if (pa.kind() == AnimationAttributeKind.OTHER) {
+                        throw new IllegalArgumentException("unsupported attribute kind OTHER: " + pa.guid());
+                    }
+                    frames.remove(remove.frame());
+                    projectedBudget += 1;
+                } else if (op instanceof AnimationKeyframeBatchOperation.SetCurveType setCurveType) {
+                    requireMutableFloatSequence(pa, mutableSequences);
+                    if (!frames.contains(setCurveType.frame())) {
+                        throw new IllegalArgumentException(
+                                "No keyframe exists at frame " + setCurveType.frame() + " on attribute " + pa.guid());
+                    }
+                    projectedBudget += 1;
+                } else if (op instanceof AnimationKeyframeBatchOperation.SetBezierHandles setHandles) {
+                    requireMutableFloatSequence(pa, mutableSequences);
+                    if (!frames.contains(setHandles.frame())) {
+                        throw new IllegalArgumentException(
+                                "No keyframe exists at frame " + setHandles.frame() + " on attribute " + pa.guid());
+                    }
+                    projectedBudget += 1;
+                } else if (op instanceof AnimationKeyframeBatchOperation.ApplyEasingPreset applyEasing) {
+                    requireMutableFloatSequence(pa, mutableSequences);
+                    requireIntervalEndpoints(pa.guid(), frames, applyEasing.startFrame(), applyEasing.endFrame());
+                    projectedBudget += 1;
+                } else if (op instanceof AnimationKeyframeBatchOperation.TidyHandles tidy) {
+                    requireMutableFloatSequence(pa, mutableSequences);
+                    requireIntervalEndpoints(pa.guid(), frames, tidy.startFrame(), tidy.endFrame());
+                    projectedBudget += 1;
+                } else if (op instanceof AnimationKeyframeBatchOperation.ApplyFrameStep frameStep) {
+                    requireMutableFloatSequence(pa, mutableSequences);
+                    requireIntervalEndpoints(pa.guid(), frames, frameStep.startFrame(), frameStep.endFrame());
+                    final int stepCount = AnimationCurveTools.frameStepSampleCount(
+                            frameStep.startFrame(), frameStep.endFrame(), frameStep.stepFrames());
+                    projectedBudget += stepCount;
+                    for (long f = frameStep.startFrame(); f < frameStep.endFrame(); f += frameStep.stepFrames()) {
+                        frames.add((int) f);
+                    }
+                }
+                if (projectedBudget > AnimationScene.MAX_KEYFRAME_BATCH_OPERATIONS) {
+                    throw new IllegalArgumentException("batch materialized operation budget (" + projectedBudget
+                            + ") exceeds maximum of " + AnimationScene.MAX_KEYFRAME_BATCH_OPERATIONS);
+                }
+            }
+
+            final List<Object> undoTargets = targetAttrs.values().stream()
+                    .map(ProjectedAttribute::nativeAttribute)
+                    .toList();
+            final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+            final Map<String, BatchAttributeExpectation> expectations = new LinkedHashMap<>();
+            final int[] materialized = {0};
+
+            core.writeBatch(
+                    sceneDocument,
+                    undoTargets,
+                    "Turboism: Apply Animation Keyframe Batch",
+                    () -> {
+                        final Set<Object> sequencesToForceUpdate = new LinkedHashSet<>();
+                        final Set<Object> formTracksToInvalidate = new LinkedHashSet<>();
+                        for (final AnimationKeyframeBatchOperation op : operations) {
+                            final ProjectedAttribute pa = targetAttrs.get(op.attributeGuid());
+                            final Object nativeAttr = pa.nativeAttribute();
+                            final BatchAttributeExpectation exp = expectations.computeIfAbsent(
+                                    pa.guid(), ignored -> new BatchAttributeExpectation(pa));
+                            if (pa.invalidatesFormAnimation()) {
+                                formTracksToInvalidate.add(pa.trackSource());
+                            }
+                            if (op instanceof AnimationKeyframeBatchOperation.SetScalar setScalar) {
+                                final int frame = setScalar.frame();
+                                final double value = setScalar.value();
+                                if (pa.kind() == AnimationAttributeKind.INTEGER) {
+                                    core.resolver.invoke(
+                                            "cubism.editor-model.attr-i.set-value-auto", nativeAttr, frame, value);
+                                } else if (setScalar.curveType().isPresent()) {
+                                    core.setFloatKeyframeWithCurveType(
+                                            nativeAttr,
+                                            frame,
+                                            value,
+                                            core.curveTypeConstant(
+                                                    setScalar.curveType().get()));
+                                    sequencesToForceUpdate.add(mutableSequences.get(pa.guid()));
+                                } else {
+                                    core.resolver.invoke(
+                                            "cubism.editor-model.attr.set-value-auto", nativeAttr, frame, value);
+                                }
+                                exp.recordScalar(
+                                        frame, value, setScalar.curveType().orElse(null));
+                                materialized[0]++;
+                            } else if (op instanceof AnimationKeyframeBatchOperation.SetPoint setPoint) {
+                                core.resolver.invoke(
+                                        "cubism.editor-model.attr-pt.set-value-auto",
+                                        nativeAttr,
+                                        setPoint.frame(),
+                                        setPoint.x(),
+                                        setPoint.y());
+                                exp.recordPoint(setPoint.frame(), new Point2(setPoint.x(), setPoint.y()));
+                                materialized[0]++;
+                            } else if (op instanceof AnimationKeyframeBatchOperation.RemoveKeyframe remove) {
+                                if (core.keyframeFrames(nativeAttr).contains(remove.frame())) {
+                                    core.resolver.invoke(
+                                            "cubism.editor-model.attr.remove-value-auto", nativeAttr, remove.frame());
+                                }
+                                exp.recordRemoval(remove.frame());
+                                materialized[0]++;
+                            } else if (op instanceof AnimationKeyframeBatchOperation.SetCurveType setCurveType) {
+                                final Object sequence = mutableSequences.get(pa.guid());
+                                core.resolver.invoke(
+                                        "cubism.editor-model.mutable-sequence.set-curve-type",
+                                        sequence,
+                                        setCurveType.frame(),
+                                        core.curveTypeConstant(setCurveType.curveType()));
+                                sequencesToForceUpdate.add(sequence);
+                                exp.recordCurveType(setCurveType.frame(), setCurveType.curveType());
+                                materialized[0]++;
+                            } else if (op instanceof AnimationKeyframeBatchOperation.SetBezierHandles setHandles) {
+                                final Object sequence = mutableSequences.get(pa.guid());
+                                writeBezierHandlesOnSequence(
+                                        pa,
+                                        sequence,
+                                        setHandles.frame(),
+                                        setHandles.inHandle().orElse(null),
+                                        setHandles.outHandle().orElse(null));
+                                sequencesToForceUpdate.add(sequence);
+                                exp.recordHandles(
+                                        setHandles.frame(),
+                                        setHandles.inHandle().orElse(null),
+                                        setHandles.outHandle().orElse(null));
+                                materialized[0]++;
+                            } else if (op instanceof AnimationKeyframeBatchOperation.ApplyEasingPreset applyEasing) {
+                                final Object sequence = mutableSequences.get(pa.guid());
+                                final double startVal = core.scalarValue(nativeAttr, applyEasing.startFrame());
+                                final double endVal = core.scalarValue(nativeAttr, applyEasing.endFrame());
+                                final AnimationBezierHandlePair pair = applyEasing
+                                        .preset()
+                                        .mapHandles(applyEasing.startFrame(), startVal, applyEasing.endFrame(), endVal);
+                                core.resolver.invoke(
+                                        "cubism.editor-model.mutable-sequence.set-curve-type",
+                                        sequence,
+                                        applyEasing.startFrame(),
+                                        core.curveTypeConstant(AnimationCurveType.BEZIER));
+                                writeBezierHandlesOnSequence(
+                                        pa, sequence, applyEasing.startFrame(), null, pair.outHandle());
+                                writeBezierHandlesOnSequence(
+                                        pa, sequence, applyEasing.endFrame(), pair.inHandle(), null);
+                                sequencesToForceUpdate.add(sequence);
+                                exp.recordCurveType(applyEasing.startFrame(), AnimationCurveType.BEZIER);
+                                exp.recordHandles(applyEasing.startFrame(), null, pair.outHandle());
+                                exp.recordHandles(applyEasing.endFrame(), pair.inHandle(), null);
+                                materialized[0]++;
+                            } else if (op instanceof AnimationKeyframeBatchOperation.TidyHandles tidy) {
+                                final Object sequence = mutableSequences.get(pa.guid());
+                                final double startVal = core.scalarValue(nativeAttr, tidy.startFrame());
+                                final double endVal = core.scalarValue(nativeAttr, tidy.endFrame());
+                                final AnimationBezierHandle currentOut =
+                                        readHandleOnSequence(sequence, tidy.startFrame(), false);
+                                final AnimationBezierHandle currentIn =
+                                        readHandleOnSequence(sequence, tidy.endFrame(), true);
+                                final AnimationBezierHandlePair tidied = AnimationCurveTools.tidyHandles(
+                                        tidy.startFrame(), startVal, tidy.endFrame(), endVal, currentOut, currentIn);
+                                writeBezierHandlesOnSequence(pa, sequence, tidy.startFrame(), null, tidied.outHandle());
+                                writeBezierHandlesOnSequence(pa, sequence, tidy.endFrame(), tidied.inHandle(), null);
+                                sequencesToForceUpdate.add(sequence);
+                                exp.recordHandles(tidy.startFrame(), null, tidied.outHandle());
+                                exp.recordHandles(tidy.endFrame(), tidied.inHandle(), null);
+                                materialized[0]++;
+                            } else if (op instanceof AnimationKeyframeBatchOperation.ApplyFrameStep frameStep) {
+                                final Object sequence = mutableSequences.get(pa.guid());
+                                final double startVal = core.scalarValue(nativeAttr, frameStep.startFrame());
+                                final double endVal = core.scalarValue(nativeAttr, frameStep.endFrame());
+                                final AnimationCurveType baseCurve = core.curveType(core.resolver.invoke(
+                                        "cubism.editor-model.mutable-sequence.curve-type",
+                                        sequence,
+                                        frameStep.startFrame()));
+                                final AnimationBezierHandle outHandle =
+                                        readHandleOnSequence(sequence, frameStep.startFrame(), false);
+                                final AnimationBezierHandle inHandle =
+                                        readHandleOnSequence(sequence, frameStep.endFrame(), true);
+                                final List<AnimationKeyframe> samples = AnimationCurveTools.sampleFrameStep(
+                                        frameStep.startFrame(),
+                                        startVal,
+                                        frameStep.endFrame(),
+                                        endVal,
+                                        baseCurve,
+                                        outHandle,
+                                        inHandle,
+                                        frameStep.stepFrames());
+                                final Object stepConstant = core.curveTypeConstant(AnimationCurveType.STEP);
+                                for (final AnimationKeyframe sample : samples) {
+                                    final double sampleVal = sample.value().orElseThrow();
+                                    core.setFloatKeyframeWithCurveType(
+                                            nativeAttr, sample.frame(), sampleVal, stepConstant);
+                                    exp.recordScalar(sample.frame(), sampleVal, AnimationCurveType.STEP);
+                                    materialized[0]++;
+                                }
+                                sequencesToForceUpdate.add(sequence);
+                            }
+                        }
+                        for (final Object sequence : sequencesToForceUpdate) {
+                            if (sequence != null) {
+                                core.resolver.invoke("cubism.editor-model.mutable-sequence.force-update", sequence);
+                            }
+                        }
+                        for (final Object trackSrc : formTracksToInvalidate) {
+                            AnimationBakingBridge.invalidateForFormAnimationMutation(trackSrc);
+                        }
+                    },
+                    () -> verifyBatchExpectations(expectations, mutableSequences));
+            return new AnimationKeyframeBatchResult(operations.size(), targetAttrs.size(), materialized[0]);
+        }
+
+        private Object requireMutableFloatSequence(final ProjectedAttribute pa, final Map<String, Object> cache) {
+            if (pa.kind() != AnimationAttributeKind.FLOAT) {
+                throw new IllegalArgumentException(
+                        "curve/handle/easing/frame-step operations only apply to float attributes: " + pa.guid());
+            }
+            Object sequence = cache.get(pa.guid());
+            if (sequence == null) {
+                sequence = core.mutableSequence(pa.nativeAttribute());
+                if (sequence == null) {
+                    throw new IllegalStateException("Editor animation attribute sequence is not mutable: " + pa.guid());
+                }
+                cache.put(pa.guid(), sequence);
+            }
+            return sequence;
+        }
+
+        private static void requireIntervalEndpoints(
+                final String attrGuid, final Set<Integer> frames, final int startFrame, final int endFrame) {
+            if (!frames.contains(startFrame)) {
+                throw new IllegalArgumentException(
+                        "No keyframe exists at startFrame " + startFrame + " on attribute " + attrGuid);
+            }
+            if (!frames.contains(endFrame)) {
+                throw new IllegalArgumentException(
+                        "No keyframe exists at endFrame " + endFrame + " on attribute " + attrGuid);
+            }
+        }
+
+        private void writeBezierHandlesOnSequence(
+                final ProjectedAttribute pa,
+                final Object sequence,
+                final int frame,
+                final AnimationBezierHandle inHandle,
+                final AnimationBezierHandle outHandle) {
+            final Object point = core.resolver.invoke("cubism.editor-model.mutable-sequence.point", sequence, frame);
+            if (point == null) {
+                throw new IllegalStateException("Keyframe disappeared before bezier handle write at frame " + frame);
+            }
+            core.requireInstance(
+                    "cubism.editor-model.bezier-point.class", point, "Editor animation bezier point is invalid.");
+            if (inHandle != null) {
+                pa.restoreHandle(
+                        core.resolver.invoke("cubism.editor-model.bezier-point.prev", point),
+                        new HandleData(inHandle.frame(), inHandle.value(), inHandle.corner()));
+            }
+            if (outHandle != null) {
+                pa.restoreHandle(
+                        core.resolver.invoke("cubism.editor-model.bezier-point.next", point),
+                        new HandleData(outHandle.frame(), outHandle.value(), outHandle.corner()));
+            }
+        }
+
+        private AnimationBezierHandle readHandleOnSequence(
+                final Object sequence, final int frame, final boolean incoming) {
+            final Object point = core.resolver.invoke("cubism.editor-model.mutable-sequence.point", sequence, frame);
+            if (point == null) {
+                return null;
+            }
+            core.requireInstance(
+                    "cubism.editor-model.bezier-point.class", point, "Editor animation bezier point is invalid.");
+            final HandleData hd = handleData(
+                    core,
+                    core.resolver.invoke(
+                            incoming
+                                    ? "cubism.editor-model.bezier-point.prev"
+                                    : "cubism.editor-model.bezier-point.next",
+                            point));
+            return hd == null ? null : new AnimationBezierHandle(hd.frame(), hd.value(), hd.corner());
+        }
+
+        private boolean verifyBatchExpectations(
+                final Map<String, BatchAttributeExpectation> expectations, final Map<String, Object> mutableSequences) {
+            for (final BatchAttributeExpectation exp : expectations.values()) {
+                final ProjectedAttribute pa = exp.attribute;
+                final List<Integer> actualFrames = core.keyframeFrames(pa.nativeAttribute());
+                for (final int absent : exp.absentFrames) {
+                    if (actualFrames.contains(absent)) {
+                        return false;
+                    }
+                }
+                for (final Map.Entry<Integer, Double> entry : exp.scalarValues.entrySet()) {
+                    if (!pa.matchesScalarKeyframe(entry.getKey(), entry.getValue())) {
+                        return false;
+                    }
+                }
+                for (final Map.Entry<Integer, Point2> entry : exp.pointValues.entrySet()) {
+                    final Point2 pt = entry.getValue();
+                    if (!pa.matchesPointKeyframe(entry.getKey(), pt.x(), pt.y())) {
+                        return false;
+                    }
+                }
+                for (final Map.Entry<Integer, AnimationCurveType> entry : exp.curveTypes.entrySet()) {
+                    if (!pa.matchesCurveType(entry.getKey(), core.curveTypeConstant(entry.getValue()))) {
+                        return false;
+                    }
+                }
+                final Object sequence = mutableSequences.get(pa.guid());
+                if (sequence != null) {
+                    for (final Map.Entry<Integer, AnimationBezierHandle> entry : exp.inHandles.entrySet()) {
+                        if (!pa.matchesBezierHandles(sequence, entry.getKey(), entry.getValue(), null)) {
+                            return false;
+                        }
+                    }
+                    for (final Map.Entry<Integer, AnimationBezierHandle> entry : exp.outHandles.entrySet()) {
+                        if (!pa.matchesBezierHandles(sequence, entry.getKey(), null, entry.getValue())) {
+                            return false;
+                        }
+                    }
+                }
+            }
+            return true;
+        }
+
+        private static void collectProjectedAttributes(
+                final List<AnimationTrack> candidates, final Map<String, ProjectedAttribute> byGuid) {
+            for (final AnimationTrack track : candidates) {
+                for (final AnimationAttribute attr : track.attributes()) {
+                    if (attr instanceof ProjectedAttribute pa) {
+                        byGuid.put(pa.guid(), pa);
+                    }
+                }
+                collectProjectedAttributes(track.children(), byGuid);
+            }
+        }
+
+        private static final class BatchAttributeExpectation {
+            final ProjectedAttribute attribute;
+            final Set<Integer> absentFrames = new HashSet<>();
+            final Map<Integer, Double> scalarValues = new HashMap<>();
+            final Map<Integer, Point2> pointValues = new HashMap<>();
+            final Map<Integer, AnimationCurveType> curveTypes = new HashMap<>();
+            final Map<Integer, AnimationBezierHandle> inHandles = new HashMap<>();
+            final Map<Integer, AnimationBezierHandle> outHandles = new HashMap<>();
+
+            BatchAttributeExpectation(final ProjectedAttribute attribute) {
+                this.attribute = attribute;
+            }
+
+            void recordScalar(final int frame, final double value, final AnimationCurveType curveType) {
+                absentFrames.remove(frame);
+                scalarValues.put(frame, value);
+                if (curveType != null) {
+                    curveTypes.put(frame, curveType);
+                }
+            }
+
+            void recordPoint(final int frame, final Point2 point) {
+                absentFrames.remove(frame);
+                pointValues.put(frame, point);
+            }
+
+            void recordRemoval(final int frame) {
+                absentFrames.add(frame);
+                scalarValues.remove(frame);
+                pointValues.remove(frame);
+                curveTypes.remove(frame);
+                inHandles.remove(frame);
+                outHandles.remove(frame);
+            }
+
+            void recordCurveType(final int frame, final AnimationCurveType curveType) {
+                absentFrames.remove(frame);
+                curveTypes.put(frame, curveType);
+            }
+
+            void recordHandles(
+                    final int frame, final AnimationBezierHandle inHandle, final AnimationBezierHandle outHandle) {
+                absentFrames.remove(frame);
+                if (inHandle != null) {
+                    inHandles.put(frame, inHandle);
+                }
+                if (outHandle != null) {
+                    outHandles.put(frame, outHandle);
+                }
+            }
+        }
+
         private static ProjectedTrack findProjectedTrack(
                 final List<AnimationTrack> candidates, final String targetGuid) {
             for (final AnimationTrack candidate : candidates) {
@@ -1399,6 +1855,42 @@ final class EditorTimelineProjections {
         @Override
         public Optional<String> textContent() {
             return textContent;
+        }
+
+        @Override
+        public Optional<AnimationTextStyle> textStyle() {
+            if (kind != AnimationTrackKind.TEXT) {
+                return Optional.empty();
+            }
+            return EditorHostThread.dispatch("Cubism animation text style read", () -> {
+                core.requireCurrent();
+                return projector.textStyle(trackSource);
+            });
+        }
+
+        @Override
+        public void setTextStyle(final AnimationTextStyle style) {
+            Objects.requireNonNull(style, "style");
+            EditorHostThread.dispatch("Cubism animation text style write", () -> {
+                core.requireWriteAuthorization();
+                core.requireCurrent();
+                requireTextTrack();
+                final Object textLayer = core.resolver.invoke("cubism.editor-model.track-text.text-layer", trackSource);
+                if (textLayer == null) {
+                    throw new IllegalStateException("Text track has no TextLayer: " + guid);
+                }
+                final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                core.write(
+                        sceneDocument,
+                        trackSource,
+                        "Turboism: Set Track Text Style",
+                        () -> {
+                            applyTextStyleToLayer(core, textLayer, style);
+                            core.resolver.invoke("cubism.editor-model.track-source.set-dirty", trackSource);
+                        },
+                        () -> matchesTextStyle(core, textLayer, style));
+                return null;
+            });
         }
 
         @Override
@@ -1647,7 +2139,7 @@ final class EditorTimelineProjections {
                 core.requireCurrent();
                 requireGroupTrack();
                 final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-                final Object created = createTrack(core, sceneSource, childKind, childName);
+                final Object created = createTrack(core, sceneSource, childKind, childName, false);
                 final int insertIndex = core.list(
                                 core.resolver.invoke("cubism.editor-model.track-group.children", trackSource),
                                 "Editor animation group track children")
@@ -1664,7 +2156,8 @@ final class EditorTimelineProjections {
                                 created,
                                 insertIndex,
                                 Boolean.TRUE),
-                        () -> containsTrack(core, trackSource, created));
+                        () -> containsTrack(core, trackSource, created)
+                                && verifyTrackDefaultInvariants(core, created, childKind));
                 return projector.track(created, sceneSource, fileContent, 1);
             });
         }
@@ -1687,7 +2180,7 @@ final class EditorTimelineProjections {
                 requireGroupTrack();
                 requireBindableSceneReference(core, fileContent, sceneSource, childKind, binding);
                 final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-                final Object created = createTrack(core, sceneSource, childKind, childName);
+                final Object created = createTrack(core, sceneSource, childKind, childName, true);
                 final int insertIndex = core.list(
                                 core.resolver.invoke("cubism.editor-model.track-group.children", trackSource),
                                 "Editor animation group track children")
@@ -1697,7 +2190,7 @@ final class EditorTimelineProjections {
                         trackSource,
                         "Turboism: Add Bound Child Animation Track",
                         () -> {
-                            applyTrackAssetBinding(core, created, childKind, binding, resolvedFile);
+                            applyTrackAssetBinding(core, sceneSource, created, childKind, binding, resolvedFile, true);
                             core.resolver.invoke(
                                     "cubism.editor-model.track-group.add-child",
                                     trackSource,
@@ -1725,7 +2218,8 @@ final class EditorTimelineProjections {
                         sceneDocument,
                         trackSource,
                         "Turboism: Bind Track Asset",
-                        () -> applyTrackAssetBinding(core, trackSource, kind, binding, resolvedFile),
+                        () -> applyTrackAssetBinding(
+                                core, sceneSource, trackSource, kind, binding, resolvedFile, false),
                         () -> verifyTrackAssetBinding(core, trackSource, kind, binding));
                 return null;
             });
@@ -2250,6 +2744,13 @@ final class EditorTimelineProjections {
                                 == enabled);
                 return null;
             });
+        }
+
+        private void requireTextTrack() {
+            if (kind != AnimationTrackKind.TEXT
+                    || !core.resolver.isInstance("cubism.editor-model.track-text.class", trackSource)) {
+                throw new IllegalStateException("Track is not a text track: " + guid);
+            }
         }
 
         private void requireSceneTrack() {
@@ -2878,25 +3379,64 @@ final class EditorTimelineProjections {
 
     private static void applyTrackAssetBinding(
             final EditorTimelineAccessCore core,
+            final Object sceneSource,
             final Object trackSource,
             final AnimationTrackKind kind,
             final AnimationTrackAssetBinding binding,
-            final File resolvedFile) {
+            final File resolvedFile,
+            final boolean isInitialBinding) {
         switch (kind) {
             case SOUND -> {
                 final Object resource =
                         core.resolver.construct("cubism.editor-model.resource-linked-sound.create", resolvedFile);
-                core.resolver.invoke("cubism.editor-model.track-sound.replace-resource", trackSource, resource);
+                final Object movieInfo = sceneMovieInfo(core, sceneSource);
+                if (isInitialBinding
+                        || core.resolver.invoke("cubism.editor-model.track-source.sound-effect", trackSource) == null) {
+                    final Object center = sceneCenter(core, movieInfo);
+                    core.resolver.invoke(
+                            "cubism.editor-model.track-sound.set-movie", trackSource, resource, movieInfo, center);
+                } else {
+                    core.resolver.invoke("cubism.editor-model.track-sound.replace-resource", trackSource, resource);
+                    final Object rawDuration = core.resolver.invoke(
+                            "cubism.editor-model.track-sound.resource-duration", trackSource, movieInfo);
+                    if (rawDuration instanceof Integer duration && duration > 0) {
+                        core.resolver.invoke("cubism.editor-model.track-source.set-duration", trackSource, duration);
+                    }
+                }
             }
             case IMAGE -> {
                 final Object resource =
                         core.resolver.construct("cubism.editor-model.resource-linked-image.create", resolvedFile);
-                core.resolver.invoke("cubism.editor-model.track-image.replace-resource", trackSource, resource);
+                if (isInitialBinding
+                        || core.resolver.invoke("cubism.editor-model.track-source.visual-effect", trackSource)
+                                == null) {
+                    final Object movieInfo = sceneMovieInfo(core, sceneSource);
+                    final Object center = sceneCenter(core, movieInfo);
+                    core.resolver.invoke(
+                            "cubism.editor-model.track-image.set-image", trackSource, resource, movieInfo, center);
+                } else {
+                    core.resolver.invoke("cubism.editor-model.track-image.replace-resource", trackSource, resource);
+                }
             }
             case GUIDE_IMAGE -> {
                 final Object resource = core.resolver.construct(
                         "cubism.editor-model.resource-linked-guide-images.create", resolvedFile);
-                core.resolver.invoke("cubism.editor-model.track-guide-image.replace-resource", trackSource, resource);
+                if (isInitialBinding
+                        || core.resolver.invoke("cubism.editor-model.track-source.visual-effect", trackSource)
+                                == null) {
+                    final Object movieInfo = sceneMovieInfo(core, sceneSource);
+                    final Object center = sceneCenter(core, movieInfo);
+                    core.resolver.invoke(
+                            "cubism.editor-model.track-guide-image.set-guide-images",
+                            trackSource,
+                            resource,
+                            movieInfo,
+                            center);
+                } else {
+                    core.resolver.invoke(
+                            "cubism.editor-model.track-guide-image.replace-resource", trackSource, resource);
+                }
+                ensureGuideImageEffect(core, trackSource);
             }
             case LIVE2D_MODEL -> {
                 final Object resource =
@@ -2909,13 +3449,31 @@ final class EditorTimelineProjections {
                 core.resolver.invoke("cubism.editor-model.track-moc3.set-moc3", trackSource, resource);
             }
             case TEXT -> {
-                final String text = ((AnimationTrackAssetBinding.TextAsset) binding).text();
-                Object textLayer = core.resolver.invoke("cubism.editor-model.track-text.text-layer", trackSource);
-                if (textLayer == null) {
-                    textLayer = core.resolver.invokeStatic("cubism.editor-model.text-layer.create-sample", text);
-                    core.resolver.invoke("cubism.editor-model.track-text.set-text-layer", trackSource, textLayer);
+                final AnimationTrackAssetBinding.TextAsset textAsset = (AnimationTrackAssetBinding.TextAsset) binding;
+                final String text = textAsset.text();
+                final Object existingLayer =
+                        core.resolver.invoke("cubism.editor-model.track-text.text-layer", trackSource);
+                final boolean hasVisual =
+                        core.resolver.invoke("cubism.editor-model.track-source.visual-effect", trackSource) != null;
+                if (isInitialBinding || existingLayer == null || !hasVisual) {
+                    final Object layer =
+                            core.resolver.invokeStatic("cubism.editor-model.text-layer.create-sample", text);
+                    if (textAsset.style().isPresent()) {
+                        applyTextStyleToLayer(core, layer, textAsset.style().get());
+                    }
+                    final Object movieInfo = sceneMovieInfo(core, sceneSource);
+                    final Object center = sceneCenter(core, movieInfo);
+                    core.resolver.invoke("cubism.editor-model.track-text.set-text-layer", trackSource, layer);
+                    core.resolver.invoke("cubism.editor-model.track-text.set-layout", trackSource, movieInfo, center);
                 } else {
-                    core.resolver.invoke("cubism.editor-model.text-layer.set-text", textLayer, text);
+                    core.resolver.invoke("cubism.editor-model.text-layer.set-text", existingLayer, text);
+                    if (textAsset.style().isPresent()) {
+                        applyTextStyleToLayer(
+                                core, existingLayer, textAsset.style().get());
+                    } else {
+                        core.resolver.invoke("cubism.editor-model.text-layer.set-dirty", existingLayer);
+                    }
+                    core.resolver.invoke("cubism.editor-model.track-source.set-dirty", trackSource);
                 }
             }
             case SCENE -> {
@@ -2942,10 +3500,19 @@ final class EditorTimelineProjections {
             final AnimationTrackAssetBinding binding) {
         return switch (kind) {
             case TEXT -> {
-                final String expectedText = ((AnimationTrackAssetBinding.TextAsset) binding).text();
+                final AnimationTrackAssetBinding.TextAsset textAsset = (AnimationTrackAssetBinding.TextAsset) binding;
                 final Object textLayer = core.resolver.invoke("cubism.editor-model.track-text.text-layer", trackSource);
-                yield textLayer != null
-                        && expectedText.equals(core.resolver.invoke("cubism.editor-model.text-layer.text", textLayer));
+                final Object visualEffect =
+                        core.resolver.invoke("cubism.editor-model.track-source.visual-effect", trackSource);
+                yield core.resolver.isInstance("cubism.editor-model.track-text.class", trackSource)
+                        && visualEffect != null
+                        && textLayer != null
+                        && textAsset
+                                .text()
+                                .equals(core.resolver.invoke("cubism.editor-model.text-layer.text", textLayer))
+                        && (textAsset.style().isEmpty()
+                                || matchesTextStyle(
+                                        core, textLayer, textAsset.style().get()));
             }
             case SCENE -> {
                 final String expectedSceneGuid = ((AnimationTrackAssetBinding.SceneReference) binding).sceneGuid();
@@ -2962,15 +3529,158 @@ final class EditorTimelineProjections {
                         && core.resolver.invoke("cubism.editor-model.track-source.guid", trackSource) != null;
             case SOUND ->
                 core.resolver.isInstance("cubism.editor-model.track-sound.class", trackSource)
-                        && core.resolver.invoke("cubism.editor-model.track-source.guid", trackSource) != null;
+                        && core.resolver.invoke("cubism.editor-model.track-source.guid", trackSource) != null
+                        && core.resolver.invoke("cubism.editor-model.track-source.sound-effect", trackSource) != null;
             case IMAGE ->
                 core.resolver.isInstance("cubism.editor-model.track-image.class", trackSource)
-                        && core.resolver.invoke("cubism.editor-model.track-source.guid", trackSource) != null;
+                        && core.resolver.invoke("cubism.editor-model.track-source.guid", trackSource) != null
+                        && core.resolver.invoke("cubism.editor-model.track-source.visual-effect", trackSource) != null;
             case GUIDE_IMAGE ->
                 core.resolver.isInstance("cubism.editor-model.track-guide-image.class", trackSource)
-                        && core.resolver.invoke("cubism.editor-model.track-source.guid", trackSource) != null;
+                        && core.resolver.invoke("cubism.editor-model.track-source.guid", trackSource) != null
+                        && core.resolver.invoke("cubism.editor-model.track-source.visual-effect", trackSource) != null
+                        && core.resolver.invoke("cubism.editor-model.track-guide-image.guide-image-effect", trackSource)
+                                != null;
             case GROUP, OTHER -> false;
         };
+    }
+
+    private static boolean verifyTrackDefaultInvariants(
+            final EditorTimelineAccessCore core, final Object trackSource, final AnimationTrackKind kind) {
+        return switch (kind) {
+            case IMAGE ->
+                core.resolver.invoke("cubism.editor-model.track-source.visual-effect", trackSource) != null
+                        && core.intValue(
+                                        core.resolver.invoke("cubism.editor-model.track-source.duration", trackSource),
+                                        "Editor animation image track duration")
+                                > 0;
+            case SOUND ->
+                core.resolver.invoke("cubism.editor-model.track-source.sound-effect", trackSource) != null
+                        && core.intValue(
+                                        core.resolver.invoke("cubism.editor-model.track-source.duration", trackSource),
+                                        "Editor animation sound track duration")
+                                > 0;
+            case TEXT ->
+                core.resolver.invoke("cubism.editor-model.track-source.visual-effect", trackSource) != null
+                        && core.resolver.invoke("cubism.editor-model.track-text.text-layer", trackSource) != null
+                        && core.intValue(
+                                        core.resolver.invoke("cubism.editor-model.track-source.duration", trackSource),
+                                        "Editor animation text track duration")
+                                > 0;
+            case GUIDE_IMAGE ->
+                core.resolver.invoke("cubism.editor-model.track-source.visual-effect", trackSource) != null
+                        && core.resolver.invoke("cubism.editor-model.track-guide-image.guide-image-effect", trackSource)
+                                != null
+                        && core.intValue(
+                                        core.resolver.invoke("cubism.editor-model.track-source.duration", trackSource),
+                                        "Editor animation guide image track duration")
+                                > 0;
+            case GROUP, LIVE2D_MODEL, MOC3, SCENE -> true;
+            case OTHER -> false;
+        };
+    }
+
+    private static void applyTextStyleToLayer(
+            final EditorTimelineAccessCore core, final Object textLayer, final AnimationTextStyle style) {
+        core.resolver.invoke("cubism.editor-model.text-layer.set-font-size", textLayer, style.fontSize());
+        final Font font = new Font(style.fontName(), style.fontStyle(), Math.max(1, Math.round(style.fontSize())));
+        core.resolver.invoke("cubism.editor-model.text-layer.set-font", textLayer, font);
+        core.resolver.invoke(
+                "cubism.editor-model.text-layer.set-fill-color", textLayer, createLdColor(core, style.fillColor()));
+        core.resolver.invoke(
+                "cubism.editor-model.text-layer.set-draw-color", textLayer, createLdColor(core, style.strokeColor()));
+        core.resolver.invoke("cubism.editor-model.text-layer.set-stroke-width", textLayer, style.strokeWidth());
+        core.resolver.invoke("cubism.editor-model.text-layer.set-line-feed", textLayer, style.lineFeed());
+        core.resolver.invoke("cubism.editor-model.text-layer.set-vertical-line", textLayer, style.verticalLine());
+        core.resolver.invoke(
+                "cubism.editor-model.text-layer.set-text-align",
+                textLayer,
+                style.textAlign().hostCode());
+        core.resolver.invoke("cubism.editor-model.text-layer.set-cap", textLayer, style.cap());
+        core.resolver.invoke("cubism.editor-model.text-layer.set-join", textLayer, style.join());
+        core.resolver.invoke("cubism.editor-model.text-layer.set-miter-limit", textLayer, style.miterLimit());
+        core.resolver.invoke("cubism.editor-model.text-layer.set-dirty", textLayer);
+    }
+
+    private static boolean matchesTextStyle(
+            final EditorTimelineAccessCore core, final Object textLayer, final AnimationTextStyle expected) {
+        final AnimationTextStyle actual = EditorAnimationTimelineAccess.readTextStyle(core, textLayer);
+        return expected.fontName().equals(actual.fontName())
+                && expected.fontStyle() == actual.fontStyle()
+                && Float.compare(expected.fontSize(), actual.fontSize()) == 0
+                && colorsMatchQuantized(expected.fillColor(), actual.fillColor())
+                && colorsMatchQuantized(expected.strokeColor(), actual.strokeColor())
+                && Float.compare(expected.strokeWidth(), actual.strokeWidth()) == 0
+                && Float.compare(expected.lineFeed(), actual.lineFeed()) == 0
+                && expected.verticalLine() == actual.verticalLine()
+                && expected.textAlign() == actual.textAlign()
+                && expected.cap() == actual.cap()
+                && expected.join() == actual.join()
+                && Float.compare(expected.miterLimit(), actual.miterLimit()) == 0;
+    }
+
+    private static Object createLdColor(final EditorTimelineAccessCore core, final Color color) {
+        return core.resolver.construct(
+                "cubism.editor-model.ld-color.create-rgba",
+                quantizeChannel(color.red()),
+                quantizeChannel(color.green()),
+                quantizeChannel(color.blue()),
+                quantizeChannel(color.alpha()));
+    }
+
+    private static boolean colorsMatchQuantized(final Color expected, final Color actual) {
+        return quantizeChannel(expected.red()) == quantizeChannel(actual.red())
+                && quantizeChannel(expected.green()) == quantizeChannel(actual.green())
+                && quantizeChannel(expected.blue()) == quantizeChannel(actual.blue())
+                && quantizeChannel(expected.alpha()) == quantizeChannel(actual.alpha());
+    }
+
+    private static int quantizeChannel(final float channel) {
+        return Math.max(0, Math.min(255, Math.round(channel * 255.0f)));
+    }
+
+    private static Object sceneMovieInfo(final EditorTimelineAccessCore core, final Object sceneSource) {
+        final Object info = core.resolver.invoke("cubism.editor-model.scene-source.movie-info", sceneSource);
+        core.requireInstance(
+                "cubism.editor-model.movie-info.class", info, "Editor animation scene movie info is invalid.");
+        return info;
+    }
+
+    private static Object sceneCenter(final EditorTimelineAccessCore core, final Object movieInfo) {
+        final Object center = core.resolver.invoke("cubism.editor-model.movie-info.center", movieInfo);
+        core.requireInstance("cubism.editor-model.vector2.class", center, "Editor animation scene center is invalid.");
+        return center;
+    }
+
+    private static int defaultTrackDurationFrames(final EditorTimelineAccessCore core, final Object movieInfo) {
+        final double fps = core.doubleValue(
+                core.resolver.invoke("cubism.editor-model.movie-info.fps", movieInfo), "Editor animation scene fps");
+        return Math.max(1, (int) Math.round(fps));
+    }
+
+    private static void setupDefaultVisualHandler(
+            final EditorTimelineAccessCore core, final Object trackSource, final Object sceneSource) {
+        final Object movieInfo = sceneMovieInfo(core, sceneSource);
+        final Object center = sceneCenter(core, movieInfo);
+        final Object zero = core.resolver.construct("cubism.editor-model.vector2.create", 0.0f, 0.0f);
+        final Object one = core.resolver.construct("cubism.editor-model.vector2.create", 1.0f, 1.0f);
+        core.resolver.invoke("cubism.editor-model.track-source.setup-visual-handler", trackSource, center, zero, one);
+    }
+
+    private static void ensureGuideImageEffect(final EditorTimelineAccessCore core, final Object trackSource) {
+        final Object existing =
+                core.resolver.invoke("cubism.editor-model.track-guide-image.guide-image-effect", trackSource);
+        if (existing != null) {
+            return;
+        }
+        final Object effect =
+                core.resolver.construct("cubism.editor-model.effect-guide-image-default.create", trackSource);
+        core.resolver.invoke("cubism.editor-model.track-guide-image.set-guide-image-effect", trackSource, effect);
+        final Object effectManager =
+                core.resolver.invoke("cubism.editor-model.track-source.effect-manager", trackSource);
+        if (effectManager != null) {
+            core.resolver.invoke("cubism.editor-model.effect-manager.add-effect", effectManager, effect);
+        }
     }
 
     private static boolean containsTrack(
@@ -2985,7 +3695,8 @@ final class EditorTimelineProjections {
             final EditorTimelineAccessCore core,
             final Object sceneSource,
             final AnimationTrackKind kind,
-            final String trackName) {
+            final String trackName,
+            final boolean forBoundCreation) {
         return switch (kind) {
             case GROUP -> {
                 final Object trackGuid = core.resolver.construct("cubism.editor-model.track-guid.create");
@@ -2995,21 +3706,75 @@ final class EditorTimelineProjections {
             case LIVE2D_MODEL ->
                 core.resolver.construct("cubism.editor-model.track-model.create", sceneSource, trackName);
             case MOC3 -> core.resolver.construct("cubism.editor-model.track-moc3.create", sceneSource, trackName);
-            case SCENE -> initializeSimpleTrack(core, "cubism.editor-model.track-scene.create", trackName);
-            case IMAGE -> initializeSimpleTrack(core, "cubism.editor-model.track-image.create", trackName);
-            case GUIDE_IMAGE -> initializeSimpleTrack(core, "cubism.editor-model.track-guide-image.create", trackName);
-            case TEXT -> initializeSimpleTrack(core, "cubism.editor-model.track-text.create", trackName);
-            case SOUND -> initializeSimpleTrack(core, "cubism.editor-model.track-sound.create", trackName);
+            case SCENE -> initializeSimpleTrack(core, sceneSource, "cubism.editor-model.track-scene.create", trackName);
+            case IMAGE -> {
+                final Object track =
+                        initializeSimpleTrack(core, sceneSource, "cubism.editor-model.track-image.create", trackName);
+                if (!forBoundCreation) {
+                    setupDefaultVisualHandler(core, track, sceneSource);
+                    core.resolver.invoke(
+                            "cubism.editor-model.track-source.set-duration",
+                            track,
+                            defaultTrackDurationFrames(core, sceneMovieInfo(core, sceneSource)));
+                }
+                yield track;
+            }
+            case GUIDE_IMAGE -> {
+                final Object track = initializeSimpleTrack(
+                        core, sceneSource, "cubism.editor-model.track-guide-image.create", trackName);
+                if (!forBoundCreation) {
+                    setupDefaultVisualHandler(core, track, sceneSource);
+                    final Object emptyResource =
+                            core.resolver.construct("cubism.editor-model.resource-linked-guide-images.create-empty");
+                    core.resolver.invoke(
+                            "cubism.editor-model.track-guide-image.replace-resource", track, emptyResource);
+                    ensureGuideImageEffect(core, track);
+                    core.resolver.invoke(
+                            "cubism.editor-model.track-source.set-duration",
+                            track,
+                            defaultTrackDurationFrames(core, sceneMovieInfo(core, sceneSource)));
+                }
+                yield track;
+            }
+            case TEXT -> {
+                final Object track =
+                        initializeSimpleTrack(core, sceneSource, "cubism.editor-model.track-text.create", trackName);
+                if (!forBoundCreation) {
+                    final Object movieInfo = sceneMovieInfo(core, sceneSource);
+                    final Object center = sceneCenter(core, movieInfo);
+                    final Object textLayer =
+                            core.resolver.invokeStatic("cubism.editor-model.text-layer.create-sample", "");
+                    core.resolver.invoke("cubism.editor-model.track-text.set-text-layer", track, textLayer);
+                    core.resolver.invoke("cubism.editor-model.track-text.set-layout", track, movieInfo, center);
+                }
+                yield track;
+            }
+            case SOUND -> {
+                final Object track =
+                        initializeSimpleTrack(core, sceneSource, "cubism.editor-model.track-sound.create", trackName);
+                if (!forBoundCreation) {
+                    core.resolver.invoke("cubism.editor-model.track-source.setup-sound-handler", track);
+                    core.resolver.invoke(
+                            "cubism.editor-model.track-source.set-duration",
+                            track,
+                            defaultTrackDurationFrames(core, sceneMovieInfo(core, sceneSource)));
+                }
+                yield track;
+            }
             case OTHER -> throw new IllegalArgumentException("track kind must be a supported AnimationTrackKind");
         };
     }
 
     private static Object initializeSimpleTrack(
-            final EditorTimelineAccessCore core, final String constructorAlias, final String trackName) {
+            final EditorTimelineAccessCore core,
+            final Object sceneSource,
+            final String constructorAlias,
+            final String trackName) {
         final Object track = core.resolver.construct(constructorAlias);
         final Object trackGuid = core.resolver.construct("cubism.editor-model.track-guid.create");
         core.resolver.invoke("cubism.editor-model.track-source.set-guid", track, trackGuid);
         core.resolver.invoke("cubism.editor-model.track-source.set-name", track, trackName);
+        core.resolver.invoke("cubism.editor-model.track-source.setup", track, sceneSource);
         return track;
     }
 
@@ -3362,6 +4127,33 @@ final class EditorTimelineProjections {
 
         Object nativeAttribute() {
             return attribute;
+        }
+
+        Object trackSource() {
+            return trackSource;
+        }
+
+        boolean invalidatesFormAnimation() {
+            return invalidateFormAnimationOnMutation;
+        }
+
+        @Override
+        public AnimationIntervalCapabilities intervalCapabilities() {
+            final boolean mutable = kind == AnimationAttributeKind.FLOAT
+                    && EditorHostThread.dispatch(
+                            "Cubism animation attribute capability read",
+                            () -> core.mutableSequence(attribute) != null);
+            return AnimationIntervalCapabilities.evaluate(kind, active, editable, mutable);
+        }
+
+        @Override
+        public AnimationIntervalCapabilities intervalCapabilities(final int startFrame, final int endFrame) {
+            final boolean mutable = kind == AnimationAttributeKind.FLOAT
+                    && EditorHostThread.dispatch(
+                            "Cubism animation attribute capability read",
+                            () -> core.mutableSequence(attribute) != null);
+            return AnimationIntervalCapabilities.evaluateInterval(
+                    kind, active, editable, mutable, startFrame, endFrame);
         }
 
         void validateScalarWritable() {

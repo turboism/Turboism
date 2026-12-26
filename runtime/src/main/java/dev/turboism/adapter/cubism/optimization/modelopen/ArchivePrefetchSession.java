@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.io.File;
@@ -480,22 +481,22 @@ final class ArchivePrefetchSession {
             return current;
         }
         try {
-            final Field inputField = readerClass.getDeclaredField(FIELD_INPUT);
-            final Field headerField = readerClass.getDeclaredField(FIELD_HEADER);
-            final Field pathMapField = readerClass.getDeclaredField(FIELD_PATH_TO_FILE_INFO_MAP);
+            final Field inputField = ReflectAccess.declaredField(readerClass, FIELD_INPUT);
+            final Field headerField = ReflectAccess.declaredField(readerClass, FIELD_HEADER);
+            final Field pathMapField = ReflectAccess.declaredField(readerClass, FIELD_PATH_TO_FILE_INFO_MAP);
             inputField.setAccessible(true);
             headerField.setAccessible(true);
             pathMapField.setAccessible(true);
 
             final Class<?> randomAccessFileClass = Class.forName(RANDOM_ACCESS_FILE_IMPL, false, loader);
-            final Field fileField = randomAccessFileClass.getDeclaredField(FIELD_RANDOM_ACCESS_FILE);
+            final Field fileField = ReflectAccess.declaredField(randomAccessFileClass, FIELD_RANDOM_ACCESS_FILE);
             fileField.setAccessible(true);
 
             final Class<?> entryClass = Class.forName(ARCHIVE_FORMAT_ENTRY, false, loader);
             final Class<?> headerClass = Class.forName(ARCHIVE_FORMAT_HEADER, false, loader);
             final Class<?> compressOptionClass = Class.forName(COMPRESS_OPTION_CLASS, false, loader);
-            final Object rawOption =
-                    compressOptionClass.getField(COMPRESS_OPTION_RAW).get(null);
+            final Object rawOption = ReflectAccess.publicField(compressOptionClass, COMPRESS_OPTION_RAW)
+                    .get(null);
 
             final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
             final MethodHandle entryOffset =

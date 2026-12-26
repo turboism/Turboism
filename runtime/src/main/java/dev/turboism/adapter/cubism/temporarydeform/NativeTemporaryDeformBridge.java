@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.temporarydeform;
 
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import dev.turboism.sdk.plugin.Registration;
@@ -55,7 +56,7 @@ public final class NativeTemporaryDeformBridge {
                 contain(() -> requested.onToolDetailRefresh(panel, modelingView));
             }
         };
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         try {
             synchronized (properties) {
                 if (properties.containsKey(ON_UNBIND_PROPERTY)
