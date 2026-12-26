@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.38
+version: 0.68.39
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.38` |
+| Version | `0.68.39` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 141 tools · 23 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -571,6 +571,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.39
+
+- Add modal-free `.cmp3` Cubism part package inspection, export, and import tools (`turboism.documents.inspect_part_package`, `turboism.documents.export_part_package`, `turboism.documents.import_part_package`) backed by `PartPackageService` and `UserFileAccessService` grants.
 
 ### 0.68.38
 
