@@ -215,6 +215,7 @@ final class McpCatalogHotPathTest {
                 McpOperationEffect.READ,
                 McpExecutionAffinity.DIRECT,
                 false,
+                McpVersionSupport.unscoped(),
                 new McpExecutionBridge(FakeDirectUiScheduler.direct()),
                 handler);
     }

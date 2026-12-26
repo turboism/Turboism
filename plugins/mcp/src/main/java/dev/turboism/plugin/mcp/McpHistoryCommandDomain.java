@@ -112,7 +112,26 @@ final class McpHistoryCommandDomain {
         if (HISTORY_UNDO.equals(name) || HISTORY_REDO.equals(name)) {
             return McpVersionSupport.exact("cubism.editor-history.move", HISTORY_SUPPORTED_VERSIONS);
         }
-        return McpVersionSupport.unscoped();
+        final String commandCap = "cubism.editor-ui.top-menu";
+        final List<String> commandVersions = McpVersionMatrix.capability(commandCap);
+        return McpVersionSupport.exact(
+                commandCap,
+                commandVersions,
+                List.of(
+                        McpVersionSupport.OperationSupport.available(
+                                "direct",
+                                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                false,
+                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                commandVersions,
+                                "Dispatches a verified EditorCommand across all 21 reviewed Cubism 5.x releases"),
+                        McpVersionSupport.OperationSupport.available(
+                                "typed",
+                                McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                                false,
+                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                commandVersions,
+                                "Dispatches a verified EditorParameterizedRequest across all 21 reviewed Cubism 5.x releases")));
     }
 
     private static McpExecutionBridge immediateExecution() {

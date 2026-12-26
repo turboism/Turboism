@@ -83,12 +83,24 @@ final class McpMaskDomain {
 
     McpToolCatalog tools() {
         var versions = ReviewedVersions.since("5.0.00").stream().sorted().toList();
+        final List<String> readVersions = McpVersionMatrix.capability("cubism.clipmask.read");
         return McpToolCatalog.of(List.of(
                 McpRegisteredTool.typed(
                         McpMaskSchemas.definition(READ),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
                         true,
+                        McpVersionSupport.exact(
+                                "cubism.clipmask.read",
+                                readVersions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "clip_mask_read",
+                                                McpOperationEffect.READ,
+                                                true,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                readVersions,
+                                                "Reads ArtMesh/Part clip masks and optional authorized PSD clip-mask metadata"))),
                         execution,
                         this::read),
                 McpRegisteredTool.typed(
