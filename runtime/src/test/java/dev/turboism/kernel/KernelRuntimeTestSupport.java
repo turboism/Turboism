@@ -1,6 +1,6 @@
 package dev.turboism.kernel;
 
-import dev.turboism.bootstrap.HostRuntimeIngress;
+import dev.turboism.runtime.ingress.HostRuntimeIngress;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
 import dev.turboism.kernel.report.KernelReportWriter;

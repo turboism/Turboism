@@ -1,6 +1,6 @@
 package dev.turboism.kernel;
 
-import dev.turboism.bootstrap.HostRuntimeIngress;
+import dev.turboism.runtime.ingress.HostRuntimeIngress;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.exportsettings.ProtectedExportChooserProfile;
 import dev.turboism.home.TurboismHomeLayout;

@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.RuntimeHostAdapters;
-import dev.turboism.bootstrap.HostRuntimeIngress;
+import dev.turboism.runtime.ingress.HostRuntimeIngress;
 import dev.turboism.kernel.context.CorePluginContext;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;

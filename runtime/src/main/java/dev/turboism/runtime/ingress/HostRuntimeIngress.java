@@ -1,4 +1,4 @@
-package dev.turboism.bootstrap;
+package dev.turboism.runtime.ingress;
 
 import dev.turboism.adapter.RuntimeHostAdapters;
 import dev.turboism.adapter.host.HostInstanceDescriptor;

@@ -3,7 +3,7 @@ package dev.turboism.kernel;
 import dev.turboism.adapter.HostVerificationEvidence;
 import dev.turboism.adapter.host.HostInstanceDescriptor;
 import dev.turboism.adapter.host.HostSession;
-import dev.turboism.bootstrap.HostRuntimeIngress;
+import dev.turboism.runtime.ingress.HostRuntimeIngress;
 import dev.turboism.core.diagnostics.PluginWorkBudgetEvent;
 import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;
 import dev.turboism.core.runtime.RuntimeScheduler;

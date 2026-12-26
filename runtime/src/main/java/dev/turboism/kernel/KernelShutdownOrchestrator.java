@@ -1,7 +1,7 @@
 package dev.turboism.kernel;
 
 import dev.turboism.adapter.host.HostSession;
-import dev.turboism.bootstrap.HostRuntimeIngress;
+import dev.turboism.runtime.ingress.HostRuntimeIngress;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.io.IOException;

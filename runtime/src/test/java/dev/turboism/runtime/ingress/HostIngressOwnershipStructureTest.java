@@ -1,4 +1,4 @@
-package dev.turboism.bootstrap;
+package dev.turboism.runtime.ingress;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -76,8 +76,8 @@ class HostIngressOwnershipStructureTest {
                     package dev.turboism.adapter.host;
                     public final class HostSession { public enum State { ACTIVE } }
                     """),
-                        source("dev.turboism.bootstrap.HostRuntimeIngress", """
-                    package dev.turboism.bootstrap;
+                        source("dev.turboism.runtime.ingress.HostRuntimeIngress", """
+                    package dev.turboism.runtime.ingress;
                     import dev.turboism.adapter.host.HostSession;
                     final class HostRuntimeIngress {
                         enum State { ACTIVE }
@@ -242,8 +242,8 @@ class HostIngressOwnershipStructureTest {
                         public State state() { return State.ACTIVE; }
                     }
                     """),
-                        source("dev.turboism.bootstrap.HostRuntimeIngress", """
-                    package dev.turboism.bootstrap;
+                        source("dev.turboism.runtime.ingress.HostRuntimeIngress", """
+                    package dev.turboism.runtime.ingress;
                     import dev.turboism.adapter.host.*;
                     import dev.turboism.sdk.plugin.Registration;
                     import java.util.concurrent.atomic.*;
@@ -295,8 +295,8 @@ class HostIngressOwnershipStructureTest {
                     package dev.turboism.adapter.host;
                     public final class HostSession { public enum State { ACTIVE } }
                     """),
-                        source("dev.turboism.bootstrap.HostRuntimeIngress", """
-                    package dev.turboism.bootstrap;
+                        source("dev.turboism.runtime.ingress.HostRuntimeIngress", """
+                    package dev.turboism.runtime.ingress;
                     import dev.turboism.adapter.host.*;
                     import java.util.concurrent.atomic.*;
                     final class HostRuntimeIngress {
@@ -321,8 +321,8 @@ class HostIngressOwnershipStructureTest {
                     package dev.turboism.adapter.host;
                     public final class HostSession { public enum State { ACTIVE } }
                     """),
-                        source("dev.turboism.bootstrap.HostRuntimeIngress", """
-                    package dev.turboism.bootstrap;
+                        source("dev.turboism.runtime.ingress.HostRuntimeIngress", """
+                    package dev.turboism.runtime.ingress;
                     import java.util.concurrent.atomic.AtomicBoolean;
                     final class HostRuntimeIngress {
                         private final AtomicBoolean closeRequested = new AtomicBoolean(false);
@@ -352,8 +352,8 @@ class HostIngressOwnershipStructureTest {
                         public HostSession(HostInstanceSource source, HostAdapterConnector connector) {}
                     }
                     """),
-                        source("dev.turboism.bootstrap.HostRuntimeIngress", """
-                    package dev.turboism.bootstrap;
+                        source("dev.turboism.runtime.ingress.HostRuntimeIngress", """
+                    package dev.turboism.runtime.ingress;
                     import dev.turboism.adapter.host.*;
                     import java.util.function.Function;
                     final class HostRuntimeIngress {
@@ -393,8 +393,8 @@ class HostIngressOwnershipStructureTest {
                     public enum State { ACTIVE }
                 }
                 """),
-                source("dev.turboism.bootstrap.HostRuntimeIngress", """
-                package dev.turboism.bootstrap;
+                source("dev.turboism.runtime.ingress.HostRuntimeIngress", """
+                package dev.turboism.runtime.ingress;
                 import dev.turboism.adapter.RuntimeHostAdapters;
                 import dev.turboism.adapter.host.*;
                 import dev.turboism.sdk.plugin.Registration;
@@ -445,7 +445,7 @@ class HostIngressOwnershipStructureTest {
     }
 
     private static final class OwnershipAudit extends TreePathScanner<Void, Void> {
-        private static final String INGRESS = "dev.turboism.bootstrap.HostRuntimeIngress";
+        private static final String INGRESS = "dev.turboism.runtime.ingress.HostRuntimeIngress";
         private static final String SESSION = "dev.turboism.adapter.host.HostSession";
         private static final String SESSION_STATE = SESSION + ".State";
         private static final String CONNECTOR = "dev.turboism.adapter.host.HostAdapterConnector";
