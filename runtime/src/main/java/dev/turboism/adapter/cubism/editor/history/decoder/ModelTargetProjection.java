@@ -145,7 +145,7 @@ public final class ModelTargetProjection {
         return Optional.empty();
     }
 
-    private static HistoryTarget projectDomainRule(
+    static HistoryTarget projectDomainRule(
             final VerifiedMemberResolver resolver,
             final Object source,
             final NativeHistoryDomainCatalog.TargetRule rule) {

@@ -185,7 +185,7 @@ class ClosureUndoProjectionClassificationTest {
                                 null,
                                 "DEFORM_PATH",
                                 "controller",
-                                CubismOperation.MANAGE_PARAMETERS),
+                                CubismOperation.UPDATE_DEFORMER_PROPERTIES),
                         rule(
                                 "texture-model-image-local-simple",
                                 NativeHistoryClosureRuleCatalog.EntryKind.LOCAL_SIMPLE_UNDO,
@@ -229,7 +229,7 @@ class ClosureUndoProjectionClassificationTest {
                 "deform-path",
                 null,
                 "controller",
-                CubismOperation.MANAGE_PARAMETERS);
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES);
 
         // 2. Texture CModelImage with 1-level capture field 'a'
         final HistoryEntryDetail textureImg = decode(
