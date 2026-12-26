@@ -15,13 +15,14 @@ import dev.turboism.plugin.webdavbackup.webdav.WebDavConfig;
 import dev.turboism.plugin.webdavbackup.webdav.WebDavSyncTarget;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.config.PluginConfigChangedEvent;
+import dev.turboism.sdk.cubism.ProjectContentKind;
 import dev.turboism.sdk.cubism.ProjectContentSnapshot;
+import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import dev.turboism.sdk.cubism.backup.BackupArtifactHandle;
 import dev.turboism.sdk.cubism.backup.BackupCompletedEvent;
 import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
 import dev.turboism.sdk.cubism.backup.EditorAutoBackupService;
-import dev.turboism.sdk.cubism.hook.AnimationFileHooks;
-import dev.turboism.sdk.cubism.hook.ModelFileHooks;
+import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.plugin.AbstractTurboismPlugin;
@@ -65,9 +66,7 @@ import java.util.function.Consumer;
  * {@code backup.webdav.test-connection} command. Configuration comes from
  * {@code backup/webdav.cfg}; credentials are never written to logs.
  */
-@SuppressWarnings(
-        "deprecation") // Retains legacy ModelFileHooks/AnimationFileHooks compatibility until migrated to EventBus
-public final class BackupPlugin extends AbstractTurboismPlugin implements ModelFileHooks, AnimationFileHooks {
+public final class BackupPlugin extends AbstractTurboismPlugin {
 
     static final String OPEN_WINDOW_ACTION_ID = "backup.webdav.open-window";
     static final String TEST_CONNECTION_ACTION_ID = "backup.webdav.test-connection";
@@ -231,16 +230,6 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
             if (failure instanceof RuntimeException runtime) throw runtime;
             throw new IllegalStateException("WebDAV backup plugin shutdown failed", failure);
         }
-    }
-
-    @Override
-    public void onModelSaved(final ProjectContentSnapshot model) {
-        backupAfterSave(model);
-    }
-
-    @Override
-    public void onAnimationSaved(final ProjectContentSnapshot animation) {
-        backupAfterSave(animation);
     }
 
     /**
@@ -1145,6 +1134,25 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
             return;
         }
         refreshTarget();
+    }
+
+    /**
+     * Observes model and animation file saves to trigger save-triggered backups.
+     *
+     * @param event the project file lifecycle event
+     */
+    @SubscribeEvent
+    public void onProjectFileLifecycle(final ProjectFileLifecycleEvent event) {
+        if (!(event instanceof ProjectFileLifecycleEvent.On on)) {
+            return;
+        }
+        if (on.operation().operation() != ProjectFileOperationType.SAVE) {
+            return;
+        }
+        final ProjectContentKind kind = on.operation().kind();
+        if (kind == ProjectContentKind.MODEL || kind == ProjectContentKind.ANIMATION) {
+            backupAfterSave(on.content());
+        }
     }
 
     /**
