@@ -414,7 +414,7 @@ class GeneratePythonSdkUnitTest(unittest.TestCase):
                 self.assertGreaterEqual(total_constants, 128)
 
                 perm_consts = [k for k in PermissionIds.__dict__ if k.isupper()]
-                self.assertEqual(len(perm_consts), 56)
+                self.assertEqual(len(perm_consts), 59)
                 self.assertEqual(
                     PermissionIds.TURBOISM_CUBISM_MODEL_READ, "turboism.cubism.model.read"
                 )
@@ -2051,14 +2051,23 @@ class GeneratePythonSdkTest(unittest.TestCase):
             gen.render_python_sdk_package([cls], members, {}, pkg_out)
 
             java_src = java_out.read_text(encoding="utf-8")
+            # Member names and canonical signature keys live in bounded sibling part classes, so
+            # no single generated class approaches the JVM class-file constant-pool limit.
+            literals_src = "\n".join(
+                part.read_text(encoding="utf-8")
+                for part in sorted(tmp_path.glob("GeneratedSdkDispatchLiterals*.java"))
+            )
             self.assertIn(f'public static final String TABLE_HASH = "{h1}";', java_src)
             self.assertIn("public String tableHash()", java_src)
             self.assertIn("public int resolveMethodIdByKey(final String memberKey)", java_src)
-            self.assertIn('map.put("dev.turboism.sdk.Sample#<init>:()V:M", 0);', java_src)
-            self.assertIn('map.put("dev.turboism.sdk.Sample#getValue:()I:M", 1);', java_src)
+            self.assertIn("GeneratedSdkDispatchLiterals0.populateMemberNames0(names);", java_src)
+            self.assertIn("GeneratedSdkDispatchLiterals0.populateSignatureChunk0(map);", java_src)
+            self.assertIn('map.put("dev.turboism.sdk.Sample#<init>:()V:M", 0);', literals_src)
+            self.assertIn('map.put("dev.turboism.sdk.Sample#getValue:()I:M", 1);', literals_src)
             self.assertIn(
-                'map.put("dev.turboism.sdk.Sample#ITEMS:Ljava/util/List;:F", 2);', java_src
+                'map.put("dev.turboism.sdk.Sample#ITEMS:Ljava/util/List;:F", 2);', literals_src
             )
+            self.assertIn('names[0] = "<init>";', literals_src)
 
             dispatch_mod_path = pkg_out / "turboism" / "_dispatch_table.py"
             self.assertTrue(dispatch_mod_path.is_file())
