@@ -90492,6 +90492,196 @@
     },
     {
       "base": {
+        "alias": "cubism.editor-model.layered-image-wrapper.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/texture/LayeredImageWrapper",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.class.layered_image_wrapper"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.class.layered_image_wrapper"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.class.layered_image_wrapper"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.lambda-undo.undo-func",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/undo/LambdaUndo",
+        "memberName": "getUndoFunc",
+        "descriptor": "()Lkotlin/jvm/functions/Function1;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_history_semantic.method.lambda_undo_undo_func"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_history_semantic.method.lambda_undo_undo_func"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_history_semantic.method.lambda_undo_undo_func"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.lambda-undo.redo-func",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/undo/LambdaUndo",
+        "memberName": "getRedoFunc",
+        "descriptor": "()Lkotlin/jvm/functions/Function1;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_history_semantic.method.lambda_undo_redo_func"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_history_semantic.method.lambda_undo_redo_func"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_history_semantic.method.lambda_undo_redo_func"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.local-simple-undo.on-undo",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/undo/UUUndo$LocalSimpleUndoImpl",
+        "memberName": "getOnUndo",
+        "descriptor": "()Lkotlin/jvm/functions/Function0;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_history_semantic.method.local_simple_undo_on_undo"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_history_semantic.method.local_simple_undo_on_undo"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_history_semantic.method.local_simple_undo_on_undo"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.local-simple-undo.on-redo",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/undo/UUUndo$LocalSimpleUndoImpl",
+        "memberName": "getOnRedo",
+        "descriptor": "()Lkotlin/jvm/functions/Function0;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_history_semantic.method.local_simple_undo_on_redo"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_history_semantic.method.local_simple_undo_on_redo"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_history_semantic.method.local_simple_undo_on_redo"
+        }
+      ]
+    },
+    {
+      "base": {
         "alias": "cubism.editor-model.editable-mesh.mesh-guid",
         "kind": "method",
         "ownerInternalName": "com/live2d/graphics3d/editableMesh/GEditableMesh2",
@@ -93486,7 +93676,12 @@
         2438,
         2439,
         2440,
-        2441
+        2441,
+        2442,
+        2443,
+        2444,
+        2445,
+        2446
       ]
     },
     {
@@ -95435,7 +95630,12 @@
         2438,
         2439,
         2440,
-        2441
+        2441,
+        2442,
+        2443,
+        2444,
+        2445,
+        2446
       ]
     },
     {
@@ -97385,7 +97585,12 @@
         2438,
         2439,
         2440,
-        2441
+        2441,
+        2442,
+        2443,
+        2444,
+        2445,
+        2446
       ]
     },
     {
@@ -99335,7 +99540,12 @@
         2438,
         2439,
         2440,
-        2441
+        2441,
+        2442,
+        2443,
+        2444,
+        2445,
+        2446
       ]
     },
     {
@@ -101381,7 +101591,12 @@
         2438,
         2439,
         2440,
-        2441
+        2441,
+        2442,
+        2443,
+        2444,
+        2445,
+        2446
       ]
     },
     {
@@ -103432,7 +103647,12 @@
         2438,
         2439,
         2440,
-        2441
+        2441,
+        2442,
+        2443,
+        2444,
+        2445,
+        2446
       ]
     },
     {
@@ -105483,7 +105703,12 @@
         2438,
         2439,
         2440,
-        2441
+        2441,
+        2442,
+        2443,
+        2444,
+        2445,
+        2446
       ]
     },
     {
@@ -107660,7 +107885,12 @@
         2441,
         2442,
         2443,
-        2444
+        2444,
+        2445,
+        2446,
+        2447,
+        2448,
+        2449
       ]
     },
     {
@@ -109837,7 +110067,12 @@
         2441,
         2442,
         2443,
-        2444
+        2444,
+        2445,
+        2446,
+        2447,
+        2448,
+        2449
       ]
     },
     {
@@ -112097,7 +112332,12 @@
         2441,
         2442,
         2443,
-        2444
+        2444,
+        2445,
+        2446,
+        2447,
+        2448,
+        2449
       ]
     },
     {
@@ -114365,7 +114605,12 @@
         2441,
         2442,
         2443,
-        2444
+        2444,
+        2445,
+        2446,
+        2447,
+        2448,
+        2449
       ]
     },
     {
@@ -116633,7 +116878,12 @@
         2441,
         2442,
         2443,
-        2444
+        2444,
+        2445,
+        2446,
+        2447,
+        2448,
+        2449
       ]
     },
     {
@@ -118901,7 +119151,12 @@
         2441,
         2442,
         2443,
-        2444
+        2444,
+        2445,
+        2446,
+        2447,
+        2448,
+        2449
       ]
     },
     {
@@ -121169,7 +121424,12 @@
         2441,
         2442,
         2443,
-        2444
+        2444,
+        2445,
+        2446,
+        2447,
+        2448,
+        2449
       ]
     }
   ],

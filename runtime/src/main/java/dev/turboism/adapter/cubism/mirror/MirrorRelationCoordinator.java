@@ -41,12 +41,15 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
 
     private static final long CONFLICT_DEBOUNCE_MILLIS = 800L;
 
+    private final Object mutationLock = new Object();
     private final Map<String, Map<String, OwnedRelation>> relationsByModel = new ConcurrentHashMap<>();
     private final Map<String, Long> lastConflictNotifyMs = new ConcurrentHashMap<>();
     private final AtomicReference<NativeBinding> nativeBinding = new AtomicReference<>();
     private final AtomicReference<EditorAuthoringWriter> authoringWriter = new AtomicReference<>();
     private final AtomicReference<Registration> projectFileSubscription = new AtomicReference<>();
     private final AtomicBoolean closed = new AtomicBoolean();
+    private volatile boolean anyRelations;
+    private volatile boolean anyEnabledRelations;
     private volatile RuntimeEventBroker eventBroker;
 
     /**
@@ -175,15 +178,18 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
         Objects.requireNonNull(pluginId, "pluginId");
         Objects.requireNonNull(definition, "definition");
         Objects.requireNonNull(listener, "listener");
-        final Map<String, OwnedRelation> perModel =
-                relationsByModel.computeIfAbsent(definition.modelGuid(), ignored -> new ConcurrentHashMap<>());
-        // Evict any duplicate registration for the same unordered endpoint pair so two active relations never
-        // self-conflict.
-        perModel.entrySet()
-                .removeIf(entry -> !entry.getKey().equals(definition.relationId())
-                        && sameEndpointPair(entry.getValue().definition(), definition));
-        final OwnedRelation owned = new OwnedRelation(pluginId, definition, listener);
-        perModel.put(definition.relationId(), owned);
+        synchronized (mutationLock) {
+            final Map<String, OwnedRelation> perModel =
+                    relationsByModel.computeIfAbsent(definition.modelGuid(), ignored -> new ConcurrentHashMap<>());
+            // Evict any duplicate registration for the same unordered endpoint pair so two active relations never
+            // self-conflict.
+            perModel.entrySet()
+                    .removeIf(entry -> !entry.getKey().equals(definition.relationId())
+                            && sameEndpointPair(entry.getValue().definition(), definition));
+            final OwnedRelation owned = new OwnedRelation(pluginId, definition, listener);
+            perModel.put(definition.relationId(), owned);
+            recomputeRelationFlags();
+        }
 
         final NativeBinding binding = nativeBinding.get();
         if (binding != null) {
@@ -193,15 +199,18 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
         final AtomicBoolean released = new AtomicBoolean();
         return () -> {
             if (released.compareAndSet(false, true)) {
-                final Map<String, OwnedRelation> map = relationsByModel.get(definition.modelGuid());
-                if (map != null) {
-                    map.computeIfPresent(
-                            definition.relationId(),
-                            (k, existing) -> existing.pluginId().equals(pluginId) && existing.listener() == listener
-                                    ? null
-                                    : existing);
-                    if (map.isEmpty()) {
-                        relationsByModel.remove(definition.modelGuid(), map);
+                synchronized (mutationLock) {
+                    final Map<String, OwnedRelation> map = relationsByModel.get(definition.modelGuid());
+                    if (map != null) {
+                        map.computeIfPresent(
+                                definition.relationId(),
+                                (k, existing) -> existing.pluginId().equals(pluginId) && existing.listener() == listener
+                                        ? null
+                                        : existing);
+                        if (map.isEmpty()) {
+                            relationsByModel.remove(definition.modelGuid(), map);
+                        }
+                        recomputeRelationFlags();
                     }
                 }
             }
@@ -221,19 +230,62 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
     public void updateRelation(final String pluginId, final MirrorRelationDefinition definition) {
         Objects.requireNonNull(pluginId, "pluginId");
         Objects.requireNonNull(definition, "definition");
-        final Map<String, OwnedRelation> perModel = relationsByModel.get(definition.modelGuid());
-        if (perModel == null) {
-            return;
+        synchronized (mutationLock) {
+            final Map<String, OwnedRelation> perModel = relationsByModel.get(definition.modelGuid());
+            if (perModel == null) {
+                return;
+            }
+            perModel.computeIfPresent(
+                    definition.relationId(),
+                    (id, existing) -> existing.pluginId().equals(pluginId)
+                            ? new OwnedRelation(pluginId, definition, existing.listener())
+                            : existing);
+            recomputeRelationFlags();
         }
-        perModel.computeIfPresent(
-                definition.relationId(),
-                (id, existing) -> existing.pluginId().equals(pluginId)
-                        ? new OwnedRelation(pluginId, definition, existing.listener())
-                        : existing);
         final NativeBinding binding = nativeBinding.get();
         if (binding != null) {
             binding.syncEngine().primeRelationBaselines(definition.modelGuid());
         }
+    }
+
+    /**
+     * Returns whether any Mirror Relation (enabled or paused) is currently registered.
+     *
+     * @return {@code true} when at least one Mirror Relation is registered
+     */
+    public boolean hasAnyRelations() {
+        return anyRelations;
+    }
+
+    /**
+     * Returns whether any enabled Mirror Relation is currently registered.
+     *
+     * @return {@code true} when at least one enabled Mirror Relation is registered
+     */
+    public boolean hasAnyEnabledRelations() {
+        return anyEnabledRelations;
+    }
+
+    private void recomputeRelationFlags() {
+        boolean hasAny = false;
+        boolean hasEnabled = false;
+        for (final Map<String, OwnedRelation> perModel : relationsByModel.values()) {
+            if (perModel.isEmpty()) {
+                continue;
+            }
+            hasAny = true;
+            for (final OwnedRelation owned : perModel.values()) {
+                if (owned.definition().enabled()) {
+                    hasEnabled = true;
+                    break;
+                }
+            }
+            if (hasEnabled) {
+                break;
+            }
+        }
+        anyRelations = hasAny;
+        anyEnabledRelations = hasEnabled;
     }
 
     /** Returns all registered Mirror Relations for one model. */
@@ -377,7 +429,10 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
         if (modelGuid == null || modelGuid.isBlank()) {
             return;
         }
-        relationsByModel.remove(modelGuid);
+        synchronized (mutationLock) {
+            relationsByModel.remove(modelGuid);
+            recomputeRelationFlags();
+        }
         lastConflictNotifyMs.keySet().removeIf(k -> k.startsWith(modelGuid + ':'));
         final NativeBinding binding = nativeBinding.get();
         if (binding != null) {
@@ -390,12 +445,15 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
         if (pluginId == null || pluginId.isBlank()) {
             return;
         }
-        for (final Map.Entry<String, Map<String, OwnedRelation>> entry : relationsByModel.entrySet()) {
-            final Map<String, OwnedRelation> map = entry.getValue();
-            map.values().removeIf(owned -> pluginId.equals(owned.pluginId()));
-            if (map.isEmpty()) {
-                relationsByModel.remove(entry.getKey(), map);
+        synchronized (mutationLock) {
+            for (final Map.Entry<String, Map<String, OwnedRelation>> entry : relationsByModel.entrySet()) {
+                final Map<String, OwnedRelation> map = entry.getValue();
+                map.values().removeIf(owned -> pluginId.equals(owned.pluginId()));
+                if (map.isEmpty()) {
+                    relationsByModel.remove(entry.getKey(), map);
+                }
             }
+            recomputeRelationFlags();
         }
     }
 
@@ -407,7 +465,11 @@ public final class MirrorRelationCoordinator implements AutoCloseable {
             subscription.close();
         }
         nativeBinding.set(null);
-        relationsByModel.clear();
+        synchronized (mutationLock) {
+            relationsByModel.clear();
+            anyRelations = false;
+            anyEnabledRelations = false;
+        }
         lastConflictNotifyMs.clear();
     }
 }

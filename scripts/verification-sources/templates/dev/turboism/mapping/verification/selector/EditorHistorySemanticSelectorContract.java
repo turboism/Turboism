@@ -758,9 +758,19 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-history.semantic.lambda-undo.class",
             "cubism.editor-history.semantic.lambda-undo.target-data");
 
+    /** Optional read-only closure metadata aliases for {@code LambdaUndo} passive classification. */
+    public static final Set<String> LAMBDA_UNDO_CLOSURE_ALIASES = Set.of(
+            "cubism.editor-history.semantic.lambda-undo.undo-func",
+            "cubism.editor-history.semantic.lambda-undo.redo-func");
+
     /** Required selector aliases for local simple undo history decoding. */
     public static final Set<String> LOCAL_SIMPLE_UNDO_REQUIRED_ALIASES =
             Set.of("cubism.editor-history.semantic.local-simple-undo.class");
+
+    /** Optional read-only closure metadata aliases for {@code UUUndo$LocalSimpleUndoImpl} passive classification. */
+    public static final Set<String> LOCAL_SIMPLE_UNDO_CLOSURE_ALIASES = Set.of(
+            "cubism.editor-history.semantic.local-simple-undo.on-undo",
+            "cubism.editor-history.semantic.local-simple-undo.on-redo");
 
     /** Required selector aliases for custom empty undo history decoding. */
     public static final Set<String> CUSTOM_EMPTY_UNDO_REQUIRED_ALIASES = Set.of(
@@ -950,6 +960,24 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-model.guid.value",
             "cubism.editor-model.id.value");
 
+    /** Required selector aliases for decoding texture atlas, model image, and PSD wrapper domain targets. */
+    public static final Set<String> TEXTURE_RESOURCES_DOMAIN_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.texture-atlas.class",
+            "cubism.editor-model.texture-atlas.guid",
+            "cubism.editor-model.texture-atlas.name",
+            "cubism.editor-model.layered-image-wrapper.class",
+            "cubism.editor-model.layered-image-wrapper.image",
+            "cubism.editor-model.layered-image.guid",
+            "cubism.editor-model.layered-image.name",
+            "cubism.editor-model.layer-selector-map.class",
+            "cubism.editor-model.texture-input-model-image.class",
+            "cubism.editor-model.texture-input-model-image.model-image-guid",
+            "cubism.editor-model.model-image-filter-env.class",
+            "cubism.editor-model.model-image-filter-env.current-image-guid",
+            "cubism.editor-model.model-image.class",
+            "cubism.editor-model.model-image.guid",
+            "cubism.editor-model.model-image.name",
+            "cubism.editor-model.guid.value");
     /** Admission union: every decoder subset this capability can project. */
     public static final Set<String> REQUIRED_ALIASES = unionAll(
             GROUP_REQUIRED_ALIASES,
@@ -1015,7 +1043,9 @@ public final class EditorHistorySemanticSelectorContract {
             ART_PATH_BRUSH_ADD_REMOVE_REQUIRED_ALIASES,
             EDITOR_EXTENSION_ADD_REMOVE_REQUIRED_ALIASES,
             LAMBDA_UNDO_REQUIRED_ALIASES,
+            LAMBDA_UNDO_CLOSURE_ALIASES,
             LOCAL_SIMPLE_UNDO_REQUIRED_ALIASES,
+            LOCAL_SIMPLE_UNDO_CLOSURE_ALIASES,
             CUSTOM_EMPTY_UNDO_REQUIRED_ALIASES,
             GENERIC_UNDOABLE_REQUIRED_ALIASES);
 

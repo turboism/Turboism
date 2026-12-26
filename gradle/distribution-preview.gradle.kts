@@ -14,13 +14,19 @@ private val previewBundleDir = layout.buildDirectory.dir("preview/$resolvedWorkt
 private val performanceProbeValidationDir =
     layout.buildDirectory.dir("validation/$resolvedWorktreeId/performance-probe")
 
+private fun isSharedPluginLibrary(project: Project): Boolean =
+    project.path.startsWith(":plugins:shared:")
+
 private fun isDeployablePlugin(project: Project): Boolean =
     project.path.startsWith(":plugins:") &&
         project.path != ":plugins:shared" &&
-        !project.path.startsWith(":plugins:shared:")
+        !isSharedPluginLibrary(project)
 
-private fun Project.productionProjects() = subprojects.filter {
-    it.path == ":sdk" || isDeployablePlugin(it)
+private fun isProtocolBoundaryPluginProject(project: Project): Boolean =
+    isDeployablePlugin(project) || isSharedPluginLibrary(project)
+
+private fun Project.protocolBoundaryProductionProjects() = subprojects.filter {
+    it.path == ":sdk" || isProtocolBoundaryPluginProject(it)
 }
 
 private fun configurePreviewSource(
@@ -138,7 +144,7 @@ tasks.register<Exec>("checkDistributionProtocolContract") {
     group = "verification"
     description =
         "Verifies protocol fixtures, package privacy, source boundaries, and compiled module boundaries."
-    val productionProjects = productionProjects()
+    val productionProjects = protocolBoundaryProductionProjects()
     dependsOn(":runtime:protocolRecordValidationTest")
     dependsOn(productionProjects.map { it.tasks.named("classes") })
     inputs.file("scripts/test/test_distribution_protocol_contract.sh")
@@ -149,7 +155,10 @@ tasks.register<Exec>("checkDistributionProtocolContract") {
             include("**/*.json")
         },
         fileTree("sdk/src/main/java") { include("**/*.java") },
-        fileTree("plugins") { include("*/src/main/java/**/*.java") },
+        fileTree("plugins") {
+            include("**/src/main/java/**/*.java")
+            exclude("**/build/**", "**/.gradle/**", "**/prototypes/**", "**/fixtures/**")
+        },
     )
     inputs.files(productionProjects.map { it.layout.buildDirectory.dir("classes/java/main") })
     environment("TURBOISM_SKIP_GRADLE_MODEL", "1")
@@ -163,7 +172,7 @@ tasks.register<Exec>("checkDistributionProtocolContract") {
 }
 
 private fun pluginClassesDirectories(projects: List<Project>): String =
-    projects.filter(::isDeployablePlugin).joinToString(File.pathSeparator) {
+    projects.filter(::isProtocolBoundaryPluginProject).joinToString(File.pathSeparator) {
         it.layout.buildDirectory.dir("classes/java/main").get().asFile.absolutePath
     }
 

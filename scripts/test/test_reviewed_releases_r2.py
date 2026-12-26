@@ -453,6 +453,72 @@ class VersionMonotonicityTest(unittest.TestCase):
                 violations,
             )
 
+    def test_r2_scans_nested_shared_plugin_sources_and_excludes_tests(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            write_tree(root)
+            clean_shared = (
+                root / "plugins/shared/settings-binding/src/main/java/dev/turboism/CleanShared.java"
+            )
+            clean_shared.parent.mkdir(parents=True, exist_ok=True)
+            clean_shared.write_text(JAVA_CONTRACT, encoding="utf-8")
+            test_shared = (
+                root
+                / "plugins/shared/settings-binding/src/test/java/dev/turboism/SharedHoleTest.java"
+            )
+            test_shared.parent.mkdir(parents=True, exist_ok=True)
+            test_shared.write_text(
+                'final class SharedHoleTest { static final java.util.Set<String> S = java.util.Set.of("5.2.03", "5.3.02", "5.3.03"); }\n',
+                encoding="utf-8",
+            )
+            self.assertEqual([], live(root))
+
+            bad_shared = (
+                root / "plugins/shared/declarative-mesh/src/main/java/dev/turboism/SharedHole.java"
+            )
+            bad_shared.parent.mkdir(parents=True, exist_ok=True)
+            bad_shared.write_text(
+                'final class SharedHole { static final java.util.Set<String> S = java.util.Set.of("5.2.03", "5.3.02", "5.3.03"); }\n',
+                encoding="utf-8",
+            )
+            findings = live(root)
+            self.assertTrue(
+                any(
+                    f.path
+                    == "plugins/shared/declarative-mesh/src/main/java/dev/turboism/SharedHole.java"
+                    and "5.3.04" in f.missing
+                    for f in findings
+                ),
+                [f.message() for f in findings],
+            )
+
+    def test_version_branch_guard_scans_nested_shared_plugin_sources(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            clean_shared = root / "plugins/shared/psd/src/main/java/dev/turboism/CleanPsd.java"
+            clean_shared.parent.mkdir(parents=True, exist_ok=True)
+            clean_shared.write_text('class CleanPsd { String f() { return "5.3.02"; } }\n')
+            test_shared = root / "plugins/shared/psd/src/test/java/dev/turboism/PsdTest.java"
+            test_shared.parent.mkdir(parents=True, exist_ok=True)
+            test_shared.write_text(
+                'class PsdTest { boolean f(String v) { return v.startsWith("5."); } }\n'
+            )
+            self.assertEqual([], gate.r3_check_version_branch_guard(root))
+
+            bad_shared = root / "plugins/shared/psd/src/main/java/dev/turboism/SharedPrefix.java"
+            bad_shared.write_text(
+                'class SharedPrefix { boolean f(String v) { return v.startsWith("5."); } }\n'
+            )
+            violations = gate.r3_check_version_branch_guard(root)
+            self.assertTrue(
+                any(
+                    "plugins/shared/psd/src/main/java/dev/turboism/SharedPrefix.java" in v
+                    and "startsWith" in v
+                    for v in violations
+                ),
+                violations,
+            )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

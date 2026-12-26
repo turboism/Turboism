@@ -16,6 +16,7 @@ import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -92,8 +93,14 @@ class ExpandedDomainAndListUndoDecoderTest {
                 "Update guides");
         assertEquals("MODELING_GUIDES", guidesDetail.targets().get(0).type());
         assertEquals("guides", guidesDetail.changes().get(0).property().orElseThrow());
-        assertEquals("guides=size=1", guidesDetail.changes().get(0).before().orElseThrow());
-        assertEquals("guides=size=2", guidesDetail.changes().get(0).after().orElseThrow());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken(
+                        "DOMAIN_GUIDES", HistoryVocabulary.encodeValueToken("ITEM_COUNT", "1")),
+                guidesDetail.changes().get(0).before().orElseThrow());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken(
+                        "DOMAIN_GUIDES", HistoryVocabulary.encodeValueToken("ITEM_COUNT", "2")),
+                guidesDetail.changes().get(0).after().orElseThrow());
         assertTypedOp(guidesDetail, CubismOperation.UPDATE_EDITOR_UI_STATE);
 
         // 5. CGuide_Modeling (ListUndo)
@@ -130,7 +137,7 @@ class ExpandedDomainAndListUndoDecoderTest {
         assertEquals(Optional.of("marker-1"), markerDetail.targets().get(0).id());
         assertEquals(Optional.of("EyeMarker2"), markerDetail.targets().get(0).displayName());
         assertEquals("marker", markerDetail.changes().get(0).property().orElseThrow());
-        assertTrue(markerDetail.changes().get(0).after().orElseThrow().contains("standAlone=true"));
+        assertTrue(markerDetail.changes().get(0).after().orElseThrow().contains("DOMAIN_STAND_ALONE"));
         assertTypedOp(markerDetail, CubismOperation.MANAGE_PARAMETER_CONTROLLERS);
 
         // 7. ParamCtrlCalculationOrderSet
@@ -143,8 +150,14 @@ class ExpandedDomainAndListUndoDecoderTest {
                 "Reorder controllers");
         assertEquals("PARAMETER_CONTROLLER_ORDER", orderDetail.targets().get(0).type());
         assertEquals("calculationOrder", orderDetail.changes().get(0).property().orElseThrow());
-        assertEquals("entries=size=1", orderDetail.changes().get(0).before().orElseThrow());
-        assertEquals("entries=size=2", orderDetail.changes().get(0).after().orElseThrow());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken(
+                        "DOMAIN_ENTRIES", HistoryVocabulary.encodeValueToken("ITEM_COUNT", "1")),
+                orderDetail.changes().get(0).before().orElseThrow());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken(
+                        "DOMAIN_ENTRIES", HistoryVocabulary.encodeValueToken("ITEM_COUNT", "2")),
+                orderDetail.changes().get(0).after().orElseThrow());
         assertTypedOp(orderDetail, CubismOperation.MANAGE_PARAMETER_CONTROLLERS);
 
         // 8. AParamCtrlTargetAssessor (INSTANCE_OF concrete subclass + valueAlias extraction)
@@ -164,10 +177,18 @@ class ExpandedDomainAndListUndoDecoderTest {
         assertEquals(
                 "targetAssessor", assessorDetail.changes().get(0).property().orElseThrow());
         assertEquals(
-                "targetMarker=target-marker-A, targetTrack=track-1",
+                HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        List.of(
+                                HistoryVocabulary.encodeValueToken("DOMAIN_TARGET_MARKER", "target-marker-A"),
+                                HistoryVocabulary.encodeValueToken("DOMAIN_TARGET_TRACK", "track-1"))),
                 assessorDetail.changes().get(0).before().orElseThrow());
         assertEquals(
-                "targetMarker=target-marker-B, targetTrack=track-2",
+                HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        List.of(
+                                HistoryVocabulary.encodeValueToken("DOMAIN_TARGET_MARKER", "target-marker-B"),
+                                HistoryVocabulary.encodeValueToken("DOMAIN_TARGET_TRACK", "track-2"))),
                 assessorDetail.changes().get(0).after().orElseThrow());
         assertTypedOp(assessorDetail, CubismOperation.MANAGE_PARAMETER_CONTROLLERS);
 
@@ -200,10 +221,19 @@ class ExpandedDomainAndListUndoDecoderTest {
         assertEquals("CANVAS", canvasDetail.targets().get(0).type());
         assertEquals("canvasSize", canvasDetail.changes().get(0).property().orElseThrow());
         assertEquals(
-                "width=1024, height=1024",
+                HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        List.of(
+                                HistoryVocabulary.encodeValueToken("DOMAIN_WIDTH", "1024"),
+                                HistoryVocabulary.encodeValueToken("DOMAIN_HEIGHT", "1024"))),
                 canvasDetail.changes().get(0).before().orElseThrow());
         assertEquals(
-                "width=2048, height=2048", canvasDetail.changes().get(0).after().orElseThrow());
+                HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        List.of(
+                                HistoryVocabulary.encodeValueToken("DOMAIN_WIDTH", "2048"),
+                                HistoryVocabulary.encodeValueToken("DOMAIN_HEIGHT", "2048"))),
+                canvasDetail.changes().get(0).after().orElseThrow());
         assertTypedOp(canvasDetail, CubismOperation.UPDATE_MODEL_SETTINGS);
 
         // 11. MorphTargetBlendWeightConstraintSet
@@ -218,8 +248,14 @@ class ExpandedDomainAndListUndoDecoderTest {
         assertEquals(Optional.of("ArtMesh1"), mcDetail.targets().get(0).id());
         assertEquals(
                 "blendWeightConstraint", mcDetail.changes().get(0).property().orElseThrow());
-        assertEquals("entries=size=1", mcDetail.changes().get(0).before().orElseThrow());
-        assertEquals("entries=size=2", mcDetail.changes().get(0).after().orElseThrow());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken(
+                        "DOMAIN_ENTRIES", HistoryVocabulary.encodeValueToken("ITEM_COUNT", "1")),
+                mcDetail.changes().get(0).before().orElseThrow());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken(
+                        "DOMAIN_ENTRIES", HistoryVocabulary.encodeValueToken("ITEM_COUNT", "2")),
+                mcDetail.changes().get(0).after().orElseThrow());
         assertTypedOp(mcDetail, CubismOperation.UPDATE_BLEND_SHAPE_BINDING);
 
         // 12. CArtPathPointToArtMeshExtension
@@ -230,8 +266,14 @@ class ExpandedDomainAndListUndoDecoderTest {
         assertEquals("ART_PATH_BINDING", apbDetail.targets().get(0).type());
         assertEquals(Optional.of("ArtMesh1"), apbDetail.targets().get(0).id());
         assertEquals("artPathBinding", apbDetail.changes().get(0).property().orElseThrow());
-        assertEquals("bindings=size=1", apbDetail.changes().get(0).before().orElseThrow());
-        assertEquals("bindings=size=3", apbDetail.changes().get(0).after().orElseThrow());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken(
+                        "DOMAIN_BINDINGS", HistoryVocabulary.encodeValueToken("ITEM_COUNT", "1")),
+                apbDetail.changes().get(0).before().orElseThrow());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken(
+                        "DOMAIN_BINDINGS", HistoryVocabulary.encodeValueToken("ITEM_COUNT", "3")),
+                apbDetail.changes().get(0).after().orElseThrow());
         assertTypedOp(apbDetail, CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
 
         // 13. ModelViewerSetting
@@ -242,9 +284,13 @@ class ExpandedDomainAndListUndoDecoderTest {
         assertEquals("MODEL_VIEWER_SETTINGS", mvDetail.targets().get(0).type());
         assertEquals("viewerSettings", mvDetail.changes().get(0).property().orElseThrow());
         assertEquals(
-                "trackCursorSettings=size=1", mvDetail.changes().get(0).before().orElseThrow());
+                HistoryVocabulary.encodeValueToken(
+                        "DOMAIN_TRACK_CURSOR_SETTINGS", HistoryVocabulary.encodeValueToken("ITEM_COUNT", "1")),
+                mvDetail.changes().get(0).before().orElseThrow());
         assertEquals(
-                "trackCursorSettings=size=2", mvDetail.changes().get(0).after().orElseThrow());
+                HistoryVocabulary.encodeValueToken(
+                        "DOMAIN_TRACK_CURSOR_SETTINGS", HistoryVocabulary.encodeValueToken("ITEM_COUNT", "2")),
+                mvDetail.changes().get(0).after().orElseThrow());
         assertTypedOp(mvDetail, CubismOperation.UPDATE_EDITOR_UI_STATE);
 
         // 14. MotionSyncPresetManager
@@ -258,10 +304,22 @@ class ExpandedDomainAndListUndoDecoderTest {
         assertEquals("MOTION_SYNC", mspDetail.targets().get(0).type());
         assertEquals("motionSyncPresets", mspDetail.changes().get(0).property().orElseThrow());
         assertEquals(
-                "presets=size=1, customized=false",
+                HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        List.of(
+                                HistoryVocabulary.encodeValueToken(
+                                        "DOMAIN_PRESETS", HistoryVocabulary.encodeValueToken("ITEM_COUNT", "1")),
+                                HistoryVocabulary.encodeValueToken(
+                                        "DOMAIN_CUSTOMIZED", HistoryVocabulary.encodeBoolean(false)))),
                 mspDetail.changes().get(0).before().orElseThrow());
         assertEquals(
-                "presets=size=2, customized=true",
+                HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        List.of(
+                                HistoryVocabulary.encodeValueToken(
+                                        "DOMAIN_PRESETS", HistoryVocabulary.encodeValueToken("ITEM_COUNT", "2")),
+                                HistoryVocabulary.encodeValueToken(
+                                        "DOMAIN_CUSTOMIZED", HistoryVocabulary.encodeBoolean(true)))),
                 mspDetail.changes().get(0).after().orElseThrow());
         assertTypedOp(mspDetail, CubismOperation.REPLACE_MOTION_SYNC_SETTINGS);
 
@@ -277,10 +335,20 @@ class ExpandedDomainAndListUndoDecoderTest {
         assertEquals(
                 "motionSyncPostProc", msppDetail.changes().get(0).property().orElseThrow());
         assertEquals(
-                "blendPercentage=50.0, smoothAmount=0.2, sampleRate=60",
+                HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        List.of(
+                                HistoryVocabulary.encodeValueToken("DOMAIN_BLEND_PERCENTAGE", "50.0"),
+                                HistoryVocabulary.encodeValueToken("DOMAIN_SMOOTH_AMOUNT", "0.2"),
+                                HistoryVocabulary.encodeValueToken("DOMAIN_SAMPLE_RATE", "60"))),
                 msppDetail.changes().get(0).before().orElseThrow());
         assertEquals(
-                "blendPercentage=80.0, smoothAmount=0.5, sampleRate=120",
+                HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        List.of(
+                                HistoryVocabulary.encodeValueToken("DOMAIN_BLEND_PERCENTAGE", "80.0"),
+                                HistoryVocabulary.encodeValueToken("DOMAIN_SMOOTH_AMOUNT", "0.5"),
+                                HistoryVocabulary.encodeValueToken("DOMAIN_SAMPLE_RATE", "120"))),
                 msppDetail.changes().get(0).after().orElseThrow());
         assertTypedOp(msppDetail, CubismOperation.REPLACE_MOTION_SYNC_SETTINGS);
 
@@ -310,10 +378,20 @@ class ExpandedDomainAndListUndoDecoderTest {
         assertEquals(Optional.of("track-9"), tsDetail.targets().get(0).id());
         assertEquals("temporarySetting", tsDetail.changes().get(0).property().orElseThrow());
         assertEquals(
-                "settingId=set-1, temporary=false",
+                HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        List.of(
+                                HistoryVocabulary.encodeValueToken("DOMAIN_SETTING_ID", "set-1"),
+                                HistoryVocabulary.encodeValueToken(
+                                        "DOMAIN_TEMPORARY", HistoryVocabulary.encodeBoolean(false)))),
                 tsDetail.changes().get(0).before().orElseThrow());
         assertEquals(
-                "settingId=set-2, temporary=true",
+                HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        List.of(
+                                HistoryVocabulary.encodeValueToken("DOMAIN_SETTING_ID", "set-2"),
+                                HistoryVocabulary.encodeValueToken(
+                                        "DOMAIN_TEMPORARY", HistoryVocabulary.encodeBoolean(true)))),
                 tsDetail.changes().get(0).after().orElseThrow());
         assertTypedOp(tsDetail, CubismOperation.REPLACE_MOTION_SYNC_SETTINGS);
     }
@@ -355,14 +433,22 @@ class ExpandedDomainAndListUndoDecoderTest {
                 .detail()
                 .orElseThrow();
         assertEquals(
-                Optional.of("width=1024, height=1024"),
+                Optional.of(HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        List.of(
+                                HistoryVocabulary.encodeValueToken("DOMAIN_WIDTH", "1024"),
+                                HistoryVocabulary.encodeValueToken("DOMAIN_HEIGHT", "1024")))),
                 cLiveDetail.changes().get(0).after());
         final HistoryEntryDetail cWithheldDetail = registry.decode(
                         resolver, new SimpleEntry("Canvas", cLive, cBefore, null), "Canvas", false)
                 .detail()
                 .orElseThrow();
         assertEquals(
-                Optional.of("width=512, height=512"),
+                Optional.of(HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        List.of(
+                                HistoryVocabulary.encodeValueToken("DOMAIN_WIDTH", "512"),
+                                HistoryVocabulary.encodeValueToken("DOMAIN_HEIGHT", "512")))),
                 cWithheldDetail.changes().get(0).before());
         assertEquals(Optional.empty(), cWithheldDetail.changes().get(0).after());
 
@@ -374,7 +460,7 @@ class ExpandedDomainAndListUndoDecoderTest {
                 .detail()
                 .orElseThrow();
         assertEquals(HistoryAction.DetailLevel.FULL, gLiveDetail.detailLevel());
-        assertTrue(gLiveDetail.changes().get(0).after().orElseThrow().contains("position=20.0"));
+        assertTrue(gLiveDetail.changes().get(0).after().orElseThrow().contains("DOMAIN_POSITION"));
 
         final HistoryEntryDetail gDegraded = registry.decode(
                         resolver, new ListEntry("Guide", List.of(gLive), List.of(gBefore), null), "Guide", false)

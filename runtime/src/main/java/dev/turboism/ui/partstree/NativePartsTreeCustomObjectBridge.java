@@ -71,6 +71,16 @@ public final class NativePartsTreeCustomObjectBridge {
     }
 
     /**
+     * Returns whether a coordinator is installed and owns at least one synthetic object.
+     *
+     * @return {@code true} when at least one synthetic custom object is registered
+     */
+    public static boolean hasAnyObjects() {
+        final PartsTreeCustomObjectCoordinator coordinator = COORDINATOR.get();
+        return coordinator != null && coordinator.hasAnyObjects();
+    }
+
+    /**
      * Returns all synthetic entries registered for {@code modelGuid}.
      *
      * @param modelGuid active model GUID

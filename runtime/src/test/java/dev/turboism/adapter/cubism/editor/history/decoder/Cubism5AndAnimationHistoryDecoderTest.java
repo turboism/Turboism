@@ -4,6 +4,7 @@ import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.internal;
 import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.method;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.history.NativeHistoryOperations;
 import dev.turboism.mapping.verification.StaticSelector;
@@ -13,6 +14,8 @@ import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -82,11 +85,11 @@ final class Cubism5AndAnimationHistoryDecoderTest {
         final ControllerExtensionDouble ext = new ControllerExtensionDouble(owner);
         final NativeHistoryDecodeResult simpleResult =
                 registry.decode(resolver, new SimpleUndoDouble(ext), "Deform path edit");
-        assertDecodedOperation(simpleResult, CubismOperation.MANAGE_PARAMETERS, "DEFORM_PATH", "Mesh1");
+        assertDecodedOperation(simpleResult, CubismOperation.UPDATE_DEFORMER_PROPERTIES, "DEFORM_PATH", "Mesh1");
 
         final AddRemoveExtensionDouble addExt = new AddRemoveExtensionDouble(owner, true, ext);
         final NativeHistoryDecodeResult addResult = registry.decode(resolver, addExt, "Add deform path");
-        assertDecodedOperation(addResult, CubismOperation.MANAGE_PARAMETERS, "DEFORM_PATH", "Mesh1");
+        assertDecodedOperation(addResult, CubismOperation.UPDATE_DEFORMER_PROPERTIES, "DEFORM_PATH", "Mesh1");
         assertEquals(
                 HistoryAction.DetailLevel.FULL, addResult.detail().orElseThrow().detailLevel());
         assertEquals(
@@ -243,20 +246,36 @@ final class Cubism5AndAnimationHistoryDecoderTest {
                 registry.decode(resolver, new SimpleUndoDouble(scene), "Scene edit");
         assertDecodedOperation(sceneSimple, CubismOperation.UPDATE_ANIMATION_SCENE, "ANIMATION_SCENE", "scene-guid-1");
 
-        final SceneBasicDataDouble sceneBasic = new SceneBasicDataDouble(scene);
-        final NativeHistoryDecodeResult sceneBasicResult =
-                registry.decode(resolver, new SimpleUndoDouble(sceneBasic), "Scene basic data");
-        assertDecodedOperation(
-                sceneBasicResult, CubismOperation.UPDATE_ANIMATION_SCENE, "ANIMATION_SCENE", "scene-guid-1");
+        final TrackSourceDouble trackBefore =
+                new ConcreteTrackSourceDouble(new HostGuid("track-guid-1"), "ModelTrack", true);
+        final TrackSourceDouble trackAfter =
+                new ConcreteTrackSourceDouble(new HostGuid("track-guid-1"), "ModelTrackRenamed", false);
+        final NativeHistoryDecodeResult trackSimple =
+                registry.decode(resolver, new SimpleUndoDouble(trackAfter, trackBefore, trackAfter), "Edit track");
+        assertDecodedOperation(trackSimple, CubismOperation.UPDATE_ANIMATION_TRACK, "ANIMATION_TRACK", "track-guid-1");
+        final HistoryChange trackChange =
+                trackSimple.detail().orElseThrow().changes().get(0);
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        HistoryVocabulary.encodeValueToken("DOMAIN_NAME", "ModelTrack"),
+                        HistoryVocabulary.encodeValueToken("DOMAIN_VISIBLE", HistoryVocabulary.encodeBoolean(true)))),
+                trackChange.before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        HistoryVocabulary.encodeValueToken("DOMAIN_NAME", "ModelTrackRenamed"),
+                        HistoryVocabulary.encodeValueToken("DOMAIN_VISIBLE", HistoryVocabulary.encodeBoolean(false)))),
+                trackChange.after());
 
-        final TrackSourceDouble track = new TrackSourceDouble(new HostGuid("track-guid-1"), "ModelTrack");
-        final TrackBasicDataDouble trackBasic = new TrackBasicDataDouble(track);
-        final NativeHistoryDecodeResult trackBasicResult =
-                registry.decode(resolver, new SimpleUndoDouble(trackBasic), "Track basic data");
-        assertDecodedOperation(
-                trackBasicResult, CubismOperation.UPDATE_ANIMATION_TRACK, "ANIMATION_TRACK", "track-guid-1");
+        assertEquals(
+                Optional.of("TRACK"),
+                ModelTargetProjection.resolve(resolver, trackAfter).map(HistoryTarget::type));
+        assertEquals(
+                Optional.of("ANIMATION_TRACK"),
+                ModelTargetProjection.resolveDomain(resolver, trackAfter).map(HistoryTarget::type));
 
-        final AddRemoveTrackDouble addTrack = new AddRemoveTrackDouble(true, track);
+        final AddRemoveTrackDouble addTrack = new AddRemoveTrackDouble(true, trackAfter);
         final NativeHistoryDecodeResult addTrackResult = registry.decode(resolver, addTrack, "Add track");
         assertDecodedOperation(
                 addTrackResult, CubismOperation.UPDATE_ANIMATION_TRACK, "ANIMATION_TRACK", "track-guid-1");
@@ -267,11 +286,34 @@ final class Cubism5AndAnimationHistoryDecoderTest {
                 HistoryChange.Operation.ADD,
                 addTrackResult.detail().orElseThrow().changes().get(0).operation());
 
-        final AttrDouble attr = new AttrDouble(new HostGuid("attr-guid-1"), new HostId("ParamAngleX"), "Angle X");
+        final AttrDouble attrBefore =
+                new ConcreteAttrDouble(new HostGuid("attr-guid-1"), new HostId("ParamAngleX"), "Angle X", true);
+        final AttrDouble attrAfter =
+                new ConcreteAttrDouble(new HostGuid("attr-guid-1"), new HostId("ParamAngleX"), "Angle X", false);
         final NativeHistoryDecodeResult attrResult =
-                registry.decode(resolver, new SimpleUndoDouble(attr), "Edit curve");
+                registry.decode(resolver, new SimpleUndoDouble(attrAfter, attrBefore, attrAfter), "Edit curve");
         assertDecodedOperation(
                 attrResult, CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, "ANIMATION_ATTRIBUTE", "ParamAngleX");
+        final HistoryChange attrChange =
+                attrResult.detail().orElseThrow().changes().get(0);
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        HistoryVocabulary.encodeValueToken("DOMAIN_NAME", "Angle X"),
+                        HistoryVocabulary.encodeValueToken("DOMAIN_ACTIVE", HistoryVocabulary.encodeBoolean(true)))),
+                attrChange.before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        HistoryVocabulary.encodeValueToken("DOMAIN_NAME", "Angle X"),
+                        HistoryVocabulary.encodeValueToken("DOMAIN_ACTIVE", HistoryVocabulary.encodeBoolean(false)))),
+                attrChange.after());
+        assertEquals(
+                Optional.of("ANIMATION_ATTRIBUTE"),
+                ModelTargetProjection.resolve(resolver, attrAfter).map(HistoryTarget::type));
+        assertEquals(
+                Optional.of("ANIMATION_ATTRIBUTE"),
+                ModelTargetProjection.resolveDomain(resolver, attrAfter).map(HistoryTarget::type));
 
         final ControllableSourceDouble mesh = new ControllableSourceDouble(new HostId("MeshFace"), "Face");
         final FormAnimationUndoDouble formUndo = new FormAnimationUndoDouble(
@@ -376,6 +418,27 @@ final class Cubism5AndAnimationHistoryDecoderTest {
         assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, property.outcome());
     }
 
+    @Test
+    void domainSummaryTruncationPreservesValidValueTokenSyntax() {
+        final VerifiedMemberResolver resolver = fullResolver();
+        final String longName = "Track_" + "x".repeat(300);
+        final TrackSourceDouble before = new ConcreteTrackSourceDouble(new HostGuid("track-long"), longName, true);
+        final TrackSourceDouble after = new ConcreteTrackSourceDouble(new HostGuid("track-long"), "Short", false);
+
+        final NativeHistoryDecodeResult result =
+                registry.decode(resolver, new SimpleUndoDouble(after, before, after), "Long track name");
+        assertDecodedOperation(result, CubismOperation.UPDATE_ANIMATION_TRACK, "ANIMATION_TRACK", "track-long");
+        final String encodedBefore =
+                result.detail().orElseThrow().changes().get(0).before().orElseThrow();
+        assertTrue(
+                encodedBefore.length() <= NativeHistoryDecodeContext.MAX_STRING_LENGTH,
+                "Encoded summary must stay within MAX_STRING_LENGTH: " + encodedBefore.length());
+        final HistoryVocabulary.ParsedValueToken parsed =
+                HistoryVocabulary.standard().parseValueToken(encodedBefore).orElseThrow();
+        assertEquals("DOMAIN_NAME", parsed.entry().name());
+        assertTrue(parsed.arguments().get(0).startsWith("Track_"));
+    }
+
     private static void assertDecodedOperation(
             final NativeHistoryDecodeResult result,
             final CubismOperation expectedOperation,
@@ -457,6 +520,11 @@ final class Cubism5AndAnimationHistoryDecoderTest {
 
     private static List<StaticSelector> baseModelTargetSelectors() {
         return List.of(
+                StaticSelector.classSelector("cubism.editor-model.part-source.class", internal(Void.class)),
+                StaticSelector.classSelector("cubism.editor-model.art-mesh-source.class", internal(Void.class)),
+                StaticSelector.classSelector("cubism.editor-model.warp-source.class", internal(Void.class)),
+                StaticSelector.classSelector("cubism.editor-model.rotation-source.class", internal(Void.class)),
+                StaticSelector.classSelector("cubism.editor-model.glue-source.class", internal(Void.class)),
                 StaticSelector.classSelector("cubism.editor-model.id.class", internal(HostId.class)),
                 method("cubism.editor-model.id.value", HostId.class, "getIdString", "()Ljava/lang/String;"),
                 StaticSelector.classSelector("cubism.editor-model.guid.class", internal(HostGuid.class)),
@@ -656,24 +724,12 @@ final class Cubism5AndAnimationHistoryDecoderTest {
                         TrackSourceDouble.class,
                         "getName",
                         "()Ljava/lang/String;"),
+                method("cubism.editor-model.track-source.visible", TrackSourceDouble.class, "isVisible", "()Z"),
                 StaticSelector.classSelector("cubism.editor-model.attr.class", internal(AttrDouble.class)),
                 method("cubism.editor-model.attr.guid", AttrDouble.class, "getGuid", hostGuidDesc),
                 method("cubism.editor-model.attr.id", AttrDouble.class, "getId", hostIdDesc),
                 method("cubism.editor-model.attr.name", AttrDouble.class, "getName", "()Ljava/lang/String;"),
-                StaticSelector.classSelector(
-                        "cubism.editor-history.semantic.scene-basic-data.class", internal(SceneBasicDataDouble.class)),
-                field(
-                        "cubism.editor-history.semantic.scene-basic-data.original",
-                        SceneBasicDataDouble.class,
-                        "original",
-                        "Ljava/lang/Object;"),
-                StaticSelector.classSelector(
-                        "cubism.editor-history.semantic.track-basic-data.class", internal(TrackBasicDataDouble.class)),
-                field(
-                        "cubism.editor-history.semantic.track-basic-data.original",
-                        TrackBasicDataDouble.class,
-                        "original",
-                        "Ljava/lang/Object;"),
+                method("cubism.editor-model.attr.active", AttrDouble.class, "isActive", "()Z"),
                 StaticSelector.classSelector(
                         "cubism.editor-history.semantic.add-remove.track.class", internal(AddRemoveTrackDouble.class)),
                 method(
@@ -794,11 +850,17 @@ final class Cubism5AndAnimationHistoryDecoderTest {
 
     public static final class SimpleUndoDouble {
         private final Object target;
-        private final Object undoValue = null;
-        private final Object redoValue = null;
+        private final Object undoValue;
+        private final Object redoValue;
 
         SimpleUndoDouble(final Object target) {
+            this(target, null, null);
+        }
+
+        SimpleUndoDouble(final Object target, final Object undoValue, final Object redoValue) {
             this.target = target;
+            this.undoValue = undoValue;
+            this.redoValue = redoValue;
         }
 
         public Object getTarget() {
@@ -1124,21 +1186,15 @@ final class Cubism5AndAnimationHistoryDecoderTest {
         }
     }
 
-    public static final class SceneBasicDataDouble {
-        public final Object original;
-
-        SceneBasicDataDouble(final Object original) {
-            this.original = original;
-        }
-    }
-
-    public static final class TrackSourceDouble {
+    public abstract static class TrackSourceDouble {
         private final HostGuid guid;
         private final String name;
+        private final boolean visible;
 
-        TrackSourceDouble(final HostGuid guid, final String name) {
+        TrackSourceDouble(final HostGuid guid, final String name, final boolean visible) {
             this.guid = guid;
             this.name = name;
+            this.visible = visible;
         }
 
         public HostGuid getGuid() {
@@ -1148,13 +1204,15 @@ final class Cubism5AndAnimationHistoryDecoderTest {
         public String getName() {
             return name;
         }
+
+        public boolean isVisible() {
+            return visible;
+        }
     }
 
-    public static final class TrackBasicDataDouble {
-        public final Object original;
-
-        TrackBasicDataDouble(final Object original) {
-            this.original = original;
+    public static final class ConcreteTrackSourceDouble extends TrackSourceDouble {
+        ConcreteTrackSourceDouble(final HostGuid guid, final String name, final boolean visible) {
+            super(guid, name, visible);
         }
     }
 
@@ -1171,15 +1229,17 @@ final class Cubism5AndAnimationHistoryDecoderTest {
         }
     }
 
-    public static final class AttrDouble {
+    public abstract static class AttrDouble {
         private final HostGuid guid;
         private final HostId id;
         private final String name;
+        private final boolean active;
 
-        AttrDouble(final HostGuid guid, final HostId id, final String name) {
+        AttrDouble(final HostGuid guid, final HostId id, final String name, final boolean active) {
             this.guid = guid;
             this.id = id;
             this.name = name;
+            this.active = active;
         }
 
         public HostGuid getGuid() {
@@ -1192,6 +1252,16 @@ final class Cubism5AndAnimationHistoryDecoderTest {
 
         public String getName() {
             return name;
+        }
+
+        public boolean isActive() {
+            return active;
+        }
+    }
+
+    public static final class ConcreteAttrDouble extends AttrDouble {
+        ConcreteAttrDouble(final HostGuid guid, final HostId id, final String name, final boolean active) {
+            super(guid, id, name, active);
         }
     }
 

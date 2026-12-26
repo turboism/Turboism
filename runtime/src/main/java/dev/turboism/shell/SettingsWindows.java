@@ -25,6 +25,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
@@ -128,6 +129,7 @@ final class SettingsWindows {
     private final CorePluginManagement plugins;
     private final Runnable openGuide;
     private final Optional<java.nio.file.Path> homeDirectory;
+    private final Consumer<Boolean> onProfileImported;
     private final ShellWindowHost.DialogSlot settingsSlot;
     private final KeybindingsWindow keybindingsWindow;
     private final SettingsControlRenderer controlRenderer;
@@ -188,6 +190,30 @@ final class SettingsWindows {
             final Runnable openGuide,
             final Optional<java.nio.file.Path> homeDirectory,
             final Runnable openPluginMarket) {
+        this(
+                windowHost,
+                i18n,
+                settings,
+                settingsContributions,
+                plugins,
+                keybindings,
+                openGuide,
+                homeDirectory,
+                openPluginMarket,
+                ignored -> {});
+    }
+
+    SettingsWindows(
+            final ShellWindowHost windowHost,
+            final PluginLocalization i18n,
+            final RuntimeSettingsService settings,
+            final SettingsContributionSource settingsContributions,
+            final CorePluginManagement plugins,
+            final KeybindingService keybindings,
+            final Runnable openGuide,
+            final Optional<java.nio.file.Path> homeDirectory,
+            final Runnable openPluginMarket,
+            final Consumer<Boolean> onProfileImported) {
         this.windowHost = Objects.requireNonNull(windowHost, "windowHost");
         this.i18n = Objects.requireNonNull(i18n, "i18n");
         this.settings = Objects.requireNonNull(settings, "settings");
@@ -195,6 +221,7 @@ final class SettingsWindows {
         this.plugins = Objects.requireNonNull(plugins, "plugins");
         this.openGuide = Objects.requireNonNull(openGuide, "openGuide");
         this.homeDirectory = Objects.requireNonNull(homeDirectory, "homeDirectory");
+        this.onProfileImported = Objects.requireNonNull(onProfileImported, "onProfileImported");
         this.settingsSlot = windowHost.dialogSlot();
         this.keybindingsWindow = new KeybindingsWindow(
                 i18n, Objects.requireNonNull(keybindings, "keybindings"), profileTransferExecutor);
@@ -208,7 +235,7 @@ final class SettingsWindows {
                 keybindings,
                 homeDirectory,
                 Objects.requireNonNull(openPluginMarket, "openPluginMarket"),
-                this::reloadSettingsDialogAfterImport,
+                this::onProfileImportApplied,
                 profileTransferExecutor,
                 windowHost::isClosed,
                 this::setProfileTransferBusy);
@@ -625,6 +652,11 @@ final class SettingsWindows {
         if (settingsSlot.current() == owner) {
             settingsSlot.replaceNow(createSettingsDialog());
         }
+    }
+
+    private void onProfileImportApplied(final java.awt.Window owner, final boolean restartRequired) {
+        reloadSettingsDialogAfterImport(owner);
+        onProfileImported.accept(restartRequired);
     }
 
     private void reloadSettingsDialogAfterImport(final java.awt.Window owner) {
