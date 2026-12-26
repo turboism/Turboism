@@ -32,6 +32,7 @@ import dev.turboism.sdk.ui.EmbeddedPanelContribution;
 import dev.turboism.sdk.ui.PanelView;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.test.Stubs;
+import dev.turboism.test.storage.InMemoryPluginStorage;
 import dev.turboism.test.ui.FakeDirectUiScheduler;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -196,6 +197,9 @@ final class RecentProjectBoardPluginTest {
         }
         if (view instanceof PanelView.Padded padded) {
             return containsActionButton(padded.child(), actionId);
+        }
+        if (view instanceof PanelView.Scroll scroll) {
+            return containsActionButton(scroll.child(), actionId);
         }
         return false;
     }
@@ -433,12 +437,18 @@ final class RecentProjectBoardPluginTest {
         assertEquals(1, rows.size());
         // Flat rows plus separators read as one list; a bordered card would draw a second edge.
         assertFalse(rows.get(0).bordered());
-        // The row is a thumbnail-plus-text block with the delete control closing it on the right.
+        // The row is a thumbnail-plus-text block with the pin and delete controls closing it on the right.
         final PanelView.SpaceBetween row =
                 assertInstanceOf(PanelView.SpaceBetween.class, rows.get(0).content());
         final PanelView.LeftRow block = assertInstanceOf(PanelView.LeftRow.class, row.left());
         assertInstanceOf(PanelView.Centered.class, block.left());
-        assertInstanceOf(PanelView.IconButton.class, row.right());
+        final PanelView.Row rowActions = assertInstanceOf(PanelView.Row.class, row.right());
+        assertEquals(
+                List.of(RecentProjectBoardPlugin.PIN_ACTION_ID, RecentProjectBoardPlugin.DELETE_ACTION_ID),
+                rowActions.children().stream()
+                        .map(child -> assertInstanceOf(PanelView.IconButton.class, child)
+                                .actionId())
+                        .toList());
         assertEquals(1.15f, textWithValue(single, "One.cmo3").fontScale(), 0.001f);
         assertEquals("Layout: 1 project per row", layoutTooltip(single));
 
@@ -772,11 +782,233 @@ final class RecentProjectBoardPluginTest {
         assertInstanceOf(PanelView.Scroll.class, column.children().get(1), "only the cards scroll");
     }
 
+    @Test
+    void pinningMovesCardsToPinnedSectionWithoutDuplicatesAndPersistsAcrossRestart() {
+        final RecentFileSummary model = new RecentFileSummary(
+                new RecentFileId("model-1"), "Hero.cmo3", Optional.empty(), Optional.of("D:/projects/chars/Hero.cmo3"));
+        final RecentFileSummary anim = new RecentFileSummary(
+                new RecentFileId("anim-1"),
+                "Intro.can3",
+                Optional.empty(),
+                Optional.of("D:/projects/scenes/Intro.can3"));
+        final RecentFileSummary extra = new RecentFileSummary(
+                new RecentFileId("model-2"), "Draft.cmo3", Optional.empty(), Optional.of("D:/projects/tmp/Draft.cmo3"));
+        final List<RecentFileSummary> files = List.of(model, anim, extra);
+        final InMemoryPluginStorage storage = new InMemoryPluginStorage();
+        final List<EmbeddedPanelContribution> contributions = new CopyOnWriteArrayList<>();
+        final List<ActionRegistry.Action> actions = new ArrayList<>();
+        final RecentProjectBoardPlugin plugin = new RecentProjectBoardPlugin();
+
+        plugin.init(context(
+                new RecordingRecentFiles(files),
+                uiHost(contributions),
+                actions,
+                EditorCommandService.unavailable(),
+                RecentPreviewCacheService.unavailable(),
+                storage));
+        plugin.enable();
+
+        invokeAction(actions, RecentProjectBoardPlugin.PIN_ACTION_ID, UiActionEvent.text("anim-1", "anim-1"));
+
+        final PanelView afterPin = contributions.get(contributions.size() - 1).content();
+        assertTrue(textWithValue(afterPin, "Pinned") != null, "pinned section header must appear");
+        assertTrue(textWithValue(afterPin, "Recent Projects") != null, "recent section header must appear");
+        assertEquals(
+                List.of("anim-1", "model-1", "model-2"),
+                cards(afterPin).stream().map(PanelView.Card::id).toList(),
+                "pinned card must move to top without duplicating in Recent Projects");
+
+        // Re-initialize a fresh plugin instance against the same storage to verify persistence.
+        final List<EmbeddedPanelContribution> restartedContributions = new CopyOnWriteArrayList<>();
+        final RecentProjectBoardPlugin restarted = new RecentProjectBoardPlugin();
+        restarted.init(context(
+                new RecordingRecentFiles(files),
+                uiHost(restartedContributions),
+                new ArrayList<>(),
+                EditorCommandService.unavailable(),
+                RecentPreviewCacheService.unavailable(),
+                storage));
+        restarted.enable();
+
+        final PanelView afterRestart =
+                restartedContributions.get(restartedContributions.size() - 1).content();
+        assertEquals(
+                List.of("anim-1", "model-1", "model-2"),
+                cards(afterRestart).stream().map(PanelView.Card::id).toList(),
+                "persisted pin order must survive restart");
+
+        // Unpinning returns the card to the regular recent list in host order.
+        invokeAction(actions, RecentProjectBoardPlugin.PIN_ACTION_ID, UiActionEvent.text("anim-1", "anim-1"));
+        final PanelView afterUnpin = contributions.get(contributions.size() - 1).content();
+        assertNull(textWithValue(afterUnpin, "Pinned"));
+        assertEquals(
+                List.of("model-1", "anim-1", "model-2"),
+                cards(afterUnpin).stream().map(PanelView.Card::id).toList());
+    }
+
+    @Test
+    void searchAndTypeFiltersUpdateImmediatelyAndEmptyFilterOffersClearButton() {
+        final RecentFileSummary hero = new RecentFileSummary(
+                new RecentFileId("m1"), "Hero.cmo3", Optional.empty(), Optional.of("D:/art/characters/Hero.cmo3"));
+        final RecentFileSummary villain = new RecentFileSummary(
+                new RecentFileId("m2"), "Villain.cmo3", Optional.empty(), Optional.of("D:/art/boss/Villain.cmo3"));
+        final RecentFileSummary intro = new RecentFileSummary(
+                new RecentFileId("a1"), "Intro.can3", Optional.empty(), Optional.of("D:/art/characters/Intro.can3"));
+        final List<RecentFileSummary> files = List.of(hero, villain, intro);
+        final List<EmbeddedPanelContribution> contributions = new CopyOnWriteArrayList<>();
+        final List<ActionRegistry.Action> actions = new ArrayList<>();
+        final RecentProjectBoardPlugin plugin = new RecentProjectBoardPlugin();
+
+        plugin.init(context(new RecordingRecentFiles(files), uiHost(contributions), actions));
+        plugin.enable();
+
+        // Filter by path fragment (case-insensitive)
+        invokeAction(
+                actions,
+                RecentProjectBoardPlugin.SEARCH_ACTION_ID,
+                UiActionEvent.text(RecentProjectBoardPlugin.SEARCH_ACTION_ID, "CHARACTERS"));
+        assertEquals(
+                List.of("m1", "a1"),
+                cards(contributions.get(contributions.size() - 1).content()).stream()
+                        .map(PanelView.Card::id)
+                        .toList());
+
+        // Narrow further by animation type (.can3)
+        invokeAction(
+                actions,
+                RecentProjectBoardPlugin.TYPE_FILTER_ACTION_ID,
+                UiActionEvent.selection(RecentProjectBoardPlugin.TYPE_FILTER_ACTION_ID, "animation"));
+        assertEquals(
+                List.of("a1"),
+                cards(contributions.get(contributions.size() - 1).content()).stream()
+                        .map(PanelView.Card::id)
+                        .toList());
+
+        // Narrow by model type (.cmo3)
+        invokeAction(
+                actions,
+                RecentProjectBoardPlugin.TYPE_FILTER_ACTION_ID,
+                UiActionEvent.selection(RecentProjectBoardPlugin.TYPE_FILTER_ACTION_ID, "model"));
+        assertEquals(
+                List.of("m1"),
+                cards(contributions.get(contributions.size() - 1).content()).stream()
+                        .map(PanelView.Card::id)
+                        .toList());
+
+        // Unmatched query renders dedicated empty-filter state (not "No recent projects")
+        invokeAction(
+                actions,
+                RecentProjectBoardPlugin.SEARCH_ACTION_ID,
+                UiActionEvent.text(RecentProjectBoardPlugin.SEARCH_ACTION_ID, "nonexistent-xyz"));
+        final PanelView emptyFilter =
+                contributions.get(contributions.size() - 1).content();
+        assertTrue(cards(emptyFilter).isEmpty());
+        assertTrue(textWithValue(emptyFilter, "No matching projects") != null);
+        assertNull(textWithValue(emptyFilter, "No recent projects"));
+        assertTrue(containsActionButton(emptyFilter, RecentProjectBoardPlugin.CLEAR_FILTER_ACTION_ID));
+
+        // Clear Filters restores full list
+        invokeAction(actions, RecentProjectBoardPlugin.CLEAR_FILTER_ACTION_ID, null);
+        assertEquals(
+                List.of("m1", "m2", "a1"),
+                cards(contributions.get(contributions.size() - 1).content()).stream()
+                        .map(PanelView.Card::id)
+                        .toList());
+    }
+
+    @Test
+    void missingPinnedProjectDoesNotFabricateCardRecoversWhenReaddedAndCanBePruned() {
+        final RecentFileSummary core = new RecentFileSummary(new RecentFileId("core"), "Core.cmo3");
+        final RecentFileSummary temp = new RecentFileSummary(new RecentFileId("temp"), "Temp.cmo3");
+        final MutableRecentFiles recentFiles = new MutableRecentFiles(List.of(core, temp));
+        final List<EmbeddedPanelContribution> contributions = new CopyOnWriteArrayList<>();
+        final List<ActionRegistry.Action> actions = new ArrayList<>();
+        final RecentProjectBoardPlugin plugin = new RecentProjectBoardPlugin();
+
+        plugin.init(context(recentFiles, uiHost(contributions), actions));
+        plugin.enable();
+        invokeAction(actions, RecentProjectBoardPlugin.PIN_ACTION_ID, UiActionEvent.text("core", "core"));
+
+        // Core falls out of host recent list
+        recentFiles.setFiles(List.of(temp));
+        plugin.refresh();
+        final PanelView whileMissing =
+                contributions.get(contributions.size() - 1).content();
+        assertEquals(
+                List.of("temp"),
+                cards(whileMissing).stream().map(PanelView.Card::id).toList());
+        assertTrue(containsActionButton(whileMissing, RecentProjectBoardPlugin.PRUNE_PINS_ACTION_ID));
+        assertEquals(List.of("core"), plugin.pinnedIds(), "pin record must be preserved for auto-recovery");
+
+        // Core returns to host recent list -> automatically appears in Pinned section again
+        recentFiles.setFiles(List.of(temp, core));
+        plugin.refresh();
+        final PanelView recovered = contributions.get(contributions.size() - 1).content();
+        assertEquals(
+                List.of("core", "temp"),
+                cards(recovered).stream().map(PanelView.Card::id).toList());
+        assertTrue(textWithValue(recovered, "Pinned") != null);
+
+        // Remove again and prune explicitly
+        recentFiles.setFiles(List.of(temp));
+        plugin.refresh();
+        invokeAction(actions, RecentProjectBoardPlugin.PRUNE_PINS_ACTION_ID, null);
+        assertTrue(plugin.pinnedIds().isEmpty());
+        assertFalse(containsActionButton(
+                contributions.get(contributions.size() - 1).content(), RecentProjectBoardPlugin.PRUNE_PINS_ACTION_ID));
+    }
+
+    @Test
+    void allThreeLayoutsRenderPinnedSectionAndFilterControlsCleanly() {
+        final RecentFileSummary model = new RecentFileSummary(new RecentFileId("m1"), "Model.cmo3");
+        final RecentFileSummary anim = new RecentFileSummary(new RecentFileId("a1"), "Anim.can3");
+        final List<EmbeddedPanelContribution> contributions = new CopyOnWriteArrayList<>();
+        final List<ActionRegistry.Action> actions = new ArrayList<>();
+        final RecentProjectBoardPlugin plugin = new RecentProjectBoardPlugin();
+
+        plugin.init(context(new RecordingRecentFiles(List.of(model, anim)), uiHost(contributions), actions));
+        plugin.enable();
+        invokeAction(actions, RecentProjectBoardPlugin.PIN_ACTION_ID, UiActionEvent.text("m1", "m1"));
+
+        for (final RecentProjectBoardPlugin.BoardLayout expected : List.of(
+                RecentProjectBoardPlugin.BoardLayout.SIX,
+                RecentProjectBoardPlugin.BoardLayout.ONE,
+                RecentProjectBoardPlugin.BoardLayout.THREE)) {
+            assertEquals(expected, plugin.layout());
+            final PanelView view = contributions.get(contributions.size() - 1).content();
+            final List<PanelView.Card> rendered = cards(view);
+            assertEquals(
+                    List.of("m1", "a1"),
+                    rendered.stream().map(PanelView.Card::id).toList());
+            assertTrue(containsActionButton(rendered.get(0).content(), RecentProjectBoardPlugin.PIN_ACTION_ID));
+            assertTrue(containsActionButton(rendered.get(0).content(), RecentProjectBoardPlugin.DELETE_ACTION_ID));
+            assertTrue(containsActionButton(rendered.get(1).content(), RecentProjectBoardPlugin.PIN_ACTION_ID));
+            assertFalse(containsActionButton(rendered.get(1).content(), RecentProjectBoardPlugin.DELETE_ACTION_ID));
+            plugin.cycleLayout();
+        }
+    }
+
+    private static void invokeAction(
+            final List<ActionRegistry.Action> actions, final String actionId, final UiActionEvent event) {
+        final ActionRegistry.Action target = actions.stream()
+                .filter(action -> actionId.equals(action.id()))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("Action not registered: " + actionId));
+        target.handler().accept(new ActionRegistry.ActionContext() {
+            @Override
+            public Optional<UiActionEvent> uiEvent() {
+                return Optional.ofNullable(event);
+            }
+        });
+    }
+
     private static List<PanelView.IconButton> headerIconButtons(final PanelView view) {
         final PanelView.Column column = assertInstanceOf(PanelView.Column.class, view);
         final PanelView.Padded header =
                 assertInstanceOf(PanelView.Padded.class, column.children().get(0));
-        final PanelView.SpaceBetween titleAndControls = assertInstanceOf(PanelView.SpaceBetween.class, header.child());
+        final PanelView.Column headerColumn = assertInstanceOf(PanelView.Column.class, header.child());
+        final PanelView.SpaceBetween titleAndControls = assertInstanceOf(
+                PanelView.SpaceBetween.class, headerColumn.children().get(0));
         final PanelView.Centered controlsCell = assertInstanceOf(PanelView.Centered.class, titleAndControls.right());
         final PanelView.Row controls = assertInstanceOf(PanelView.Row.class, controlsCell.child());
         final List<PanelView.IconButton> buttons = new ArrayList<>();
@@ -796,6 +1028,15 @@ final class RecentProjectBoardPluginTest {
                 final String found = deleteIconIdOrNull(child);
                 if (found != null) return found;
             }
+        }
+        if (view instanceof PanelView.Row row) {
+            for (PanelView child : row.children()) {
+                final String found = deleteIconIdOrNull(child);
+                if (found != null) return found;
+            }
+        }
+        if (view instanceof PanelView.Centered centered) {
+            return deleteIconIdOrNull(centered.child());
         }
         if (view instanceof PanelView.SpaceBetween between) {
             final String left = deleteIconIdOrNull(between.left());
@@ -1120,6 +1361,16 @@ final class RecentProjectBoardPluginTest {
             final List<ActionRegistry.Action> actions,
             final EditorCommandService commands,
             final RecentPreviewCacheService previewCache) {
+        return context(recentFiles, uiHost, actions, commands, previewCache, PluginStorage.unavailable());
+    }
+
+    private static PluginContext context(
+            final RecentFileService recentFiles,
+            final UiHostCapabilityService uiHost,
+            final List<ActionRegistry.Action> actions,
+            final EditorCommandService commands,
+            final RecentPreviewCacheService previewCache,
+            final PluginStorage storage) {
         final DisposableScope scope = new DisposableScope();
         final PluginServiceDirectory services = PluginServices.builder()
                 .install(RecentFileService.class, recentFiles)
@@ -1135,7 +1386,7 @@ final class RecentProjectBoardPluginTest {
                     case "logger" -> Stubs.noopLogger();
                     case "localization" -> dev.turboism.sdk.i18n.PluginLocalization.unavailable();
                     case "uiScheduler" -> new FakeDirectUiScheduler();
-                    case "storage" -> PluginStorage.unavailable();
+                    case "storage" -> storage;
                     case "disposableScope" -> scope;
                     case "actions" ->
                         (ActionRegistry) (id, action) -> {
@@ -1212,6 +1463,23 @@ final class RecentProjectBoardPluginTest {
             replayRequests.incrementAndGet();
             onReplay.run();
             return java.util.concurrent.CompletableFuture.completedStage(null);
+        }
+    }
+
+    private static final class MutableRecentFiles implements RecentFileService {
+        private volatile List<RecentFileSummary> files;
+
+        private MutableRecentFiles(final List<RecentFileSummary> files) {
+            this.files = List.copyOf(files);
+        }
+
+        private void setFiles(final List<RecentFileSummary> files) {
+            this.files = List.copyOf(files);
+        }
+
+        @Override
+        public List<RecentFileSummary> list() {
+            return files;
         }
     }
 

@@ -3,7 +3,7 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.command-palette",
   "name": "Command Palette",
-  "version": "0.68.8",
+  "version": "0.68.9",
   "description": "Ctrl+K launcher over Cubism Editor menu commands and registered plugin actions, searchable by id or localized name.",
   "entrypoints": [ "dev.turboism.plugin.commandpalette.CommandPalettePlugin" ],
   "turboismApi": "[0.68.1,)",
@@ -38,6 +38,10 @@
     "id": "turboism.cubism.model.write",
     "scope": "application",
     "reason": "Executes write-tier Editor commands chosen in the palette."
+  }, {
+    "id": "turboism.cubism.recent-file.read",
+    "scope": "application",
+    "reason": "Indexes recently opened Cubism projects in the Command Palette and opens the selected project."
   }, {
     "id": "turboism.file.read",
     "scope": "application",
