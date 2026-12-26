@@ -633,6 +633,8 @@ final class VerifiedTypedEditorCommandOperations {
             case EXPORT_ANIMATED_GIF -> fileOps.exportSceneAsAnimatedGif(command);
             case EXPORT_PNG_SEQUENCE -> fileOps.exportSceneAsPngSequence(command);
             case EXPORT_COLLECTED_ANIMATION -> fileOps.exportCollectedAnimation(command);
+            case EXPORT_MODEL_PART_PACKAGE -> fileOps.exportModelPartPackage(command);
+            case IMPORT_MODEL_PART_PACKAGE -> fileOps.importModelPartPackage(command);
         };
     }
 
@@ -686,6 +688,12 @@ final class VerifiedTypedEditorCommandOperations {
         final VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
                 resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier);
         return fileOps.createSceneFromSounds(soundFiles, targetModelName);
+    }
+
+    dev.turboism.sdk.cubism.model.PartPackageSummary inspectModelPartPackage(final Path sourceFile) {
+        final VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
+                resolver, editorModelResolver, appInstanceAlias, authoringWriter, templateApplier);
+        return fileOps.inspectModelPartPackage(sourceFile);
     }
 
     private EditorCommandResult openModel(final ResolvedEditorFileCommand command) {

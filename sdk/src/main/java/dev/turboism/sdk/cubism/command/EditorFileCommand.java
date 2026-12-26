@@ -75,7 +75,20 @@ public enum EditorFileCommand {
      * directory package or deterministic ZIP archive without UI dialogs.
      */
     // Record scope: collected animation export selectors are pinned on every reviewed release.
-    EXPORT_COLLECTED_ANIMATION(UserFileMode.WRITE, ReviewedVersions.since("5.0.00"));
+    EXPORT_COLLECTED_ANIMATION(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
+    /**
+     * Exports one or more Parts (and optionally their subtrees, linked parameters, deformers,
+     * brushes, and textures) from the active modeling document as a native {@code .cmp3} part
+     * package without modal dialogs.
+     */
+    // Record scope: native .cmp3 part package export selectors are pinned on every reviewed release.
+    EXPORT_MODEL_PART_PACKAGE(UserFileMode.WRITE, ReviewedVersions.since("5.0.00")),
+    /**
+     * Imports a native {@code .cmp3} part package into the active modeling document under a single
+     * native Undo group without modal dialogs, rejecting packages written by a newer Cubism build.
+     */
+    // Record scope: native .cmp3 part package import selectors are pinned on every reviewed release.
+    IMPORT_MODEL_PART_PACKAGE(UserFileMode.READ, ReviewedVersions.since("5.0.00"));
 
     private final UserFileMode mode;
     private final Set<String> supportedVersions;

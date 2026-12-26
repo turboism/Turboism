@@ -109,6 +109,17 @@ public interface CubismFacade {
     }
 
     /**
+     * Returns the optional native {@code .cmp3} reusable model part package inspection, export,
+     * and import service.
+     *
+     * @return the part package service
+     */
+    @dev.turboism.sdk.CubismEditor(from = "5.0.00")
+    default dev.turboism.sdk.cubism.model.PartPackageService partPackages() {
+        return dev.turboism.sdk.cubism.model.PartPackageService.unavailable();
+    }
+
+    /**
      * Returns the optional native Original Workflow preview canvas control service.
      *
      * @return the Original Workflow preview service

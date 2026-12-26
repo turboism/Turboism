@@ -422,7 +422,18 @@ class CompleteCubismModelReadApiContractTest {
                 "transferClamped",
                 "transferMorphClamped",
                 "setInterpolations");
-        assertMethods(Parts.class, "add", "all", "copy", "create", "createMany", "find", "remove");
+        assertMethods(
+                Parts.class,
+                "add",
+                "all",
+                "copy",
+                "create",
+                "createMany",
+                "exportPackage",
+                "find",
+                "importPackage",
+                "inspectPackage",
+                "remove");
         assertMethods(
                 Deformers.class,
                 "all",

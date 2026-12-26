@@ -674,7 +674,8 @@ final class McpHttpServer implements AutoCloseable {
                 fileGrants,
                 execution,
                 () -> storedAuthoring.context().binding(),
-                documents);
+                documents,
+                checked.cubism()::partPackages);
         final McpSourcePropertiesDomain properties = new McpSourcePropertiesDomain(
                 checked.cubism(), execution, authoringSnapshots, storedAuthoring::context, labelStyles);
         final McpAtlasDomain atlas = new McpAtlasDomain(

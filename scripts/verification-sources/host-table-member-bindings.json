@@ -1500,6 +1500,26 @@
         "owner": "com/live2d/core/a",
         "memberKind": "method"
       },
+      "partPackageCompanionExportMethod": {
+        "owner": "@value:partPackageCompanionClass",
+        "memberKind": "method"
+      },
+      "partPackageCompanionImportMethod": {
+        "owner": "@value:partPackageCompanionClass",
+        "memberKind": "method"
+      },
+      "partPackageConstantsSingletonField": {
+        "owner": "@value:partPackageConstantsClass",
+        "memberKind": "field"
+      },
+      "partPackageFileExtensionMethod": {
+        "owner": "@value:partPackageConstantsClass",
+        "memberKind": "method"
+      },
+      "partPackageFormatVersionMethod": {
+        "owner": "@value:partPackageConstantsClass",
+        "memberKind": "method"
+      },
       "partsMethod": {
         "owner": "com/live2d/cubism/view/context/actionManager/N",
         "memberKind": "method"

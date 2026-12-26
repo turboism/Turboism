@@ -4761,6 +4761,14 @@
                 "return_annotation": "_sdk_cubism_owuserdata.OwUserDataService"
               }
             ],
+            "part_packages": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_model.PartPackageService"
+              }
+            ],
             "physics_simulator": [
               {
                 "is_async": false,
@@ -9018,6 +9026,11 @@
               "has_default": false,
               "order": 8
             },
+            "EXPORT_MODEL_PART_PACKAGE": {
+              "annotation": "EditorFileCommand",
+              "has_default": false,
+              "order": 20
+            },
             "EXPORT_MOTION": {
               "annotation": "EditorFileCommand",
               "has_default": false,
@@ -9037,6 +9050,11 @@
               "annotation": "EditorFileCommand",
               "has_default": false,
               "order": 15
+            },
+            "IMPORT_MODEL_PART_PACKAGE": {
+              "annotation": "EditorFileCommand",
+              "has_default": false,
+              "order": 21
             },
             "IMPORT_MOTION": {
               "annotation": "EditorFileCommand",
@@ -9393,6 +9411,120 @@
               }
             ]
           }
+        },
+        "EditorModelPartPackageExportOptions": {
+          "bases": [
+            "SdkRecord",
+            "EditorFileCommandOptions"
+          ],
+          "fields": {
+            "include_descendants": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "part_ids": {
+              "annotation": "list[_sdk_cubism_model.PartId]",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "of_parts": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "list[_sdk_cubism_model.PartId]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "part_ids"
+                  }
+                ],
+                "return_annotation": "EditorModelPartPackageExportOptions"
+              }
+            ],
+            "supports": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "EditorFileCommand",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "command"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "EditorModelPartPackageImportOptions": {
+          "bases": [
+            "SdkRecord",
+            "EditorFileCommandOptions"
+          ],
+          "fields": {
+            "conflict_policy": {
+              "annotation": "EditorModelPartPackageImportOptions.ConflictPolicy",
+              "has_default": true,
+              "order": 1
+            },
+            "target_parent_part_id": {
+              "annotation": "_sdk_cubism_model.PartId | None",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "defaults": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "EditorModelPartPackageImportOptions"
+              }
+            ],
+            "supports": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "EditorFileCommand",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "command"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "EditorModelPartPackageImportOptions.ConflictPolicy": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "FAIL_ON_ID_CONFLICT": {
+              "annotation": "EditorModelPartPackageImportOptions.ConflictPolicy",
+              "has_default": false,
+              "order": 1
+            },
+            "MERGE_COMPATIBLE": {
+              "annotation": "EditorModelPartPackageImportOptions.ConflictPolicy",
+              "has_default": false,
+              "order": 0
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
         },
         "EditorModelTrackSelectionOptions": {
           "bases": [
@@ -11203,6 +11335,9 @@
         "Axis": {
           "annotation": null
         },
+        "ConflictPolicy": {
+          "annotation": null
+        },
         "InterpolationType": {
           "annotation": null
         },
@@ -11226,6 +11361,7 @@
         "Action",
         "Availability",
         "Axis",
+        "ConflictPolicy",
         "EditorAddParameterForRotationDeformerRequest",
         "EditorAnimatedGifExportOptions",
         "EditorAutoBlend4CornerRequest",
@@ -11259,6 +11395,8 @@
         "EditorGridSettingsRequest",
         "EditorInversionOfMovementRequest",
         "EditorLipSyncRequest",
+        "EditorModelPartPackageExportOptions",
+        "EditorModelPartPackageImportOptions",
         "EditorModelTrackSelectionOptions",
         "EditorModelTrackTarget",
         "EditorModelingReflectionRequest",
@@ -53612,6 +53750,248 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "PartPackageService": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "export_parts": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_ui.UserFileHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "write_grant"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_command.EditorOverwritePolicy",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "overwrite_policy"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_command.EditorModelPartPackageExportOptions",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "options"
+                  }
+                ],
+                "return_annotation": "_sdk_cubism_command.EditorCommandResult"
+              }
+            ],
+            "import_parts": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_ui.UserFileHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "read_grant"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_command.EditorModelPartPackageImportOptions",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "options"
+                  }
+                ],
+                "return_annotation": "_sdk_cubism_command.EditorCommandResult"
+              }
+            ],
+            "inspect": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_ui.UserFileHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "read_grant"
+                  }
+                ],
+                "return_annotation": "PartPackageSummary"
+              }
+            ],
+            "is_available": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "PartPackageService"
+              }
+            ]
+          }
+        },
+        "PartPackageService.Unavailable": {
+          "bases": [
+            "PartPackageService"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "export_parts": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_ui.UserFileHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "write_grant"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_command.EditorOverwritePolicy",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "overwrite_policy"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_command.EditorModelPartPackageExportOptions",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "options"
+                  }
+                ],
+                "return_annotation": "_sdk_cubism_command.EditorCommandResult"
+              }
+            ],
+            "import_parts": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_ui.UserFileHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "read_grant"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_command.EditorModelPartPackageImportOptions",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "options"
+                  }
+                ],
+                "return_annotation": "_sdk_cubism_command.EditorCommandResult"
+              }
+            ],
+            "inspect": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_ui.UserFileHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "read_grant"
+                  }
+                ],
+                "return_annotation": "PartPackageSummary"
+              }
+            ],
+            "is_available": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "PartPackageSummary": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "brush_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 10
+            },
+            "compatible_with_host": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "deformer_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5
+            },
+            "format_build_version": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            },
+            "host_format_build_version": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "model_image_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 7
+            },
+            "object_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "parameter_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 6
+            },
+            "parameter_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 12
+            },
+            "part_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4
+            },
+            "part_ids": {
+              "annotation": "list[PartId]",
+              "has_default": true,
+              "order": 11
+            },
+            "raw_image_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 8
+            },
+            "texture_atlas_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 9
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "Parts": {
           "bases": [
             "SdkObject"
@@ -53769,6 +54149,33 @@
                 "return_annotation": "list[Part]"
               }
             ],
+            "export_package": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_ui.UserFileHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "write_grant"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_command.EditorOverwritePolicy",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "overwrite_policy"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_command.EditorModelPartPackageExportOptions",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "options"
+                  }
+                ],
+                "return_annotation": "_sdk_cubism_command.EditorCommandResult"
+              }
+            ],
             "find": [
               {
                 "is_async": false,
@@ -53782,6 +54189,42 @@
                   }
                 ],
                 "return_annotation": "Part"
+              }
+            ],
+            "import_package": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_ui.UserFileHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "read_grant"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_command.EditorModelPartPackageImportOptions",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "options"
+                  }
+                ],
+                "return_annotation": "_sdk_cubism_command.EditorCommandResult"
+              }
+            ],
+            "inspect_package": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_ui.UserFileHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "read_grant"
+                  }
+                ],
+                "return_annotation": "PartPackageSummary"
               }
             ],
             "remove": [
@@ -57640,6 +58083,8 @@
         "PartId",
         "PartKeyform",
         "PartKeyformValues",
+        "PartPackageService",
+        "PartPackageSummary",
         "Parts",
         "PendulumVertex",
         "PhysicsBakeRequest",

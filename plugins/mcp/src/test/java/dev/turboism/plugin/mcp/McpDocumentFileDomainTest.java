@@ -598,7 +598,10 @@ class McpDocumentFileDomainTest {
                 McpDocumentFileDomain.EXPORT_MOTION,
                 McpDocumentFileDomain.IMPORT_SCENE_FROM_ANIMATION,
                 McpDocumentFileDomain.REPLACE_MODEL,
-                McpDocumentFileDomain.REPLACE_MODEL_RESOURCE)) {
+                McpDocumentFileDomain.REPLACE_MODEL_RESOURCE,
+                McpDocumentFileDomain.EXPORT_PART_PACKAGE,
+                McpDocumentFileDomain.IMPORT_PART_PACKAGE,
+                McpDocumentFileDomain.INSPECT_PART_PACKAGE)) {
             assertNotNull(f.tools.registration(tool), "missing tool: " + tool);
         }
         assertEquals(
@@ -757,6 +760,114 @@ class McpDocumentFileDomainTest {
     }
 
     @Test
+    void partPackageExportImportAndInspectValidateGrantsExpectedStateOptionsAndReplay() {
+        var f = new Fixture();
+
+        // 1. Export .cmp3 happy path + replay + DIRECT affinity
+        f.command = EditorFileCommand.EXPORT_MODEL_PART_PACKAGE;
+        f.commandId = EditorFileCommand.EXPORT_MODEL_PART_PACKAGE.id();
+        f.expectedOverwritePolicy = EditorOverwritePolicy.REPLACE_EXISTING;
+        var exportArgs = Map.<String, Object>of(
+                "operationId",
+                "cmp3-export-1",
+                "grantId",
+                f.grant(UserFileMode.WRITE, List.of("cmp3")),
+                "expectedState",
+                fstate(),
+                "overwritePolicy",
+                "REPLACE_EXISTING",
+                "partIds",
+                List.of("PartHead", "PartHair"),
+                "includeDescendants",
+                false);
+        var exportOut = f.call(McpDocumentFileDomain.EXPORT_PART_PACKAGE, exportArgs);
+        assertEquals(true, exportOut.get("ok"), exportOut.toString());
+        assertEquals("EXECUTED", exportOut.get("outcome"));
+        assertEquals(1, f.saves);
+        assertEquals(
+                McpExecutionAffinity.DIRECT,
+                f.tools.registration(McpDocumentFileDomain.EXPORT_PART_PACKAGE).affinity());
+        var exportOpts =
+                (EditorModelPartPackageExportOptions) f.lastRequest.options().orElseThrow();
+        assertEquals(
+                List.of(
+                        new dev.turboism.sdk.cubism.model.PartId("PartHead"),
+                        new dev.turboism.sdk.cubism.model.PartId("PartHair")),
+                exportOpts.partIds());
+        assertFalse(exportOpts.includeDescendants());
+        assertEquals(exportOut, f.call(McpDocumentFileDomain.EXPORT_PART_PACKAGE, exportArgs));
+        assertEquals(1, f.saves);
+
+        // Wrong extension rejected for export
+        var exportWrongExt = f.call(
+                McpDocumentFileDomain.EXPORT_PART_PACKAGE,
+                Map.of(
+                        "operationId",
+                        "cmp3-export-wrong-ext",
+                        "grantId",
+                        f.grant(UserFileMode.WRITE, List.of("cmo3")),
+                        "expectedState",
+                        fstate(),
+                        "overwritePolicy",
+                        "REJECT_EXISTING",
+                        "partIds",
+                        List.of("PartHead")));
+        assertEquals("NOT_APPLIED", exportWrongExt.get("outcome"));
+        assertEquals(1, f.saves);
+
+        // 2. Import .cmp3 happy path + DIRECT affinity + options parsing
+        f.command = EditorFileCommand.IMPORT_MODEL_PART_PACKAGE;
+        f.commandId = EditorFileCommand.IMPORT_MODEL_PART_PACKAGE.id();
+        f.expectedOverwritePolicy = EditorOverwritePolicy.REJECT_EXISTING;
+        var importArgs = Map.<String, Object>of(
+                "operationId",
+                "cmp3-import-1",
+                "grantId",
+                f.grant(UserFileMode.READ, List.of("cmp3")),
+                "expectedState",
+                fstate(),
+                "targetParentPartId",
+                "PartRoot",
+                "conflictPolicy",
+                "FAIL_ON_ID_CONFLICT");
+        var importOut = f.call(McpDocumentFileDomain.IMPORT_PART_PACKAGE, importArgs);
+        assertEquals(true, importOut.get("ok"), importOut.toString());
+        assertEquals("EXECUTED", importOut.get("outcome"));
+        assertEquals(2, f.saves);
+        assertEquals(
+                McpExecutionAffinity.DIRECT,
+                f.tools.registration(McpDocumentFileDomain.IMPORT_PART_PACKAGE).affinity());
+        var importOpts =
+                (EditorModelPartPackageImportOptions) f.lastRequest.options().orElseThrow();
+        assertEquals(
+                Optional.of(new dev.turboism.sdk.cubism.model.PartId("PartRoot")), importOpts.targetParentPartId());
+        assertEquals(
+                EditorModelPartPackageImportOptions.ConflictPolicy.FAIL_ON_ID_CONFLICT, importOpts.conflictPolicy());
+        assertEquals(importOut, f.call(McpDocumentFileDomain.IMPORT_PART_PACKAGE, importArgs));
+        assertEquals(2, f.saves);
+
+        // 3. Read-only inspect .cmp3
+        var inspectOut = f.call(
+                McpDocumentFileDomain.INSPECT_PART_PACKAGE,
+                Map.of("grantId", f.grant(UserFileMode.READ, List.of("cmp3"))));
+        assertEquals(true, inspectOut.get("ok"), inspectOut.toString());
+        assertEquals(50300L, ((Number) inspectOut.get("formatBuildVersion")).longValue());
+        assertEquals(50305, ((Number) inspectOut.get("hostFormatBuildVersion")).intValue());
+        assertEquals(true, inspectOut.get("compatibleWithHost"));
+        assertEquals(List.of("PartHead"), inspectOut.get("partIds"));
+        assertEquals(List.of("ParamAngleX"), inspectOut.get("parameterIds"));
+        assertEquals(
+                McpExecutionAffinity.DIRECT,
+                f.tools.registration(McpDocumentFileDomain.INSPECT_PART_PACKAGE).affinity());
+
+        // Non-cmp3 grant rejected for inspect
+        var inspectWrongExt = f.call(
+                McpDocumentFileDomain.INSPECT_PART_PACKAGE,
+                Map.of("grantId", f.grant(UserFileMode.READ, List.of("cmo3"))));
+        assertEquals(false, inspectWrongExt.get("ok"));
+    }
+
+    @Test
     void reimportPsdDispatchesNativeExecutionOffUiThreadWhileCheckingStateOnUiThread() {
         var f = new Fixture();
         f.command = EditorFileCommand.REIMPORT_PSD;
@@ -875,6 +986,49 @@ class McpDocumentFileDomainTest {
                 throw new AssertionError();
             }
         });
+        dev.turboism.sdk.cubism.model.PartPackageService partPackages =
+                new dev.turboism.sdk.cubism.model.PartPackageService() {
+                    @Override
+                    public dev.turboism.sdk.cubism.model.PartPackageSummary inspect(
+                            dev.turboism.sdk.ui.UserFileHandle readGrant) {
+                        return new dev.turboism.sdk.cubism.model.PartPackageSummary(
+                                50300L,
+                                50305,
+                                true,
+                                4,
+                                1,
+                                1,
+                                1,
+                                1,
+                                0,
+                                1,
+                                0,
+                                List.of(new dev.turboism.sdk.cubism.model.PartId("PartHead")),
+                                List.of("ParamAngleX"));
+                    }
+
+                    @Override
+                    public EditorCommandResult exportParts(
+                            dev.turboism.sdk.ui.UserFileHandle writeGrant,
+                            EditorOverwritePolicy overwritePolicy,
+                            EditorModelPartPackageExportOptions options) {
+                        return commands.execute(new EditorFileCommandRequest(
+                                EditorFileCommand.EXPORT_MODEL_PART_PACKAGE,
+                                writeGrant,
+                                overwritePolicy,
+                                Optional.of(options)));
+                    }
+
+                    @Override
+                    public EditorCommandResult importParts(
+                            dev.turboism.sdk.ui.UserFileHandle readGrant, EditorModelPartPackageImportOptions options) {
+                        return commands.execute(new EditorFileCommandRequest(
+                                EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
+                                readGrant,
+                                EditorOverwritePolicy.REJECT_EXISTING,
+                                Optional.of(options)));
+                    }
+                };
         final McpToolCatalog tools = new McpDocumentFileDomain(
                         commands,
                         grants.domain,
@@ -888,7 +1042,8 @@ class McpDocumentFileDomainTest {
                             }
                             return state;
                         },
-                        documents)
+                        documents,
+                        () -> partPackages)
                 .tools();
 
         String grant(UserFileMode mode) {

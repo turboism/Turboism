@@ -1663,6 +1663,7 @@ public final class CubismFacadeImpl implements CubismFacade {
     private final dev.turboism.sdk.cubism.skinning.SkinningService skinningService;
     private final dev.turboism.sdk.cubism.template.ModelTemplateService modelTemplateService;
     private final dev.turboism.sdk.cubism.deformpath.DeformPathService deformPathService;
+    private final dev.turboism.sdk.cubism.model.PartPackageService partPackageService;
     private final dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink;
     private final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime;
     final ParameterLifecycleCoordinator parameterLifecycle;
@@ -1706,6 +1707,7 @@ public final class CubismFacadeImpl implements CubismFacade {
         this.skinningService = builder.skinningService;
         this.modelTemplateService = builder.modelTemplateService;
         this.deformPathService = builder.deformPathService;
+        this.partPackageService = builder.partPackageService;
         this.externalAppLink = builder.externalAppLink;
         this.psdExportService = builder.psdExportService;
         this.psdReplaceService = builder.psdReplaceService;
@@ -1761,6 +1763,8 @@ public final class CubismFacadeImpl implements CubismFacade {
                 dev.turboism.sdk.cubism.template.ModelTemplateService.unavailable();
         private dev.turboism.sdk.cubism.deformpath.DeformPathService deformPathService =
                 dev.turboism.sdk.cubism.deformpath.DeformPathService.unavailable();
+        private dev.turboism.sdk.cubism.model.PartPackageService partPackageService =
+                dev.turboism.sdk.cubism.model.PartPackageService.unavailable();
         private dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink =
                 dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.unavailable();
         private RuntimePsdExportService psdExportService;
@@ -2042,6 +2046,17 @@ public final class CubismFacadeImpl implements CubismFacade {
          */
         public Builder deformPathService(final dev.turboism.sdk.cubism.deformpath.DeformPathService deformPathService) {
             this.deformPathService = Objects.requireNonNull(deformPathService, "deformPathService");
+            return this;
+        }
+
+        /**
+         * Sets the Cubism {@code .cmp3} part package service.
+         *
+         * @param partPackageService part package service
+         * @return this builder
+         */
+        public Builder partPackageService(final dev.turboism.sdk.cubism.model.PartPackageService partPackageService) {
+            this.partPackageService = Objects.requireNonNull(partPackageService, "partPackageService");
             return this;
         }
 
@@ -2367,6 +2382,12 @@ public final class CubismFacadeImpl implements CubismFacade {
     public boolean isHostPresent() {
         requireActiveScope();
         return source.isHostPresent();
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.PartPackageService partPackages() {
+        requireActiveScope();
+        return partPackageService;
     }
 
     @Override

@@ -163,6 +163,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/CubismFacade",
+    "method": "partPackages",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/CubismFacade",
     "method": "physicsSimulator",
     "readOnly": true
   }, {
@@ -4090,6 +4094,38 @@
     "method": "snapshot",
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/model/PartPackageService",
+    "method": "exportParts",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/PartPackageService",
+    "method": "importParts",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/PartPackageService",
+    "method": "inspect",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/PartPackageService",
+    "method": "isAvailable",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/PartPackageService$Unavailable",
+    "method": "exportParts",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/PartPackageService$Unavailable",
+    "method": "importParts",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/PartPackageService$Unavailable",
+    "method": "inspect",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/PartPackageService$Unavailable",
+    "method": "isAvailable",
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/model/Parts",
     "method": "add",
     "readOnly": false
@@ -4111,7 +4147,19 @@
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/Parts",
+    "method": "exportPackage",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/Parts",
     "method": "find",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/Parts",
+    "method": "importPackage",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/Parts",
+    "method": "inspectPackage",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/PhysicsSettings",
