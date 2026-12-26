@@ -109,6 +109,59 @@ class CubismVersionSidecarTest {
         }
     }
 
+    @Test
+    void readsSidecarFromDirectoryAndRejectsSymlinksAndEscapes() throws IOException {
+        final Path root = temporary.resolve("plugins");
+        final Path pluginDir = root.resolve("py-plugin");
+        Files.createDirectories(pluginDir);
+
+        // 1. Absent sidecar
+        assertInstanceOf(Read.Absent.class, CubismVersionSidecar.read(root, pluginDir, PLUGIN_ID));
+
+        // 2. Valid sidecar
+        final Path sidecar = pluginDir.resolve(CubismVersionSidecar.PYTHON_FILE);
+        Files.writeString(sidecar, """
+                {"format":"%s","plugin":"%s","supportedVersions":["5.2.03","5.3.04"]}
+                """.formatted(FORMAT, PLUGIN_ID), StandardCharsets.UTF_8);
+        assertEquals(
+                List.of("5.2.03", "5.3.04"),
+                declared(CubismVersionSidecar.read(root, pluginDir, PLUGIN_ID)).supportedVersions());
+
+        // 3. Malformed JSON
+        Files.writeString(sidecar, "{bad json", StandardCharsets.UTF_8);
+        assertInstanceOf(Read.Malformed.class, CubismVersionSidecar.read(root, pluginDir, PLUGIN_ID));
+
+        // 4. Oversized file
+        Files.write(sidecar, new byte[CubismVersionSidecar.MAX_SIDECAR_BYTES + 1]);
+        final Read.Malformed oversized =
+                assertInstanceOf(Read.Malformed.class, CubismVersionSidecar.read(root, pluginDir, PLUGIN_ID));
+        assertEquals("CUBISM_SIDECAR_TOO_LARGE", oversized.code());
+
+        // 5. Symlinked sidecar rejected
+        Files.delete(sidecar);
+        final Path outsideFile = temporary.resolve("outside-sidecar.json");
+        Files.writeString(outsideFile, """
+                {"format":"%s","plugin":"%s","supportedVersions":["5.2.03"]}
+                """.formatted(FORMAT, PLUGIN_ID), StandardCharsets.UTF_8);
+        Files.createSymbolicLink(sidecar, outsideFile);
+        final Read.Malformed symlinked =
+                assertInstanceOf(Read.Malformed.class, CubismVersionSidecar.read(root, pluginDir, PLUGIN_ID));
+        assertEquals("CUBISM_SIDECAR_SYMLINK_REJECTED", symlinked.code());
+
+        // 6. Directory escape rejected
+        final Path outsideDir = temporary.resolve("outside-plugin");
+        Files.createDirectories(outsideDir);
+        Files.writeString(
+                outsideDir.resolve(CubismVersionSidecar.PYTHON_FILE),
+                """
+                {"format":"%s","plugin":"%s","supportedVersions":["5.2.03"]}
+                """.formatted(FORMAT, PLUGIN_ID),
+                StandardCharsets.UTF_8);
+        final Read.Malformed escaped =
+                assertInstanceOf(Read.Malformed.class, CubismVersionSidecar.read(root, outsideDir, PLUGIN_ID));
+        assertEquals("CUBISM_SIDECAR_SYMLINK_REJECTED", escaped.code());
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("malformedDocuments")
     void malformedDocumentsAreRejectedWhole(final String expectedCode, final String document) {

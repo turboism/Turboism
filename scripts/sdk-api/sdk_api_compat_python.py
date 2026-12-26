@@ -13,13 +13,23 @@ import re
 from pathlib import Path
 from typing import Any
 
-from sdk_api_compat_java import CompatibilityViolation
+from sdk_api_compat_java import (
+    MIN_DEPRECATION_MINOR_WINDOW,
+    CompatibilityViolation,
+    _deprecation_window_elapsed,
+    _parse_semver,
+)
 
 _SYNTHETIC_PARAM_NAME_RE = re.compile(r"^arg_\d+$")
+_SINCE_RE = re.compile(r"\bsince\s+([^\s,;()]+)", re.IGNORECASE)
+_FOR_REMOVAL_RE = re.compile(
+    r"\b(?:scheduled\s+for\s+removal|for\s+removal|for_removal\s*=\s*true)\b",
+    re.IGNORECASE,
+)
 
 
 PYTHON_SURFACE_FORMAT = "turboism.python-sdk-api-surface"
-PYTHON_SURFACE_SCHEMA_VERSION = 1
+PYTHON_SURFACE_SCHEMA_VERSION = 2
 
 # Dunder protocol methods that form part of the public Python API contract.
 PUBLIC_DUNDERS = frozenset(
@@ -47,8 +57,10 @@ _IGNORED_IMPORT_MODULES = frozenset(
     {
         "__future__",
         "dataclasses",
+        "sys",
         "typing",
         "typing_extensions",
+        "warnings",
         "collections.abc",
     }
 )
@@ -61,6 +73,7 @@ _IGNORED_EXPORT_NAMES = frozenset(
         "Iterator",
         "Sequence",
         "dataclass",
+        "deprecated",
         "overload",
         "register_generated_class",
         "annotations",
@@ -95,6 +108,179 @@ def _decorator_names(decorators: list[ast.expr]) -> list[str]:
             elif isinstance(dec.func, ast.Attribute):
                 names.append(dec.func.attr)
     return names
+
+
+def _const_str(node: ast.AST | None) -> str | None:
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value
+    return None
+
+
+def _const_bool(node: ast.AST | None) -> bool | None:
+    if isinstance(node, ast.Constant) and isinstance(node.value, bool):
+        return node.value
+    return None
+
+
+def _make_deprecation(
+    *,
+    since: str = "",
+    for_removal: bool = False,
+    message: str = "",
+) -> dict[str, Any]:
+    return {
+        "deprecated": True,
+        "since": since.strip(),
+        "for_removal": bool(for_removal),
+        "message": " ".join(message.split()),
+    }
+
+
+def _parse_deprecation_message(message: str) -> dict[str, Any]:
+    cleaned = " ".join(message.split())
+    since = ""
+    match = _SINCE_RE.search(cleaned)
+    if match:
+        since = match.group(1).rstrip(".")
+    for_removal = bool(_FOR_REMOVAL_RE.search(cleaned))
+    return _make_deprecation(since=since, for_removal=for_removal, message=cleaned)
+
+
+def _extract_decorator_deprecation(decorators: list[ast.expr]) -> dict[str, Any] | None:
+    for dec in decorators:
+        if not isinstance(dec, ast.Call):
+            continue
+        func = dec.func
+        fname = (
+            func.id
+            if isinstance(func, ast.Name)
+            else (func.attr if isinstance(func, ast.Attribute) else None)
+        )
+        if fname != "deprecated":
+            continue
+        msg = _const_str(dec.args[0]) if dec.args else None
+        since_kw: str | None = None
+        for_removal_kw: bool | None = None
+        for kw in dec.keywords:
+            if kw.arg == "message" and msg is None:
+                msg = _const_str(kw.value)
+            elif kw.arg == "since":
+                since_kw = _const_str(kw.value)
+            elif kw.arg == "for_removal":
+                for_removal_kw = _const_bool(kw.value)
+        parsed = _parse_deprecation_message(msg or "")
+        if since_kw is not None:
+            parsed["since"] = since_kw.strip()
+        if for_removal_kw is not None:
+            parsed["for_removal"] = for_removal_kw
+        return parsed
+    return None
+
+
+def _extract_warn_call_deprecation(body: list[ast.stmt]) -> dict[str, Any] | None:
+    for stmt in body:
+        if not isinstance(stmt, ast.Expr) or not isinstance(stmt.value, ast.Call):
+            continue
+        call = stmt.value
+        func = call.func
+        fname = (
+            func.id
+            if isinstance(func, ast.Name)
+            else (func.attr if isinstance(func, ast.Attribute) else None)
+        )
+        if fname != "_warn_deprecated":
+            continue
+        since = _const_str(call.args[1]) if len(call.args) >= 2 else ""
+        replacement = _const_str(call.args[2]) if len(call.args) >= 3 else ""
+        for_removal = False
+        for kw in call.keywords:
+            if kw.arg == "since":
+                val = _const_str(kw.value)
+                if val is not None:
+                    since = val
+            elif kw.arg == "replacement":
+                val = _const_str(kw.value)
+                if val is not None:
+                    replacement = val
+            elif kw.arg == "for_removal":
+                bval = _const_bool(kw.value)
+                if bval is not None:
+                    for_removal = bval
+        return _make_deprecation(
+            since=since or "",
+            for_removal=for_removal,
+            message=replacement or "",
+        )
+    return None
+
+
+def _extract_descriptor_deprecation(value: ast.expr | None) -> dict[str, Any] | None:
+    if not isinstance(value, ast.Call):
+        return None
+    func = value.func
+    fname = (
+        func.id
+        if isinstance(func, ast.Name)
+        else (func.attr if isinstance(func, ast.Attribute) else None)
+    )
+    if fname not in ("_SdkStaticField", "_SdkDeprecatedConstant"):
+        return None
+    symbol = ""
+    since = ""
+    replacement = ""
+    for_removal = False
+    for kw in value.keywords:
+        if kw.arg in ("deprecated_symbol", "symbol"):
+            symbol = _const_str(kw.value) or ""
+        elif kw.arg in ("deprecated_since", "since"):
+            since = _const_str(kw.value) or ""
+        elif kw.arg in ("deprecated_replacement", "replacement"):
+            replacement = _const_str(kw.value) or ""
+        elif kw.arg in ("deprecated_for_removal", "for_removal"):
+            bval = _const_bool(kw.value)
+            if bval is not None:
+                for_removal = bval
+    if fname == "_SdkDeprecatedConstant" or symbol or since or for_removal:
+        return _make_deprecation(since=since, for_removal=for_removal, message=replacement)
+    return None
+
+
+def _extract_docstring_deprecation(doc: str | None) -> dict[str, Any] | None:
+    if not doc:
+        return None
+    lines = [line.strip() for line in doc.splitlines()]
+    for idx, line in enumerate(lines):
+        if line == "Deprecated:" and idx + 1 < len(lines):
+            note = " ".join(l for l in lines[idx + 1 :] if l)
+            if note:
+                return _parse_deprecation_message(note)
+        if "is deprecated" in line.lower():
+            return _parse_deprecation_message(line)
+    return None
+
+
+def _merge_deprecation(
+    primary: dict[str, Any] | None,
+    secondary: dict[str, Any] | None,
+) -> dict[str, Any] | None:
+    if primary is None:
+        return dict(secondary) if secondary is not None else None
+    if secondary is None:
+        return dict(primary)
+    return _make_deprecation(
+        since=primary.get("since") or secondary.get("since") or "",
+        for_removal=bool(primary.get("for_removal") or secondary.get("for_removal")),
+        message=primary.get("message") or secondary.get("message") or "",
+    )
+
+
+def _following_docstring(stmts: list[ast.stmt], idx: int) -> str | None:
+    if idx + 1 >= len(stmts):
+        return None
+    nxt = stmts[idx + 1]
+    if isinstance(nxt, ast.Expr):
+        return _const_str(nxt.value)
+    return None
 
 
 def _extract_signature(
@@ -168,12 +354,19 @@ def _extract_signature(
             }
         )
 
-    return {
+    sig: dict[str, Any] = {
         "kind": kind,
         "is_async": isinstance(node, ast.AsyncFunctionDef),
         "params": params,
         "return_annotation": _unparse_opt(node.returns),
     }
+    dep = _merge_deprecation(
+        _extract_decorator_deprecation(node.decorator_list),
+        _extract_warn_call_deprecation(node.body),
+    )
+    if dep is not None:
+        sig["deprecation"] = dep
+    return sig
 
 
 def _attr_chain(node: ast.expr) -> list[str] | None:
@@ -212,16 +405,19 @@ def _extract_class(
     is_dataclass = "dataclass" in decs
     bases = [ast.unparse(b) for b in cls_node.bases]
 
+    cls_dep = _extract_decorator_deprecation(cls_node.decorator_list)
     fields: dict[str, dict[str, Any]] = {}
     methods: dict[str, list[dict[str, Any]]] = {}
     overloads: dict[str, list[dict[str, Any]]] = {}
     field_order = 0
 
-    for stmt in cls_node.body:
+    for idx, stmt in enumerate(cls_node.body):
         if isinstance(stmt, ast.ClassDef):
             if _is_public_name(stmt.name):
                 _extract_class(stmt, qualname, classes_out)
         elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if stmt.name == "__post_init__" and cls_dep is None:
+                cls_dep = _extract_warn_call_deprecation(stmt.body)
             if not _is_public_method_name(stmt.name):
                 continue
             stmt_decs = _decorator_names(stmt.decorator_list)
@@ -240,32 +436,53 @@ def _extract_class(
             fname = stmt.target.id
             if not _is_public_name(fname):
                 continue
-            fields[fname] = {
+            fld: dict[str, Any] = {
                 "annotation": _unparse_opt(stmt.annotation),
                 "has_default": stmt.value is not None,
                 "order": field_order,
             }
+            fld_dep = _merge_deprecation(
+                _extract_descriptor_deprecation(stmt.value),
+                _extract_docstring_deprecation(_following_docstring(cls_node.body, idx)),
+            )
+            if fld_dep is not None:
+                fld["deprecation"] = fld_dep
+            fields[fname] = fld
             field_order += 1
         elif isinstance(stmt, ast.Assign):
+            fld_dep = _merge_deprecation(
+                _extract_descriptor_deprecation(stmt.value),
+                _extract_docstring_deprecation(_following_docstring(cls_node.body, idx)),
+            )
             for target in stmt.targets:
                 if isinstance(target, ast.Name) and _is_public_name(target.id):
                     if target.id not in fields:
-                        fields[target.id] = {
+                        fld = {
                             "annotation": None,
                             "has_default": True,
                             "order": field_order,
                         }
+                        if fld_dep is not None:
+                            fld["deprecation"] = dict(fld_dep)
+                        fields[target.id] = fld
                         field_order += 1
+                    elif fld_dep is not None:
+                        fields[target.id]["deprecation"] = _merge_deprecation(
+                            fields[target.id].get("deprecation"), fld_dep
+                        )
 
     for name, sigs in overloads.items():
         methods[name] = sigs
 
-    classes_out[qualname] = {
+    cls_record: dict[str, Any] = {
         "bases": bases,
         "is_dataclass": is_dataclass,
         "fields": dict(sorted(fields.items())),
         "methods": dict(sorted(methods.items())),
     }
+    if cls_dep is not None:
+        cls_record["deprecation"] = cls_dep
+    classes_out[qualname] = cls_record
 
 
 def _extract_module_ast(tree: ast.Module) -> dict[str, Any]:
@@ -277,7 +494,7 @@ def _extract_module_ast(tree: ast.Module) -> dict[str, Any]:
     deferred_classes: dict[str, ast.ClassDef] = {}
     explicit_all: list[str] | None = None
 
-    for stmt in tree.body:
+    for idx, stmt in enumerate(tree.body):
         if isinstance(stmt, ast.ClassDef):
             if _is_public_name(stmt.name):
                 exports.add(stmt.name)
@@ -298,10 +515,21 @@ def _extract_module_ast(tree: ast.Module) -> dict[str, Any]:
             name = stmt.target.id
             if _is_public_name(name):
                 exports.add(name)
-                constants[name] = {"annotation": _unparse_opt(stmt.annotation)}
+                c_rec: dict[str, Any] = {"annotation": _unparse_opt(stmt.annotation)}
+                c_dep = _merge_deprecation(
+                    _extract_descriptor_deprecation(stmt.value),
+                    _extract_docstring_deprecation(_following_docstring(tree.body, idx)),
+                )
+                if c_dep is not None:
+                    c_rec["deprecation"] = c_dep
+                constants[name] = c_rec
         elif isinstance(stmt, ast.Assign):
             deferred_node = (
                 deferred_classes.get(stmt.value.id) if isinstance(stmt.value, ast.Name) else None
+            )
+            assign_dep = _merge_deprecation(
+                _extract_descriptor_deprecation(stmt.value),
+                _extract_docstring_deprecation(_following_docstring(tree.body, idx)),
             )
             for target in stmt.targets:
                 if isinstance(target, ast.Name):
@@ -313,16 +541,28 @@ def _extract_module_ast(tree: ast.Module) -> dict[str, Any]:
                         ]
                     elif _is_public_name(target.id):
                         exports.add(target.id)
-                        constants.setdefault(target.id, {"annotation": None})
-                elif isinstance(target, ast.Attribute) and deferred_node is not None:
+                        c_entry = constants.setdefault(target.id, {"annotation": None})
+                        if assign_dep is not None:
+                            c_entry["deprecation"] = _merge_deprecation(
+                                c_entry.get("deprecation"), assign_dep
+                            )
+                elif isinstance(target, ast.Attribute):
                     parts = _attr_chain(target)
-                    if parts is not None and len(parts) >= 2:
+                    if deferred_node is not None and parts is not None and len(parts) >= 2:
                         _extract_class(
                             deferred_node,
                             ".".join(parts[:-1]),
                             classes,
                             name_override=parts[-1],
                         )
+                    elif assign_dep is not None and parts is not None and len(parts) >= 2:
+                        owner_qual = ".".join(parts[:-1])
+                        attr_name = parts[-1]
+                        owner_cls = classes.get(owner_qual)
+                        if owner_cls is not None and attr_name in owner_cls["fields"]:
+                            owner_cls["fields"][attr_name]["deprecation"] = _merge_deprecation(
+                                owner_cls["fields"][attr_name].get("deprecation"), assign_dep
+                            )
         elif isinstance(stmt, ast.ImportFrom):
             mod = stmt.module or ""
             if mod in _IGNORED_IMPORT_MODULES:
@@ -388,13 +628,37 @@ def extract_python_package_surface(pkg_root: Path) -> dict[str, Any]:
             # Use .pyi for rich typed signatures/overloads/fields, intersected with runtime .py exports
             # and symbol tables so a symbol dropped from runtime .py is never hidden by a stale .pyi.
             merged_exports = sorted(set(py_data["exports"]) & set(pyi_data["exports"]))
-            merged_constants = {
-                name: info
-                for name, info in sorted(pyi_data["constants"].items())
-                if name in py_data["constants"]
-            }
+            merged_constants: dict[str, dict[str, Any]] = {}
+            for name, info in sorted(pyi_data["constants"].items()):
+                py_info = py_data["constants"].get(name)
+                if py_info is None:
+                    continue
+                c_merged: dict[str, Any] = {"annotation": info["annotation"]}
+                c_dep = _merge_deprecation(info.get("deprecation"), py_info.get("deprecation"))
+                if c_dep is not None:
+                    c_merged["deprecation"] = c_dep
+                merged_constants[name] = c_merged
+
+            def _merge_sig_list(
+                pyi_sigs: list[dict[str, Any]],
+                py_sigs: list[dict[str, Any]],
+            ) -> list[dict[str, Any]]:
+                py_dep = (
+                    py_sigs[0].get("deprecation")
+                    if len(py_sigs) == 1 and len(pyi_sigs) == 1
+                    else None
+                )
+                out: list[dict[str, Any]] = []
+                for sig in pyi_sigs:
+                    copied = dict(sig)
+                    dep = _merge_deprecation(sig.get("deprecation"), py_dep)
+                    if dep is not None:
+                        copied["deprecation"] = dep
+                    out.append(copied)
+                return out
+
             merged_functions = {
-                name: sigs
+                name: _merge_sig_list(sigs, py_data["functions"][name])
                 for name, sigs in sorted(pyi_data["functions"].items())
                 if name in py_data["functions"]
             }
@@ -408,22 +672,32 @@ def extract_python_package_surface(pkg_root: Path) -> dict[str, Any]:
                     py_fld = py_cls["fields"].get(fname)
                     if py_fld is None:
                         continue
-                    merged_fields[fname] = {
+                    f_merged: dict[str, Any] = {
                         "annotation": pyi_fld["annotation"],
                         "has_default": bool(py_fld["has_default"] and pyi_fld["has_default"]),
                         "order": pyi_fld["order"],
                     }
+                    f_dep = _merge_deprecation(
+                        py_fld.get("deprecation"), pyi_fld.get("deprecation")
+                    )
+                    if f_dep is not None:
+                        f_merged["deprecation"] = f_dep
+                    merged_fields[fname] = f_merged
                 merged_methods = {
-                    mname: msigs
+                    mname: _merge_sig_list(msigs, py_cls["methods"][mname])
                     for mname, msigs in sorted(pyi_cls["methods"].items())
                     if mname in py_cls["methods"]
                 }
-                merged_classes[cls_name] = {
+                cls_merged: dict[str, Any] = {
                     "bases": pyi_cls["bases"],
                     "is_dataclass": bool(py_cls["is_dataclass"] and pyi_cls["is_dataclass"]),
                     "fields": merged_fields,
                     "methods": merged_methods,
                 }
+                c_dep = _merge_deprecation(pyi_cls.get("deprecation"), py_cls.get("deprecation"))
+                if c_dep is not None:
+                    cls_merged["deprecation"] = c_dep
+                merged_classes[cls_name] = cls_merged
             modules[mod_name] = {
                 "exports": merged_exports,
                 "constants": merged_constants,
@@ -772,9 +1046,166 @@ def _check_callable_overloads(
             )
 
 
+def _matching_baseline_sig_deprecation(
+    new_sig: dict[str, Any],
+    old_sigs: list[dict[str, Any]] | None,
+    *,
+    symbol: str,
+) -> dict[str, Any] | None:
+    if not old_sigs:
+        return None
+    for old_sig in old_sigs:
+        if _signature_incompatible_reason(old_sig, new_sig, symbol=symbol) is None:
+            dep = old_sig.get("deprecation")
+            if dep is not None:
+                return dep
+    return None
+
+
+def _check_python_deprecations(
+    baseline: dict[str, Any],
+    current: dict[str, Any],
+    violations: list[CompatibilityViolation],
+    *,
+    current_version: str | None = None,
+) -> None:
+    """Enforce SemVer ``since`` and minimum deprecation window rules on Python SDK deprecations."""
+    cur_ver = _parse_semver(current_version) if current_version else None
+    suggested_since = current_version if cur_ver is not None else "0.X.Y"
+    baseline_tracks_dep = int(baseline.get("schemaVersion", 1)) >= 2
+    old_modules: dict[str, dict[str, Any]] = baseline.get("modules", {})
+    new_modules: dict[str, dict[str, Any]] = current.get("modules", {})
+
+    entries: list[tuple[str, dict[str, Any] | None, dict[str, Any] | None]] = []
+    for mod_name in sorted(new_modules):
+        new_mod = new_modules[mod_name]
+        old_mod = old_modules.get(mod_name, {})
+
+        for cname, cinfo in sorted(new_mod.get("constants", {}).items()):
+            old_c = old_mod.get("constants", {}).get(cname, {})
+            entries.append((f"{mod_name}.{cname}", cinfo.get("deprecation"), old_c.get("deprecation")))
+
+        for fname, fsigs in sorted(new_mod.get("functions", {}).items()):
+            old_fsigs = old_mod.get("functions", {}).get(fname)
+            sym = f"{mod_name}.{fname}"
+            for idx, sig in enumerate(fsigs):
+                label = f"{sym}[overload#{idx}]" if len(fsigs) > 1 else sym
+                entries.append(
+                    (
+                        label,
+                        sig.get("deprecation"),
+                        _matching_baseline_sig_deprecation(sig, old_fsigs, symbol=sym),
+                    )
+                )
+
+        for cls_name, new_cls in sorted(new_mod.get("classes", {}).items()):
+            old_cls = old_mod.get("classes", {}).get(cls_name, {})
+            cls_sym = f"{mod_name}.{cls_name}"
+            entries.append((cls_sym, new_cls.get("deprecation"), old_cls.get("deprecation")))
+
+            for fld_name, new_fld in sorted(new_cls.get("fields", {}).items()):
+                old_fld = old_cls.get("fields", {}).get(fld_name, {})
+                entries.append(
+                    (
+                        f"{cls_sym}.{fld_name}",
+                        new_fld.get("deprecation"),
+                        old_fld.get("deprecation"),
+                    )
+                )
+
+            for mname, msigs in sorted(new_cls.get("methods", {}).items()):
+                old_msigs = old_cls.get("methods", {}).get(mname)
+                sym = f"{cls_sym}.{mname}"
+                for idx, sig in enumerate(msigs):
+                    label = f"{sym}[overload#{idx}]" if len(msigs) > 1 else sym
+                    entries.append(
+                        (
+                            label,
+                            sig.get("deprecation"),
+                            _matching_baseline_sig_deprecation(sig, old_msigs, symbol=sym),
+                        )
+                    )
+
+    for symbol, new_dep, old_dep in entries:
+        if not new_dep or not new_dep.get("deprecated"):
+            continue
+        since = str(new_dep.get("since") or "").strip()
+        since_ver = _parse_semver(since) if since else None
+        if not since:
+            violations.append(
+                CompatibilityViolation(
+                    surface="python",
+                    code="PY_DEPRECATED_MISSING_SINCE",
+                    symbol=symbol,
+                    message="deprecated Python SDK symbol is missing a required 'since' SemVer version",
+                    remediation=(
+                        f'Include "since {suggested_since}" in @deprecated(...) / _warn_deprecated '
+                        "and document the replacement."
+                    ),
+                )
+            )
+        elif since_ver is None:
+            violations.append(
+                CompatibilityViolation(
+                    surface="python",
+                    code="PY_DEPRECATED_INVALID_SINCE",
+                    symbol=symbol,
+                    message=f"deprecated 'since' value {since!r} is not a valid MAJOR.MINOR.PATCH SemVer version",
+                    remediation=f'Use a canonical SemVer version such as "since {suggested_since}".',
+                )
+            )
+
+        if not new_dep.get("for_removal"):
+            continue
+        if not baseline_tracks_dep:
+            continue
+        if old_dep is not None and old_dep.get("for_removal"):
+            continue
+        if old_dep is None:
+            violations.append(
+                CompatibilityViolation(
+                    surface="python",
+                    code="PY_PREMATURE_FOR_REMOVAL",
+                    symbol=symbol,
+                    message=(
+                        "marked deprecated with for_removal=True without first shipping a "
+                        "non-removal deprecated release"
+                    ),
+                    remediation=(
+                        f'First deprecate with since "{suggested_since}" (for_removal=False) '
+                        f"and wait at least {MIN_DEPRECATION_MINOR_WINDOW} minor release(s) "
+                        "before promoting to for_removal=True."
+                    ),
+                )
+            )
+        elif (
+            cur_ver is not None
+            and since_ver is not None
+            and not _deprecation_window_elapsed(since_ver, cur_ver)
+        ):
+            violations.append(
+                CompatibilityViolation(
+                    surface="python",
+                    code="PY_PREMATURE_FOR_REMOVAL",
+                    symbol=symbol,
+                    message=(
+                        f"promoted to for_removal=True in {current_version} before completing "
+                        f"the minimum {MIN_DEPRECATION_MINOR_WINDOW}-minor-release deprecation "
+                        f"window since {since}"
+                    ),
+                    remediation=(
+                        f'Keep deprecated since "{since}" without for_removal=True until at least '
+                        f"{MIN_DEPRECATION_MINOR_WINDOW} minor release(s) after {since}."
+                    ),
+                )
+            )
+
+
 def check_python_compatibility(
     baseline: dict[str, Any],
     current: dict[str, Any],
+    *,
+    current_version: str | None = None,
 ) -> list[CompatibilityViolation]:
     """Compare a baseline Python SDK surface against ``current`` and return breaking violations."""
     violations: list[CompatibilityViolation] = []
@@ -1029,4 +1460,5 @@ def check_python_compatibility(
                     violations=violations,
                 )
 
+    _check_python_deprecations(baseline, current, violations, current_version=current_version)
     return violations

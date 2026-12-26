@@ -18,7 +18,9 @@ import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -90,7 +92,8 @@ public final class PythonPluginManifestReader {
         final EntryTarget entryTarget = parseEntry(root, dir, rawEntry);
         final PythonConfig pythonConfig = parsePythonConfig(root, dir, node.get("python"));
 
-        final ObjectNode normalized = normalize((ObjectNode) node);
+        final List<String> warnings = new ArrayList<>();
+        final ObjectNode normalized = normalize((ObjectNode) node, warnings);
         final PluginDescriptor descriptor = parseDescriptor(normalized, rawEntry, manifestPath.toString());
         return new ParsedPythonPlugin(
                 descriptor,
@@ -99,7 +102,8 @@ public final class PythonPluginManifestReader {
                         entryTarget.file(),
                         entryTarget.symbol(),
                         pythonConfig.requiresPython(),
-                        pythonConfig.vendorDir()));
+                        pythonConfig.vendorDir()),
+                warnings);
     }
 
     /**
@@ -137,9 +141,10 @@ public final class PythonPluginManifestReader {
         final Optional<String> requiresPython =
                 validatePythonConfigInMemory(node.get("python"), relativeFiles, relativeDirectories);
 
-        final ObjectNode normalized = normalize((ObjectNode) node);
+        final List<String> warnings = new ArrayList<>();
+        final ObjectNode normalized = normalize((ObjectNode) node, warnings);
         final PluginDescriptor descriptor = parseDescriptor(normalized, rawEntry, sourceDescription);
-        return new ValidatedPythonManifest(descriptor, requiresPython);
+        return new ValidatedPythonManifest(descriptor, requiresPython, warnings);
     }
 
     private static PluginDescriptor parseDescriptor(
@@ -151,7 +156,7 @@ public final class PythonPluginManifestReader {
         }
     }
 
-    private static ObjectNode normalize(final ObjectNode source) {
+    private static ObjectNode normalize(final ObjectNode source, final List<String> warnings) {
         final ObjectNode normalized = source.deepCopy();
         if (normalized.has("entrypoints")) {
             throw new IllegalArgumentException("Python plugin.json must declare entry instead of entrypoints");
@@ -170,7 +175,12 @@ public final class PythonPluginManifestReader {
             normalized.put("format", CANONICAL_FORMAT);
         }
         if (!normalized.has("turboismApi") || normalized.get("turboismApi").isNull()) {
-            normalized.put("turboismApi", DEFAULT_TURBOISM_API);
+            if (legacyV2) {
+                normalized.put("turboismApi", DEFAULT_TURBOISM_API);
+                warnings.add("Python plugin manifest (schemaVersion=2) omits 'turboismApi'; "
+                        + "falling back to deprecated default " + DEFAULT_TURBOISM_API
+                        + ". Declare an explicit 'turboismApi' version range and migrate to schemaVersion >= 3.");
+            }
         }
         if (!normalized.has("license") || normalized.get("license").isNull()) {
             normalized.put("license", DEFAULT_LICENSE);
@@ -606,27 +616,64 @@ public final class PythonPluginManifestReader {
     private record PythonConfig(Optional<String> requiresPython, Optional<Path> vendorDir) {}
 
     /**
-     * Validated in-memory descriptor and optional {@code python.requiresPython} constraint for a
-     * Python plugin archive.
+     * Validated in-memory descriptor, optional {@code python.requiresPython} constraint, and
+     * deprecation transition warnings for a Python plugin archive.
      *
      * @param descriptor validated plugin descriptor
      * @param requiresPython optional PEP 440 version constraint declared under {@code python.requiresPython}
+     * @param warnings non-fatal deprecation or migration warnings produced during manifest normalization
      */
-    public record ValidatedPythonManifest(PluginDescriptor descriptor, Optional<String> requiresPython) {
+    public record ValidatedPythonManifest(
+            PluginDescriptor descriptor, Optional<String> requiresPython, List<String> warnings) {
         /**
-         * Validates the descriptor and normalizes a {@code null} {@code requiresPython} constraint
-         * to empty.
+         * Validates the descriptor and normalizes nullable fields.
          *
          * @param descriptor validated plugin descriptor
          * @param requiresPython optional PEP 440 version constraint declared under {@code
          *     python.requiresPython}
+         * @param warnings non-fatal deprecation or migration warnings
          */
         public ValidatedPythonManifest {
             Objects.requireNonNull(descriptor, "descriptor");
             requiresPython = requiresPython != null ? requiresPython : Optional.empty();
+            warnings = warnings != null ? List.copyOf(warnings) : List.of();
+        }
+
+        /**
+         * Backward-compatible constructor with no warnings.
+         *
+         * @param descriptor validated plugin descriptor
+         * @param requiresPython optional PEP 440 version constraint
+         */
+        public ValidatedPythonManifest(final PluginDescriptor descriptor, final Optional<String> requiresPython) {
+            this(descriptor, requiresPython, List.of());
         }
     }
 
-    /** Validated descriptor and entrypoint specification for a full-lifecycle Python plugin. */
-    public record ParsedPythonPlugin(PluginDescriptor descriptor, PythonPluginSpec spec) {}
+    /**
+     * Validated descriptor, entrypoint specification, and deprecation warnings for a full-lifecycle
+     * Python plugin.
+     *
+     * @param descriptor validated plugin descriptor
+     * @param spec resolved Python plugin execution spec
+     * @param warnings non-fatal deprecation or migration warnings produced during manifest normalization
+     */
+    public record ParsedPythonPlugin(PluginDescriptor descriptor, PythonPluginSpec spec, List<String> warnings) {
+        /** Normalizes nullable warning list to an immutable copy. */
+        public ParsedPythonPlugin {
+            Objects.requireNonNull(descriptor, "descriptor");
+            Objects.requireNonNull(spec, "spec");
+            warnings = warnings != null ? List.copyOf(warnings) : List.of();
+        }
+
+        /**
+         * Backward-compatible constructor with no warnings.
+         *
+         * @param descriptor validated plugin descriptor
+         * @param spec resolved Python plugin execution spec
+         */
+        public ParsedPythonPlugin(final PluginDescriptor descriptor, final PythonPluginSpec spec) {
+            this(descriptor, spec, List.of());
+        }
+    }
 }

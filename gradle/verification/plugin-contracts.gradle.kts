@@ -113,7 +113,7 @@ val checkPluginApiFloors by
             "scripts/SdkApiRefs.java",
             "compatibility/sdk-api-since.json",
         )
-        inputs.files("sdk/api-contracts/current.txt")
+        inputs.files("sdk/api-contracts/current.txt", "sdk/api-contracts/python-current.json")
         inputs.files(sdkClasses)
         inputs.files(
             fileTree("plugins") { include("*/src/main/resources/META-INF/turboism/plugin.json") }

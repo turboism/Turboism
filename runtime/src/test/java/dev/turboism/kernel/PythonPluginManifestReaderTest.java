@@ -415,6 +415,7 @@ final class PythonPluginManifestReaderTest {
                   "version": "1.2.3",
                   "language": "py",
                   "entry": "pkg/main.py:PluginEntry",
+                  "turboismApi": "[0.70.0,1.0.0)",
                   "category": "tools",
                   "python": {
                     "requiresPython": ">=3.10",
@@ -609,6 +610,68 @@ final class PythonPluginManifestReaderTest {
                             java.util.Set.of("plugin.json", "main.py"),
                             java.util.Set.of()),
                     "Expected in-memory manifest validation to reject malformed requiresPython: " + invalidSpec);
+        }
+    }
+
+    @Test
+    void turboismApiRequiredForV3PlusAndLegacyV2EmitsDeprecationWarning() throws Exception {
+        final Path pluginsRoot = tempDir.resolve("plugins");
+        final Path v2Dir = pluginsRoot.resolve("legacy-v2");
+        Files.createDirectories(v2Dir);
+        Files.writeString(v2Dir.resolve("main.py"), "def init(ctx): pass\n", StandardCharsets.UTF_8);
+        final String v2Json = """
+                {
+                  "schemaVersion": 2,
+                  "id": "dev.turboism.test.legacy-v2",
+                  "name": "Legacy V2",
+                  "version": "1.0.0",
+                  "language": "py",
+                  "entry": "main.py"
+                }
+                """;
+        Files.writeString(v2Dir.resolve("plugin.json"), v2Json, StandardCharsets.UTF_8);
+
+        final var parsedV2 = PythonPluginManifestReader.read(pluginsRoot, v2Dir);
+        assertEquals("[0.70.0,1.0.0)", parsedV2.descriptor().turboismApi());
+        assertEquals(1, parsedV2.warnings().size());
+        assertTrue(parsedV2.warnings().get(0).contains("turboismApi"));
+
+        final var inMemoryV2 = PythonPluginManifestReader.validateInMemory(
+                v2Json.getBytes(StandardCharsets.UTF_8),
+                "legacy.zip!/plugin.json",
+                java.util.Set.of("plugin.json", "main.py"),
+                java.util.Set.of());
+        assertEquals("[0.70.0,1.0.0)", inMemoryV2.descriptor().turboismApi());
+        assertEquals(1, inMemoryV2.warnings().size());
+
+        for (int schemaVersion : List.of(3, 4)) {
+            final Path dir = pluginsRoot.resolve("v" + schemaVersion + "-missing-api");
+            Files.createDirectories(dir);
+            Files.writeString(dir.resolve("main.py"), "def init(ctx): pass\n", StandardCharsets.UTF_8);
+            final String json = """
+                    {
+                      "schemaVersion": %d,
+                      "id": "dev.turboism.test.v%d-missing-api",
+                      "name": "Missing API",
+                      "version": "1.0.0",
+                      "language": "py",
+                      "entry": "main.py",
+                      "category": "tools"
+                    }
+                    """.formatted(schemaVersion, schemaVersion);
+            Files.writeString(dir.resolve("plugin.json"), json, StandardCharsets.UTF_8);
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> PythonPluginManifestReader.read(pluginsRoot, dir),
+                    "Expected schemaVersion " + schemaVersion + " without turboismApi to be rejected on disk");
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> PythonPluginManifestReader.validateInMemory(
+                            json.getBytes(StandardCharsets.UTF_8),
+                            "missing.zip!/plugin.json",
+                            java.util.Set.of("plugin.json", "main.py"),
+                            java.util.Set.of()),
+                    "Expected schemaVersion " + schemaVersion + " without turboismApi to be rejected in memory");
         }
     }
 }

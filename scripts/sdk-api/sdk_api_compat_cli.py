@@ -327,7 +327,9 @@ def cmd_check(args: argparse.Namespace) -> int:
             mod_count = len(baseline_python["modules"])
             cls_count = sum(len(m["classes"]) for m in baseline_python["modules"].values())
             checked_baselines.append(f"python:{label} [{mod_count} modules, {cls_count} classes]")
-            violations = check_python_compatibility(baseline_python, current_python)
+            violations = check_python_compatibility(
+                baseline_python, current_python, current_version=current_version
+            )
             if violations:
                 all_failures.append((f"Python SDK vs {label}", violations))
 

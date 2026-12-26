@@ -5,9 +5,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.turboism.runtime.json.RuntimeJson;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -31,6 +36,9 @@ public final class CubismVersionSidecar {
 
     /** Sidecar entry name inside the plugin archive. */
     public static final String ENTRY = "META-INF/turboism/cubism-versions.json";
+
+    /** Sidecar file name inside a Python plugin directory. */
+    public static final String PYTHON_FILE = "cubism-versions.json";
 
     private static final String FORMAT = "turboism.plugin-cubism-versions/v1";
     private static final int MAX_VERSIONS = 256;
@@ -62,6 +70,81 @@ public final class CubismVersionSidecar {
             return read(source.readNBytes(MAX_SIDECAR_BYTES + 1), pluginId);
         } catch (IOException unreadable) {
             return new Read.Malformed("CUBISM_SIDECAR_UNREADABLE", "entry bytes could not be read from the archive");
+        }
+    }
+
+    /**
+     * Reads the optional {@code cubism-versions.json} sidecar from a directory-based Python plugin
+     * while enforcing directory confinement, symbolic-link isolation, and {@link #MAX_SIDECAR_BYTES}.
+     *
+     * @param confinementRoot confined plugins root directory
+     * @param pluginDir candidate Python plugin directory under {@code confinementRoot}
+     * @param pluginId descriptor id the sidecar's {@code plugin} field must equal
+     * @return the sidecar verdict, never {@code null}
+     */
+    public static Read read(final Path confinementRoot, final Path pluginDir, final String pluginId) {
+        if (confinementRoot == null || pluginDir == null) {
+            return new Read.Malformed("CUBISM_SIDECAR_UNREADABLE", "plugin directory path must not be null");
+        }
+        final Path root = confinementRoot.toAbsolutePath().normalize();
+        final Path dir = pluginDir.toAbsolutePath().normalize();
+        if (!dir.startsWith(root) || !pathHasNoLinks(root, dir)) {
+            return new Read.Malformed(
+                    "CUBISM_SIDECAR_SYMLINK_REJECTED",
+                    "plugin directory must not traverse symbolic links or escape confinement root");
+        }
+        final Path sidecarPath = dir.resolve(PYTHON_FILE).normalize();
+        if (!sidecarPath.startsWith(dir)) {
+            return new Read.Malformed("CUBISM_SIDECAR_SYMLINK_REJECTED", "sidecar path escapes the plugin directory");
+        }
+        if (Files.isSymbolicLink(sidecarPath) || isWindowsReparsePoint(sidecarPath)) {
+            return new Read.Malformed(
+                    "CUBISM_SIDECAR_SYMLINK_REJECTED", PYTHON_FILE + " must not be a symbolic link or reparse point");
+        }
+        if (!Files.exists(sidecarPath, LinkOption.NOFOLLOW_LINKS)) {
+            return new Read.Absent();
+        }
+        if (!isRegularFile(sidecarPath)) {
+            return new Read.Malformed("CUBISM_SIDECAR_UNREADABLE", PYTHON_FILE + " is not a regular file");
+        }
+        try (InputStream source = Files.newInputStream(sidecarPath, LinkOption.NOFOLLOW_LINKS)) {
+            return read(source.readNBytes(MAX_SIDECAR_BYTES + 1), pluginId);
+        } catch (IOException unreadable) {
+            return new Read.Malformed("CUBISM_SIDECAR_UNREADABLE", PYTHON_FILE + " bytes could not be read");
+        }
+    }
+
+    private static boolean pathHasNoLinks(final Path root, final Path target) {
+        final Path normalized = target.toAbsolutePath().normalize();
+        if (!normalized.startsWith(root)) {
+            return false;
+        }
+        for (Path current = normalized; current != null; current = current.getParent()) {
+            if (Files.isSymbolicLink(current) || isWindowsReparsePoint(current)) {
+                return false;
+            }
+            if (current.equals(root)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isRegularFile(final Path path) {
+        try {
+            return Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
+                    .isRegularFile();
+        } catch (IOException | RuntimeException unavailable) {
+            return false;
+        }
+    }
+
+    private static boolean isWindowsReparsePoint(final Path path) {
+        try {
+            return Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
+                    .isOther();
+        } catch (UnsupportedOperationException | IllegalArgumentException | IOException unavailable) {
+            return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
         }
     }
 
