@@ -173,6 +173,70 @@ final class VerifiedTypedEditorCommandOperations {
         static final String MODELING_PARAMETER_IS_REPEAT = "cubism.editor-command.modeling.parameter.is-repeat";
         static final String MODELING_ART_MESH_FORM_ALL_POINT_REF =
                 "cubism.editor-command.modeling.art-mesh-form.all-point-ref";
+        static final String MODELING_MODEL_SOURCE_ALL_PARAMETERS =
+                "cubism.editor-command.modeling.model-source.all-parameters";
+        static final String MODELING_ID_STRING = "cubism.editor-command.modeling.id.string";
+        static final String MODELING_AUTO_BLEND_SETTING_CTOR = "cubism.editor-command.modeling.auto-blend.setting.ctor";
+        static final String MODELING_AUTO_BLEND_SETTING_PARAM_GROUP =
+                "cubism.editor-command.modeling.auto-blend.setting.param-group";
+        static final String MODELING_AUTO_BLEND_PARAM_GROUP_PARAM1 =
+                "cubism.editor-command.modeling.auto-blend.param-group.param1";
+        static final String MODELING_AUTO_BLEND_PARAM_GROUP_PARAM2 =
+                "cubism.editor-command.modeling.auto-blend.param-group.param2";
+        static final String MODELING_AUTO_BLEND_PARAM_SELECTION_SET =
+                "cubism.editor-command.modeling.auto-blend.param-selection.set";
+        static final String MODELING_AUTO_BLEND_SETTING_OPTION_GROUP =
+                "cubism.editor-command.modeling.auto-blend.setting.option-group";
+        static final String MODELING_AUTO_BLEND_OPTION_GROUP_SET_TARGET_TYPE =
+                "cubism.editor-command.modeling.auto-blend.option-group.set-target-type";
+        static final String MODELING_AUTO_BLEND_TARGET_TYPE_ALL_DRAWABLE =
+                "cubism.editor-command.modeling.auto-blend.target-type.all-drawable";
+        static final String MODELING_AUTO_BLEND_TARGET_TYPE_ALL_DEFORMER =
+                "cubism.editor-command.modeling.auto-blend.target-type.all-deformer";
+        static final String MODELING_AUTO_BLEND_TARGET_TYPE_SELECTED_OBJECT =
+                "cubism.editor-command.modeling.auto-blend.target-type.selected-object";
+        static final String MODELING_AUTO_BLEND_SETTING_TARGET_KEY_GROUP =
+                "cubism.editor-command.modeling.auto-blend.setting.target-key-group";
+        static final String MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_TOP_LEFT =
+                "cubism.editor-command.modeling.auto-blend.target-key-group.set-top-left";
+        static final String MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_TOP_RIGHT =
+                "cubism.editor-command.modeling.auto-blend.target-key-group.set-top-right";
+        static final String MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_BOTTOM_LEFT =
+                "cubism.editor-command.modeling.auto-blend.target-key-group.set-bottom-left";
+        static final String MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_BOTTOM_RIGHT =
+                "cubism.editor-command.modeling.auto-blend.target-key-group.set-bottom-right";
+        static final String MODELING_REFLECTION_INSTANCE = "cubism.editor-command.modeling.reflection.instance";
+        static final String MODELING_REFLECTION_REFLECT_DATA_CTOR =
+                "cubism.editor-command.modeling.reflection.reflect-data.ctor";
+        static final String MODELING_REFLECTION_SETTING_CTOR = "cubism.editor-command.modeling.reflection.setting.ctor";
+        static final String MODELING_REFLECTION_SETTING_MAIN_SETTING =
+                "cubism.editor-command.modeling.reflection.setting.main-setting";
+        static final String MODELING_REFLECTION_MAIN_SETTING_SET_REFLECT_H =
+                "cubism.editor-command.modeling.reflection.main-setting.set-reflect-h";
+        static final String MODELING_REFLECTION_MAIN_SETTING_SET_REFLECT_V =
+                "cubism.editor-command.modeling.reflection.main-setting.set-reflect-v";
+        static final String MODELING_REFLECTION_MAIN_SETTING_PARAMS =
+                "cubism.editor-command.modeling.reflection.main-setting.params";
+        static final String MODELING_REFLECTION_PARAM_SELECTOR_SELECTED =
+                "cubism.editor-command.modeling.reflection.param-selector.selected";
+        static final String MODELING_REFLECTION_APPLY = "cubism.editor-command.modeling.reflection.apply";
+        static final String MODELING_CONTROLLABLE_GUID = "cubism.editor-command.modeling.controllable.guid";
+        static final String MODELING_WARP_DEFORMER_CTOR = "cubism.editor-command.modeling.warp-deformer.ctor";
+        static final String MODELING_CONTROLLABLE_SET_LOCAL_NAME =
+                "cubism.editor-command.modeling.controllable.set-local-name";
+        static final String MODELING_CONTROLLABLE_GET_LOCAL_NAME =
+                "cubism.editor-command.modeling.controllable.get-local-name";
+        static final String MODELING_CONTROLLABLE_IS_VISIBLE = "cubism.editor-command.modeling.controllable.is-visible";
+        static final String MODELING_CONTROLLABLE_SET_TARGET_DEFORMER_GUID =
+                "cubism.editor-command.modeling.controllable.set-target-deformer-guid";
+        static final String MODELING_CONTROLLABLE_GET_TARGET_DEFORMER_GUID =
+                "cubism.editor-command.modeling.controllable.get-target-deformer-guid";
+        static final String MODELING_MODEL_SOURCE_ADD_CONTROLLABLE =
+                "cubism.editor-command.modeling.model-source.add-controllable";
+        static final String MODELING_MODEL_SOURCE_ALL_DEFORMERS =
+                "cubism.editor-command.modeling.model-source.all-deformers";
+        static final String MODELING_MODEL_SOURCE_UPDATE_INSTANCES =
+                "cubism.editor-command.modeling.model-source.update-instances";
 
         static final String ANIMATION_COMPANION = "cubism.editor-command.animation.companion";
         static final String ANIMATION_CREATE = "cubism.editor-command.animation.create";
@@ -258,6 +322,36 @@ final class VerifiedTypedEditorCommandOperations {
         static final String EXTENDED_TEXTURE_ATLAS_SET_WIDTH = "cubism.editor-command.extended.texture-atlas.set-width";
         static final String EXTENDED_TEXTURE_ATLAS_GET_HEIGHT =
                 "cubism.editor-command.extended.texture-atlas.get-height";
+        static final String EXTENDED_MODEL_SOURCE_GET_TEXTURE_MANAGER =
+                "cubism.editor-command.extended.model-source.get-texture-manager";
+        static final String EXTENDED_TEXTURE_MANAGER_GET_TEXTURE_ATLASES =
+                "cubism.editor-command.extended.texture-manager.get-texture-atlases";
+        static final String EXTENDED_TEXTURE_ATLAS_CLASS = "cubism.editor-command.extended.texture-atlas.class";
+        static final String EXTENDED_WARP_DEFORMER_CLASS = "cubism.editor-command.extended.warp-deformer.class";
+        static final String EXTENDED_YURE_DEFORM_CONFIG_CTOR = "cubism.editor-command.extended.yure-deform-config.ctor";
+        static final String EXTENDED_YURE_ROOT_DIRECTION_VALUE_OF =
+                "cubism.editor-command.extended.yure-root-direction.value-of";
+        static final String EXTENDED_AUTO_YURE_CONFIG_CTOR = "cubism.editor-command.extended.auto-yure-config.ctor";
+        static final String EXTENDED_AUTO_YURE_CONFIG_IS_SYNC_LEFT_RIGHT =
+                "cubism.editor-command.extended.auto-yure-config.is-sync-left-right";
+        static final String EXTENDED_AUTO_YURE_CONFIG_GET_ROOT_DIRECTION =
+                "cubism.editor-command.extended.auto-yure-config.get-root-direction";
+        static final String EXTENDED_AUTO_YURE_CONFIG_IS_FLIP =
+                "cubism.editor-command.extended.auto-yure-config.is-flip";
+        static final String EXTENDED_AUTO_YURE_EXTENSION_CLASS =
+                "cubism.editor-command.extended.auto-yure-extension.class";
+        static final String EXTENDED_AUTO_YURE_EXTENSION_CTOR =
+                "cubism.editor-command.extended.auto-yure-extension.ctor";
+        static final String EXTENDED_AUTO_YURE_EXTENSION_ADD_CONFIG =
+                "cubism.editor-command.extended.auto-yure-extension.add-config";
+        static final String EXTENDED_AUTO_YURE_EXTENSION_GET_CONFIG =
+                "cubism.editor-command.extended.auto-yure-extension.get-config";
+        static final String EXTENDED_CONTROLLABLE_GET_EXTENSIONS =
+                "cubism.editor-command.extended.controllable.get-extensions";
+        static final String EXTENDED_CONTROLLABLE_ADD_EXTENSION =
+                "cubism.editor-command.extended.controllable.add-extension";
+        static final String EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES =
+                "cubism.editor-command.extended.model-source.update-instances";
         static final String EXTENDED_TEXTURE_ATLAS_SET_HEIGHT =
                 "cubism.editor-command.extended.texture-atlas.set-height";
         static final String EXTENDED_PARAMETER_GET_NAME = "cubism.editor-command.extended.parameter.get-name";
@@ -472,7 +566,7 @@ final class VerifiedTypedEditorCommandOperations {
                 new VerifiedAnimationCommandExecutor(support, animationCommandResolver),
                 new VerifiedAnimationEffectCommandExecutor(support, animationCommandResolver),
                 new VerifiedExportCommandExecutor(support, exportCommandResolver),
-                new VerifiedWave2ModelingCommandExecutor(support, extendedCommandResolver),
+                new VerifiedWave2ModelingCommandExecutor(support, extendedCommandResolver, modelingCommandResolver),
                 new VerifiedParameterSettingsCommandExecutor(support, extendedCommandResolver, modelingCommandResolver),
                 new VerifiedValidationAndToolsCommandExecutor(support, extendedCommandResolver)));
     }
