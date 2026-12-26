@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.serialization;
 
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.sdk.plugin.Registration;
 import java.util.HashMap;
 import java.util.Map;
@@ -41,7 +42,7 @@ public final class FloatArrayParseBridge implements AutoCloseable {
     /** Installs one callback/statistics pair; lifetime is owned by the bootstrap installer. */
     public synchronized Registration install() {
         if (active.get()) throw new IllegalStateException("float array bridge already installed");
-        Properties properties = System.getProperties();
+        Properties properties = HostSlotRegistry.backingProperties();
         synchronized (properties) {
             if (properties.containsKey(CALLBACK_PROPERTY) || properties.containsKey(STATS_PROPERTY)) {
                 throw new IllegalStateException("float array callback slot occupied");

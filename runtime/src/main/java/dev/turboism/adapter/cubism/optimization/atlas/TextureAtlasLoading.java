@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
 import dev.turboism.adapter.cubism.optimization.TextureAtlasLoadingState;
+import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.awt.Dialog;
 import java.awt.EventQueue;
@@ -45,18 +47,16 @@ public final class TextureAtlasLoading {
     private static volatile LongSupplier nanoClock = System::nanoTime;
     private static volatile MessageTemplates cachedMessages;
 
-    private static final ClassValue<Optional<MethodHandle>> SET_PREVIEW_CACHE = new ClassValue<>() {
-        @Override
-        protected Optional<MethodHandle> computeValue(final Class<?> layerClass) {
-            try {
-                final Class<?> writableClass = layerClass.getClassLoader().loadClass(WRITABLE_IMAGE_CLASS);
-                final Method setter = layerClass.getMethod(SET_PREVIEW_METHOD, writableClass);
-                return Optional.of(MethodHandles.lookup().unreflect(setter));
-            } catch (ReflectiveOperationException | LinkageError | SecurityException failure) {
-                return Optional.empty();
-            }
-        }
-    };
+    private static final ReflectCaches.PerClassCache<Optional<MethodHandle>> SET_PREVIEW_CACHE =
+            ReflectCaches.perClass(layerClass -> {
+                try {
+                    final Class<?> writableClass = layerClass.getClassLoader().loadClass(WRITABLE_IMAGE_CLASS);
+                    final Method setter = ReflectAccess.publicMethod(layerClass, SET_PREVIEW_METHOD, writableClass);
+                    return Optional.of(MethodHandles.lookup().unreflect(setter));
+                } catch (ReflectiveOperationException | LinkageError | SecurityException failure) {
+                    return Optional.empty();
+                }
+            });
 
     static {
         TextureAtlasLoadingState.registerInitializingSupplier(TextureAtlasLoading::isInitializing);

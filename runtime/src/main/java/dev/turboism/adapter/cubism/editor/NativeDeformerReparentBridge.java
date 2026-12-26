@@ -3,14 +3,12 @@ package dev.turboism.adapter.cubism.editor;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.ReflectAccess;
-import java.lang.ref.SoftReference;
+import dev.turboism.core.reflect.ReflectCaches;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.WeakHashMap;
 
 /**
  * Invokes Cubism Editor's native deformer-reparent helper so child keyforms convert into the new parent space.
@@ -27,7 +25,8 @@ final class NativeDeformerReparentBridge {
     private static final String SINGLETON_FIELD_NAME = hostSymbol("singletonFieldName");
     private static final String REPARENT_METHOD_NAME = hostSymbol("reparentMethodName");
 
-    private static final Map<ClassLoader, SoftReference<Optional<ResolvedBridge>>> CACHE = new WeakHashMap<>();
+    private static final ReflectCaches.PerClassLoaderCache<Optional<ResolvedBridge>> CACHE =
+            ReflectCaches.perClassLoader(loader -> Optional.ofNullable(resolveUncached(loader)));
 
     private NativeDeformerReparentBridge() {}
 
@@ -68,24 +67,8 @@ final class NativeDeformerReparentBridge {
         if (loader == null) {
             return null;
         }
-        synchronized (CACHE) {
-            final SoftReference<Optional<ResolvedBridge>> ref = CACHE.get(loader);
-            final Optional<ResolvedBridge> cached = ref == null ? null : ref.get();
-            if (cached != null) {
-                return cached.orElse(null);
-            }
-        }
-        final ResolvedBridge resolved = resolveUncached(loader);
-        final Optional<ResolvedBridge> entry = Optional.ofNullable(resolved);
-        synchronized (CACHE) {
-            final SoftReference<Optional<ResolvedBridge>> existingRef = CACHE.get(loader);
-            final Optional<ResolvedBridge> existing = existingRef == null ? null : existingRef.get();
-            if (existing != null) {
-                return existing.orElse(null);
-            }
-            CACHE.put(loader, new SoftReference<>(entry));
-        }
-        return resolved;
+        final Optional<ResolvedBridge> entry = CACHE.get(loader);
+        return entry == null ? null : entry.orElse(null);
     }
 
     private static ResolvedBridge resolveUncached(final ClassLoader loader) {
@@ -95,9 +78,11 @@ final class NativeDeformerReparentBridge {
             final Class<?> controllableType = Class.forName(CONTROLLABLE_SOURCE_CLASS_NAME, false, loader);
             final Class<?> guidType = Class.forName(DEFORMER_GUID_CLASS_NAME, false, loader);
             final Class<?> groupUndoType = Class.forName(GROUP_UNDO_CLASS_NAME, false, loader);
-            final Field singletonField = ReflectAccess.open(helperClass.getDeclaredField(SINGLETON_FIELD_NAME));
+            final Field singletonField =
+                    ReflectAccess.open(ReflectAccess.declaredField(helperClass, SINGLETON_FIELD_NAME));
             final Object singleton = singletonField.get(null);
-            final Method method = ReflectAccess.open(helperClass.getDeclaredMethod(
+            final Method method = ReflectAccess.open(ReflectAccess.declaredMethod(
+                    helperClass,
                     REPARENT_METHOD_NAME,
                     modelType,
                     controllableType,

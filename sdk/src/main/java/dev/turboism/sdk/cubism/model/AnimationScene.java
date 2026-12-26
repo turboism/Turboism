@@ -657,4 +657,39 @@ public interface AnimationScene {
         throw new UnsupportedOperationException(
                 "Animation scene template application is unavailable without exact verified host evidence.");
     }
+
+    /**
+     * Maximum number of batch operations (and materialized frame-step keyframes) allowed in a
+     * single {@link #applyKeyframeBatch(List)} call.
+     */
+    int MAX_KEYFRAME_BATCH_OPERATIONS = 4096;
+
+    /**
+     * Applies up to {@value #MAX_KEYFRAME_BATCH_OPERATIONS} keyframe, curve-type, Bezier handle,
+     * easing preset, handle-tidying, and frame-step operations across any tracks and attributes in
+     * this scene inside a single atomic native Undo transaction.
+     *
+     * <p>All target attributes, kinds, editability flags, frame references, and operation budgets
+     * are validated before opening the native edit mode so invalid requests fail fast without
+     * polluting the Undo stack. Any runtime or postcondition failure rolls back the entire batch.</p>
+     *
+     * @param operations ordered list of batch operations (size {@code 0..4096}, no {@code null} elements)
+     * @return summary of applied operations, affected attributes, and materialized keyframes
+     * @throws NullPointerException when {@code operations} or any element is {@code null}
+     * @throws IllegalArgumentException when {@code operations.size() > MAX_KEYFRAME_BATCH_OPERATIONS}
+     *         or any operation fails preflight validation
+     * @throws UnsupportedOperationException when timeline batch writes lack exact verified host evidence
+     */
+    default AnimationKeyframeBatchResult applyKeyframeBatch(final List<AnimationKeyframeBatchOperation> operations) {
+        java.util.Objects.requireNonNull(operations, "operations");
+        if (operations.size() > MAX_KEYFRAME_BATCH_OPERATIONS) {
+            throw new IllegalArgumentException("batch operation count (" + operations.size() + ") exceeds maximum of "
+                    + MAX_KEYFRAME_BATCH_OPERATIONS);
+        }
+        for (final AnimationKeyframeBatchOperation operation : operations) {
+            java.util.Objects.requireNonNull(operation, "operation");
+        }
+        throw new UnsupportedOperationException(
+                "Animation scene keyframe batch writing is unavailable without exact verified host evidence.");
+    }
 }

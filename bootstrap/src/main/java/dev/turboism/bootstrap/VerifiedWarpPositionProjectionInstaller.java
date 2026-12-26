@@ -12,10 +12,13 @@ import dev.turboism.config.RuntimeStartupConfig;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Exact native pure-accessor/consumer admission and verified restoration.
@@ -75,6 +78,86 @@ final class VerifiedWarpPositionProjectionInstaller implements VerifiedHookInsta
                 : Optional.empty();
     }
 
+    /**
+     * Declares the form, vector, point-refs and helper classes (plus reflected declaring owners)
+     * verified during installation so the phase pass can pre-capture their loaded bytes in a single
+     * batch.
+     */
+    static Collection<Class<?>> precaptureTargets(final HookEnvironment environment) {
+        final InstallContext context = InstallContext.of(environment);
+        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature(), () -> true)
+                || resolve(context).isEmpty()) {
+            return List.of();
+        }
+        final ClassLoader loader = context.hostLoader();
+        final var instrumentation = context.instrumentation();
+        final Set<Class<?>> targets = new LinkedHashSet<>();
+        final Class<?> form =
+                VerifiedHookInstallerSupport.loadClassForPrecapture(loader, WarpPositionProjectionTarget.FORM_OWNER);
+        final Class<?> vector =
+                VerifiedHookInstallerSupport.loadClassForPrecapture(loader, WarpPositionProjectionTarget.VECTOR_OWNER);
+        final Class<?> refs =
+                VerifiedHookInstallerSupport.loadClassForPrecapture(loader, WarpPositionProjectionTarget.REFS_OWNER);
+        final Class<?> helper =
+                VerifiedHookInstallerSupport.loadClassForPrecapture(loader, WarpPositionProjectionTarget.HELPER_OWNER);
+        VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, form);
+        VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, vector);
+        VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, refs);
+        VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, helper);
+        if (form != null) {
+            addMethodOwner(targets, instrumentation, form, "getPositions");
+            addMethodOwner(targets, instrumentation, form, "getSource");
+            addMethodOwner(targets, instrumentation, form, "get_source$cubism");
+            addMethodOwner(targets, instrumentation, form, "getAllPointRef");
+        }
+        if (refs != null) {
+            addMethodOwner(targets, instrumentation, refs, "getPos");
+        }
+        if (vector != null) {
+            addMethodOwner(targets, instrumentation, vector, "setX", float.class);
+            addMethodOwner(targets, instrumentation, vector, "setY", float.class);
+        }
+        if (helper != null && vector != null) {
+            addMethodOwner(
+                    targets,
+                    instrumentation,
+                    helper,
+                    HOST_HELPER_OVERLOAD_METHOD,
+                    float[].class,
+                    int.class,
+                    int.class,
+                    vector,
+                    int.class,
+                    Object.class);
+            addMethodOwner(
+                    targets,
+                    instrumentation,
+                    helper,
+                    HOST_HELPER_OVERLOAD_METHOD,
+                    float[].class,
+                    int.class,
+                    int.class,
+                    vector);
+        }
+        return targets;
+    }
+
+    private static void addMethodOwner(
+            final Collection<Class<?>> targets,
+            final java.lang.instrument.Instrumentation instrumentation,
+            final Class<?> type,
+            final String methodName,
+            final Class<?>... parameterTypes) {
+        try {
+            VerifiedHookInstallerSupport.addPrecaptureClass(
+                    targets,
+                    instrumentation,
+                    type.getMethod(methodName, parameterTypes).getDeclaringClass());
+        } catch (NoSuchMethodException | LinkageError ignored) {
+            // Bind handles missing methods fail-closed.
+        }
+    }
+
     private static Class<?> load(final InstallContext context, final String internalName) throws Exception {
         return Class.forName(VerifiedHookInstallerSupport.toBinaryName(internalName), false, context.hostLoader());
     }
@@ -109,8 +192,7 @@ final class VerifiedWarpPositionProjectionInstaller implements VerifiedHookInsta
                 VerifiedHookInstallerSupport.toBinaryName(WarpPositionProjectionTarget.HELPER_OWNER),
                 false,
                 source.loader());
-        final Map<Class<?>, byte[]> observed = new HashMap<>();
-        for (final Method method : new Method[] {
+        final Method[] methods = new Method[] {
             form.getMethod("getPositions"),
             form.getMethod("getSource"),
             form.getMethod("get_source$cubism"),
@@ -121,10 +203,31 @@ final class VerifiedWarpPositionProjectionInstaller implements VerifiedHookInsta
             helper.getMethod(
                     HOST_HELPER_OVERLOAD_METHOD, float[].class, int.class, int.class, vector, int.class, Object.class),
             helper.getMethod(HOST_HELPER_OVERLOAD_METHOD, float[].class, int.class, int.class, vector)
-        }) {
+        };
+        final Set<Class<?>> dependencyOwners = new LinkedHashSet<>();
+        for (final Method method : methods) {
             final Class<?> owner = method.getDeclaringClass();
+            if (dependencyOwners.add(owner)) {
+                VerifiedHookInstallerSupport.attestClassSource(
+                        owner, source.loader(), source.artifact(), "warp dependency loader/source mismatch");
+            }
+        }
+        if (dependencyOwners.add(vector)) {
             VerifiedHookInstallerSupport.attestClassSource(
-                    owner, source.loader(), source.artifact(), "warp dependency loader/source mismatch");
+                    vector, source.loader(), source.artifact(), "warp dependency loader/source mismatch");
+        }
+        if (dependencyOwners.add(refs)) {
+            VerifiedHookInstallerSupport.attestClassSource(
+                    refs, source.loader(), source.artifact(), "warp dependency loader/source mismatch");
+        }
+        final Map<Class<?>, byte[]> observed = new HashMap<>(VerifiedHookInstallerSupport.captureLoadedBytes(
+                source.instrumentation(),
+                dependencyOwners,
+                "warp dependency unmodifiable",
+                "warp dependency inspection absent",
+                null));
+        for (final Method method : methods) {
+            final Class<?> owner = method.getDeclaringClass();
             verifyMethod(
                     source,
                     owner,
@@ -133,12 +236,8 @@ final class VerifiedWarpPositionProjectionInstaller implements VerifiedHookInsta
                             .descriptorString(),
                     observed);
         }
-        VerifiedHookInstallerSupport.attestClassSource(
-                vector, source.loader(), source.artifact(), "warp dependency loader/source mismatch");
         verifyMethod(source, vector, "<init>", "(FF)V", observed);
         verifyMethod(source, vector, "<init>", "()V", observed);
-        VerifiedHookInstallerSupport.attestClassSource(
-                refs, source.loader(), source.artifact(), "warp dependency loader/source mismatch");
         final Class<?> origin = form.getMethod("getSource").getReturnType();
         verifyMethod(
                 source,

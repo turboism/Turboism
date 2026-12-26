@@ -1,6 +1,8 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.runtime.log.RuntimeDiagnostics;
+import java.util.Collection;
+import java.util.List;
 import java.util.function.Supplier;
 
 /**
@@ -28,6 +30,14 @@ final class DeclarativeHookContributor extends NativeOptimizationHookContributor
      */
     static DeclarativeHookContributor of(final DeclarativeHooks.DeclarativeHook entry) {
         return new DeclarativeHookContributor(entry);
+    }
+
+    @Override
+    public Collection<Class<?>> precaptureTargets(final HookEnvironment environment) {
+        if (!entry.precaptureGate().test(environment)) {
+            return List.of();
+        }
+        return entry.precapture().apply(environment);
     }
 
     @Override

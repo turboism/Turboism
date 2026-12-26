@@ -1,0 +1,393 @@
+#!/usr/bin/env python3
+"""Stdlib unit tests for scripts/sync_downstream_rulesets.py and
+tooling/rulesets/downstream-rulesets.json.
+
+Run: python3 scripts/test/test_sync_downstream_rulesets.py
+"""
+
+from __future__ import annotations
+
+import copy
+import http.server
+import io
+import json
+import os
+import sys
+import threading
+import unittest
+from contextlib import redirect_stderr, redirect_stdout
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parents[2]
+_SCRIPTS_DIR = str(ROOT / "scripts")
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+
+import sync_downstream_rulesets as sdr  # noqa: E402
+
+
+class MockGitHubState:
+    """In-memory GitHub REST API fixture for branches and rulesets."""
+
+    def __init__(self) -> None:
+        self.next_id = 100
+        self.rulesets: dict[str, dict[int, dict[str, Any]]] = {
+            "turboism/turboism-www": {},
+            "turboism/turboism-docs": {},
+            "turboism/turboism-plugin-directory": {},
+        }
+        self.private_free_repos = {"turboism/cubism-host-artifacts"}
+        self.requests: list[tuple[str, str]] = []
+
+    def is_branch_protected(self, repo: str) -> bool:
+        return any(
+            rs.get("enforcement") == "active"
+            and "refs/heads/main"
+            in (rs.get("conditions") or {}).get("ref_name", {}).get("include", [])
+            for rs in self.rulesets.get(repo, {}).values()
+        )
+
+
+def start_mock_server(state: MockGitHubState) -> tuple[http.server.ThreadingHTTPServer, str]:
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+            return
+
+        def _send_json(self, status: int, body: Any) -> None:
+            encoded = json.dumps(body).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(encoded)))
+            self.end_headers()
+            self.wfile.write(encoded)
+
+        def _read_json(self) -> Any:
+            length = int(self.headers.get("Content-Length", "0"))
+            raw = self.rfile.read(length).decode("utf-8") if length else ""
+            return json.loads(raw) if raw else None
+
+        def do_GET(self) -> None:  # noqa: N802
+            state.requests.append(("GET", self.path))
+            parts = self.path.strip("/").split("/")
+            if len(parts) < 4 or parts[0] != "repos":
+                self._send_json(404, {"message": "Not Found"})
+                return
+            repo = f"{parts[1]}/{parts[2]}"
+            rest = parts[3:]
+
+            if rest == ["branches", "main"]:
+                self._send_json(200, {"name": "main", "protected": state.is_branch_protected(repo)})
+                return
+
+            if rest == ["rulesets"]:
+                if repo in state.private_free_repos:
+                    self._send_json(
+                        403,
+                        {
+                            "message": (
+                                "Upgrade to GitHub Pro or make this repository public "
+                                "to enable this feature."
+                            )
+                        },
+                    )
+                    return
+                summaries = [
+                    {
+                        "id": rs["id"],
+                        "name": rs["name"],
+                        "target": rs["target"],
+                        "enforcement": rs["enforcement"],
+                    }
+                    for rs in state.rulesets.get(repo, {}).values()
+                ]
+                self._send_json(200, summaries)
+                return
+
+            if len(rest) == 2 and rest[0] == "rulesets":
+                rs_id = int(rest[1])
+                rs = state.rulesets.get(repo, {}).get(rs_id)
+                if rs is None:
+                    self._send_json(404, {"message": "Not Found"})
+                else:
+                    self._send_json(200, rs)
+                return
+
+            self._send_json(404, {"message": "Not Found"})
+
+        def do_POST(self) -> None:  # noqa: N802
+            state.requests.append(("POST", self.path))
+            parts = self.path.strip("/").split("/")
+            if len(parts) == 4 and parts[0] == "repos" and parts[3] == "rulesets":
+                repo = f"{parts[1]}/{parts[2]}"
+                payload = self._read_json()
+                rs_id = state.next_id
+                state.next_id += 1
+                stored = copy.deepcopy(payload)
+                stored["id"] = rs_id
+                stored["current_user_can_bypass"] = "never"
+                state.rulesets.setdefault(repo, {})[rs_id] = stored
+                self._send_json(201, stored)
+                return
+            self._send_json(404, {"message": "Not Found"})
+
+        def do_PUT(self) -> None:  # noqa: N802
+            state.requests.append(("PUT", self.path))
+            parts = self.path.strip("/").split("/")
+            if len(parts) == 5 and parts[0] == "repos" and parts[3] == "rulesets":
+                repo = f"{parts[1]}/{parts[2]}"
+                rs_id = int(parts[4])
+                if rs_id not in state.rulesets.get(repo, {}):
+                    self._send_json(404, {"message": "Not Found"})
+                    return
+                payload = self._read_json()
+                stored = copy.deepcopy(payload)
+                stored["id"] = rs_id
+                stored["current_user_can_bypass"] = "never"
+                state.rulesets[repo][rs_id] = stored
+                self._send_json(200, stored)
+                return
+            self._send_json(404, {"message": "Not Found"})
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    host, port = server.server_address
+    return server, f"http://{host}:{port}"
+
+
+def invoke_cli(
+    argv: list[str], env_overrides: dict[str, str | None] | None = None
+) -> tuple[int, str, str]:
+    saved_env: dict[str, str | None] = {}
+    if env_overrides:
+        for key, value in env_overrides.items():
+            saved_env[key] = os.environ.get(key)
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
+    stdout_buf = io.StringIO()
+    stderr_buf = io.StringIO()
+    try:
+        with redirect_stdout(stdout_buf), redirect_stderr(stderr_buf):
+            code = sdr.run(argv)
+        return code, stdout_buf.getvalue(), stderr_buf.getvalue()
+    finally:
+        for key, old_val in saved_env.items():
+            if old_val is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = old_val
+
+
+class DeclarativeConfigContractTest(unittest.TestCase):
+    def test_default_config_matches_baseline_requirements(self) -> None:
+        config = sdr.load_config(sdr.DEFAULT_CONFIG_PATH)
+        baseline = config["baseline"]
+
+        self.assertEqual(baseline["source_repository"], "turboism/Turboism")
+        self.assertEqual(baseline["source_ruleset_id"], 26441981)
+        self.assertEqual(baseline["ruleset_name"], "protect-main")
+        self.assertEqual(baseline["target"], "branch")
+        self.assertEqual(baseline["enforcement"], "active")
+        self.assertEqual(baseline["bypass_actors"], [])
+        self.assertEqual(baseline["conditions"]["ref_name"]["include"], ["refs/heads/main"])
+
+        rules_by_type = {rule["type"]: rule for rule in baseline["rules"]}
+        self.assertEqual(
+            set(rules_by_type),
+            {"deletion", "non_fast_forward", "pull_request", "required_status_checks"},
+        )
+
+        pr_params = rules_by_type["pull_request"]["parameters"]
+        self.assertEqual(pr_params["required_approving_review_count"], 0)
+        self.assertTrue(pr_params["dismiss_stale_reviews_on_push"])
+        self.assertTrue(pr_params["require_extra_approval_for_unattributed_changes"])
+        self.assertEqual(pr_params["allowed_merge_methods"], ["merge", "squash", "rebase"])
+
+        rsc_params = rules_by_type["required_status_checks"]["parameters"]
+        self.assertFalse(rsc_params["strict_required_status_checks_policy"])
+        self.assertFalse(rsc_params["do_not_enforce_on_create"])
+        self.assertEqual(
+            rsc_params["required_status_checks"],
+            [
+                {"context": "Commit hygiene / Check commit messages", "integration_id": 15368},
+                {"context": "Check and build", "integration_id": 15368},
+                {"context": "Browser verify", "integration_id": 15368},
+            ],
+        )
+
+        managed_repos = [entry["repository"] for entry in config["managed_repositories"]]
+        self.assertEqual(
+            managed_repos,
+            [
+                "turboism/turboism-www",
+                "turboism/turboism-docs",
+                "turboism/turboism-plugin-directory",
+            ],
+        )
+
+        exceptions = {entry["repository"]: entry for entry in config["exceptions"]}
+        self.assertIn("turboism/cubism-host-artifacts", exceptions)
+        artifacts = exceptions["turboism/cubism-host-artifacts"]
+        self.assertTrue(artifacts["do_not_make_public"])
+        self.assertEqual(artifacts["expected_http_status"], 403)
+        self.assertEqual(artifacts["actions_billing_incident"]["job_id"], 160150737455)
+        self.assertFalse(artifacts["actions_billing_incident"]["commit_hygiene_violation"])
+
+    def test_validate_config_cli_offline(self) -> None:
+        code, stdout, stderr = invoke_cli(["--validate-config", "--json"])
+        self.assertEqual(code, 0, stderr)
+        parsed = json.loads(stdout)
+        self.assertEqual(parsed["status"], "VALID")
+        self.assertEqual(len(parsed["managed_repositories"]), 3)
+        self.assertEqual(parsed["exceptions"], ["turboism/cubism-host-artifacts"])
+
+
+class MockGitHubSyncAndAuditTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.state = MockGitHubState()
+        self.server, self.api_base = start_mock_server(self.state)
+
+    def tearDown(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+
+    def test_audit_detects_drift_and_reports_private_exception_without_403_crash(self) -> None:
+        code, stdout, stderr = invoke_cli(
+            ["--mode", "audit", "--api-base", self.api_base, "--json"],
+            env_overrides={"GITHUB_TOKEN": None, "GH_TOKEN": None},
+        )
+        self.assertEqual(code, 1, stderr)
+        report = json.loads(stdout)
+        by_repo = {item["repository"]: item for item in report["results"]}
+        for repo in (
+            "turboism/turboism-www",
+            "turboism/turboism-docs",
+            "turboism/turboism-plugin-directory",
+        ):
+            self.assertEqual(by_repo[repo]["status"], "DRIFT")
+            self.assertFalse(by_repo[repo]["branch_protected"])
+        artifacts = by_repo["turboism/cubism-host-artifacts"]
+        self.assertEqual(artifacts["status"], "KNOWN_EXCEPTION")
+        self.assertEqual(artifacts["observed_http_status"], 403)
+        self.assertFalse(artifacts["ready_to_onboard"])
+
+    def test_apply_requires_explicit_token_and_fails_closed(self) -> None:
+        code, _stdout, stderr = invoke_cli(
+            ["--mode", "apply", "--api-base", self.api_base],
+            env_overrides={"GITHUB_TOKEN": None, "GH_TOKEN": None},
+        )
+        self.assertEqual(code, 2)
+        self.assertIn("fail closed", stderr)
+        self.assertEqual(self.state.requests, [])
+
+    def test_apply_is_idempotent_and_subsequent_audit_passes(self) -> None:
+        fake_token = "ghp_" + "A" * 36
+        # First apply creates protect-main on all 3 public repos.
+        code, stdout, stderr = invoke_cli(
+            ["--mode", "apply", "--api-base", self.api_base, "--json"],
+            env_overrides={"GITHUB_TOKEN": fake_token},
+        )
+        self.assertEqual(code, 0, stderr)
+        first = {item["repository"]: item for item in json.loads(stdout)["results"]}
+        for repo in (
+            "turboism/turboism-www",
+            "turboism/turboism-docs",
+            "turboism/turboism-plugin-directory",
+        ):
+            self.assertEqual(first[repo]["status"], "CREATED")
+        self.assertEqual(first["turboism/cubism-host-artifacts"]["status"], "KNOWN_EXCEPTION")
+
+        # Second apply is a pure no-op (no POST or PUT calls).
+        self.state.requests.clear()
+        code2, stdout2, stderr2 = invoke_cli(
+            ["--mode", "apply", "--api-base", self.api_base, "--json"],
+            env_overrides={"GITHUB_TOKEN": fake_token},
+        )
+        self.assertEqual(code2, 0, stderr2)
+        second = {item["repository"]: item for item in json.loads(stdout2)["results"]}
+        for repo in (
+            "turboism/turboism-www",
+            "turboism/turboism-docs",
+            "turboism/turboism-plugin-directory",
+        ):
+            self.assertEqual(second[repo]["status"], "UNCHANGED")
+        write_calls = [req for req in self.state.requests if req[0] in ("POST", "PUT")]
+        self.assertEqual(write_calls, [])
+
+        # Audit now passes with exit code 0 across all 4 downstream repos.
+        code3, stdout3, stderr3 = invoke_cli(
+            ["--mode", "audit", "--api-base", self.api_base],
+            env_overrides={"GITHUB_TOKEN": fake_token},
+        )
+        self.assertEqual(code3, 0, stderr3)
+        self.assertIn("[IN_SYNC] turboism/turboism-www", stdout3)
+        self.assertIn("[IN_SYNC] turboism/turboism-docs", stdout3)
+        self.assertIn("[IN_SYNC] turboism/turboism-plugin-directory", stdout3)
+        self.assertIn("[KNOWN_EXCEPTION] turboism/cubism-host-artifacts", stdout3)
+
+    def test_apply_updates_drifted_ruleset_via_put(self) -> None:
+        fake_token = "ghp_" + "B" * 36
+        # Create baseline first.
+        code, _stdout, stderr = invoke_cli(
+            ["--mode", "apply", "--api-base", self.api_base, "--repo", "turboism/turboism-www"],
+            env_overrides={"GITHUB_TOKEN": fake_token},
+        )
+        self.assertEqual(code, 0, stderr)
+
+        # Introduce drift: drop Browser verify check.
+        rs = next(iter(self.state.rulesets["turboism/turboism-www"].values()))
+        for rule in rs["rules"]:
+            if rule["type"] == "required_status_checks":
+                rule["parameters"]["required_status_checks"] = [
+                    c
+                    for c in rule["parameters"]["required_status_checks"]
+                    if c["context"] != "Browser verify"
+                ]
+
+        # Audit detects drift.
+        audit_code, audit_out, _ = invoke_cli(
+            [
+                "--mode",
+                "audit",
+                "--api-base",
+                self.api_base,
+                "--repo",
+                "turboism/turboism-www",
+                "--json",
+            ],
+            env_overrides={"GITHUB_TOKEN": fake_token},
+        )
+        self.assertEqual(audit_code, 1)
+        self.assertEqual(json.loads(audit_out)["results"][0]["status"], "DRIFT")
+
+        # Apply repairs drift via PUT.
+        self.state.requests.clear()
+        apply_code, apply_out, apply_err = invoke_cli(
+            [
+                "--mode",
+                "apply",
+                "--api-base",
+                self.api_base,
+                "--repo",
+                "turboism/turboism-www",
+                "--json",
+            ],
+            env_overrides={"GITHUB_TOKEN": fake_token},
+        )
+        self.assertEqual(apply_code, 0, apply_err)
+        self.assertEqual(json.loads(apply_out)["results"][0]["status"], "UPDATED")
+        put_calls = [req for req in self.state.requests if req[0] == "PUT"]
+        self.assertEqual(len(put_calls), 1)
+
+    def test_token_redaction_helper(self) -> None:
+        secret = "ghp_" + "Z" * 36
+        pat = "github_pat_" + "A1_" * 12
+        self.assertNotIn(secret, sdr.redact(f"failed with {secret}"))
+        self.assertNotIn(pat, sdr.redact(f"Authorization: Bearer {pat}"))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

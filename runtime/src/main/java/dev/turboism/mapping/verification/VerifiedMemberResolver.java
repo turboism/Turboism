@@ -434,6 +434,50 @@ public final class VerifiedMemberResolver {
     }
 
     /**
+     * Invokes an existing host single-abstract-method callback whose interface type is declared at
+     * {@code parameterIndex} of the verified method {@code methodAlias}.
+     *
+     * @param methodAlias verified method alias declaring the callback parameter type
+     * @param parameterIndex zero-based parameter index of the callback interface
+     * @param callbackTarget existing host callback instance to invoke (no-op when {@code null})
+     * @return the callback's return value, or {@code null} when {@code callbackTarget} is null
+     */
+    public Object invokeFunctionalArgument(
+            final String methodAlias, final int parameterIndex, final Object callbackTarget) {
+        if (callbackTarget == null) {
+            return null;
+        }
+        final StaticSelector selector = methodSelector(methodAlias);
+        try {
+            final MethodType type = MethodType.fromMethodDescriptorString(selector.descriptor(), hostClassLoader);
+            final Class<?>[] parameterTypes = type.parameterArray();
+            if (parameterIndex < 0 || parameterIndex >= parameterTypes.length) {
+                throw resolutionFailure(methodAlias, "Verified host callback parameter index is out of range.");
+            }
+            final Class<?> callbackType = parameterTypes[parameterIndex];
+            if (!callbackType.isInstance(callbackTarget)) {
+                throw resolutionFailure(methodAlias, "Existing host callback does not match verified parameter type.");
+            }
+            final CallbackProxyMetadata metadata = resolveCallbackProxyMetadata(methodAlias, callbackType, 1);
+            final Method functionalMethod = metadata.functionalMethod();
+            if (functionalMethod.getParameterCount() != 0) {
+                throw resolutionFailure(methodAlias, "Verified host callback is not zero-argument.");
+            }
+            return functionalMethod.invoke(callbackTarget);
+        } catch (InvocationTargetException failure) {
+            dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure.getCause());
+            if (failure.getCause() instanceof RuntimeException runtime) {
+                throw runtime;
+            }
+            throw resolutionFailure(methodAlias, "Chained host callback invocation failed.");
+        } catch (VerifiedAccessException exception) {
+            throw exception;
+        } catch (IllegalAccessException | IllegalArgumentException | LinkageError exception) {
+            throw resolutionFailure(methodAlias, "Chained host callback resolution failed safely.");
+        }
+    }
+
+    /**
      * Creates a host-classloader proxy for one exact parameter type in a verified constructor.
      */
     public Object createFunctionalConstructorArgumentProxy(
