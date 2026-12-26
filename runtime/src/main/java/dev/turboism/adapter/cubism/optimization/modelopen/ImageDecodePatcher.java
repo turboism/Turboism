@@ -41,6 +41,7 @@ import static org.objectweb.asm.Opcodes.RETURN;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.ArrayDeque;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -55,6 +56,9 @@ import org.objectweb.asm.MethodVisitor;
  * accelerates {@code CImageResource.cacheList} registration and removal to amortized O(1).
  */
 final class ImageDecodePatcher {
+
+    private static final String CONTRACT_ID = "modelopen-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final String UT_IMAGE = OptimizationHostNames.UT_IMAGE;
     static final String IMAGE_RESOURCE = "com/live2d/graphics/CImageResource";

@@ -216,6 +216,8 @@ palette.error.command-rejected
 palette.error.command-service-unavailable
 palette.error.command-unavailable
 palette.error.command-unsupported-version
+palette.error.project-open-failed
+palette.error.project-service-unavailable
 palette.footer.hints
 palette.hint
 palette.section.all
@@ -223,6 +225,8 @@ palette.section.pinned
 palette.section.recent
 palette.source.action
 palette.source.command
+palette.source.project.animation
+palette.source.project.model
 palette.source.shell
 plugin.description
 plugin.name

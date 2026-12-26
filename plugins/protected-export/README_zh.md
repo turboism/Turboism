@@ -7,9 +7,9 @@ status: preview
 delivery: store-candidate
 category: workflow
 tags: export, protected, candidate
-turboismApi: "[0.70.0,)"
+turboismApi: "[0.70.20,)"
 requiresCubism: true
-interface: none
+interface: swing
 ---
 
 # Protected Export
@@ -25,7 +25,7 @@ interface: none
 | 分类 | `workflow` |
 | 标签 | export, protected, candidate |
 | 需要 Cubism | 是 |
-| 界面模式 | `none` |
+| 界面模式 | `swing` |
 | 许可证 | 项目许可证 |
 
 ## 功能概述
@@ -40,10 +40,10 @@ interface: none
 
 ## 要求与兼容性
 
-- **SDK API 范围：**`[0.70.0,)`。
+- **SDK API 范围：**`[0.70.20,)`。
 - **Cubism：**需要 Cubism。按精确评审版本（当前为 `5.1.00` 至 `5.3.04`）记录准入；不支持或未评审的宿主在预检时失败关闭。
 - **模型：**仅允许符合条件的模型。包含不支持家族、非存储关键帧、退化几何或缺失配对的模型会收到阻塞原因，而不是部分导出。
-- **界面模式：**`none` —— 插件通过框架动作驱动导出，并经通知与日志报告结果。
+- **界面模式：**`swing` —— 插件通过框架动作与事件驱动的 Swing 导出预检窗口提供交互，并经对话框、通知与日志报告结果。
 
 <!-- compatibility:begin -->
 **Cubism Editor 版本支持（自动生成）：** 全部审核版本（5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05，共 21 个精确版本）.

@@ -268,6 +268,20 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
             final int[] appliedSites = {0};
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                final int version,
+                                final int access,
+                                final String className,
+                                final String signature,
+                                final String superName,
+                                final String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, className, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 final int access,
@@ -280,7 +294,7 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
                             if (RenderPassTraversalTarget.RENDER_IMPL_METHOD.equals(methodName)
                                     && target.renderImplDescriptor().equals(descriptor)) {
                                 return new RenderImplRewriter(
-                                        downstream, target, plan, renderImplContract, appliedSites);
+                                        downstream, classVersion, target, plan, renderImplContract, appliedSites);
                             }
                             if (target.hasRecursiveTraverseMethod()
                                     && RenderPassTraversalTarget.TRAVERSE_METHOD.equals(methodName)
@@ -1065,6 +1079,7 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
 
     private static final class RenderImplRewriter extends MethodVisitor {
 
+        private final int classVersion;
         private final RenderPassTraversalTarget target;
         private final RenderImplPlan plan;
         private final int[] appliedSites;
@@ -1096,11 +1111,13 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
 
         RenderImplRewriter(
                 final MethodVisitor downstream,
+                final int classVersion,
                 final RenderPassTraversalTarget target,
                 final RenderImplPlan plan,
                 final BytecodeContractTable.MethodContract contract,
                 final int[] appliedSites) {
             super(Opcodes.ASM9, downstream);
+            this.classVersion = classVersion;
             this.target = target;
             this.plan = plan;
             this.appliedSites = appliedSites;
@@ -1354,7 +1371,7 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
             super.visitVarInsn(Opcodes.ASTORE, postLabelsLocal);
 
             super.visitLabel(tryStart);
-            SlotBridgeEmitter.emitGetSlot(mv, RenderPassTraversalBridge.PRE_DRAW_LABELS_PROPERTY);
+            SlotBridgeEmitter.emitGetSlot(mv, classVersion, RenderPassTraversalBridge.PRE_DRAW_LABELS_PROPERTY);
             super.visitInsn(Opcodes.DUP);
             super.visitTypeInsn(Opcodes.INSTANCEOF, STRING_ARRAY_DESCRIPTOR);
             super.visitJumpInsn(Opcodes.IFEQ, skipPre);
@@ -1366,7 +1383,7 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
             super.visitInsn(Opcodes.POP);
 
             super.visitLabel(checkPost);
-            SlotBridgeEmitter.emitGetSlot(mv, RenderPassTraversalBridge.POST_DRAW_LABELS_PROPERTY);
+            SlotBridgeEmitter.emitGetSlot(mv, classVersion, RenderPassTraversalBridge.POST_DRAW_LABELS_PROPERTY);
             super.visitInsn(Opcodes.DUP);
             super.visitTypeInsn(Opcodes.INSTANCEOF, STRING_ARRAY_DESCRIPTOR);
             super.visitJumpInsn(Opcodes.IFEQ, skipPost);
@@ -1681,9 +1698,10 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
             super.visitInsn(Opcodes.ACONST_NULL);
             super.visitVarInsn(Opcodes.ASTORE, sortScopeEndLocal);
             SlotBridgeEmitter.emitTypedConsult(
-                    mv, OptimizationProperties.SORT_BATCH_END_PROPERTY, RUNNABLE_OWNER, skipBeginPop);
+                    mv, classVersion, OptimizationProperties.SORT_BATCH_END_PROPERTY, RUNNABLE_OWNER, skipBeginPop);
             super.visitVarInsn(Opcodes.ASTORE, sortScopeEndLocal);
-            SlotBridgeEmitter.emitPredicateConsult(mv, OptimizationProperties.SORT_BATCH_BEGIN_PROPERTY, clearEndPop);
+            SlotBridgeEmitter.emitPredicateConsult(
+                    mv, classVersion, OptimizationProperties.SORT_BATCH_BEGIN_PROPERTY, clearEndPop);
             super.visitVarInsn(Opcodes.ALOAD, plan.cameraLocal());
             SlotBridgeEmitter.emitTest(mv);
             super.visitJumpInsn(Opcodes.IFNE, enterLoop);
