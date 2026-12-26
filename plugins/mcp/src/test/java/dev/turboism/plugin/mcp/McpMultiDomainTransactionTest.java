@@ -51,6 +51,7 @@ final class McpMultiDomainTransactionTest {
             McpAnimationDomain.READ,
             McpAnimationDomain.SCENE_WRITE,
             McpAnimationDomain.KEYFRAME_WRITE,
+            McpAnimationDomain.KEYFRAME_BATCH_WRITE,
             McpAnimationDomain.BAKE,
             McpAnimationDomain.FORM_READ,
             McpAnimationDomain.FORM_WRITE,
