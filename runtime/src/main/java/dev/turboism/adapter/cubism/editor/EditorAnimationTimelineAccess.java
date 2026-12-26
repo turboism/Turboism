@@ -13,11 +13,14 @@ import dev.turboism.sdk.cubism.model.AnimationResourceGroup;
 import dev.turboism.sdk.cubism.model.AnimationResourceTree;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationSceneTrackSettings;
+import dev.turboism.sdk.cubism.model.AnimationTextStyle;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
+import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.Point2;
 import dev.turboism.sdk.ui.UserFileHandle;
+import java.awt.Font;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -628,6 +631,94 @@ final class EditorAnimationTimelineAccess {
         }
         final Object rawText = core.resolver.invoke("cubism.editor-model.text-layer.text", textLayer);
         return rawText instanceof String text ? Optional.of(text) : Optional.empty();
+    }
+
+    Optional<AnimationTextStyle> textStyle(final Object trackSource) {
+        if (!core.resolver.isInstance("cubism.editor-model.track-text.class", trackSource)) {
+            return Optional.empty();
+        }
+        final Object textLayer = core.resolver.invoke("cubism.editor-model.track-text.text-layer", trackSource);
+        if (textLayer == null) {
+            return Optional.empty();
+        }
+        return Optional.of(readTextStyle(core, textLayer));
+    }
+
+    static AnimationTextStyle readTextStyle(final EditorTimelineAccessCore core, final Object textLayer) {
+        final Object rawFont = core.resolver.invoke("cubism.editor-model.text-layer.font", textLayer);
+        if (!(rawFont instanceof Font font)) {
+            throw core.unavailable("Editor animation text layer font is invalid.");
+        }
+        final String fontName = font.getName() != null && !font.getName().isBlank()
+                ? font.getName()
+                : (font.getFamily() != null && !font.getFamily().isBlank() ? font.getFamily() : Font.SANS_SERIF);
+        final int fontStyle = font.getStyle();
+        final float fontSize = core.floatValue(
+                core.resolver.invoke("cubism.editor-model.text-layer.font-size", textLayer),
+                "Editor animation text layer font size");
+        final Color fillColor = readLdColor(
+                core,
+                core.resolver.invoke("cubism.editor-model.text-layer.fill-color", textLayer),
+                "Editor animation text layer fill color");
+        final Color strokeColor = readLdColor(
+                core,
+                core.resolver.invoke("cubism.editor-model.text-layer.draw-color", textLayer),
+                "Editor animation text layer stroke color");
+        final float strokeWidth = core.floatValue(
+                core.resolver.invoke("cubism.editor-model.text-layer.stroke-width", textLayer),
+                "Editor animation text layer stroke width");
+        final float lineFeed = core.floatValue(
+                core.resolver.invoke("cubism.editor-model.text-layer.line-feed", textLayer),
+                "Editor animation text layer line feed");
+        final boolean verticalLine = core.flag(
+                core.resolver.invoke("cubism.editor-model.text-layer.vertical-line", textLayer),
+                "Editor animation text layer vertical line");
+        final int alignCode = core.intValue(
+                core.resolver.invoke("cubism.editor-model.text-layer.text-align", textLayer),
+                "Editor animation text layer text align");
+        final AnimationTextStyle.TextAlignment textAlign = AnimationTextStyle.TextAlignment.fromHostCode(alignCode);
+        final int cap = core.intValue(
+                core.resolver.invoke("cubism.editor-model.text-layer.cap", textLayer),
+                "Editor animation text layer stroke cap");
+        final int join = core.intValue(
+                core.resolver.invoke("cubism.editor-model.text-layer.join", textLayer),
+                "Editor animation text layer stroke join");
+        final float miterLimit = core.floatValue(
+                core.resolver.invoke("cubism.editor-model.text-layer.miter-limit", textLayer),
+                "Editor animation text layer miter limit");
+        return new AnimationTextStyle(
+                fontName,
+                fontStyle,
+                fontSize,
+                fillColor,
+                strokeColor,
+                strokeWidth,
+                lineFeed,
+                verticalLine,
+                textAlign,
+                cap,
+                join,
+                miterLimit);
+    }
+
+    private static Color readLdColor(final EditorTimelineAccessCore core, final Object rawColor, final String label) {
+        core.requireInstance("cubism.editor-model.ld-color.class", rawColor, label + " is invalid.");
+        final float r = clampUnit(
+                core.floatValue(core.resolver.invoke("cubism.editor-model.ld-color.red01", rawColor), label + " red"));
+        final float g = clampUnit(core.floatValue(
+                core.resolver.invoke("cubism.editor-model.ld-color.green01", rawColor), label + " green"));
+        final float b = clampUnit(core.floatValue(
+                core.resolver.invoke("cubism.editor-model.ld-color.blue01", rawColor), label + " blue"));
+        final float a = clampUnit(core.floatValue(
+                core.resolver.invoke("cubism.editor-model.ld-color.alpha01", rawColor), label + " alpha"));
+        return new Color(r, g, b, a);
+    }
+
+    private static float clampUnit(final float value) {
+        if (value <= 0.0f) {
+            return 0.0f;
+        }
+        return Math.min(value, 1.0f);
     }
 
     private AnimationTrackKind trackKind(final Object trackSource) {

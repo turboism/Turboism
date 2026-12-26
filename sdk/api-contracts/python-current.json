@@ -35031,6 +35031,178 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "AnimationTextStyle": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "CAP_BUTT": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 16
+            },
+            "CAP_ROUND": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 17
+            },
+            "CAP_SQUARE": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 18
+            },
+            "DEFAULT_MITER_LIMIT": {
+              "annotation": "ClassVar[float]",
+              "has_default": false,
+              "order": 22
+            },
+            "FONT_STYLE_BOLD": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 13
+            },
+            "FONT_STYLE_BOLD_ITALIC": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 15
+            },
+            "FONT_STYLE_ITALIC": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 14
+            },
+            "FONT_STYLE_PLAIN": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 12
+            },
+            "JOIN_BEVEL": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 21
+            },
+            "JOIN_MITER": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 19
+            },
+            "JOIN_ROUND": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 20
+            },
+            "cap": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 9
+            },
+            "fill_color": {
+              "annotation": "Color",
+              "has_default": true,
+              "order": 3
+            },
+            "font_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "font_size": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            },
+            "font_style": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "join": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 10
+            },
+            "line_feed": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 6
+            },
+            "miter_limit": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 11
+            },
+            "stroke_color": {
+              "annotation": "Color",
+              "has_default": true,
+              "order": 4
+            },
+            "stroke_width": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 5
+            },
+            "text_align": {
+              "annotation": "AnimationTextStyle.TextAlignment",
+              "has_default": true,
+              "order": 8
+            },
+            "vertical_line": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 7
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationTextStyle.TextAlignment": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ALIGN_CENTER": {
+              "annotation": "AnimationTextStyle.TextAlignment",
+              "has_default": false,
+              "order": 1
+            },
+            "ALIGN_LEFT_OR_TOP": {
+              "annotation": "AnimationTextStyle.TextAlignment",
+              "has_default": false,
+              "order": 0
+            },
+            "ALIGN_RIGHT_OR_BOTTOM": {
+              "annotation": "AnimationTextStyle.TextAlignment",
+              "has_default": false,
+              "order": 2
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "from_host_code": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "host_code"
+                  }
+                ],
+                "return_annotation": "AnimationTextStyle.TextAlignment"
+              }
+            ],
+            "host_code": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ]
+          }
+        },
         "AnimationTrack": {
           "bases": [
             "SdkObject"
@@ -35518,6 +35690,21 @@
                 "return_annotation": "None"
               }
             ],
+            "set_text_style": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AnimationTextStyle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "style"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_time_remapped": [
               {
                 "is_async": false,
@@ -35616,6 +35803,14 @@
                 "return_annotation": "str | None"
               }
             ],
+            "text_style": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationTextStyle | None"
+              }
+            ],
             "user_data_events": [
               {
                 "is_async": false,
@@ -35703,6 +35898,25 @@
                   }
                 ],
                 "return_annotation": "AnimationTrackAssetBinding.TextAsset"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "text"
+                  },
+                  {
+                    "annotation": "AnimationTextStyle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "style"
+                  }
+                ],
+                "return_annotation": "AnimationTrackAssetBinding.TextAsset"
               }
             ]
           }
@@ -35745,6 +35959,11 @@
             "SdkRecord"
           ],
           "fields": {
+            "style": {
+              "annotation": "AnimationTextStyle | None",
+              "has_default": true,
+              "order": 1
+            },
             "text": {
               "annotation": "str",
               "has_default": true,
@@ -54230,6 +54449,9 @@
         "SyncType": {
           "annotation": null
         },
+        "TextAlignment": {
+          "annotation": null
+        },
         "TextAsset": {
           "annotation": null
         },
@@ -54281,6 +54503,7 @@
         "AnimationTemplate",
         "AnimationTemplateApplyResult",
         "AnimationTemplateRow",
+        "AnimationTextStyle",
         "AnimationTrack",
         "AnimationTrackAssetBinding",
         "AnimationTrackKind",
@@ -54508,6 +54731,7 @@
         "SourceKind",
         "SpriteData",
         "SyncType",
+        "TextAlignment",
         "TextAsset",
         "TextureInput",
         "TextureInputBinding",
