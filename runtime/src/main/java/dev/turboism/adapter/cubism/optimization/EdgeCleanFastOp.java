@@ -1680,6 +1680,9 @@ public final class EdgeCleanFastOp {
         /**
          * Returns whether full-frame banded edge cleaning resets the rolling median tail scratch
          * at each {@link #WHITE_BAND_ROWS} interior band boundary for this image size.
+         *
+         * @return {@code true} when full-frame banded cleaning resets the rolling median tail
+         *     scratch at each interior band boundary
          */
         public boolean usesBandedMedianReset() {
             return bandedReset;
@@ -1688,6 +1691,9 @@ public final class EdgeCleanFastOp {
         /**
          * Allocates reusable per-band working buffers sized for bands of up to {@code maxBandRows}
          * output rows (including the 3x3 median halo rows when non-degenerate).
+         *
+         * @param maxBandRows maximum number of output rows per band
+         * @return reusable per-band scratch buffers sized for {@code maxBandRows}
          */
         public WhiteBandScratch createScratch(final int maxBandRows) {
             final int clampedBandRows = Math.min(height, Math.max(1, maxBandRows));
@@ -1699,6 +1705,10 @@ public final class EdgeCleanFastOp {
          * Returns the next band end row inside {@code [bandStart, stripEnd)} aligned to the
          * canonical {@link #WHITE_BAND_ROWS} interior band boundaries so median tail resets stay
          * bit-identical to {@link #cleanPixels}.
+         *
+         * @param bandStart inclusive start row of the current band
+         * @param stripEnd exclusive end row of the enclosing strip
+         * @return exclusive end row for the next band within {@code (bandStart, stripEnd]}
          */
         public int nextBandEnd(final int bandStart, final int stripEnd) {
             if (degenerate) {
@@ -1713,6 +1723,10 @@ public final class EdgeCleanFastOp {
         /**
          * Returns the maximum number of output rows produced by any single band within
          * {@code [yStart, yEnd)} when stepping via {@link #nextBandEnd(int, int)}.
+         *
+         * @param yStart inclusive start row of the range
+         * @param yEnd exclusive end row of the range
+         * @return maximum number of rows in any band within {@code [yStart, yEnd)}
          */
         public int maxBandRowsInRange(final int yStart, final int yEnd) {
             int maxRows = 0;
@@ -1732,6 +1746,10 @@ public final class EdgeCleanFastOp {
          * Computes strip boundary row indices {@code [0, y1, ..., height]} aligned to canonical
          * {@link #WHITE_BAND_ROWS} interior band boundaries for parallel strip PNG encoding, or
          * {@code null} when the image has fewer than two bands.
+         *
+         * @param targetStripCount desired number of parallel strips
+         * @return monotonic strip boundary row indices from {@code 0} to {@code height}, or
+         *     {@code null} when fewer than two bands exist
          */
         public int[] computeAlignedStripBounds(final int targetStripCount) {
             if (degenerate || targetStripCount <= 1) {
@@ -1759,6 +1777,13 @@ public final class EdgeCleanFastOp {
         /**
          * Cleans the contiguous row band {@code [bandStart, bandEnd)} into {@code bandOut} where
          * image row {@code y} is written at offset {@code (y - bandStart) * width}.
+         *
+         * @param bandStart inclusive start row of the band
+         * @param bandEnd exclusive end row of the band
+         * @param bandOut destination ARGB buffer sized for at least {@code (bandEnd - bandStart) * width} pixels
+         * @param scratch reusable per-band working buffers created by {@link #createScratch(int)}
+         * @param resetTailScratch whether to zero the rolling median tail scratch before processing
+         * @param interruptTarget optional thread checked for cooperative interruption, or {@code null}
          */
         public void cleanBand(
                 final int bandStart,

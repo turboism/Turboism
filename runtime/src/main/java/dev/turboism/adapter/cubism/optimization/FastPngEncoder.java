@@ -481,6 +481,8 @@ public final class FastPngEncoder {
 
     /**
      * Returns the target parallel strip count used to partition large images across {@link #STRIP_LANE}.
+     *
+     * @return target number of parallel encoding strips
      */
     public static int targetStripCount() {
         return TARGET_STRIP_COUNT;
@@ -1724,12 +1726,25 @@ public final class FastPngEncoder {
     /** Encodes a single PNG scanline into the provided filtered row buffer. */
     @FunctionalInterface
     public interface RowEncoder {
+        /**
+         * Encodes image row {@code y} into the PNG filtered scanline buffer {@code row}.
+         *
+         * @param y zero-based image row index
+         * @param row destination PNG scanline buffer (filter byte followed by pixel bytes)
+         */
         void encodeRow(int y, byte[] row);
     }
 
     /** Creates a stateful {@link RowEncoder} scoped to one scanline strip {@code [yStart, yEnd)}. */
     @FunctionalInterface
     public interface StripRowEncoderFactory {
+        /**
+         * Creates a strip-local {@link RowEncoder} for the contiguous row range {@code [yStart, yEnd)}.
+         *
+         * @param yStart inclusive start row of the strip
+         * @param yEnd exclusive end row of the strip
+         * @return stateful {@link RowEncoder} for {@code [yStart, yEnd)}
+         */
         RowEncoder create(int yStart, int yEnd);
     }
 }
