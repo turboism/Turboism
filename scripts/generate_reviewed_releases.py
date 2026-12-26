@@ -20,7 +20,9 @@ TABLE = POLICY_JAVA_DIR / "ReviewedReleaseTable.java"
 ENV = Path(".env.example")
 VERSIONS = Path("sdk/src/main/java/dev/turboism/sdk/cubism/command/ReviewedVersions.java")
 INTERNAL_VERSIONS = Path("runtime/src/main/java/dev/turboism/internal/ReviewedVersions.java")
-MCP_VERSIONS = Path("plugins/mcp/src/main/java/dev/turboism/plugin/mcp/support/ReviewedVersions.java")
+MCP_VERSIONS = Path(
+    "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/support/ReviewedVersions.java"
+)
 # Each loader owns its implementation helper; SDK keeps it package-private while internal/MCP support expose it across sub-packages.
 RANGE_OUTPUTS = {
     VERSIONS: ("dev.turboism.sdk.cubism.command", False),
