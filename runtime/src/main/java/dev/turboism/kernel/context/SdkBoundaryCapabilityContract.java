@@ -60,11 +60,16 @@ final class SdkBoundaryCapabilityContract {
         }
     }
 
+    /**
+     * Parses a capability contract JSON stream using the supplied class loader.
+     *
+     * <p>Accepts a {@code null} loader so classes loaded on {@code Boot-Class-Path} resolve via
+     * the bootstrap class loader.</p>
+     */
     static SdkBoundaryCapabilityContract parse(final InputStream stream, final ClassLoader classLoader) {
         if (stream == null) {
             throw new IllegalStateException("SDK boundary capability contract stream must not be null");
         }
-        Objects.requireNonNull(classLoader, "classLoader");
         final JsonNode root;
         try {
             root = RuntimeJson.strict().readTree(stream);
