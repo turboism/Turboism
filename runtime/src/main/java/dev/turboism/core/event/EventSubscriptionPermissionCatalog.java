@@ -131,7 +131,15 @@ public final class EventSubscriptionPermissionCatalog {
         }
     }
 
-    static Set<String> requiredPermissions(final Class<? extends EventBus.TurboismEvent> subscriptionType) {
+    /**
+     * Returns the immutable set of domain or intercept permission IDs required for the given
+     * event type. Root supertypes return an empty set because authorization is evaluated per
+     * concrete event type at delivery time.
+     *
+     * @param subscriptionType event class or supertype
+     * @return immutable set of required permission IDs
+     */
+    public static Set<String> requiredPermissions(final Class<? extends EventBus.TurboismEvent> subscriptionType) {
         return CACHE.get(Objects.requireNonNull(subscriptionType, "subscriptionType")).permissions;
     }
 
