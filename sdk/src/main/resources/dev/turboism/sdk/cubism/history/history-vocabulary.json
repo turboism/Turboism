@@ -1906,6 +1906,10 @@
     "arity": 1,
     "i18nKey": "history.value.domain.groups"
   }, {
+    "name": "DOMAIN_HAS_LAYER_INPUT",
+    "arity": 1,
+    "i18nKey": "history.value.domain.has-layer-input"
+  }, {
     "name": "DOMAIN_INPUTS",
     "arity": 1,
     "i18nKey": "history.value.domain.inputs"
@@ -1917,6 +1921,10 @@
     "name": "DOMAIN_KEY_VALUE",
     "arity": 1,
     "i18nKey": "history.value.domain.key-value"
+  }, {
+    "name": "DOMAIN_LAYER_INPUTS",
+    "arity": 1,
+    "i18nKey": "history.value.domain.layer-inputs"
   }, {
     "name": "DOMAIN_LOCKED",
     "arity": 1,
@@ -1957,6 +1965,10 @@
     "name": "DOMAIN_READY",
     "arity": 1,
     "i18nKey": "history.value.domain.ready"
+  }, {
+    "name": "DOMAIN_REPLACED",
+    "arity": 1,
+    "i18nKey": "history.value.domain.replaced"
   }, {
     "name": "DOMAIN_REPEAT",
     "arity": 1,

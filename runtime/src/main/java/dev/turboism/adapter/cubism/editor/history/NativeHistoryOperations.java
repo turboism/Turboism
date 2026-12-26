@@ -94,7 +94,8 @@ public final class NativeHistoryOperations {
             return Optional.empty();
         }
         if (resolved == CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT
-                && (!"MODEL_IMAGE_INPUT".equals(targetType) || detail.changes().size() != 2)) {
+                && (!MODEL_IMAGE_INPUT_TARGET.equals(targetType)
+                        || (detail.changes().size() != 2 && !isSingleTextureInputBinding(detail)))) {
             return Optional.empty();
         }
         return Optional.of(new Resolution(resolved, subjectOf(detail)));
@@ -180,17 +181,33 @@ public final class NativeHistoryOperations {
      * texture-input rebind.
      */
     private static boolean isSingleTextureInputRebind(final List<HistoryEntryDetail> leaves) {
+        if (leaves.size() == 1) {
+            return isSingleTextureInputBinding(leaves.get(0));
+        }
         if (leaves.size() != 2) {
             return false;
         }
         for (final HistoryEntryDetail leaf : leaves) {
             if (leaf.targets().size() != 1
-                    || !"MODEL_IMAGE_INPUT".equals(leaf.targets().get(0).type())
+                    || !MODEL_IMAGE_INPUT_TARGET.equals(leaf.targets().get(0).type())
                     || leaf.changes().size() != 1) {
                 return false;
             }
         }
         return true;
+    }
+
+    private static boolean isSingleTextureInputBinding(final HistoryEntryDetail detail) {
+        if (detail.targets().size() != 1
+                || !MODEL_IMAGE_INPUT_TARGET.equals(detail.targets().get(0).type())
+                || detail.changes().size() != 1) {
+            return false;
+        }
+        final HistoryChange change = detail.changes().get(0);
+        return change.operation() == HistoryChange.Operation.SET
+                && change.property()
+                        .filter(TEXTURE_INPUT_BINDING_PROPERTY::equals)
+                        .isPresent();
     }
 
     /**
@@ -295,6 +312,10 @@ public final class NativeHistoryOperations {
      * <p>The decoder already bounds the projected tree, so these are a second guard against a
      * detail that was built some other way.</p>
      */
+    private static final String MODEL_IMAGE_INPUT_TARGET = "MODEL_IMAGE_INPUT";
+
+    private static final String TEXTURE_INPUT_BINDING_PROPERTY = "textureInputBinding";
+
     private static final int MAX_GROUP_DEPTH = 8;
 
     private static final int MAX_GROUP_LEAVES = 128;

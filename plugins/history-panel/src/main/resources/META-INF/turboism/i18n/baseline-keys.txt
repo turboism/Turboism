@@ -389,9 +389,11 @@ history.value.domain.fps
 history.value.domain.freeze-mode
 history.value.domain.freeze-pos
 history.value.domain.groups
+history.value.domain.has-layer-input
 history.value.domain.inputs
 history.value.domain.key-frames
 history.value.domain.key-value
+history.value.domain.layer-inputs
 history.value.domain.locked
 history.value.domain.morph-targets
 history.value.domain.mute
@@ -403,6 +405,7 @@ history.value.domain.range-x
 history.value.domain.range-y
 history.value.domain.ready
 history.value.domain.repeat
+history.value.domain.replaced
 history.value.domain.scenes
 history.value.domain.sources
 history.value.domain.start
