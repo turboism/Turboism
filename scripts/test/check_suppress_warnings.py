@@ -26,8 +26,18 @@ from __future__ import annotations
 import argparse
 from bisect import bisect_right
 import re
+import sys
 from dataclasses import dataclass
 from pathlib import Path
+
+_SCRIPTS_DIR = str(Path(__file__).resolve().parents[1])
+if _SCRIPTS_DIR not in sys.path:
+    sys.path.insert(0, _SCRIPTS_DIR)
+from turboism_dev.plugin_sources import (
+    PLUGIN_ROOT,
+    PLUGIN_SOURCE_BUCKET,
+    iter_plugin_main_java_files,
+)
 
 
 CORE_PRODUCTION_ROOTS = (
@@ -40,8 +50,7 @@ CORE_PRODUCTION_ROOTS = (
     "runtime/src/main/java",
     "runtime/src/tooling/java",
 )
-PLUGIN_ROOT = "plugins"
-PLUGIN_REPORT_BUCKET = "plugins/*/src/main/java"
+PLUGIN_REPORT_BUCKET = PLUGIN_SOURCE_BUCKET
 
 # Recorded ratchet ceilings for production Java sources (core + runtime tooling + plugins).
 # Lower these constants whenever suppressions are removed or documented.
@@ -252,16 +261,10 @@ def scan_repository(repo_root: Path) -> list[SuppressionFinding]:
             rel_path = java_file.relative_to(repo_root).as_posix()
             text = java_file.read_text(encoding="utf-8")
             findings.extend(scan_java_text(rel_path, text))
-    plugins_dir = repo_root / PLUGIN_ROOT
-    if plugins_dir.is_dir():
-        for plugin_dir in sorted(plugins_dir.iterdir()):
-            src_main = plugin_dir / "src" / "main" / "java"
-            if not src_main.is_dir():
-                continue
-            for java_file in sorted(src_main.rglob("*.java")):
-                rel_path = java_file.relative_to(repo_root).as_posix()
-                text = java_file.read_text(encoding="utf-8")
-                findings.extend(scan_java_text(rel_path, text))
+    for java_file in iter_plugin_main_java_files(repo_root):
+        rel_path = java_file.relative_to(repo_root).as_posix()
+        text = java_file.read_text(encoding="utf-8")
+        findings.extend(scan_java_text(rel_path, text))
     return findings
 
 
