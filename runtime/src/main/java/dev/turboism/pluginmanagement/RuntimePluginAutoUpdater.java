@@ -14,13 +14,13 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.core.version.PluginVersion;
 import dev.turboism.core.version.VersionRange;
 import dev.turboism.internal.core.CoreUpdateService;
-import dev.turboism.kernel.PythonInterpreterPreflight;
 import dev.turboism.pluginmanagement.PluginAutoUpdatePlanner.PlannedUpdate;
 import dev.turboism.pluginmanagement.PluginCatalog.CatalogArtifact;
 import dev.turboism.pluginmanagement.PluginCatalog.CatalogRelease;
 import dev.turboism.pluginmanagement.PluginCatalogClient.CatalogFetchResult;
 import dev.turboism.pluginmanagement.PluginCatalogVerifier.PluginCatalogVerificationException;
 import dev.turboism.runtime.exec.RuntimeThreads;
+import dev.turboism.script.host.PythonInterpreterPreflight;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.runtime.RuntimeSettingsService;
@@ -112,7 +112,7 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
     private final CopyOnWriteArrayList<Consumer<Snapshot>> listeners = new CopyOnWriteArrayList<>();
     private final List<PluginCatalogClient.DownloadControl> activeDownloadControls = new ArrayList<>();
 
-    private volatile dev.turboism.kernel.PluginHotReloadCoordinator hotReloadCoordinator;
+    private volatile dev.turboism.core.plugin.PluginHotReloadPort hotReloadCoordinator;
     private volatile boolean sessionSafeMode;
     private boolean automaticEnabled;
     private Snapshot snapshot = Snapshot.idle();
@@ -255,7 +255,7 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
     }
 
     /** Binds the runtime hot-reload coordinator to apply updates without restart when safe. */
-    public void bindHotReloadCoordinator(final dev.turboism.kernel.PluginHotReloadCoordinator coordinator) {
+    public void bindHotReloadCoordinator(final dev.turboism.core.plugin.PluginHotReloadPort coordinator) {
         this.hotReloadCoordinator = coordinator;
     }
 
@@ -1204,6 +1204,7 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
         }
     }
 
+    // Snapshot reference identity ensures delivery aborts if a newer snapshot superseded it.
     @SuppressWarnings("ReferenceEquality")
     private void deliver(final Snapshot candidate, final long expectedGeneration) {
         if (candidate == null) return;

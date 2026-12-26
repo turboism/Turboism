@@ -27,7 +27,7 @@ public final class TextureAtlasLifecycleEvents {
     public void attachEventBroker(final RuntimeEventBroker broker) {
         final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
         synchronized (this) {
-            if (eventBroker != null && eventBroker != value) {
+            if (eventBroker != null && eventBroker != value && !eventBroker.isSynchronousOnly()) {
                 throw new IllegalStateException("Texture-atlas lifecycle events already belong to another broker.");
             }
             eventBroker = value;
@@ -43,6 +43,49 @@ public final class TextureAtlasLifecycleEvents {
     /** Announces that one texture-atlas operation took effect. */
     public void on(final TextureAtlasLifecycleEvent.Operation operation) {
         publish(new TextureAtlasLifecycleEvent.On(Objects.requireNonNull(operation, "operation")));
+    }
+
+    /**
+     * Consults the synchronous {@link TextureAtlasLifecycleEvent.BeforeVeto} state for one pending
+     * texture-atlas operation.
+     *
+     * <p>The consult runs on the calling thread before the operation is announced or applied. A
+     * retained reason means a subscriber keeps the current atlas layout, so the caller returns
+     * without publishing {@code Before}, {@code On} or {@code After}. An unbound broker, an
+     * unsupported host version or a subscriber failure always allows the host operation.</p>
+     *
+     * @param operation the operation that is about to run
+     * @param algorithmId the selected layout algorithm, empty when the operation selects none
+     * @return the retained cancellation reason, or empty when the operation may proceed
+     */
+    public Optional<String> veto(
+            final TextureAtlasLifecycleEvent.Operation operation, final Optional<String> algorithmId) {
+        Objects.requireNonNull(operation, "operation");
+        Objects.requireNonNull(algorithmId, "algorithmId");
+        final RuntimeEventBroker broker = eventBroker;
+        if (broker == null) {
+            return Optional.empty();
+        }
+        try {
+            return broker.publishRuntimeCancellableScoped(TextureAtlasLifecycleEvent.BeforeVeto.class, () -> {
+                final TextureAtlasLifecycleEvent.BeforeVeto.Callback callback =
+                        TextureAtlasLifecycleEvent.BeforeVeto.openCallback(operation, algorithmId);
+                return new RuntimeEventBroker.CancellableCallback() {
+                    @Override
+                    public TextureAtlasLifecycleEvent.BeforeVeto event() {
+                        return callback.event();
+                    }
+
+                    @Override
+                    public void close() {
+                        callback.close();
+                    }
+                };
+            });
+        } catch (RuntimeException | Error failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return Optional.empty();
+        }
     }
 
     /** Announces that one texture-atlas operation settled. */

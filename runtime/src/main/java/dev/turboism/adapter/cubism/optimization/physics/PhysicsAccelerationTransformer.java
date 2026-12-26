@@ -141,6 +141,20 @@ public final class PhysicsAccelerationTransformer implements ClassFileTransforme
             final int[] appliedSites = {0};
             final ClassVisitor visitor =
                     HostClassWriters.preservingClassVersion(bytes, new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                final int version,
+                                final int access,
+                                final String name,
+                                final String signature,
+                                final String superName,
+                                final String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, name, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 final int access,
@@ -163,7 +177,8 @@ public final class PhysicsAccelerationTransformer implements ClassFileTransforme
                             final int hostMaxLocals = DynamicLocalAllocator.scanMaxLocals(bytes, method, descriptor);
                             final DynamicLocalAllocator allocator =
                                     DynamicLocalAllocator.above(hostMaxLocals, methodContract.scratchSlots());
-                            return new FastPathMethodVisitor(delegate, target, kind, methodContract, allocator);
+                            return new FastPathMethodVisitor(
+                                    delegate, classVersion, target, kind, methodContract, allocator);
                         }
                     });
             reader.accept(visitor, ClassReader.EXPAND_FRAMES);
@@ -268,6 +283,7 @@ public final class PhysicsAccelerationTransformer implements ClassFileTransforme
     }
 
     private static final class FastPathMethodVisitor extends MethodVisitor {
+        private final int classVersion;
         private final PhysicsAccelerationTarget target;
         private final MethodKind kind;
         private final BytecodeContractTable.MethodContract methodContract;
@@ -275,11 +291,13 @@ public final class PhysicsAccelerationTransformer implements ClassFileTransforme
 
         private FastPathMethodVisitor(
                 final MethodVisitor delegate,
+                final int classVersion,
                 final PhysicsAccelerationTarget target,
                 final MethodKind kind,
                 final BytecodeContractTable.MethodContract methodContract,
                 final DynamicLocalAllocator allocator) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.target = target;
             this.kind = kind;
             this.methodContract = methodContract;
@@ -291,12 +309,15 @@ public final class PhysicsAccelerationTransformer implements ClassFileTransforme
             super.visitCode();
             final Label fallback = new Label();
             switch (kind) {
-                case FIND_PARAMETER -> PhysicsMethodEmitters.emitFindParameterFastPath(mv, fallback);
-                case RESET_VERTICES -> PhysicsMethodEmitters.emitResetVerticesFastPath(mv, allocator, fallback);
+                case FIND_PARAMETER -> PhysicsMethodEmitters.emitFindParameterFastPath(mv, classVersion, fallback);
+                case RESET_VERTICES ->
+                    PhysicsMethodEmitters.emitResetVerticesFastPath(mv, classVersion, allocator, fallback);
                 case STEP_VERTICES ->
-                    PhysicsMethodEmitters.emitStepVerticesFastPath(mv, target, methodContract, allocator, fallback);
+                    PhysicsMethodEmitters.emitStepVerticesFastPath(
+                            mv, classVersion, target, methodContract, allocator, fallback);
                 case EVALUATE_SOURCE ->
-                    PhysicsMethodEmitters.emitEvaluateSourceFastPath(mv, target, methodContract, allocator, fallback);
+                    PhysicsMethodEmitters.emitEvaluateSourceFastPath(
+                            mv, classVersion, target, methodContract, allocator, fallback);
             }
             mv.visitLabel(fallback);
         }

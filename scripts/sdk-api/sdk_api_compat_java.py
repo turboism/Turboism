@@ -9,8 +9,24 @@ additive changes and ``@Deprecated`` backward-compatible shims.
 from __future__ import annotations
 
 from dataclasses import dataclass
+import json
+from pathlib import Path
 import re
-from typing import Iterable
+from typing import Any, Iterable
+
+try:
+    from turboism_dev.java_source import strip_java_noise
+except ImportError:  # pragma: no cover - fallback when invoked without scripts/ on sys.path
+    _JAVA_NOISE_FALLBACK = re.compile(
+        r"//[^\n]*|/\*.*?\*/|\"(?:\\.|[^\"\\])*\"|'(?:\\.|[^'\\])*'",
+        re.DOTALL,
+    )
+
+    def strip_java_noise(text: str) -> str:
+        def _repl(match: re.Match[str]) -> str:
+            return "".join("\n" if ch == "\n" else " " for ch in match.group(0))
+
+        return _JAVA_NOISE_FALLBACK.sub(_repl, text)
 
 
 VISIBILITY_RANK = {
@@ -24,6 +40,341 @@ TYPE_KIND_FLAGS = frozenset({"interface", "enum", "annotation", "record"})
 DEPRECATED_DESCRIPTOR = "Ljava/lang/Deprecated;"
 SEMVER_RE = re.compile(r"^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$")
 MIN_DEPRECATION_MINOR_WINDOW = 1
+RETIREMENT_MANIFEST_SCHEMA_VERSION = 1
+RETIREMENT_KINDS = frozenset({"type", "field", "method", "constructor", "record_component"})
+_SKIPPED_PLUGIN_DIRS = frozenset({"build", ".gradle", ".git"})
+
+
+class RetirementManifestError(ValueError):
+    """Raised when a versioned SDK API retirement manifest is malformed or invalid."""
+
+
+@dataclass(frozen=True)
+class RetirementEntry:
+    """One explicitly approved major-version Java SDK symbol retirement."""
+
+    symbol: str
+    kind: str
+    remove_in_major: int
+    replacement: str
+    rationale: str
+    check_plugin_callers: bool = True
+
+
+@dataclass(frozen=True)
+class RetirementManifest:
+    """Parsed versioned Java SDK retirement manifest (``sdk/api-contracts/retirements.json``)."""
+
+    schema_version: int = RETIREMENT_MANIFEST_SCHEMA_VERSION
+    entries: tuple[RetirementEntry, ...] = ()
+    check_plugin_callers: bool = True
+
+    def find(self, symbol: str, kind: str) -> RetirementEntry | None:
+        for entry in self.entries:
+            if entry.symbol == symbol and entry.kind == kind:
+                return entry
+        return None
+
+
+def _is_strict_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _validate_retirement_symbol(symbol: str, kind: str) -> None:
+    if kind == "constructor":
+        if "#<init>" not in symbol:
+            raise RetirementManifestError(
+                f"retirement entry for constructor must contain '#<init>': {symbol!r}"
+            )
+    elif kind == "method":
+        if "#" not in symbol or "#<init>" in symbol:
+            raise RetirementManifestError(
+                f"retirement entry for method must use 'Owner#name(desc)ret' format: {symbol!r}"
+            )
+    elif kind in ("field", "record_component"):
+        if "#" in symbol or "." not in symbol:
+            raise RetirementManifestError(
+                f"retirement entry for {kind} must use 'Owner.name' format: {symbol!r}"
+            )
+    elif kind == "type":
+        if "#" in symbol:
+            raise RetirementManifestError(
+                f"retirement entry for type must not contain '#': {symbol!r}"
+            )
+
+
+def parse_retirement_manifest(data: Any) -> RetirementManifest:
+    """Validate and parse a decoded JSON retirement manifest object."""
+    if not isinstance(data, dict):
+        raise RetirementManifestError("retirement manifest root must be a JSON object")
+
+    schema_version = data.get("schema_version")
+    if not _is_strict_int(schema_version) or schema_version != RETIREMENT_MANIFEST_SCHEMA_VERSION:
+        raise RetirementManifestError(
+            f"unsupported retirement manifest schema_version {schema_version!r} "
+            f"(expected {RETIREMENT_MANIFEST_SCHEMA_VERSION})"
+        )
+
+    manifest_check_callers = data.get("check_plugin_callers", True)
+    if not isinstance(manifest_check_callers, bool):
+        raise RetirementManifestError(
+            "retirement manifest 'check_plugin_callers' must be a boolean"
+        )
+
+    raw_entries = data.get("entries")
+    if not isinstance(raw_entries, list):
+        raise RetirementManifestError("retirement manifest 'entries' must be a JSON array")
+
+    entries: list[RetirementEntry] = []
+    seen_symbols: set[str] = set()
+    for idx, item in enumerate(raw_entries):
+        if not isinstance(item, dict):
+            raise RetirementManifestError(f"retirement manifest entry[{idx}] must be a JSON object")
+
+        symbol = item.get("symbol")
+        if not isinstance(symbol, str) or not symbol.strip() or symbol != symbol.strip():
+            raise RetirementManifestError(
+                f"retirement manifest entry[{idx}] 'symbol' must be a non-empty trimmed string"
+            )
+        if symbol in seen_symbols:
+            raise RetirementManifestError(
+                f"duplicate symbol {symbol!r} in retirement manifest entries"
+            )
+        seen_symbols.add(symbol)
+
+        kind = item.get("kind")
+        if not isinstance(kind, str) or kind not in RETIREMENT_KINDS:
+            raise RetirementManifestError(
+                f"retirement manifest entry[{idx}] ({symbol!r}) has invalid kind {kind!r}; "
+                f"expected one of {sorted(RETIREMENT_KINDS)}"
+            )
+        _validate_retirement_symbol(symbol, kind)
+
+        remove_in_major = item.get("remove_in_major")
+        if not _is_strict_int(remove_in_major) or remove_in_major <= 0:
+            raise RetirementManifestError(
+                f"retirement manifest entry[{idx}] ({symbol!r}) 'remove_in_major' must be an "
+                f"integer > 0, got {remove_in_major!r}"
+            )
+
+        replacement = item.get("replacement")
+        if not isinstance(replacement, str) or not replacement.strip():
+            raise RetirementManifestError(
+                f"retirement manifest entry[{idx}] ({symbol!r}) 'replacement' must be a non-empty string"
+            )
+
+        rationale = item.get("rationale")
+        if not isinstance(rationale, str) or not rationale.strip():
+            raise RetirementManifestError(
+                f"retirement manifest entry[{idx}] ({symbol!r}) 'rationale' must be a non-empty string"
+            )
+
+        entry_check_callers = item.get("check_plugin_callers", manifest_check_callers)
+        if not isinstance(entry_check_callers, bool):
+            raise RetirementManifestError(
+                f"retirement manifest entry[{idx}] ({symbol!r}) 'check_plugin_callers' must be a boolean"
+            )
+
+        entries.append(
+            RetirementEntry(
+                symbol=symbol,
+                kind=kind,
+                remove_in_major=remove_in_major,
+                replacement=replacement.strip(),
+                rationale=rationale.strip(),
+                check_plugin_callers=entry_check_callers,
+            )
+        )
+
+    return RetirementManifest(
+        schema_version=schema_version,
+        entries=tuple(entries),
+        check_plugin_callers=manifest_check_callers,
+    )
+
+
+def load_retirement_manifest(path: Path) -> RetirementManifest:
+    """Read, parse, and validate a retirement manifest JSON file from disk."""
+    try:
+        raw_text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise RetirementManifestError(f"failed to read retirement manifest {path}: {exc}") from exc
+    try:
+        data = json.loads(raw_text)
+    except json.JSONDecodeError as exc:
+        raise RetirementManifestError(
+            f"failed to parse JSON in retirement manifest {path}: {exc}"
+        ) from exc
+    return parse_retirement_manifest(data)
+
+
+def _surface_contains_symbol(surface: JavaApiSurface, symbol: str, kind: str) -> bool:
+    if kind == "type":
+        return any(cls.display_name == symbol for cls in surface.classes.values())
+    if kind == "field":
+        return any(fld.display_name == symbol for fld in surface.fields.values())
+    if kind == "record_component":
+        return any(comp.display_name == symbol for comp in surface.record_components.values())
+    if kind == "constructor":
+        return any(
+            meth.is_constructor and meth.display_name == symbol for meth in surface.methods.values()
+        )
+    if kind == "method":
+        return any(
+            not meth.is_constructor and meth.display_name == symbol
+            for meth in surface.methods.values()
+        )
+    return False
+
+
+def validate_retirement_manifest(
+    manifest: RetirementManifest,
+    baselines: Iterable[tuple[JavaApiSurface, str | None]],
+    *,
+    current_version: str | None = None,
+) -> list[CompatibilityViolation]:
+    """Validate manifest entries against all resolved Java baselines and the current version.
+
+    Reports:
+      - ``JAVA_RETIREMENT_INVALID_TARGET_MAJOR`` when an entry targets the current (or older)
+        major version without any resolved baseline from a strictly lower major version.
+      - ``JAVA_RETIREMENT_ENTRY_STALE`` when an entry's symbol no longer exists in any resolved
+        baseline surface, prompting timely cleanup of ``sdk/api-contracts/retirements.json``.
+    """
+    baseline_list = list(baselines)
+    if not manifest.entries or not baseline_list:
+        return []
+
+    cur_ver = _parse_semver(current_version) if current_version else None
+    parsed_baseline_vers = [
+        ver
+        for _surface, raw_ver in baseline_list
+        if raw_ver is not None and (ver := _parse_semver(raw_ver)) is not None
+    ]
+
+    violations: list[CompatibilityViolation] = []
+    for entry in manifest.entries:
+        if cur_ver is not None and entry.remove_in_major <= cur_ver[0]:
+            has_older_major_baseline = any(b_ver[0] < cur_ver[0] for b_ver in parsed_baseline_vers)
+            if not has_older_major_baseline:
+                violations.append(
+                    CompatibilityViolation(
+                        surface="java",
+                        code="JAVA_RETIREMENT_INVALID_TARGET_MAJOR",
+                        symbol=entry.symbol,
+                        message=(
+                            f"retirement entry targets major {entry.remove_in_major}, which points to "
+                            f"current or past major of version {current_version} without crossing a major boundary"
+                        ),
+                        remediation=(
+                            f"Set remove_in_major to a future major version (> {cur_ver[0]}) or remove "
+                            "this entry from sdk/api-contracts/retirements.json."
+                        ),
+                    )
+                )
+
+        if not any(
+            _surface_contains_symbol(surface, entry.symbol, entry.kind)
+            for surface, _raw_ver in baseline_list
+        ):
+            violations.append(
+                CompatibilityViolation(
+                    surface="java",
+                    code="JAVA_RETIREMENT_ENTRY_STALE",
+                    symbol=entry.symbol,
+                    message=(
+                        "retirement manifest entry no longer exists in any resolved baseline surface"
+                    ),
+                    remediation=(
+                        f"Remove the obsolete '{entry.symbol}' entry from sdk/api-contracts/retirements.json."
+                    ),
+                )
+            )
+
+    return violations
+
+
+def _iter_plugin_java_files(plugins_dir: Path) -> list[Path]:
+    if not plugins_dir.is_dir():
+        return []
+    files: list[Path] = []
+    for path in sorted(plugins_dir.rglob("*.java")):
+        if any(part in _SKIPPED_PLUGIN_DIRS for part in path.relative_to(plugins_dir).parts):
+            continue
+        files.append(path)
+    return files
+
+
+def _source_references_entry(stripped: str, entry: RetirementEntry) -> bool:
+    if entry.kind == "type":
+        pkg_name = entry.symbol.rsplit(".", 1)[0] if "." in entry.symbol else ""
+        simple_name = entry.symbol.rsplit(".", 1)[-1].rsplit("$", 1)[-1]
+        if pkg_name and pkg_name not in stripped:
+            return False
+        return re.search(rf"\b{re.escape(simple_name)}\b", stripped) is not None
+
+    if entry.kind == "method":
+        owner_part, member_part = entry.symbol.split("#", 1)
+        method_name = member_part.split("(", 1)[0]
+        owner_simple = owner_part.rsplit(".", 1)[-1].rsplit("$", 1)[-1]
+        if re.search(rf"(?:\.|::)\s*{re.escape(method_name)}\b", stripped) is not None:
+            return True
+        return (
+            re.search(rf"\b{re.escape(owner_simple)}\b", stripped) is not None
+            and re.search(rf"\b{re.escape(method_name)}\s*\(", stripped) is not None
+        )
+
+    if entry.kind == "constructor":
+        owner_part = entry.symbol.split("#", 1)[0]
+        pkg_name = owner_part.rsplit(".", 1)[0] if "." in owner_part else ""
+        owner_simple = owner_part.rsplit(".", 1)[-1].rsplit("$", 1)[-1]
+        if pkg_name and pkg_name not in stripped:
+            return False
+        if (
+            re.search(
+                rf"\bnew\s+(?:[A-Za-z0-9_$.]+\.)?{re.escape(owner_simple)}\s*(?:<[^>]*>)?\s*\(",
+                stripped,
+            )
+            is not None
+        ):
+            return True
+        if re.search(rf"\b{re.escape(owner_simple)}\s*::\s*new\b", stripped) is not None:
+            return True
+        return (
+            re.search(
+                rf"\bextends\s+(?:[A-Za-z0-9_$.]+\.)?{re.escape(owner_simple)}\b",
+                stripped,
+            )
+            is not None
+        )
+
+    if entry.kind in ("field", "record_component"):
+        _owner_part, member_name = entry.symbol.rsplit(".", 1)
+        return re.search(rf"(?:\.|::)\s*{re.escape(member_name)}\b", stripped) is not None
+
+    return False
+
+
+def find_plugin_callers(
+    plugins_dir: Path,
+    entry: RetirementEntry,
+    *,
+    _cache: dict[Path, str] | None = None,
+) -> list[str]:
+    """Return sorted relative paths of Java files under ``plugins_dir`` referencing ``entry``."""
+    if not plugins_dir.is_dir():
+        return []
+    matches: list[str] = []
+    for java_file in _iter_plugin_java_files(plugins_dir):
+        if _cache is not None and java_file in _cache:
+            stripped = _cache[java_file]
+        else:
+            stripped = strip_java_noise(java_file.read_text(encoding="utf-8"))
+            if _cache is not None:
+                _cache[java_file] = stripped
+        if _source_references_entry(stripped, entry):
+            matches.append(java_file.relative_to(plugins_dir).as_posix())
+    return matches
 
 
 @dataclass(frozen=True)
@@ -384,18 +735,143 @@ def _deprecation_window_elapsed(
     return (current_ver[1] - since_ver[1]) >= min_minor_window
 
 
+@dataclass
+class _RetirementContext:
+    manifest: RetirementManifest | None
+    current_version: str | None
+    baseline_version: str | None
+    plugins_dir: Path | None
+    plugin_source_cache: dict[Path, str]
+
+    def evaluate(
+        self,
+        *,
+        symbol: str,
+        kind: str,
+        baseline_annotations: str,
+        fallback_owner_annotations: str | None = None,
+    ) -> tuple[bool, str | None, str | None]:
+        """Return ``(allowed, block_reason, block_remediation)`` for a removed symbol."""
+        if self.manifest is None:
+            return False, None, None
+        entry = self.manifest.find(symbol, kind)
+        if entry is None:
+            return False, None, None
+
+        cur_ver = _parse_semver(self.current_version) if self.current_version else None
+        base_ver = _parse_semver(self.baseline_version) if self.baseline_version else None
+        if cur_ver is None or base_ver is None:
+            return (
+                False,
+                (
+                    f"retirement entry targets major {entry.remove_in_major}, but current version "
+                    f"({self.current_version!r}) or baseline version ({self.baseline_version!r}) "
+                    "is not a valid SemVer version"
+                ),
+                (
+                    "Provide valid SemVer current and baseline versions and only remove retired "
+                    f"symbols when crossing into major >= {entry.remove_in_major}."
+                ),
+            )
+
+        if cur_ver[0] < entry.remove_in_major or cur_ver[0] <= base_ver[0]:
+            return (
+                False,
+                (
+                    f"retirement entry targets major {entry.remove_in_major}, but current version "
+                    f"{self.current_version} has not crossed a major version boundary from "
+                    f"baseline {self.baseline_version}"
+                ),
+                (
+                    "Keep the @Deprecated symbol intact in the current major line; removal is "
+                    f"only permitted when current major >= {entry.remove_in_major} and > baseline major "
+                    f"({base_ver[0]})."
+                ),
+            )
+
+        dep = parse_deprecated_annotation(baseline_annotations)
+        if (dep is None or not dep.for_removal) and fallback_owner_annotations is not None:
+            owner_dep = parse_deprecated_annotation(fallback_owner_annotations)
+            if owner_dep is not None and owner_dep.for_removal:
+                dep = owner_dep
+
+        if dep is None or not dep.for_removal:
+            return (
+                False,
+                (
+                    "retirement entry blocked because the baseline symbol is not marked "
+                    "@Deprecated(since = ..., forRemoval = true)"
+                ),
+                (
+                    "First ship a baseline with @Deprecated(since = ..., forRemoval = true) "
+                    f"and wait at least {MIN_DEPRECATION_MINOR_WINDOW} minor release(s) before retiring."
+                ),
+            )
+
+        since_ver = _parse_semver(dep.since) if dep.since else None
+        if since_ver is None or not _deprecation_window_elapsed(
+            since_ver, cur_ver, MIN_DEPRECATION_MINOR_WINDOW
+        ):
+            return (
+                False,
+                (
+                    f"retirement entry blocked because the minimum {MIN_DEPRECATION_MINOR_WINDOW}-minor-release "
+                    f"deprecation window since {dep.since!r} has not elapsed for {self.current_version}"
+                ),
+                (
+                    f"Wait until at least {MIN_DEPRECATION_MINOR_WINDOW} minor release(s) after "
+                    f"a valid @Deprecated(since = ...) version before retiring."
+                ),
+            )
+
+        if (
+            entry.check_plugin_callers
+            and self.plugins_dir is not None
+            and self.plugins_dir.is_dir()
+        ):
+            callers = find_plugin_callers(
+                self.plugins_dir,
+                entry,
+                _cache=self.plugin_source_cache,
+            )
+            if callers:
+                preview = ", ".join(callers[:5])
+                if len(callers) > 5:
+                    preview += f" (+{len(callers) - 5} more)"
+                return (
+                    False,
+                    f"retirement entry blocked because residual callers remain in plugins/: {preview}",
+                    (
+                        f"Migrate all in-repo plugin callers to {entry.replacement} before removing "
+                        f"{symbol}."
+                    ),
+                )
+
+        return True, None, None
+
+
 def check_java_compatibility(
     baseline: JavaApiSurface,
     current: JavaApiSurface,
     *,
     current_version: str | None = None,
+    baseline_version: str | None = None,
+    retirements: RetirementManifest | None = None,
+    plugins_dir: Path | None = None,
 ) -> list[CompatibilityViolation]:
     """Compare ``baseline`` against ``current`` and return all breaking-change violations."""
     violations: list[CompatibilityViolation] = []
-    _check_classes(baseline, current, violations)
-    _check_fields(baseline, current, violations)
-    _check_record_components(baseline, current, violations)
-    _check_methods(baseline, current, violations)
+    retirement_ctx = _RetirementContext(
+        manifest=retirements,
+        current_version=current_version,
+        baseline_version=baseline_version,
+        plugins_dir=plugins_dir,
+        plugin_source_cache={},
+    )
+    _check_classes(baseline, current, violations, retirement_ctx)
+    _check_fields(baseline, current, violations, retirement_ctx)
+    _check_record_components(baseline, current, violations, retirement_ctx)
+    _check_methods(baseline, current, violations, retirement_ctx)
     _check_added_abstract_methods(baseline, current, violations)
     _check_deprecation_lifecycle(baseline, current, violations, current_version=current_version)
     return violations
@@ -527,25 +1003,60 @@ def _check_deprecation_lifecycle(
             )
 
 
+def _enclosing_retired_type_annotations(
+    baseline: JavaApiSurface,
+    current: JavaApiSurface,
+    class_name: str,
+    retirement_ctx: _RetirementContext,
+) -> str | None:
+    if "$" not in class_name or retirement_ctx.manifest is None:
+        return None
+    enclosing_name = class_name.rsplit("$", 1)[0]
+    if enclosing_name in current.classes:
+        return None
+    enclosing = baseline.classes.get(enclosing_name)
+    if enclosing is None:
+        return None
+    if retirement_ctx.manifest.find(enclosing.display_name, "type") is None:
+        return None
+    return enclosing.annotations
+
+
 def _check_classes(
     baseline: JavaApiSurface,
     current: JavaApiSurface,
     violations: list[CompatibilityViolation],
+    retirement_ctx: _RetirementContext,
 ) -> None:
     for name in sorted(baseline.classes):
         old = baseline.classes[name]
         new = current.classes.get(name)
         if new is None:
+            allowed, block_reason, block_remediation = retirement_ctx.evaluate(
+                symbol=old.display_name,
+                kind="type",
+                baseline_annotations=old.annotations,
+                fallback_owner_annotations=_enclosing_retired_type_annotations(
+                    baseline, current, name, retirement_ctx
+                ),
+            )
+            if allowed:
+                continue
+            message = "public/protected SDK type was removed or renamed"
+            remediation = (
+                "Restore the type or keep it as a @Deprecated backward-compatible shim/delegate "
+                "so third-party plugins continue to link and compile."
+            )
+            if block_reason is not None:
+                message = f"{message} ({block_reason})"
+                remediation = block_remediation or remediation
             violations.append(
                 CompatibilityViolation(
                     surface="java",
                     code="JAVA_TYPE_REMOVED",
                     symbol=old.display_name,
-                    message="public/protected SDK type was removed or renamed",
-                    remediation=(
-                        "Restore the type or keep it as a @Deprecated backward-compatible shim/delegate "
-                        "so third-party plugins continue to link and compile."
-                    ),
+                    message=message,
+                    remediation=remediation,
                 )
             )
             continue
@@ -683,23 +1194,36 @@ def _check_fields(
     baseline: JavaApiSurface,
     current: JavaApiSurface,
     violations: list[CompatibilityViolation],
+    retirement_ctx: _RetirementContext,
 ) -> None:
     for key in sorted(baseline.fields):
         old = baseline.fields[key]
         if old.owner not in current.classes:
-            # Already reported as JAVA_TYPE_REMOVED.
+            # Already reported as JAVA_TYPE_REMOVED (or retired with its owning type).
             continue
         new = current.fields.get(key)
         if new is None:
             new = _find_inherited_field(current, old.owner, old.name)
         if new is None:
+            allowed, block_reason, block_remediation = retirement_ctx.evaluate(
+                symbol=old.display_name,
+                kind="field",
+                baseline_annotations=old.annotations,
+            )
+            if allowed:
+                continue
+            message = f"public/protected field (descriptor {old.descriptor}) was removed or renamed"
+            remediation = "Restore the field or keep it as a @Deprecated backward-compatible alias."
+            if block_reason is not None:
+                message = f"{message} ({block_reason})"
+                remediation = block_remediation or remediation
             violations.append(
                 CompatibilityViolation(
                     surface="java",
                     code="JAVA_FIELD_REMOVED",
                     symbol=old.display_name,
-                    message=f"public/protected field (descriptor {old.descriptor}) was removed or renamed",
-                    remediation="Restore the field or keep it as a @Deprecated backward-compatible alias.",
+                    message=message,
+                    remediation=remediation,
                 )
             )
             continue
@@ -786,6 +1310,7 @@ def _check_record_components(
     baseline: JavaApiSurface,
     current: JavaApiSurface,
     violations: list[CompatibilityViolation],
+    retirement_ctx: _RetirementContext,
 ) -> None:
     for key in sorted(baseline.record_components):
         old = baseline.record_components[key]
@@ -793,13 +1318,27 @@ def _check_record_components(
             continue
         new = current.record_components.get(key)
         if new is None:
+            accessor = baseline.methods.get((old.owner, old.name, f"(){old.descriptor}"))
+            allowed, block_reason, block_remediation = retirement_ctx.evaluate(
+                symbol=old.display_name,
+                kind="record_component",
+                baseline_annotations=old.annotations,
+                fallback_owner_annotations=accessor.annotations if accessor is not None else None,
+            )
+            if allowed:
+                continue
+            message = f"record component '{old.name}' ({old.descriptor}) was removed or renamed"
+            remediation = "Preserve existing record components in order; append new components at the end with a delegating constructor for the old signature."
+            if block_reason is not None:
+                message = f"{message} ({block_reason})"
+                remediation = block_remediation or remediation
             violations.append(
                 CompatibilityViolation(
                     surface="java",
                     code="JAVA_RECORD_COMPONENT_REMOVED",
                     symbol=old.display_name,
-                    message=f"record component '{old.name}' ({old.descriptor}) was removed or renamed",
-                    remediation="Preserve existing record components in order; append new components at the end with a delegating constructor for the old signature.",
+                    message=message,
+                    remediation=remediation,
                 )
             )
             continue
@@ -844,16 +1383,24 @@ def _check_methods(
     baseline: JavaApiSurface,
     current: JavaApiSurface,
     violations: list[CompatibilityViolation],
+    retirement_ctx: _RetirementContext,
 ) -> None:
     for key in sorted(baseline.methods):
         old = baseline.methods[key]
         if old.owner not in current.classes:
-            # Already reported as JAVA_TYPE_REMOVED.
+            # Already reported as JAVA_TYPE_REMOVED (or retired with its owning type).
             continue
         new = current.methods.get(key)
         if new is None and "static" not in old.flags:
             new = _find_inherited_method(current, old.owner, old.name, old.descriptor)
         if new is None:
+            allowed, block_reason, block_remediation = retirement_ctx.evaluate(
+                symbol=old.display_name,
+                kind="constructor" if old.is_constructor else "method",
+                baseline_annotations=old.annotations,
+            )
+            if allowed:
+                continue
             same_name = current.methods_by_owner_name(old.owner, old.name)
             if old.is_constructor:
                 code = "JAVA_CONSTRUCTOR_REMOVED"
@@ -885,6 +1432,9 @@ def _check_methods(
                     "Restore the method or keep it as a @Deprecated delegating method "
                     "forwarding to the replacement."
                 )
+            if block_reason is not None:
+                detail = f"{detail} ({block_reason})"
+                remediation = block_remediation or remediation
             violations.append(
                 CompatibilityViolation(
                     surface="java",

@@ -636,6 +636,71 @@
     "changeOperation": "SET",
     "property": "genericUndo",
     "operation": "EXECUTE_EDITOR_COMMAND"
+  }, {
+    "targetType": "ALIAS",
+    "changeOperation": "SET",
+    "property": "drawOrder",
+    "operation": "UPDATE_ALIAS_PROPERTIES"
+  }, {
+    "targetType": "ALIAS",
+    "changeOperation": "SET",
+    "property": "opacity",
+    "operation": "UPDATE_ALIAS_PROPERTIES"
+  }, {
+    "targetType": "ALIAS",
+    "changeOperation": "SET",
+    "property": "multiplyColor",
+    "operation": "UPDATE_ALIAS_PROPERTIES"
+  }, {
+    "targetType": "ALIAS",
+    "changeOperation": "SET",
+    "property": "screenColor",
+    "operation": "UPDATE_ALIAS_PROPERTIES"
+  }, {
+    "targetType": "PARAMETER",
+    "changeOperation": "SET",
+    "property": "name",
+    "operation": "UPDATE_PARAMETER_DEFINITION"
+  }, {
+    "targetType": "PARAMETER",
+    "changeOperation": "SET",
+    "property": "defaultValue",
+    "operation": "UPDATE_PARAMETER_DEFINITION"
+  }, {
+    "targetType": "PARAMETER",
+    "changeOperation": "SET",
+    "property": "minValue",
+    "operation": "UPDATE_PARAMETER_DEFINITION"
+  }, {
+    "targetType": "PARAMETER",
+    "changeOperation": "SET",
+    "property": "maxValue",
+    "operation": "UPDATE_PARAMETER_DEFINITION"
+  }, {
+    "targetType": "PARAMETER",
+    "changeOperation": "SET",
+    "property": "repeat",
+    "operation": "UPDATE_PARAMETER_DEFINITION"
+  }, {
+    "targetType": "PARAMETER_GROUP",
+    "changeOperation": "SET",
+    "property": "name",
+    "operation": "RENAME_PARAMETER_GROUP"
+  }, {
+    "targetType": "PART",
+    "changeOperation": "SET",
+    "property": "drawOrder",
+    "operation": "UPDATE_PART_PROPERTIES"
+  }, {
+    "targetType": "PART",
+    "changeOperation": "SET",
+    "property": "multiplyColor",
+    "operation": "UPDATE_PART_PROPERTIES"
+  }, {
+    "targetType": "PART",
+    "changeOperation": "SET",
+    "property": "screenColor",
+    "operation": "UPDATE_PART_PROPERTIES"
   } ],
   "targetOperations": [ {
     "targetType": "ART_PATH",
@@ -851,6 +916,14 @@
     "operation": "UPDATE_BLEND_SHAPE_BINDING"
   }, {
     "targetType": "MORPH_TARGET",
+    "changeOperation": "REMOVE",
+    "operation": "UPDATE_BLEND_SHAPE_BINDING"
+  }, {
+    "targetType": "BLEND_SHAPE_BINDING",
+    "changeOperation": "ADD",
+    "operation": "UPDATE_BLEND_SHAPE_BINDING"
+  }, {
+    "targetType": "BLEND_SHAPE_BINDING",
     "changeOperation": "REMOVE",
     "operation": "UPDATE_BLEND_SHAPE_BINDING"
   }, {

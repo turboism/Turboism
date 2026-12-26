@@ -192,6 +192,7 @@ public final class RuntimeEventBroker {
      * Returns session-scoped mutable observation state owned by Runtime rather than any plugin
      * generation. The key type identifies one observation family and must be shared-parent code.
      */
+    // Map keys are Class<T> tokens paired with matching AtomicReference<T> baselines.
     @SuppressWarnings("unchecked")
     public <T> AtomicReference<T> observationBaseline(final Class<T> keyType) {
         Objects.requireNonNull(keyType, "keyType");
@@ -677,7 +678,7 @@ public final class RuntimeEventBroker {
         Objects.requireNonNull(candidate, "candidate");
         Objects.requireNonNull(validator, "validator");
         final List<EventSubscription<? extends EventBus.TurboismEvent>> plan = registry.dispatchPlan(eventType);
-        if (plan.isEmpty()) {
+        if (!hasActiveSubscription(plan)) {
             return new TransformResult<>(initialValue, java.util.Optional.empty());
         }
         final int depth = syncVetoDepth.get();
@@ -748,6 +749,15 @@ public final class RuntimeEventBroker {
         }
     }
 
+    private static boolean hasActiveSubscription(final List<EventSubscription<? extends EventBus.TurboismEvent>> plan) {
+        for (int i = 0, size = plan.size(); i < size; i++) {
+            if (plan.get(i).active()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * Invokes Runtime-owned synchronous cancellable subscribers and returns the retained veto.
      *
@@ -803,7 +813,7 @@ public final class RuntimeEventBroker {
         Objects.requireNonNull(eventType, "eventType");
         Objects.requireNonNull(callbackFactory, "callbackFactory");
         final List<EventSubscription<? extends EventBus.TurboismEvent>> plan = registry.dispatchPlan(eventType);
-        if (plan.isEmpty()) {
+        if (!hasActiveSubscription(plan)) {
             return java.util.Optional.empty();
         }
         final int depth = syncVetoDepth.get();
@@ -953,6 +963,7 @@ public final class RuntimeEventBroker {
             }
             return () -> registry.removeCustom(routeKey, subscription);
         }
+        // Descriptor pairs eventType with a handler already guarded by eventType.cast().
         @SuppressWarnings({"unchecked", "rawtypes"})
         final Registration registration = subscribe(
                 owner,

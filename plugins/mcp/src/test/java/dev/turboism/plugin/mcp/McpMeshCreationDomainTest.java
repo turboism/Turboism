@@ -235,12 +235,10 @@ class McpMeshCreationDomainTest {
                 McpMeshCreationDomain.CREATE,
                 McpMeshCreationDomain.RESULT)) {
             assertTrue(f.tools.registration(name).exactOutputSchema());
-            assertEquals(
-                    !McpMeshCreationDomain.CREATE.equals(name),
-                    f.tools.registration(name).transactionEligible());
+            assertTrue(f.tools.registration(name).transactionEligible());
         }
         assertEquals(
-                McpOperationEffect.TRANSACTION_CONTROL,
+                McpOperationEffect.UNDOABLE_WRITE,
                 f.tools.registration(McpMeshCreationDomain.CREATE).effect());
         var bad = new LinkedHashMap<>(request("Face", null));
         bad.put("path", "/tmp/arbitrary");

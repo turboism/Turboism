@@ -232,16 +232,24 @@ public final class SwingUndoDecoderRegistry {
             }
 
             if (isExactInstance(resolver, EditorSwingHistorySliceLoader.NATIVE_BRIDGE_CLASS_ALIAS, edit)) {
-                final String rawBridgeLabel = presentationName(edit);
-                final String bridgeLabel = DEFAULT_PRESENTATION_NAME.equals(rawBridgeLabel) ? label : rawBridgeLabel;
                 final Optional<HistoryEntryDetail> bridged =
-                        decodeNativeBridge(resolver, edit, bridgeLabel, label, budget, depth);
+                        decodeNativeBridge(resolver, edit, label, label, budget, depth);
                 if (bridged.isPresent()) {
                     final HistoryEntryDetail detail = bridged.orElseThrow();
                     final boolean limited = detail.degradationCode()
                             .filter("history.swing.depth-or-node-limit"::equals)
                             .isPresent();
-                    return new SwingDecodeResult(limited ? label : bridgeLabel, significant, domain, detail, !limited);
+                    return new SwingDecodeResult(label, significant, domain, detail, !limited);
+                }
+            }
+
+            final Optional<List<?>> tableBatchEdits = uiCore.readTableBatchEdits(resolver, edit);
+            if (tableBatchEdits.isPresent()) {
+                final Optional<CompoundProjection> projected = projectChildGroup(
+                        resolver, tableBatchEdits.orElseThrow(), domain, label, budget, depth, false, false);
+                if (projected.isPresent()) {
+                    return new SwingDecodeResult(
+                            label, significant, domain, projected.orElseThrow().detail(), true);
                 }
             }
 
@@ -476,7 +484,11 @@ public final class SwingUndoDecoderRegistry {
             if (childDetail.detailLevel() != HistoryAction.DetailLevel.FULL) {
                 allFull = false;
             }
-            if (childDetail.group().map(HistoryGroup::truncated).orElse(false)) {
+            if (childDetail.group().map(HistoryGroup::truncated).orElse(false)
+                    || childDetail
+                            .degradationCode()
+                            .filter("history.swing.depth-or-node-limit"::equals)
+                            .isPresent()) {
                 truncated = true;
             }
             projected.add(childDetail);

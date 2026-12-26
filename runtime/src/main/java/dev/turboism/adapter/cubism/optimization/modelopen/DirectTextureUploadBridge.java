@@ -40,6 +40,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 import java.util.function.IntFunction;
 
 /**
@@ -78,10 +79,18 @@ public final class DirectTextureUploadBridge {
     private static final int[] EXPECTED_ABGR_BAND_OFFSETS = {3, 2, 1, 0};
     private static final int BORDER_ZERO = 0;
     private static final int UNPACK_ALIGNMENT_ONE = 1;
+    private static final int UNPACK_ALIGNMENT_EIGHT = 8;
     private static final int UNPACK_ZERO = 0;
     private static final int TEX_COUNT_ONE = 1;
     private static final int MIP_LEVEL_BASE = 0;
     private static final int ZERO_OFFSET = 0;
+    private static final int GL_SCRATCH_LENGTH = 5;
+    private static final int SCRATCH_TEX_ID = 0;
+    private static final int SCRATCH_UNPACK_ALIGNMENT = 1;
+    private static final int SCRATCH_UNPACK_ROW_LENGTH = 2;
+    private static final int SCRATCH_UNPACK_SKIP_ROWS = 3;
+    private static final int SCRATCH_UNPACK_SKIP_PIXELS = 4;
+    private static final int GL_CAPABILITY_CACHE_SLOTS = 4;
 
     private static final int MAX_DIMENSION = 16_384;
     private static final long MAX_TOTAL_PIXELS = (long) MAX_DIMENSION * MAX_DIMENSION;
@@ -155,6 +164,11 @@ public final class DirectTextureUploadBridge {
     private static long prepackedCacheBytes;
     private static long prepackCacheGeneration;
     private static final ThreadLocal<byte[]> ROW_SCRATCH = new ThreadLocal<>();
+    private static final ThreadLocal<int[]> GL_INT_SCRATCH = ThreadLocal.withInitial(() -> new int[GL_SCRATCH_LENGTH]);
+    private static final Object GL_CAPABILITY_CACHE_LOCK = new Object();
+    private static final AtomicReferenceArray<GlCapabilities> GL_CAPABILITY_CACHE =
+            new AtomicReferenceArray<>(GL_CAPABILITY_CACHE_SLOTS);
+    private static int nextGlCapabilitySlot;
     private static final AtomicLong STRIPED_GL3_UPLOADS = new AtomicLong();
     private static final AtomicLong DIRECT_GL3_SINGLE_UPLOADS = new AtomicLong();
     private static final AtomicLong OVERSIZED_DIRECT_ALLOCATIONS = new AtomicLong();
@@ -799,7 +813,8 @@ public final class DirectTextureUploadBridge {
         try {
             final long poolGeneration = POOL_RELEASE_GENERATION.get();
             final int requiredBytes = dstW * dstH * BYTES_PER_PIXEL;
-            final boolean directGl3 = canUseStripedGl3(handles, gl3);
+            final GlCapabilities caps = resolveGlCapabilities(handles, gl3);
+            final boolean directGl3 = handles.supportsStripedGl3() && caps.isGl3;
             final ByteBuffer prepacked = tryConsumePrepackedRgba(image, dstW, dstH, flipY);
             if (prepacked != null) {
                 if (prepacked.isDirect()) {
@@ -808,9 +823,9 @@ public final class DirectTextureUploadBridge {
                                 ? prepacked
                                 : prepacked.slice().order(ByteOrder.nativeOrder());
                         if (directGl3) {
-                            return uploadSingleBufferGl3(handles, shader, gl3, dstW, dstH, mipmap, view);
+                            return uploadSingleBufferGl3(handles, caps, shader, gl3, dstW, dstH, mipmap, view);
                         }
-                        return uploadViaTextureIo(handles, shader, gl3, dstW, dstH, mipmap, view);
+                        return uploadViaTextureIo(handles, caps, shader, gl3, dstW, dstH, mipmap, view);
                     } finally {
                         returnDirectBuffer(prepacked, poolGeneration);
                     }
@@ -824,15 +839,15 @@ public final class DirectTextureUploadBridge {
                             ? pooled
                             : pooled.slice().order(ByteOrder.nativeOrder());
                     if (directGl3) {
-                        return uploadSingleBufferGl3(handles, shader, gl3, dstW, dstH, mipmap, view);
+                        return uploadSingleBufferGl3(handles, caps, shader, gl3, dstW, dstH, mipmap, view);
                     }
-                    return uploadViaTextureIo(handles, shader, gl3, dstW, dstH, mipmap, view);
+                    return uploadViaTextureIo(handles, caps, shader, gl3, dstW, dstH, mipmap, view);
                 } finally {
                     returnDirectBuffer(pooled, poolGeneration);
                 }
             }
             if (requiredBytes > MAX_POOLED_BUFFER_BYTES && directGl3) {
-                return uploadStripedGl3(handles, shader, gl3, image, dstW, dstH, mipmap, flipY);
+                return uploadStripedGl3(handles, caps, shader, gl3, image, dstW, dstH, mipmap, flipY);
             }
             final ByteBuffer pooled = borrowDirectBuffer(requiredBytes);
             try {
@@ -843,9 +858,9 @@ public final class DirectTextureUploadBridge {
                         ? pooled
                         : pooled.slice().order(ByteOrder.nativeOrder());
                 if (directGl3) {
-                    return uploadSingleBufferGl3(handles, shader, gl3, dstW, dstH, mipmap, view);
+                    return uploadSingleBufferGl3(handles, caps, shader, gl3, dstW, dstH, mipmap, view);
                 }
-                return uploadViaTextureIo(handles, shader, gl3, dstW, dstH, mipmap, view);
+                return uploadViaTextureIo(handles, caps, shader, gl3, dstW, dstH, mipmap, view);
             } finally {
                 returnDirectBuffer(pooled, poolGeneration);
             }
@@ -856,6 +871,7 @@ public final class DirectTextureUploadBridge {
 
     private static int uploadViaTextureIo(
             final JoglHandles handles,
+            final GlCapabilities caps,
             final Object shader,
             final Object gl3,
             final int dstW,
@@ -863,8 +879,8 @@ public final class DirectTextureUploadBridge {
             final boolean mipmap,
             final ByteBuffer view)
             throws Throwable {
-        final Object profile = handles.getGlProfile.invoke(gl3);
-        final Object textureData = handles.newTextureData.invoke(
+        final Object profile = handles.getGlProfile.invokeExact(gl3);
+        final Object textureData = handles.newTextureData.invokeExact(
                 profile,
                 GL_RGBA8,
                 dstW,
@@ -876,28 +892,28 @@ public final class DirectTextureUploadBridge {
                 false,
                 false,
                 (Buffer) view,
-                null);
-        final Object texture = handles.newTexture.invoke(gl3, textureData);
+                (Object) null);
+        final Object texture = handles.newTexture.invokeExact(gl3, textureData);
         if (handles.checkGlError != null) {
-            handles.checkGlError.invoke(shader, gl3, MSG_CREATE_TEXTURE, false);
+            handles.checkGlError.invokeExact(shader, gl3, MSG_CREATE_TEXTURE, false);
         }
-        final boolean autoMipmap = (boolean) handles.isUsingAutoMipmapGeneration.invoke(texture);
-        final boolean isGl3 = (boolean) handles.isGl3.invoke(gl3);
-        if (mipmap && !autoMipmap && isGl3) {
-            final int rawTexObj = (int) handles.getTextureObjectNoArg.invoke(texture);
-            handles.glBindTexture.invoke(gl3, GL_TEXTURE_2D, rawTexObj);
-            handles.glGenerateMipmap.invoke(gl3, GL_TEXTURE_2D);
+        final boolean autoMipmap = (boolean) handles.isUsingAutoMipmapGeneration.invokeExact(texture);
+        if (mipmap && !autoMipmap && caps.isGl3) {
+            final int rawTexObj = (int) handles.getTextureObjectNoArg.invokeExact(texture);
+            handles.glBindTexture.invokeExact(gl3, GL_TEXTURE_2D, rawTexObj);
+            handles.glGenerateMipmap.invokeExact(gl3, GL_TEXTURE_2D);
             if (handles.checkGlError != null) {
-                handles.checkGlError.invoke(shader, gl3, MSG_GENERATE_MIPMAP_GL3, false);
+                handles.checkGlError.invokeExact(shader, gl3, MSG_GENERATE_MIPMAP_GL3, false);
             }
         }
-        handles.enableTexture.invoke(texture, gl3);
-        handles.bindTexture.invoke(texture, gl3);
-        return (int) handles.getTextureObject.invoke(texture, gl3);
+        handles.enableTexture.invokeExact(texture, gl3);
+        handles.bindTexture.invokeExact(texture, gl3);
+        return (int) handles.getTextureObject.invokeExact(texture, gl3);
     }
 
     private static int uploadSingleBufferGl3(
             final JoglHandles handles,
+            final GlCapabilities caps,
             final Object shader,
             final Object gl3,
             final int dstW,
@@ -905,36 +921,24 @@ public final class DirectTextureUploadBridge {
             final boolean mipmap,
             final ByteBuffer pixels)
             throws Throwable {
-        final int[] texIds = new int[TEX_COUNT_ONE];
-        handles.glGenTextures.invoke(gl3, TEX_COUNT_ONE, texIds, ZERO_OFFSET);
-        final int texId = texIds[ZERO_OFFSET];
+        final int[] scratch = GL_INT_SCRATCH.get();
+        handles.glGenTextures.invokeExact(gl3, TEX_COUNT_ONE, scratch, SCRATCH_TEX_ID);
+        final int texId = scratch[SCRATCH_TEX_ID];
         if (texId <= 0) {
             throw new IllegalStateException("glGenTextures returned invalid texture id: " + texId);
         }
         try {
-            handles.glBindTexture.invoke(gl3, GL_TEXTURE_2D, texId);
-            final int[] prevAlignment = new int[TEX_COUNT_ONE];
-            handles.glGetIntegerv.invoke(gl3, GL_UNPACK_ALIGNMENT, prevAlignment, ZERO_OFFSET);
-            final boolean isGl2Gl3 = handles.isGl2Gl3 != null && (boolean) handles.isGl2Gl3.invoke(gl3);
-            int[] prevRowLength = null;
-            int[] prevSkipRows = null;
-            int[] prevSkipPixels = null;
-            if (isGl2Gl3) {
-                prevRowLength = new int[TEX_COUNT_ONE];
-                prevSkipRows = new int[TEX_COUNT_ONE];
-                prevSkipPixels = new int[TEX_COUNT_ONE];
-                handles.glGetIntegerv.invoke(gl3, GL_UNPACK_ROW_LENGTH, prevRowLength, ZERO_OFFSET);
-                handles.glGetIntegerv.invoke(gl3, GL_UNPACK_SKIP_ROWS, prevSkipRows, ZERO_OFFSET);
-                handles.glGetIntegerv.invoke(gl3, GL_UNPACK_SKIP_PIXELS, prevSkipPixels, ZERO_OFFSET);
-            }
+            handles.glBindTexture.invokeExact(gl3, GL_TEXTURE_2D, texId);
+            readUnpackState(handles, gl3, caps.isGl2Gl3, scratch);
+            final int prevAlignment = scratch[SCRATCH_UNPACK_ALIGNMENT];
+            final int prevRowLength = caps.isGl2Gl3 ? scratch[SCRATCH_UNPACK_ROW_LENGTH] : UNPACK_ZERO;
+            final int prevSkipRows = caps.isGl2Gl3 ? scratch[SCRATCH_UNPACK_SKIP_ROWS] : UNPACK_ZERO;
+            final int prevSkipPixels = caps.isGl2Gl3 ? scratch[SCRATCH_UNPACK_SKIP_PIXELS] : UNPACK_ZERO;
+            final boolean changeAlignment = needsAlignmentReset(prevAlignment, dstW);
             try {
-                handles.glPixelStorei.invoke(gl3, GL_UNPACK_ALIGNMENT, UNPACK_ALIGNMENT_ONE);
-                if (isGl2Gl3) {
-                    handles.glPixelStorei.invoke(gl3, GL_UNPACK_ROW_LENGTH, UNPACK_ZERO);
-                    handles.glPixelStorei.invoke(gl3, GL_UNPACK_SKIP_ROWS, UNPACK_ZERO);
-                    handles.glPixelStorei.invoke(gl3, GL_UNPACK_SKIP_PIXELS, UNPACK_ZERO);
-                }
-                handles.glTexImage2D.invoke(
+                applyUploadUnpackState(
+                        handles, gl3, changeAlignment, caps.isGl2Gl3, prevRowLength, prevSkipRows, prevSkipPixels);
+                handles.glTexImage2D.invokeExact(
                         gl3,
                         GL_TEXTURE_2D,
                         MIP_LEVEL_BASE,
@@ -949,59 +953,55 @@ public final class DirectTextureUploadBridge {
                 restoreUnpackState(
                         handles,
                         gl3,
-                        prevAlignment[ZERO_OFFSET],
-                        isGl2Gl3,
+                        changeAlignment,
+                        prevAlignment,
+                        caps.isGl2Gl3,
                         prevRowLength,
                         prevSkipRows,
                         prevSkipPixels);
             }
-            finalizeDirectGl3Texture(handles, shader, gl3, texId, mipmap);
+            finalizeDirectGl3Texture(handles, caps, shader, gl3, texId, mipmap);
             DIRECT_GL3_SINGLE_UPLOADS.incrementAndGet();
             return texId;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            cleanupFailedTexture(handles, gl3, texIds, failure);
+            cleanupFailedTexture(handles, gl3, scratch, texId, failure);
             throw failure;
         }
     }
 
     private static void finalizeDirectGl3Texture(
-            final JoglHandles handles, final Object shader, final Object gl3, final int texId, final boolean mipmap)
+            final JoglHandles handles,
+            final GlCapabilities caps,
+            final Object shader,
+            final Object gl3,
+            final int texId,
+            final boolean mipmap)
             throws Throwable {
         final int minFilter = mipmap ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR;
-        handles.glTexParameteri.invoke(gl3, GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, minFilter);
-        handles.glTexParameteri.invoke(gl3, GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        final boolean clampToEdge = (boolean) handles.isExtensionAvailable.invoke(gl3, EXT_GL_VERSION_1_2)
-                || !(boolean) handles.isGl2.invoke(gl3);
-        final int wrapMode = clampToEdge ? GL_CLAMP_TO_EDGE : GL_CLAMP;
-        handles.glTexParameteri.invoke(gl3, GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrapMode);
-        handles.glTexParameteri.invoke(gl3, GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrapMode);
+        handles.glTexParameteri.invokeExact(gl3, GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, minFilter);
+        handles.glTexParameteri.invokeExact(gl3, GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        handles.glTexParameteri.invokeExact(gl3, GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, caps.wrapMode);
+        handles.glTexParameteri.invokeExact(gl3, GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, caps.wrapMode);
         if (handles.checkGlError != null) {
-            handles.checkGlError.invoke(shader, gl3, MSG_CREATE_TEXTURE, false);
+            handles.checkGlError.invokeExact(shader, gl3, MSG_CREATE_TEXTURE, false);
         }
         if (mipmap) {
-            handles.glGenerateMipmap.invoke(gl3, GL_TEXTURE_2D);
+            handles.glGenerateMipmap.invokeExact(gl3, GL_TEXTURE_2D);
             if (handles.checkGlError != null) {
-                handles.checkGlError.invoke(shader, gl3, MSG_GENERATE_MIPMAP_GL3, false);
+                handles.checkGlError.invokeExact(shader, gl3, MSG_GENERATE_MIPMAP_GL3, false);
             }
         }
         // Match JOGL Texture.enable(gl) / bind(gl): enable only outside core profile, leave texture bound.
-        final boolean isGlCore = handles.isGlCore != null && (boolean) handles.isGlCore.invoke(gl3);
-        if (!isGlCore && handles.glEnable != null) {
-            handles.glEnable.invoke(gl3, GL_TEXTURE_2D);
+        if (!caps.isGlCore && handles.glEnable != null) {
+            handles.glEnable.invokeExact(gl3, GL_TEXTURE_2D);
         }
-        handles.glBindTexture.invoke(gl3, GL_TEXTURE_2D, texId);
-    }
-
-    private static boolean canUseStripedGl3(final JoglHandles handles, final Object gl3) throws Throwable {
-        if (!handles.supportsStripedGl3()) {
-            return false;
-        }
-        return (boolean) handles.isGl3.invoke(gl3);
+        handles.glBindTexture.invokeExact(gl3, GL_TEXTURE_2D, texId);
     }
 
     private static int uploadStripedGl3(
             final JoglHandles handles,
+            final GlCapabilities caps,
             final Object shader,
             final Object gl3,
             final BufferedImage image,
@@ -1014,15 +1014,15 @@ public final class DirectTextureUploadBridge {
         final int stripRows = Math.max(1, MAX_POOLED_BUFFER_BYTES / rowBytes);
         final int maxBandRows = Math.min(dstH, stripRows);
         final int stripBufferBytes = maxBandRows * rowBytes;
-        final int[] texIds = new int[TEX_COUNT_ONE];
-        handles.glGenTextures.invoke(gl3, TEX_COUNT_ONE, texIds, ZERO_OFFSET);
-        final int texId = texIds[ZERO_OFFSET];
+        final int[] scratch = GL_INT_SCRATCH.get();
+        handles.glGenTextures.invokeExact(gl3, TEX_COUNT_ONE, scratch, SCRATCH_TEX_ID);
+        final int texId = scratch[SCRATCH_TEX_ID];
         if (texId <= 0) {
             throw new IllegalStateException("glGenTextures returned invalid texture id: " + texId);
         }
         try {
-            handles.glBindTexture.invoke(gl3, GL_TEXTURE_2D, texId);
-            handles.glTexImage2D.invoke(
+            handles.glBindTexture.invokeExact(gl3, GL_TEXTURE_2D, texId);
+            handles.glTexImage2D.invokeExact(
                     gl3,
                     GL_TEXTURE_2D,
                     MIP_LEVEL_BASE,
@@ -1033,50 +1033,41 @@ public final class DirectTextureUploadBridge {
                     GL_RGBA,
                     GL_UNSIGNED_BYTE,
                     (Buffer) null);
-            uploadStripedBandsWithSavedUnpackState(handles, gl3, image, dstW, dstH, stripRows, stripBufferBytes, flipY);
-            finalizeDirectGl3Texture(handles, shader, gl3, texId, mipmap);
+            uploadStripedBandsWithSavedUnpackState(
+                    handles, caps, gl3, image, dstW, dstH, stripRows, stripBufferBytes, flipY, scratch);
+            finalizeDirectGl3Texture(handles, caps, shader, gl3, texId, mipmap);
             STRIPED_GL3_UPLOADS.incrementAndGet();
             return texId;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            cleanupFailedTexture(handles, gl3, texIds, failure);
+            cleanupFailedTexture(handles, gl3, scratch, texId, failure);
             throw failure;
         }
     }
 
     private static void uploadStripedBandsWithSavedUnpackState(
             final JoglHandles handles,
+            final GlCapabilities caps,
             final Object gl3,
             final BufferedImage image,
             final int dstW,
             final int dstH,
             final int stripRows,
             final int stripBufferBytes,
-            final boolean flipY)
+            final boolean flipY,
+            final int[] scratch)
             throws Throwable {
-        final int[] prevAlignment = new int[TEX_COUNT_ONE];
-        handles.glGetIntegerv.invoke(gl3, GL_UNPACK_ALIGNMENT, prevAlignment, ZERO_OFFSET);
-        final boolean isGl2Gl3 = handles.isGl2Gl3 != null && (boolean) handles.isGl2Gl3.invoke(gl3);
-        int[] prevRowLength = null;
-        int[] prevSkipRows = null;
-        int[] prevSkipPixels = null;
-        if (isGl2Gl3) {
-            prevRowLength = new int[TEX_COUNT_ONE];
-            prevSkipRows = new int[TEX_COUNT_ONE];
-            prevSkipPixels = new int[TEX_COUNT_ONE];
-            handles.glGetIntegerv.invoke(gl3, GL_UNPACK_ROW_LENGTH, prevRowLength, ZERO_OFFSET);
-            handles.glGetIntegerv.invoke(gl3, GL_UNPACK_SKIP_ROWS, prevSkipRows, ZERO_OFFSET);
-            handles.glGetIntegerv.invoke(gl3, GL_UNPACK_SKIP_PIXELS, prevSkipPixels, ZERO_OFFSET);
-        }
+        readUnpackState(handles, gl3, caps.isGl2Gl3, scratch);
+        final int prevAlignment = scratch[SCRATCH_UNPACK_ALIGNMENT];
+        final int prevRowLength = caps.isGl2Gl3 ? scratch[SCRATCH_UNPACK_ROW_LENGTH] : UNPACK_ZERO;
+        final int prevSkipRows = caps.isGl2Gl3 ? scratch[SCRATCH_UNPACK_SKIP_ROWS] : UNPACK_ZERO;
+        final int prevSkipPixels = caps.isGl2Gl3 ? scratch[SCRATCH_UNPACK_SKIP_PIXELS] : UNPACK_ZERO;
+        final boolean changeAlignment = needsAlignmentReset(prevAlignment, dstW);
         final long poolGeneration = POOL_RELEASE_GENERATION.get();
         final ByteBuffer stripBuffer = borrowDirectBuffer(stripBufferBytes);
         try {
-            handles.glPixelStorei.invoke(gl3, GL_UNPACK_ALIGNMENT, UNPACK_ALIGNMENT_ONE);
-            if (isGl2Gl3) {
-                handles.glPixelStorei.invoke(gl3, GL_UNPACK_ROW_LENGTH, UNPACK_ZERO);
-                handles.glPixelStorei.invoke(gl3, GL_UNPACK_SKIP_ROWS, UNPACK_ZERO);
-                handles.glPixelStorei.invoke(gl3, GL_UNPACK_SKIP_PIXELS, UNPACK_ZERO);
-            }
+            applyUploadUnpackState(
+                    handles, gl3, changeAlignment, caps.isGl2Gl3, prevRowLength, prevSkipRows, prevSkipPixels);
             for (int y = 0; y < dstH; y += stripRows) {
                 final int bandRows = Math.min(stripRows, dstH - y);
                 if (!packRgbaPremultipliedBand(image, dstW, dstH, y, bandRows, flipY, stripBuffer)) {
@@ -1085,7 +1076,7 @@ public final class DirectTextureUploadBridge {
                 final ByteBuffer view = stripBuffer.limit() == stripBuffer.capacity()
                         ? stripBuffer
                         : stripBuffer.slice().order(ByteOrder.nativeOrder());
-                handles.glTexSubImage2D.invoke(
+                handles.glTexSubImage2D.invokeExact(
                         gl3,
                         GL_TEXTURE_2D,
                         MIP_LEVEL_BASE,
@@ -1099,24 +1090,80 @@ public final class DirectTextureUploadBridge {
             }
         } finally {
             returnDirectBuffer(stripBuffer, poolGeneration);
-            restoreUnpackState(handles, gl3, prevAlignment[0], isGl2Gl3, prevRowLength, prevSkipRows, prevSkipPixels);
+            restoreUnpackState(
+                    handles,
+                    gl3,
+                    changeAlignment,
+                    prevAlignment,
+                    caps.isGl2Gl3,
+                    prevRowLength,
+                    prevSkipRows,
+                    prevSkipPixels);
+        }
+    }
+
+    private static void readUnpackState(
+            final JoglHandles handles, final Object gl3, final boolean isGl2Gl3, final int[] scratch) throws Throwable {
+        handles.glGetIntegerv.invokeExact(gl3, GL_UNPACK_ALIGNMENT, scratch, SCRATCH_UNPACK_ALIGNMENT);
+        if (isGl2Gl3) {
+            handles.glGetIntegerv.invokeExact(gl3, GL_UNPACK_ROW_LENGTH, scratch, SCRATCH_UNPACK_ROW_LENGTH);
+            handles.glGetIntegerv.invokeExact(gl3, GL_UNPACK_SKIP_ROWS, scratch, SCRATCH_UNPACK_SKIP_ROWS);
+            handles.glGetIntegerv.invokeExact(gl3, GL_UNPACK_SKIP_PIXELS, scratch, SCRATCH_UNPACK_SKIP_PIXELS);
+        }
+    }
+
+    private static boolean needsAlignmentReset(final int prevAlignment, final int dstW) {
+        return prevAlignment == UNPACK_ALIGNMENT_EIGHT && (dstW & 1) != 0;
+    }
+
+    private static void applyUploadUnpackState(
+            final JoglHandles handles,
+            final Object gl3,
+            final boolean changeAlignment,
+            final boolean isGl2Gl3,
+            final int prevRowLength,
+            final int prevSkipRows,
+            final int prevSkipPixels)
+            throws Throwable {
+        if (changeAlignment) {
+            handles.glPixelStorei.invokeExact(gl3, GL_UNPACK_ALIGNMENT, UNPACK_ALIGNMENT_ONE);
+        }
+        if (isGl2Gl3) {
+            if (prevRowLength != UNPACK_ZERO) {
+                handles.glPixelStorei.invokeExact(gl3, GL_UNPACK_ROW_LENGTH, UNPACK_ZERO);
+            }
+            if (prevSkipRows != UNPACK_ZERO) {
+                handles.glPixelStorei.invokeExact(gl3, GL_UNPACK_SKIP_ROWS, UNPACK_ZERO);
+            }
+            if (prevSkipPixels != UNPACK_ZERO) {
+                handles.glPixelStorei.invokeExact(gl3, GL_UNPACK_SKIP_PIXELS, UNPACK_ZERO);
+            }
         }
     }
 
     private static void restoreUnpackState(
             final JoglHandles handles,
             final Object gl3,
+            final boolean changeAlignment,
             final int prevAlignment,
             final boolean isGl2Gl3,
-            final int[] prevRowLength,
-            final int[] prevSkipRows,
-            final int[] prevSkipPixels) {
+            final int prevRowLength,
+            final int prevSkipRows,
+            final int prevSkipPixels) {
         try {
-            handles.glPixelStorei.invoke(gl3, GL_UNPACK_ALIGNMENT, prevAlignment);
+            if (changeAlignment) {
+                handles.glPixelStorei.invokeExact(gl3, GL_UNPACK_ALIGNMENT, prevAlignment);
+            }
             if (isGl2Gl3) {
-                handles.glPixelStorei.invoke(gl3, GL_UNPACK_ROW_LENGTH, prevRowLength[ZERO_OFFSET]);
-                handles.glPixelStorei.invoke(gl3, GL_UNPACK_SKIP_ROWS, prevSkipRows[ZERO_OFFSET]);
-                handles.glPixelStorei.invoke(gl3, GL_UNPACK_SKIP_PIXELS, prevSkipPixels[ZERO_OFFSET]);
+                if (prevRowLength != UNPACK_ZERO) {
+                    handles.glPixelStorei.invokeExact(gl3, GL_UNPACK_ROW_LENGTH, prevRowLength);
+                }
+                if (prevSkipRows != UNPACK_ZERO) {
+                    handles.glPixelStorei.invokeExact(gl3, GL_UNPACK_SKIP_ROWS, prevSkipRows);
+                }
+                if (prevSkipPixels != UNPACK_ZERO) {
+                    handles.glPixelStorei.invokeExact(gl3, GL_UNPACK_SKIP_PIXELS, prevSkipPixels);
+                }
             }
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -1124,15 +1171,20 @@ public final class DirectTextureUploadBridge {
     }
 
     private static void cleanupFailedTexture(
-            final JoglHandles handles, final Object gl3, final int[] texIds, final Throwable rootCause) {
+            final JoglHandles handles,
+            final Object gl3,
+            final int[] scratch,
+            final int texId,
+            final Throwable rootCause) {
         try {
-            handles.glBindTexture.invoke(gl3, GL_TEXTURE_2D, UNPACK_ZERO);
+            handles.glBindTexture.invokeExact(gl3, GL_TEXTURE_2D, UNPACK_ZERO);
         } catch (final Throwable suppressed) {
             FatalErrors.rethrowIfFatal(suppressed);
             rootCause.addSuppressed(suppressed);
         }
         try {
-            handles.glDeleteTextures.invoke(gl3, TEX_COUNT_ONE, texIds, ZERO_OFFSET);
+            scratch[SCRATCH_TEX_ID] = texId;
+            handles.glDeleteTextures.invokeExact(gl3, TEX_COUNT_ONE, scratch, SCRATCH_TEX_ID);
         } catch (final Throwable suppressed) {
             FatalErrors.rethrowIfFatal(suppressed);
             rootCause.addSuppressed(suppressed);
@@ -1606,8 +1658,9 @@ public final class DirectTextureUploadBridge {
             final Class<?> textureClass = Class.forName(TEXTURE_CLASS, false, loader);
 
             final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
-            final MethodHandle getGlProfile =
-                    lookup.findVirtual(glClass, METHOD_GET_GL_PROFILE, MethodType.methodType(glProfileClass));
+            final MethodHandle getGlProfile = adaptExact(
+                    lookup.findVirtual(glClass, METHOD_GET_GL_PROFILE, MethodType.methodType(glProfileClass)),
+                    MethodType.methodType(Object.class, Object.class));
             final Constructor<?> ctor = textureDataClass.getConstructor(
                     glProfileClass,
                     int.class,
@@ -1621,90 +1674,162 @@ public final class DirectTextureUploadBridge {
                     boolean.class,
                     Buffer.class,
                     flusherClass);
-            final MethodHandle newTextureData = lookup.unreflectConstructor(ctor);
-            final MethodHandle newTexture = lookup.findStatic(
-                    textureIoClass, METHOD_NEW_TEXTURE, MethodType.methodType(textureClass, glClass, textureDataClass));
-            final MethodHandle isAutoMipmap =
-                    lookup.findVirtual(textureClass, METHOD_IS_AUTO_MIPMAP, MethodType.methodType(boolean.class));
-            final MethodHandle isGl3 = lookup.findVirtual(glClass, METHOD_IS_GL3, MethodType.methodType(boolean.class));
-            final MethodHandle getTextureObjectNoArg =
-                    lookup.findVirtual(textureClass, METHOD_GET_TEXTURE_OBJECT, MethodType.methodType(int.class));
-            final MethodHandle glBindTexture = lookup.findVirtual(
-                    glClass, METHOD_GL_BIND_TEXTURE, MethodType.methodType(void.class, int.class, int.class));
-            final MethodHandle glGenerateMipmap = lookup.findVirtual(
-                    glClass, METHOD_GL_GENERATE_MIPMAP, MethodType.methodType(void.class, int.class));
-            final MethodHandle enableTexture =
-                    lookup.findVirtual(textureClass, METHOD_ENABLE, MethodType.methodType(void.class, glClass));
-            final MethodHandle bindTexture =
-                    lookup.findVirtual(textureClass, METHOD_BIND, MethodType.methodType(void.class, glClass));
-            final MethodHandle getTextureObject = lookup.findVirtual(
-                    textureClass, METHOD_GET_TEXTURE_OBJECT, MethodType.methodType(int.class, glClass));
-            final MethodHandle checkGlError = findShaderGlErrorMethod(lookup, shader.getClass(), glClass);
+            final MethodHandle newTextureData = adaptExact(
+                    lookup.unreflectConstructor(ctor),
+                    MethodType.methodType(
+                            Object.class,
+                            Object.class,
+                            int.class,
+                            int.class,
+                            int.class,
+                            int.class,
+                            int.class,
+                            int.class,
+                            boolean.class,
+                            boolean.class,
+                            boolean.class,
+                            Buffer.class,
+                            Object.class));
+            final MethodHandle newTexture = adaptExact(
+                    lookup.findStatic(
+                            textureIoClass,
+                            METHOD_NEW_TEXTURE,
+                            MethodType.methodType(textureClass, glClass, textureDataClass)),
+                    MethodType.methodType(Object.class, Object.class, Object.class));
+            final MethodHandle isAutoMipmap = adaptExact(
+                    lookup.findVirtual(textureClass, METHOD_IS_AUTO_MIPMAP, MethodType.methodType(boolean.class)),
+                    MethodType.methodType(boolean.class, Object.class));
+            final MethodHandle isGl3 = adaptExact(
+                    lookup.findVirtual(glClass, METHOD_IS_GL3, MethodType.methodType(boolean.class)),
+                    MethodType.methodType(boolean.class, Object.class));
+            final MethodHandle getTextureObjectNoArg = adaptExact(
+                    lookup.findVirtual(textureClass, METHOD_GET_TEXTURE_OBJECT, MethodType.methodType(int.class)),
+                    MethodType.methodType(int.class, Object.class));
+            final MethodHandle glBindTexture = adaptExact(
+                    lookup.findVirtual(
+                            glClass, METHOD_GL_BIND_TEXTURE, MethodType.methodType(void.class, int.class, int.class)),
+                    MethodType.methodType(void.class, Object.class, int.class, int.class));
+            final MethodHandle glGenerateMipmap = adaptExact(
+                    lookup.findVirtual(
+                            glClass, METHOD_GL_GENERATE_MIPMAP, MethodType.methodType(void.class, int.class)),
+                    MethodType.methodType(void.class, Object.class, int.class));
+            final MethodHandle enableTexture = adaptExact(
+                    lookup.findVirtual(textureClass, METHOD_ENABLE, MethodType.methodType(void.class, glClass)),
+                    MethodType.methodType(void.class, Object.class, Object.class));
+            final MethodHandle bindTexture = adaptExact(
+                    lookup.findVirtual(textureClass, METHOD_BIND, MethodType.methodType(void.class, glClass)),
+                    MethodType.methodType(void.class, Object.class, Object.class));
+            final MethodHandle getTextureObject = adaptExact(
+                    lookup.findVirtual(
+                            textureClass, METHOD_GET_TEXTURE_OBJECT, MethodType.methodType(int.class, glClass)),
+                    MethodType.methodType(int.class, Object.class, Object.class));
+            final MethodHandle checkGlError = adaptExact(
+                    findShaderGlErrorMethod(lookup, shader.getClass(), glClass),
+                    MethodType.methodType(void.class, Object.class, Object.class, String.class, boolean.class));
 
-            final MethodHandle isGl2Gl3 =
-                    findOptionalVirtual(lookup, glClass, METHOD_IS_GL2GL3, MethodType.methodType(boolean.class));
-            final MethodHandle isGlCore =
-                    findOptionalVirtual(lookup, glClass, METHOD_IS_GL_CORE, MethodType.methodType(boolean.class));
-            final MethodHandle isGl2 =
-                    findOptionalVirtual(lookup, glClass, METHOD_IS_GL2, MethodType.methodType(boolean.class));
-            final MethodHandle isExtensionAvailable = findOptionalVirtual(
-                    lookup, glClass, METHOD_IS_EXTENSION_AVAILABLE, MethodType.methodType(boolean.class, String.class));
-            final MethodHandle glGenTextures = findOptionalVirtual(
-                    lookup,
-                    glClass,
-                    METHOD_GL_GEN_TEXTURES,
-                    MethodType.methodType(void.class, int.class, int[].class, int.class));
-            final MethodHandle glDeleteTextures = findOptionalVirtual(
-                    lookup,
-                    glClass,
-                    METHOD_GL_DELETE_TEXTURES,
-                    MethodType.methodType(void.class, int.class, int[].class, int.class));
-            final MethodHandle glEnable = findOptionalVirtual(
-                    lookup, glClass, METHOD_GL_ENABLE, MethodType.methodType(void.class, int.class));
-            final MethodHandle glGetIntegerv = findOptionalVirtual(
-                    lookup,
-                    glClass,
-                    METHOD_GL_GET_INTEGERV,
-                    MethodType.methodType(void.class, int.class, int[].class, int.class));
-            final MethodHandle glPixelStorei = findOptionalVirtual(
-                    lookup, glClass, METHOD_GL_PIXEL_STOREI, MethodType.methodType(void.class, int.class, int.class));
-            final MethodHandle glTexParameteri = findOptionalVirtual(
-                    lookup,
-                    glClass,
-                    METHOD_GL_TEX_PARAMETERI,
-                    MethodType.methodType(void.class, int.class, int.class, int.class));
-            final MethodHandle glTexImage2D = findOptionalVirtualAny(
-                    lookup,
-                    METHOD_GL_TEX_IMAGE_2D,
-                    MethodType.methodType(
-                            void.class,
-                            int.class,
-                            int.class,
-                            int.class,
-                            int.class,
-                            int.class,
-                            int.class,
-                            int.class,
-                            int.class,
-                            Buffer.class),
-                    gl3Class,
-                    glClass);
-            final MethodHandle glTexSubImage2D = findOptionalVirtualAny(
-                    lookup,
-                    METHOD_GL_TEX_SUB_IMAGE_2D,
-                    MethodType.methodType(
-                            void.class,
-                            int.class,
-                            int.class,
-                            int.class,
-                            int.class,
-                            int.class,
-                            int.class,
-                            int.class,
-                            int.class,
-                            Buffer.class),
-                    gl3Class,
-                    glClass);
+            final MethodHandle isGl2Gl3 = adaptExact(
+                    findOptionalVirtual(lookup, glClass, METHOD_IS_GL2GL3, MethodType.methodType(boolean.class)),
+                    MethodType.methodType(boolean.class, Object.class));
+            final MethodHandle isGlCore = adaptExact(
+                    findOptionalVirtual(lookup, glClass, METHOD_IS_GL_CORE, MethodType.methodType(boolean.class)),
+                    MethodType.methodType(boolean.class, Object.class));
+            final MethodHandle isGl2 = adaptExact(
+                    findOptionalVirtual(lookup, glClass, METHOD_IS_GL2, MethodType.methodType(boolean.class)),
+                    MethodType.methodType(boolean.class, Object.class));
+            final MethodHandle isExtensionAvailable = adaptExact(
+                    findOptionalVirtual(
+                            lookup,
+                            glClass,
+                            METHOD_IS_EXTENSION_AVAILABLE,
+                            MethodType.methodType(boolean.class, String.class)),
+                    MethodType.methodType(boolean.class, Object.class, String.class));
+            final MethodHandle glGenTextures = adaptExact(
+                    findOptionalVirtual(
+                            lookup,
+                            glClass,
+                            METHOD_GL_GEN_TEXTURES,
+                            MethodType.methodType(void.class, int.class, int[].class, int.class)),
+                    MethodType.methodType(void.class, Object.class, int.class, int[].class, int.class));
+            final MethodHandle glDeleteTextures = adaptExact(
+                    findOptionalVirtual(
+                            lookup,
+                            glClass,
+                            METHOD_GL_DELETE_TEXTURES,
+                            MethodType.methodType(void.class, int.class, int[].class, int.class)),
+                    MethodType.methodType(void.class, Object.class, int.class, int[].class, int.class));
+            final MethodHandle glEnable = adaptExact(
+                    findOptionalVirtual(
+                            lookup, glClass, METHOD_GL_ENABLE, MethodType.methodType(void.class, int.class)),
+                    MethodType.methodType(void.class, Object.class, int.class));
+            final MethodHandle glGetIntegerv = adaptExact(
+                    findOptionalVirtual(
+                            lookup,
+                            glClass,
+                            METHOD_GL_GET_INTEGERV,
+                            MethodType.methodType(void.class, int.class, int[].class, int.class)),
+                    MethodType.methodType(void.class, Object.class, int.class, int[].class, int.class));
+            final MethodHandle glPixelStorei = adaptExact(
+                    findOptionalVirtual(
+                            lookup,
+                            glClass,
+                            METHOD_GL_PIXEL_STOREI,
+                            MethodType.methodType(void.class, int.class, int.class)),
+                    MethodType.methodType(void.class, Object.class, int.class, int.class));
+            final MethodHandle glTexParameteri = adaptExact(
+                    findOptionalVirtual(
+                            lookup,
+                            glClass,
+                            METHOD_GL_TEX_PARAMETERI,
+                            MethodType.methodType(void.class, int.class, int.class, int.class)),
+                    MethodType.methodType(void.class, Object.class, int.class, int.class, int.class));
+            final MethodType texImage2dExact = MethodType.methodType(
+                    void.class,
+                    Object.class,
+                    int.class,
+                    int.class,
+                    int.class,
+                    int.class,
+                    int.class,
+                    int.class,
+                    int.class,
+                    int.class,
+                    Buffer.class);
+            final MethodHandle glTexImage2D = adaptExact(
+                    findOptionalVirtualAny(
+                            lookup,
+                            METHOD_GL_TEX_IMAGE_2D,
+                            MethodType.methodType(
+                                    void.class,
+                                    int.class,
+                                    int.class,
+                                    int.class,
+                                    int.class,
+                                    int.class,
+                                    int.class,
+                                    int.class,
+                                    int.class,
+                                    Buffer.class),
+                            gl3Class,
+                            glClass),
+                    texImage2dExact);
+            final MethodHandle glTexSubImage2D = adaptExact(
+                    findOptionalVirtualAny(
+                            lookup,
+                            METHOD_GL_TEX_SUB_IMAGE_2D,
+                            MethodType.methodType(
+                                    void.class,
+                                    int.class,
+                                    int.class,
+                                    int.class,
+                                    int.class,
+                                    int.class,
+                                    int.class,
+                                    int.class,
+                                    int.class,
+                                    Buffer.class),
+                            gl3Class,
+                            glClass),
+                    texImage2dExact);
 
             final JoglHandles resolved = new JoglHandles(
                     loader,
@@ -1737,6 +1862,74 @@ public final class DirectTextureUploadBridge {
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return null;
+        }
+    }
+
+    private static MethodHandle adaptExact(final MethodHandle handle, final MethodType targetType) {
+        return handle == null ? null : handle.asType(targetType);
+    }
+
+    private static GlCapabilities resolveGlCapabilities(final JoglHandles handles, final Object gl3) throws Throwable {
+        for (int i = ZERO_OFFSET; i < GL_CAPABILITY_CACHE_SLOTS; i++) {
+            final GlCapabilities entry = GL_CAPABILITY_CACHE.get(i);
+            if (entry != null && entry.glRef.get() == gl3) {
+                return entry;
+            }
+        }
+        final boolean isGl3 = (boolean) handles.isGl3.invokeExact(gl3);
+        final boolean isGl2Gl3;
+        final int wrapMode;
+        final boolean isGlCore;
+        if (isGl3 && handles.supportsStripedGl3()) {
+            isGl2Gl3 = handles.isGl2Gl3 != null && (boolean) handles.isGl2Gl3.invokeExact(gl3);
+            final boolean clampToEdge = (boolean) handles.isExtensionAvailable.invokeExact(gl3, EXT_GL_VERSION_1_2)
+                    || !(boolean) handles.isGl2.invokeExact(gl3);
+            wrapMode = clampToEdge ? GL_CLAMP_TO_EDGE : GL_CLAMP;
+            isGlCore = handles.isGlCore != null && (boolean) handles.isGlCore.invokeExact(gl3);
+        } else {
+            isGl2Gl3 = false;
+            wrapMode = GL_CLAMP_TO_EDGE;
+            isGlCore = false;
+        }
+        final GlCapabilities resolved = new GlCapabilities(gl3, isGl3, isGl2Gl3, wrapMode, isGlCore);
+        synchronized (GL_CAPABILITY_CACHE_LOCK) {
+            int targetSlot = -1;
+            for (int i = ZERO_OFFSET; i < GL_CAPABILITY_CACHE_SLOTS; i++) {
+                final GlCapabilities existing = GL_CAPABILITY_CACHE.get(i);
+                if (existing != null && existing.glRef.get() == gl3) {
+                    return existing;
+                }
+                if (targetSlot < ZERO_OFFSET && (existing == null || existing.glRef.get() == null)) {
+                    targetSlot = i;
+                }
+            }
+            if (targetSlot < ZERO_OFFSET) {
+                targetSlot = nextGlCapabilitySlot;
+                nextGlCapabilitySlot = (nextGlCapabilitySlot + 1) % GL_CAPABILITY_CACHE_SLOTS;
+            }
+            GL_CAPABILITY_CACHE.set(targetSlot, resolved);
+        }
+        return resolved;
+    }
+
+    private static final class GlCapabilities {
+        private final WeakReference<Object> glRef;
+        private final boolean isGl3;
+        private final boolean isGl2Gl3;
+        private final int wrapMode;
+        private final boolean isGlCore;
+
+        private GlCapabilities(
+                final Object gl3,
+                final boolean isGl3,
+                final boolean isGl2Gl3,
+                final int wrapMode,
+                final boolean isGlCore) {
+            this.glRef = new WeakReference<>(gl3);
+            this.isGl3 = isGl3;
+            this.isGl2Gl3 = isGl2Gl3;
+            this.wrapMode = wrapMode;
+            this.isGlCore = isGlCore;
         }
     }
 

@@ -251,6 +251,133 @@ class CollectedAnimationExporterTest {
         assertTrue(Files.exists(skipZip));
     }
 
+    @Test
+    void twoPhasePrepareOnEdtAndExecuteOffEdtMatchSingleStepZipAndDirectoryBundle() throws Exception {
+        final Path workDir = tempDir.resolve("two-phase-src");
+        Files.createDirectories(workDir);
+        final Path cmo3 = workDir.resolve("hero.cmo3");
+        Files.writeString(cmo3, "CMO3-TWO-PHASE", StandardCharsets.UTF_8);
+        final Path wav = workDir.resolve("bgm.wav");
+        Files.writeString(wav, "WAV-TWO-PHASE", StandardCharsets.UTF_8);
+
+        final FakeResourceFile resModel = new FakeResourceFile(cmo3.toFile());
+        final FakeResourceFile resAudio = new FakeResourceFile(wav.toFile());
+        final FakeAnimation liveAnimation = new FakeAnimation(
+                "TwoPhase",
+                workDir.resolve("TwoPhase.can3").toFile(),
+                List.of(new FakeResourceData(resModel), new FakeResourceData(resAudio)));
+        FakeApp.current = new FakeApp(new FakeSceneDocument(new FakeSceneContent(liveAnimation)));
+
+        final CollectedAnimationExporter exporter = new CollectedAnimationExporter(buildResolver(), APP_INSTANCE_ALIAS);
+
+        // 1. ZIP archive: compare two-phase vs single-step byte-for-byte
+        final Path singleZip = tempDir.resolve("single.zip");
+        final Path twoPhaseZip = tempDir.resolve("two-phase.zip");
+        final EditorCommandResult singleZipResult = exporter.export(new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_COLLECTED_ANIMATION,
+                singleZip,
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                false,
+                Optional.of(new EditorCollectedAnimationExportOptions(true, true, true))));
+        assertEquals(EditorCommandResult.Status.EXECUTED, singleZipResult.status());
+
+        final ResolvedEditorFileCommand twoPhaseZipCmd = new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_COLLECTED_ANIMATION,
+                twoPhaseZip,
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                false,
+                Optional.of(new EditorCollectedAnimationExportOptions(true, true, true)));
+        final CollectedAnimationExporter.CollectedAnimationStaging zipStaging = exporter.prepareOnEdt(twoPhaseZipCmd);
+        assertNull(zipStaging.immediateResult());
+        assertNotNull(zipStaging.clonedAnimation());
+        assertNotSame(liveAnimation, zipStaging.clonedAnimation());
+        assertFalse(Files.exists(twoPhaseZip), "prepareOnEdt must not write output files");
+
+        final EditorCommandResult twoPhaseZipResult = exporter.executeOffEdt(twoPhaseZipCmd, zipStaging);
+        assertEquals(EditorCommandResult.Status.EXECUTED, twoPhaseZipResult.status());
+        assertArrayEquals(
+                Files.readAllBytes(singleZip),
+                Files.readAllBytes(twoPhaseZip),
+                "Two-phase ZIP output must be byte-for-byte identical to single-step export");
+
+        // 2. Directory bundle: compare two-phase vs single-step
+        final Path singleBundleDir = tempDir.resolve("single-bundle");
+        final Path twoPhaseBundleDir = tempDir.resolve("two-phase-bundle");
+        Files.createDirectories(singleBundleDir);
+        Files.createDirectories(twoPhaseBundleDir);
+
+        final EditorCommandResult singleBundleResult = exporter.export(new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_COLLECTED_ANIMATION,
+                singleBundleDir.resolve("TwoPhase.can3"),
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                true,
+                Optional.of(new EditorCollectedAnimationExportOptions(false, true, true))));
+        assertEquals(EditorCommandResult.Status.EXECUTED, singleBundleResult.status());
+
+        final ResolvedEditorFileCommand twoPhaseBundleCmd = new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_COLLECTED_ANIMATION,
+                twoPhaseBundleDir.resolve("TwoPhase.can3"),
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                true,
+                Optional.of(new EditorCollectedAnimationExportOptions(false, true, true)));
+        final CollectedAnimationExporter.CollectedAnimationStaging bundleStaging =
+                exporter.prepareOnEdt(twoPhaseBundleCmd);
+        assertNull(bundleStaging.immediateResult());
+        assertFalse(
+                Files.exists(twoPhaseBundleDir.resolve("TwoPhase.can3")),
+                "prepareOnEdt must not write .can3 into bundle directory");
+        assertFalse(
+                Files.exists(twoPhaseBundleDir.resolve("src")),
+                "prepareOnEdt must not create src/ directory in bundle directory");
+
+        final EditorCommandResult twoPhaseBundleResult = exporter.executeOffEdt(twoPhaseBundleCmd, bundleStaging);
+        assertEquals(EditorCommandResult.Status.EXECUTED, twoPhaseBundleResult.status());
+        assertArrayEquals(
+                Files.readAllBytes(singleBundleDir.resolve("TwoPhase.can3")),
+                Files.readAllBytes(twoPhaseBundleDir.resolve("TwoPhase.can3")));
+        assertArrayEquals(
+                Files.readAllBytes(singleBundleDir.resolve("src/hero.cmo3")),
+                Files.readAllBytes(twoPhaseBundleDir.resolve("src/hero.cmo3")));
+        assertArrayEquals(
+                Files.readAllBytes(singleBundleDir.resolve("src/bgm.wav")),
+                Files.readAllBytes(twoPhaseBundleDir.resolve("src/bgm.wav")));
+        assertEquals(cmo3.toFile(), resModel.getSrcFile());
+        assertEquals(wav.toFile(), resAudio.getSrcFile());
+    }
+
+    @Test
+    void executeOffEdtRejectsTargetCreatedAfterPrepareOnEdtWhenRejectExisting() throws Exception {
+        final Path workDir = tempDir.resolve("reject-race-src");
+        Files.createDirectories(workDir);
+        final Path cmo3 = workDir.resolve("model.cmo3");
+        Files.writeString(cmo3, "MODEL", StandardCharsets.UTF_8);
+
+        final FakeAnimation liveAnimation = new FakeAnimation(
+                "RaceCheck",
+                workDir.resolve("RaceCheck.can3").toFile(),
+                List.of(new FakeResourceData(new FakeResourceFile(cmo3.toFile()))));
+        FakeApp.current = new FakeApp(new FakeSceneDocument(new FakeSceneContent(liveAnimation)));
+
+        final CollectedAnimationExporter exporter = new CollectedAnimationExporter(buildResolver(), APP_INSTANCE_ALIAS);
+        final Path targetZip = tempDir.resolve("race.zip");
+        final ResolvedEditorFileCommand cmd = new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_COLLECTED_ANIMATION,
+                targetZip,
+                EditorOverwritePolicy.REJECT_EXISTING,
+                false,
+                Optional.of(new EditorCollectedAnimationExportOptions(true, true, true)));
+
+        final CollectedAnimationExporter.CollectedAnimationStaging staging = exporter.prepareOnEdt(cmd);
+        assertNull(staging.immediateResult());
+
+        // Target appears between the EDT snapshot phase and the off-EDT packaging phase.
+        Files.writeString(targetZip, "EXISTING-SENTINEL", StandardCharsets.UTF_8);
+
+        final EditorCommandResult result = exporter.executeOffEdt(cmd, staging);
+        assertEquals(EditorCommandResult.Status.REJECTED, result.status());
+        assertEquals("EXISTING-SENTINEL", Files.readString(targetZip, StandardCharsets.UTF_8));
+    }
+
     private static Map<String, byte[]> unzip(final byte[] zipBytes) throws IOException {
         final Map<String, byte[]> out = new LinkedHashMap<>();
         try (ZipInputStream in = new ZipInputStream(new java.io.ByteArrayInputStream(zipBytes))) {

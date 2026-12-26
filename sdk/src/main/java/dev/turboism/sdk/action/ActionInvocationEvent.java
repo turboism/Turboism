@@ -57,7 +57,7 @@ public record ActionInvocationEvent(
      * <p>A subscriber may veto the action invocation via {@link #cancel(String)}; the first
      * supplied reason is retained and prevents the handler from being scheduled or executed.</p>
      */
-    public static final class BeforeVeto implements CancellableEvent {
+    public static final class BeforeVeto implements Family, CancellableEvent {
 
         private final ActionInvocationEvent invocation;
         private final CallbackScope callbackScope;
@@ -165,10 +165,11 @@ public record ActionInvocationEvent(
     }
 
     /**
-     * Sealed event family covering the asynchronous {@link Before}, {@link On}, and {@link After}
-     * phase observations for an action invocation.
+     * Sealed event family covering the synchronous {@link BeforeVeto} pre-dispatch veto and the
+     * asynchronous {@link Before}, {@link On}, and {@link After} phase observations for an action
+     * invocation.
      */
-    public sealed interface Family extends TurboismEvent permits Before, On, After {}
+    public sealed interface Family extends TurboismEvent permits BeforeVeto, Before, On, After {}
 
     /**
      * State published when the runtime accepted the invocation and scheduled the handler.

@@ -302,6 +302,7 @@ PR_CONCURRENCY_CANCEL = "${{ github.event_name == 'pull_request' }}"
 AFFECTED_TEST_SELECTOR = "scripts/select_affected_tests.py"
 MAIN_SAFE_CONCURRENCY_WORKFLOWS = (
     "ci.yml",
+    "commit-hygiene-sync.yml",
     "remote-hygiene.yml",
     "unified-channel-checks.yml",
 )
@@ -1532,6 +1533,7 @@ scripts/test/test_backup_interactive_session_local.sh
 scripts/test/test_build_channels.py
 scripts/test/test_check_ast_grep.py
 scripts/test/test_check_code_quality.py
+scripts/test/test_check_commit_hygiene_sync.py
 scripts/test/test_check_cubism_version_coverage.py
 scripts/test/test_check_doc_language.py
 scripts/test/test_check_golden_snapshots.py
@@ -1942,19 +1944,22 @@ def self_test_affected_selector() -> None:
         ":plugins:atlas-maxrects-bssf:test",
         ":testing:integration-tests:test",
     ]
-    # Shared plugin source trees under plugins/shared/ map to all compiling plugins + reverse dependents.
+    # Shared plugin subprojects under plugins/shared/ map to their own tests + consuming plugins + reverse dependents.
     assert select(["plugins/shared/psd/src/main/java/Foo.java"]) == [
         ":plugins:mcp:test",
         ":plugins:psd-clip-mask-import:test",
+        ":plugins:shared:psd:test",
         ":testing:integration-tests:test",
     ]
     assert select(["plugins/shared/declarative-mesh/src/main/java/Bar.java"]) == [
         ":plugins:mcp:test",
+        ":plugins:shared:declarative-mesh:test",
         ":plugins:turbo-mesh:test",
         ":testing:integration-tests:test",
     ]
     assert select(["plugins/shared/settings-binding/src/main/java/Baz.java"]) == [
         ":plugins:protected-export:test",
+        ":plugins:shared:settings-binding:test",
         ":plugins:webdav-backup:test",
     ]
     # External rootProject.file(...) java.srcDir consumer.

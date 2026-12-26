@@ -1,5 +1,6 @@
 package dev.turboism.kernel;
 
+import dev.turboism.core.descriptor.ShellManifest;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.core.ShellAdmission;
 import dev.turboism.internal.core.ShellHandle;
@@ -111,8 +112,8 @@ final class ShellGenerationContent implements AdmittedGeneration.Content<ShellGe
             final long startupStartedAt = System.nanoTime();
             resources = shellResourceLoader();
             shared.scope = new DisposableScope();
-            context = contexts.create(
-                    ShellManifest.descriptor(), resources, shared.scope, () -> !shared.guard.isFenced());
+            context =
+                    contexts.create(ShellManifest.descriptor(), resources, shared.scope, shared.guard.generationGate());
             shared.eventOwner = context.eventOwner();
             log.info(ShellManifest.ID, "Shell startup: begin");
             context.eventOwner().beginInitializing();
