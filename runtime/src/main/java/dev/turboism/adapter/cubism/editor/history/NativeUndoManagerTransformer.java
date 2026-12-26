@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -21,22 +21,24 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 /**
- * Instruments the verified host {@code CUndoManager} class to report {@code addEdit}, {@code undo},
- * {@code redo}, {@code clear}, {@code revert}, and {@code undoRedoTo} invocations to a
- * loader-neutral {@link BiConsumer} slot.
+ * Instruments the verified host {@code CUndoManager} class to consult a loader-neutral
+ * {@link BiPredicate} slot on {@code addEdit}, {@code undo}, {@code redo}, {@code clear},
+ * {@code revert}, and {@code undoRedoTo} invocations.
  *
- * <p>Injected bytecode links only against JDK types and wraps the callback in a
- * {@code try}/{@code catch Throwable} block whose handler discards failures so no instrumentation
- * fault can disturb host undo behaviour.</p>
+ * <p>When the predicate returns {@code true} (vetoed), the instrumented entry immediately returns
+ * {@code false} for {@code addEdit} ({@code ICONST_0} + {@code IRETURN}) or returns early for
+ * {@code void} methods ({@code RETURN}). Injected bytecode links only against JDK types, uses zero
+ * extra local variable slots, and wraps the callback in a {@code try}/{@code catch Throwable}
+ * block whose handler fails open so no instrumentation fault can disturb host undo behaviour.</p>
  */
 public final class NativeUndoManagerTransformer implements TargetedClassFileTransformer {
 
     private static final String CONTRACT_ID = "native-undo-manager";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
-    private static final String BI_CONSUMER_OWNER = "java/util/function/BiConsumer";
-    private static final String BI_CONSUMER_ACCEPT = "accept";
-    private static final String BI_CONSUMER_DESCRIPTOR = "(Ljava/lang/Object;Ljava/lang/Object;)V";
+    private static final String BI_PREDICATE_OWNER = "java/util/function/BiPredicate";
+    private static final String BI_PREDICATE_TEST = "test";
+    private static final String BI_PREDICATE_DESCRIPTOR = "(Ljava/lang/Object;Ljava/lang/Object;)Z";
 
     /**
      * One verified state-mutation method target on {@code CUndoManager}.
@@ -75,7 +77,7 @@ public final class NativeUndoManagerTransformer implements TargetedClassFileTran
      * @param ownerInternalName JVM internal name of the verified {@code CUndoManager} class
      * @param targets exact method targets to instrument on {@code ownerInternalName}
      * @param expectedClassLoader defining loader to match, or {@code null} to match any loader
-     * @param callbackKey system-property key holding the loader-neutral {@link BiConsumer}
+     * @param callbackKey system-property key holding the loader-neutral {@link BiPredicate}
      */
     public NativeUndoManagerTransformer(
             final String ownerInternalName,
@@ -150,7 +152,7 @@ public final class NativeUndoManagerTransformer implements TargetedClassFileTran
                                 final Label failure = new Label();
                                 visitTryCatchBlock(start, end, failure, "java/lang/Throwable");
                                 visitLabel(start);
-                                SlotBridgeEmitter.emitTypedConsult(mv, callbackKey, BI_CONSUMER_OWNER, fallback);
+                                SlotBridgeEmitter.emitTypedConsult(mv, callbackKey, BI_PREDICATE_OWNER, fallback);
                                 visitVarInsn(Opcodes.ALOAD, 0);
                                 if (target.passesFirstObjectArg()) {
                                     visitVarInsn(Opcodes.ALOAD, 1);
@@ -159,11 +161,17 @@ public final class NativeUndoManagerTransformer implements TargetedClassFileTran
                                 }
                                 visitMethodInsn(
                                         Opcodes.INVOKEINTERFACE,
-                                        BI_CONSUMER_OWNER,
-                                        BI_CONSUMER_ACCEPT,
-                                        BI_CONSUMER_DESCRIPTOR,
+                                        BI_PREDICATE_OWNER,
+                                        BI_PREDICATE_TEST,
+                                        BI_PREDICATE_DESCRIPTOR,
                                         true);
-                                visitJumpInsn(Opcodes.GOTO, end);
+                                visitJumpInsn(Opcodes.IFEQ, end);
+                                if (target.descriptor().endsWith(")Z")) {
+                                    visitInsn(Opcodes.ICONST_0);
+                                    visitInsn(Opcodes.IRETURN);
+                                } else {
+                                    visitInsn(Opcodes.RETURN);
+                                }
                                 visitLabel(fallback);
                                 visitInsn(Opcodes.POP);
                                 visitLabel(end);

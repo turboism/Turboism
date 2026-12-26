@@ -39,6 +39,9 @@ turboism.cubism.model.observe
 turboism.cubism.model.intercept
 turboism.cubism.backup.observe
 turboism.cubism.backup.intercept
+turboism.cubism.history.intercept
+turboism.cubism.clipboard.intercept
+turboism.cubism.texture-atlas.intercept
 turboism.cubism.selection.observe
 turboism.ui.scene-table.observe
 turboism.cubism.log.observe

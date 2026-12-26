@@ -24,6 +24,7 @@ public final class TextureAtlasAutoLayoutTransformer implements TargetedClassFil
     public static final String CONTRACT_ID = "texture-atlas-ingress";
 
     static final String SCALE_LOCK_VETO_KEY = "dev.turboism.texture-atlas.scale-lock.veto";
+    static final String BEFORE_VETO_KEY = "dev.turboism.texture-atlas.auto-layout.before-veto";
 
     private final String ownerInternalName;
     private final String methodName;
@@ -165,6 +166,7 @@ public final class TextureAtlasAutoLayoutTransformer implements TargetedClassFil
                             visitLabel(nativeAllowedPop);
                             visitInsn(Opcodes.POP);
                             visitLabel(nativeAllowed);
+                            emitBeforeVeto();
                             if (!nativeBodyEntryKey.isEmpty()) {
                                 emitObserver(nativeBodyEntryKey);
                             }
@@ -233,6 +235,38 @@ public final class TextureAtlasAutoLayoutTransformer implements TargetedClassFil
                             visitLabel(absent);
                             visitInsn(Opcodes.POP);
                             visitLabel(allowed);
+                        }
+
+                        private void emitBeforeVeto() {
+                            final Label tryStart = new Label();
+                            final Label tryEnd = new Label();
+                            final Label catchHandler = new Label();
+                            final Label absent = new Label();
+                            final Label done = new Label();
+                            visitTryCatchBlock(tryStart, tryEnd, catchHandler, "java/lang/Throwable");
+                            visitLabel(tryStart);
+                            SlotBridgeEmitter.emitGetSlot(mv, BEFORE_VETO_KEY);
+                            visitInsn(Opcodes.DUP);
+                            visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/Predicate");
+                            visitJumpInsn(Opcodes.IFEQ, absent);
+                            visitTypeInsn(Opcodes.CHECKCAST, "java/util/function/Predicate");
+                            visitVarInsn(Opcodes.ALOAD, 0);
+                            visitMethodInsn(
+                                    Opcodes.INVOKEINTERFACE,
+                                    "java/util/function/Predicate",
+                                    "test",
+                                    "(Ljava/lang/Object;)Z",
+                                    true);
+                            visitJumpInsn(Opcodes.IFEQ, tryEnd);
+                            visitInsn(Opcodes.ICONST_0);
+                            super.visitInsn(Opcodes.IRETURN);
+                            visitLabel(absent);
+                            visitInsn(Opcodes.POP);
+                            visitLabel(tryEnd);
+                            visitJumpInsn(Opcodes.GOTO, done);
+                            visitLabel(catchHandler);
+                            visitInsn(Opcodes.POP);
+                            visitLabel(done);
                         }
                     };
                 },

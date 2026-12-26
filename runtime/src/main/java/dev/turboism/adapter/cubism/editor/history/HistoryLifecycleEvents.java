@@ -28,6 +28,43 @@ public final class HistoryLifecycleEvents {
         }
     }
 
+    /**
+     * Dispatches a synchronous {@link HistoryLifecycleEvent.BeforeVeto} check before a history
+     * operation runs. Fails open when no broker is attached or a non-fatal error occurs.
+     *
+     * @param kind the history operation about to execute
+     * @param targetPosition optional requested cursor position
+     * @return the first cancellation reason if vetoed, or empty when allowed
+     */
+    public Optional<String> beforeVeto(final HistoryLifecycleEvent.Kind kind, final Optional<Integer> targetPosition) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(targetPosition, "targetPosition");
+        final RuntimeEventBroker broker = eventBroker;
+        if (broker == null) {
+            return Optional.empty();
+        }
+        try {
+            return broker.publishRuntimeCancellableScoped(HistoryLifecycleEvent.BeforeVeto.class, () -> {
+                final HistoryLifecycleEvent.BeforeVeto.Callback callback =
+                        HistoryLifecycleEvent.BeforeVeto.openCallback(kind, targetPosition);
+                return new RuntimeEventBroker.CancellableCallback() {
+                    @Override
+                    public HistoryLifecycleEvent.BeforeVeto event() {
+                        return callback.event();
+                    }
+
+                    @Override
+                    public void close() {
+                        callback.close();
+                    }
+                };
+            });
+        } catch (RuntimeException | Error failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return Optional.empty();
+        }
+    }
+
     /** Announces synchronously that one history operation is starting. */
     public void before(final HistoryLifecycleEvent.Kind kind, final Optional<Integer> targetPosition) {
         publishSync(new HistoryLifecycleEvent.Before(

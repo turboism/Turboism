@@ -21,6 +21,21 @@ public final class TextureAtlasLayoutCoordinator implements AutoCloseable {
     private String lastObservedAtlasId;
     private boolean closed;
 
+    /** Returns the session-scoped lifecycle event publisher owned by this coordinator. */
+    public TextureAtlasLifecycleEvents lifecycleEvents() {
+        return lifecycleEvents;
+    }
+
+    /** Evaluates {@link TextureAtlasLifecycleEvent.BeforeVeto} for native automatic layout. */
+    public boolean vetoNativeAutoLayout() {
+        return lifecycleEvents
+                .beforeVeto(
+                        TextureAtlasLifecycleEvent.Operation.AUTO_LAYOUT,
+                        Optional.of(
+                                dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutSelection.NATIVE_ALGORITHM_ID))
+                .isPresent();
+    }
+
     /** Attaches the session broker used for runtime-owned texture-atlas observations. */
     public synchronized void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
         lifecycleEvents.attachEventBroker(broker);
@@ -129,6 +144,15 @@ public final class TextureAtlasLayoutCoordinator implements AutoCloseable {
         }
         if (current.isEmpty() || !samePlanningState(expected, current.orElseThrow())) {
             return failed(TextureAtlasLayoutFailureCode.TARGET_STALE, "The texture atlas target is stale.");
+        }
+        final Optional<String> vetoReason =
+                lifecycleEvents.beforeVeto(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, Optional.empty());
+        if (vetoReason.isPresent()) {
+            return failed(
+                    TextureAtlasLayoutFailureCode.PROVIDER_REJECTED,
+                    vetoReason.orElseThrow().isEmpty()
+                            ? "Texture atlas layout apply was vetoed."
+                            : vetoReason.orElseThrow());
         }
         lifecycleEvents.before(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, Optional.empty());
         try {

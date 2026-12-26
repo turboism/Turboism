@@ -54,6 +54,10 @@ public final class RuntimeTextureAtlasLayoutService
         lifecycleEvents.attachEventBroker(broker);
     }
 
+    private TextureAtlasLifecycleEvents effectiveLifecycleEvents() {
+        return lifecycleEvents.hasBroker() ? lifecycleEvents : coordinator.lifecycleEvents();
+    }
+
     /**
      * Both implemented service interfaces declare this probe; one override settles the diamond.
      * Reports whether a backend can serve layout calls: a connected coordinator provider or an
@@ -117,18 +121,27 @@ public final class RuntimeTextureAtlasLayoutService
             if (issue.isPresent()) {
                 return failed(TextureAtlasLayoutFailureCode.PLAN_INVALID, issue.orElseThrow());
             }
-            lifecycleEvents.before(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, java.util.Optional.empty());
+            final TextureAtlasLifecycleEvents events = effectiveLifecycleEvents();
+            final Optional<String> vetoReason =
+                    events.beforeVeto(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, Optional.empty());
+            if (vetoReason.isPresent()) {
+                return failed(
+                        TextureAtlasLayoutFailureCode.PROVIDER_REJECTED,
+                        vetoReason.orElseThrow().isEmpty()
+                                ? "Texture atlas layout apply was vetoed."
+                                : vetoReason.orElseThrow());
+            }
+            events.before(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, java.util.Optional.empty());
             final TextureAtlasLayoutProvider.ApplyOutcome outcome =
                     invocation.session().apply(plan);
             if (outcome == TextureAtlasLayoutProvider.ApplyOutcome.REJECTED) {
-                lifecycleEvents.after(
-                        TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, false, java.util.Optional.empty());
+                events.after(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, false, java.util.Optional.empty());
                 return failed(
                         TextureAtlasLayoutFailureCode.PROVIDER_REJECTED,
                         "Native texture atlas invocation rejected the validated plan.");
             }
-            lifecycleEvents.on(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT);
-            lifecycleEvents.after(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, true, java.util.Optional.empty());
+            events.on(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT);
+            events.after(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, true, java.util.Optional.empty());
             invocation.handled(true);
             return outcome == TextureAtlasLayoutProvider.ApplyOutcome.NO_CHANGE
                     ? TextureAtlasLayoutApplyResult.noChange()
@@ -195,6 +208,15 @@ public final class RuntimeTextureAtlasLayoutService
             return failed(
                     TextureAtlasLayoutFailureCode.PLAN_INVALID,
                     violations.get(0).code() + ": " + violations.get(0).message());
+        }
+        final Optional<String> vetoReason = effectiveLifecycleEvents()
+                .beforeVeto(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, Optional.empty());
+        if (vetoReason.isPresent()) {
+            return failed(
+                    TextureAtlasLayoutFailureCode.PROVIDER_REJECTED,
+                    vetoReason.orElseThrow().isEmpty()
+                            ? "Texture atlas layout apply was vetoed."
+                            : vetoReason.orElseThrow());
         }
         final TextureAtlasLayoutProvider.ApplyOutcome outcome =
                 invocation.session().applyPolygon(plan);

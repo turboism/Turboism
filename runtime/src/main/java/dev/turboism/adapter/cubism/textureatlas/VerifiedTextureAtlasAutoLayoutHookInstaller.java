@@ -66,6 +66,7 @@ public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCl
     private TextureAtlasAutoLayoutDialogTransformer scaleLockTransformer;
     private java.util.function.BiConsumer<Object, Object> scaleLockPaint;
     private java.util.function.Predicate<Object> scaleLockVeto;
+    private java.util.function.Predicate<Object> beforeVeto;
     private Class<?> transformedScaleLockClass;
     private Class<?> stagedScaleLockTarget;
     private Class<?> stagedCoreTarget;
@@ -253,6 +254,12 @@ public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCl
         return editorUi;
     }
 
+    /** Configures an optional fail-open veto predicate checked before native automatic layout executes. */
+    public void configureBeforeVeto(final java.util.function.Predicate<Object> predicate) {
+        if (installed.get()) throw new IllegalStateException("Configure before-veto before installation.");
+        beforeVeto = Objects.requireNonNull(predicate, "predicate");
+    }
+
     /** Enables scale locks that persist with a successful model save. */
     public void configureScaleLocks(
             final java.nio.file.Path home,
@@ -360,6 +367,9 @@ public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCl
         if (scaleLockTransformer != null) {
             System.getProperties().put(SCALE_LOCK_PAINT_KEY, scaleLockPaint);
             System.getProperties().put(TextureAtlasAutoLayoutTransformer.SCALE_LOCK_VETO_KEY, scaleLockVeto);
+        }
+        if (beforeVeto != null) {
+            System.getProperties().put(TextureAtlasAutoLayoutTransformer.BEFORE_VETO_KEY, beforeVeto);
         }
         instrumentation.addTransformer(transformer, true);
         instrumentation.addTransformer(dialogTransformer, true);
@@ -536,6 +546,9 @@ public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCl
             System.getProperties().remove(SCALE_LOCK_PAINT_KEY, scaleLockPaint);
             System.getProperties().remove(TextureAtlasAutoLayoutTransformer.SCALE_LOCK_VETO_KEY, scaleLockVeto);
             scaleLockEditor.close();
+        }
+        if (beforeVeto != null) {
+            System.getProperties().remove(TextureAtlasAutoLayoutTransformer.BEFORE_VETO_KEY, beforeVeto);
         }
         System.getProperties().remove(CALLBACK_KEY, ingress);
         System.getProperties().remove(DIALOG_INGRESS_KEY, dialogIngress);

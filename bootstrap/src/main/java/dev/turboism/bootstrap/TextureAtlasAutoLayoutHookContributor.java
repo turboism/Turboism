@@ -49,6 +49,8 @@ final class TextureAtlasAutoLayoutHookContributor implements HookContributor {
                 runtime.hostAccess().adapters().uiResources(),
                 runtime.effectiveLocale(),
                 runtime.hostAccess().projectFileLifecycle());
+        installer.configureBeforeVeto(
+                ignored -> runtime.hostAccess().textureAtlasLayouts().vetoNativeAutoLayout());
         // The status names what this installation actually rewrote: a registered transformer alone
         // leaves the host bytes untouched until the automatic-layout class loads.
         installer.install();

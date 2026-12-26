@@ -45,11 +45,17 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
 - `sdk.cubism.event.ProjectDocumentLifecycleEvent` — document create/open/save/
   close and active-document switches; requires `turboism.cubism.project.read`.
 - `sdk.cubism.event.HistoryLifecycleEvent` — Undo/Redo/move/record/transaction
-  transitions with the entry count and cursor position; requires
-  `turboism.cubism.model.observe`.
+  transitions with the entry count and cursor position; read-only phases
+  require `turboism.cubism.model.observe`, while `BeforeVeto` requires
+  `turboism.cubism.history.intercept`.
+- `sdk.cubism.event.EditorClipboardLifecycleEvent` — Copy/Cut/Paste lifecycle
+  across programmatic commands, keyboard shortcuts, and toolbar/menu buttons;
+  read-only phases require `turboism.cubism.model.observe`, while `BeforeVeto`
+  requires `turboism.cubism.clipboard.intercept`.
 - `sdk.cubism.event.TextureAtlasLifecycleEvent` — texture-atlas editor open,
-  automatic layout, layout apply and data-model capture; requires
-  `turboism.cubism.model.observe`.
+  automatic layout, layout apply and data-model capture; read-only phases
+  require `turboism.cubism.model.observe`, while `BeforeVeto` requires
+  `turboism.cubism.texture-atlas.intercept`.
 - `sdk.cubism.event.SelectionChangedEvent` — selection transitions.
 - `sdk.cubism.event.CubismActivityChangedEvent` — process foreground-state and
   active-project transitions; requires `turboism.cubism.project.read`.
@@ -88,9 +94,11 @@ Not every `*Before` state is a synchronous interceptor:
   do not imply interception: the current catalog also requires the intercept
   permission for semantic-operation and model-update `Before` observations.
 - `PluginConfigChangedEvent.Before`, all thirteen synchronous transform
-  `Before` events, and the four synchronous pre-veto states
+  `Before` events, and the seven synchronous pre-veto states
   (`ProjectFileLifecycleEvent.BeforeVeto`, `EditorExitEvent.BeforeVeto`,
-  `ActionInvocationEvent.BeforeVeto`, and `BackupLifecycleEvent.BeforeVeto`)
+  `ActionInvocationEvent.BeforeVeto`, `BackupLifecycleEvent.BeforeVeto`,
+  `HistoryLifecycleEvent.BeforeVeto`, `EditorClipboardLifecycleEvent.BeforeVeto`,
+  and `TextureAtlasLifecycleEvent.BeforeVeto`)
   implement `CancellableEvent`. They are delivered synchronously on the calling
   thread inside a callback scope, and a `cancel(reason)` call aborts the pending
   operation before it takes effect. The retained reason is the first one

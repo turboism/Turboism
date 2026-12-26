@@ -34,6 +34,47 @@ public final class TextureAtlasLifecycleEvents {
         }
     }
 
+    /** Returns whether an event broker is attached to this publisher. */
+    boolean hasBroker() {
+        return eventBroker != null;
+    }
+
+    /**
+     * Publishes a synchronous cancellable {@link TextureAtlasLifecycleEvent.BeforeVeto} event.
+     *
+     * <p>Fail-open: returns {@link Optional#empty()} when no broker is attached or when publication
+     * throws a non-fatal exception.
+     */
+    public Optional<String> beforeVeto(
+            final TextureAtlasLifecycleEvent.Operation operation, final Optional<String> algorithmId) {
+        final TextureAtlasLifecycleEvent.Operation op = Objects.requireNonNull(operation, "operation");
+        final Optional<String> algo = Objects.requireNonNull(algorithmId, "algorithmId");
+        final RuntimeEventBroker broker = eventBroker;
+        if (broker == null) {
+            return Optional.empty();
+        }
+        try {
+            return broker.publishRuntimeCancellableScoped(TextureAtlasLifecycleEvent.BeforeVeto.class, () -> {
+                final TextureAtlasLifecycleEvent.BeforeVeto.Callback callback =
+                        TextureAtlasLifecycleEvent.BeforeVeto.openCallback(op, algo);
+                return new RuntimeEventBroker.CancellableCallback() {
+                    @Override
+                    public TextureAtlasLifecycleEvent.BeforeVeto event() {
+                        return callback.event();
+                    }
+
+                    @Override
+                    public void close() {
+                        callback.close();
+                    }
+                };
+            });
+        } catch (RuntimeException | Error failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return Optional.empty();
+        }
+    }
+
     /** Announces synchronously that one texture-atlas operation is starting. */
     public void before(final TextureAtlasLifecycleEvent.Operation operation, final Optional<String> algorithmId) {
         publishSync(new TextureAtlasLifecycleEvent.Before(

@@ -10,7 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
 
 /**
  * Installs and owns the verified event-driven {@code CUndoManager} observation hook.
@@ -23,7 +23,7 @@ import java.util.function.BiConsumer;
  */
 public final class VerifiedNativeUndoManagerHookInstaller implements AutoCloseable {
 
-    /** System-property key holding the loader-neutral {@link BiConsumer} receiver. */
+    /** System-property key holding the loader-neutral {@link BiPredicate} veto/ingress receiver. */
     public static final String CALLBACK_KEY = "dev.turboism.editor-history.c-undo-manager.ingress";
 
     private static final String ADD_EDIT_DESC = "(Lcom/live2d/undo/ACUndoable;)Z";
@@ -37,7 +37,7 @@ public final class VerifiedNativeUndoManagerHookInstaller implements AutoCloseab
     private final AtomicBoolean installed = new AtomicBoolean(false);
     private volatile boolean transformerRegistered;
     private Class<?> transformedClass;
-    private BiConsumer<Object, Object> publishedReceiver;
+    private BiPredicate<Object, Object> publishedReceiver;
     private long stagedBeforeCount;
     private String stagedBinaryName;
 
@@ -131,10 +131,11 @@ public final class VerifiedNativeUndoManagerHookInstaller implements AutoCloseab
     /**
      * Publishes the loader-neutral callback and retransforms {@code CUndoManager}.
      *
-     * @param receiver loader-neutral callback receiving {@code (manager, editOrOperationToken)}
+     * @param receiver loader-neutral callback receiving {@code (manager, editOrOperationToken)} and
+     *     returning {@code true} to veto the operation
      * @throws Exception if retransformation is unavailable or fails
      */
-    public synchronized void install(final BiConsumer<Object, Object> receiver) throws Exception {
+    public synchronized void install(final BiPredicate<Object, Object> receiver) throws Exception {
         Objects.requireNonNull(receiver, "receiver");
         if (!installed.compareAndSet(false, true)) {
             return;
@@ -185,7 +186,7 @@ public final class VerifiedNativeUndoManagerHookInstaller implements AutoCloseab
         }
     }
 
-    private synchronized List<Class<?>> prepareAndRegister(final BiConsumer<Object, Object> receiver) {
+    private synchronized List<Class<?>> prepareAndRegister(final BiPredicate<Object, Object> receiver) {
         installed.set(true);
         if (System.getProperties().putIfAbsent(CALLBACK_KEY, receiver) != null) {
             throw new IllegalStateException(
@@ -215,7 +216,7 @@ public final class VerifiedNativeUndoManagerHookInstaller implements AutoCloseab
         }
     }
 
-    private synchronized void weaveInline(final BiConsumer<Object, Object> receiver) {
+    private synchronized void weaveInline(final BiPredicate<Object, Object> receiver) {
         final List<Class<?>> targets = prepareAndRegister(receiver);
         try {
             if (!targets.isEmpty()) {

@@ -252,6 +252,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
             previous.close();
         }
         value.addSubscriptionDemandListener(this::onSubscriptionDemand);
+        NativeUndoManagerBridge.bindVetoCheck(this::checkNativeUndoVeto);
         refreshDemand();
     }
 
@@ -503,6 +504,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
             NativeEditBeginBridge.bind(beforeSink, this::requestDrain);
             NativeEditBeginBridge.setDemandEnabled(beforeDemand);
             NativeUndoManagerBridge.bind(this::requestDrain);
+            NativeUndoManagerBridge.bindVetoCheck(this::checkNativeUndoVeto);
             NativeUndoManagerBridge.setPrimaryManager(resolved);
             manager = resolved;
             this.generation = request.generation();
@@ -641,6 +643,17 @@ public final class NativeEditIngressSession implements AutoCloseable {
         } catch (RuntimeException ignored) {
             // A drain failure must not escape onto the host event thread.
         }
+    }
+
+    private boolean checkNativeUndoVeto(final Object undoManager, final NativeUndoManagerBridge.Operation operation) {
+        final HistoryLifecycleEvent.Kind kind =
+                switch (operation) {
+                    case ADD_EDIT -> HistoryLifecycleEvent.Kind.RECORD;
+                    case UNDO -> HistoryLifecycleEvent.Kind.UNDO;
+                    case REDO -> HistoryLifecycleEvent.Kind.REDO;
+                    case CLEAR, REVERT, UNDO_REDO_TO -> HistoryLifecycleEvent.Kind.MOVE_TO;
+                };
+        return historyEvents.beforeVeto(kind, Optional.empty()).isPresent();
     }
 
     private void handleNativeManagerEvent(

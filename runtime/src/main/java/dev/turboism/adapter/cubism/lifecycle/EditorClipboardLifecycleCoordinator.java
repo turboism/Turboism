@@ -7,15 +7,18 @@ import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent;
 import java.awt.AWTEvent;
 import java.awt.Component;
+import java.awt.EventQueue;
 import java.awt.KeyEventDispatcher;
 import java.awt.KeyboardFocusManager;
 import java.awt.Toolkit;
-import java.awt.event.AWTEventListener;
+import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
+import java.util.EmptyStackException;
 import java.util.EnumSet;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
@@ -24,11 +27,11 @@ import javax.swing.SwingUtilities;
 import javax.swing.text.JTextComponent;
 
 /**
- * Runtime-owned publisher for {@link EditorClipboardLifecycleEvent}.
+ * Runtime-owned publisher and synchronous veto coordinator for {@link EditorClipboardLifecycleEvent}.
  *
- * <p>Observes verified native clipboard operations ({@code Copy}, {@code Cut}, {@code Paste}) from
- * both programmatic {@link EditorCommand} dispatch and native Cubism UI triggers (shortcuts and
- * toolbar/menu buttons) while filtering out text-field edits. Unsupported Cubism versions or
+ * <p>Intercepts and observes verified native clipboard operations ({@code Copy}, {@code Cut},
+ * {@code Paste}) from programmatic {@link EditorCommand} dispatch, keyboard shortcuts, and
+ * toolbar/menu buttons while filtering out text-field edits. Unsupported Cubism versions or
  * disconnected sessions fail closed and emit nothing.</p>
  */
 public final class EditorClipboardLifecycleCoordinator implements AutoCloseable {
@@ -40,10 +43,10 @@ public final class EditorClipboardLifecycleCoordinator implements AutoCloseable 
 
     private final KeyEventDispatcher keyDispatcher = event -> handleKeyEvent(
             event, KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner());
-    private final AWTEventListener mouseListener = this::handleAwtEvent;
     private final AtomicBoolean listenersInstalled = new AtomicBoolean(false);
     private final AtomicBoolean closed = new AtomicBoolean(false);
 
+    private volatile ClipboardVetoEventQueue installedEventQueue;
     private volatile RuntimeEventBroker eventBroker;
     private volatile Set<EditorClipboardLifecycleEvent.Operation> supportedOperations = Set.of();
 
@@ -126,6 +129,9 @@ public final class EditorClipboardLifecycleCoordinator implements AutoCloseable 
         if (operation == null || closed.get() || !supportedOperations.contains(operation)) {
             return executor.get();
         }
+        if (beforeVeto(operation).isPresent()) {
+            return new EditorCommandResult(EditorCommandResult.Status.REJECTED, command.name());
+        }
         publishSync(new EditorClipboardLifecycleEvent.Before(operation));
         final EditorCommandResult result;
         try {
@@ -158,38 +164,58 @@ public final class EditorClipboardLifecycleCoordinator implements AutoCloseable 
                     case KeyEvent.VK_V -> EditorClipboardLifecycleEvent.Operation.PASTE;
                     default -> null;
                 };
-        if (operation != null) {
-            observeNativeUiTrigger(operation);
+        if (operation != null && tryObserveNativeUiTrigger(operation)) {
+            event.consume();
+            return true;
         }
         return false;
     }
 
-    void handleAwtEvent(final AWTEvent event) {
-        if (closed.get()
-                || !(event instanceof MouseEvent mouseEvent)
-                || mouseEvent.getID() != MouseEvent.MOUSE_RELEASED) {
-            return;
+    boolean handleAwtEvent(final AWTEvent event) {
+        if (closed.get() || event == null) {
+            return false;
         }
-        if (!(mouseEvent.getSource() instanceof AbstractButton button) || !button.isEnabled()) {
-            return;
+        if (event instanceof MouseEvent mouseEvent && mouseEvent.getID() == MouseEvent.MOUSE_RELEASED) {
+            if (!(mouseEvent.getSource() instanceof AbstractButton button) || !button.isEnabled()) {
+                return false;
+            }
+            final EditorClipboardLifecycleEvent.Operation operation =
+                    operationForActionCommand(button.getActionCommand());
+            if (operation == null) {
+                return false;
+            }
+            if (tryObserveNativeUiTrigger(operation)) {
+                mouseEvent.consume();
+                button.getModel().setArmed(false);
+                button.getModel().setPressed(false);
+                return true;
+            }
+            return false;
         }
-        final String actionCommand = button.getActionCommand();
-        final EditorClipboardLifecycleEvent.Operation operation;
-        if (CMD_COPY.equals(actionCommand)) {
-            operation = EditorClipboardLifecycleEvent.Operation.COPY;
-        } else if (CMD_CUT.equals(actionCommand)) {
-            operation = EditorClipboardLifecycleEvent.Operation.CUT;
-        } else if (CMD_PASTE.equals(actionCommand)) {
-            operation = EditorClipboardLifecycleEvent.Operation.PASTE;
-        } else {
-            return;
+        if (event instanceof ActionEvent actionEvent) {
+            final String command = actionEvent.getSource() instanceof AbstractButton button
+                    ? (button.isEnabled() ? button.getActionCommand() : null)
+                    : actionEvent.getActionCommand();
+            final EditorClipboardLifecycleEvent.Operation operation = operationForActionCommand(command);
+            if (operation != null && tryObserveNativeUiTrigger(operation)) {
+                return true;
+            }
         }
-        observeNativeUiTrigger(operation);
+        return false;
     }
 
-    private void observeNativeUiTrigger(final EditorClipboardLifecycleEvent.Operation operation) {
+    /**
+     * Evaluates {@link EditorClipboardLifecycleEvent.BeforeVeto} synchronously and, when allowed,
+     * publishes {@code Before} synchronously and schedules {@code On}/{@code After}.
+     *
+     * @return {@code true} if the operation was vetoed and the UI trigger must be suppressed
+     */
+    private boolean tryObserveNativeUiTrigger(final EditorClipboardLifecycleEvent.Operation operation) {
         if (closed.get() || !supportedOperations.contains(operation)) {
-            return;
+            return false;
+        }
+        if (beforeVeto(operation).isPresent()) {
+            return true;
         }
         publishSync(new EditorClipboardLifecycleEvent.Before(operation));
         // Native Swing actions run synchronously inside the current EDT event dispatch; posting the
@@ -202,6 +228,34 @@ public final class EditorClipboardLifecycleCoordinator implements AutoCloseable 
             publish(new EditorClipboardLifecycleEvent.On(operation));
             publish(new EditorClipboardLifecycleEvent.After(operation, true));
         });
+        return false;
+    }
+
+    private Optional<String> beforeVeto(final EditorClipboardLifecycleEvent.Operation operation) {
+        final RuntimeEventBroker broker = eventBroker;
+        if (broker == null) {
+            return Optional.empty();
+        }
+        try {
+            return broker.publishRuntimeCancellableScoped(EditorClipboardLifecycleEvent.BeforeVeto.class, () -> {
+                final EditorClipboardLifecycleEvent.BeforeVeto.Callback callback =
+                        EditorClipboardLifecycleEvent.BeforeVeto.openCallback(operation);
+                return new RuntimeEventBroker.CancellableCallback() {
+                    @Override
+                    public EditorClipboardLifecycleEvent.BeforeVeto event() {
+                        return callback.event();
+                    }
+
+                    @Override
+                    public void close() {
+                        callback.close();
+                    }
+                };
+            });
+        } catch (RuntimeException | Error failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return Optional.empty();
+        }
     }
 
     private void installUiListeners() {
@@ -211,7 +265,9 @@ public final class EditorClipboardLifecycleCoordinator implements AutoCloseable 
             }
             if (listenersInstalled.compareAndSet(false, true)) {
                 KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(keyDispatcher);
-                Toolkit.getDefaultToolkit().addAWTEventListener(mouseListener, AWTEvent.MOUSE_EVENT_MASK);
+                final ClipboardVetoEventQueue queue = new ClipboardVetoEventQueue();
+                installedEventQueue = queue;
+                Toolkit.getDefaultToolkit().getSystemEventQueue().push(queue);
             }
         });
     }
@@ -220,9 +276,49 @@ public final class EditorClipboardLifecycleCoordinator implements AutoCloseable 
         runOnEdt(() -> {
             if (listenersInstalled.compareAndSet(true, false)) {
                 KeyboardFocusManager.getCurrentKeyboardFocusManager().removeKeyEventDispatcher(keyDispatcher);
-                Toolkit.getDefaultToolkit().removeAWTEventListener(mouseListener);
+                final ClipboardVetoEventQueue queue = installedEventQueue;
+                installedEventQueue = null;
+                if (queue != null) {
+                    queue.deactivateAndPopIfTop();
+                }
             }
         });
+    }
+
+    private final class ClipboardVetoEventQueue extends EventQueue {
+        private volatile boolean active = true;
+
+        @Override
+        protected void dispatchEvent(final AWTEvent event) {
+            if (active && handleAwtEvent(event)) {
+                return;
+            }
+            super.dispatchEvent(event);
+        }
+
+        void deactivateAndPopIfTop() {
+            active = false;
+            try {
+                if (Toolkit.getDefaultToolkit().getSystemEventQueue() == this) {
+                    pop();
+                }
+            } catch (EmptyStackException ignored) {
+                // Already popped or replaced by another EventQueue.
+            }
+        }
+    }
+
+    private static EditorClipboardLifecycleEvent.Operation operationForActionCommand(final String actionCommand) {
+        if (CMD_COPY.equals(actionCommand)) {
+            return EditorClipboardLifecycleEvent.Operation.COPY;
+        }
+        if (CMD_CUT.equals(actionCommand)) {
+            return EditorClipboardLifecycleEvent.Operation.CUT;
+        }
+        if (CMD_PASTE.equals(actionCommand)) {
+            return EditorClipboardLifecycleEvent.Operation.PASTE;
+        }
+        return null;
     }
 
     private static void runOnEdt(final Runnable work) {

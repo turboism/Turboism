@@ -54,6 +54,6 @@
   },
   "metadata": {
     "transformer": "dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutTransformer",
-    "description": "Reviewed Texture Atlas auto-layout, dialog, statistics, scale-lock, and data-model ingress contracts across Cubism 5.0.00-5.3.05."
+    "description": "Reviewed Texture Atlas auto-layout (including BeforeVeto and scale-lock veto slots), dialog, statistics, scale-lock, and data-model ingress contracts across Cubism 5.0.00-5.3.05."
   }
 }

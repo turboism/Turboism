@@ -194,6 +194,49 @@ class TextureAtlasAutoLayoutTransformerTest {
     }
 
     @Test
+    void beforeVetoStopsNativePackingAndFailsOpenOnException() throws Exception {
+        final String ingress = "test.texture-atlas.before-veto-dispatch";
+        final String veto = TextureAtlasAutoLayoutTransformer.BEFORE_VETO_KEY;
+        final String completionKey = "test.texture-atlas.before-veto-completion";
+        final var transformer = new TextureAtlasAutoLayoutTransformer(
+                "fixture/AutoLayout", "a", "(Ljava/lang/Object;)Z", null, ingress, completionKey);
+        final var type = new FixtureLoader(null)
+                .define(
+                        "fixture.AutoLayout",
+                        transformer.transform(null, null, "fixture/AutoLayout", null, null, fixtureClass()));
+        final Object receiver = type.getConstructor().newInstance();
+        final var pack = type.getMethod("a", Object.class);
+        final AtomicInteger completions = new AtomicInteger();
+        final AtomicReference<Predicate<Object>> vetoDelegate = new AtomicReference<>();
+        try {
+            System.getProperties().put(ingress, (Predicate<Object>) target -> false);
+            System.getProperties().put(completionKey, (Consumer<Object>) target -> completions.incrementAndGet());
+            System.getProperties().put(veto, (Predicate<Object>) target -> {
+                final Predicate<Object> delegate = vetoDelegate.get();
+                return delegate != null && delegate.test(target);
+            });
+
+            // Veto returning true short-circuits to false without running native body or completion observer.
+            vetoDelegate.set(target -> target == receiver);
+            assertFalse((Boolean) pack.invoke(receiver, new Object()));
+            assertEquals(0, type.getField("nativeCalls").getInt(null));
+            assertEquals(0, completions.get());
+
+            // Throwing veto predicate fails open and allows native packing to proceed.
+            vetoDelegate.set(target -> {
+                throw new IllegalStateException("before-veto boom");
+            });
+            assertFalse((Boolean) pack.invoke(receiver, new Object()));
+            assertEquals(1, type.getField("nativeCalls").getInt(null));
+            assertEquals(1, completions.get());
+        } finally {
+            System.getProperties().remove(veto);
+            System.getProperties().remove(ingress);
+            System.getProperties().remove(completionKey);
+        }
+    }
+
+    @Test
     void anyExplicitPluginAlgorithmNeverFallsBackWhenIngressIsMissingDeclinesOrThrows() throws Exception {
         final String key = "test.texture-atlas.no-native-fallback";
         final String selectionKey = TextureAtlasAutoLayoutDialogContributor.ALGORITHM_KEY;

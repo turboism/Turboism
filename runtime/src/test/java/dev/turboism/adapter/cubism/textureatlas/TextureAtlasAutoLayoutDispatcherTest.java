@@ -889,4 +889,50 @@ final class TextureAtlasAutoLayoutDispatcherTest {
         assertEquals(1, layouts.applied);
         handle.close();
     }
+
+    @Test
+    void beforeVetoShortCircuitsPluginAutoLayoutWithoutEmittingLifecycleEvents() {
+        final RecordingLayouts layouts = new RecordingLayouts();
+        final RuntimeTextureAtlasLayoutAlgorithmRegistry registry = new RuntimeTextureAtlasLayoutAlgorithmRegistry();
+        final TextureAtlasAutoLayoutSelection selection = new TextureAtlasAutoLayoutSelection();
+        registry.bindSelection(selection);
+        final AtomicBoolean plannerInvoked = new AtomicBoolean();
+        registry.register(new TextureAtlasLayoutAlgorithm("vetoed-algo", "Vetoed", false, (items, constraints) -> {
+            plannerInvoked.set(true);
+            return layouts.snapshotPlan;
+        }));
+        selection.select(new TextureAtlasLayoutSelection("vetoed-algo", false));
+
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final var events = new java.util.concurrent.CopyOnWriteArrayList<
+                    dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent>();
+            final var bus = new dev.turboism.core.event.PluginEventBus(
+                    broker,
+                    broker.pluginOwner("dev.test.atlas.veto"),
+                    dev.turboism.permissions.PermissionChecker.allowAll());
+            bus.subscribe(dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.Before.class, events::add);
+            bus.subscribe(dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.On.class, events::add);
+            bus.subscribe(dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.After.class, events::add);
+            bus.subscribe(dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.BeforeVeto.class, event -> {
+                assertEquals(
+                        dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.Operation.AUTO_LAYOUT,
+                        event.operation());
+                assertEquals(Optional.of("vetoed-algo"), event.algorithmId());
+                event.cancel("auto-layout-blocked");
+            });
+
+            final TextureAtlasAutoLayoutDispatcher dispatcher =
+                    new TextureAtlasAutoLayoutDispatcher(registry, selection, layouts);
+            dispatcher.attachEventBroker(broker);
+
+            assertFalse(dispatcher.dispatch());
+            assertFalse(plannerInvoked.get(), "vetoed auto-layout must not invoke planner");
+            assertEquals(0, layouts.applied);
+            assertTrue(events.isEmpty(), "vetoed auto-layout must emit no Before/On/After events");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
 }

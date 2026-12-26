@@ -1010,10 +1010,14 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             final HistoryLifecycleEvent.Kind kind,
             final Optional<Integer> targetPosition,
             final Supplier<HistoryMoveResult> move) {
+        final Optional<String> veto = lifecycleEvents.beforeVeto(kind, targetPosition);
+        if (veto.isPresent()) {
+            return noMove("history.move.vetoed");
+        }
         lifecycleEvents.before(kind, targetPosition);
         HistoryMoveResult result = null;
         try {
-            result = move.get();
+            result = NativeUndoManagerBridge.runWithoutVeto(move);
             final HistorySnapshot snapshot = result.snapshot();
             if (snapshot.availability() == HistorySnapshot.Availability.AVAILABLE) {
                 if (result.outcome() == HistoryMoveResult.Outcome.MOVED) {

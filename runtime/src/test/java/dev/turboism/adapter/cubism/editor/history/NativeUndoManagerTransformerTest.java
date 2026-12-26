@@ -26,7 +26,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import org.junit.jupiter.api.AfterAll;
@@ -110,8 +110,13 @@ final class NativeUndoManagerTransformerTest {
         final Object edit = undoableClass.getDeclaredConstructor().newInstance();
 
         final List<Object[]> calls = new ArrayList<>();
-        final BiConsumer<Object, Object> recorder = (mgr, payload) -> calls.add(new Object[] {mgr, payload});
-        System.getProperties().put(TEST_CALLBACK_KEY, recorder);
+        final AtomicReference<BiPredicate<Object, Object>> activeCallback = new AtomicReference<>((mgr, payload) -> {
+            calls.add(new Object[] {mgr, payload});
+            return false;
+        });
+        final BiPredicate<Object, Object> dispatcher =
+                (mgr, payload) -> activeCallback.get().test(mgr, payload);
+        System.getProperties().put(TEST_CALLBACK_KEY, dispatcher);
 
         final Method addEdit = patchedClass.getMethod("addEdit", undoableClass);
         final Method undo = patchedClass.getMethod("undo");
@@ -141,11 +146,26 @@ final class NativeUndoManagerTransformerTest {
         assertSame(manager, calls.get(5)[0]);
         assertEquals(NativeUndoManagerBridge.OP_UNDO_REDO_TO, calls.get(5)[1]);
 
-        // Exception isolation: throwing callback must never break host CUndoManager methods
-        final BiConsumer<Object, Object> throwingCallback = (mgr, payload) -> {
+        // Veto path: returning true must short-circuit addEdit to false and skip method bodies.
+        final int bodyCallsBeforeVeto = patchedClass.getField("bodyCalls").getInt(manager);
+        assertEquals(6, bodyCallsBeforeVeto);
+        activeCallback.set((mgr, payload) -> true);
+
+        assertEquals(Boolean.FALSE, addEdit.invoke(manager, edit), "vetoed addEdit must return false");
+        undo.invoke(manager);
+        redo.invoke(manager);
+        clear.invoke(manager);
+        revert.invoke(manager);
+        undoRedoTo.invoke(manager, 2);
+        assertEquals(
+                bodyCallsBeforeVeto,
+                patchedClass.getField("bodyCalls").getInt(manager),
+                "vetoed methods must return early without executing host body");
+
+        // Exception isolation: throwing callback must fail open and never break host CUndoManager methods
+        activeCallback.set((mgr, payload) -> {
             throw new IllegalStateException("simulated observer failure");
-        };
-        System.getProperties().put(TEST_CALLBACK_KEY, throwingCallback);
+        });
 
         assertEquals(Boolean.TRUE, addEdit.invoke(manager, edit));
         undo.invoke(manager);
@@ -153,6 +173,7 @@ final class NativeUndoManagerTransformerTest {
         clear.invoke(manager);
         revert.invoke(manager);
         undoRedoTo.invoke(manager, 0);
+        assertEquals(bodyCallsBeforeVeto + 6, patchedClass.getField("bodyCalls").getInt(manager));
     }
 
     @Test
@@ -260,12 +281,12 @@ final class NativeUndoManagerTransformerTest {
 
         final Object manager = new Object();
         final Object edit = new Object();
-        NativeUndoManagerBridge.ingress().accept(manager, edit);
-        NativeUndoManagerBridge.ingress().accept(manager, NativeUndoManagerBridge.OP_UNDO);
-        NativeUndoManagerBridge.ingress().accept(manager, NativeUndoManagerBridge.OP_REDO);
-        NativeUndoManagerBridge.ingress().accept(manager, NativeUndoManagerBridge.OP_CLEAR);
-        NativeUndoManagerBridge.ingress().accept(manager, NativeUndoManagerBridge.OP_REVERT);
-        NativeUndoManagerBridge.ingress().accept(manager, NativeUndoManagerBridge.OP_UNDO_REDO_TO);
+        assertFalse(NativeUndoManagerBridge.ingress().test(manager, edit));
+        assertFalse(NativeUndoManagerBridge.ingress().test(manager, NativeUndoManagerBridge.OP_UNDO));
+        assertFalse(NativeUndoManagerBridge.ingress().test(manager, NativeUndoManagerBridge.OP_REDO));
+        assertFalse(NativeUndoManagerBridge.ingress().test(manager, NativeUndoManagerBridge.OP_CLEAR));
+        assertFalse(NativeUndoManagerBridge.ingress().test(manager, NativeUndoManagerBridge.OP_REVERT));
+        assertFalse(NativeUndoManagerBridge.ingress().test(manager, NativeUndoManagerBridge.OP_UNDO_REDO_TO));
 
         assertEquals(6, drainRequests.get());
         assertEquals(6, NativeUndoManagerBridge.pendingCount());
@@ -285,7 +306,7 @@ final class NativeUndoManagerTransformerTest {
 
         // Bounded queue enforcement
         for (int i = 0; i < NativeUndoManagerBridge.MAX_PENDING + 10; i++) {
-            NativeUndoManagerBridge.ingress().accept(manager, NativeUndoManagerBridge.OP_UNDO);
+            assertFalse(NativeUndoManagerBridge.ingress().test(manager, NativeUndoManagerBridge.OP_UNDO));
         }
         assertEquals(NativeUndoManagerBridge.MAX_PENDING, NativeUndoManagerBridge.pendingCount());
         assertEquals(10L, NativeUndoManagerBridge.overflowCount());
@@ -307,19 +328,19 @@ final class NativeUndoManagerTransformerTest {
         assertTrue(NativeUndoManagerBridge.isPrimaryManager(primary));
         assertFalse(NativeUndoManagerBridge.isPrimaryManager(standalone));
 
-        NativeUndoManagerBridge.ingress().accept(primary, edit);
-        NativeUndoManagerBridge.ingress().accept(primary, NativeUndoManagerBridge.OP_UNDO);
-        NativeUndoManagerBridge.ingress().accept(primary, NativeUndoManagerBridge.OP_REDO);
-        NativeUndoManagerBridge.ingress().accept(primary, NativeUndoManagerBridge.OP_CLEAR);
-        NativeUndoManagerBridge.ingress().accept(primary, NativeUndoManagerBridge.OP_REVERT);
-        NativeUndoManagerBridge.ingress().accept(primary, NativeUndoManagerBridge.OP_UNDO_REDO_TO);
+        assertFalse(NativeUndoManagerBridge.ingress().test(primary, edit));
+        assertFalse(NativeUndoManagerBridge.ingress().test(primary, NativeUndoManagerBridge.OP_UNDO));
+        assertFalse(NativeUndoManagerBridge.ingress().test(primary, NativeUndoManagerBridge.OP_REDO));
+        assertFalse(NativeUndoManagerBridge.ingress().test(primary, NativeUndoManagerBridge.OP_CLEAR));
+        assertFalse(NativeUndoManagerBridge.ingress().test(primary, NativeUndoManagerBridge.OP_REVERT));
+        assertFalse(NativeUndoManagerBridge.ingress().test(primary, NativeUndoManagerBridge.OP_UNDO_REDO_TO));
 
         assertEquals(0, drainRequests.get(), "primary manager events must not trigger EDT drain requests");
         assertEquals(0, NativeUndoManagerBridge.pendingCount(), "primary manager events must not enqueue");
         assertEquals(6L, NativeUndoManagerBridge.primarySkippedCount());
 
-        NativeUndoManagerBridge.ingress().accept(standalone, edit);
-        NativeUndoManagerBridge.ingress().accept(standalone, NativeUndoManagerBridge.OP_UNDO);
+        assertFalse(NativeUndoManagerBridge.ingress().test(standalone, edit));
+        assertFalse(NativeUndoManagerBridge.ingress().test(standalone, NativeUndoManagerBridge.OP_UNDO));
 
         assertEquals(2, drainRequests.get(), "standalone manager events must still trigger drain requests");
         assertEquals(2, NativeUndoManagerBridge.pendingCount());
@@ -331,10 +352,28 @@ final class NativeUndoManagerTransformerTest {
         assertSame(standalone, drained.get(1).manager());
         assertEquals(NativeUndoManagerBridge.Operation.UNDO, drained.get(1).operation());
 
+        // Veto check must apply to BOTH primary and standalone managers, and suppress drain when vetoed.
+        final List<NativeUndoManagerBridge.Operation> vetoChecked = new ArrayList<>();
+        NativeUndoManagerBridge.bindVetoCheck((mgr, op) -> {
+            vetoChecked.add(op);
+            return op == NativeUndoManagerBridge.Operation.UNDO;
+        });
+        assertTrue(NativeUndoManagerBridge.ingress().test(primary, NativeUndoManagerBridge.OP_UNDO));
+        assertTrue(NativeUndoManagerBridge.ingress().test(standalone, NativeUndoManagerBridge.OP_UNDO));
+        assertEquals(
+                List.of(NativeUndoManagerBridge.Operation.UNDO, NativeUndoManagerBridge.Operation.UNDO), vetoChecked);
+        assertEquals(2L, NativeUndoManagerBridge.vetoedCount());
+        assertEquals(0, NativeUndoManagerBridge.pendingCount(), "vetoed standalone events must not enqueue");
+
+        // runWithoutVeto suppresses veto check for programmatic moves already checked at coordinator layer.
+        assertFalse(NativeUndoManagerBridge.runWithoutVeto(
+                () -> NativeUndoManagerBridge.ingress().test(primary, NativeUndoManagerBridge.OP_UNDO)));
+        NativeUndoManagerBridge.clearVetoCheck();
+
         NativeUndoManagerBridge.clearPrimaryManager();
         assertFalse(NativeUndoManagerBridge.isPrimaryManager(primary));
 
-        NativeUndoManagerBridge.ingress().accept(primary, NativeUndoManagerBridge.OP_UNDO);
+        assertFalse(NativeUndoManagerBridge.ingress().test(primary, NativeUndoManagerBridge.OP_UNDO));
         assertEquals(3, drainRequests.get());
         assertEquals(1, NativeUndoManagerBridge.pendingCount());
 
@@ -538,6 +577,7 @@ final class NativeUndoManagerTransformerTest {
     private static byte[] generateCUndoManagerClass(final String internalName) {
         final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES);
         cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+        cw.visitField(Opcodes.ACC_PUBLIC, "bodyCalls", "I", null, null).visitEnd();
 
         final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
         init.visitCode();
@@ -550,6 +590,12 @@ final class NativeUndoManagerTransformerTest {
         final MethodVisitor addEdit =
                 cw.visitMethod(Opcodes.ACC_PUBLIC, "addEdit", "(Lcom/live2d/undo/ACUndoable;)Z", null, null);
         addEdit.visitCode();
+        addEdit.visitVarInsn(Opcodes.ALOAD, 0);
+        addEdit.visitInsn(Opcodes.DUP);
+        addEdit.visitFieldInsn(Opcodes.GETFIELD, internalName, "bodyCalls", "I");
+        addEdit.visitInsn(Opcodes.ICONST_1);
+        addEdit.visitInsn(Opcodes.IADD);
+        addEdit.visitFieldInsn(Opcodes.PUTFIELD, internalName, "bodyCalls", "I");
         addEdit.visitInsn(Opcodes.ICONST_1);
         addEdit.visitInsn(Opcodes.IRETURN);
         addEdit.visitMaxs(0, 0);
@@ -558,6 +604,12 @@ final class NativeUndoManagerTransformerTest {
         for (final String name : List.of("undo", "redo", "clear", "revert")) {
             final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_PUBLIC, name, "()V", null, null);
             mv.visitCode();
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitInsn(Opcodes.DUP);
+            mv.visitFieldInsn(Opcodes.GETFIELD, internalName, "bodyCalls", "I");
+            mv.visitInsn(Opcodes.ICONST_1);
+            mv.visitInsn(Opcodes.IADD);
+            mv.visitFieldInsn(Opcodes.PUTFIELD, internalName, "bodyCalls", "I");
             mv.visitInsn(Opcodes.RETURN);
             mv.visitMaxs(0, 0);
             mv.visitEnd();
@@ -565,6 +617,12 @@ final class NativeUndoManagerTransformerTest {
 
         final MethodVisitor undoRedoTo = cw.visitMethod(Opcodes.ACC_PUBLIC, "undoRedoTo", "(I)V", null, null);
         undoRedoTo.visitCode();
+        undoRedoTo.visitVarInsn(Opcodes.ALOAD, 0);
+        undoRedoTo.visitInsn(Opcodes.DUP);
+        undoRedoTo.visitFieldInsn(Opcodes.GETFIELD, internalName, "bodyCalls", "I");
+        undoRedoTo.visitInsn(Opcodes.ICONST_1);
+        undoRedoTo.visitInsn(Opcodes.IADD);
+        undoRedoTo.visitFieldInsn(Opcodes.PUTFIELD, internalName, "bodyCalls", "I");
         undoRedoTo.visitInsn(Opcodes.RETURN);
         undoRedoTo.visitMaxs(0, 0);
         undoRedoTo.visitEnd();

@@ -16,6 +16,7 @@ import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
+import dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditorExitEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
@@ -98,10 +99,27 @@ class EventFamilyPermissionContractTest {
                 Set.of(PermissionIds.ACTION_INTERCEPT), requiredPermissions(ActionInvocationEvent.BeforeVeto.class));
         assertEquals(
                 Set.of(PermissionIds.BACKUP_INTERCEPT), requiredPermissions(BackupLifecycleEvent.BeforeVeto.class));
+        assertEquals(
+                Set.of(PermissionIds.HISTORY_INTERCEPT), requiredPermissions(HistoryLifecycleEvent.BeforeVeto.class));
+        assertEquals(
+                Set.of(PermissionIds.CLIPBOARD_INTERCEPT),
+                requiredPermissions(EditorClipboardLifecycleEvent.BeforeVeto.class));
+        assertEquals(
+                Set.of(PermissionIds.TEXTURE_ATLAS_INTERCEPT),
+                requiredPermissions(TextureAtlasLifecycleEvent.BeforeVeto.class));
+
+        // All three new BeforeVeto types must be recognized as synchronous events.
+        assertTrue(RuntimeEventContractCatalog.isSynchronousEventType(HistoryLifecycleEvent.BeforeVeto.class));
+        assertTrue(RuntimeEventContractCatalog.isSynchronousEventType(EditorClipboardLifecycleEvent.BeforeVeto.class));
+        assertTrue(RuntimeEventContractCatalog.isSynchronousEventType(TextureAtlasLifecycleEvent.BeforeVeto.class));
 
         // Family roots and observation phases remain unwidened.
         assertEquals(Set.of(PermissionIds.BACKUP), requiredPermissions(BackupLifecycleEvent.class));
         assertEquals(Set.of(PermissionIds.ACTION_INVOCATION), requiredPermissions(ActionInvocationEvent.class));
+        assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(HistoryLifecycleEvent.Before.class));
+        assertEquals(
+                Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(EditorClipboardLifecycleEvent.Before.class));
+        assertEquals(Set.of(PermissionIds.MODEL_OBSERVE), requiredPermissions(TextureAtlasLifecycleEvent.Before.class));
     }
 
     @Test
@@ -322,6 +340,12 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_BACKUP_INTERCEPT;
         private static final String ACTION_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_ACTION_INVOCATION_INTERCEPT;
+        private static final String HISTORY_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_HISTORY_INTERCEPT;
+        private static final String CLIPBOARD_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_CLIPBOARD_INTERCEPT;
+        private static final String TEXTURE_ATLAS_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_TEXTURE_ATLAS_INTERCEPT;
     }
 
     /** Probes the runtime contract catalog without an escaping exception. */

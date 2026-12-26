@@ -1,6 +1,7 @@
 package dev.turboism.sdk.cubism.event;
 
 import dev.turboism.sdk.CubismEditor;
+import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.TurboismEvent;
 import java.util.Objects;
 import java.util.Optional;
@@ -8,9 +9,15 @@ import java.util.Optional;
 /**
  * Typed lifecycle states of one texture-atlas editor operation.
  *
- * <p>Every runtime producer emits the same ordered trio: {@link Before} when the operation starts,
- * {@link On} when the operation provably took effect, and {@link After} when it settled. All three
- * are asynchronous observations, so a subscriber never vetoes or mutates the operation.</p>
+ * <p>For vetoable layout operations ({@link Operation#AUTO_LAYOUT} and
+ * {@link Operation#APPLY_LAYOUT}), the runtime first publishes {@link BeforeVeto} synchronously
+ * inside a thread-bound callback scope; subscribers holding
+ * {@code turboism.cubism.texture-atlas.intercept} may call {@link BeforeVeto#cancel(String)} to
+ * abort the native automatic layout or runtime layout apply before it mutates the atlas. When not
+ * cancelled, the runtime publishes {@link Before} synchronously when the operation starts,
+ * followed by asynchronous observations {@link On} (when the operation provably took effect) and
+ * {@link After} (when it settled). A cancelled {@link BeforeVeto} is terminal and emits no
+ * {@link Before}, {@link On}, or {@link After} event.</p>
  *
  * <p>The contract exists so a subscriber refreshes on the actual atlas change instead of polling
  * the host editor session. {@link Operation#DATA_MODEL_CHANGED} reports a captured host data-model
@@ -18,7 +25,10 @@ import java.util.Optional;
  */
 @CubismEditor(from = "5.0.00")
 public sealed interface TextureAtlasLifecycleEvent extends TurboismEvent
-        permits TextureAtlasLifecycleEvent.Before, TextureAtlasLifecycleEvent.On, TextureAtlasLifecycleEvent.After {
+        permits TextureAtlasLifecycleEvent.Before,
+                TextureAtlasLifecycleEvent.BeforeVeto,
+                TextureAtlasLifecycleEvent.On,
+                TextureAtlasLifecycleEvent.After {
 
     /**
      * Returns the texture-atlas operation this state describes.
@@ -55,6 +65,134 @@ public sealed interface TextureAtlasLifecycleEvent extends TurboismEvent
         public Before {
             operation = Objects.requireNonNull(operation, "operation");
             algorithmId = Objects.requireNonNull(algorithmId, "algorithmId");
+        }
+    }
+
+    /**
+     * Synchronous pre-operation veto state. Subscribers granted texture-atlas-intercept permission
+     * may call {@link #cancel(String)} within the callback scope to abort the layout operation
+     * before the host executes it.
+     */
+    @CubismEditor(from = "5.0.00")
+    final class BeforeVeto implements TextureAtlasLifecycleEvent, CancellableEvent {
+
+        private final Operation operation;
+        private final Optional<String> algorithmId;
+        private final CallbackScope callbackScope;
+        private volatile String cancellationReason;
+
+        /**
+         * Creates a new {@code BeforeVeto} instance.
+         *
+         * @param operation the operation that is starting
+         * @param algorithmId the selected layout algorithm, empty when the operation selects none
+         */
+        public BeforeVeto(final Operation operation, final Optional<String> algorithmId) {
+            this(operation, algorithmId, null);
+        }
+
+        private BeforeVeto(
+                final Operation operation, final Optional<String> algorithmId, final CallbackScope callbackScope) {
+            this.operation = Objects.requireNonNull(operation, "operation");
+            this.algorithmId = Objects.requireNonNull(algorithmId, "algorithmId");
+            this.callbackScope = callbackScope;
+        }
+
+        /**
+         * Opens one Runtime-controlled callback scope for a synchronous texture-atlas veto.
+         *
+         * @param operation the operation that is starting
+         * @param algorithmId the selected layout algorithm, empty when the operation selects none
+         * @return the callback scope and its event
+         */
+        public static Callback openCallback(final Operation operation, final Optional<String> algorithmId) {
+            return new Callback(operation, algorithmId);
+        }
+
+        @Override
+        public Operation operation() {
+            return operation;
+        }
+
+        /**
+         * Returns the selected layout algorithm, empty when the operation selects none.
+         *
+         * @return the algorithm ID
+         */
+        public Optional<String> algorithmId() {
+            return algorithmId;
+        }
+
+        @Override
+        public void cancel(final String reason) {
+            if (callbackScope != null) {
+                callbackScope.requireOpen();
+            }
+            if (cancellationReason != null) {
+                return;
+            }
+            Objects.requireNonNull(reason, "reason");
+            if (reason.isBlank()) {
+                throw new IllegalArgumentException("reason must not be blank");
+            }
+            cancellationReason = reason;
+        }
+
+        @Override
+        public boolean isCancelled() {
+            return cancellationReason != null;
+        }
+
+        @Override
+        public Optional<String> cancellationReason() {
+            return Optional.ofNullable(cancellationReason);
+        }
+
+        /** One Runtime-owned mutable callback scope. */
+        @CubismEditor(from = "5.0.00")
+        public static final class Callback implements AutoCloseable {
+            private final CallbackScope scope = new CallbackScope(Thread.currentThread());
+            private final BeforeVeto event;
+
+            private Callback(final Operation operation, final Optional<String> algorithmId) {
+                event = new BeforeVeto(operation, algorithmId, scope);
+            }
+
+            /**
+             * Returns the cancellable event while this callback scope remains open.
+             *
+             * @return the event
+             */
+            public BeforeVeto event() {
+                scope.requireOpen();
+                return event;
+            }
+
+            @Override
+            public void close() {
+                scope.close();
+            }
+        }
+
+        private static final class CallbackScope {
+            private final Thread ownerThread;
+            private boolean open = true;
+
+            private CallbackScope(final Thread ownerThread) {
+                this.ownerThread = ownerThread;
+            }
+
+            private void requireOpen() {
+                if (!open || Thread.currentThread() != ownerThread) {
+                    throw new IllegalStateException(
+                            "Texture-atlas before-veto cancellation is outside its callback scope.");
+                }
+            }
+
+            private void close() {
+                requireOpen();
+                open = false;
+            }
         }
     }
 

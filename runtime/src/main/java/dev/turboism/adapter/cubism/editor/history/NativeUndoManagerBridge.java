@@ -9,17 +9,22 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
- * Fail-closed, enqueue-only static bridge invoked by the {@code CUndoManager} bytecode transformer.
+ * Fail-open synchronous veto and bounded enqueue-only observation bridge invoked by the
+ * {@code CUndoManager} bytecode transformer.
  *
  * <p>The injected bytecode calls {@link #ingress()} inline on the host's thread whenever any
  * {@code CUndoManager} executes {@code addEdit}, {@code undo}, {@code redo}, {@code clear},
- * {@code revert}, or {@code undoRedoTo}. This bridge never reads host state, never polls, and
- * never throws: it records weak references to the manager and optional edit into a bounded queue
- * and requests an asynchronous event-thread drain.</p>
+ * {@code revert}, or {@code undoRedoTo}. If a veto check is bound and returns {@code true}
+ * (including for the primary document {@code CUndoManager}), this bridge returns {@code true} so
+ * the bytecode exits early without queueing an observation. Otherwise, standalone sub-editor
+ * managers enqueue weak references into a bounded queue for asynchronous event-thread draining,
+ * while the primary document manager continues to be observed through {@link NativeEditIngress}.
+ * Non-fatal callback failures are isolated and fail open ({@code false}).</p>
  */
 public final class NativeUndoManagerBridge {
 
@@ -78,13 +83,16 @@ public final class NativeUndoManagerBridge {
 
     private record RawEvent(WeakReference<Object> managerRef, Operation operation, WeakReference<Object> editRef) {}
 
-    private static final BiConsumer<Object, Object> INGRESS = NativeUndoManagerBridge::accept;
+    private static final BiPredicate<Object, Object> INGRESS = NativeUndoManagerBridge::test;
 
     private static final Queue<RawEvent> PENDING = new ConcurrentLinkedQueue<>();
     private static final AtomicInteger PENDING_COUNT = new AtomicInteger();
     private static final AtomicReference<Runnable> DRAIN_REQUEST = new AtomicReference<>();
+    private static final AtomicReference<BiPredicate<Object, Operation>> VETO_CHECK = new AtomicReference<>();
+    private static final ThreadLocal<Integer> VETO_SUPPRESSION_DEPTH = ThreadLocal.withInitial(() -> 0);
     private static final AtomicReference<WeakReference<Object>> PRIMARY_MANAGER = new AtomicReference<>();
     private static final AtomicLong NOTIFICATIONS = new AtomicLong();
+    private static final AtomicLong VETOED = new AtomicLong();
     private static final AtomicLong PRIMARY_SKIPPED = new AtomicLong();
     private static final AtomicLong DRAINED = new AtomicLong();
     private static final AtomicLong UNBOUND = new AtomicLong();
@@ -97,8 +105,47 @@ public final class NativeUndoManagerBridge {
     private NativeUndoManagerBridge() {}
 
     /** {@return the loader-neutral callback published into the system-property slot} */
-    public static BiConsumer<Object, Object> ingress() {
+    public static BiPredicate<Object, Object> ingress() {
         return INGRESS;
+    }
+
+    /**
+     * Binds the synchronous entry veto predicate consulted for every {@code CUndoManager}
+     * invocation, including the primary document manager.
+     *
+     * @param vetoCheck predicate returning {@code true} to abort the operation, or {@code null} to clear
+     */
+    public static void bindVetoCheck(final BiPredicate<Object, Operation> vetoCheck) {
+        VETO_CHECK.set(vetoCheck);
+    }
+
+    /** Clears the synchronous entry veto predicate. */
+    public static void clearVetoCheck() {
+        VETO_CHECK.set(null);
+    }
+
+    /**
+     * Runs {@code action} with native entry veto suppressed on the current thread so a programmatic
+     * history move that already evaluated {@code HistoryLifecycleEvent.BeforeVeto} does not fire a
+     * duplicate veto when invoking the underlying {@code CUndoManager}.
+     *
+     * @param action action to run
+     * @param <T> return type
+     * @return the action result
+     */
+    static <T> T runWithoutVeto(final Supplier<T> action) {
+        Objects.requireNonNull(action, "action");
+        final int previous = VETO_SUPPRESSION_DEPTH.get();
+        VETO_SUPPRESSION_DEPTH.set(previous + 1);
+        try {
+            return action.get();
+        } finally {
+            if (previous == 0) {
+                VETO_SUPPRESSION_DEPTH.remove();
+            } else {
+                VETO_SUPPRESSION_DEPTH.set(previous);
+            }
+        }
     }
 
     /**
@@ -129,9 +176,10 @@ public final class NativeUndoManagerBridge {
         PRIMARY_MANAGER.set(null);
     }
 
-    /** Releases the active drain scheduler, primary manager identity, and queued weak references. */
+    /** Releases the active drain scheduler, veto check, primary manager identity, and queued weak references. */
     public static void unbind() {
         DRAIN_REQUEST.set(null);
+        VETO_CHECK.set(null);
         PRIMARY_MANAGER.set(null);
         clearPending();
     }
@@ -142,24 +190,11 @@ public final class NativeUndoManagerBridge {
         unbind();
     }
 
-    static void accept(final Object manager, final Object payload) {
+    static boolean test(final Object manager, final Object payload) {
         NOTIFICATIONS.incrementAndGet();
         try {
             if (closed || manager == null) {
-                return;
-            }
-            if (isPrimaryManager(manager)) {
-                PRIMARY_SKIPPED.incrementAndGet();
-                return;
-            }
-            final Runnable drainRequest = DRAIN_REQUEST.get();
-            if (drainRequest == null) {
-                UNBOUND.incrementAndGet();
-                return;
-            }
-            if (PENDING_COUNT.get() >= MAX_PENDING) {
-                OVERFLOWED.incrementAndGet();
-                return;
+                return false;
             }
             final Operation operation;
             final Object edit;
@@ -172,11 +207,36 @@ public final class NativeUndoManagerBridge {
             }
             if (operation == null) {
                 FAILURES.incrementAndGet();
-                return;
+                return false;
+            }
+            final BiPredicate<Object, Operation> vetoCheck = VETO_CHECK.get();
+            if (vetoCheck != null && VETO_SUPPRESSION_DEPTH.get() == 0) {
+                try {
+                    if (vetoCheck.test(manager, operation)) {
+                        VETOED.incrementAndGet();
+                        return true;
+                    }
+                } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                    FAILURES.incrementAndGet();
+                }
+            }
+            if (isPrimaryManager(manager)) {
+                PRIMARY_SKIPPED.incrementAndGet();
+                return false;
+            }
+            final Runnable drainRequest = DRAIN_REQUEST.get();
+            if (drainRequest == null) {
+                UNBOUND.incrementAndGet();
+                return false;
+            }
+            if (PENDING_COUNT.get() >= MAX_PENDING) {
+                OVERFLOWED.incrementAndGet();
+                return false;
             }
             if (!tryReservePendingSlot()) {
                 OVERFLOWED.incrementAndGet();
-                return;
+                return false;
             }
             boolean enqueued = false;
             try {
@@ -194,9 +254,11 @@ public final class NativeUndoManagerBridge {
                 FatalErrors.rethrowIfFatal(failure);
                 FAILURES.incrementAndGet();
             }
+            return false;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             FAILURES.incrementAndGet();
+            return false;
         }
     }
 
@@ -287,6 +349,10 @@ public final class NativeUndoManagerBridge {
         return NOTIFICATIONS.get();
     }
 
+    static long vetoedCount() {
+        return VETOED.get();
+    }
+
     static long primarySkippedCount() {
         return PRIMARY_SKIPPED.get();
     }
@@ -306,10 +372,13 @@ public final class NativeUndoManagerBridge {
     /** Resets bridge state and counters. Intended for tests only. */
     static void reset() {
         DRAIN_REQUEST.set(null);
+        VETO_CHECK.set(null);
+        VETO_SUPPRESSION_DEPTH.remove();
         PRIMARY_MANAGER.set(null);
         PENDING.clear();
         PENDING_COUNT.set(0);
         NOTIFICATIONS.set(0L);
+        VETOED.set(0L);
         PRIMARY_SKIPPED.set(0L);
         DRAINED.set(0L);
         UNBOUND.set(0L);

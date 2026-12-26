@@ -207,6 +207,42 @@ class RuntimeTextureAtlasLayoutServiceTest {
     }
 
     @Test
+    void beforeVetoBlocksApplyLayoutAndNativeAutoLayoutWithoutEmittingLifecycleEvents() {
+        final RecordingProvider provider = new RecordingProvider(state(7));
+        final TextureAtlasLayoutCoordinator coordinator = new TextureAtlasLayoutCoordinator();
+        coordinator.connect(provider);
+        final var scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final var broker = new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final var events = new java.util.concurrent.CopyOnWriteArrayList<
+                    dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent>();
+            final var bus = new dev.turboism.core.event.PluginEventBus(
+                    broker,
+                    broker.pluginOwner("dev.test.atlas.apply.veto"),
+                    dev.turboism.permissions.PermissionChecker.allowAll());
+            bus.subscribe(dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.Before.class, events::add);
+            bus.subscribe(dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.On.class, events::add);
+            bus.subscribe(dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.After.class, events::add);
+            bus.subscribe(
+                    dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.BeforeVeto.class,
+                    event -> event.cancel("atlas-apply-locked"));
+            coordinator.attachEventBroker(broker);
+
+            final RuntimeTextureAtlasLayoutService service = service(coordinator, permissions(), new ArrayList<>());
+            final TextureAtlasLayoutSnapshot snapshot = service.current().orElseThrow();
+            final var result = service.apply(snapshot.target(), plan(1, 7));
+
+            assertEquals(Optional.of(TextureAtlasLayoutFailureCode.PROVIDER_REJECTED), result.failureCode());
+            assertEquals(Optional.of("atlas-apply-locked"), result.message());
+            assertEquals(0, provider.applyCount.get(), "vetoed apply must not mutate provider");
+            assertTrue(events.isEmpty(), "vetoed apply must emit no Before/On/After events");
+            assertTrue(coordinator.vetoNativeAutoLayout(), "vetoNativeAutoLayout must reflect BeforeVeto cancellation");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     void currentIssuesOwnerBoundTargetAndApplyChecksWritePermissionBeforeProviderMutation() {
         final RecordingProvider provider = new RecordingProvider(state(7));
         final TextureAtlasLayoutCoordinator coordinator = new TextureAtlasLayoutCoordinator();

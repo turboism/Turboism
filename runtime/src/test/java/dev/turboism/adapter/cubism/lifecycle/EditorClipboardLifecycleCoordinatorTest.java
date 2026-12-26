@@ -205,6 +205,83 @@ class EditorClipboardLifecycleCoordinatorTest {
         }
     }
 
+    @Test
+    void beforeVetoBlocksProgrammaticCommandShortcutAndButtonWithoutEmittingLifecycleEvents() throws Exception {
+        final List<EditorClipboardLifecycleEvent> events = new CopyOnWriteArrayList<>();
+        final var scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 8, new CopyOnWriteArrayList<>());
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+        final PluginEventBus bus =
+                new PluginEventBus(broker, broker.pluginOwner("dev.test.clipboard.veto"), PermissionChecker.allowAll());
+        bus.subscribe(EditorClipboardLifecycleEvent.Before.class, events::add);
+        bus.subscribe(EditorClipboardLifecycleEvent.On.class, events::add);
+        bus.subscribe(EditorClipboardLifecycleEvent.After.class, events::add);
+        bus.subscribe(EditorClipboardLifecycleEvent.BeforeVeto.class, event -> event.cancel("clipboard-locked"));
+
+        try (var coordinator = new EditorClipboardLifecycleCoordinator()) {
+            coordinator.attachEventBroker(broker);
+            coordinator.connect(Set.of(EditorCommand.COPY, EditorCommand.CUT, EditorCommand.PASTE));
+
+            // 1. Programmatic command veto: executor must not run, returns REJECTED, no Before/On/After.
+            final var executedFlag = new java.util.concurrent.atomic.AtomicBoolean();
+            final EditorCommandResult result = coordinator.observeCommand(EditorCommand.PASTE, () -> {
+                executedFlag.set(true);
+                return executed(EditorCommand.PASTE);
+            });
+            assertEquals(EditorCommandResult.Status.REJECTED, result.status());
+            assertTrue(!executedFlag.get(), "vetoed clipboard command must not execute");
+
+            // 2. Shortcut veto: KeyEvent is consumed and handleKeyEvent returns true.
+            final KeyEvent copyKey = shortcutKey(KeyEvent.VK_C);
+            assertTrue(coordinator.handleKeyEvent(copyKey, new JPanel()));
+            assertTrue(copyKey.isConsumed(), "vetoed clipboard shortcut must consume the KeyEvent");
+
+            // JTextComponent exclusion still applies: never vetoed or consumed.
+            final KeyEvent textCopyKey = shortcutKey(KeyEvent.VK_C);
+            assertTrue(!coordinator.handleKeyEvent(textCopyKey, new JTextField()));
+            assertTrue(!textCopyKey.isConsumed(), "JTextComponent shortcut must remain excluded");
+
+            // 3. Button pre-interception via AWTEvent: returns true (vetoed) and disarms button model.
+            final JButton button = new JButton();
+            button.setActionCommand("CMD_PASTE");
+            button.getModel().setArmed(true);
+            button.getModel().setPressed(true);
+            final MouseEvent release =
+                    new MouseEvent(button, MouseEvent.MOUSE_RELEASED, System.currentTimeMillis(), 0, 1, 1, 1, false);
+            assertTrue(coordinator.handleAwtEvent(release));
+            assertTrue(release.isConsumed(), "vetoed button release must consume MouseEvent");
+            assertTrue(!button.getModel().isArmed(), "vetoed button must be disarmed");
+
+            flushEdt();
+            assertTrue(events.isEmpty(), "vetoed operations must emit no Before/On/After events");
+        }
+    }
+
+    @Test
+    void throwingBeforeVetoSubscriberFailsOpen() {
+        final List<EditorClipboardLifecycleEvent> events = new CopyOnWriteArrayList<>();
+        final var scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 8, new CopyOnWriteArrayList<>());
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+        final PluginEventBus bus = new PluginEventBus(
+                broker, broker.pluginOwner("dev.test.clipboard.failopen"), PermissionChecker.allowAll());
+        bus.subscribe(EditorClipboardLifecycleEvent.Before.class, events::add);
+        bus.subscribe(EditorClipboardLifecycleEvent.On.class, events::add);
+        bus.subscribe(EditorClipboardLifecycleEvent.After.class, events::add);
+        bus.subscribe(EditorClipboardLifecycleEvent.BeforeVeto.class, event -> {
+            throw new IllegalStateException("subscriber boom");
+        });
+
+        try (var coordinator = new EditorClipboardLifecycleCoordinator()) {
+            coordinator.attachEventBroker(broker);
+            coordinator.connect(Set.of(EditorCommand.COPY, EditorCommand.CUT, EditorCommand.PASTE));
+
+            final EditorCommandResult result =
+                    coordinator.observeCommand(EditorCommand.COPY, () -> executed(EditorCommand.COPY));
+            assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
+            awaitCount(events, 3);
+            assertEquals(3, events.size());
+        }
+    }
+
     private static KeyEvent shortcutKey(final int keyCode) {
         final int shortcutMask = Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx();
         return new KeyEvent(new JPanel(), KeyEvent.KEY_PRESSED, System.currentTimeMillis(), shortcutMask, keyCode, ' ');

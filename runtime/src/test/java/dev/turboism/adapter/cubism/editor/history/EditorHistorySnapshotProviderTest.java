@@ -66,6 +66,50 @@ class EditorHistorySnapshotProviderTest {
     }
 
     @Test
+    void beforeVetoShortCircuitsProgrammaticHistoryMovesWithoutEmittingLifecycleEvents() {
+        final Manager manager = new Manager();
+        manager.entries.add(new Entry("Edit 1", true));
+        manager.entries.add(new Entry("Edit 2", true));
+        manager.position = 2;
+        Host.document = new Document(manager);
+        final EditorHistorySnapshotProvider provider =
+                new EditorHistorySnapshotProvider(() -> Optional.of(resolver()), () -> 1L);
+
+        final var scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final var broker = new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final var events = new java.util.concurrent.CopyOnWriteArrayList<
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent>();
+            final var bus = new dev.turboism.core.event.PluginEventBus(
+                    broker,
+                    broker.pluginOwner("dev.test.history.veto"),
+                    dev.turboism.permissions.PermissionChecker.allowAll());
+            bus.subscribe(dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Before.class, events::add);
+            bus.subscribe(dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.On.class, events::add);
+            bus.subscribe(dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After.class, events::add);
+            bus.subscribe(
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.BeforeVeto.class,
+                    event -> event.cancel("history-locked"));
+            provider.attachEventBroker(broker);
+
+            final HistorySnapshot initial = provider.snapshot();
+            final HistoryMoveResult undoResult = provider.undo(1);
+            assertEquals(HistoryMoveResult.Outcome.NO_CHANGE, undoResult.outcome());
+            assertEquals(Optional.of("history.move.vetoed"), undoResult.diagnosticId());
+            assertEquals(2, manager.position, "vetoed undo must not move host manager");
+
+            final HistoryMoveResult jumpResult = provider.moveTo(initial, 0);
+            assertEquals(HistoryMoveResult.Outcome.NO_CHANGE, jumpResult.outcome());
+            assertEquals(Optional.of("history.move.vetoed"), jumpResult.diagnosticId());
+            assertEquals(2, manager.position, "vetoed moveTo must not move host manager");
+
+            assertTrue(events.isEmpty(), "vetoed history moves must emit no Before/On/After events");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     void enrichesOnlyEntriesRegisteredByTurboism() {
         final Manager manager = new Manager();
         final Entry nativeEntry = new Entry("Native edit", true);
