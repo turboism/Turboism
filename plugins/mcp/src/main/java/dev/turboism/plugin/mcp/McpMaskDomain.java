@@ -93,20 +93,20 @@ final class McpMaskDomain {
                         this::read),
                 McpRegisteredTool.typed(
                         McpMaskSchemas.definition(WRITE),
-                        McpOperationEffect.TRANSACTION_CONTROL,
+                        McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.objects.write",
                                 versions,
                                 List.of(
                                         McpVersionSupport.OperationSupport.available(
                                                 "clip_mask_batch",
-                                                McpOperationEffect.TRANSACTION_CONTROL,
-                                                false,
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
-                                                "Batched ArtMesh or Part clip-mask replacement or clearing in one Undo transaction."))),
+                                                "Batched ArtMesh or Part clip-mask replacement or clearing in one Undo transaction or joined outer transaction."))),
                         execution,
                         this::write),
                 McpRegisteredTool.typed(
@@ -493,8 +493,8 @@ final class McpMaskDomain {
                 }
             }
             final RuntimeException[] innerFailure = new RuntimeException[1];
-            final var tx = cubism.authoringTransactions()
-                    .execute(AuthoringTransactionOptions.of("MCP clipping masks"), () -> {
+            final var tx = McpTransactionDomain.executeOrJoin(
+                    cubism.authoringTransactions(), AuthoringTransactionOptions.of("MCP clipping masks"), () -> {
                         try {
                             if (!nonEmptyBatch.isEmpty()) {
                                 model.replaceArtMeshClipMasks(nonEmptyBatch);

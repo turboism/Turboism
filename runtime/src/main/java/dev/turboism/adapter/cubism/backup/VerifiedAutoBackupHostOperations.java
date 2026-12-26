@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.backup;
 
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.mapping.verification.AutoBackupAliases;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -257,7 +258,8 @@ public final class VerifiedAutoBackupHostOperations implements AutoBackupAdapter
         // Cubism 5.0.x returns FileContentInstanceGuid (subclass of com.live2d.type.Guid)
         // which exposes public String getUuidString().
         try {
-            final Object uuid = raw.getClass().getMethod("getUuidString").invoke(raw);
+            final Object uuid =
+                    ReflectAccess.publicMethod(raw.getClass(), "getUuidString").invoke(raw);
             if (uuid instanceof String text) {
                 return text;
             }

@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.mirror;
 
 import dev.turboism.adapter.cubism.CubismModelIdentity;
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
@@ -339,7 +340,7 @@ final class CubismMirrorHostHandles {
         final Class<?> paramId = HostHandles.load(loader, PARAM_ID_CLASS);
         this.function0Class = HostHandles.load(loader, FUNCTION0_CLASS);
 
-        appCtrlInstance = HostHandles.unreflect(appCtrl.getMethod("access$get_instance$cp"))
+        appCtrlInstance = HostHandles.unreflect(ReflectAccess.publicMethod(appCtrl, "access$get_instance$cp"))
                 .asType(REF_0);
         appCtrlGetAllModelDocs = HostHandles.virtual(
                 appCtrl, "getAllModelDocs", "()Ljava/util/List;", MethodType.methodType(List.class, Object.class));
@@ -782,19 +783,19 @@ final class CubismMirrorHostHandles {
                 MethodType.methodType(Object.class, Object.class, Object.class, Object.class, int.class));
         vectorGetX = HostHandles.virtual(gVector2, "getX", "()F", FLOAT_1);
         vectorGetY = HostHandles.virtual(gVector2, "getY", "()F", FLOAT_1);
-        vectorCtor = gVector2.getConstructor(float.class, float.class);
+        vectorCtor = ReflectAccess.publicConstructor(gVector2, float.class, float.class);
 
         guidGetUuidString = HostHandles.virtual(guid, "getUuidString", "()Ljava/lang/String;", STRING_1);
         idGetIdString = HostHandles.virtual(idBase, "getIdString", "()Ljava/lang/String;", STRING_1);
-        drawableIdCtor = drawableId.getConstructor(String.class);
-        deformerIdCtor = deformerId.getConstructor(String.class);
-        paramIdCtor = paramId.getConstructor(String.class);
-        paramGuidCtor = paramGuid.getConstructor(UUID.class);
-        paramSourceCtor = paramSource.getConstructor();
-        morphTargetCtor = morphTarget.getConstructor(formBase, paramGuid, float.class);
-        copyParamCtor = copyParam.getConstructor(copyMode, boolean.class);
-        duplicateCopyMode =
-                copyMode.getField(MirrorHostNames.COPY_MODE_DEFAULT_FIELD).get(null);
+        drawableIdCtor = ReflectAccess.publicConstructor(drawableId, String.class);
+        deformerIdCtor = ReflectAccess.publicConstructor(deformerId, String.class);
+        paramIdCtor = ReflectAccess.publicConstructor(paramId, String.class);
+        paramGuidCtor = ReflectAccess.publicConstructor(paramGuid, UUID.class);
+        paramSourceCtor = ReflectAccess.publicConstructor(paramSource);
+        morphTargetCtor = ReflectAccess.publicConstructor(morphTarget, formBase, paramGuid, float.class);
+        copyParamCtor = ReflectAccess.publicConstructor(copyParam, copyMode, boolean.class);
+        duplicateCopyMode = ReflectAccess.publicField(copyMode, MirrorHostNames.COPY_MODE_DEFAULT_FIELD)
+                .get(null);
         copyParamDoCopy = HostHandles.virtual(
                 copyParam,
                 MirrorHostNames.COPY_PARAM_DO_COPY_METHOD,

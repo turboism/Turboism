@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism;
 import dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowRepaintBridge;
 import dev.turboism.adapter.cubism.optimization.paramrow.ParameterRowSelectionSignals;
 import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.hostread.SharedAsyncHostReadLane;
@@ -401,7 +402,7 @@ public final class SelectionObservationPublisher implements AutoCloseable {
 
     /** Whether the woven parameter-palette gate published its selection slot. */
     private static boolean hostSelectionGateInstalled() {
-        return System.getProperties().containsKey(ParameterRowRepaintBridge.SELECTION_UPDATE_PROPERTY);
+        return HostSlotRegistry.containsKey(ParameterRowRepaintBridge.SELECTION_UPDATE_PROPERTY);
     }
     /** Runs on the shared host-read lane worker; never on the scheduler timer. */
     private void observeOnce() {

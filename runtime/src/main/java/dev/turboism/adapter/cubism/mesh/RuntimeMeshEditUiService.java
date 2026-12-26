@@ -186,8 +186,8 @@ public final class RuntimeMeshEditUiService {
             throws ReflectiveOperationException {
         final ClassLoader loader = panel.getClass().getClassLoader();
         final Class<?> function1 = Class.forName("kotlin.jvm.functions.Function1", false, loader);
-        final Object unitInstance =
-                Class.forName("kotlin.Unit", false, loader).getField("INSTANCE").get(null);
+        final Object unitInstance = ReflectAccess.publicField(Class.forName("kotlin.Unit", false, loader), "INSTANCE")
+                .get(null);
 
         final Object label = instantiate(loader, "com.live2d.ui.control.CLabel", active.label());
 
@@ -374,9 +374,10 @@ public final class RuntimeMeshEditUiService {
         final Class<?> foldingType = foldingPane.getClass();
         final Class<?> widgetType = Class.forName("com.live2d.ui.CWidget", false, foldingType.getClassLoader());
         if (!widgetType.isInstance(mount)) return false;
-        final Object companion = foldingType.getField("Companion").get(null);
-        final Method finalize =
-                companion.getClass().getDeclaredMethod(HOST_FINALIZE_FOLDING_BODY_FINALIZE, foldingType, widgetType);
+        final Object companion =
+                ReflectAccess.publicField(foldingType, "Companion").get(null);
+        final Method finalize = ReflectAccess.declaredMethod(
+                companion.getClass(), HOST_FINALIZE_FOLDING_BODY_FINALIZE, foldingType, widgetType);
         if (!Modifier.isStatic(finalize.getModifiers()) || finalize.getReturnType() != void.class) {
             return false;
         }

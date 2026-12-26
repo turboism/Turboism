@@ -60,20 +60,20 @@ final class McpMeshCreationDomain {
                         this::plan),
                 McpRegisteredTool.typed(
                         McpMeshCreationSchemas.definition(CREATE),
-                        McpOperationEffect.TRANSACTION_CONTROL,
+                        McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.objects.write",
                                 versions,
                                 List.of(
                                         McpVersionSupport.OperationSupport.available(
                                                 "source_mesh_creation_batch",
-                                                McpOperationEffect.TRANSACTION_CONTROL,
-                                                false,
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
-                                                "Source/default batch creation plus optional registered-image binding inside one SDK transaction. Exact host creation/binding/recovery admission remains authoritative; no default form protection bypass for existing objects."))),
+                                                "Source/default batch creation plus optional registered-image binding inside one SDK transaction or joined outer transaction. Exact host creation/binding/recovery admission remains authoritative; no default form protection bypass for existing objects."))),
                         execution,
                         this::create),
                 McpRegisteredTool.typed(
@@ -226,77 +226,82 @@ final class McpMeshCreationDomain {
             var service = cubism.authoringTransactions();
             beforeHash = plan.before.hash();
             requestedHash = requestHash(plan.requests);
-            synchronized (operations) {
-                if (McpWriteResults.sessionEntryCount(operations, Key::session, key.session) >= 256)
-                    return envelope(output(
-                            id,
-                            "NOT_APPLIED",
-                            "RESULT_STORE_FULL",
-                            null,
-                            null,
-                            beforeHash,
-                            requestedHash,
-                            false,
-                            List.of(),
-                            false));
-                operations.put(
-                        key,
-                        new Operation(
-                                fingerprint,
-                                output(
-                                        id,
-                                        "RUNNING",
-                                        "RUNNING",
-                                        null,
-                                        null,
-                                        beforeHash,
-                                        requestedHash,
-                                        false,
-                                        List.of(),
-                                        false)));
-                reserved = true;
+            final boolean dryRun = McpTransactionDomain.isInDryRun();
+            if (!dryRun) {
+                synchronized (operations) {
+                    if (McpWriteResults.sessionEntryCount(operations, Key::session, key.session) >= 256)
+                        return envelope(output(
+                                id,
+                                "NOT_APPLIED",
+                                "RESULT_STORE_FULL",
+                                null,
+                                null,
+                                beforeHash,
+                                requestedHash,
+                                false,
+                                List.of(),
+                                false));
+                    operations.put(
+                            key,
+                            new Operation(
+                                    fingerprint,
+                                    output(
+                                            id,
+                                            "RUNNING",
+                                            "RUNNING",
+                                            null,
+                                            null,
+                                            beforeHash,
+                                            requestedHash,
+                                            false,
+                                            List.of(),
+                                            false)));
+                    reserved = true;
+                }
             }
-            var tx = service.execute(AuthoringTransactionOptions.of("MCP create source meshes"), () -> {
-                if (clock.getAsLong() - plan.created >= TTL) throw new McpDomainSupport.Stale();
-                verify(plan.before, true);
-                var current = context.get();
-                if (!plan.before.binding.equals(current.binding())) throw new McpDomainSupport.Stale();
-                final List<Drawable> created;
-                try {
-                    created = current.model()
-                            .drawables()
-                            .createManyWithSourceGeometry(plan.requests.stream()
-                                    .map(r -> new Drawables.SourceGeometryRequest(
-                                            r.name, Optional.of(new PartId(r.parentId)), r.source, r.defaults))
-                                    .toList());
-                } catch (NoSuchMethodError | AbstractMethodError e) {
-                    throw new UnsupportedOperationException("Source geometry batch API unavailable", e);
-                }
-                if (created == null || created.size() != plan.requests.size()) throw new McpDomainSupport.Stale();
-                var ids = new HashSet<String>();
-                plan.before.meshes.forEach(m -> ids.add(m.id));
-                for (int i = 0; i < created.size(); i++) {
-                    var mesh = created.get(i);
-                    String meshId = text(mesh.id().value(), 4096);
-                    if (!ids.add(meshId)) throw new McpDomainSupport.Stale();
-                    var r = plan.requests.get(i);
-                    observed.add(Map.of("objectId", meshId, "requestIndex", i, "verified", false));
-                    if (r.imageId != null) {
-                        var handle = current.model()
-                                .textures()
-                                .bindModelImage(new ModelImageId(r.imageId), new ArtMeshId(meshId));
-                        if (handle == null
-                                || !handle.modelId().value().equals(plan.before.binding.get("modelId"))
-                                || !handle.modelImageId().value().equals(r.imageId)
-                                || !handle.artMeshId().equals(Optional.of(new ArtMeshId(meshId))))
+            var tx = McpTransactionDomain.executeOrJoin(
+                    service, AuthoringTransactionOptions.of("MCP create source meshes"), () -> {
+                        if (clock.getAsLong() - plan.created >= TTL) throw new McpDomainSupport.Stale();
+                        verify(plan.before, true);
+                        var current = context.get();
+                        if (!plan.before.binding.equals(current.binding())) throw new McpDomainSupport.Stale();
+                        final List<Drawable> created;
+                        try {
+                            created = current.model()
+                                    .drawables()
+                                    .createManyWithSourceGeometry(plan.requests.stream()
+                                            .map(r -> new Drawables.SourceGeometryRequest(
+                                                    r.name, Optional.of(new PartId(r.parentId)), r.source, r.defaults))
+                                            .toList());
+                        } catch (NoSuchMethodError | AbstractMethodError e) {
+                            throw new UnsupportedOperationException("Source geometry batch API unavailable", e);
+                        }
+                        if (created == null || created.size() != plan.requests.size())
                             throw new McpDomainSupport.Stale();
-                    }
-                }
-                var after = verifyCreated(plan, observed);
-                observed.clear();
-                observed.addAll(after);
-                return Boolean.TRUE;
-            });
+                        var ids = new HashSet<String>();
+                        plan.before.meshes.forEach(m -> ids.add(m.id));
+                        for (int i = 0; i < created.size(); i++) {
+                            var mesh = created.get(i);
+                            String meshId = text(mesh.id().value(), 4096);
+                            if (!ids.add(meshId)) throw new McpDomainSupport.Stale();
+                            var r = plan.requests.get(i);
+                            observed.add(Map.of("objectId", meshId, "requestIndex", i, "verified", false));
+                            if (r.imageId != null) {
+                                var handle = current.model()
+                                        .textures()
+                                        .bindModelImage(new ModelImageId(r.imageId), new ArtMeshId(meshId));
+                                if (handle == null
+                                        || !handle.modelId().value().equals(plan.before.binding.get("modelId"))
+                                        || !handle.modelImageId().value().equals(r.imageId)
+                                        || !handle.artMeshId().equals(Optional.of(new ArtMeshId(meshId))))
+                                    throw new McpDomainSupport.Stale();
+                            }
+                        }
+                        var after = verifyCreated(plan, observed);
+                        observed.clear();
+                        observed.addAll(after);
+                        return Boolean.TRUE;
+                    });
             String outcome =
                     switch (tx.outcome()) {
                         case COMMITTED -> "APPLIED";
@@ -333,7 +338,7 @@ final class McpMeshCreationDomain {
                     verified,
                     observed,
                     restored);
-            finish(key, terminal);
+            if (!dryRun) finish(key, terminal);
             return envelope(terminal);
         } catch (RuntimeException e) {
             var terminal = output(

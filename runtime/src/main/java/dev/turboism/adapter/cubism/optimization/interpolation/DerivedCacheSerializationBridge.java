@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
+import dev.turboism.core.reflect.ReflectCaches;
+
 /** Serializer-thread projection; never clears or replaces any live cache. */
 public final class DerivedCacheSerializationBridge {
     private static final ThreadLocal<java.util.ArrayDeque<Boolean>> SCOPES = new ThreadLocal<>();
@@ -21,53 +23,47 @@ public final class DerivedCacheSerializationBridge {
                 + OMITTED.sum() + " omittedGrids=" + GRIDS.sum();
     }
 
-    private static final ClassValue<java.util.Optional<java.lang.invoke.MethodHandle>> EMPTY_CACHE =
-            new ClassValue<>() {
-                @Override
-                protected java.util.Optional<java.lang.invoke.MethodHandle> computeValue(Class<?> owner) {
-                    try {
-                        if (!owner.getName().equals(NativeMeshInterpolationBridge.EXTENSION))
-                            return java.util.Optional.empty();
-                        var path = java.nio.file.Path.of(owner.getProtectionDomain()
-                                        .getCodeSource()
-                                        .getLocation()
-                                        .toURI())
-                                .toRealPath();
-                        if (!NativeMeshInterpolationBridge.isAdmittedHostArtifact(path)) {
-                            return java.util.Optional.empty();
-                        }
-                        Class<?> list = Class.forName("com.live2d.type.CArrayList", false, owner.getClassLoader());
-                        if (list.getClassLoader() != owner.getClassLoader()
-                                || !java.nio.file.Path.of(list.getProtectionDomain()
-                                                .getCodeSource()
-                                                .getLocation()
-                                                .toURI())
-                                        .toRealPath()
-                                        .equals(path)) return java.util.Optional.empty();
-                        return java.util.Optional.of(java.lang.invoke.MethodHandles.publicLookup()
-                                .findConstructor(list, java.lang.invoke.MethodType.methodType(void.class))
-                                .asType(java.lang.invoke.MethodType.methodType(Object.class)));
-                    } catch (Exception | LinkageError refused) {
+    private static final ReflectCaches.PerClassCache<java.util.Optional<java.lang.invoke.MethodHandle>> EMPTY_CACHE =
+            ReflectCaches.perClass(owner -> {
+                try {
+                    if (!owner.getName().equals(NativeMeshInterpolationBridge.EXTENSION))
+                        return java.util.Optional.empty();
+                    var path = java.nio.file.Path.of(owner.getProtectionDomain()
+                                    .getCodeSource()
+                                    .getLocation()
+                                    .toURI())
+                            .toRealPath();
+                    if (!NativeMeshInterpolationBridge.isAdmittedHostArtifact(path)) {
                         return java.util.Optional.empty();
                     }
+                    Class<?> list = Class.forName("com.live2d.type.CArrayList", false, owner.getClassLoader());
+                    if (list.getClassLoader() != owner.getClassLoader()
+                            || !java.nio.file.Path.of(list.getProtectionDomain()
+                                            .getCodeSource()
+                                            .getLocation()
+                                            .toURI())
+                                    .toRealPath()
+                                    .equals(path)) return java.util.Optional.empty();
+                    return java.util.Optional.of(java.lang.invoke.MethodHandles.publicLookup()
+                            .findConstructor(list, java.lang.invoke.MethodType.methodType(void.class))
+                            .asType(java.lang.invoke.MethodType.methodType(Object.class)));
+                } catch (Exception | LinkageError refused) {
+                    return java.util.Optional.empty();
                 }
-            };
-    private static final ClassValue<Boolean> MODEL_ROOT = new ClassValue<>() {
-        @Override
-        protected Boolean computeValue(Class<?> type) {
-            if (!type.getName().equals("com.live2d.cubism.doc.model.CModelSource")) return false;
-            try {
-                var path = java.nio.file.Path.of(type.getProtectionDomain()
-                                .getCodeSource()
-                                .getLocation()
-                                .toURI())
-                        .toRealPath();
-                return NativeMeshInterpolationBridge.isAdmittedHostArtifact(path);
-            } catch (Exception | LinkageError refused) {
-                return false;
-            }
+            });
+    private static final ReflectCaches.PerClassCache<Boolean> MODEL_ROOT = ReflectCaches.perClass(type -> {
+        if (!type.getName().equals("com.live2d.cubism.doc.model.CModelSource")) return false;
+        try {
+            var path = java.nio.file.Path.of(type.getProtectionDomain()
+                            .getCodeSource()
+                            .getLocation()
+                            .toURI())
+                    .toRealPath();
+            return NativeMeshInterpolationBridge.isAdmittedHostArtifact(path);
+        } catch (Exception | LinkageError refused) {
+            return false;
         }
-    };
+    });
 
     private DerivedCacheSerializationBridge() {}
     /**

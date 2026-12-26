@@ -90,20 +90,20 @@ final class McpEvaluatedWarpDomain {
                         this::read),
                 McpRegisteredTool.typed(
                         McpEvaluatedWarpSchemas.writeDefinition(),
-                        McpOperationEffect.TRANSACTION_CONTROL,
+                        McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.warp-deformer.write",
                                 versions,
                                 List.of(
                                         McpVersionSupport.OperationSupport.available(
                                                 "evaluated_canvas_write",
-                                                McpOperationEffect.TRANSACTION_CONTROL,
-                                                false,
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
-                                                "Owned SDK authoring transaction writing canvas-space Warp controls into the current active stored keyform via native parent inverse transforms."))),
+                                                "Owned SDK authoring transaction or joined outer transaction writing canvas-space Warp controls into the current active stored keyform via native parent inverse transforms."))),
                         execution,
                         this::write)));
     }
@@ -229,27 +229,31 @@ final class McpEvaluatedWarpDomain {
 
             final WarpDeformer warp = findWarp(current, objectId);
             final var transactions = cubism.authoringTransactions();
-            synchronized (operations) {
-                if (McpWriteResults.sessionEntryCount(operations, OperationKey::sessionId, sessionId)
-                        >= MAX_OPERATIONS) {
-                    return envelope(failureOutput(
-                            operationId,
-                            "NOT_APPLIED",
-                            "RESULT_STORE_FULL",
-                            "Operation result store is full for this session"));
+            final boolean dryRun = McpTransactionDomain.isInDryRun();
+            if (!dryRun) {
+                synchronized (operations) {
+                    if (McpWriteResults.sessionEntryCount(operations, OperationKey::sessionId, sessionId)
+                            >= MAX_OPERATIONS) {
+                        return envelope(failureOutput(
+                                operationId,
+                                "NOT_APPLIED",
+                                "RESULT_STORE_FULL",
+                                "Operation result store is full for this session"));
+                    }
+                    operations.put(
+                            key,
+                            new Operation(
+                                    fingerprint,
+                                    failureOutput(operationId, "RUNNING", "RUNNING", "Host transaction is running")));
+                    reserved = true;
                 }
-                operations.put(
-                        key,
-                        new Operation(
-                                fingerprint,
-                                failureOutput(operationId, "RUNNING", "RUNNING", "Host transaction is running")));
-                reserved = true;
             }
 
-            final var txResult = transactions.execute(AuthoringTransactionOptions.of(TRANSACTION_LABEL), () -> {
-                warp.setCurrentKeyformCanvasPositions(expected, targetCanvas);
-                return Boolean.TRUE;
-            });
+            final var txResult = McpTransactionDomain.executeOrJoin(
+                    transactions, AuthoringTransactionOptions.of(TRANSACTION_LABEL), () -> {
+                        warp.setCurrentKeyformCanvasPositions(expected, targetCanvas);
+                        return Boolean.TRUE;
+                    });
 
             String outcome =
                     switch (txResult.outcome()) {
@@ -302,8 +306,10 @@ final class McpEvaluatedWarpDomain {
                         "Canvas-space Warp write did not commit: "
                                 + txResult.outcome().name());
             }
-            synchronized (operations) {
-                operations.put(key, new Operation(fingerprint, terminal));
+            if (!dryRun) {
+                synchronized (operations) {
+                    operations.put(key, new Operation(fingerprint, terminal));
+                }
             }
             return envelope(terminal);
         } catch (RuntimeException failure) {

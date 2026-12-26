@@ -173,6 +173,27 @@ class GenerateCommandTablesTest(unittest.TestCase):
         self.assertIn('SAVE_AS(UserFileMode.WRITE, ReviewedVersions.since("5.1.00"))', rendered)
         self.assertIn("UNIMPLEMENTED_FILE_COMMAND(UserFileMode.WRITE, Set.of())", rendered)
 
+    def test_export_collected_animation_narrows_when_any_required_selector_narrows(self) -> None:
+        required = GEN.FILE_COMMAND_ALIASES["EXPORT_COLLECTED_ANIMATION"]
+        self.assertEqual(19, len(required))
+        for narrowed_alias in (
+            "cubism.editor-command.file.animation.save-animation",
+            "cubism.editor-command.file.serialize.write-xml",
+            "cubism.editor-command.file.resource.set-src-file",
+        ):
+            self.assertIn(narrowed_alias, required)
+            spans = {alias: "5.0.00-" for alias in FILE_ALIASES}
+            spans[narrowed_alias] = "5.2.00-"
+            self.fixture.write_record(record(spans))
+            rendered = self.fixture.render()[
+                "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorFileCommand.java"
+            ]
+            self.assertIn(
+                'EXPORT_COLLECTED_ANIMATION(UserFileMode.WRITE, ReviewedVersions.since("5.2.00"))',
+                rendered,
+                f"narrowing {narrowed_alias} must narrow EXPORT_COLLECTED_ANIMATION",
+            )
+
     def test_file_command_without_a_replayed_selector_advertises_nothing(self) -> None:
         rendered = self.fixture.render()[
             "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorFileCommand.java"

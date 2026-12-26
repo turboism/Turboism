@@ -14,7 +14,11 @@ import dev.turboism.sdk.cubism.command.EditorEditReverseAllKeysRequest;
 import dev.turboism.sdk.cubism.command.EditorInversionOfMovementRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -38,6 +42,8 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
             EditorParameterizedCommand.EDIT_MULTIKEY_FOR_ARTPATH,
             EditorParameterizedCommand.AUTO_CREATE_DEFORMERS,
             EditorParameterizedCommand.ADD_PARAMETER_FOR_ROTATION_DEFORMER);
+
+    private static final Method COLLECTION_ADD = resolveCollectionAddMethod();
 
     private final VerifiedCommandSupport support;
     private final VerifiedMemberResolver modelingCommandResolver;
@@ -90,19 +96,81 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                 request.commandId(),
                 "Auto Blend 4 Corner",
                 (context, selected, groupUndo) -> {
+                    final Object rawParameters = modelingCommandResolver.invoke(
+                            Aliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS, context.modelSource());
+                    if (!(rawParameters instanceof List<?> availableParams) || availableParams.size() < 2) {
+                        return false;
+                    }
+                    final Object setting = modelingCommandResolver.construct(
+                            Aliases.MODELING_AUTO_BLEND_SETTING_CTOR, context.editMode(), availableParams);
+                    final Object paramGroup =
+                            modelingCommandResolver.invoke(Aliases.MODELING_AUTO_BLEND_SETTING_PARAM_GROUP, setting);
+                    final Object param1 =
+                            modelingCommandResolver.invoke(Aliases.MODELING_AUTO_BLEND_PARAM_GROUP_PARAM1, paramGroup);
+                    final Object param2 =
+                            modelingCommandResolver.invoke(Aliases.MODELING_AUTO_BLEND_PARAM_GROUP_PARAM2, paramGroup);
+                    modelingCommandResolver.invoke(
+                            Aliases.MODELING_AUTO_BLEND_PARAM_SELECTION_SET, param1, availableParams.get(0));
+                    modelingCommandResolver.invoke(
+                            Aliases.MODELING_AUTO_BLEND_PARAM_SELECTION_SET, param2, availableParams.get(1));
+
+                    final Object optionGroup =
+                            modelingCommandResolver.invoke(Aliases.MODELING_AUTO_BLEND_SETTING_OPTION_GROUP, setting);
+                    final String targetTypeAlias;
+                    if (request.blendMesh() && !request.blendDeformer()) {
+                        targetTypeAlias = Aliases.MODELING_AUTO_BLEND_TARGET_TYPE_ALL_DRAWABLE;
+                    } else if (!request.blendMesh() && request.blendDeformer()) {
+                        targetTypeAlias = Aliases.MODELING_AUTO_BLEND_TARGET_TYPE_ALL_DEFORMER;
+                    } else {
+                        targetTypeAlias = Aliases.MODELING_AUTO_BLEND_TARGET_TYPE_SELECTED_OBJECT;
+                    }
+                    final Object targetType = modelingCommandResolver.readStaticField(targetTypeAlias);
+                    modelingCommandResolver.invoke(
+                            Aliases.MODELING_AUTO_BLEND_OPTION_GROUP_SET_TARGET_TYPE, optionGroup, targetType);
+
+                    final Object targetKeyGroup = modelingCommandResolver.invoke(
+                            Aliases.MODELING_AUTO_BLEND_SETTING_TARGET_KEY_GROUP, setting);
+                    modelingCommandResolver.invoke(
+                            Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_TOP_LEFT, targetKeyGroup, true);
+                    modelingCommandResolver.invoke(
+                            Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_TOP_RIGHT, targetKeyGroup, true);
+                    modelingCommandResolver.invoke(
+                            Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_BOTTOM_LEFT, targetKeyGroup, true);
+                    modelingCommandResolver.invoke(
+                            Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_BOTTOM_RIGHT, targetKeyGroup, true);
+
                     final Object instance =
                             modelingCommandResolver.readStaticField(Aliases.MODELING_AUTO_BLEND_INSTANCE);
                     final Object editData = modelingCommandResolver.invoke(
-                            Aliases.MODELING_AUTO_BLEND_SETUP_EDIT_DATA, instance, null, context.editMode(), null);
+                            Aliases.MODELING_AUTO_BLEND_SETUP_EDIT_DATA, instance, setting, context.editMode(), null);
+                    if (editData == null) {
+                        return false;
+                    }
                     modelingCommandResolver.invoke(
                             Aliases.MODELING_AUTO_BLEND_APPLY_4_CORNER,
                             instance,
-                            null,
+                            setting,
                             context.editMode(),
                             editData,
                             groupUndo);
                     return true;
                 },
+                Aliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS,
+                Aliases.MODELING_AUTO_BLEND_SETTING_CTOR,
+                Aliases.MODELING_AUTO_BLEND_SETTING_PARAM_GROUP,
+                Aliases.MODELING_AUTO_BLEND_PARAM_GROUP_PARAM1,
+                Aliases.MODELING_AUTO_BLEND_PARAM_GROUP_PARAM2,
+                Aliases.MODELING_AUTO_BLEND_PARAM_SELECTION_SET,
+                Aliases.MODELING_AUTO_BLEND_SETTING_OPTION_GROUP,
+                Aliases.MODELING_AUTO_BLEND_OPTION_GROUP_SET_TARGET_TYPE,
+                Aliases.MODELING_AUTO_BLEND_TARGET_TYPE_ALL_DRAWABLE,
+                Aliases.MODELING_AUTO_BLEND_TARGET_TYPE_ALL_DEFORMER,
+                Aliases.MODELING_AUTO_BLEND_TARGET_TYPE_SELECTED_OBJECT,
+                Aliases.MODELING_AUTO_BLEND_SETTING_TARGET_KEY_GROUP,
+                Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_TOP_LEFT,
+                Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_TOP_RIGHT,
+                Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_BOTTOM_LEFT,
+                Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_BOTTOM_RIGHT,
                 Aliases.MODELING_AUTO_BLEND_INSTANCE,
                 Aliases.MODELING_AUTO_BLEND_SETUP_EDIT_DATA,
                 Aliases.MODELING_AUTO_BLEND_APPLY_4_CORNER);
@@ -111,6 +179,8 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
     private EditorCommandResult editExtensionInterpolation(final EditorEditExtensionInterpolationRequest request) {
         support.requireCommonModelingSelectors(
                 modelingCommandResolver,
+                Aliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS,
+                Aliases.MODELING_ID_STRING,
                 Aliases.MODELING_EXTENDED_INTERP_INSTANCE,
                 Aliases.MODELING_EXTENDED_INTERP_APPLY,
                 Aliases.MODELING_EXTENDED_INTERP_TYPES,
@@ -124,6 +194,20 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
         }
         final List<?> selected = support.selectedObjects(modelingCommandResolver, context.editMode());
         if (selected.isEmpty()) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
+        final Object parameter = VerifiedCommandSupport.findParameter(
+                modelingCommandResolver,
+                context.modelSource(),
+                request.parameterId(),
+                Aliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS,
+                Aliases.MODELING_PARAMETER_ID,
+                Aliases.MODELING_ID_STRING);
+        if (parameter == null) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
+        final Object paramGuid = modelingCommandResolver.invoke(Aliases.MODELING_PARAMETER_GUID, parameter);
+        if (paramGuid == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
         final Object[] types = (Object[]) modelingCommandResolver.invokeStatic(Aliases.MODELING_EXTENDED_INTERP_TYPES);
@@ -148,7 +232,7 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                             Aliases.MODELING_EXTENDED_INTERP_APPLY,
                             helper,
                             targets,
-                            null,
+                            paramGuid,
                             hostType,
                             Integer.valueOf(request.divisionCount()),
                             Float.valueOf(request.radius()));
@@ -162,20 +246,72 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                 request.commandId(),
                 "Inversion Of Movement",
                 (context, selected, groupUndo) -> {
-                    int updated = 0;
+                    final Object parameter = VerifiedCommandSupport.findParameter(
+                            modelingCommandResolver,
+                            context.modelSource(),
+                            request.parameterId(),
+                            Aliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS,
+                            Aliases.MODELING_PARAMETER_ID,
+                            Aliases.MODELING_ID_STRING);
+                    if (parameter == null) {
+                        return false;
+                    }
+                    final List<Object> targetGuids = new ArrayList<>(selected.size());
                     for (Object obj : selected) {
-                        final Object grid =
-                                modelingCommandResolver.invoke(Aliases.MODELING_CONTROLLABLE_KEYFORM_GRID, obj);
-                        if (grid != null) {
-                            modelingCommandResolver.invoke(
-                                    Aliases.MODELING_KEYFORM_GRID_REVERSE_ON_PARAMETER, grid, (Object) null);
-                            updated++;
+                        final Object guid = modelingCommandResolver.invoke(Aliases.MODELING_CONTROLLABLE_GUID, obj);
+                        if (guid != null) {
+                            targetGuids.add(guid);
                         }
                     }
-                    return updated > 0;
+                    if (targetGuids.isEmpty()) {
+                        return false;
+                    }
+                    final Object reflectData = modelingCommandResolver.construct(
+                            Aliases.MODELING_REFLECTION_REFLECT_DATA_CTOR, context.model());
+                    final Object setting = modelingCommandResolver.construct(
+                            Aliases.MODELING_REFLECTION_SETTING_CTOR, context.editMode());
+                    final Object mainSetting =
+                            modelingCommandResolver.invoke(Aliases.MODELING_REFLECTION_SETTING_MAIN_SETTING, setting);
+                    modelingCommandResolver.invoke(
+                            Aliases.MODELING_REFLECTION_MAIN_SETTING_SET_REFLECT_H,
+                            mainSetting,
+                            request.invertHorizontal());
+                    modelingCommandResolver.invoke(
+                            Aliases.MODELING_REFLECTION_MAIN_SETTING_SET_REFLECT_V,
+                            mainSetting,
+                            request.invertVertical());
+                    final Object paramSelector = modelingCommandResolver.invoke(
+                            Aliases.MODELING_REFLECTION_MAIN_SETTING_PARAMS, mainSetting);
+                    final Object rawSelectedParams = modelingCommandResolver.invoke(
+                            Aliases.MODELING_REFLECTION_PARAM_SELECTOR_SELECTED, paramSelector);
+                    if (!(rawSelectedParams instanceof Collection<?> selectedParams)) {
+                        return false;
+                    }
+                    addToCollection(selectedParams, parameter);
+                    final Object reflection =
+                            modelingCommandResolver.readStaticField(Aliases.MODELING_REFLECTION_INSTANCE);
+                    modelingCommandResolver.invoke(
+                            Aliases.MODELING_REFLECTION_APPLY,
+                            reflection,
+                            reflectData,
+                            setting,
+                            targetGuids,
+                            groupUndo);
+                    return true;
                 },
-                Aliases.MODELING_CONTROLLABLE_KEYFORM_GRID,
-                Aliases.MODELING_KEYFORM_GRID_REVERSE_ON_PARAMETER);
+                Aliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS,
+                Aliases.MODELING_PARAMETER_ID,
+                Aliases.MODELING_ID_STRING,
+                Aliases.MODELING_CONTROLLABLE_GUID,
+                Aliases.MODELING_REFLECTION_INSTANCE,
+                Aliases.MODELING_REFLECTION_REFLECT_DATA_CTOR,
+                Aliases.MODELING_REFLECTION_SETTING_CTOR,
+                Aliases.MODELING_REFLECTION_SETTING_MAIN_SETTING,
+                Aliases.MODELING_REFLECTION_MAIN_SETTING_SET_REFLECT_H,
+                Aliases.MODELING_REFLECTION_MAIN_SETTING_SET_REFLECT_V,
+                Aliases.MODELING_REFLECTION_MAIN_SETTING_PARAMS,
+                Aliases.MODELING_REFLECTION_PARAM_SELECTOR_SELECTED,
+                Aliases.MODELING_REFLECTION_APPLY);
     }
 
     private EditorCommandResult editReverseAllKeys(final EditorEditReverseAllKeysRequest request) {
@@ -184,18 +320,38 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                 request.commandId(),
                 "Reverse All Keys",
                 (context, selected, groupUndo) -> {
+                    final Object parameter = VerifiedCommandSupport.findParameter(
+                            modelingCommandResolver,
+                            context.modelSource(),
+                            request.parameterId(),
+                            Aliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS,
+                            Aliases.MODELING_PARAMETER_ID,
+                            Aliases.MODELING_ID_STRING);
+                    if (parameter == null) {
+                        return false;
+                    }
+                    final Object paramGuid = modelingCommandResolver.invoke(Aliases.MODELING_PARAMETER_GUID, parameter);
+                    if (paramGuid == null) {
+                        return false;
+                    }
                     int reversed = 0;
                     for (Object obj : selected) {
                         final Object grid =
                                 modelingCommandResolver.invoke(Aliases.MODELING_CONTROLLABLE_KEYFORM_GRID, obj);
-                        if (grid != null) {
+                        if (grid != null
+                                && Boolean.TRUE.equals(modelingCommandResolver.invoke(
+                                        Aliases.MODELING_KEYFORM_GRID_CONTAINS_PARAMETER, grid, paramGuid))) {
                             modelingCommandResolver.invoke(
-                                    Aliases.MODELING_KEYFORM_GRID_REVERSE_ON_PARAMETER, grid, (Object) null);
+                                    Aliases.MODELING_KEYFORM_GRID_REVERSE_ON_PARAMETER, grid, paramGuid);
                             reversed++;
                         }
                     }
                     return reversed > 0;
                 },
+                Aliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS,
+                Aliases.MODELING_PARAMETER_ID,
+                Aliases.MODELING_PARAMETER_GUID,
+                Aliases.MODELING_ID_STRING,
                 Aliases.MODELING_CONTROLLABLE_KEYFORM_GRID,
                 Aliases.MODELING_KEYFORM_GRID_CONTAINS_PARAMETER,
                 Aliases.MODELING_KEYFORM_GRID_REVERSE_ON_PARAMETER);
@@ -257,7 +413,69 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                 modelingCommandResolver,
                 request.commandId(),
                 "Auto Create Deformers",
-                (context, selected, groupUndo) -> true);
+                (context, selected, groupUndo) -> {
+                    final List<Object> targets = new ArrayList<>(selected.size());
+                    for (Object obj : selected) {
+                        if (obj == null) {
+                            continue;
+                        }
+                        if (request.includeHiddenObjects()
+                                || Boolean.TRUE.equals(modelingCommandResolver.invoke(
+                                        Aliases.MODELING_CONTROLLABLE_IS_VISIBLE, obj))) {
+                            targets.add(obj);
+                        }
+                    }
+                    if (targets.isEmpty()) {
+                        return false;
+                    }
+                    final Object rootDeformer = modelingCommandResolver.construct(
+                            Aliases.MODELING_WARP_DEFORMER_CTOR, context.modelSource());
+                    modelingCommandResolver.invoke(
+                            Aliases.MODELING_CONTROLLABLE_SET_LOCAL_NAME, rootDeformer, request.rootDeformerName());
+                    modelingCommandResolver.invoke(
+                            Aliases.MODELING_MODEL_SOURCE_ADD_CONTROLLABLE, context.modelSource(), rootDeformer);
+                    final Object rootGuid =
+                            modelingCommandResolver.invoke(Aliases.MODELING_CONTROLLABLE_GUID, rootDeformer);
+                    if (rootGuid == null) {
+                        throw new IllegalStateException("Auto-created deformer has null GUID");
+                    }
+                    for (Object target : targets) {
+                        modelingCommandResolver.invoke(
+                                Aliases.MODELING_CONTROLLABLE_SET_TARGET_DEFORMER_GUID, target, rootGuid);
+                    }
+                    modelingCommandResolver.invoke(
+                            Aliases.MODELING_MODEL_SOURCE_UPDATE_INSTANCES, context.modelSource());
+
+                    final Object actualName =
+                            modelingCommandResolver.invoke(Aliases.MODELING_CONTROLLABLE_GET_LOCAL_NAME, rootDeformer);
+                    if (!request.rootDeformerName().equals(actualName)) {
+                        throw new IllegalStateException("Auto-created deformer name readback mismatch: expected="
+                                + request.rootDeformerName() + " actual=" + actualName);
+                    }
+                    final Object allDeformers = modelingCommandResolver.invoke(
+                            Aliases.MODELING_MODEL_SOURCE_ALL_DEFORMERS, context.modelSource());
+                    if (!(allDeformers instanceof List<?> deformers) || !deformers.contains(rootDeformer)) {
+                        throw new IllegalStateException("Auto-created deformer absent from model source deformers");
+                    }
+                    for (Object target : targets) {
+                        final Object actualParent = modelingCommandResolver.invoke(
+                                Aliases.MODELING_CONTROLLABLE_GET_TARGET_DEFORMER_GUID, target);
+                        if (!Objects.equals(rootGuid, actualParent)) {
+                            throw new IllegalStateException("Auto-created deformer parent readback mismatch");
+                        }
+                    }
+                    return true;
+                },
+                Aliases.MODELING_WARP_DEFORMER_CTOR,
+                Aliases.MODELING_CONTROLLABLE_SET_LOCAL_NAME,
+                Aliases.MODELING_CONTROLLABLE_GET_LOCAL_NAME,
+                Aliases.MODELING_CONTROLLABLE_IS_VISIBLE,
+                Aliases.MODELING_CONTROLLABLE_GUID,
+                Aliases.MODELING_CONTROLLABLE_SET_TARGET_DEFORMER_GUID,
+                Aliases.MODELING_CONTROLLABLE_GET_TARGET_DEFORMER_GUID,
+                Aliases.MODELING_MODEL_SOURCE_ADD_CONTROLLABLE,
+                Aliases.MODELING_MODEL_SOURCE_ALL_DEFORMERS,
+                Aliases.MODELING_MODEL_SOURCE_UPDATE_INSTANCES);
     }
 
     private EditorCommandResult addParameterForRotationDeformer(
@@ -298,5 +516,30 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                 },
                 Aliases.MODELING_PARAM_UTILS_INSTANCE,
                 Aliases.MODELING_PARAM_UTILS_ADD_FOR_ROTATION_DEFORMER);
+    }
+
+    private static Method resolveCollectionAddMethod() {
+        try {
+            return Collection.class.getMethod("add", Object.class);
+        } catch (NoSuchMethodException e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
+
+    private static void addToCollection(final Collection<?> collection, final Object element) {
+        try {
+            COLLECTION_ADD.invoke(collection, element);
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException("Failed to add reflection target parameter to selectedParams", e);
+        } catch (InvocationTargetException e) {
+            final Throwable cause = e.getCause();
+            if (cause instanceof RuntimeException runtimeException) {
+                throw runtimeException;
+            }
+            if (cause instanceof Error error) {
+                throw error;
+            }
+            throw new IllegalStateException("Failed to add reflection target parameter to selectedParams", cause);
+        }
     }
 }

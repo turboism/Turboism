@@ -84,4 +84,37 @@ class PerformanceProbeStartupTimelineTest {
         assertThrows(IllegalArgumentException.class, () -> new PerformanceProbeStartupTimeline.Snapshot(10L, -1L, 20L));
         assertThrows(IllegalArgumentException.class, () -> new PerformanceProbeStartupTimeline.Snapshot(10L, 20L, -1L));
     }
+
+    @Test
+    void recordsPerPhaseHookMetricsWithFirstWriteWinsAndValidation() {
+        final PerformanceProbeStartupTimeline timeline = new PerformanceProbeStartupTimeline(System.nanoTime());
+        assertTrue(timeline.snapshot().hookPhases().isEmpty());
+
+        timeline.recordHookPhase("HOST_RESOLVED", 85L, 1L, 12L, 1L);
+        timeline.recordHookPhase("RUNTIME_STARTED", 40L, 0L, 0L, 1L);
+        timeline.recordHookPhase("HOST_RESOLVED", 999L, 9L, 99L, 9L);
+
+        final PerformanceProbeStartupTimeline.Snapshot snapshot = timeline.snapshot();
+        assertTrue(snapshot.hasAnyPhase());
+        assertEquals(2, snapshot.hookPhases().size());
+        assertEquals(
+                new PerformanceProbeStartupTimeline.HookPhaseMetrics(85L, 1L, 12L, 1L),
+                snapshot.hookPhases().get("HOST_RESOLVED"));
+        assertEquals(
+                new PerformanceProbeStartupTimeline.HookPhaseMetrics(40L, 0L, 0L, 1L),
+                snapshot.hookPhases().get("RUNTIME_STARTED"));
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new PerformanceProbeStartupTimeline.HookPhaseMetrics(-1L, 0L, 0L, 0L));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new PerformanceProbeStartupTimeline.HookPhaseMetrics(0L, -1L, 0L, 0L));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new PerformanceProbeStartupTimeline.HookPhaseMetrics(0L, 0L, -1L, 0L));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new PerformanceProbeStartupTimeline.HookPhaseMetrics(0L, 0L, 0L, -1L));
+    }
 }

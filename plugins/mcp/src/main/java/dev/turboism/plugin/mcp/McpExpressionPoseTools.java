@@ -438,6 +438,8 @@ final class McpExpressionPoseTools {
         out.put("active", state.active());
         out.put("projectLoaded", state.projectLoaded());
         out.put("projectPath", state.projectPath());
+        out.put("model3JsonName", state.model3JsonName());
+        out.put("dirty", state.dirty());
         out.put("activeExpressionName", state.activeExpressionName());
         out.put("expressionCount", state.expressionCount());
         out.put("poseLoaded", state.poseLoaded());

@@ -1,11 +1,12 @@
 package dev.turboism.adapter.cubism.optimization.geometry;
 
-import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
+import dev.turboism.core.reflect.HostAccessorFactory;
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -128,17 +129,11 @@ public final class MatrixScratchBridge implements AutoCloseable {
     private static final String FLOAT_TO_RAW_BITS_METHOD = "floatToRawIntBits";
     private static final String FLOAT_TO_RAW_BITS_DESCRIPTOR = "(F)I";
     private static final String CONSTRUCTOR_NAME = "<init>";
-    private static final String CLINIT_NAME = "<clinit>";
     private static final String VOID_DESCRIPTOR = "()V";
     private static final String BI_PREDICATE_INTERNAL = "java/util/function/BiPredicate";
     private static final String BI_FUNCTION_INTERNAL = "java/util/function/BiFunction";
     private static final String FUNCTION_INTERNAL = "java/util/function/Function";
     private static final String CONSUMER_INTERNAL = "java/util/function/Consumer";
-    private static final String ACCESSOR_PACKAGE = "dev/turboism/adapter/cubism/optimization/geometry/";
-    private static final String BOOT_INTERNAL = ACCESSOR_PACKAGE + "MatrixAccessorBoot";
-    private static final String ACCESSOR_INTERNAL = ACCESSOR_PACKAGE + "MatrixHostAccessor";
-    private static final String SORTING_ACCESSOR_INTERNAL = ACCESSOR_PACKAGE + "SortingHostAccessor";
-    private static final String BOOT_HANDLE_FIELD = "handle";
     private static final String ACCESSOR_VAR_FIELD = "STATIC_MATRIX";
     private static final String READ_NODE_METHOD = "readNode";
     private static final String READ_NODE_DESCRIPTOR =
@@ -931,10 +926,9 @@ public final class MatrixScratchBridge implements AutoCloseable {
             return null;
         }
         try {
-            final AccessorClassLoader accessorLoader = new AccessorClassLoader(loader);
-            final Class<?> accessorClass = accessorLoader.define(
-                    SORTING_ACCESSOR_INTERNAL.replace('/', '.'), buildSortingAccessorClass(loader));
-            return accessorClass.getConstructor().newInstance();
+            final String internalName = HostAccessorFactory.hiddenClassName(entityType, "SortingHostAccessor");
+            return HostAccessorFactory.defineHiddenInstance(
+                    entityType, buildSortingAccessorClass(loader, internalName), Object.class);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return null;
@@ -943,7 +937,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
 
     private static boolean hasPublicMethod(
             final Class<?> owner, final String name, final Class<?> returnType, final Class<?>... parameterTypes) {
-        for (final Method method : owner.getMethods()) {
+        for (final Method method : ReflectAccess.publicMethods(owner)) {
             if (name.equals(method.getName())
                     && Modifier.isPublic(method.getModifiers())
                     && !Modifier.isStatic(method.getModifiers())
@@ -955,12 +949,12 @@ public final class MatrixScratchBridge implements AutoCloseable {
         return false;
     }
 
-    private static byte[] buildSortingAccessorClass(final ClassLoader loader) {
+    private static byte[] buildSortingAccessorClass(final ClassLoader loader, final String internalName) {
         final ClassWriter writer = HostClassWriters.newFrameWriter(loader);
         writer.visit(
                 Opcodes.V17,
                 Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL | Opcodes.ACC_SUPER,
-                SORTING_ACCESSOR_INTERNAL,
+                internalName,
                 null,
                 OBJECT_INTERNAL,
                 new String[] {BI_PREDICATE_INTERNAL, FUNCTION_INTERNAL, BI_FUNCTION_INTERNAL});
@@ -1344,71 +1338,38 @@ public final class MatrixScratchBridge implements AutoCloseable {
 
     private static Object compileHostAccessor(final ClassLoader loader, final Class<?> transformType) {
         try {
-            final Field staticField = transformType.getDeclaredField(STATIC_MATRIX_FIELD);
+            final Field staticField = ReflectAccess.declaredField(transformType, STATIC_MATRIX_FIELD);
             final MethodHandles.Lookup privateLookup =
                     MethodHandles.privateLookupIn(transformType, MethodHandles.lookup());
             final VarHandle staticMatrixVarHandle = privateLookup.unreflectVarHandle(staticField);
-            final AccessorClassLoader accessorLoader = new AccessorClassLoader(loader);
-            final Class<?> bootClass = accessorLoader.define(BOOT_INTERNAL.replace('/', '.'), buildBootClass());
-            bootClass.getField(BOOT_HANDLE_FIELD).set(null, staticMatrixVarHandle);
-            final Class<?> accessorClass =
-                    accessorLoader.define(ACCESSOR_INTERNAL.replace('/', '.'), buildAccessorClass(loader));
-            return accessorClass.getConstructor().newInstance();
+            final String internalName = HostAccessorFactory.hiddenClassName(transformType, "MatrixHostAccessor");
+            final MethodHandles.Lookup hiddenLookup =
+                    HostAccessorFactory.defineHiddenLookup(transformType, buildAccessorClass(loader, internalName));
+            final Class<?> accessorClass = hiddenLookup.lookupClass();
+            hiddenLookup
+                    .findStaticVarHandle(accessorClass, ACCESSOR_VAR_FIELD, VarHandle.class)
+                    .set(staticMatrixVarHandle);
+            return hiddenLookup
+                    .findConstructor(accessorClass, MethodType.methodType(void.class))
+                    .invoke();
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return null;
         }
     }
 
-    private static byte[] buildBootClass() {
-        final ClassWriter writer = AdapterBytecode.newRawWriter();
-        writer.visit(
-                Opcodes.V17,
-                Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL | Opcodes.ACC_SUPER,
-                BOOT_INTERNAL,
-                null,
-                OBJECT_INTERNAL,
-                null);
-        writer.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, BOOT_HANDLE_FIELD, VAR_HANDLE_DESCRIPTOR, null, null)
-                .visitEnd();
-        final MethodVisitor init =
-                writer.visitMethod(Opcodes.ACC_PUBLIC, CONSTRUCTOR_NAME, VOID_DESCRIPTOR, null, null);
-        init.visitCode();
-        init.visitVarInsn(Opcodes.ALOAD, 0);
-        init.visitMethodInsn(Opcodes.INVOKESPECIAL, OBJECT_INTERNAL, CONSTRUCTOR_NAME, VOID_DESCRIPTOR, false);
-        init.visitInsn(Opcodes.RETURN);
-        init.visitMaxs(1, 1);
-        init.visitEnd();
-        writer.visitEnd();
-        return writer.toByteArray();
-    }
-
-    private static byte[] buildAccessorClass(final ClassLoader loader) {
+    private static byte[] buildAccessorClass(final ClassLoader loader, final String internalName) {
         final ClassWriter writer = HostClassWriters.newFrameWriter(loader);
         writer.visit(
                 Opcodes.V17,
                 Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL | Opcodes.ACC_SUPER,
-                ACCESSOR_INTERNAL,
+                internalName,
                 null,
                 OBJECT_INTERNAL,
                 new String[] {BI_PREDICATE_INTERNAL, BI_FUNCTION_INTERNAL, CONSUMER_INTERNAL});
         writer.visitField(
-                        Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL,
-                        ACCESSOR_VAR_FIELD,
-                        VAR_HANDLE_DESCRIPTOR,
-                        null,
-                        null)
+                        Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, ACCESSOR_VAR_FIELD, VAR_HANDLE_DESCRIPTOR, null, null)
                 .visitEnd();
-
-        final MethodVisitor clinit = writer.visitMethod(Opcodes.ACC_STATIC, CLINIT_NAME, VOID_DESCRIPTOR, null, null);
-        clinit.visitCode();
-        clinit.visitFieldInsn(Opcodes.GETSTATIC, BOOT_INTERNAL, BOOT_HANDLE_FIELD, VAR_HANDLE_DESCRIPTOR);
-        clinit.visitFieldInsn(Opcodes.PUTSTATIC, ACCESSOR_INTERNAL, ACCESSOR_VAR_FIELD, VAR_HANDLE_DESCRIPTOR);
-        clinit.visitInsn(Opcodes.ACONST_NULL);
-        clinit.visitFieldInsn(Opcodes.PUTSTATIC, BOOT_INTERNAL, BOOT_HANDLE_FIELD, VAR_HANDLE_DESCRIPTOR);
-        clinit.visitInsn(Opcodes.RETURN);
-        clinit.visitMaxs(0, 0);
-        clinit.visitEnd();
 
         final MethodVisitor init =
                 writer.visitMethod(Opcodes.ACC_PUBLIC, CONSTRUCTOR_NAME, VOID_DESCRIPTOR, null, null);
@@ -1419,16 +1380,16 @@ public final class MatrixScratchBridge implements AutoCloseable {
         init.visitMaxs(0, 0);
         init.visitEnd();
 
-        emitReadNodeMethod(writer);
-        emitTestSelfMethod(writer);
-        emitApplyParentMethod(writer);
+        emitReadNodeMethod(writer, internalName);
+        emitTestSelfMethod(writer, internalName);
+        emitApplyParentMethod(writer, internalName);
         emitApplyAllocateMatrixMethod(writer);
 
         writer.visitEnd();
         return writer.toByteArray();
     }
 
-    private static void emitReadNodeMethod(final ClassWriter writer) {
+    private static void emitReadNodeMethod(final ClassWriter writer, final String internalName) {
         final MethodVisitor mv = writer.visitMethod(
                 Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC, READ_NODE_METHOD, READ_NODE_DESCRIPTOR, null, null);
         mv.visitCode();
@@ -1436,7 +1397,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
         final Label noStatic = new Label();
         final Label missingVector = new Label();
 
-        mv.visitFieldInsn(Opcodes.GETSTATIC, ACCESSOR_INTERNAL, ACCESSOR_VAR_FIELD, VAR_HANDLE_DESCRIPTOR);
+        mv.visitFieldInsn(Opcodes.GETSTATIC, internalName, ACCESSOR_VAR_FIELD, VAR_HANDLE_DESCRIPTOR);
         mv.visitVarInsn(Opcodes.ALOAD, 0);
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
@@ -1533,7 +1494,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
         mv.visitInsn(Opcodes.IASTORE);
     }
 
-    private static void emitTestSelfMethod(final ClassWriter writer) {
+    private static void emitTestSelfMethod(final ClassWriter writer, final String internalName) {
         final MethodVisitor mv = writer.visitMethod(
                 Opcodes.ACC_PUBLIC, "test", "(L" + OBJECT_INTERNAL + ";L" + OBJECT_INTERNAL + ";)Z", null, null);
         mv.visitCode();
@@ -1562,7 +1523,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
 
         mv.visitVarInsn(Opcodes.ALOAD, 3);
         mv.visitVarInsn(Opcodes.ALOAD, 5);
-        mv.visitMethodInsn(Opcodes.INVOKESTATIC, ACCESSOR_INTERNAL, READ_NODE_METHOD, READ_NODE_DESCRIPTOR, false);
+        mv.visitMethodInsn(Opcodes.INVOKESTATIC, internalName, READ_NODE_METHOD, READ_NODE_DESCRIPTOR, false);
         mv.visitInsn(Opcodes.IRETURN);
 
         mv.visitLabel(missingEntity);
@@ -1572,7 +1533,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
         mv.visitEnd();
     }
 
-    private static void emitApplyParentMethod(final ClassWriter writer) {
+    private static void emitApplyParentMethod(final ClassWriter writer, final String internalName) {
         final MethodVisitor mv = writer.visitMethod(
                 Opcodes.ACC_PUBLIC,
                 "apply",
@@ -1604,7 +1565,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
 
         mv.visitVarInsn(Opcodes.ALOAD, 4);
         mv.visitVarInsn(Opcodes.ALOAD, 5);
-        mv.visitMethodInsn(Opcodes.INVOKESTATIC, ACCESSOR_INTERNAL, READ_NODE_METHOD, READ_NODE_DESCRIPTOR, false);
+        mv.visitMethodInsn(Opcodes.INVOKESTATIC, internalName, READ_NODE_METHOD, READ_NODE_DESCRIPTOR, false);
         mv.visitJumpInsn(Opcodes.IFEQ, returnNull);
 
         mv.visitVarInsn(Opcodes.ALOAD, 4);
@@ -1656,16 +1617,6 @@ public final class MatrixScratchBridge implements AutoCloseable {
         mv.visitInsn(Opcodes.RETURN);
         mv.visitMaxs(0, 0);
         mv.visitEnd();
-    }
-
-    private static final class AccessorClassLoader extends ClassLoader {
-        AccessorClassLoader(final ClassLoader parent) {
-            super(parent);
-        }
-
-        Class<?> define(final String binaryName, final byte[] bytes) {
-            return defineClass(binaryName, bytes, 0, bytes.length);
-        }
     }
 
     private record FallbackAccessors(

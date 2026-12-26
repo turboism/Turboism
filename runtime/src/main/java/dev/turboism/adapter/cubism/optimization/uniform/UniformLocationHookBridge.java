@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.optimization.DeferredGlErrorReporter;
 import dev.turboism.adapter.cubism.optimization.GlFrameLifecycleHooks;
 import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -327,7 +328,7 @@ public final class UniformLocationHookBridge implements AutoCloseable {
     public synchronized void install() {
         if (closed || retired) throw new IllegalStateException("uniform bridge is closed or retired");
         if (installed) return;
-        Properties properties = System.getProperties();
+        Properties properties = HostSlotRegistry.backingProperties();
         synchronized (properties) {
             for (String key : callbacks.keySet())
                 if (properties.containsKey(key)) {
@@ -711,7 +712,7 @@ public final class UniformLocationHookBridge implements AutoCloseable {
         deferredContext = null;
         deferredThrowSite = false;
         deferredReports.clear();
-        Properties properties = System.getProperties();
+        Properties properties = HostSlotRegistry.backingProperties();
         synchronized (properties) {
             callbacks.forEach((key, value) -> {
                 if (properties.get(key) == value) properties.remove(key);
