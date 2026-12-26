@@ -18957,6 +18957,110 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "EditorClipboardLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "EditorClipboardLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "EditorClipboardLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "EditorClipboardLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  }
+                ],
+                "return_annotation": "EditorClipboardLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorClipboardLifecycleEvent.Operation"
+              }
+            ]
+          }
+        },
+        "EditorClipboardLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorClipboardLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
         "EditorClipboardLifecycleEvent.On": {
           "bases": [
             "SdkRecord"
@@ -19290,6 +19394,130 @@
           },
           "is_dataclass": true,
           "methods": {}
+        },
+        "HistoryLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "HistoryLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "HistoryLifecycleEvent.Kind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  },
+                  {
+                    "annotation": "int | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_position"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "kind": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "HistoryLifecycleEvent.Kind"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "HistoryLifecycleEvent.Kind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  },
+                  {
+                    "annotation": "int | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_position"
+                  }
+                ],
+                "return_annotation": "HistoryLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "target_position": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int | None"
+              }
+            ]
+          }
+        },
+        "HistoryLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "HistoryLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
         },
         "HistoryLifecycleEvent.Kind": {
           "bases": [
@@ -20886,6 +21114,130 @@
           },
           "is_dataclass": true,
           "methods": {}
+        },
+        "TextureAtlasLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "TextureAtlasLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "TextureAtlasLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "algorithm_id"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "algorithm_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "TextureAtlasLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "algorithm_id"
+                  }
+                ],
+                "return_annotation": "TextureAtlasLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "TextureAtlasLifecycleEvent.Operation"
+              }
+            ]
+          }
+        },
+        "TextureAtlasLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "TextureAtlasLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
         },
         "TextureAtlasLifecycleEvent.On": {
           "bases": [
@@ -64842,6 +65194,11 @@
               "annotation": "TextureAtlasLayoutFailureCode",
               "has_default": false,
               "order": 2
+            },
+            "VETOED": {
+              "annotation": "TextureAtlasLayoutFailureCode",
+              "has_default": false,
+              "order": 7
             }
           },
           "is_dataclass": false,
@@ -69605,17 +69962,17 @@
             "KNOWN_IDS": {
               "annotation": "Final[set[str] | list[str]]",
               "has_default": false,
-              "order": 55
+              "order": 58
             },
             "TURBOISM_ACTION_INVOCATION_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 40
+              "order": 43
             },
             "TURBOISM_ACTION_INVOCATION_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 39
+              "order": 42
             },
             "TURBOISM_ACTION_INVOKE": {
               "annotation": "Final[str]",
@@ -69640,12 +69997,17 @@
             "TURBOISM_CUBISM_BACKUP_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 34
+              "order": 37
             },
             "TURBOISM_CUBISM_BACKUP_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 33
+              "order": 36
+            },
+            "TURBOISM_CUBISM_CLIPBOARD_INTERCEPT": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 34
             },
             "TURBOISM_CUBISM_EDIT": {
               "annotation": "Final[str]",
@@ -69657,10 +70019,15 @@
               "has_default": false,
               "order": 24
             },
+            "TURBOISM_CUBISM_HISTORY_INTERCEPT": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 33
+            },
             "TURBOISM_CUBISM_LOG_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 37
+              "order": 40
             },
             "TURBOISM_CUBISM_MESH_AUTOMESH_CONTRIBUTE": {
               "annotation": "Final[str]",
@@ -69710,9 +70077,14 @@
             "TURBOISM_CUBISM_RECENT_FILE_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 42
+              "order": 45
             },
             "TURBOISM_CUBISM_SELECTION_OBSERVE": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 38
+            },
+            "TURBOISM_CUBISM_TEXTURE_ATLAS_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
               "order": 35
@@ -69720,62 +70092,62 @@
             "TURBOISM_EVENT_PUBLISH": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 45
+              "order": 48
             },
             "TURBOISM_EVENT_SUBSCRIBE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 46
+              "order": 49
             },
             "TURBOISM_FILE_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 47
+              "order": 50
             },
             "TURBOISM_FILE_WRITE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 48
+              "order": 51
             },
             "TURBOISM_HOST_UNSAFE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 50
+              "order": 53
             },
             "TURBOISM_MCP_CONNECTION_PUBLISH": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 54
+              "order": 57
             },
             "TURBOISM_MCP_CONNECTION_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 53
+              "order": 56
             },
             "TURBOISM_NETWORK": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 51
+              "order": 54
             },
             "TURBOISM_PERFORMANCE_SAMPLE_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 38
+              "order": 41
             },
             "TURBOISM_PERFORMANCE_STATS_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 49
+              "order": 52
             },
             "TURBOISM_PLUGIN_LIFECYCLE_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 41
+              "order": 44
             },
             "TURBOISM_PROCESS": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 52
+              "order": 55
             },
             "TURBOISM_UI_APPEARANCE_MODIFY": {
               "annotation": "Final[str]",
@@ -69835,17 +70207,17 @@
             "TURBOISM_UI_RECENT_PREVIEW_CONTRIBUTE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 43
+              "order": 46
             },
             "TURBOISM_UI_RECENT_PREVIEW_MANAGE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 44
+              "order": 47
             },
             "TURBOISM_UI_SCENE_TABLE_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 36
+              "order": 39
             },
             "TURBOISM_UI_SETTINGS_CONTRIBUTE": {
               "annotation": "Final[str]",
