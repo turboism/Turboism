@@ -357,4 +357,40 @@ class PerformanceProbeReportWriterTest {
         assertEquals(2, imagesRoot.path("schemaVersion").asInt());
         assertTrue(imagesRoot.path("startupTimeline").isMissingNode());
     }
+
+    @Test
+    void startupScenarioEmitsHookPhasesWhenRecorded() throws Exception {
+        final PerformanceProbeRecorder recorder = new PerformanceProbeRecorder();
+        final PerformanceProbeStartupTimeline timeline = new PerformanceProbeStartupTimeline(System.nanoTime());
+        timeline.recordPreRuntime();
+        timeline.recordHostObserved();
+        timeline.recordHookPhase("HOST_RESOLVED", 75L, 1L, 14L, 1L);
+        timeline.recordHookPhase("RUNTIME_STARTED", 35L, 0L, 0L, 1L);
+        timeline.recordLoadingWindowClosed();
+
+        final Path output = temporary.resolve("logs/startup-hook-phases.json");
+        new PerformanceProbeReportWriter()
+                .write(
+                        output,
+                        ReviewedHostArtifacts.CUBISM_5_3_02_VERSION,
+                        ARTIFACT_SHA,
+                        "startup",
+                        1_700_000_000_000L,
+                        1_700_000_010_000L,
+                        recorder.snapshot(null, timeline.snapshot()));
+
+        final JsonNode root = JSON.readTree(Files.readAllBytes(output));
+        final JsonNode hookPhases = root.path("startupTimeline").path("hookPhases");
+        assertEquals(2, hookPhases.size());
+        final JsonNode hostResolved = hookPhases.path("HOST_RESOLVED");
+        assertEquals(75L, hostResolved.path("elapsedMs").asLong());
+        assertEquals(1L, hostResolved.path("loadedCaptures").asLong());
+        assertEquals(14L, hostResolved.path("loadedCaptureMs").asLong());
+        assertEquals(1L, hostResolved.path("batchRetransforms").asLong());
+        final JsonNode runtimeStarted = hookPhases.path("RUNTIME_STARTED");
+        assertEquals(35L, runtimeStarted.path("elapsedMs").asLong());
+        assertEquals(0L, runtimeStarted.path("loadedCaptures").asLong());
+        assertEquals(0L, runtimeStarted.path("loadedCaptureMs").asLong());
+        assertEquals(1L, runtimeStarted.path("batchRetransforms").asLong());
+    }
 }
