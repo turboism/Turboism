@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.export;
 
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBuffer;
@@ -592,7 +593,7 @@ public final class EdgeExtendFastOp {
         try {
             Method invoke = progressInvoke;
             if (invoke == null) {
-                invoke = progress.getClass().getMethod("invoke", Object.class, Object.class);
+                invoke = ReflectAccess.publicMethod(progress.getClass(), "invoke", Object.class, Object.class);
                 progressInvoke = invoke;
             }
             invoke.invoke(progress, Integer.valueOf(percent), stage);

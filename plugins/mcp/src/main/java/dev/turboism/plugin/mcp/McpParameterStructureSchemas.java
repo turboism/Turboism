@@ -166,6 +166,7 @@ final class McpParameterStructureSchemas {
 
     private static Map<String, Object> resultOutput() {
         var schema = new LinkedHashMap<>(McpWriteResults.schema());
+        // McpWriteResults.schema().get("properties") is always a Map<String, Object>.
         @SuppressWarnings("unchecked")
         var props = new LinkedHashMap<>((Map<String, Object>) schema.get("properties"));
         props.put("createdGroups", array(object(Map.of("ref", text(64), "groupId", id())), 0, 16));

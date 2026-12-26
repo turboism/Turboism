@@ -14287,6 +14287,300 @@
         "template": 6
       }
     ],
+    "cubism.editor-model.effect-guide-image-default.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.effect-guide-image-default.create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.effect-manager.add-effect": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.effect-sound-default.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.effect-visual-default.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.ld-color.alpha01": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.ld-color.blue01": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.ld-color.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.ld-color.create-rgba": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.ld-color.green01": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.ld-color.red01": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.movie-info.center": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.resource-linked-guide-images.create-empty": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.text-layer.cap": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.text-layer.draw-color": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.text-layer.fill-color": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.text-layer.font": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.text-layer.font-size": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.text-layer.join": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.text-layer.line-feed": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.text-layer.miter-limit": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.text-layer.set-cap": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.text-layer.set-dirty": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.text-layer.set-draw-color": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.text-layer.set-fill-color": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.text-layer.set-font": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.text-layer.set-font-size": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.text-layer.set-join": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.text-layer.set-line-feed": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.text-layer.set-miter-limit": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.text-layer.set-stroke-width": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.text-layer.set-text-align": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.text-layer.set-vertical-line": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.text-layer.stroke-width": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.text-layer.text-align": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.text-layer.vertical-line": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-guide-image.guide-image-effect": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-guide-image.set-guide-image-effect": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-guide-image.set-guide-images": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-image.set-image": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-sound.resource-duration": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-sound.set-movie": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-source.set-dirty": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-source.setup": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-source.setup-sound-handler": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-source.setup-visual-handler": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-source.sound-effect": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-source.visual-effect": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-text.set-layout": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
     "cubism.editor-history.semantic.basic-data.target-deformer-guid": [
       {
         "versions": "5.0.00-5.3.05",

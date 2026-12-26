@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.core.diagnostics.StartupReport;
+import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;
 import dev.turboism.core.runtime.RuntimeScheduler;
@@ -14,6 +15,8 @@ import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.action.ActionInvocationEvent;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.action.UiActionEvent;
+import dev.turboism.sdk.permission.PermissionIds;
+import dev.turboism.sdk.permission.PluginPermission;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.plugin.WorkBudget;
 import java.time.Clock;
@@ -313,31 +316,68 @@ class RuntimeActionRegistryTest {
     }
 
     @Test
-    void familySubscriptionReceivesOnlyThreePhasesAndSkipsOuterRecordWithoutExactObserver() throws Exception {
+    void familySubscriptionFiltersBeforeVetoByInterceptPermissionAndSkipsOuterRecord() throws Exception {
         problems.clear();
         final List<dev.turboism.core.diagnostics.PluginWorkBudgetEvent> events = new CopyOnWriteArrayList<>();
         scheduler = new RuntimeScheduler(
                 new DefaultWorkBudgetPolicy(), new PluginWorkExecutorRegistry(1, 2, events::add, CLOCK), events::add);
         final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
-        final RuntimeEventBroker.Owner observer = broker.admit("plugin.action-family");
-        final List<String> familyPhases = new CopyOnWriteArrayList<>();
+
+        final RuntimeEventBroker.Owner observeOnlyOwner = broker.admit("plugin.action-family.observe-only");
+        final PluginEventBus observeOnlyBus = new PluginEventBus(
+                broker,
+                observeOnlyOwner.key(),
+                PermissionChecker.from(List.of(
+                        perm(PermissionIds.TURBOISM_EVENT_SUBSCRIBE),
+                        perm(PermissionIds.TURBOISM_ACTION_INVOCATION_OBSERVE))));
+
+        final RuntimeEventBroker.Owner interceptOwner = broker.admit("plugin.action-family.intercept");
+        final PluginEventBus interceptBus = new PluginEventBus(
+                broker,
+                interceptOwner.key(),
+                PermissionChecker.from(List.of(
+                        perm(PermissionIds.TURBOISM_EVENT_SUBSCRIBE),
+                        perm(PermissionIds.TURBOISM_ACTION_INVOCATION_OBSERVE),
+                        perm(PermissionIds.TURBOISM_ACTION_INVOCATION_INTERCEPT))));
+
+        final RuntimeEventBroker.Owner rawObserver = broker.admit("plugin.action-family.raw");
+        final List<String> observeOnlyPhases = new CopyOnWriteArrayList<>();
+        final List<String> interceptPhases = new CopyOnWriteArrayList<>();
         final List<Class<?>> allPublished = new CopyOnWriteArrayList<>();
-        final CountDownLatch settled = new CountDownLatch(7);
-        broker.subscribe(observer.key(), ActionInvocationEvent.Family.class, event -> {
-            if (event instanceof ActionInvocationEvent.Before) {
-                familyPhases.add("before");
+        final CountDownLatch settled = new CountDownLatch(11);
+
+        observeOnlyBus.subscribe(ActionInvocationEvent.Family.class, event -> {
+            if (event instanceof ActionInvocationEvent.BeforeVeto) {
+                observeOnlyPhases.add("beforeVeto");
+            } else if (event instanceof ActionInvocationEvent.Before) {
+                observeOnlyPhases.add("before");
             } else if (event instanceof ActionInvocationEvent.On) {
-                familyPhases.add("on");
+                observeOnlyPhases.add("on");
             } else if (event instanceof ActionInvocationEvent.After) {
-                familyPhases.add("after");
+                observeOnlyPhases.add("after");
             }
             settled.countDown();
         });
-        broker.subscribe(observer.key(), dev.turboism.sdk.event.TurboismEvent.class, event -> {
+        interceptBus.subscribe(ActionInvocationEvent.Family.class, event -> {
+            if (event instanceof ActionInvocationEvent.BeforeVeto) {
+                interceptPhases.add("beforeVeto");
+            } else if (event instanceof ActionInvocationEvent.Before) {
+                interceptPhases.add("before");
+            } else if (event instanceof ActionInvocationEvent.On) {
+                interceptPhases.add("on");
+            } else if (event instanceof ActionInvocationEvent.After) {
+                interceptPhases.add("after");
+            }
+            settled.countDown();
+        });
+        broker.subscribe(rawObserver.key(), dev.turboism.sdk.event.TurboismEvent.class, event -> {
             allPublished.add(event.getClass());
             settled.countDown();
         });
-        observer.activate();
+
+        observeOnlyOwner.activate();
+        interceptOwner.activate();
+        rawObserver.activate();
         final RuntimeActionRegistry registry =
                 new RuntimeActionRegistry(scheduler, problems::add, PLUGIN_ID, PermissionChecker.allowAll(), broker);
         registry.register("test.action", new TestAction("test.action", "Test Action", ignored -> {}));
@@ -345,9 +385,14 @@ class RuntimeActionRegistryTest {
         registry.execute("test.action", new ActionRegistry.ActionContext() {});
 
         assertTrue(settled.await(2, TimeUnit.SECONDS));
-        observer.beginClosing();
-        assertTrue(observer.awaitQuiescence(java.time.Duration.ofSeconds(1)));
-        assertEquals(List.of("before", "on", "after"), familyPhases);
+        observeOnlyOwner.beginClosing();
+        interceptOwner.beginClosing();
+        rawObserver.beginClosing();
+        assertTrue(observeOnlyOwner.awaitQuiescence(java.time.Duration.ofSeconds(1)));
+        assertTrue(interceptOwner.awaitQuiescence(java.time.Duration.ofSeconds(1)));
+        assertTrue(rawObserver.awaitQuiescence(java.time.Duration.ofSeconds(1)));
+        assertEquals(List.of("before", "on", "after"), observeOnlyPhases);
+        assertEquals(List.of("beforeVeto", "before", "on", "after"), interceptPhases);
         assertEquals(
                 List.of(
                         ActionInvocationEvent.BeforeVeto.class,
@@ -363,6 +408,25 @@ class RuntimeActionRegistryTest {
         scheduler = new RuntimeScheduler(
                 new DefaultWorkBudgetPolicy(), new PluginWorkExecutorRegistry(1, 2, events::add, CLOCK), events::add);
         return new RuntimeActionRegistry(scheduler, problems::add, PLUGIN_ID, PermissionChecker.allowAll());
+    }
+
+    private static PluginPermission perm(final String id) {
+        return new PluginPermission() {
+            @Override
+            public String id() {
+                return id;
+            }
+
+            @Override
+            public String scope() {
+                return "";
+            }
+
+            @Override
+            public String reason() {
+                return "test";
+            }
+        };
     }
 
     private record TestAction(String id, String label, Consumer<ActionRegistry.ActionContext> handler)

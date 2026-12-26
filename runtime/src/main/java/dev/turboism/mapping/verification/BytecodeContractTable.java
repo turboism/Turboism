@@ -910,6 +910,7 @@ public final class BytecodeContractTable {
         return asObject(obj.get(key), key, source);
     }
 
+    // JSON object maps parsed by Json.parse always use String keys.
     @SuppressWarnings("unchecked")
     private static Map<String, Object> asObject(final Object value, final String path, final String source) {
         if (value instanceof Map<?, ?> map) {
@@ -918,6 +919,7 @@ public final class BytecodeContractTable {
         throw new IllegalStateException("expected JSON object at " + path + " in " + source);
     }
 
+    // instanceof List<?> verifies the JSON array before narrowing to List<Object>.
     @SuppressWarnings("unchecked")
     private static List<Object> asList(final Object value, final String path, final String source) {
         if (value instanceof List<?> list) {

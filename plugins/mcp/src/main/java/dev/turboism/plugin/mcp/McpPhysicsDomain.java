@@ -1007,6 +1007,7 @@ final class McpPhysicsDomain {
         return McpDomainSupport.text(map.get(key), max);
     }
 
+    // Validated MCP physics JSON objects always have String keys.
     @SuppressWarnings("unchecked")
     static Map<String, Object> mapOf(final Object raw, final String label) {
         if (!(raw instanceof Map<?, ?> map)) throw new IllegalArgumentException(label + " must be an object");

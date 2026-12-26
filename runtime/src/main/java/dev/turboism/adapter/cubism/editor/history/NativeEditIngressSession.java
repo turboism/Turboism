@@ -949,6 +949,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
         rebindScheduled.set(false);
     }
 
+    // BindingRequest identity serves as the stale-work fence.
     @SuppressWarnings("ReferenceEquality")
     private boolean isCurrent(final BindingRequest request) {
         synchronized (bindLock) {
@@ -956,6 +957,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
         }
     }
 
+    // BindingRequest identity serves as the stale-work fence.
     @SuppressWarnings("ReferenceEquality")
     private boolean isCurrentLocked(final BindingRequest request) {
         return !closed.get() && requested == request;

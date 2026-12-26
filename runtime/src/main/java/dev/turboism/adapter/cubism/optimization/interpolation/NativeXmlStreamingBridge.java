@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.interpolation;
 
+import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import java.io.*;
 import java.lang.reflect.*;
 import java.nio.file.*;
@@ -16,16 +18,13 @@ public final class NativeXmlStreamingBridge {
         return ARCHIVES.get();
     }
 
-    private static final ClassValue<Optional<Binding>> BINDINGS = new ClassValue<>() {
-        @Override
-        protected Optional<Binding> computeValue(Class<?> writer) {
-            try {
-                return Optional.of(new Binding(writer));
-            } catch (Exception | LinkageError refused) {
-                return Optional.empty();
-            }
+    private static final ReflectCaches.PerClassCache<Optional<Binding>> BINDINGS = ReflectCaches.perClass(writer -> {
+        try {
+            return Optional.of(new Binding(writer));
+        } catch (Exception | LinkageError refused) {
+            return Optional.empty();
         }
-    };
+    });
 
     private NativeXmlStreamingBridge() {}
     /**
@@ -97,21 +96,20 @@ public final class NativeXmlStreamingBridge {
                                     .toURI())
                             .toRealPath()
                             .equals(artifact)) throw new IllegalArgumentException("archive identity");
-            fileWriter = writer.getMethod("getFileWriter");
-            addEntry = archive.getMethod("addFileEntry", String.class, String.class, compressionType, function);
+            fileWriter = ReflectAccess.publicMethod(writer, "getFileWriter");
+            addEntry = ReflectAccess.publicMethod(
+                    archive, "addFileEntry", String.class, String.class, compressionType, function);
             Class<?> format = Class.forName("org.jdom.output.Format", false, loader);
             Class<?> xml = Class.forName("org.jdom.output.XMLOutputter", false, loader);
-            outputter = xml.getConstructor();
-            pretty = format.getMethod("getPrettyFormat");
-            indent = format.getMethod("setIndent", String.class);
-            setFormat = xml.getMethod("setFormat", format);
-            output = xml.getMethod("output", documentType, OutputStream.class);
+            outputter = ReflectAccess.publicConstructor(xml);
+            pretty = ReflectAccess.publicMethod(format, "getPrettyFormat");
+            indent = ReflectAccess.publicMethod(format, "setIndent", String.class);
+            setFormat = ReflectAccess.publicMethod(xml, "setFormat", format);
+            output = ReflectAccess.publicMethod(xml, "output", documentType, OutputStream.class);
             Class<?> archiveFormat = Class.forName("com.live2d.serialize.archiver.ArchiveFormat", false, loader);
-            mainTag = (String) archiveFormat
-                    .getMethod("getTAG_MAIN_XML")
-                    .invoke(archiveFormat.getField("INSTANCE").get(null));
-            unit = Class.forName("kotlin.Unit", false, loader)
-                    .getField("INSTANCE")
+            mainTag = (String) ReflectAccess.publicMethod(archiveFormat, "getTAG_MAIN_XML")
+                    .invoke(ReflectAccess.publicField(archiveFormat, "INSTANCE").get(null));
+            unit = ReflectAccess.publicField(Class.forName("kotlin.Unit", false, loader), "INSTANCE")
                     .get(null);
         }
 

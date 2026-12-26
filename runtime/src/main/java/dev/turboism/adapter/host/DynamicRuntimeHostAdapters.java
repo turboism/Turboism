@@ -435,6 +435,7 @@ final class DynamicRuntimeHostAdapters {
         throw new AssertionError("unreachable");
     }
 
+    // Type-erased rethrow propagates the original exception from the proxied host adapter.
     @SuppressWarnings("unchecked")
     private static <T extends Throwable> void sneakyThrow(final Throwable throwable) throws T {
         throw (T) throwable;

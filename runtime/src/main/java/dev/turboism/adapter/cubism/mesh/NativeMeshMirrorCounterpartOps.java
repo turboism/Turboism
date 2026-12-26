@@ -49,8 +49,9 @@ final class NativeMeshMirrorCounterpartOps {
         final Object override = MIRROR_OVERRIDE.get();
         if (override != null) return override;
         try {
-            return Class.forName(MIRROR_OWNER, false, pack.getClass().getClassLoader())
-                    .getField(HOST_MIRROR_SINGLETON_FIELD)
+            return ReflectAccess.publicField(
+                            Class.forName(MIRROR_OWNER, false, pack.getClass().getClassLoader()),
+                            HOST_MIRROR_SINGLETON_FIELD)
                     .get(null);
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);

@@ -2,7 +2,9 @@ package dev.turboism.plugin.mcp;
 
 import static dev.turboism.plugin.mcp.McpSchemas.*;
 
+import dev.turboism.sdk.cubism.model.AnimationEasingPreset;
 import dev.turboism.sdk.cubism.model.AnimationResourceKind;
+import dev.turboism.sdk.cubism.model.AnimationScene;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -12,6 +14,17 @@ import java.util.Map;
 final class McpAnimationSchemas {
 
     private static final List<String> CURVE_TYPES = List.of("LINEAR", "BEZIER", "SMOOTH", "STEP", "INVERSE_STEP");
+    private static final List<String> EASING_PRESETS =
+            Arrays.stream(AnimationEasingPreset.values()).map(Enum::name).toList();
+    private static final List<String> BATCH_ACTIONS = List.of(
+            "setScalar",
+            "setPoint",
+            "remove",
+            "setCurveType",
+            "setBezierHandles",
+            "applyEasingPreset",
+            "tidyHandles",
+            "applyFrameStep");
     private static final List<String> TRACK_KINDS =
             List.of("GROUP", "LIVE2D_MODEL", "SOUND", "SCENE", "IMAGE", "GUIDE_IMAGE", "TEXT", "MOC3");
     private static final List<String> FORM_SCOPES = List.of("GLOBAL", "LOCAL");
@@ -23,6 +36,7 @@ final class McpAnimationSchemas {
         input.put("sceneGuid", text(256));
         input.put("includeKeyframes", Map.of("type", "boolean"));
         input.put("includeFormAnimation", Map.of("type", "boolean"));
+        input.put("includeCapabilities", Map.of("type", "boolean"));
         var success = new LinkedHashMap<String, Object>();
         success.put("ok", Map.of("const", true));
         success.put("animationName", text(256));
@@ -86,13 +100,15 @@ final class McpAnimationSchemas {
                                 "removeTrackUserDataEvent",
                                 "moveChildTrack",
                                 "removeChildTrack",
-                                "setSceneTrackSettings")));
+                                "setSceneTrackSettings",
+                                "setTextStyle")));
         input.put("sceneGuid", text(256));
         input.put("trackGuid", text(256));
         input.put("childTrackGuid", text(256));
         input.put("trackKind", Map.of("enum", TRACK_KINDS));
         input.put("assetGrantId", text(128));
         input.put("textContent", Map.of("type", "string", "maxLength", 65536));
+        input.put("textStyle", textStyleSchema());
         input.put("linkedSceneGuid", text(256));
         input.put("name", text(256));
         input.put("value", text(4096));
@@ -132,7 +148,7 @@ final class McpAnimationSchemas {
                 "title",
                 "Write animation scenes and tracks",
                 "description",
-                "Mutates animation scene lifecycle (create, duplicate, reorder, delete), scene settings (rename, activate, default parameter/part curve types, timing, canvas, aspect ratio lock, looping, loop motion edit assist on 5.2+, work area, tag, markers, marker lock, freeze frame mode/position, motion export flag), and track hierarchy/properties (including solo switch, internal offset, origin point, and nested scene track work-area and time remapping configuration) using verified host operations inside a native Undo envelope. bindTrackAsset accepts resetEffects=false to replace a referenced scene while keeping existing placement and time remapping curves.",
+                "Mutates animation scene lifecycle (create, duplicate, reorder, delete), scene settings (rename, activate, default parameter/part curve types, timing, canvas, aspect ratio lock, looping, loop motion edit assist on 5.2+, work area, tag, markers, marker lock, freeze frame mode/position, motion export flag), and track hierarchy/properties (including solo switch, internal offset, origin point, text track typography/color/stroke styling via setTextStyle/setTrackProperties/textStyle, and nested scene track work-area and time remapping configuration) using verified host operations inside a native Undo envelope. bindTrackAsset accepts resetEffects=false to replace a referenced scene while keeping existing placement and time remapping curves.",
                 "inputSchema",
                 object(input, List.of("operationId", "action")),
                 "outputSchema",
@@ -196,6 +212,56 @@ final class McpAnimationSchemas {
                 object(input, List.of("operationId", "action", "attributeGuid")),
                 "outputSchema",
                 oneOfSuccessOrError(writeSuccessSchema()),
+                "annotations",
+                annotations(false, false, true));
+    }
+
+    static Map<String, Object> keyframeBatchWriteDefinition() {
+        var opProps = new LinkedHashMap<String, Object>();
+        opProps.put("action", Map.of("enum", BATCH_ACTIONS));
+        opProps.put("attributeGuid", text(256));
+        opProps.put("frame", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
+        opProps.put("startFrame", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
+        opProps.put("endFrame", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
+        opProps.put("value", Map.of("type", "number"));
+        opProps.put("x", Map.of("type", "number"));
+        opProps.put("y", Map.of("type", "number"));
+        opProps.put("curveType", Map.of("enum", CURVE_TYPES));
+        opProps.put("preset", Map.of("enum", EASING_PRESETS));
+        opProps.put("stepFrames", integer(2, Integer.MAX_VALUE));
+        opProps.put("inHandle", handleSchema());
+        opProps.put("outHandle", handleSchema());
+        var input = new LinkedHashMap<String, Object>();
+        input.put("operationId", text(128));
+        input.put("sceneGuid", text(256));
+        input.put(
+                "operations",
+                Map.of(
+                        "type",
+                        "array",
+                        "maxItems",
+                        AnimationScene.MAX_KEYFRAME_BATCH_OPERATIONS,
+                        "items",
+                        object(opProps, List.of("action", "attributeGuid"))));
+        var success = new LinkedHashMap<String, Object>();
+        success.put("ok", Map.of("const", true));
+        success.put("operationId", text(128));
+        success.put("action", text(64));
+        success.put("affectedCount", integer(0, Integer.MAX_VALUE));
+        success.put("appliedOperations", integer(0, Integer.MAX_VALUE));
+        success.put("affectedAttributes", integer(0, Integer.MAX_VALUE));
+        success.put("materializedKeyframes", integer(0, Integer.MAX_VALUE));
+        return Map.of(
+                "name",
+                McpAnimationDomain.KEYFRAME_BATCH_WRITE,
+                "title",
+                "Atomically write animation keyframes, easing presets, handle tidying, and frame steps across tracks",
+                "description",
+                "Applies up to 4096 keyframe, curve type, Bezier handle, named easing preset (25 standard presets across 8 families), handle tidying, and frame-stepped STEP materialization operations across multiple tracks and attributes in one scene inside a single atomic native Undo transaction.",
+                "inputSchema",
+                object(input, List.of("operationId", "operations")),
+                "outputSchema",
+                oneOfSuccessOrError(object(success, List.of("ok", "operationId", "action"))),
                 "annotations",
                 annotations(false, false, true));
     }
@@ -756,6 +822,46 @@ final class McpAnimationSchemas {
         success.put("bakedParameterIds", Map.of("type", "array", "items", text(256)));
         success.put("keyframesByParameter", Map.of("type", "object"));
         return object(success, List.of("ok", "operationId", "action"));
+    }
+
+    private static Map<String, Object> rgbaColorSchema() {
+        var props = new LinkedHashMap<String, Object>();
+        props.put("red", Map.of("type", "number", "minimum", 0, "maximum", 1));
+        props.put("green", Map.of("type", "number", "minimum", 0, "maximum", 1));
+        props.put("blue", Map.of("type", "number", "minimum", 0, "maximum", 1));
+        props.put("alpha", Map.of("type", "number", "minimum", 0, "maximum", 1));
+        return object(props, List.of("red", "green", "blue", "alpha"));
+    }
+
+    private static Map<String, Object> textStyleSchema() {
+        var props = new LinkedHashMap<String, Object>();
+        props.put("fontName", text(256));
+        props.put("fontStyle", integer(0, 3));
+        props.put("fontSize", Map.of("type", "number", "exclusiveMinimum", 0));
+        props.put("fillColor", rgbaColorSchema());
+        props.put("strokeColor", rgbaColorSchema());
+        props.put("strokeWidth", Map.of("type", "number", "minimum", 0));
+        props.put("lineFeed", Map.of("type", "number", "minimum", 0));
+        props.put("verticalLine", Map.of("type", "boolean"));
+        props.put("textAlign", Map.of("enum", List.of("ALIGN_LEFT_OR_TOP", "ALIGN_CENTER", "ALIGN_RIGHT_OR_BOTTOM")));
+        props.put("cap", integer(0, 2));
+        props.put("join", integer(0, 2));
+        props.put("miterLimit", Map.of("type", "number"));
+        return object(
+                props,
+                List.of(
+                        "fontName",
+                        "fontStyle",
+                        "fontSize",
+                        "fillColor",
+                        "strokeColor",
+                        "strokeWidth",
+                        "lineFeed",
+                        "verticalLine",
+                        "textAlign",
+                        "cap",
+                        "join",
+                        "miterLimit"));
     }
 
     private static Map<String, Object> handleSchema() {

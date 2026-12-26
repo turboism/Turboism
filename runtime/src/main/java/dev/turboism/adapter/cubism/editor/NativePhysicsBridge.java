@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.editor;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.core.reflect.MethodHandleCache;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.PhysicsSettings;
@@ -275,6 +276,7 @@ final class NativePhysicsBridge {
                                             new Class<?>[] {float.class},
                                             group.normalizationAngleMax());
 
+                                    // Reflectively constructed host ArrayList is populated as List<Object>.
                                     @SuppressWarnings("unchecked")
                                     final List<Object> nativeInputs =
                                             (List<Object>) newInstance(arrayListClass, new Class<?>[0]);
@@ -297,6 +299,7 @@ final class NativePhysicsBridge {
                                     invokeTyped(
                                             nativeGroup, "setInputs", new Class<?>[] {arrayListClass}, nativeInputs);
 
+                                    // Reflectively constructed host ArrayList is populated as List<Object>.
                                     @SuppressWarnings("unchecked")
                                     final List<Object> nativeOutputs =
                                             (List<Object>) newInstance(arrayListClass, new Class<?>[0]);
@@ -322,6 +325,7 @@ final class NativePhysicsBridge {
                                     invokeTyped(
                                             nativeGroup, "setOutputs", new Class<?>[] {arrayListClass}, nativeOutputs);
 
+                                    // Reflectively constructed host ArrayList is populated as List<Object>.
                                     @SuppressWarnings("unchecked")
                                     final List<Object> nativeVertices =
                                             (List<Object>) newInstance(arrayListClass, new Class<?>[0]);
@@ -653,6 +657,7 @@ final class NativePhysicsBridge {
                     case TYPE_ANGLE, ENUM_ANGLE -> ENUM_ANGLE;
                     default -> throw new IllegalArgumentException("Unsupported physics source type: " + type);
                 };
+        // Host enum class is resolved reflectively for Enum.valueOf lookup.
         @SuppressWarnings({"rawtypes", "unchecked"})
         final Object result = Enum.valueOf((Class<? extends Enum>) enumClass, enumName);
         return result;
@@ -692,7 +697,7 @@ final class NativePhysicsBridge {
 
     private static Object newInstance(final Class<?> type, final Class<?>[] parameterTypes, final Object... arguments) {
         try {
-            final Constructor<?> ctor = type.getDeclaredConstructor(parameterTypes);
+            final Constructor<?> ctor = ReflectAccess.declaredConstructor(type, parameterTypes);
             ctor.setAccessible(true);
             return ctor.newInstance(arguments);
         } catch (ReflectiveOperationException failure) {

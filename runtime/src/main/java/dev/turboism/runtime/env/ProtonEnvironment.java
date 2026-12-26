@@ -35,15 +35,22 @@ public final class ProtonEnvironment {
 
     private ProtonEnvironment() {}
 
-    /** Whether this JVM runs as a Wine/Proton process, probing the real host. */
+    /**
+     * Checks whether this JVM runs as a Wine/Proton process by probing the real host.
+     *
+     * @return {@code true} if Wine/Proton filesystem facts or the managed marker are present
+     */
     public static boolean underWineOrProton() {
         return underWineOrProton(System.getenv());
     }
 
     /**
-     * Whether the given environment plus host filesystem facts indicate a
+     * Checks whether the given environment plus host filesystem facts indicate a
      * Wine/Proton process. A native-Linux JVM is not a supported Cubism host
-     * and reports false unless explicitly launched under the managed marker.
+     * and reports {@code false} unless explicitly launched under the managed marker.
+     *
+     * @param environment process environment variables to inspect for Windows roots and {@link #MANAGED_MARKER}
+     * @return {@code true} if Wine/Proton filesystem facts or {@code TURBOISM_PROTON=1} are detected
      */
     public static boolean underWineOrProton(final Map<String, String> environment) {
         try {

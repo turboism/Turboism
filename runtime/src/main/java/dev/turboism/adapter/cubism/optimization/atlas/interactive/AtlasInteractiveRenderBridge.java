@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas.interactive;
 
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.Color;
 import java.awt.Component;
@@ -171,7 +172,7 @@ public final class AtlasInteractiveRenderBridge implements AutoCloseable {
         if (active.get()) {
             throw new IllegalStateException(INSTALLED_TWICE_MESSAGE);
         }
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         if (anySlotOccupied(properties)) {
             throw new IllegalStateException(SLOTS_OCCUPIED_MESSAGE);
         }
