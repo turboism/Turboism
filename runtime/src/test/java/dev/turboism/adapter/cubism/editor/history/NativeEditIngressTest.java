@@ -513,6 +513,73 @@ class NativeEditIngressTest {
                 "tip entry must persist its full observed detail");
     }
 
+    @Test
+    void commitCaptureWithoutEventPublicationPersistsPostStateWithoutPublishingEvents() throws Exception {
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final List<dev.turboism.sdk.cubism.event.HistoryLifecycleEvent> historyEventsList =
+                    new java.util.concurrent.CopyOnWriteArrayList<>();
+            final dev.turboism.core.event.RuntimeEventBroker.Owner owner = broker.admit("capture-only-check");
+            broker.subscribe(
+                    owner.key(), dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.class, historyEventsList::add);
+            owner.activate();
+
+            final HistoryLifecycleEvents historyEvents = new HistoryLifecycleEvents();
+            historyEvents.attachEventBroker(broker);
+            final NativeUndoIngressObserverTest.Manager manager = new NativeUndoIngressObserverTest.Manager();
+            final List<Published> published = new ArrayList<>();
+            final List<dev.turboism.sdk.cubism.history.HistoryEntryDetail> observedDetails = new ArrayList<>();
+            final NativeEditIngress ingress = new NativeEditIngress(
+                    brushUndoResolver(),
+                    manager,
+                    (o, r, s, l) -> published.add(new Published(o, r, s, l)),
+                    () -> {},
+                    historyEvents,
+                    observedDetails::add);
+            try {
+                ingress.setDemand(true, false);
+                ingress.attach();
+
+                final MutableBrushDouble liveBrush = new MutableBrushDouble("brush-1", "AfterRename", "SPLINE", 1.5f);
+                final SimpleBasicDataEntry first = new SimpleBasicDataEntry(
+                        "Rename Brush", liveBrush, new BrushUndoPayload(liveBrush, "BeforeRename", "SPLINE", 1.5f));
+                manager.commit(first);
+                assertEquals(1, ingress.drain());
+
+                // Subsequent edit mutates liveBrush so only commit-time capture could preserve AfterRename.
+                liveBrush.name = "LaterRename";
+                final SimpleBasicDataEntry second = new SimpleBasicDataEntry(
+                        "Rename Brush Again",
+                        liveBrush,
+                        new BrushUndoPayload(liveBrush, "AfterRename", "SPLINE", 1.5f));
+                manager.commit(second);
+                assertEquals(1, ingress.drain());
+
+                final var firstObserved =
+                        EditorHistoryMetadataRegistry.observed(first).orElseThrow();
+                assertEquals(
+                        dev.turboism.sdk.cubism.history.HistoryAction.DetailLevel.FULL, firstObserved.detailLevel());
+                assertTrue(firstObserved.degradationCode().isEmpty());
+                assertEquals(
+                        Optional.of("BeforeRename"),
+                        firstObserved.changes().get(0).before());
+                assertEquals(
+                        Optional.of("AfterRename"),
+                        firstObserved.changes().get(0).after());
+
+                assertTrue(published.isEmpty(), "commit-capture-only mode must not publish semantic events");
+                assertTrue(observedDetails.isEmpty(), "commit-capture-only mode must not notify object-state consumer");
+                assertTrue(historyEventsList.isEmpty(), "commit-capture-only mode must not emit HistoryLifecycleEvent");
+            } finally {
+                ingress.close();
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
     private static VerifiedMemberResolver brushUndoResolver() {
         final ArrayList<StaticSelector> all = new ArrayList<>(selectors());
         all.add(StaticSelector.classSelector(
