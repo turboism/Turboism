@@ -7,7 +7,7 @@
     "targetType": "DEFORM_PATH",
     "fallbackId": "deform-path",
     "property": "controller",
-    "operation": "MANAGE_PARAMETERS",
+    "operation": "UPDATE_DEFORMER_PROPERTIES",
     "variants": [ {
       "versions": "5.0.00-5.3.05",
       "closureClasses": [ "com.live2d.cubism.doc.model.extension.controller.n", "com.live2d.cubism.doc.model.extension.controller.o" ]
