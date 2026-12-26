@@ -1331,19 +1331,22 @@ class AutoBackupCoordinatorTest {
     @Test
     void copyBackupFileRetriesViaWatchServiceEventWhenSourceIsReleased() throws Exception {
         final Path sourceFile = Files.writeString(temporary.resolve("locked.cmo3"), "initial-locked");
+        final Path stagedFile = Files.writeString(temporary.resolve("locked.cmo3.staged"), "released-final-content");
         final AtomicBoolean released = new AtomicBoolean(false);
         final AtomicInteger copyAttempts = new AtomicInteger();
         final AtomicInteger watchCloses = new AtomicInteger();
-        final CountDownLatch watchRegistered = new CountDownLatch(1);
+        final CountDownLatch pollEntered = new CountDownLatch(1);
+        final java.util.concurrent.atomic.AtomicReference<Throwable> releaserFailure =
+                new java.util.concurrent.atomic.AtomicReference<>();
         final Thread releaser = new Thread(
                 () -> {
                     try {
-                        if (watchRegistered.await(5, TimeUnit.SECONDS)) {
+                        if (pollEntered.await(5, TimeUnit.SECONDS)) {
                             released.set(true);
-                            Files.writeString(sourceFile, "released-final-content");
+                            Files.move(stagedFile, sourceFile, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
                         }
-                    } catch (Exception ignored) {
-                        // test assertion below catches failure
+                    } catch (Throwable failure) {
+                        releaserFailure.set(failure);
                     }
                 },
                 "test-source-releaser");
@@ -1372,12 +1375,13 @@ class AutoBackupCoordinatorTest {
                             StandardWatchEventKinds.ENTRY_CREATE,
                             StandardWatchEventKinds.ENTRY_MODIFY,
                             StandardWatchEventKinds.OVERFLOW);
-                    watchRegistered.countDown();
-                    return new TrackingWatchService(delegate, watchCloses);
+                    return new TrackingWatchService(delegate, watchCloses, pollEntered::countDown);
                 });
         try {
+            releaser.join(5_000L);
+            assertNull(releaserFailure.get(), "releaser thread must not fail");
             assertEquals("released-final-content", Files.readString(artifact.toPath()));
-            assertTrue(copyAttempts.get() >= 2, "copy must retry after WatchService event");
+            assertTrue(copyAttempts.get() >= 3, "copy must retry after WatchService event");
             assertEquals(1, watchCloses.get(), "WatchService must be closed after retry succeeds");
         } finally {
             releaser.join(5_000L);
@@ -1507,10 +1511,16 @@ class AutoBackupCoordinatorTest {
     private static final class TrackingWatchService implements WatchService {
         private final WatchService delegate;
         private final AtomicInteger closes;
+        private final Runnable onPoll;
 
         private TrackingWatchService(final WatchService delegate, final AtomicInteger closes) {
+            this(delegate, closes, () -> {});
+        }
+
+        private TrackingWatchService(final WatchService delegate, final AtomicInteger closes, final Runnable onPoll) {
             this.delegate = delegate;
             this.closes = closes;
+            this.onPoll = onPoll;
         }
 
         @Override
@@ -1526,6 +1536,7 @@ class AutoBackupCoordinatorTest {
 
         @Override
         public WatchKey poll(final long timeout, final TimeUnit unit) throws InterruptedException {
+            onPoll.run();
             return delegate.poll(timeout, unit);
         }
 
