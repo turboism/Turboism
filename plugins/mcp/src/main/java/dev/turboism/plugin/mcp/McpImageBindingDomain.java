@@ -585,11 +585,13 @@ final class McpImageBindingDomain {
         return Collections.unmodifiableMap(result);
     }
 
+    // Schema-validated MCP image-binding input is always a Map<String, Object>.
     @SuppressWarnings("unchecked")
     private static Map<String, Object> input(Object value) {
         return (Map<String, Object>) value;
     }
 
+    // Authoring state map stores images as List<Map<String, Object>>.
     @SuppressWarnings("unchecked")
     private static List<Map<String, Object>> images(Map<String, Object> state) {
         return (List<Map<String, Object>>) state.get("images");

@@ -359,6 +359,7 @@ final class McpExpressionPoseTools {
                 if (!(item instanceof Map<?, ?> map)) {
                     throw new IllegalArgumentException("each parameter update must be an object");
                 }
+                // Validated expression parameter JSON object always has String keys.
                 @SuppressWarnings("unchecked")
                 final Map<String, Object> entry = (Map<String, Object>) map;
                 final String parameterId = requiredText(entry, ARG_PARAMETER_ID, MAX_NAME_LENGTH);
@@ -388,6 +389,7 @@ final class McpExpressionPoseTools {
                 if (!(item instanceof Map<?, ?> map)) {
                     throw new IllegalArgumentException("each pose row update must be an object");
                 }
+                // Validated pose row JSON object always has String keys.
                 @SuppressWarnings("unchecked")
                 final Map<String, Object> entry = (Map<String, Object>) map;
                 final String partId = requiredText(entry, ARG_PART_ID, MAX_NAME_LENGTH);

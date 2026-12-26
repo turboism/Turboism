@@ -352,8 +352,10 @@ public final class NativeDeformPathBridge implements DeformPathService {
                             invoke(setLineWidth, curve, request.lineWidth());
                             invoke(setLineHardness, curve, request.lineHardnessPercent());
 
+                            // Reflective host getter returns the mutable control-point List<Object>.
                             @SuppressWarnings("unchecked")
                             final List<Object> allPoints = (List<Object>) call(extension, GET_CONTROL_POINTS);
+                            // Reflective host getter returns the mutable control-curve List<Object>.
                             @SuppressWarnings("unchecked")
                             final List<Object> allCurves = (List<Object>) call(extension, GET_CONTROL_CURVES);
 

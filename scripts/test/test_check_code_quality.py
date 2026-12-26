@@ -1898,6 +1898,150 @@ def case_host_mapping_allowlist_ceilings_and_stale_rejection(root: Path) -> None
     )
 
 
+def case_protected_api_declarations(root: Path) -> None:
+    """Protected nested types, constructors, methods, fields, and tags are scanned like public API."""
+    (root / "sdk/src/main/java/dev/turboism/sample/Sample.java").unlink()
+    write(
+        root,
+        "sdk/src/main/java/dev/turboism/sample/ProtectedGaps.java",
+        """package dev.turboism.sample;
+
+/** Documented outer base class. */
+public abstract class ProtectedGaps {
+
+    protected int undocumentedField;
+
+    protected ProtectedGaps(int seed) {
+        this.undocumentedField = seed;
+    }
+
+    protected int compute(int value) {
+        return value + 1;
+    }
+
+    /** Missing param and return tags on protected method. */
+    protected String format(int value) {
+        return Integer.toString(value);
+    }
+
+    /** Missing param tag on protected constructor. */
+    protected ProtectedGaps(int a, int b) {
+        this.undocumentedField = a + b;
+    }
+
+    @Override
+    protected Object clone() throws CloneNotSupportedException {
+        return super.clone();
+    }
+
+    protected static class NestedProtected {
+
+        protected int nestedMethod() {
+            return 1;
+        }
+    }
+}
+""",
+    )
+    # Package-private outer class hides its protected members from public/protected Javadoc reachability.
+    write(
+        root,
+        "sdk/src/main/java/dev/turboism/sample/PackagePrivateOuter.java",
+        """package dev.turboism.sample;
+
+abstract class PackagePrivateOuter {
+    protected int hiddenField;
+    protected PackagePrivateOuter() {}
+    protected int hiddenMethod(int x) { return x; }
+    protected static class HiddenNested {
+        protected void hiddenNestedMethod() {}
+    }
+}
+""",
+    )
+
+    type_method = run(root, "javadoc")
+    assert type_method.returncode == 1, "undocumented protected types and methods must fail"
+    assert "NestedProtected" in type_method.stdout
+    assert "compute" in type_method.stdout
+    assert "nestedMethod" in type_method.stdout
+    assert "clone" not in type_method.stdout, "@Override protected method must stay exempt"
+    assert "PackagePrivateOuter" not in type_method.stdout
+    assert "HiddenNested" not in type_method.stdout
+    assert "hiddenMethod" not in type_method.stdout
+
+    ctors = run(root, "javadoc-constructors")
+    assert ctors.returncode == 1, "undocumented protected constructor must fail"
+    assert "ProtectedGaps.java:8" in ctors.stdout
+    assert "PackagePrivateOuter" not in ctors.stdout
+
+    members = run(root, "javadoc-members")
+    assert members.returncode == 1, "undocumented protected field must fail"
+    assert "undocumentedField" in members.stdout
+    assert "hiddenField" not in members.stdout
+
+    tags = run(root, "javadoc-tags")
+    assert tags.returncode == 1, "missing @param/@return tags on protected declarations must fail"
+    assert "missing @param tag for format(value)" in tags.stdout
+    assert "missing @return tag for format" in tags.stdout
+    assert "missing @param tag for ProtectedGaps(a)" in tags.stdout
+    assert "missing @param tag for ProtectedGaps(b)" in tags.stdout
+
+    # Replacing with a fully documented protected API must pass all Javadoc rules.
+    write(
+        root,
+        "sdk/src/main/java/dev/turboism/sample/ProtectedGaps.java",
+        """package dev.turboism.sample;
+
+/** Documented outer base class. */
+public abstract class ProtectedGaps {
+
+    /** Documented protected field. */
+    protected int documentedField;
+
+    /**
+     * Documented protected constructor.
+     *
+     * @param seed initial value
+     */
+    protected ProtectedGaps(int seed) {
+        this.documentedField = seed;
+    }
+
+    /**
+     * Documented protected method.
+     *
+     * @param value input value
+     * @return incremented value
+     */
+    protected int compute(int value) {
+        return value + 1;
+    }
+
+    @Override
+    protected Object clone() throws CloneNotSupportedException {
+        return super.clone();
+    }
+
+    /** Documented protected nested type. */
+    protected static class NestedProtected {
+
+        /**
+         * Documented nested protected method.
+         *
+         * @return constant value
+         */
+        protected int nestedMethod() {
+            return 1;
+        }
+    }
+}
+""",
+    )
+    clean = run(root, "javadoc,javadoc-constructors,javadoc-members,javadoc-tags")
+    assert clean.returncode == 0, f"fully documented protected API must pass, got:\n{clean.stdout}"
+
+
 CASES = (
     case_clean_baseline,
     case_undocumented_type,
@@ -1910,6 +2054,7 @@ CASES = (
     case_nested_public_type,
     case_interface_implicit_nested_type,
     case_package_private_members_are_not_public_api,
+    case_protected_api_declarations,
     case_qualified_override_is_exempt,
     case_multiline_signature_documented,
     case_multiline_signature_undocumented,

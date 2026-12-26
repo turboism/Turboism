@@ -1622,6 +1622,7 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         }
     }
 
+    // Verified host paletteMenuMap and menu list use erased host types.
     @SuppressWarnings("unchecked")
     private void removeWindowMenuItem(final WindowMenuItem installed) {
         if (installed == null) {

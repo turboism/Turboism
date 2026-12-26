@@ -367,6 +367,7 @@ public final class ReviewedHostContract {
         }
     }
 
+    // Cache keys bind each ResolutionKey to its matching Resolution<T> type.
     @SuppressWarnings("unchecked")
     private static <T> Resolution<T> cachedResolution(final ResolutionKey key) {
         synchronized (RESOLUTIONS) {
@@ -579,6 +580,7 @@ public final class ReviewedHostContract {
      */
     private static <T> boolean sameContract(final T left, final T right) {
         if (left instanceof EquivalentContract<?> equivalent && right != null && left.getClass() == right.getClass()) {
+            // left.getClass() == right.getClass() guarantees matching EquivalentContract<T> type.
             @SuppressWarnings("unchecked")
             final EquivalentContract<T> typed = (EquivalentContract<T>) equivalent;
             return typed.sameContract(right);

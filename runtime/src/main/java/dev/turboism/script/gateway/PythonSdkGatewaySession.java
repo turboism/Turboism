@@ -953,6 +953,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
      * @return serialized wire return value
      * @throws Exception if receiver decoding, overload resolution, permission checks, or invocation fail
      */
+    // Reflective overload dispatch converts wire arguments to erased target parameter types.
     @SuppressWarnings({"unchecked", "rawtypes"})
     public Object handleOverload(
             final String ownerBinaryName, final String memberName, final Object wireReceiver, final List<?> wireArgs)
@@ -1478,6 +1479,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     // -----------------------------------------------------------------------
 
     @Override
+    // Wire deserialization constructs generic collections/enums dynamically from SdkTypeDescriptor.
     @SuppressWarnings({"unchecked", "rawtypes"})
     public Object fromWire(final Object wireValue, final SdkTypeDescriptor targetType) throws Exception {
         Objects.requireNonNull(targetType, "targetType");
@@ -1565,6 +1567,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     }
 
     @Override
+    // Wire deserialization branches verify targetType before casting each constructed value to T.
     @SuppressWarnings({"unchecked", "rawtypes"})
     public <T> T fromWire(final Object wireValue, final Class<T> targetType) throws Exception {
         if (wireValue == null) {

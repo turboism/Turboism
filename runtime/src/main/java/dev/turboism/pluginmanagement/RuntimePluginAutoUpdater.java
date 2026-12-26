@@ -1194,6 +1194,7 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
         }
     }
 
+    // Snapshot reference identity ensures delivery aborts if a newer snapshot superseded it.
     @SuppressWarnings("ReferenceEquality")
     private void deliver(final Snapshot candidate, final long expectedGeneration) {
         if (candidate == null) return;

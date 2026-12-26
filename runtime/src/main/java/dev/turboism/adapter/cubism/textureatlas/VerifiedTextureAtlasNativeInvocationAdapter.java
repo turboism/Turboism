@@ -768,6 +768,7 @@ final class VerifiedTextureAtlasNativeInvocationAdapter {
         return list;
     }
 
+    // instanceof List<?> verifies the host collection before narrowing to mutable List<Object>.
     @SuppressWarnings("unchecked")
     private static List<Object> mutableList(final Object value) {
         if (!(value instanceof List<?> list)) throw new IllegalArgumentException("Native mutable list is unavailable.");

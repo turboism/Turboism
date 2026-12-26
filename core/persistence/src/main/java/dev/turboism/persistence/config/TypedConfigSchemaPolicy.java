@@ -107,6 +107,7 @@ public final class TypedConfigSchemaPolicy {
     }
 
     private static <T> ConfigKey<T> snapshotTypedKey(final ConfigKey<T> key) {
+        // immutableDefault preserves the ConfigKey<T> value type.
         @SuppressWarnings("unchecked")
         final T defaultValue = (T) TypedConfigCodecSupport.immutableDefault(key);
         return new ConfigKey<>(key.configId(), key.name(), defaultValue, key.codec());

@@ -36,16 +36,18 @@ import javax.tools.ToolProvider;
  *
  * Parses every listed source file in one JavacTask.parse() batch and asks
  * DocTrees for the doc comment actually attached to each declaration. A
- * declaration is a target when it is publicly reachable: a public top-level or
- * nested type (nested types in interfaces/annotation types are implicitly
- * public), a public method of a reachable type (interface and annotation
- * methods are implicitly public unless private), a public constructor of a
- * reachable type, an enum constant of a reachable enum, or a public
- * non-synthetic field of a reachable type (interface fields are implicitly
- * public). For documented non-@Override public methods and documented public
- * constructors, block tags are also inspected for missing @param tags and (for
- * non-void methods) missing @return tags. For package-info.java files, the
- * package declaration must carry a non-empty Javadoc comment.
+ * declaration is a target when it is publicly or protectedly reachable: a
+ * public top-level type or a public/protected nested type of a reachable type
+ * (nested types in interfaces/annotation types are implicitly public), a
+ * public/protected method of a reachable type (interface and annotation
+ * methods are implicitly public unless private), a public/protected
+ * constructor of a reachable type, an enum constant of a reachable enum, or a
+ * public/protected non-synthetic field of a reachable type (interface fields
+ * are implicitly public). For documented non-@Override public/protected
+ * methods and documented public/protected constructors, block tags are also
+ * inspected for missing @param tags and (for non-void methods) missing @return
+ * tags. For package-info.java files, the package declaration must carry a
+ * non-empty Javadoc comment.
  *
  * Input: argv[0] is a UTF-8 file with one "display-path<TAB>absolute-path" pair
  * per source file. Output: one "FINDING<TAB>kind<TAB>name<TAB>display<TAB>line"
@@ -171,6 +173,10 @@ public final class JavadocPublicApiScan {
         return returnType instanceof PrimitiveTypeTree primitive && primitive.getPrimitiveTypeKind() == TypeKind.VOID;
     }
 
+    private static boolean isPublicOrProtected(Set<Modifier> flags) {
+        return flags.contains(Modifier.PUBLIC) || flags.contains(Modifier.PROTECTED);
+    }
+
     private static final class PublicApiScanner extends TreePathScanner<Void, Boolean> {
 
         private final CompilationUnitTree unit;
@@ -195,7 +201,8 @@ public final class JavadocPublicApiScan {
                     && isInterfaceKind(owner)
                     && !node.getModifiers().getFlags().contains(Modifier.PRIVATE);
             boolean visible = Boolean.TRUE.equals(parentVisible)
-                    && (implicitPublic || node.getModifiers().getFlags().contains(Modifier.PUBLIC));
+                    && (implicitPublic
+                            || isPublicOrProtected(node.getModifiers().getFlags()));
             if (visible && node.getSimpleName().length() > 0) {
                 check(node, "type", node.getSimpleName().toString());
             }
@@ -211,10 +218,11 @@ public final class JavadocPublicApiScan {
             boolean implicitPublic = owner instanceof ClassTree ownerClass
                     && isInterfaceKind(ownerClass)
                     && !node.getModifiers().getFlags().contains(Modifier.PRIVATE);
-            boolean isPublic = implicitPublic || node.getModifiers().getFlags().contains(Modifier.PUBLIC);
+            boolean isVisible =
+                    implicitPublic || isPublicOrProtected(node.getModifiers().getFlags());
             boolean constructor = node.getReturnType() == null;
             if (constructor) {
-                if (node.getModifiers().getFlags().contains(Modifier.PUBLIC)) {
+                if (isPublicOrProtected(node.getModifiers().getFlags())) {
                     String name = owner instanceof ClassTree ownerClass
                             ? ownerClass.getSimpleName().toString()
                             : node.getName().toString();
@@ -230,7 +238,7 @@ public final class JavadocPublicApiScan {
             boolean override = node.getModifiers().getAnnotations().stream()
                     .map(annotation -> annotation.getAnnotationType().toString())
                     .anyMatch(OVERRIDE_ANNOTATIONS::contains);
-            if (isPublic && !override) {
+            if (isVisible && !override) {
                 String name = node.getName().toString();
                 DocCommentTree doc = trees.getDocCommentTree(getCurrentPath());
                 if (doc == null) {
@@ -240,7 +248,7 @@ public final class JavadocPublicApiScan {
                     checkReturnTag(node, name, doc);
                 }
             }
-            // Method bodies never contain publicly reachable declarations.
+            // Method bodies never contain publicly or protectedly reachable declarations.
             return null;
         }
 
@@ -259,9 +267,9 @@ public final class JavadocPublicApiScan {
                 check(node, "enum-constant", node.getName().toString());
                 return null;
             }
-            boolean isPublic = isInterfaceKind(ownerClass)
-                    || node.getModifiers().getFlags().contains(Modifier.PUBLIC);
-            if (isPublic) {
+            boolean isVisible = isInterfaceKind(ownerClass)
+                    || isPublicOrProtected(node.getModifiers().getFlags());
+            if (isVisible) {
                 check(node, "field", node.getName().toString());
             }
             return null;
