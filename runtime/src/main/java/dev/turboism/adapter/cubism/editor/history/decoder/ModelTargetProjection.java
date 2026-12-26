@@ -106,6 +106,9 @@ public final class ModelTargetProjection {
         return buildTarget(resolver, source, TYPE_TRACK, TRACK_GUID, GUID_VALUE, TRACK_NAME);
     }
 
+    /** Projected domain target paired with the default property declared by its matching rule. */
+    record DomainProjection(HistoryTarget target, String defaultProperty) {}
+
     /**
      * Resolves an exact verified Cubism 5 or Animation domain target using the JSON-driven catalog,
      * gating each feature family on {@link VerifiedMemberResolver#authorizesFeature}.
@@ -116,6 +119,15 @@ public final class ModelTargetProjection {
      *     target
      */
     public static Optional<HistoryTarget> resolveDomain(final VerifiedMemberResolver resolver, final Object source) {
+        return resolveDomainWithProperty(resolver, source).map(DomainProjection::target);
+    }
+
+    /**
+     * Resolves an exact verified domain target together with the {@code defaultProperty} declared
+     * on the matching {@link NativeHistoryDomainCatalog.TargetRule}.
+     */
+    static Optional<DomainProjection> resolveDomainWithProperty(
+            final VerifiedMemberResolver resolver, final Object source) {
         if (source == null) {
             return Optional.empty();
         }
@@ -125,10 +137,10 @@ public final class ModelTargetProjection {
             if (required.isEmpty() || !NativeHistoryDecoderRegistry.authorized(resolver, required)) {
                 continue;
             }
-            if (!resolver.isExactInstance(rule.classAlias(), source)) {
+            if (!rule.matches(resolver, source)) {
                 continue;
             }
-            return Optional.of(projectDomainRule(resolver, source, rule));
+            return Optional.of(new DomainProjection(projectDomainRule(resolver, source, rule), rule.defaultProperty()));
         }
         return Optional.empty();
     }
@@ -139,7 +151,9 @@ public final class ModelTargetProjection {
             final NativeHistoryDomainCatalog.TargetRule rule) {
         String id = "";
         String name = "";
-        if (rule.nameAlias().isPresent() && resolver.hasAlias(rule.nameAlias().orElseThrow())) {
+        if (rule.idStrategy() != NativeHistoryDomainCatalog.IdStrategy.DELEGATE_GUID_VALUE
+                && rule.nameAlias().isPresent()
+                && resolver.hasAlias(rule.nameAlias().orElseThrow())) {
             name = semanticString(resolver.invoke(rule.nameAlias().orElseThrow(), source));
         }
         switch (rule.idStrategy()) {
@@ -148,6 +162,25 @@ public final class ModelTargetProjection {
                     final Object rawId = resolver.invoke(rule.idAlias().orElseThrow(), source);
                     if (rawId != null) {
                         id = semanticString(resolver.invoke(rule.idValueAlias().orElseThrow(), rawId));
+                    }
+                }
+            }
+            case DELEGATE_GUID_VALUE -> {
+                if (rule.ownerAlias().isPresent()) {
+                    final Object delegate = resolver.invoke(rule.ownerAlias().orElseThrow(), source);
+                    if (delegate != null) {
+                        if (rule.idAlias().isPresent() && rule.idValueAlias().isPresent()) {
+                            final Object rawId = resolver.invoke(rule.idAlias().orElseThrow(), delegate);
+                            if (rawId != null) {
+                                id = semanticString(
+                                        resolver.invoke(rule.idValueAlias().orElseThrow(), rawId));
+                            }
+                        }
+                        if (rule.nameAlias().isPresent()
+                                && resolver.hasAlias(rule.nameAlias().orElseThrow())) {
+                            name = semanticString(
+                                    resolver.invoke(rule.nameAlias().orElseThrow(), delegate));
+                        }
                     }
                 }
             }
