@@ -34,6 +34,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Function;
 import javax.swing.JComponent;
 import javax.swing.JScrollBar;
 import javax.swing.JScrollPane;
@@ -298,12 +299,63 @@ final class PartsTreeCustomObjectAdapter {
                 MethodType.methodType(void.class, Object.class, Object.class));
     }
 
+    PartsTreeCustomObjectAdapter(
+            final Function<String, Class<?>> classes,
+            final Function<String, MethodHandle> handles,
+            final Constructor<?> partGuidUuidCtor) {
+        this.partSourceClass = classes.apply("partSourceClass");
+        this.controllableSourceClass = classes.apply("controllableSourceClass");
+        this.treeNodeBaseClass = classes.apply("treeNodeBaseClass");
+        this.visualMetaClass = null;
+        this.partGuidUuidCtor = partGuidUuidCtor;
+        this.visualMetaCtor = null;
+        this.appCtrlInstance = handles.apply("appCtrlInstance");
+        this.appCtrlGetCompletePack = handles.apply("appCtrlGetCompletePack");
+        this.panelGetModelSource = handles.apply("panelGetModelSource");
+        this.panelGetModel = handles.apply("panelGetModel");
+        this.panelGetCompletePack = handles.apply("panelGetCompletePack");
+        this.panelGetTreeTable = handles.apply("panelGetTreeTable");
+        this.panelGetSearchField = handles.apply("panelGetSearchField");
+        this.searchFieldGetText = handles.apply("searchFieldGetText");
+        this.modelSourceGetGuid = handles.apply("modelSourceGetGuid");
+        this.modelSourceGetRootPart = handles.apply("modelSourceGetRootPart");
+        this.controllableGetGuid = handles.apply("controllableGetGuid");
+        this.guidGetUuidString = handles.apply("guidGetUuidString");
+        this.partGetId = handles.apply("partGetId");
+        this.partIdGetString = handles.apply("partIdGetString");
+        this.packUpdatePartPalette = handles.apply("packUpdatePartPalette");
+        this.packUpdateInspector = null;
+        this.packGetMainFrameCtrl = null;
+        this.mainFrameGetInspectorPalette = null;
+        this.inspectorPaletteGetViewCtrl = null;
+        this.viewCtrlInspectorInternalField = null;
+        this.inspectorScrollPaneField = null;
+        this.inspectorContainerField = null;
+        this.inspectorContainerGetWidget = null;
+        this.cWidgetGetJComponent = null;
+        this.cScrollPaneGetJScrollPane = null;
+        this.treeTableGetJTable = handles.apply("treeTableGetJTable");
+        this.treeTableGetJTree = handles.apply("treeTableGetJTree");
+        this.nodeGetUserObject = handles.apply("nodeGetUserObject");
+        this.nodeSetUserObject = handles.apply("nodeSetUserObject");
+        this.nodeSetGuid = handles.apply("nodeSetGuid");
+        this.nodeGetChildren = handles.apply("nodeGetChildren");
+        this.nodeSetChildren = handles.apply("nodeSetChildren");
+        this.nodeSetName = handles.apply("nodeSetName");
+        this.nodeSetVisible = handles.apply("nodeSetVisible");
+        this.nodeSetLocked = handles.apply("nodeSetLocked");
+        this.nodeSetId = handles.apply("nodeSetId");
+    }
+
     /** Injects registered synthetic objects into the freshly built Parts tree hierarchy. */
     void onAfterBuildTree(final Object partsPanel, final Object rootNode) throws Throwable {
         if (partsPanel == null || rootNode == null) {
             return;
         }
         captureCompletePack(partsPanel);
+        if (!NativePartsTreeCustomObjectBridge.hasAnyObjects()) {
+            return;
+        }
         final Object modelSource = (Object) panelGetModelSource.invokeExact(partsPanel);
         if (modelSource == null) {
             return;

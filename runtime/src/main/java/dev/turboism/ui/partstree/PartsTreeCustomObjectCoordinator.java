@@ -33,6 +33,7 @@ public final class PartsTreeCustomObjectCoordinator implements AutoCloseable {
     private final Map<ObjectKey, StoredObject> objects = new LinkedHashMap<>();
     private final AtomicLong revision = new AtomicLong();
     private final CopyOnWriteArrayList<Runnable> refreshListeners = new CopyOnWriteArrayList<>();
+    private volatile boolean anyObjects;
     private Registration projectFileSubscription;
     private boolean closed;
 
@@ -108,6 +109,7 @@ public final class PartsTreeCustomObjectCoordinator implements AutoCloseable {
             final boolean removedObjects = objects.entrySet()
                     .removeIf(entry -> entry.getKey().pluginId().equals(pluginId)
                             && entry.getValue().object().typeId().equals(typeId));
+            anyObjects = !objects.isEmpty();
             changed |= removedObjects;
         }
         if (changed) {
@@ -131,6 +133,7 @@ public final class PartsTreeCustomObjectCoordinator implements AutoCloseable {
             }
             objects.put(
                     new ObjectKey(pluginId, object.modelGuid(), object.objectId()), new StoredObject(pluginId, object));
+            anyObjects = true;
         }
         bumpRevisionAndNotify();
     }
@@ -150,6 +153,7 @@ public final class PartsTreeCustomObjectCoordinator implements AutoCloseable {
         final boolean removed;
         synchronized (lock) {
             removed = objects.remove(new ObjectKey(pluginId, modelGuid, objectId)) != null;
+            anyObjects = !objects.isEmpty();
         }
         if (removed) {
             bumpRevisionAndNotify();
@@ -171,6 +175,7 @@ public final class PartsTreeCustomObjectCoordinator implements AutoCloseable {
             changed = objects.keySet()
                     .removeIf(key ->
                             key.pluginId().equals(pluginId) && key.modelGuid().equals(modelGuid));
+            anyObjects = !objects.isEmpty();
         }
         if (changed) {
             bumpRevisionAndNotify();
@@ -189,6 +194,7 @@ public final class PartsTreeCustomObjectCoordinator implements AutoCloseable {
         final boolean changed;
         synchronized (lock) {
             changed = objects.keySet().removeIf(key -> key.modelGuid().equals(modelGuid));
+            anyObjects = !objects.isEmpty();
         }
         if (changed) {
             bumpRevisionAndNotify();
@@ -208,6 +214,7 @@ public final class PartsTreeCustomObjectCoordinator implements AutoCloseable {
                     types.keySet().removeIf(key -> key.pluginId().equals(pluginId));
             final boolean removedObjects =
                     objects.keySet().removeIf(key -> key.pluginId().equals(pluginId));
+            anyObjects = !objects.isEmpty();
             changed = removedTypes || removedObjects;
         }
         if (changed) {
@@ -238,13 +245,22 @@ public final class PartsTreeCustomObjectCoordinator implements AutoCloseable {
     }
 
     /**
+     * Returns whether any synthetic custom object is currently registered.
+     *
+     * @return {@code true} when at least one synthetic custom object is registered
+     */
+    public boolean hasAnyObjects() {
+        return anyObjects;
+    }
+
+    /**
      * Resolves all renderable synthetic entries for one model across all plugins.
      *
      * @param modelGuid active model GUID
      * @return immutable ordered entry snapshot
      */
     public List<PartsTreeSyntheticEntry> entriesForModel(final String modelGuid) {
-        if (modelGuid == null || modelGuid.isBlank()) {
+        if (!anyObjects || modelGuid == null || modelGuid.isBlank()) {
             return List.of();
         }
         synchronized (lock) {
@@ -334,6 +350,7 @@ public final class PartsTreeCustomObjectCoordinator implements AutoCloseable {
             projectFileSubscription = null;
             types.clear();
             objects.clear();
+            anyObjects = false;
         }
         if (subscription != null) {
             subscription.close();

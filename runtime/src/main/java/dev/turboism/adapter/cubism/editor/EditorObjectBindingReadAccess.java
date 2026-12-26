@@ -41,6 +41,22 @@ final class EditorObjectBindingReadAccess {
         this.core = core;
     }
 
+    ReadSnapshotState activeReadSnapshot(final String identity, final Object source, final Object model) {
+        return core.sourceBatchActive() ? null : core.activeReadSnapshot(identity, source, model);
+    }
+
+    java.util.IdentityHashMap<Object, ArtMeshId> artMeshIdsByGuidObject(
+            final String identity,
+            final Object source,
+            final Object model,
+            final java.util.function.Supplier<java.util.IdentityHashMap<Object, ArtMeshId>> supplier) {
+        final ReadSnapshotState scope = activeReadSnapshot(identity, source, model);
+        if (scope != null) {
+            return scope.artMeshIdsByGuidObject(supplier);
+        }
+        return supplier.get();
+    }
+
     List<ParameterBinding> parameterBindings(
             final String identity, final Object source, final Object model, final ParameterId parameterId) {
         Objects.requireNonNull(parameterId, "parameterId");

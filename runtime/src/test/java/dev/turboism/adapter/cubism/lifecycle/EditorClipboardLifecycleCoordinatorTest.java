@@ -11,7 +11,10 @@ import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent;
+import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.testkit.RuntimeTestKit;
+import java.awt.AWTEvent;
+import java.awt.GraphicsEnvironment;
 import java.awt.Toolkit;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
@@ -22,6 +25,7 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.JButton;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
@@ -310,6 +314,232 @@ class EditorClipboardLifecycleCoordinatorTest {
             assertEquals(List.of(EditorClipboardLifecycleEvent.Operation.PASTE), List.copyOf(vetoes));
             assertTrue(events.isEmpty(), "a vetoed button publishes no Before, On or After");
         }
+    }
+
+    @Test
+    void connectBeforeSubscribeMountsListenersOnDemandAndDetachesOnUnsubscribe() throws Exception {
+        final var scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 8, new CopyOnWriteArrayList<>());
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+        flushEdt();
+        final int baselineMouseListeners = mouseListenerCount();
+
+        try (var coordinator = new EditorClipboardLifecycleCoordinator()) {
+            coordinator.attachEventBroker(broker);
+            coordinator.connect(Set.of(EditorCommand.COPY, EditorCommand.CUT, EditorCommand.PASTE));
+            flushEdt();
+
+            assertFalse(
+                    coordinator.areUiListenersInstalled(), "zero subscribers must not install clipboard UI listeners");
+            assertEquals(baselineMouseListeners, mouseListenerCount());
+
+            final var owner = broker.admit("dev.test.clipboard.demand");
+            final Registration registration =
+                    broker.subscribe(owner.key(), EditorClipboardLifecycleEvent.Before.class, ignored -> {});
+            owner.activate();
+            flushEdt();
+
+            if (!GraphicsEnvironment.isHeadless()) {
+                assertTrue(
+                        coordinator.areUiListenersInstalled(),
+                        "subscribing after connect must install clipboard UI listeners");
+                assertEquals(baselineMouseListeners + 1, mouseListenerCount());
+            }
+
+            registration.close();
+            flushEdt();
+
+            assertFalse(
+                    coordinator.areUiListenersInstalled(),
+                    "closing the last subscription must detach clipboard UI listeners");
+            assertEquals(baselineMouseListeners, mouseListenerCount());
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void subscribeBeforeConnectAndSupertypeSubscriptionLifecycle() throws Exception {
+        final var scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 8, new CopyOnWriteArrayList<>());
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+        flushEdt();
+        final int baselineMouseListeners = mouseListenerCount();
+        final var owner = broker.admit("dev.test.clipboard.supertype");
+        broker.subscribe(owner.key(), EditorClipboardLifecycleEvent.class, ignored -> {});
+        owner.activate();
+
+        try (var coordinator = new EditorClipboardLifecycleCoordinator()) {
+            coordinator.attachEventBroker(broker);
+            flushEdt();
+            assertFalse(
+                    coordinator.areUiListenersInstalled(),
+                    "subscribing before connect must not install listeners while disconnected");
+            assertEquals(baselineMouseListeners, mouseListenerCount());
+
+            coordinator.connect(Set.of(EditorCommand.COPY));
+            flushEdt();
+            if (!GraphicsEnvironment.isHeadless()) {
+                assertTrue(coordinator.areUiListenersInstalled());
+                assertEquals(baselineMouseListeners + 1, mouseListenerCount());
+            }
+
+            coordinator.deactivate();
+            flushEdt();
+            assertFalse(coordinator.areUiListenersInstalled(), "deactivate must detach clipboard UI listeners");
+            assertEquals(baselineMouseListeners, mouseListenerCount());
+
+            coordinator.connect(Set.of(EditorCommand.COPY));
+            flushEdt();
+            if (!GraphicsEnvironment.isHeadless()) {
+                assertTrue(coordinator.areUiListenersInstalled());
+                assertEquals(baselineMouseListeners + 1, mouseListenerCount());
+            }
+
+            owner.beginClosing();
+            flushEdt();
+            assertFalse(coordinator.areUiListenersInstalled(), "owner closing must detach clipboard UI listeners");
+            assertEquals(baselineMouseListeners, mouseListenerCount());
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void droppingDemandClearsPendingPressDecisions() throws Exception {
+        final var scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 8, new CopyOnWriteArrayList<>());
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+        final var owner = broker.admit("dev.test.clipboard.press-cleanup");
+        final Registration registration = broker.subscribe(
+                owner.key(), EditorClipboardLifecycleEvent.BeforeVeto.class, event -> event.cancel("locked"));
+        owner.activate();
+
+        try (var coordinator = new EditorClipboardLifecycleCoordinator()) {
+            coordinator.attachEventBroker(broker);
+            coordinator.connect(Set.of(EditorCommand.COPY));
+
+            final JButton button = new JButton();
+            button.setActionCommand("CMD_COPY");
+            final MouseEvent press = buttonEvent(button, MouseEvent.MOUSE_PRESSED);
+            coordinator.handleAwtEvent(press);
+            assertTrue(press.isConsumed(), "vetoed press must be consumed while subscriber is active");
+
+            // Drop all demand before the matching release arrives: pressDecisions must be cleared.
+            registration.close();
+            final MouseEvent release = buttonEvent(button, MouseEvent.MOUSE_RELEASED);
+            coordinator.handleAwtEvent(release);
+            assertFalse(release.isConsumed(), "release after demand drop must not replay stale veto decision");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void nonClipboardKeysAndPlainTypingDoNotQueryFocusOwner() {
+        final List<EditorClipboardLifecycleEvent> events = new CopyOnWriteArrayList<>();
+        final RuntimeEventBroker broker = createBroker(events);
+        final AtomicInteger focusOwnerQueries = new AtomicInteger();
+
+        try (var coordinator = new EditorClipboardLifecycleCoordinator()) {
+            coordinator.attachEventBroker(broker);
+            coordinator.connect(Set.of(EditorCommand.COPY, EditorCommand.CUT, EditorCommand.PASTE));
+
+            // Non-KEY_PRESSED event must short-circuit before querying focus owner.
+            final KeyEvent keyReleased = new KeyEvent(
+                    new JPanel(),
+                    KeyEvent.KEY_RELEASED,
+                    System.currentTimeMillis(),
+                    Toolkit.getDefaultToolkit().getMenuShortcutKeyMaskEx(),
+                    KeyEvent.VK_C,
+                    ' ');
+            assertFalse(coordinator.handleKeyEvent(keyReleased, () -> {
+                focusOwnerQueries.incrementAndGet();
+                return new JPanel();
+            }));
+            assertEquals(0, focusOwnerQueries.get());
+
+            // Non-C/X/V shortcut key must not query focus owner.
+            assertFalse(coordinator.handleKeyEvent(shortcutKey(KeyEvent.VK_A), () -> {
+                focusOwnerQueries.incrementAndGet();
+                return new JPanel();
+            }));
+            assertEquals(0, focusOwnerQueries.get());
+
+            // Plain 'c' typing without shortcut modifier must not query focus owner.
+            final KeyEvent plainC =
+                    new KeyEvent(new JPanel(), KeyEvent.KEY_PRESSED, System.currentTimeMillis(), 0, KeyEvent.VK_C, 'c');
+            assertFalse(coordinator.handleKeyEvent(plainC, () -> {
+                focusOwnerQueries.incrementAndGet();
+                return new JPanel();
+            }));
+            assertEquals(0, focusOwnerQueries.get());
+
+            // Actual Ctrl/Cmd+C queries focus owner once.
+            assertFalse(coordinator.handleKeyEvent(shortcutKey(KeyEvent.VK_C), () -> {
+                focusOwnerQueries.incrementAndGet();
+                return new JPanel();
+            }));
+            assertEquals(1, focusOwnerQueries.get());
+        }
+    }
+
+    @Test
+    void observeNativeUiTriggerSkipsInvokeLaterWithoutPostDemand() throws Exception {
+        final var scheduler = RuntimeTestKit.scheduler(CLOCK, 1, 8, new CopyOnWriteArrayList<>());
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+        final AtomicInteger edtPosts = new AtomicInteger();
+
+        try (var coordinator = new EditorClipboardLifecycleCoordinator(task -> {
+            edtPosts.incrementAndGet();
+            SwingUtilities.invokeLater(task);
+        })) {
+            coordinator.attachEventBroker(broker);
+            coordinator.connect(Set.of(EditorCommand.COPY));
+            flushEdt();
+            edtPosts.set(0);
+
+            // Zero subscribers: observeNativeUiTrigger must not schedule invokeLater.
+            coordinator.observeNativeUiTrigger(EditorClipboardLifecycleEvent.Operation.COPY);
+            assertEquals(0, edtPosts.get(), "zero subscribers must not schedule invokeLater");
+
+            // Before-only subscriber: publishes Before synchronously without scheduling invokeLater.
+            final List<EditorClipboardLifecycleEvent> received = new CopyOnWriteArrayList<>();
+            final var beforeOwner = broker.admit("dev.test.clipboard.before-only");
+            final Registration beforeReg =
+                    broker.subscribe(beforeOwner.key(), EditorClipboardLifecycleEvent.Before.class, received::add);
+            beforeOwner.activate();
+            flushEdt();
+            edtPosts.set(0);
+
+            coordinator.observeNativeUiTrigger(EditorClipboardLifecycleEvent.Operation.COPY);
+            assertEquals(
+                    List.of(new EditorClipboardLifecycleEvent.Before(EditorClipboardLifecycleEvent.Operation.COPY)),
+                    List.copyOf(received));
+            assertEquals(0, edtPosts.get(), "Before-only subscriber must not schedule invokeLater");
+            beforeReg.close();
+
+            // After subscriber: schedules invokeLater and delivers After.
+            final var afterOwner = broker.admit("dev.test.clipboard.after-only");
+            broker.subscribe(afterOwner.key(), EditorClipboardLifecycleEvent.After.class, received::add);
+            afterOwner.activate();
+            flushEdt();
+            edtPosts.set(0);
+
+            coordinator.observeNativeUiTrigger(EditorClipboardLifecycleEvent.Operation.COPY);
+            assertEquals(1, edtPosts.get(), "After subscriber must schedule invokeLater");
+            flushEdt();
+            awaitCount(received, 2);
+            assertEquals(
+                    new EditorClipboardLifecycleEvent.After(EditorClipboardLifecycleEvent.Operation.COPY, true),
+                    received.get(1));
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    private static int mouseListenerCount() {
+        if (GraphicsEnvironment.isHeadless()) {
+            return 0;
+        }
+        return Toolkit.getDefaultToolkit().getAWTEventListeners(AWTEvent.MOUSE_EVENT_MASK).length;
     }
 
     private static MouseEvent buttonEvent(final JButton button, final int id) {

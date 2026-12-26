@@ -54,7 +54,7 @@ PLUGIN_REPORT_BUCKET = PLUGIN_SOURCE_BUCKET
 
 # Recorded ratchet ceilings for production Java sources (core + runtime tooling + plugins).
 # Lower these constants whenever suppressions are removed or documented.
-TOTAL_SUPPRESS_WARNINGS_MAXIMUM = 358
+TOTAL_SUPPRESS_WARNINGS_MAXIMUM = 357
 UNDOCUMENTED_SUPPRESS_WARNINGS_MAXIMUM = 0
 
 SUPPRESS_WARNINGS_RE = re.compile(r"@(?:java\.lang\.)?SuppressWarnings\b")
