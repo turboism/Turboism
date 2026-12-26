@@ -15,11 +15,14 @@ import java.lang.reflect.Modifier;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.jar.JarFile;
@@ -90,6 +93,8 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
 
     private record Body(String name, String descriptor, List<String> shape) {}
 
+    private record Requirement(Class<?> type, String name, String descriptor) {}
+
     private static final List<ReviewedHostContract.Candidate<String>> CANDIDATES =
             ReviewedHostContract.candidatesWithMethods(
                     MatrixScratchTransformer.targetClasses(),
@@ -136,38 +141,59 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
         HostMemberVerifier.requireMethod(mesh, GET_POSITIONS, "()[F");
         HostMemberVerifier.requireMethod(mesh, GET_STEP, "()I");
         HostMemberVerifier.requireMethod(camera, GET_WORLD_TO_CAMERA, "()L" + MatrixScratchTransformer.MATRIX + ";");
-        Map<Class<?>, byte[]> captured = new LinkedHashMap<>();
+        final List<Requirement> requirements = new ArrayList<>();
+        requirements.add(new Requirement(target, MatrixScratchTransformer.METHOD, MatrixScratchTransformer.DESCRIPTOR));
+        addRequirement(requirements, target.getMethod(GET_LOCAL_TO_PARENT));
+        final Method position = target.getMethod(GET_POSITION);
+        addRequirement(requirements, position);
+        addRequirement(requirements, target.getMethod(GET_EULER_ANGLES));
+        addRequirement(requirements, target.getMethod(GET_SCALE));
+        final Class<?> vector = position.getReturnType();
+        addRequirement(requirements, vector.getMethod(VECTOR_GET_X));
+        addRequirement(requirements, vector.getMethod(VECTOR_GET_Y));
+        addRequirement(requirements, vector.getMethod(VECTOR_GET_Z));
+        final Method entity = target.getMethod(GET_ENTITY);
+        addRequirement(requirements, entity);
+        addRequirement(requirements, entity.getReturnType().getMethod(GET_PARENT_ENTITY));
+        addRequirement(requirements, entity.getReturnType().getMethod(GET_TRANSFORM));
+        addRequirement(requirements, meshContainer.getMethod(GET_MESH));
+        addRequirement(requirements, camera.getMethod(GET_TRANSFORM));
+        requirements.add(new Requirement(material, MATERIAL_SETUP, MATERIAL_SETUP_DESCRIPTOR));
+        // The original product uses scalar accessors; the candidate uses backing arrays.
+        // Verify all matrix method bodies, not just the new multiplication descriptor.
+        requirements.add(new Requirement(matrix, MATRIX_INIT, MATRIX_INIT_DESC));
+        for (Method method : matrix.getDeclaredMethods()) {
+            addRequirement(requirements, method);
+        }
+        addRequirement(requirements, product.getMethod(PRODUCT_METHOD, matrix, matrix));
+
+        final Set<Class<?>> requiredTypes = new LinkedHashSet<>();
+        for (final Requirement requirement : requirements) {
+            if (requiredTypes.add(requirement.type())) {
+                VerifiedHookInstallerSupport.attestClassSource(
+                        requirement.type(),
+                        loader,
+                        source,
+                        "matrix dependency loader/source mismatch: "
+                                + requirement.type().getName());
+            }
+        }
+        final Map<Class<?>, byte[]> captured = VerifiedHookInstallerSupport.captureLoadedBytes(
+                instrumentation,
+                requiredTypes,
+                "matrix dependency is not modifiable",
+                "matrix class capture missing",
+                "matrix inspection observer removal failed");
         try (var jarHandle = dev.turboism.mapping.verification.ArtifactJarSession.openJar(source)) {
             final JarFile jar = jarHandle.jar();
-            require(
-                    jar,
-                    source,
-                    loader,
-                    target,
-                    MatrixScratchTransformer.METHOD,
-                    MatrixScratchTransformer.DESCRIPTOR,
-                    captured);
-            require(jar, source, loader, target.getMethod(GET_LOCAL_TO_PARENT), captured);
-            Method position = target.getMethod(GET_POSITION);
-            require(jar, source, loader, position, captured);
-            require(jar, source, loader, target.getMethod(GET_EULER_ANGLES), captured);
-            require(jar, source, loader, target.getMethod(GET_SCALE), captured);
-            Class<?> vector = position.getReturnType();
-            require(jar, source, loader, vector.getMethod(VECTOR_GET_X), captured);
-            require(jar, source, loader, vector.getMethod(VECTOR_GET_Y), captured);
-            require(jar, source, loader, vector.getMethod(VECTOR_GET_Z), captured);
-            Method entity = target.getMethod(GET_ENTITY);
-            require(jar, source, loader, entity, captured);
-            require(jar, source, loader, entity.getReturnType().getMethod(GET_PARENT_ENTITY), captured);
-            require(jar, source, loader, entity.getReturnType().getMethod(GET_TRANSFORM), captured);
-            require(jar, source, loader, meshContainer.getMethod(GET_MESH), captured);
-            require(jar, source, loader, camera.getMethod(GET_TRANSFORM), captured);
-            require(jar, source, loader, material, MATERIAL_SETUP, MATERIAL_SETUP_DESCRIPTOR, captured);
-            // The original product uses scalar accessors; the candidate uses backing arrays.
-            // Verify all matrix method bodies, not just the new multiplication descriptor.
-            require(jar, source, loader, matrix, MATRIX_INIT, MATRIX_INIT_DESC, captured);
-            for (Method method : matrix.getDeclaredMethods()) require(jar, source, loader, method, captured);
-            require(jar, source, loader, product.getMethod(PRODUCT_METHOD, matrix, matrix), captured);
+            for (final Requirement requirement : requirements) {
+                require(
+                        jar,
+                        requirement.type(),
+                        requirement.name(),
+                        requirement.descriptor(),
+                        captured.get(requirement.type()));
+            }
             transformer = new MatrixScratchTransformer(
                     loader, source, VerifiedHookInstallerSupport.readReferenceBytes(jar, target));
             renderTransformer = new RenderMatrixTransformer(
@@ -233,6 +259,95 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
     }
 
     /**
+     * Declares every host class verified during constructor preparation and publish re-checks so
+     * the phase pass can pre-capture their loaded bytes in a single batch.
+     */
+    static Collection<Class<?>> precaptureTargets(final HookEnvironment environment) {
+        final InstallContext context = InstallContext.of(environment);
+        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature(), () -> true)
+                || resolve(context).isEmpty()) {
+            return List.of();
+        }
+        final ClassLoader loader = context.hostLoader();
+        final var instrumentation = context.instrumentation();
+        final Set<Class<?>> targets = new LinkedHashSet<>();
+        final Class<?> target =
+                VerifiedHookInstallerSupport.loadClassForPrecapture(loader, MatrixScratchTransformer.OWNER);
+        final Class<?> matrix =
+                VerifiedHookInstallerSupport.loadClassForPrecapture(loader, MatrixScratchTransformer.MATRIX);
+        final Class<?> product =
+                VerifiedHookInstallerSupport.loadClassForPrecapture(loader, MatrixScratchTarget.PRODUCT_OWNER);
+        final Class<?> meshContainer = VerifiedHookInstallerSupport.loadClassForPrecapture(
+                loader, RenderMatrixTransformer.MESH_CONTAINER_OWNER);
+        final Class<?> camera =
+                VerifiedHookInstallerSupport.loadClassForPrecapture(loader, RenderMatrixTransformer.CAMERA_OWNER);
+        final Class<?> material =
+                VerifiedHookInstallerSupport.loadClassForPrecapture(loader, RenderMatrixTransformer.MATERIAL_OWNER);
+        VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, target);
+        VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, matrix);
+        VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, product);
+        VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, meshContainer);
+        VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, camera);
+        VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, material);
+        if (target != null) {
+            addMethodOwner(targets, instrumentation, target, GET_LOCAL_TO_PARENT);
+            addMethodOwner(targets, instrumentation, target, GET_EULER_ANGLES);
+            addMethodOwner(targets, instrumentation, target, GET_SCALE);
+            try {
+                final Method position = target.getMethod(GET_POSITION);
+                VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, position.getDeclaringClass());
+                final Class<?> vector = position.getReturnType();
+                VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, vector);
+                addMethodOwner(targets, instrumentation, vector, VECTOR_GET_X);
+                addMethodOwner(targets, instrumentation, vector, VECTOR_GET_Y);
+                addMethodOwner(targets, instrumentation, vector, VECTOR_GET_Z);
+            } catch (NoSuchMethodException | LinkageError ignored) {
+                // Bind handles missing methods fail-closed.
+            }
+            try {
+                final Method entity = target.getMethod(GET_ENTITY);
+                VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, entity.getDeclaringClass());
+                final Class<?> entityType = entity.getReturnType();
+                VerifiedHookInstallerSupport.addPrecaptureClass(targets, instrumentation, entityType);
+                addMethodOwner(targets, instrumentation, entityType, GET_PARENT_ENTITY);
+                addMethodOwner(targets, instrumentation, entityType, GET_TRANSFORM);
+            } catch (NoSuchMethodException | LinkageError ignored) {
+                // Bind handles missing methods fail-closed.
+            }
+        }
+        if (meshContainer != null) {
+            addMethodOwner(targets, instrumentation, meshContainer, GET_MESH);
+        }
+        if (camera != null) {
+            addMethodOwner(targets, instrumentation, camera, GET_TRANSFORM);
+        }
+        if (product != null && matrix != null) {
+            try {
+                VerifiedHookInstallerSupport.addPrecaptureClass(
+                        targets,
+                        instrumentation,
+                        product.getMethod(PRODUCT_METHOD, matrix, matrix).getDeclaringClass());
+            } catch (NoSuchMethodException | LinkageError ignored) {
+                // Bind handles missing methods fail-closed.
+            }
+        }
+        return targets;
+    }
+
+    private static void addMethodOwner(
+            final Collection<Class<?>> targets,
+            final java.lang.instrument.Instrumentation instrumentation,
+            final Class<?> type,
+            final String methodName) {
+        try {
+            VerifiedHookInstallerSupport.addPrecaptureClass(
+                    targets, instrumentation, type.getMethod(methodName).getDeclaringClass());
+        } catch (NoSuchMethodException | LinkageError ignored) {
+            // Bind handles missing methods fail-closed.
+        }
+    }
+
+    /**
      * @return the hook's spec: the dependencies were verified and the restoration baseline captured by
      *     the constructor, so the plan only hands the two registrations over in the order the
      *     hand-rolled protocol used
@@ -267,39 +382,19 @@ final class VerifiedMatrixScratchInstaller implements AutoCloseable {
         return rejected == null ? null : "dependencies changed during installation: " + rejected;
     }
 
-    private void require(JarFile jar, Path source, ClassLoader loader, Method method, Map<Class<?>, byte[]> captured)
-            throws Exception {
-        require(
-                jar,
-                source,
-                loader,
+    private static void addRequirement(final List<Requirement> requirements, final Method method) {
+        requirements.add(new Requirement(
                 method.getDeclaringClass(),
                 method.getName(),
                 MethodType.methodType(method.getReturnType(), method.getParameterTypes())
-                        .descriptorString(),
-                captured);
+                        .descriptorString()));
     }
 
     private void require(
-            JarFile jar,
-            Path source,
-            ClassLoader loader,
-            Class<?> type,
-            String name,
-            String descriptor,
-            Map<Class<?>, byte[]> captured)
+            final JarFile jar, final Class<?> type, final String name, final String descriptor, final byte[] actual)
             throws Exception {
-        VerifiedHookInstallerSupport.attestClassSource(
-                type, loader, source, "matrix dependency loader/source mismatch: " + type.getName());
-        byte[] actual = captured.get(type);
         if (actual == null) {
-            actual = VerifiedHookInstallerSupport.captureLoadedBytes(
-                    context.instrumentation(),
-                    type,
-                    "matrix dependency is not modifiable: " + type.getName(),
-                    "matrix class capture missing: " + type.getName(),
-                    "matrix inspection observer removal failed");
-            captured.put(type, actual);
+            throw new IllegalStateException("matrix class capture missing: " + type.getName());
         }
         List<String> expected = ReviewedMethodShape.read(
                 VerifiedHookInstallerSupport.readReferenceBytes(

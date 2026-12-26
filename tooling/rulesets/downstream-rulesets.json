@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "baseline": {
+    "source_repository": "turboism/Turboism",
+    "source_ruleset_id": 26441981,
+    "source_ruleset_name": "protect-main",
+    "ruleset_name": "protect-main",
+    "target": "branch",
+    "enforcement": "active",
+    "current_user_can_bypass": "never",
+    "bypass_actors": [ ],
+    "conditions": {
+      "ref_name": {
+        "include": [ "refs/heads/main" ],
+        "exclude": [ ]
+      }
+    },
+    "rules": [ {
+      "type": "deletion"
+    }, {
+      "type": "non_fast_forward"
+    }, {
+      "type": "pull_request",
+      "parameters": {
+        "required_approving_review_count": 0,
+        "dismiss_stale_reviews_on_push": true,
+        "require_code_owner_review": false,
+        "require_last_push_approval": false,
+        "required_review_thread_resolution": false,
+        "require_extra_approval_for_unattributed_changes": true,
+        "allowed_merge_methods": [ "merge", "squash", "rebase" ]
+      }
+    }, {
+      "type": "required_status_checks",
+      "parameters": {
+        "strict_required_status_checks_policy": false,
+        "do_not_enforce_on_create": false,
+        "required_status_checks": [ {
+          "context": "Commit hygiene / Check commit messages",
+          "integration_id": 15368
+        }, {
+          "context": "Check and build",
+          "integration_id": 15368
+        }, {
+          "context": "Browser verify",
+          "integration_id": 15368
+        } ]
+      }
+    } ]
+  },
+  "managed_repositories": [ {
+    "repository": "turboism/turboism-www",
+    "visibility": "public",
+    "default_branch": "main",
+    "direct_main_push_workflows": [ ],
+    "notes": "Verified .github/workflows/commit-hygiene.yml and .github/workflows/ci.yml trigger unconditionally on pull_request with no top-level path filters, and no workflow pushes directly to refs/heads/main."
+  }, {
+    "repository": "turboism/turboism-docs",
+    "visibility": "public",
+    "default_branch": "main",
+    "direct_main_push_workflows": [ ],
+    "notes": "Verified .github/workflows/commit-hygiene.yml and .github/workflows/ci.yml trigger unconditionally on pull_request with no top-level path filters, and .github/workflows/sync-sdk-docs.yml pushes to automation/sync-sdk-docs-* and opens or updates a PR targeting main."
+  }, {
+    "repository": "turboism/turboism-plugin-directory",
+    "visibility": "public",
+    "default_branch": "main",
+    "direct_main_push_workflows": [ ".github/workflows/publish-plugin-directory-v2.yml", ".github/workflows/migrate-combined-release.yml" ],
+    "notes": "Verified .github/workflows/commit-hygiene.yml and .github/workflows/ci.yml trigger unconditionally on pull_request with no top-level path filters. Note: publish-plugin-directory-v2.yml and migrate-combined-release.yml push directly to refs/heads/main via GITHUB_TOKEN; migrate them to PRs or authorize a minimal dedicated publishing GitHub App in bypass_actors before relying on automated catalog pushes under active pull_request enforcement."
+  } ],
+  "exceptions": [ {
+    "repository": "turboism/cubism-host-artifacts",
+    "visibility": "private",
+    "default_branch": "main",
+    "reason": "github_free_private_repo_rulesets_unavailable",
+    "expected_http_status": 403,
+    "do_not_make_public": true,
+    "summary": "Private archive of proprietary Live2D Cubism Editor JARs. Must remain private; GitHub Free returns HTTP 403 for private-repository Rulesets.",
+    "actions_billing_incident": {
+      "job_id": 160150737455,
+      "commit_sha": "c42d005b544f13548b85b5201e0e7ce7263d93a7",
+      "cause": "private_repo_actions_billing_or_spending_limit",
+      "annotation": "The job was not started because recent account payments have failed or your spending limit needs to be increased.",
+      "commit_hygiene_violation": false
+    },
+    "alternative_governance": [ "Run ./scripts/install-git-hooks.sh in every local checkout to set core.hooksPath=.githooks.", "Local .githooks/commit-msg and .githooks/pre-push enforce the same AI identity, vendor domain, and Co-authored-by rules as reusable-commit-hygiene.yml before changes leave the workstation.", "Local .githooks/pre-commit executes ./verify.sh before every commit." ],
+    "upgrade_onboarding_steps": [ "Resolve private-repository GitHub Actions billing or spending limits under Settings -> Billing & plans.", "Upgrade the account or organization to GitHub Pro or GitHub Team so private-repository Repository Rulesets are enabled.", "Move turboism/cubism-host-artifacts from exceptions to managed_repositories in tooling/rulesets/downstream-rulesets.json with required_status_checks set to Commit hygiene / Check commit messages and Verify manifest and scripts (integration_id: 15368).", "Run python3 scripts/sync_downstream_rulesets.py --mode apply --repo turboism/cubism-host-artifacts with an explicit admin token, then confirm parity with --mode audit." ]
+  } ]
+}

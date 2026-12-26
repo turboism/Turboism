@@ -1,5 +1,6 @@
 package dev.turboism.plugin.mcp;
 
+import dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
@@ -57,6 +58,8 @@ final class McpEventBusBridge implements AutoCloseable {
             McpDiagnosticsDomain.MODEL_STATISTICS,
             McpProductionDomainCatalog.ACTIVE_DOCUMENT);
 
+    private static final Set<String> EXTERNAL_APP_RESOURCES = Set.of(McpExternalAppLinkDomain.STATUS_RESOURCE);
+
     private final List<Registration> registrations;
     private final AtomicBoolean closed = new AtomicBoolean();
 
@@ -88,7 +91,10 @@ final class McpEventBusBridge implements AutoCloseable {
                 broker.publishResourceUpdated(ATLAS_RESOURCES);
             }
         });
-        return new McpEventBusBridge(List.of(documentReg, historyReg, modelUpdateReg, selectionReg, atlasReg));
+        final Registration externalAppReg = eventBus.subscribe(
+                ExternalAppLinkStateChangedEvent.class, event -> broker.publishResourceUpdated(EXTERNAL_APP_RESOURCES));
+        return new McpEventBusBridge(
+                List.of(documentReg, historyReg, modelUpdateReg, selectionReg, atlasReg, externalAppReg));
     }
 
     @Override

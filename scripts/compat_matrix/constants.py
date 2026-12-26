@@ -665,6 +665,12 @@ FEATURE_LABELS: dict[str, dict[str, str]] = {
         "ja": "パラメータコントローラー書き込み",
         "ko": "파라미터 컨트롤러 쓰기",
     },
+    "cubism.editor-model.parameter-controller.select-lock": {
+        "en": "Parameter controller select lock",
+        "zh": "参数控制器选中锁定",
+        "ja": "パラメータコントローラー選択ロック",
+        "ko": "파라미터 컨트롤러 선택 잠금",
+    },
     "cubism.editor-model.auto-face.write": {
         "en": "Auto facial motion write",
         "zh": "面部动作自动生成写入",

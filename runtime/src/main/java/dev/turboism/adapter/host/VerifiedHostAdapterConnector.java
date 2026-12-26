@@ -1041,6 +1041,11 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                     return workspace;
                 }
 
+                @Override
+                public Optional<VerifiedMemberResolver> topMenuResolver() {
+                    return topMenu == null ? Optional.empty() : Optional.ofNullable(topMenu.resolver());
+                }
+
                 private long menuGeneration = Long.MIN_VALUE;
                 private dev.turboism.ui.context.VerifiedObjectContextMenuHostOperations menuHandler;
 
