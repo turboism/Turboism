@@ -298,7 +298,12 @@ public final class EditorCommandModelingVerificationManifest {
             "cubism.editor-command.modeling.reflection.main-setting.params",
             "cubism.editor-command.modeling.reflection.param-selector.selected",
             "cubism.editor-command.modeling.reflection.apply",
-            "cubism.editor-command.modeling.controllable.guid");
+            "cubism.editor-command.modeling.controllable.guid",
+            "cubism.editor-command.modeling.rotation-deformer-source.class",
+            "cubism.editor-command.modeling.deformer-source.guid",
+            "cubism.editor-command.modeling.model.get-rotation-deformer",
+            "cubism.editor-command.modeling.drawable-source.class",
+            "cubism.editor-command.modeling.art-path-source.class");
     /** Version-gated selector aliases for AutoCreateDeformers (Cubism 5.1.00+). */
     public static final Set<String> AUTO_CREATE_DEFORMERS_ALIASES = Set.of(
             "cubism.editor-command.modeling.warp-deformer.ctor",
