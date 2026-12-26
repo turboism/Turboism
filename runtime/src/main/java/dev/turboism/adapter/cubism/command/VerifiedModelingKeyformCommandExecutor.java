@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.mapping.verification.EditorCommandModelingVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorAddParameterForRotationDeformerRequest;
@@ -76,12 +77,14 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                         request.commandId(),
                         ((EditorEditMultiKeyRequest) request).opacity(),
                         ((EditorEditMultiKeyRequest) request).drawOrder(),
+                        Aliases.MODELING_DRAWABLE_SOURCE_CLASS,
                         "Edit MultiKey");
             case EDIT_MULTIKEY_FOR_ARTPATH ->
                 editMultiKey(
                         request.commandId(),
                         ((EditorEditMultiKeyForArtPathRequest) request).opacity(),
                         ((EditorEditMultiKeyForArtPathRequest) request).drawOrder(),
+                        Aliases.MODELING_ART_PATH_SOURCE_CLASS,
                         "Edit MultiKey For ArtPath");
             case AUTO_CREATE_DEFORMERS -> autoCreateDeformers((EditorAutoCreateDeformersRequest) request);
             case ADD_PARAMETER_FOR_ROTATION_DEFORMER ->
@@ -361,18 +364,51 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
             final String commandId,
             final Optional<Float> opacity,
             final Optional<Integer> drawOrder,
+            final String targetTypeAlias,
             final String undoLabel) {
-        return support.executeSelectedModelingEdit(
+        support.requireCommonModelingSelectors(
                 modelingCommandResolver,
-                commandId,
-                undoLabel,
-                (context, selected, groupUndo) -> {
+                Aliases.MODELING_EDIT_MODE_BEGIN_EDIT,
+                Aliases.MODELING_EDIT_MODE_END_EDIT,
+                targetTypeAlias,
+                Aliases.MODELING_CONTROLLABLE_KEYFORMS,
+                Aliases.MODELING_DRAWABLE_FORM_SET_OPACITY,
+                Aliases.MODELING_DRAWABLE_FORM_GET_OPACITY,
+                Aliases.MODELING_DRAWABLE_FORM_SET_DRAW_ORDER,
+                Aliases.MODELING_DRAWABLE_FORM_GET_DRAW_ORDER);
+        support.requireResolvable(Aliases.CANVAS_SIMPLE_UNDO, Aliases.CANVAS_GROUP_ADD);
+        final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
+        if (support.isModelingEditing(modelingCommandResolver, context.editMode())) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
+        }
+        if (opacity.isEmpty() && drawOrder.isEmpty()) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
+        }
+        final List<?> selected = support.selectedObjects(modelingCommandResolver, context.editMode());
+        final List<Object> targets = new ArrayList<>(selected.size());
+        for (Object obj : selected) {
+            if (modelingCommandResolver.isInstance(targetTypeAlias, obj)) {
+                targets.add(obj);
+            }
+        }
+        if (targets.isEmpty()) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
+        }
+        final VerifiedMemberResolver canvasResolver = support.resolver();
+        return support.executeModelingEditTransaction(
+                modelingCommandResolver, context, targets, commandId, undoLabel, (ctx, filteredTargets, groupUndo) -> {
                     int updatedForms = 0;
-                    for (Object obj : selected) {
+                    for (Object obj : filteredTargets) {
                         final Object keyforms =
                                 modelingCommandResolver.invoke(Aliases.MODELING_CONTROLLABLE_KEYFORMS, obj);
                         if (keyforms instanceof List<?> forms) {
                             for (Object form : forms) {
+                                if (form == null) {
+                                    continue;
+                                }
+                                final Object undo =
+                                        canvasResolver.construct(Aliases.CANVAS_SIMPLE_UNDO, undoLabel, form, null);
+                                canvasResolver.invoke(Aliases.CANVAS_GROUP_ADD, groupUndo, undo);
                                 if (opacity.isPresent()) {
                                     final float targetOpacity = opacity.get();
                                     modelingCommandResolver.invoke(
@@ -400,12 +436,7 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                         }
                     }
                     return updatedForms > 0;
-                },
-                Aliases.MODELING_CONTROLLABLE_KEYFORMS,
-                Aliases.MODELING_DRAWABLE_FORM_SET_OPACITY,
-                Aliases.MODELING_DRAWABLE_FORM_GET_OPACITY,
-                Aliases.MODELING_DRAWABLE_FORM_SET_DRAW_ORDER,
-                Aliases.MODELING_DRAWABLE_FORM_GET_DRAW_ORDER);
+                });
     }
 
     private EditorCommandResult autoCreateDeformers(final EditorAutoCreateDeformersRequest request) {
@@ -480,11 +511,45 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
 
     private EditorCommandResult addParameterForRotationDeformer(
             final EditorAddParameterForRotationDeformerRequest request) {
-        return support.executeSelectedModelingEdit(
+        support.requireCommonModelingSelectors(
                 modelingCommandResolver,
+                Aliases.MODELING_EDIT_MODE_BEGIN_EDIT,
+                Aliases.MODELING_EDIT_MODE_END_EDIT,
+                Aliases.MODELING_PARAM_UTILS_INSTANCE,
+                Aliases.MODELING_PARAM_UTILS_ADD_FOR_ROTATION_DEFORMER,
+                Aliases.MODELING_ROTATION_DEFORMER_SOURCE_CLASS,
+                Aliases.MODELING_DEFORMER_SOURCE_GUID,
+                Aliases.MODELING_MODEL_GET_ROTATION_DEFORMER);
+        final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
+        if (context.model() == null || support.isModelingEditing(modelingCommandResolver, context.editMode())) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
+        final List<?> selected = support.selectedObjects(modelingCommandResolver, context.editMode());
+        final List<Object> rotationDeformers = new ArrayList<>(selected.size());
+        for (Object obj : selected) {
+            if (!modelingCommandResolver.isInstance(Aliases.MODELING_ROTATION_DEFORMER_SOURCE_CLASS, obj)) {
+                continue;
+            }
+            final Object guid = modelingCommandResolver.invoke(Aliases.MODELING_DEFORMER_SOURCE_GUID, obj);
+            if (guid == null) {
+                continue;
+            }
+            final Object deformer =
+                    modelingCommandResolver.invoke(Aliases.MODELING_MODEL_GET_ROTATION_DEFORMER, context.model(), guid);
+            if (deformer != null) {
+                rotationDeformers.add(deformer);
+            }
+        }
+        if (rotationDeformers.isEmpty()) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
+        return support.executeModelingEditTransaction(
+                modelingCommandResolver,
+                context,
+                rotationDeformers,
                 request.commandId(),
                 "Add Parameter For Rotation Deformer",
-                (context, selected, groupUndo) -> {
+                (ctx, targets, groupUndo) -> {
                     final Object paramUtils =
                             modelingCommandResolver.readStaticField(Aliases.MODELING_PARAM_UTILS_INSTANCE);
                     final String desc = modelingCommandResolver
@@ -494,8 +559,8 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                         modelingCommandResolver.invoke(
                                 Aliases.MODELING_PARAM_UTILS_ADD_FOR_ROTATION_DEFORMER,
                                 paramUtils,
-                                context.model(),
-                                selected,
+                                ctx.model(),
+                                targets,
                                 request.parameterName(),
                                 request.parameterId(),
                                 request.angleRange(),
@@ -505,22 +570,20 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                         modelingCommandResolver.invoke(
                                 Aliases.MODELING_PARAM_UTILS_ADD_FOR_ROTATION_DEFORMER,
                                 paramUtils,
-                                context.model(),
-                                selected,
+                                ctx.model(),
+                                targets,
                                 request.parameterName(),
                                 request.parameterId(),
                                 request.angleRange(),
                                 groupUndo);
                     }
                     return true;
-                },
-                Aliases.MODELING_PARAM_UTILS_INSTANCE,
-                Aliases.MODELING_PARAM_UTILS_ADD_FOR_ROTATION_DEFORMER);
+                });
     }
 
     private static Method resolveCollectionAddMethod() {
         try {
-            return Collection.class.getMethod("add", Object.class);
+            return ReflectAccess.publicMethod(Collection.class, "add", Object.class);
         } catch (NoSuchMethodException e) {
             throw new ExceptionInInitializerError(e);
         }

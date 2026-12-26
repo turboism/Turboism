@@ -59,7 +59,7 @@ final class NativeMirrorSyncEngine {
 
     /** Captures pre-edit snapshots for all active relations on the editing model before mutations occur. */
     void onAfterBeginEdit(final Object editMode, final Object groupUndo) {
-        if (isSuppressed() || editMode == null || groupUndo == null) {
+        if (editMode == null || groupUndo == null || !coordinator.hasAnyEnabledRelations() || isSuppressed()) {
             return;
         }
         try {
@@ -104,7 +104,7 @@ final class NativeMirrorSyncEngine {
      * linked endpoints inside the same edit tick.
      */
     void onBeforeUpdate(final Object modelSource) {
-        if (isSuppressed() || modelSource == null) {
+        if (modelSource == null || !coordinator.hasAnyEnabledRelations() || isSuppressed()) {
             return;
         }
         try {
@@ -241,7 +241,7 @@ final class NativeMirrorSyncEngine {
      * @return true when {@code ACEditMode.endEdit} must force {@code cancel = true}
      */
     boolean onBeforeEndEdit(final Object editMode, final boolean cancel) {
-        if (isSuppressed() || editMode == null) {
+        if (cancel || editMode == null || !coordinator.hasAnyEnabledRelations() || isSuppressed()) {
             return false;
         }
         try {
@@ -255,7 +255,7 @@ final class NativeMirrorSyncEngine {
             }
             final String modelGuid = handles.modelIdentity(modelSource);
             final List<MirrorRelationDefinition> relations = coordinator.enabledRelations(modelGuid);
-            if (cancel || relations.isEmpty()) {
+            if (relations.isEmpty()) {
                 return false;
             }
             final Object groupUndo = handles.editModeGetCurrentUndo.invokeExact(editMode);
@@ -423,7 +423,7 @@ final class NativeMirrorSyncEngine {
 
     /** Clears per-edit state and refreshes post-edit baselines after an edit completes. */
     void onAfterEndEdit(final Object editMode) {
-        if (editMode == null) {
+        if (editMode == null || (editSessionsByModel.isEmpty() && !coordinator.hasAnyRelations())) {
             return;
         }
         try {
@@ -446,14 +446,16 @@ final class NativeMirrorSyncEngine {
 
     /** Suppresses re-entrant mirroring during undo/redo and revalidates relation health upon completion. */
     void onUndoRedoScope(final Object undoManager, final boolean entering) {
-        editSessionsByModel.clear();
+        if (!editSessionsByModel.isEmpty()) {
+            editSessionsByModel.clear();
+        }
         if (entering) {
             undoRedoDepth.set(undoRedoDepth.get() + 1);
             return;
         }
         final int remaining = Math.max(0, undoRedoDepth.get() - 1);
         undoRedoDepth.set(remaining);
-        if (remaining == 0) {
+        if (remaining == 0 && coordinator.hasAnyRelations()) {
             SwingUtilities.invokeLater(this::refreshAllOpenModelsAndHealth);
         }
     }
@@ -480,6 +482,9 @@ final class NativeMirrorSyncEngine {
     }
 
     private void refreshAllOpenModelsAndHealth() {
+        if (!coordinator.hasAnyRelations()) {
+            return;
+        }
         try {
             final Object appCtrl = handles.appCtrlInstance.invokeExact();
             if (appCtrl == null) {

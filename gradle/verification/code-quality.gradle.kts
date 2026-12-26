@@ -35,7 +35,10 @@ tasks.register<Exec>("checkThrowableContainment") {
         "Rejects catch (Throwable) sites that contain fatal JVM conditions without an " +
             "auditable escape."
     workingDir(rootDir)
-    inputs.files("scripts/test/check_throwable_containment.py")
+    inputs.files(
+        "scripts/test/check_throwable_containment.py",
+        "scripts/turboism_dev/plugin_sources.py",
+    )
     inputs.files(
         fileTree("sdk/src/main/java") { include("**/*.java") },
         fileTree("core/contract/src/main/java") { include("**/*.java") },
@@ -62,7 +65,10 @@ tasks.register<Exec>("checkSuppressWarnings") {
         "Enforces a ratcheted ceiling on @SuppressWarnings annotations and rejects new " +
             "suppressions without inline rationales across core production Java sources."
     workingDir(rootDir)
-    inputs.file("scripts/test/check_suppress_warnings.py")
+    inputs.files(
+        "scripts/test/check_suppress_warnings.py",
+        "scripts/turboism_dev/plugin_sources.py",
+    )
     inputs.files(
         fileTree("sdk/src/main/java") { include("**/*.java") },
         fileTree("core/contract/src/main/java") { include("**/*.java") },
@@ -81,6 +87,35 @@ tasks.register<Exec>("checkSuppressWarnings") {
         rootDir.absolutePath,
         "--ratchet",
     )
+}
+
+/*
+ * Verifies that every :plugins:shared:* subproject declared in settings.gradle.kts is discovered
+ * consistently by all quality and contract gates and their Gradle input declarations.
+ */
+tasks.register<Exec>("checkPluginSourceDiscoveryCoverage") {
+    group = "verification"
+    description =
+        "Verifies unified plugin production source discovery and cross-gate coverage for " +
+            "nested plugin subprojects."
+    workingDir(rootDir)
+    inputs.files(
+        "settings.gradle.kts",
+        "build.gradle.kts",
+        "gradle/distribution-preview.gradle.kts",
+        "gradle/verification/code-quality.gradle.kts",
+        "gradle/verification/cubism-contracts.gradle.kts",
+        "scripts/turboism_dev/plugin_sources.py",
+        "scripts/test/check_suppress_warnings.py",
+        "scripts/test/check_throwable_containment.py",
+        "scripts/test/check_code_quality.py",
+        "scripts/check_reviewed_releases.py",
+        "scripts/test/test_distribution_protocol_contract.sh",
+        "scripts/test/test_plugin_source_discovery.py",
+    )
+    inputs.files(fileTree("plugins") { include("**/src/main/java/**/*.java") })
+    VerificationStamps.apply(this)
+    commandLine("python3", "-m", "unittest", "scripts.test.test_plugin_source_discovery")
 }
 
 /*

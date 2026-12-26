@@ -14688,6 +14688,36 @@
         "versions": "5.3.00-5.3.05",
         "template": 8
       }
+    ],
+    "cubism.editor-model.layered-image-wrapper.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 9
+      }
+    ],
+    "cubism.editor-history.semantic.lambda-undo.undo-func": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.lambda-undo.redo-func": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.local-simple-undo.on-undo": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.local-simple-undo.on-redo": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
     ]
   },
   "envelopes": [

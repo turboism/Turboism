@@ -1,11 +1,12 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
-import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.lang.reflect.Array;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -14,7 +15,7 @@ import java.util.Set;
 
 /**
  * Projects {@code SimpleUndo} payloads targeting verified Cubism 5 and Animation domain objects
- * or basic-data wrappers whose selectors are declared in JSON and verified per feature family via
+ * whose selectors are declared in JSON and verified per feature family via
  * {@link VerifiedMemberResolver#authorizesFeature}.
  *
  * <p>Every family fails closed when its selectors are absent or unauthorized on the connected
@@ -27,7 +28,7 @@ final class DomainUndoDecoder {
 
     /**
      * Attempts to decode a {@code SimpleUndo} payload whose target is a verified Cubism 5 or
-     * Animation domain object or basic-data wrapper.
+     * Animation domain object.
      */
     static Optional<NativeHistoryDecodeResult> tryDecodeSimpleDomain(
             final Object entry,
@@ -42,34 +43,6 @@ final class DomainUndoDecoder {
         final VerifiedMemberResolver resolver = context.resolver();
         final NativeHistoryDomainCatalog catalog = NativeHistoryDomainCatalog.instance();
         final String boundedLabel = context.boundedLabel(label);
-
-        final Map<String, String> sceneBasic = catalog.undoEntry("sceneBasicData");
-        if (matchesEntry(
-                resolver, target, EditorHistorySemanticSelectorContract.ANIMATION_UNDO_REQUIRED_ALIASES, sceneBasic)) {
-            final Object sceneSource = resolver.readField(sceneBasic.get("originalAlias"), target);
-            final Optional<HistoryTarget> projected = ModelTargetProjection.resolveDomain(resolver, sceneSource);
-            return Optional.of(decodedObjectSet(
-                    boundedLabel,
-                    projected.orElseGet(() ->
-                            new HistoryTarget("ANIMATION_SCENE", Optional.of("animation-scene"), Optional.empty())),
-                    "scene",
-                    Optional.empty(),
-                    Optional.empty()));
-        }
-
-        final Map<String, String> trackBasic = catalog.undoEntry("trackBasicData");
-        if (matchesEntry(
-                resolver, target, EditorHistorySemanticSelectorContract.ANIMATION_UNDO_REQUIRED_ALIASES, trackBasic)) {
-            final Object trackSource = resolver.readField(trackBasic.get("originalAlias"), target);
-            final Optional<HistoryTarget> projected = ModelTargetProjection.resolveDomain(resolver, trackSource);
-            return Optional.of(decodedObjectSet(
-                    boundedLabel,
-                    projected.orElseGet(() ->
-                            new HistoryTarget("ANIMATION_TRACK", Optional.of("animation-track"), Optional.empty())),
-                    "track",
-                    Optional.empty(),
-                    Optional.empty()));
-        }
 
         final Optional<NativeHistoryDomainCatalog.TargetRule> matchedRule = matchDomainRule(resolver, catalog, target);
         if (matchedRule.isEmpty()) {
@@ -95,7 +68,7 @@ final class DomainUndoDecoder {
             if (required.isEmpty() || !NativeHistoryDecoderRegistry.authorized(resolver, required)) {
                 continue;
             }
-            if (resolver.isExactInstance(rule.classAlias(), target)) {
+            if (rule.matches(resolver, target)) {
                 return Optional.of(rule);
             }
         }
@@ -106,19 +79,20 @@ final class DomainUndoDecoder {
             final VerifiedMemberResolver resolver,
             final Object snapshot,
             final NativeHistoryDomainCatalog.TargetRule rule) {
-        if (snapshot == null
-                || rule.summaryFields().isEmpty()
-                || !resolver.isExactInstance(rule.classAlias(), snapshot)) {
+        if (snapshot == null || rule.summaryFields().isEmpty() || !rule.matches(resolver, snapshot)) {
             return Optional.empty();
         }
-        final StringBuilder out = new StringBuilder();
+        final HistoryVocabulary vocabulary = HistoryVocabulary.standard();
+        final List<String> parts = new ArrayList<>();
+        String encoded = null;
         int visited = 0;
         for (final NativeHistoryDomainCatalog.SummaryField field : rule.summaryFields()) {
             if (visited >= NativeHistoryDecodeContext.MAX_NODES) {
                 break;
             }
             visited++;
-            if (!resolver.hasAlias(field.alias())) {
+            if (!resolver.hasAlias(field.alias())
+                    || vocabulary.valueToken(field.valueToken()).isEmpty()) {
                 continue;
             }
             final Object raw;
@@ -131,19 +105,55 @@ final class DomainUndoDecoder {
             if (formatted == null) {
                 continue;
             }
-            final String part = field.label() + "=" + formatted;
-            if (!out.isEmpty()) {
-                if (out.length() + 2 + part.length() > NativeHistoryDecodeContext.MAX_STRING_LENGTH) {
+            final String part = encodeFieldToken(field.valueToken(), formatted, raw instanceof String, parts.isEmpty());
+            if (part == null) {
+                continue;
+            }
+            parts.add(part);
+            final String candidate = encodeSummaryParts(parts);
+            if (candidate.length() > NativeHistoryDecodeContext.MAX_STRING_LENGTH) {
+                parts.remove(parts.size() - 1);
+                if (encoded != null) {
                     break;
                 }
-                out.append(", ");
-            } else if (part.length() > NativeHistoryDecodeContext.MAX_STRING_LENGTH) {
-                out.append(part, 0, NativeHistoryDecodeContext.MAX_STRING_LENGTH);
-                break;
+                continue;
             }
-            out.append(part);
+            encoded = candidate;
         }
-        return out.isEmpty() ? Optional.empty() : Optional.of(out.toString());
+        return Optional.ofNullable(encoded);
+    }
+
+    private static String encodeFieldToken(
+            final String valueToken, final String formatted, final boolean isPlainString, final boolean isFirstPart) {
+        String candidate = HistoryVocabulary.encodeValueToken(valueToken, formatted);
+        if (candidate.length() <= NativeHistoryDecodeContext.MAX_STRING_LENGTH) {
+            return candidate;
+        }
+        if (!isPlainString || !isFirstPart) {
+            return null;
+        }
+        // Trim plain string values so a single long string field still fits cleanly as a valid @hv: token.
+        int hi = formatted.length();
+        int lo = 0;
+        String best = null;
+        while (lo <= hi) {
+            final int mid = (lo + hi) >>> 1;
+            final String trimmed = HistoryVocabulary.encodeValueToken(valueToken, formatted.substring(0, mid));
+            if (trimmed.length() <= NativeHistoryDecodeContext.MAX_STRING_LENGTH) {
+                best = trimmed;
+                lo = mid + 1;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        return best;
+    }
+
+    private static String encodeSummaryParts(final List<String> parts) {
+        if (parts.size() == 1) {
+            return parts.get(0);
+        }
+        return HistoryVocabulary.encodeValueToken("SUMMARY_LIST", parts);
     }
 
     private static String formatSafeValue(final Object raw) {
@@ -157,7 +167,7 @@ final class DomainUndoDecoder {
                     : trimmed.substring(0, NativeHistoryDecodeContext.MAX_STRING_LENGTH);
         }
         if (raw instanceof Boolean bool) {
-            return Boolean.toString(bool);
+            return HistoryVocabulary.encodeBoolean(bool);
         }
         if (raw instanceof Integer || raw instanceof Long || raw instanceof Short || raw instanceof Byte) {
             return Long.toString(((Number) raw).longValue());
@@ -169,13 +179,13 @@ final class DomainUndoDecoder {
             return Double.isFinite(number) ? Double.toString(number) : null;
         }
         if (raw instanceof Collection<?> collection) {
-            return "size=" + collection.size();
+            return HistoryVocabulary.encodeValueToken("ITEM_COUNT", Integer.toString(collection.size()));
         }
         if (raw instanceof Map<?, ?> map) {
-            return "size=" + map.size();
+            return HistoryVocabulary.encodeValueToken("ENTRY_COUNT", Integer.toString(map.size()));
         }
         if (raw.getClass().isArray()) {
-            return "len=" + Array.getLength(raw);
+            return HistoryVocabulary.encodeValueToken("ITEM_COUNT", Integer.toString(Array.getLength(raw)));
         }
         return null;
     }
@@ -190,17 +200,5 @@ final class DomainUndoDecoder {
                 new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of());
         return NativeHistoryDecodeResult.decoded(SemanticHistoryDetailFactory.set(
                 label, HistoryOrigin.hostUnattributed(), target, property, before, after, editContext));
-    }
-
-    private static boolean matchesEntry(
-            final VerifiedMemberResolver resolver,
-            final Object entry,
-            final Set<String> requiredAliases,
-            final Map<String, String> aliasMap) {
-        final String classAlias = aliasMap.get("classAlias");
-        return classAlias != null
-                && !requiredAliases.isEmpty()
-                && NativeHistoryDecoderRegistry.authorized(resolver, requiredAliases)
-                && resolver.isExactInstance(classAlias, entry);
     }
 }

@@ -159,7 +159,7 @@
   }, {
     "type": "MODEL_IMAGE",
     "category": "ADD_REMOVE",
-    "operations": [ "ADD", "REMOVE" ],
+    "operations": [ "ADD", "REMOVE", "SET" ],
     "i18nKey": "history.target.model-image"
   }, {
     "type": "MODEL_IMAGE_GROUP",
@@ -174,12 +174,12 @@
   }, {
     "type": "RAW_IMAGE_WRAPPER",
     "category": "ADD_REMOVE",
-    "operations": [ "ADD", "REMOVE" ],
+    "operations": [ "ADD", "REMOVE", "SET" ],
     "i18nKey": "history.target.raw-image-wrapper"
   }, {
     "type": "MODEL_IMAGE_INPUT",
     "category": "ADD_REMOVE",
-    "operations": [ "ADD", "REMOVE" ],
+    "operations": [ "ADD", "REMOVE", "SET" ],
     "i18nKey": "history.target.model-image-input"
   }, {
     "type": "LAYER_INPUT",
@@ -1065,7 +1065,7 @@
   }, {
     "name": "rawImage",
     "category": "CORE",
-    "operations": [ "ADD" ],
+    "operations": [ "ADD", "SET" ],
     "i18nKey": "history.property.raw-image"
   }, {
     "name": "modelImage",
@@ -1077,6 +1077,16 @@
     "category": "CORE",
     "operations": [ "SET" ],
     "i18nKey": "history.property.texture-input"
+  }, {
+    "name": "textureImage",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.texture-image"
+  }, {
+    "name": "textureInputBinding",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.texture-input-binding"
   }, {
     "name": "defaultValue",
     "category": "CORE",
@@ -1243,9 +1253,27 @@
     "groupBehavior": "NONE",
     "preferDomainTarget": false
   }, {
+    "code": "history.detail.lambda-undo-projected",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.lambda-projected",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.lambda-undo-classified",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.lambda-classified",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
     "code": "history.detail.local-simple-undo-opaque",
     "category": "DETAIL",
     "i18nKey": "history.entry.fallback.local-action",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.local-simple-undo-classified",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.local-classified",
     "groupBehavior": "NONE",
     "preferDomainTarget": false
   }, {
@@ -1805,6 +1833,174 @@
     "name": "ORIGINAL_SHAPE_POSITIONS",
     "arity": 1,
     "i18nKey": "history.value.original-shape.positions"
+  }, {
+    "name": "DOMAIN_ACTIVE",
+    "arity": 1,
+    "i18nKey": "history.value.domain.active"
+  }, {
+    "name": "DOMAIN_CAMERA_X",
+    "arity": 1,
+    "i18nKey": "history.value.domain.camera-x"
+  }, {
+    "name": "DOMAIN_CAMERA_Y",
+    "arity": 1,
+    "i18nKey": "history.value.domain.camera-y"
+  }, {
+    "name": "DOMAIN_CENTER_X",
+    "arity": 1,
+    "i18nKey": "history.value.domain.center-x"
+  }, {
+    "name": "DOMAIN_CENTER_Y",
+    "arity": 1,
+    "i18nKey": "history.value.domain.center-y"
+  }, {
+    "name": "DOMAIN_CONFIGS",
+    "arity": 1,
+    "i18nKey": "history.value.domain.configs"
+  }, {
+    "name": "DOMAIN_CURVES",
+    "arity": 1,
+    "i18nKey": "history.value.domain.curves"
+  }, {
+    "name": "DOMAIN_DEPTH_ESTIMATION",
+    "arity": 1,
+    "i18nKey": "history.value.domain.depth-estimation"
+  }, {
+    "name": "DOMAIN_DURATION",
+    "arity": 1,
+    "i18nKey": "history.value.domain.duration"
+  }, {
+    "name": "DOMAIN_EDIT_LEVEL",
+    "arity": 1,
+    "i18nKey": "history.value.domain.edit-level"
+  }, {
+    "name": "DOMAIN_EDITABLE",
+    "arity": 1,
+    "i18nKey": "history.value.domain.editable"
+  }, {
+    "name": "DOMAIN_ENABLED",
+    "arity": 1,
+    "i18nKey": "history.value.domain.enabled"
+  }, {
+    "name": "DOMAIN_EXPORT_MOTION",
+    "arity": 1,
+    "i18nKey": "history.value.domain.export-motion"
+  }, {
+    "name": "DOMAIN_FIX_ASPECT",
+    "arity": 1,
+    "i18nKey": "history.value.domain.fix-aspect"
+  }, {
+    "name": "DOMAIN_FPS",
+    "arity": 1,
+    "i18nKey": "history.value.domain.fps"
+  }, {
+    "name": "DOMAIN_FREEZE_MODE",
+    "arity": 1,
+    "i18nKey": "history.value.domain.freeze-mode"
+  }, {
+    "name": "DOMAIN_FREEZE_POS",
+    "arity": 1,
+    "i18nKey": "history.value.domain.freeze-pos"
+  }, {
+    "name": "DOMAIN_GROUPS",
+    "arity": 1,
+    "i18nKey": "history.value.domain.groups"
+  }, {
+    "name": "DOMAIN_INPUTS",
+    "arity": 1,
+    "i18nKey": "history.value.domain.inputs"
+  }, {
+    "name": "DOMAIN_KEY_FRAMES",
+    "arity": 1,
+    "i18nKey": "history.value.domain.key-frames"
+  }, {
+    "name": "DOMAIN_KEY_VALUE",
+    "arity": 1,
+    "i18nKey": "history.value.domain.key-value"
+  }, {
+    "name": "DOMAIN_LOCKED",
+    "arity": 1,
+    "i18nKey": "history.value.domain.locked"
+  }, {
+    "name": "DOMAIN_MORPH_TARGETS",
+    "arity": 1,
+    "i18nKey": "history.value.domain.morph-targets"
+  }, {
+    "name": "DOMAIN_MUTE",
+    "arity": 1,
+    "i18nKey": "history.value.domain.mute"
+  }, {
+    "name": "DOMAIN_NAME",
+    "arity": 1,
+    "i18nKey": "history.value.domain.name"
+  }, {
+    "name": "DOMAIN_OUTPUTS",
+    "arity": 1,
+    "i18nKey": "history.value.domain.outputs"
+  }, {
+    "name": "DOMAIN_PERSPECTIVE",
+    "arity": 1,
+    "i18nKey": "history.value.domain.perspective"
+  }, {
+    "name": "DOMAIN_POINTS",
+    "arity": 1,
+    "i18nKey": "history.value.domain.points"
+  }, {
+    "name": "DOMAIN_RANGE_X",
+    "arity": 1,
+    "i18nKey": "history.value.domain.range-x"
+  }, {
+    "name": "DOMAIN_RANGE_Y",
+    "arity": 1,
+    "i18nKey": "history.value.domain.range-y"
+  }, {
+    "name": "DOMAIN_READY",
+    "arity": 1,
+    "i18nKey": "history.value.domain.ready"
+  }, {
+    "name": "DOMAIN_REPEAT",
+    "arity": 1,
+    "i18nKey": "history.value.domain.repeat"
+  }, {
+    "name": "DOMAIN_SCENES",
+    "arity": 1,
+    "i18nKey": "history.value.domain.scenes"
+  }, {
+    "name": "DOMAIN_SOURCES",
+    "arity": 1,
+    "i18nKey": "history.value.domain.sources"
+  }, {
+    "name": "DOMAIN_START",
+    "arity": 1,
+    "i18nKey": "history.value.domain.start"
+  }, {
+    "name": "DOMAIN_SYMMETRY_X",
+    "arity": 1,
+    "i18nKey": "history.value.domain.symmetry-x"
+  }, {
+    "name": "DOMAIN_SYMMETRY_Y",
+    "arity": 1,
+    "i18nKey": "history.value.domain.symmetry-y"
+  }, {
+    "name": "DOMAIN_TAG",
+    "arity": 1,
+    "i18nKey": "history.value.domain.tag"
+  }, {
+    "name": "DOMAIN_TOTAL_ANGLE",
+    "arity": 1,
+    "i18nKey": "history.value.domain.total-angle"
+  }, {
+    "name": "DOMAIN_VERTICES",
+    "arity": 1,
+    "i18nKey": "history.value.domain.vertices"
+  }, {
+    "name": "DOMAIN_VISIBLE",
+    "arity": 1,
+    "i18nKey": "history.value.domain.visible"
+  }, {
+    "name": "DOMAIN_Z_OFFSET",
+    "arity": 1,
+    "i18nKey": "history.value.domain.z-offset"
   }, {
     "name": "SUMMARY_LIST",
     "arity": -1,
