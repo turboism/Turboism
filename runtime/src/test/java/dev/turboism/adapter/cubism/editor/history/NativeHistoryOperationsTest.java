@@ -719,6 +719,12 @@ class NativeHistoryOperationsTest {
                 CubismOperation.UPDATE_BLEND_SHAPE_BINDING,
                 CubismOperation.UPDATE_BLEND_SHAPE_BINDING);
         assertAddRemove(
+                "BLEND_SHAPE_BINDING",
+                Optional.of("BlendBinding1"),
+                Optional.empty(),
+                CubismOperation.UPDATE_BLEND_SHAPE_BINDING,
+                CubismOperation.UPDATE_BLEND_SHAPE_BINDING);
+        assertAddRemove(
                 "ANIMATION_TRACK",
                 Optional.of("Track1"),
                 Optional.empty(),

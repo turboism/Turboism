@@ -521,6 +521,40 @@ public class NativeEditIngressSessionTest {
         }
     }
 
+    @Test
+    void standaloneNativeManagerAddEditDecodesSemanticallyAndFallsBackWhenUnmatched() {
+        final Fixture fixture = new Fixture();
+        assertTrue(fixture.session.bind(1L, fixture.resolver));
+
+        final NativeUndoIngressObserverTest.Manager standalone = new NativeUndoIngressObserverTest.Manager();
+        final PartMembershipEntry decodedEntry = new PartMembershipEntry("BodyMesh", true);
+        final NativeUndoIngressObserverTest.Entry unmatchedEntry = new NativeUndoIngressObserverTest.Entry("Custom UI");
+
+        NativeUndoManagerBridge.ingress().accept(standalone, decodedEntry);
+        NativeUndoManagerBridge.ingress().accept(standalone, unmatchedEntry);
+        assertEquals(1, fixture.posted.size(), "standalone events coalesce into one host-thread drain");
+
+        fixture.runPosted();
+
+        assertEquals(2, fixture.published.size());
+        final Published first = fixture.published.get(0);
+        assertEquals(CubismOperation.SET_HIERARCHY_PARENT, first.operation());
+        assertEquals(CubismOperationOrigin.HOST_UI, first.origin());
+        assertEquals(Optional.of("mesh-1"), first.subjectId());
+        assertEquals(Optional.of("Add Part"), first.label());
+        assertTrue(
+                EditorHistoryMetadataRegistry.observed(decodedEntry).isPresent(),
+                "decoded standalone native edit must register observed detail");
+
+        final Published second = fixture.published.get(1);
+        assertEquals(CubismOperation.UPDATE_EDITOR_UI_STATE, second.operation());
+        assertEquals(CubismOperationOrigin.HOST_UI, second.origin());
+        assertTrue(second.subjectId().isEmpty());
+        assertEquals(Optional.of("Custom UI"), second.label());
+
+        fixture.session.close();
+    }
+
     /** One session wired to a host double, with the posted work kept for the test to run. */
     private final class Fixture {
         private final List<Runnable> posted = new ArrayList<>();
