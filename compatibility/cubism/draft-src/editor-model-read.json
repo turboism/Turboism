@@ -14928,6 +14928,84 @@
         "versions": "5.2.00-5.3.05",
         "template": 6
       }
+    ],
+    "cubism.editor-model.param-ctrl-point.class": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 9
+      }
+    ],
+    "cubism.editor-model.param-ctrl-point.name": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.param-ctrl-point.owner-object-id": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.temporary-handler-binder.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 9
+      }
+    ],
+    "cubism.editor-model.temporary-handler-binder.ref-points": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.motion-sync-selected-ids.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 9
+      }
+    ],
+    "cubism.editor-model.motion-sync-selected-ids.source-id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.motion-sync-selected-ids.type-id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.motion-sync-selected-ids.preset-id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.motion-sync-selected-ids.audio-id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.motion-sync-track-ids.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 9
+      }
+    ],
+    "cubism.editor-model.motion-sync-track-ids.model-track-id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.motion-sync-track-ids.sound-track-id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
     ]
   },
   "envelopes": [

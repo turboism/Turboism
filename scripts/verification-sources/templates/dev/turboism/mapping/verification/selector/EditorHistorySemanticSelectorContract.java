@@ -893,12 +893,17 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-model.param-ctrl-marker.stand-alone",
             "cubism.editor-model.param-ctrl-marker.control-param-ids",
             "cubism.editor-model.param-ctrl-marker.point-guids",
+            "cubism.editor-model.param-ctrl-point.class",
+            "cubism.editor-model.param-ctrl-point.guid",
+            "cubism.editor-model.param-ctrl-point.name",
+            "cubism.editor-model.param-ctrl-point.owner-object-id",
             "cubism.editor-model.param-ctrl-calc-order-set.class",
             "cubism.editor-model.param-ctrl-calc-order-set.list",
             "cubism.editor-model.param-ctrl-target-assessor.class",
             "cubism.editor-model.param-ctrl-target-assessor.owner-marker-guid",
             "cubism.editor-model.param-ctrl-target-assessor.target-marker-guid",
             "cubism.editor-model.param-ctrl-target-assessor.target-track-guid",
+            "cubism.editor-model.id.value",
             "cubism.editor-model.guid.value");
 
     /** Required selector aliases for decoding Extended Interpolation extension domain history targets. */
@@ -938,7 +943,7 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-model.model-viewer-setting.class",
             "cubism.editor-model.official-export.track-cursor-settings");
 
-    /** Required selector aliases for decoding extended MotionSync (presets, post-processing, bake, temporary bindings) domain history targets. */
+    /** Required selector aliases for decoding extended MotionSync (presets, post-processing, bake, temporary bindings, UI selectors) domain history targets. */
     public static final Set<String> MOTION_SYNC_EXTENDED_DOMAIN_REQUIRED_ALIASES = Set.of(
             "cubism.editor-model.motion-sync-preset-manager.class",
             "cubism.editor-model.motion-sync-preset-manager.existed-preset-names",
@@ -957,8 +962,42 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-model.motion-sync-temp-setting-info.track-id",
             "cubism.editor-model.motion-sync-temp-setting-info.setting-id",
             "cubism.editor-model.motion-sync-temp-setting-info.temporary",
+            "cubism.editor-model.motion-sync-selected-ids.class",
+            "cubism.editor-model.motion-sync-selected-ids.source-id",
+            "cubism.editor-model.motion-sync-selected-ids.type-id",
+            "cubism.editor-model.motion-sync-selected-ids.preset-id",
+            "cubism.editor-model.motion-sync-selected-ids.audio-id",
+            "cubism.editor-model.motion-sync-track-ids.class",
+            "cubism.editor-model.motion-sync-track-ids.model-track-id",
+            "cubism.editor-model.motion-sync-track-ids.sound-track-id",
             "cubism.editor-model.guid.value",
             "cubism.editor-model.id.value");
+
+    /** Required selector aliases for decoding direct {@code ACParameterControllableSource} SimpleUndo snapshots. */
+    public static final Set<String> DIRECT_CONTROLLABLE_SOURCE_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.art-mesh-source.class",
+            "cubism.editor-model.warp-source.class",
+            "cubism.editor-model.rotation-source.class",
+            "cubism.editor-model.part-source.class",
+            "cubism.editor-model.part-source.id",
+            "cubism.editor-model.part-id.value",
+            "cubism.editor-model.glue-source.class",
+            "cubism.editor-model.parameter-controllable-source.id",
+            "cubism.editor-model.parameter-controllable-source.local-name",
+            "cubism.editor-model.parameter-controllable-source.visible",
+            "cubism.editor-model.parameter-controllable-source.locked",
+            "cubism.editor-model.id.value");
+
+    /** Required selector aliases for decoding {@code CParameterSet} domain history targets. */
+    public static final Set<String> PARAMETER_SET_DOMAIN_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.parameter-set.class",
+            "cubism.editor-model.parameter-set.parameters",
+            "cubism.editor-model.parameter-set.update-version");
+
+    /** Required selector aliases for decoding temporary transform handle ({@code ABinder}) domain history targets. */
+    public static final Set<String> TEMPORARY_HANDLER_DOMAIN_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.temporary-handler-binder.class",
+            "cubism.editor-model.temporary-handler-binder.ref-points");
 
     /** Required selector aliases for decoding texture atlas, model image, and PSD wrapper domain targets. */
     public static final Set<String> TEXTURE_RESOURCES_DOMAIN_REQUIRED_ALIASES = Set.of(

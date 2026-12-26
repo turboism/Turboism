@@ -826,7 +826,39 @@ class ExpandedDomainAndListUndoDecoderTest {
                         "cubism.editor-model.motion-sync-temp-setting-info.temporary",
                         TempMotionSyncSettingInfo.class,
                         "temporary",
-                        "()Z")));
+                        "()Z"),
+                cls("cubism.editor-model.motion-sync-selected-ids.class", SelectedIdsBox.class),
+                method(
+                        "cubism.editor-model.motion-sync-selected-ids.source-id",
+                        SelectedIdsBox.class,
+                        "sourceId",
+                        desc(String.class)),
+                method(
+                        "cubism.editor-model.motion-sync-selected-ids.type-id",
+                        SelectedIdsBox.class,
+                        "typeId",
+                        desc(String.class)),
+                method(
+                        "cubism.editor-model.motion-sync-selected-ids.preset-id",
+                        SelectedIdsBox.class,
+                        "presetId",
+                        desc(String.class)),
+                method(
+                        "cubism.editor-model.motion-sync-selected-ids.audio-id",
+                        SelectedIdsBox.class,
+                        "audioId",
+                        desc(String.class)),
+                cls("cubism.editor-model.motion-sync-track-ids.class", TrackIdsBox.class),
+                method(
+                        "cubism.editor-model.motion-sync-track-ids.model-track-id",
+                        TrackIdsBox.class,
+                        "modelTrackId",
+                        desc(String.class)),
+                method(
+                        "cubism.editor-model.motion-sync-track-ids.sound-track-id",
+                        TrackIdsBox.class,
+                        "soundTrackId",
+                        desc(String.class))));
 
         if (includeParamController) {
             selectors.addAll(List.of(
@@ -856,6 +888,22 @@ class ExpandedDomainAndListUndoDecoderTest {
                             AbstractParamCtrlMarker.class,
                             "pointGuids",
                             desc(List.class)),
+                    cls("cubism.editor-model.param-ctrl-point.class", AbstractParamCtrlPoint.class),
+                    method(
+                            "cubism.editor-model.param-ctrl-point.guid",
+                            AbstractParamCtrlPoint.class,
+                            "guid",
+                            desc(GuidValue.class)),
+                    method(
+                            "cubism.editor-model.param-ctrl-point.name",
+                            AbstractParamCtrlPoint.class,
+                            "name",
+                            desc(String.class)),
+                    method(
+                            "cubism.editor-model.param-ctrl-point.owner-object-id",
+                            AbstractParamCtrlPoint.class,
+                            "ownerObjectId",
+                            desc(IdValue.class)),
                     cls("cubism.editor-model.param-ctrl-calc-order-set.class", ParamCtrlCalcOrderSet.class),
                     method(
                             "cubism.editor-model.param-ctrl-calc-order-set.list",
@@ -1415,6 +1463,78 @@ class ExpandedDomainAndListUndoDecoderTest {
 
         public boolean temporary() {
             return temporary;
+        }
+    }
+
+    public abstract static class AbstractParamCtrlPoint extends NoToStringBase {
+        private final GuidValue guid;
+        private final String name;
+        private final IdValue ownerObjectId;
+
+        protected AbstractParamCtrlPoint(final GuidValue guid, final String name, final IdValue ownerObjectId) {
+            this.guid = guid;
+            this.name = name;
+            this.ownerObjectId = ownerObjectId;
+        }
+
+        public GuidValue guid() {
+            return guid;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public IdValue ownerObjectId() {
+            return ownerObjectId;
+        }
+    }
+
+    public static final class SelectedIdsBox extends NoToStringBase {
+        private final String sourceId;
+        private final String typeId;
+        private final String presetId;
+        private final String audioId;
+
+        public SelectedIdsBox(final String sourceId, final String typeId, final String presetId, final String audioId) {
+            this.sourceId = sourceId;
+            this.typeId = typeId;
+            this.presetId = presetId;
+            this.audioId = audioId;
+        }
+
+        public String sourceId() {
+            return sourceId;
+        }
+
+        public String typeId() {
+            return typeId;
+        }
+
+        public String presetId() {
+            return presetId;
+        }
+
+        public String audioId() {
+            return audioId;
+        }
+    }
+
+    public static final class TrackIdsBox extends NoToStringBase {
+        private final String modelTrackId;
+        private final String soundTrackId;
+
+        public TrackIdsBox(final String modelTrackId, final String soundTrackId) {
+            this.modelTrackId = modelTrackId;
+            this.soundTrackId = soundTrackId;
+        }
+
+        public String modelTrackId() {
+            return modelTrackId;
+        }
+
+        public String soundTrackId() {
+            return soundTrackId;
         }
     }
 }
