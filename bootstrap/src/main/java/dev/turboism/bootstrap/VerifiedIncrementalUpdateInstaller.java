@@ -12,10 +12,13 @@ import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.config.optimization.OptimizationCatalog;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Exact incremental-update admission, dependency-body verification and restoration.
@@ -84,6 +87,30 @@ final class VerifiedIncrementalUpdateInstaller implements VerifiedHookInstaller 
     }
 
     /**
+     * Declares every dependency owner verified during installation so the phase pass can
+     * pre-capture their loaded bytes in a single batch.
+     */
+    static Collection<Class<?>> precaptureTargets(final HookEnvironment environment) {
+        final InstallContext context = InstallContext.of(environment);
+        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature(), () -> true)) {
+            return List.of();
+        }
+        final Optional<ReviewedHostContract.Bound<IncrementalUpdateTarget>> resolved = resolve(context);
+        if (resolved.isEmpty()) {
+            return List.of();
+        }
+        final IncrementalUpdateTarget target = resolved.get().contract();
+        final Set<Class<?>> targets = new LinkedHashSet<>();
+        for (final IncrementalUpdateTarget.Dep dep : target.dependencies()) {
+            VerifiedHookInstallerSupport.addPrecaptureClass(
+                    targets,
+                    context.instrumentation(),
+                    VerifiedHookInstallerSupport.loadClassForPrecapture(context.hostLoader(), dep.owner()));
+        }
+        return targets;
+    }
+
+    /**
      * @return the hook's spec, whose side effects report the glue-affecter sub-mode from the point where
      *     this installer decides it: the incremental weave owns it, so the bridge's host glue class and
      *     affecter switch are the only remaining gates once the entry classes are verified
@@ -133,6 +160,17 @@ final class VerifiedIncrementalUpdateInstaller implements VerifiedHookInstaller 
         }
         final IncrementalUpdateTransformer transformer =
                 new IncrementalUpdateTransformer(source.loader(), source.artifact(), references, target);
+        final List<Class<?>> dependencyOwners =
+                new ArrayList<>(target.dependencies().size());
+        for (final IncrementalUpdateTarget.Dep dep : target.dependencies()) {
+            dependencyOwners.add(source.load(dep.owner()));
+        }
+        observed.putAll(VerifiedHookInstallerSupport.captureLoadedBytes(
+                source.instrumentation(),
+                dependencyOwners,
+                "incremental-update class unmodifiable",
+                "incremental-update inspection absent",
+                null));
         for (final IncrementalUpdateTarget.Dep dep : target.dependencies()) {
             final Class<?> owner = source.load(dep.owner());
             verifyMethod(source, owner, dep.name(), dep.descriptor(), observed);

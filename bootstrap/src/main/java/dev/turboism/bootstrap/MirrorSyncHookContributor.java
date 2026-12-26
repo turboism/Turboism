@@ -19,6 +19,11 @@ final class MirrorSyncHookContributor implements HookContributor {
     }
 
     @Override
+    public boolean defersWeave() {
+        return true;
+    }
+
+    @Override
     public Set<String> runtimeHookIds() {
         return Set.of("object-mirror-relations");
     }
