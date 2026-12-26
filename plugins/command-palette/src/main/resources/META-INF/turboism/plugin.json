@@ -6,7 +6,7 @@
   "version": "0.68.9",
   "description": "Ctrl+K launcher over Cubism Editor menu commands and registered plugin actions, searchable by id or localized name.",
   "entrypoints": [ "dev.turboism.plugin.commandpalette.CommandPalettePlugin" ],
-  "turboismApi": "[0.68.1,)",
+  "turboismApi": "[0.70.0,)",
   "authors": [ {
     "name": "Turboism Contributors"
   } ],
