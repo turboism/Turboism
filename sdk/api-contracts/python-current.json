@@ -1518,6 +1518,7 @@
         },
         "ActionInvocationEvent.BeforeVeto": {
           "bases": [
+            "Family",
             "CancellableEvent"
           ],
           "fields": {},
