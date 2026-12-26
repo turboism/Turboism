@@ -1005,6 +1005,38 @@ final class WebDavBackupWindowTest {
             list.setSelectedIndex(0);
             assertTrue(restoreBtn.isEnabled(), "Selecting a snapshot must enable Restore as Copy");
 
+            // Trigger async restore.
+            restoreBtn.doClick();
+            assertFalse(restoreBtn.isEnabled(), "Restore button must disable while download is in flight");
+            assertEquals("miku_rig_03_2026_08_09.cmo3", restoredFileName.get());
+            assertTrue(
+                    window.remoteStatusBannerTextForTests().contains("miku_rig_03_2026_08_09.cmo3"),
+                    "Restore in-progress status must render in remote tab banner");
+            assertEquals("", window.statusBannerTextForTests(), "Left settings banner must stay untouched");
+        });
+
+        pendingRestore
+                .get()
+                .accept(new WebDavBackupWindow.RestoreResult(
+                        true,
+                        "miku_rig_03_2026_08_09.cmo3",
+                        "/home/studio/.turboism/plugins/webdav-backup/data/restored",
+                        ""));
+
+        awaitEdtCondition(() -> find(ref.get().dialogForTests(), "webdav.remoteBackups.restore", JButton.class)
+                .isEnabled());
+
+        SwingUtilities.invokeAndWait(() -> {
+            final WebDavBackupWindow window = ref.get();
+            assertTrue(
+                    window.remoteStatusBannerTextForTests().contains("miku_rig_03_2026_08_09.cmo3"),
+                    "Restore success banner must include saved filename");
+            assertTrue(
+                    window.remoteStatusBannerTextForTests()
+                            .contains("/home/studio/.turboism/plugins/webdav-backup/data/restored"),
+                    "Restore success banner must include saved directory path");
+            assertEquals("", window.statusBannerTextForTests(), "Left settings banner must stay untouched");
+
             // Optional Light/Dark visual capture when requested via system property
             captureThemedScreenshot(
                     window,
@@ -1014,26 +1046,6 @@ final class WebDavBackupWindowTest {
                     window,
                     dev.turboism.sdk.ui.UiHostColorMode.DARK,
                     System.getProperty("webdav.remote.screenshot.dark"));
-
-            // Trigger async restore.
-            restoreBtn.doClick();
-            assertFalse(restoreBtn.isEnabled(), "Restore button must disable while download is in flight");
-            assertEquals("miku_rig_03_2026_08_09.cmo3", restoredFileName.get());
-        });
-
-        pendingRestore
-                .get()
-                .accept(new WebDavBackupWindow.RestoreResult(
-                        true,
-                        "miku_rig_03_2026_08_09.cmo3",
-                        "Restored copy saved as miku_rig_03_2026_08_09.cmo3 in restored folder."));
-
-        awaitEdtCondition(() -> find(ref.get().dialogForTests(), "webdav.remoteBackups.restore", JButton.class)
-                .isEnabled());
-
-        SwingUtilities.invokeAndWait(() -> {
-            final WebDavBackupWindow window = ref.get();
-            assertTrue(window.statusBannerTextForTests().contains("miku_rig_03_2026_08_09.cmo3"));
 
             // Verify error banner on failed refresh.
             find(window.dialogForTests(), "webdav.remoteBackups.refresh", JButton.class)
@@ -1050,8 +1062,407 @@ final class WebDavBackupWindowTest {
 
         SwingUtilities.invokeAndWait(() -> {
             final WebDavBackupWindow window = ref.get();
-            assertTrue(window.statusBannerTextForTests().contains("401"));
+            assertTrue(
+                    window.remoteStatusBannerTextForTests().contains("401"),
+                    "Remote refresh failure must render in remote tab banner");
+            assertEquals("", window.statusBannerTextForTests(), "Left settings banner must stay untouched");
             window.dispose();
+        });
+    }
+
+    @Test
+    void remoteBackupsTabAutoLoadsOnceOnFirstEntryAndAfterAsyncConfigLoad() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing UI test requires a display");
+
+        // Case 1: Config already loaded before switching tabs -> auto-loads once, never repeats on tab toggle.
+        final AtomicInteger listCalls = new AtomicInteger();
+        final AtomicReference<Consumer<WebDavBackupWindow.RemoteListResult>> pendingList = new AtomicReference<>();
+        final AtomicReference<WebDavBackupWindow> ref = new AtomicReference<>();
+
+        SwingUtilities.invokeAndWait(() -> {
+            final WebDavBackupWindow window = new WebDavBackupWindow(
+                    englishLocalization(),
+                    new WebDavSyncHistory(),
+                    new WebDavBackupWindow.HostActions() {
+                        @Override
+                        public void loadConfig(final Consumer<WebDavConfig> onLoaded) {
+                            onLoaded.accept(sampleConfig("studio_artist", "stored-secret"));
+                        }
+
+                        @Override
+                        public void saveConfig(
+                                final boolean enabled,
+                                final String url,
+                                final String username,
+                                final WebDavConfigWriter.PasswordUpdate passwordUpdate,
+                                final String newPassword,
+                                final String remotePath,
+                                final boolean verifyTls,
+                                final WebDavConfig.RemoteTrigger remoteTrigger,
+                                final int timeoutSeconds,
+                                final Consumer<Boolean> onResult) {
+                            onResult.accept(true);
+                        }
+
+                        @Override
+                        public void testConnection(
+                                final WebDavConfig candidate,
+                                final Consumer<WebDavBackupWindow.ProbeResult> onResult) {}
+
+                        @Override
+                        public void retryEvent(final long eventId) {}
+
+                        @Override
+                        public void retryAllFailed() {}
+
+                        @Override
+                        public void listRemoteBackups(
+                                final WebDavConfig candidate,
+                                final Consumer<WebDavBackupWindow.RemoteListResult> onResult) {
+                            listCalls.incrementAndGet();
+                            pendingList.set(onResult);
+                        }
+                    },
+                    EDT_SCHEDULER);
+            ref.set(window);
+            window.reloadFromHost();
+            assertEquals(0, listCalls.get(), "Remote backups must not load while Activity tab is selected");
+
+            final javax.swing.JTabbedPane tabs =
+                    find(window.dialogForTests(), "webdav.rightTabs", javax.swing.JTabbedPane.class);
+            tabs.setSelectedIndex(1);
+            assertEquals(1, listCalls.get(), "First switch to Remote Backups tab must auto-load once");
+        });
+
+        pendingList.get().accept(new WebDavBackupWindow.RemoteListResult(true, java.util.List.of(), ""));
+        awaitEdtCondition(() -> find(ref.get().dialogForTests(), "webdav.remoteBackups.refresh", JButton.class)
+                .isEnabled());
+
+        SwingUtilities.invokeAndWait(() -> {
+            final WebDavBackupWindow window = ref.get();
+            final javax.swing.JTabbedPane tabs =
+                    find(window.dialogForTests(), "webdav.rightTabs", javax.swing.JTabbedPane.class);
+            tabs.setSelectedIndex(0);
+            tabs.setSelectedIndex(1);
+            assertEquals(1, listCalls.get(), "Subsequent switches to Remote Backups tab must not auto-load again");
+            window.dispose();
+        });
+
+        // Case 2: Async config loads AFTER switching to Remote Backups tab -> triggers once upon config arrival.
+        final AtomicInteger delayedListCalls = new AtomicInteger();
+        final AtomicReference<Consumer<WebDavConfig>> pendingConfig = new AtomicReference<>();
+        final AtomicReference<WebDavBackupWindow> delayedRef = new AtomicReference<>();
+
+        SwingUtilities.invokeAndWait(() -> {
+            final WebDavBackupWindow window = new WebDavBackupWindow(
+                    englishLocalization(),
+                    new WebDavSyncHistory(),
+                    new WebDavBackupWindow.HostActions() {
+                        @Override
+                        public void loadConfig(final Consumer<WebDavConfig> onLoaded) {
+                            pendingConfig.set(onLoaded);
+                        }
+
+                        @Override
+                        public void saveConfig(
+                                final boolean enabled,
+                                final String url,
+                                final String username,
+                                final WebDavConfigWriter.PasswordUpdate passwordUpdate,
+                                final String newPassword,
+                                final String remotePath,
+                                final boolean verifyTls,
+                                final WebDavConfig.RemoteTrigger remoteTrigger,
+                                final int timeoutSeconds,
+                                final Consumer<Boolean> onResult) {
+                            onResult.accept(true);
+                        }
+
+                        @Override
+                        public void testConnection(
+                                final WebDavConfig candidate,
+                                final Consumer<WebDavBackupWindow.ProbeResult> onResult) {}
+
+                        @Override
+                        public void retryEvent(final long eventId) {}
+
+                        @Override
+                        public void retryAllFailed() {}
+
+                        @Override
+                        public void listRemoteBackups(
+                                final WebDavConfig candidate,
+                                final Consumer<WebDavBackupWindow.RemoteListResult> onResult) {
+                            delayedListCalls.incrementAndGet();
+                            onResult.accept(new WebDavBackupWindow.RemoteListResult(true, java.util.List.of(), ""));
+                        }
+                    },
+                    EDT_SCHEDULER);
+            delayedRef.set(window);
+            window.reloadFromHost();
+            final javax.swing.JTabbedPane tabs =
+                    find(window.dialogForTests(), "webdav.rightTabs", javax.swing.JTabbedPane.class);
+            tabs.setSelectedIndex(1);
+            assertEquals(
+                    0, delayedListCalls.get(), "Unconfigured form must not trigger auto-load or misleading errors");
+            assertEquals("", window.statusBannerTextForTests());
+            assertEquals("", window.remoteStatusBannerTextForTests());
+        });
+
+        pendingConfig.get().accept(sampleConfig("async_artist", "secret"));
+        awaitEdtCondition(() -> delayedListCalls.get() == 1);
+
+        SwingUtilities.invokeAndWait(() -> {
+            assertEquals(1, delayedListCalls.get());
+            delayedRef.get().dispose();
+        });
+    }
+
+    @Test
+    void synchronousExceptionsResetBusyStateAndShowLocalizedErrorInCorrectBanner() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing UI test requires a display");
+
+        final AtomicBoolean throwOnList = new AtomicBoolean(false);
+        final AtomicReference<WebDavBackupWindow> ref = new AtomicReference<>();
+
+        SwingUtilities.invokeAndWait(() -> {
+            final WebDavBackupWindow window = new WebDavBackupWindow(
+                    englishLocalization(),
+                    new WebDavSyncHistory(),
+                    new WebDavBackupWindow.HostActions() {
+                        @Override
+                        public void loadConfig(final Consumer<WebDavConfig> onLoaded) {
+                            onLoaded.accept(sampleConfig("studio_artist", "stored-secret"));
+                        }
+
+                        @Override
+                        public void saveConfig(
+                                final boolean enabled,
+                                final String url,
+                                final String username,
+                                final WebDavConfigWriter.PasswordUpdate passwordUpdate,
+                                final String newPassword,
+                                final String remotePath,
+                                final boolean verifyTls,
+                                final WebDavConfig.RemoteTrigger remoteTrigger,
+                                final int timeoutSeconds,
+                                final Consumer<Boolean> onResult) {
+                            onResult.accept(true);
+                        }
+
+                        @Override
+                        public void testConnection(
+                                final WebDavConfig candidate, final Consumer<WebDavBackupWindow.ProbeResult> onResult) {
+                            throw new IllegalStateException("sync probe failure");
+                        }
+
+                        @Override
+                        public void retryEvent(final long eventId) {}
+
+                        @Override
+                        public void retryAllFailed() {}
+
+                        @Override
+                        public void listRemoteBackups(
+                                final WebDavConfig candidate,
+                                final Consumer<WebDavBackupWindow.RemoteListResult> onResult) {
+                            if (throwOnList.get()) {
+                                throw new IllegalStateException("sync list failure");
+                            }
+                            onResult.accept(new WebDavBackupWindow.RemoteListResult(
+                                    true,
+                                    java.util.List.of(new dev.turboism.plugin.webdavbackup.webdav.RemoteBackupEntry(
+                                            "haru_sync_err.cmo3", 1024L, java.util.Optional.empty())),
+                                    ""));
+                        }
+
+                        @Override
+                        public void restoreRemoteBackup(
+                                final WebDavConfig candidate,
+                                final dev.turboism.plugin.webdavbackup.webdav.RemoteBackupEntry entry,
+                                final Consumer<WebDavBackupWindow.RestoreResult> onResult) {
+                            throw new IllegalStateException("sync restore failure");
+                        }
+                    },
+                    EDT_SCHEDULER);
+            ref.set(window);
+            window.reloadFromHost();
+
+            // 1. Synchronous exception from testConnection -> resets test button & spinner, left banner shows error.
+            final JButton testBtn = find(window.dialogForTests(), "webdav.testConnection", JButton.class);
+            final JProgressBar testSpinner = find(window.dialogForTests(), "webdav.testSpinner", JProgressBar.class);
+            testBtn.doClick();
+            assertTrue(testBtn.isEnabled(), "Test connection button must re-enable after sync exception");
+            assertFalse(testSpinner.isVisible(), "Test spinner must hide after sync exception");
+            assertTrue(window.statusBannerTextForTests().contains("Operation failed"));
+            assertEquals("", window.remoteStatusBannerTextForTests());
+
+            // Switch to Remote Backups tab (loads one item cleanly).
+            final javax.swing.JTabbedPane tabs =
+                    find(window.dialogForTests(), "webdav.rightTabs", javax.swing.JTabbedPane.class);
+            tabs.setSelectedIndex(1);
+        });
+
+        awaitEdtCondition(() -> find(ref.get().dialogForTests(), "webdav.remoteBackups.list", javax.swing.JList.class)
+                        .getModel()
+                        .getSize()
+                == 1);
+
+        SwingUtilities.invokeAndWait(() -> {
+            final WebDavBackupWindow window = ref.get();
+            final JButton refreshBtn = find(window.dialogForTests(), "webdav.remoteBackups.refresh", JButton.class);
+            final JButton restoreBtn = find(window.dialogForTests(), "webdav.remoteBackups.restore", JButton.class);
+            final JProgressBar remoteSpinner =
+                    find(window.dialogForTests(), "webdav.remoteBackups.spinner", JProgressBar.class);
+            @SuppressWarnings("unchecked")
+            final javax.swing.JList<dev.turboism.plugin.webdavbackup.webdav.RemoteBackupEntry> list =
+                    find(window.dialogForTests(), "webdav.remoteBackups.list", javax.swing.JList.class);
+
+            // 2. Synchronous exception from listRemoteBackups -> resets refresh button & spinner, remote banner shows
+            // error.
+            throwOnList.set(true);
+            refreshBtn.doClick();
+            assertTrue(refreshBtn.isEnabled(), "Refresh button must re-enable after sync exception");
+            assertFalse(remoteSpinner.isVisible(), "Remote spinner must hide after sync exception");
+            assertTrue(window.remoteStatusBannerTextForTests().contains("Operation failed"));
+
+            // 3. Synchronous exception from restoreRemoteBackup -> resets restore button & spinner, remote banner shows
+            // error.
+            list.setSelectedIndex(0);
+            assertTrue(restoreBtn.isEnabled());
+            restoreBtn.doClick();
+            assertTrue(restoreBtn.isEnabled(), "Restore button must re-enable after sync exception");
+            assertFalse(remoteSpinner.isVisible(), "Remote spinner must hide after sync exception");
+            assertTrue(window.remoteStatusBannerTextForTests().contains("Operation failed"));
+
+            window.dispose();
+        });
+    }
+
+    @Test
+    void openRestoredFolderButtonCallsHostActionAndHandlesUnavailableAndTheming() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing UI test requires a display");
+
+        final AtomicInteger openCalls = new AtomicInteger();
+        final AtomicReference<WebDavBackupWindow.OpenDirectoryResult> nextResult =
+                new AtomicReference<>(new WebDavBackupWindow.OpenDirectoryResult(true, "/data/restored", ""));
+
+        SwingUtilities.invokeAndWait(() -> {
+            final WebDavBackupWindow window = new WebDavBackupWindow(
+                    englishLocalization(),
+                    new WebDavSyncHistory(),
+                    new WebDavBackupWindow.HostActions() {
+                        @Override
+                        public void loadConfig(final Consumer<WebDavConfig> onLoaded) {
+                            onLoaded.accept(sampleConfig("studio_artist", "stored-secret"));
+                        }
+
+                        @Override
+                        public void saveConfig(
+                                final boolean enabled,
+                                final String url,
+                                final String username,
+                                final WebDavConfigWriter.PasswordUpdate passwordUpdate,
+                                final String newPassword,
+                                final String remotePath,
+                                final boolean verifyTls,
+                                final WebDavConfig.RemoteTrigger remoteTrigger,
+                                final int timeoutSeconds,
+                                final Consumer<Boolean> onResult) {
+                            onResult.accept(true);
+                        }
+
+                        @Override
+                        public void testConnection(
+                                final WebDavConfig candidate, final Consumer<WebDavBackupWindow.ProbeResult> onResult) {
+                            onResult.accept(new WebDavBackupWindow.ProbeResult(
+                                    false,
+                                    "A very long left-column diagnostic error message that spans well beyond two lines "
+                                            + "so we can verify the settings status banner grows beyond the old 60px cap "
+                                            + "without truncating any characters."));
+                        }
+
+                        @Override
+                        public void retryEvent(final long eventId) {}
+
+                        @Override
+                        public void retryAllFailed() {}
+
+                        @Override
+                        public void listRemoteBackups(
+                                final WebDavConfig candidate,
+                                final Consumer<WebDavBackupWindow.RemoteListResult> onResult) {
+                            onResult.accept(new WebDavBackupWindow.RemoteListResult(true, java.util.List.of(), ""));
+                        }
+
+                        @Override
+                        public WebDavBackupWindow.OpenDirectoryResult openRestoredDirectory() {
+                            openCalls.incrementAndGet();
+                            return nextResult.get();
+                        }
+                    },
+                    EDT_SCHEDULER);
+            try {
+                window.reloadFromHost();
+                window.dialogForTests().setSize(920, 560);
+                window.dialogForTests().doLayout();
+
+                final JButton openDirBtn =
+                        find(window.dialogForTests(), "webdav.remoteBackups.openRestoredFolder", JButton.class);
+                final javax.swing.JPanel remoteBanner =
+                        find(window.dialogForTests(), "webdav.remoteBackups.statusBanner", javax.swing.JPanel.class);
+                final javax.swing.JPanel leftBanner =
+                        find(window.dialogForTests(), "webdav.statusBanner", javax.swing.JPanel.class);
+
+                // 1. Successful open invokes host action.
+                openDirBtn.doClick();
+                assertEquals(1, openCalls.get());
+
+                // 2. Unavailable open shows localized path guidance in remote banner without touching left banner.
+                nextResult.set(new WebDavBackupWindow.OpenDirectoryResult(
+                        false, "/home/artist/.turboism/plugins/webdav-backup/data/restored", ""));
+                openDirBtn.doClick();
+                assertEquals(2, openCalls.get());
+                assertTrue(
+                        window.remoteStatusBannerTextForTests()
+                                .contains("/home/artist/.turboism/plugins/webdav-backup/data/restored"),
+                        "Unavailable open-directory feedback must show the directory path");
+                assertEquals("", window.statusBannerTextForTests());
+
+                // 3. Long error banner grows beyond 60px without truncation.
+                find(window.dialogForTests(), "webdav.testConnection", JButton.class)
+                        .doClick();
+                window.dialogForTests().validate();
+                assertTrue(
+                        leftBanner.getPreferredSize().height > 60,
+                        "Left status banner must expand beyond 60px for long wrapped errors, got "
+                                + leftBanner.getPreferredSize().height);
+
+                // 4. Light and Dark themes update remote banner and Open Restored Folder button.
+                window.applyTheme(dev.turboism.sdk.ui.UiHostColorMode.LIGHT);
+                assertEquals(
+                        dev.turboism.sdk.ui.window.TurboismThemeTokens.secondaryActionBackground(
+                                dev.turboism.sdk.ui.UiHostColorMode.LIGHT),
+                        openDirBtn.getBackground());
+                assertEquals(
+                        dev.turboism.sdk.ui.window.TurboismThemeTokens.errorBanner(
+                                        dev.turboism.sdk.ui.UiHostColorMode.LIGHT)
+                                .background(),
+                        remoteBanner.getBackground());
+
+                window.applyTheme(dev.turboism.sdk.ui.UiHostColorMode.DARK);
+                assertEquals(
+                        dev.turboism.sdk.ui.window.TurboismThemeTokens.secondaryActionBackground(
+                                dev.turboism.sdk.ui.UiHostColorMode.DARK),
+                        openDirBtn.getBackground());
+                assertEquals(
+                        dev.turboism.sdk.ui.window.TurboismThemeTokens.errorBanner(
+                                        dev.turboism.sdk.ui.UiHostColorMode.DARK)
+                                .background(),
+                        remoteBanner.getBackground());
+            } finally {
+                window.dispose();
+            }
         });
     }
 

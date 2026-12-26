@@ -52,6 +52,7 @@ window.activity.empty-count
 window.activity.uploaded
 window.activity.uploaded-size
 window.button.clear
+window.button.open-restored-folder
 window.button.refresh
 window.button.restore-copy
 window.button.retry
@@ -73,10 +74,13 @@ window.section.remote-backups
 window.section.settings
 window.status.list-rejected
 window.status.loading-remote
+window.status.open-restored-dir-unavailable
+window.status.open-restored-dir-unavailable-generic
 window.status.probe-rejected
 window.status.remote-loaded
 window.status.restore-rejected
 window.status.restored
+window.status.restored-in-dir
 window.status.restoring
 window.status.save-failed
 window.status.saved
