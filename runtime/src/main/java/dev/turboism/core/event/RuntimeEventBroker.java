@@ -583,6 +583,7 @@ public final class RuntimeEventBroker {
             final java.util.function.Function<EventBus.TurboismEvent, T> candidate,
             final java.util.function.Predicate<T> validator) {
         Objects.requireNonNull(eventType, "eventType");
+        RuntimeEventContractCatalog.requireSyncInterceptDispatchAllowed(eventType);
         Objects.requireNonNull(initialValue, "initialValue");
         Objects.requireNonNull(eventFactory, "eventFactory");
         Objects.requireNonNull(candidate, "candidate");
@@ -673,6 +674,7 @@ public final class RuntimeEventBroker {
             final java.util.function.Function<EventBus.TurboismEvent, T> candidate,
             final java.util.function.Predicate<T> validator) {
         Objects.requireNonNull(eventType, "eventType");
+        RuntimeEventContractCatalog.requireSyncInterceptDispatchAllowed(eventType);
         Objects.requireNonNull(initialValue, "initialValue");
         Objects.requireNonNull(eventFactory, "eventFactory");
         Objects.requireNonNull(candidate, "candidate");
@@ -811,6 +813,7 @@ public final class RuntimeEventBroker {
             final Class<? extends EventBus.TurboismEvent> eventType,
             final java.util.function.Supplier<? extends CancellableCallback> callbackFactory) {
         Objects.requireNonNull(eventType, "eventType");
+        RuntimeEventContractCatalog.requireSyncInterceptDispatchAllowed(eventType);
         Objects.requireNonNull(callbackFactory, "callbackFactory");
         final List<EventSubscription<? extends EventBus.TurboismEvent>> plan = registry.dispatchPlan(eventType);
         if (!hasActiveSubscription(plan)) {
@@ -1116,7 +1119,9 @@ public final class RuntimeEventBroker {
      * @param event Runtime-owned event to deliver synchronously, never {@code null}
      */
     public <T extends EventBus.TurboismEvent> void publishRuntimeSync(final T event) {
-        pipeline.publishSynchronous(Objects.requireNonNull(event, "event"));
+        final T value = Objects.requireNonNull(event, "event");
+        RuntimeEventContractCatalog.requireSyncObservationDispatchAllowed(value.getClass());
+        pipeline.publishSynchronous(value);
     }
 
     /**
@@ -1128,6 +1133,7 @@ public final class RuntimeEventBroker {
      */
     public <T extends EventBus.TurboismEvent> void publishRuntimeSyncRetained(final T event) {
         final T value = Objects.requireNonNull(event, "event");
+        RuntimeEventContractCatalog.requireSyncObservationDispatchAllowed(value.getClass());
         retainRuntimeEvent(value);
         pipeline.publishSynchronous(value);
     }
@@ -1139,6 +1145,7 @@ public final class RuntimeEventBroker {
 
     private <T extends EventBus.TurboismEvent> void publishRuntime(final T event, final boolean retain) {
         final T value = Objects.requireNonNull(event, "event");
+        RuntimeEventContractCatalog.requireAsyncDispatchAllowed(value.getClass());
         if (!retain) {
             pipeline.publishRouted(value, EventDeliveryPipeline.UNRETAINED_SEQUENCE);
             return;

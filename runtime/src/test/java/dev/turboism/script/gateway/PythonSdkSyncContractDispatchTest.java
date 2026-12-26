@@ -3,6 +3,7 @@ package dev.turboism.script.gateway;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.core.event.PluginEventBus;
@@ -587,6 +588,169 @@ final class PythonSdkSyncContractDispatchTest {
 
             assertEquals(transformBeforeEvents.size() + 1, syncCalls.get());
             assertEquals(0, asyncCalls.size(), "Synchronous contract events must never dispatch asynchronously");
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void eventSubscriberCallbackDispatchesLifecycleBarriersSynchronouslyAndObservationsAsynchronously()
+            throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final List<AsyncCall> asyncCalls = new CopyOnWriteArrayList<>();
+            final AtomicInteger syncCalls = new AtomicInteger();
+            final PythonSdkGatewaySession session = createSession(scope, null, asyncCalls, syncCalls);
+
+            final dev.turboism.sdk.cubism.EditorLifecycleSnapshot snapshot =
+                    new dev.turboism.sdk.cubism.EditorLifecycleSnapshot("5.3.05", java.time.Instant.EPOCH);
+            final dev.turboism.sdk.cubism.ProjectFileOperation fileOp =
+                    new dev.turboism.sdk.cubism.ProjectFileOperation(
+                            dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
+                            dev.turboism.sdk.cubism.ProjectFileOperationType.SAVE,
+                            Optional.of("doc-1"),
+                            "Hero.cmo3",
+                            Optional.of("Hero.cmo3"));
+            final dev.turboism.sdk.cubism.ProjectFileOperationResult fileResult =
+                    new dev.turboism.sdk.cubism.ProjectFileOperationResult(
+                            fileOp, Optional.empty(), true, Optional.empty());
+            final dev.turboism.sdk.cubism.EditorExitResult exitResult =
+                    new dev.turboism.sdk.cubism.EditorExitResult(snapshot, true, Optional.empty());
+
+            final dev.turboism.sdk.cubism.ProjectContentSnapshot contentSnapshot =
+                    new dev.turboism.sdk.cubism.ProjectContentSnapshot(
+                            "content-1",
+                            "Hero.cmo3",
+                            dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
+                            Optional.empty(),
+                            List.of("doc-1"),
+                            List.of());
+            final List<EventBus.TurboismEvent> lifecycleBarriers = List.of(
+                    new dev.turboism.sdk.cubism.event.EditorExitEvent.Before(snapshot),
+                    new dev.turboism.sdk.cubism.event.EditorExitEvent.On(snapshot),
+                    new dev.turboism.sdk.cubism.event.EditorExitEvent.After(exitResult),
+                    new dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.Before(fileOp),
+                    new dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.On(fileOp, contentSnapshot),
+                    new dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.After(fileResult));
+
+            for (int i = 0; i < lifecycleBarriers.size(); i++) {
+                session.invokeEventSubscriberCallback(1200 + i, "plugin#barrier_" + i, lifecycleBarriers.get(i));
+            }
+            assertEquals(6, syncCalls.get(), "All 6 lifecycle barrier phases must dispatch synchronously to Python");
+            assertEquals(0, asyncCalls.size());
+
+            final dev.turboism.sdk.cubism.event.CubismOperationEvent opEvent =
+                    new dev.turboism.sdk.cubism.event.CubismOperationEvent(
+                            1L,
+                            dev.turboism.sdk.cubism.event.CubismOperation.UNDO,
+                            dev.turboism.sdk.cubism.event.CubismOperationOrigin.UNDO,
+                            Optional.empty(),
+                            Optional.empty());
+            final dev.turboism.sdk.cubism.event.CubismOperationEvent modelUpdateOpEvent =
+                    new dev.turboism.sdk.cubism.event.CubismOperationEvent(
+                            2L,
+                            dev.turboism.sdk.cubism.event.CubismOperation.UPDATE_MODEL,
+                            dev.turboism.sdk.cubism.event.CubismOperationOrigin.UNKNOWN,
+                            Optional.empty(),
+                            Optional.empty());
+            session.invokeEventSubscriberCallback(
+                    1300,
+                    "plugin#obs_op",
+                    new dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent.Before(opEvent));
+            session.invokeEventSubscriberCallback(
+                    1301,
+                    "plugin#obs_model",
+                    new dev.turboism.sdk.cubism.event.ModelUpdateEvent.Before(modelUpdateOpEvent));
+
+            assertEquals(6, syncCalls.get(), "SYNCHRONOUS_OBSERVATION events must remain one-way async for Python");
+            assertEquals(2, asyncCalls.size());
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void closingGatewaySessionAbortsInFlightSynchronousLifecycleBarrierImmediately() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket("owner-abort-barrier", scope);
+            final java.util.concurrent.CountDownLatch callbackStarted = new java.util.concurrent.CountDownLatch(1);
+            final PythonSdkGatewaySession.CallbackSender blockingSender = new PythonSdkGatewaySession.CallbackSender() {
+                @Override
+                public void sendAsyncCallback(
+                        final int callbackId, final long rootContextHandleId, final List<Object> wireArgs) {}
+
+                @Override
+                public Object sendSyncCallback(
+                        final int callbackId,
+                        final String methodName,
+                        final long rootContextHandleId,
+                        final List<Object> wireArgs,
+                        final Duration timeout) {
+                    throw new AssertionError("startSyncCallback should be used");
+                }
+
+                @Override
+                public java.util.concurrent.CompletableFuture<Object> startSyncCallback(
+                        final int callbackId,
+                        final String methodName,
+                        final long rootContextHandleId,
+                        final List<Object> wireArgs,
+                        final Duration timeout,
+                        final PythonSdkGatewaySession.InlineRpcAcceptor inlineRpcAcceptor) {
+                    callbackStarted.countDown();
+                    return new java.util.concurrent.CompletableFuture<>();
+                }
+            };
+            final PluginContext context = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .permissions(List.of())
+                    .build();
+            final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                    "owner-abort-barrier",
+                    context,
+                    Set.of(),
+                    handles,
+                    GeneratedSdkDispatcher.INSTANCE,
+                    null,
+                    blockingSender,
+                    Duration.ofSeconds(10),
+                    Duration.ofMillis(250));
+
+            final dev.turboism.sdk.cubism.EditorLifecycleSnapshot snapshot =
+                    new dev.turboism.sdk.cubism.EditorLifecycleSnapshot("5.3.05", java.time.Instant.EPOCH);
+            final AtomicReference<Throwable> thrown = new AtomicReference<>();
+            final java.util.concurrent.CountDownLatch finished = new java.util.concurrent.CountDownLatch(1);
+            final Thread caller = new Thread(() -> {
+                try {
+                    session.invokeEventSubscriberCallback(
+                            1400, "plugin#on_exit", new dev.turboism.sdk.cubism.event.EditorExitEvent.Before(snapshot));
+                } catch (Throwable failure) {
+                    thrown.set(failure);
+                } finally {
+                    finished.countDown();
+                }
+            });
+            caller.start();
+
+            assertTrue(callbackStarted.await(2, java.util.concurrent.TimeUnit.SECONDS));
+            final long closeStartNanos = System.nanoTime();
+            session.close();
+            assertTrue(
+                    finished.await(2, java.util.concurrent.TimeUnit.SECONDS),
+                    "Closing gateway session must immediately abort in-flight synchronous barrier");
+            final long elapsedMs =
+                    java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - closeStartNanos);
+            assertTrue(elapsedMs < 2000L, "Abort should not wait for 10s timeout; took " + elapsedMs + "ms");
+            assertTrue(thrown.get() instanceof IllegalStateException, () -> "Unexpected failure: " + thrown.get());
+
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> session.invokeEventSubscriberCallback(
+                            1401,
+                            "plugin#on_exit_after_close",
+                            new dev.turboism.sdk.cubism.event.EditorExitEvent.Before(snapshot)));
         } finally {
             scope.close();
         }

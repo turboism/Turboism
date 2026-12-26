@@ -29,6 +29,7 @@ public sealed interface ProjectFileLifecycleEvent extends TurboismEvent
      *
      * @param operation the operation
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_LIFECYCLE_BARRIER)
     record Before(ProjectFileOperation operation) implements ProjectFileLifecycleEvent {
         /**
          * Creates a new {@code Before} instance.
@@ -45,6 +46,7 @@ public sealed interface ProjectFileLifecycleEvent extends TurboismEvent
      * call {@link #cancel(String)} within the callback scope to abort the file operation before
      * the host executes it.
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT)
     final class BeforeVeto implements ProjectFileLifecycleEvent, CancellableEvent {
 
         private final ProjectFileOperation operation;
@@ -159,6 +161,7 @@ public sealed interface ProjectFileLifecycleEvent extends TurboismEvent
      * @param operation the operation
      * @param content the content
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_LIFECYCLE_BARRIER)
     record On(ProjectFileOperation operation, ProjectContentSnapshot content) implements ProjectFileLifecycleEvent {
         /**
          * Creates a new {@code On} instance.
@@ -177,6 +180,7 @@ public sealed interface ProjectFileLifecycleEvent extends TurboismEvent
      *
      * @param result the result
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_LIFECYCLE_BARRIER)
     record After(ProjectFileOperationResult result) implements ProjectFileLifecycleEvent {
         /**
          * Creates a new {@code After} instance.

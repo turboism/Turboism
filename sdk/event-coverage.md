@@ -72,37 +72,55 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
 - `sdk.runtime.PluginLifecycleEvent` — plugin load/enable/disable/unload verdicts.
 - `sdk.performance.PerformanceSampleEvent` — periodic performance samples.
 
-## Synchronous transforms vs asynchronous observations
+## Synchronous delivery contracts vs asynchronous observations
 
-Not every `*Before` state is a synchronous interceptor:
+Every concrete SDK `TurboismEvent` declares its authoritative delivery mode via
+`@TurboismEvent.Delivery(TurboismEvent.DeliveryMode)` (38 synchronous types and
+70 asynchronous types). `EventThreadAffinity.UI` is strictly rejected — at
+compile time and across all runtime subscription entrypoints — for every
+synchronous event and for any supertype or sealed family root containing
+synchronous subtypes.
 
-- The thirteen object-state `Before` families are **synchronous transforms**:
-  `ParameterValueEvent`, `PartOpacityEvent`, `PartNameEvent`,
-  `DrawableOpacityEvent`, `DrawableVisibilityEvent`, `DrawableLockEvent`,
-  `DrawableGeometryEvent`, `DeformerOpacityEvent`, `DeformerVisibilityEvent`,
-  `DeformerLockEvent`, `WarpDeformerGridEvent`,
-  `RotationDeformerBaseAngleEvent`, and `RotationDeformerFormEvent`. Each
-  subscriber receives a distinct mutable candidate inside a callback scope,
-  and the validated result feeds the next subscriber before the host write
-  proceeds. Receiving these states requires
-  `turboism.cubism.model.intercept`, including delivery through either wildcard
-  root. The observe permission alone does not grant them.
-- Immutable `Before` records — for example `CubismOperationLifecycleEvent.Before`
-  — are **asynchronous observations** of an operation that already started.
-  They are delivered through the mailbox like any other event; a subscriber
-  cannot veto or mutate the operation through them. Permission names alone
-  do not imply interception: the current catalog also requires the intercept
-  permission for semantic-operation and model-update `Before` observations.
-- `PluginConfigChangedEvent.Before`, all thirteen synchronous transform
-  `Before` events, and the seven synchronous pre-veto states
-  (`ProjectFileLifecycleEvent.BeforeVeto`, `EditorExitEvent.BeforeVeto`,
-  `ActionInvocationEvent.BeforeVeto`, `BackupLifecycleEvent.BeforeVeto`,
-  `HistoryLifecycleEvent.BeforeVeto`,
+- **Synchronous intercept (`SYNCHRONOUS_INTERCEPT`, 21 types)**:
+  The thirteen object-state `Before` families (`ParameterValueEvent`,
+  `PartOpacityEvent`, `PartNameEvent`, `DrawableOpacityEvent`,
+  `DrawableVisibilityEvent`, `DrawableLockEvent`, `DrawableGeometryEvent`,
+  `DeformerOpacityEvent`, `DeformerVisibilityEvent`, `DeformerLockEvent`,
+  `WarpDeformerGridEvent`, `RotationDeformerBaseAngleEvent`, and
+  `RotationDeformerFormEvent`), `PluginConfigChangedEvent.Before`, and the
+  seven pre-veto states (`ProjectFileLifecycleEvent.BeforeVeto`,
+  `EditorExitEvent.BeforeVeto`, `ActionInvocationEvent.BeforeVeto`,
+  `BackupLifecycleEvent.BeforeVeto`, `HistoryLifecycleEvent.BeforeVeto`,
   `EditorClipboardLifecycleEvent.BeforeVeto`, and
-  `TextureAtlasLifecycleEvent.BeforeVeto`)
-  implement `CancellableEvent`. They are delivered synchronously on the calling
-  thread inside a callback scope, and a `cancel(reason)` call aborts the pending
-  operation before it takes effect. `HistoryLifecycleEvent.BeforeVeto` covers the
+  `TextureAtlasLifecycleEvent.BeforeVeto`) implement `CancellableEvent`. Each
+  subscriber receives a callback-scoped event synchronously on the calling
+  thread (blocking for both Java and Python plugins). Receiving the thirteen
+  object-state `Before` transforms requires `turboism.cubism.model.intercept`,
+  including delivery through either wildcard root.
+- **Synchronous lifecycle barriers (`SYNCHRONOUS_LIFECYCLE_BARRIER`, 6 types)**:
+  `EditorExitEvent.{Before,On,After}` and
+  `ProjectFileLifecycleEvent.{Before,On,After}` are dispatched synchronously
+  via `publishRuntimeSync` so both Java and Python subscribers complete before
+  editor exit or file operations settle, with bounded timeout and
+  shutdown/unload deadlock protection for Python callbacks.
+- **Synchronous read-only observations (`SYNCHRONOUS_OBSERVATION`, 11 types)**:
+  Immutable observational `Before` records — `ActionInvocationEvent.Before`,
+  `AppearanceChangedEvent.Before`, `BackupLifecycleEvent.Before`,
+  `CubismOperationLifecycleEvent.Before`,
+  `EditorClipboardLifecycleEvent.Before`, `EditorStartupEvent.Before`,
+  `HistoryLifecycleEvent.Before`, `ModelUpdateEvent.Before`,
+  `PluginLifecycleEvent.Before`, `ProjectDocumentLifecycleEvent.Before`, and
+  `TextureAtlasLifecycleEvent.Before` — are dispatched synchronously on the
+  triggering thread via `publishRuntimeSync` for Java subscribers, and
+  delivered one-way asynchronously with slow-delivery telemetry for Python
+  subscribers to avoid blocking the host UI. Subscribers cannot veto or mutate
+  the operation through them.
+- **Asynchronous observations (`ASYNC`, 70 types)**:
+  All remaining `On`, `After`, and single-point fact/telemetry events are
+  queued through the per-owner asynchronous mailbox and support both
+  `EventThreadAffinity.ASYNC` and `EventThreadAffinity.UI`.
+
+- For the seven `BeforeVeto` states: `HistoryLifecycleEvent.BeforeVeto` covers the
   programmatic history move and every verified `CUndoManager` entry (`addEdit`,
   `undo`, `redo`, `clear`, `revert`, `undoRedoTo`);
   `EditorClipboardLifecycleEvent.BeforeVeto` covers the programmatic

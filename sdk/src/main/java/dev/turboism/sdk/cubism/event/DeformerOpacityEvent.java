@@ -20,6 +20,7 @@ public sealed interface DeformerOpacityEvent extends TurboismEvent
     Deformer deformer();
 
     /** Synchronous state published before the host opacity write. */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT)
     final class Before implements DeformerOpacityEvent, CancellableEvent {
         private final Deformer deformer;
         private final float requestedOpacity;
@@ -173,6 +174,7 @@ public sealed interface DeformerOpacityEvent extends TurboismEvent
      * @param oldOpacity the old opacity
      * @param newOpacity the new opacity
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record On(Deformer deformer, float oldOpacity, float newOpacity) implements DeformerOpacityEvent {
         /**
          * Creates a new {@code On} instance.
@@ -192,6 +194,7 @@ public sealed interface DeformerOpacityEvent extends TurboismEvent
      * @param deformer the deformer
      * @param finalOpacity the final opacity
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record After(Deformer deformer, float finalOpacity) implements DeformerOpacityEvent {
         /**
          * Creates a new {@code After} instance.

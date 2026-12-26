@@ -22,6 +22,7 @@ public sealed interface RotationDeformerBaseAngleEvent extends TurboismEvent
     RotationDeformer deformer();
 
     /** Synchronous state published before the host base-angle write. */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT)
     final class Before implements RotationDeformerBaseAngleEvent, CancellableEvent {
         private final RotationDeformer deformer;
         private final float requestedAngle;
@@ -175,6 +176,7 @@ public sealed interface RotationDeformerBaseAngleEvent extends TurboismEvent
      * @param oldAngle the old angle
      * @param newAngle the new angle
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record On(RotationDeformer deformer, float oldAngle, float newAngle) implements RotationDeformerBaseAngleEvent {
         /**
          * Creates a new {@code On} instance.
@@ -194,6 +196,7 @@ public sealed interface RotationDeformerBaseAngleEvent extends TurboismEvent
      * @param deformer the deformer
      * @param finalAngle the final angle
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record After(RotationDeformer deformer, float finalAngle) implements RotationDeformerBaseAngleEvent {
         /**
          * Creates a new {@code After} instance.

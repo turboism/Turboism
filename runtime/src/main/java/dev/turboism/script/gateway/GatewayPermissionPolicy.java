@@ -1404,8 +1404,9 @@ final class GatewayPermissionPolicy {
         public <T extends TurboismEvent> Registration subscribe(
                 final Class<T> type, final EventThreadAffinity threadAffinity, final Consumer<T> listener) {
             checkEventSubscriptionPermissions(type, narrowedChecker);
-            return delegate.subscribe(
-                    type, Objects.requireNonNull(threadAffinity, "threadAffinity"), filterListener(listener));
+            final EventThreadAffinity effectiveAffinity = Objects.requireNonNull(threadAffinity, "threadAffinity");
+            dev.turboism.core.event.RuntimeEventContractCatalog.requireThreadAffinityAllowed(type, effectiveAffinity);
+            return delegate.subscribe(type, effectiveAffinity, filterListener(listener));
         }
 
         @Override
@@ -1415,11 +1416,10 @@ final class GatewayPermissionPolicy {
                 final EventThreadAffinity threadAffinity,
                 final Consumer<T> listener) {
             checkEventSubscriptionPermissions(type, narrowedChecker);
+            final EventThreadAffinity effectiveAffinity = Objects.requireNonNull(threadAffinity, "threadAffinity");
+            dev.turboism.core.event.RuntimeEventContractCatalog.requireThreadAffinityAllowed(type, effectiveAffinity);
             return delegate.subscribe(
-                    type,
-                    Objects.requireNonNull(priority, "priority"),
-                    Objects.requireNonNull(threadAffinity, "threadAffinity"),
-                    filterListener(listener));
+                    type, Objects.requireNonNull(priority, "priority"), effectiveAffinity, filterListener(listener));
         }
 
         @Override

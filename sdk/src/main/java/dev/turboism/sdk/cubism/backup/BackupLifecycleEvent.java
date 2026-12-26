@@ -32,6 +32,7 @@ public sealed interface BackupLifecycleEvent extends TurboismEvent
      * @param trigger the pass trigger identity, for example {@code backupNow} or
      *     {@code backupAfterSave}
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_OBSERVATION)
     record Before(String trigger) implements BackupLifecycleEvent {
         /**
          * Creates a new {@code Before} instance.
@@ -51,6 +52,7 @@ public sealed interface BackupLifecycleEvent extends TurboismEvent
      * {@link #cancel(String)} within the callback scope to abort the backup pass before host
      * execution.
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT)
     final class BeforeVeto implements BackupLifecycleEvent, CancellableEvent {
 
         private final String trigger;
@@ -171,6 +173,7 @@ public sealed interface BackupLifecycleEvent extends TurboismEvent
      *
      * @param discoveredArtifacts the detached artifact metadata, never {@code null}
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record On(List<BackupArtifact> discoveredArtifacts) implements BackupLifecycleEvent {
         /**
          * Creates a new {@code On} instance.
@@ -187,6 +190,7 @@ public sealed interface BackupLifecycleEvent extends TurboismEvent
      *
      * @param completion the settled completion observation
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record After(BackupCompletedEvent completion) implements BackupLifecycleEvent {
         /**
          * Creates a new {@code After} instance.

@@ -58,6 +58,7 @@ public sealed interface HistoryLifecycleEvent extends TurboismEvent
      * @param kind the operation that is starting
      * @param targetPosition the requested cursor position, empty when the operation has none
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_OBSERVATION)
     record Before(Kind kind, Optional<Integer> targetPosition) implements HistoryLifecycleEvent {
         /**
          * Creates a new {@code Before} instance.
@@ -84,6 +85,7 @@ public sealed interface HistoryLifecycleEvent extends TurboismEvent
      * host runs it: the Undo stack and its cursor stay untouched, and the runtime publishes no
      * {@link Before}, {@link On}, {@link After} or derived phase for that invocation.</p>
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT)
     final class BeforeVeto implements HistoryLifecycleEvent, CancellableEvent {
 
         private final Kind kind;
@@ -216,6 +218,7 @@ public sealed interface HistoryLifecycleEvent extends TurboismEvent
      * @param entryCount the projected entry total after the operation
      * @param position the Undo cursor after the operation
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record On(Kind kind, int entryCount, int position) implements HistoryLifecycleEvent {
         /**
          * Creates a new {@code On} instance.
@@ -239,6 +242,7 @@ public sealed interface HistoryLifecycleEvent extends TurboismEvent
      * @param entryCount the projected entry total when the operation settled
      * @param position the Undo cursor when the operation settled
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record After(Kind kind, boolean succeeded, int entryCount, int position) implements HistoryLifecycleEvent {
         /**
          * Creates a new {@code After} instance.

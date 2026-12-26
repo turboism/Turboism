@@ -25,6 +25,7 @@ import java.util.Objects;
  * @param contractVersion semantic {@code MAJOR.MINOR.PATCH} version of the exported event contract
  * @param payload immutable pure-data payload map delivered to authorized subscribers
  */
+@TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
 public record PluginCustomEvent(String providerId, String eventId, String contractVersion, Map<String, ?> payload)
         implements TurboismEvent {
 

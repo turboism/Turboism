@@ -21,6 +21,7 @@ public sealed interface WarpDeformerGridEvent extends TurboismEvent
     WarpDeformer deformer();
 
     /** Synchronous state published before the host grid replacement. */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT)
     final class Before implements WarpDeformerGridEvent, CancellableEvent {
         private final WarpDeformer deformer;
         private final WarpGrid requestedGrid;
@@ -173,6 +174,7 @@ public sealed interface WarpDeformerGridEvent extends TurboismEvent
      * @param oldGrid the old grid
      * @param newGrid the new grid
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record On(WarpDeformer deformer, WarpGrid oldGrid, WarpGrid newGrid) implements WarpDeformerGridEvent {
         /**
          * Creates a new {@code On} instance.
@@ -194,6 +196,7 @@ public sealed interface WarpDeformerGridEvent extends TurboismEvent
      * @param deformer the deformer
      * @param finalGrid the final grid
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record After(WarpDeformer deformer, WarpGrid finalGrid) implements WarpDeformerGridEvent {
         /**
          * Creates a new {@code After} instance.

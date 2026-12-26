@@ -69123,12 +69123,130 @@
           ],
           "fields": {},
           "is_dataclass": false,
-          "methods": {}
+          "methods": {
+            "allows_thread_affinity": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "type[Any] | str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "event_type"
+                  },
+                  {
+                    "annotation": "EventThreadAffinity",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "thread_affinity"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "declared_delivery_mode": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "type[Any] | str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "event_type"
+                  }
+                ],
+                "return_annotation": "TurboismEvent.DeliveryMode | None"
+              }
+            ],
+            "includes_synchronous_subtypes": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "type[Any] | str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "event_type"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "is_synchronous": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "type[Any] | str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "event_type"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "TurboismEvent.DeliveryMode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ASYNC": {
+              "annotation": "TurboismEvent.DeliveryMode",
+              "has_default": false,
+              "order": 0
+            },
+            "SYNCHRONOUS_INTERCEPT": {
+              "annotation": "TurboismEvent.DeliveryMode",
+              "has_default": false,
+              "order": 3
+            },
+            "SYNCHRONOUS_LIFECYCLE_BARRIER": {
+              "annotation": "TurboismEvent.DeliveryMode",
+              "has_default": false,
+              "order": 2
+            },
+            "SYNCHRONOUS_OBSERVATION": {
+              "annotation": "TurboismEvent.DeliveryMode",
+              "has_default": false,
+              "order": 1
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "is_python_synchronous": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "is_synchronous": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ]
+          }
         }
       },
-      "constants": {},
+      "constants": {
+        "DeliveryMode": {
+          "annotation": null
+        }
+      },
       "exports": [
         "CancellableEvent",
+        "DeliveryMode",
         "EventBus",
         "EventPriority",
         "EventSubscriberHandler",

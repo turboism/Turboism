@@ -11,14 +11,24 @@ Every `*Event` type in the SDK belongs explicitly to one of two tiers (in additi
 Lifecycle and state-mutation events that bracket an operation or state transition expose nested `Before`, `On`, and `After` phases and implement `TurboismEvent`.
 
 - **`Before`**: Always dispatched **synchronously on the triggering thread** before the target operation or host state transition runs.
-  - **Cancellable / transformable `Before`** (e.g., `PluginConfigChangedEvent.Before`, `ParameterValueEvent.Before`, `PartOpacityEvent.Before`, `PartNameEvent.Before`, `DrawableVisibilityEvent.Before`, `DrawableLockEvent.Before`, `DrawableOpacityEvent.Before`, `DrawableGeometryEvent.Before`, `DeformerVisibilityEvent.Before`, `DeformerLockEvent.Before`, `DeformerOpacityEvent.Before`, `RotationDeformerBaseAngleEvent.Before`, `RotationDeformerFormEvent.Before`, `WarpDeformerGridEvent.Before`): dispatched via `RuntimeEventBroker.publishRuntimeCancelable` or `RuntimeEventBroker.publishRuntimeTransform`, requiring the corresponding intercept/write permission.
-  - **Observational `Before`** (e.g., `ActionInvocationEvent.Before`, `AppearanceChangedEvent.Before`, `BackupLifecycleEvent.Before`, `CubismOperationLifecycleEvent.Before`, `EditorClipboardLifecycleEvent.Before`, `EditorExitEvent.Before`, `EditorStartupEvent.Before`, `HistoryLifecycleEvent.Before`, `ModelUpdateEvent.Before`, `PluginLifecycleEvent.Before`, `ProjectDocumentLifecycleEvent.Before`, `ProjectFileLifecycleEvent.Before`, `TextureAtlasLifecycleEvent.Before`): dispatched via `RuntimeEventBroker.publishRuntimeSync`, requiring only the corresponding read/observe permission (never an intercept permission).
-- **`On`**: Dispatched when the operation is underway / applied.
-- **`After`**: Dispatched once the operation has settled (carrying final outcome or error metadata).
+  - **Cancellable / transformable `Before` (`DeliveryMode.SYNCHRONOUS_INTERCEPT`, 21 types)**: the 13 mutable object-state `Before` transform states (`ParameterValueEvent.Before`, `PartOpacityEvent.Before`, `PartNameEvent.Before`, `DrawableVisibilityEvent.Before`, `DrawableLockEvent.Before`, `DrawableOpacityEvent.Before`, `DrawableGeometryEvent.Before`, `DeformerVisibilityEvent.Before`, `DeformerLockEvent.Before`, `DeformerOpacityEvent.Before`, `RotationDeformerBaseAngleEvent.Before`, `RotationDeformerFormEvent.Before`, `WarpDeformerGridEvent.Before`), `PluginConfigChangedEvent.Before`, and the 7 pre-veto states (`ActionInvocationEvent.BeforeVeto`, `BackupLifecycleEvent.BeforeVeto`, `EditorClipboardLifecycleEvent.BeforeVeto`, `EditorExitEvent.BeforeVeto`, `HistoryLifecycleEvent.BeforeVeto`, `ProjectFileLifecycleEvent.BeforeVeto`, `TextureAtlasLifecycleEvent.BeforeVeto`). Dispatched via `RuntimeEventBroker.publishRuntimeCancellable*` or `RuntimeEventBroker.publishRuntimeTransform`, requiring the corresponding intercept/write permission.
+  - **Synchronous lifecycle barrier phases (`DeliveryMode.SYNCHRONOUS_LIFECYCLE_BARRIER`, 6 types)**: `EditorExitEvent.{Before,On,After}` and `ProjectFileLifecycleEvent.{Before,On,After}`. Dispatched via `RuntimeEventBroker.publishRuntimeSync` so both Java and Python subscribers complete before the host exit or file operation finishes.
+  - **Observational `Before` (`DeliveryMode.SYNCHRONOUS_OBSERVATION`, 11 types)**: `ActionInvocationEvent.Before`, `AppearanceChangedEvent.Before`, `BackupLifecycleEvent.Before`, `CubismOperationLifecycleEvent.Before`, `EditorClipboardLifecycleEvent.Before`, `EditorStartupEvent.Before`, `HistoryLifecycleEvent.Before`, `ModelUpdateEvent.Before`, `PluginLifecycleEvent.Before`, `ProjectDocumentLifecycleEvent.Before`, and `TextureAtlasLifecycleEvent.Before`. Dispatched via `RuntimeEventBroker.publishRuntimeSync` for Java subscribers and delivered one-way asynchronously with slow-delivery telemetry for Python subscribers.
+- **`On`**: Dispatched when the operation is underway / applied (`ASYNC` except for `EditorExitEvent.On` and `ProjectFileLifecycleEvent.On`, which are `SYNCHRONOUS_LIFECYCLE_BARRIER`).
+- **`After`**: Dispatched once the operation has settled, carrying final outcome or error metadata (`ASYNC` except for `EditorExitEvent.After` and `ProjectFileLifecycleEvent.After`, which are `SYNCHRONOUS_LIFECYCLE_BARRIER`).
+
+#### Declarative Delivery Contract (`@TurboismEvent.Delivery`)
+
+Every concrete SDK `TurboismEvent` class declares an explicit `@TurboismEvent.Delivery(TurboismEvent.DeliveryMode)` annotation as the single source of truth for:
+
+- Compile-time annotation processing (`SubscribeEventProcessor`)
+- Runtime subscription validation (`RuntimeEventContractCatalog`, `RuntimeEventBroker`, `PluginEventBus`, `EntrypointSubscriberCatalog`, `GeneratedSubscriberCatalogLoader`, `GatewayPermissionPolicy`)
+- Runtime event bus publication path checks (`RuntimeEventBroker.publishRuntime*`)
+- Python SDK dispatch metadata (`_dispatch_table.py`'s `EVENT_DELIVERY_MODES`) and 3-tier Python gateway routing (`PythonSdkGatewaySession`)
 
 #### Synchronous veto short-circuit
 
-Every `CancellableEvent` `Before` state shares one cancelled-path contract: `cancel(reason)` is terminal for that invocation. The runtime then publishes **no phase of any family** for it — no `Before`, no `On`, and no `After`, including derived `ProjectDocumentLifecycleEvent` and `CubismOperationLifecycleEvent` phases — and runs no legacy plugin hook. This covers all seventeen synchronous veto paths: the thirteen Layer 1 object transform `Before` states, the two project/exit pre-veto states (`ProjectFileLifecycleEvent.BeforeVeto`, `EditorExitEvent.BeforeVeto`), and the action/backup pre-veto states (`ActionInvocationEvent.BeforeVeto`, `BackupLifecycleEvent.BeforeVeto`).
+Every `CancellableEvent` `Before` / `BeforeVeto` state shares one cancelled-path contract: `cancel(reason)` is terminal for that invocation. The runtime then publishes **no phase of any family** for it — no `Before`, no `On`, and no `After`, including derived `ProjectDocumentLifecycleEvent` and `CubismOperationLifecycleEvent` phases — and runs no legacy plugin hook. This covers all twenty-one synchronous veto/transform paths: the thirteen Layer 1 object transform `Before` states, `PluginConfigChangedEvent.Before`, and the seven pre-veto states (`ProjectFileLifecycleEvent.BeforeVeto`, `EditorExitEvent.BeforeVeto`, `ActionInvocationEvent.BeforeVeto`, `BackupLifecycleEvent.BeforeVeto`, `HistoryLifecycleEvent.BeforeVeto`, `EditorClipboardLifecycleEvent.BeforeVeto`, `TextureAtlasLifecycleEvent.BeforeVeto`).
 
 An `After` therefore always has its matching `Before`, which is why subscribers that react to `After` must still check `succeeded()`: an operation the host rejects or fails *after* the `Before` phase is published as a paired `After` with `succeeded=false`, and that outcome means the document surface did not change.
 
@@ -51,15 +61,15 @@ This boundary is an exception, not a gap. Every event family that brackets a con
 | `DrawableOpacityEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeTransform`) |
 | `DrawableVisibilityEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeTransform`) |
 | `EditorClipboardLifecycleEvent` | `dev.turboism.sdk.cubism.event` | Synchronous observation (`publishRuntimeSync`) |
-| `EditorExitEvent` | `dev.turboism.sdk.cubism.event` | Synchronous observation (`publishRuntimeSync` for all 3 phases) |
-| `EditorStartupEvent` | `dev.turboism.sdk.cubism.event` | Synchronous observation (`publishRuntimeSync` for `Before`, retained `After`) |
-| `HistoryLifecycleEvent` | `dev.turboism.sdk.cubism.event` | Synchronous observation (`publishRuntimeSync`) |
-| `ModelUpdateEvent` | `dev.turboism.sdk.cubism.event` | Synchronous observation (`publishRuntimeSync`) |
-| `ParameterValueEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeTransform`) |
-| `PartNameEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeTransform`) |
-| `PartOpacityEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeTransform`) |
-| `ProjectDocumentLifecycleEvent` | `dev.turboism.sdk.cubism.event` | Synchronous observation (`publishRuntimeSync`) |
-| `ProjectFileLifecycleEvent` | `dev.turboism.sdk.cubism.event` | Synchronous observation (`publishRuntimeSync`) |
+| `EditorExitEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_LIFECYCLE_BARRIER` (`publishRuntimeSync` for all 3 phases; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
+| `EditorStartupEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSyncRetained` for `Before`, retained `After`) |
+| `HistoryLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
+| `ModelUpdateEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`) |
+| `ParameterValueEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_INTERCEPT` (`publishRuntimeCancellableTransform`) |
+| `PartNameEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_INTERCEPT` (`publishRuntimeCancellableTransform`) |
+| `PartOpacityEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_INTERCEPT` (`publishRuntimeCancellableTransform`) |
+| `ProjectDocumentLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_OBSERVATION` (`publishRuntimeSync`) |
+| `ProjectFileLifecycleEvent` | `dev.turboism.sdk.cubism.event` | `SYNCHRONOUS_LIFECYCLE_BARRIER` (`publishRuntimeSync` for all 3 phases; `BeforeVeto` is `SYNCHRONOUS_INTERCEPT`) |
 | `RotationDeformerBaseAngleEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeTransform`) |
 | `RotationDeformerFormEvent` | `dev.turboism.sdk.cubism.event` | Synchronous transform (`publishRuntimeTransform`) |
 | `TextureAtlasLifecycleEvent` | `dev.turboism.sdk.cubism.event` | Synchronous observation (`publishRuntimeSync`) |
@@ -106,16 +116,24 @@ These types are callback/payload carriers rather than `EventBus` events:
    - Executes directly on the caller's thread using `EventOwnerGenerations.OwnerMailbox.beginSynchronousDeliverySnapshot` and `EventDeliveryPipeline.mayDeliver` so unload barriers and lifecycle state checks are honored.
    - Exceptions thrown by any subscriber are isolated (`SUBSCRIBER_FAILED` diagnostic) and never prevent subsequent subscribers or the host operation from running.
    - Slow subscribers exceeding the broker's slow-delivery threshold emit a deduplicated `SUBSCRIBER_SLOW` diagnostic via `EventDeliveryDiagnostics` without interrupting the subscriber.
-2. **Synchronous Editor Exit (`EditorExitEvent`)**:
-   - `EditorExitEvent.Before`, `EditorExitEvent.On`, and `EditorExitEvent.After` are all dispatched synchronously via `publishRuntimeSync` so plugins always receive exit notifications before the JVM shuts down.
-3. **Retained Late-Subscriber Replay (`publishRuntimeRetained`)**:
+2. **Synchronous Lifecycle Barriers (`EditorExitEvent` & `ProjectFileLifecycleEvent`)**:
+   - `EditorExitEvent.{Before,On,After}` and `ProjectFileLifecycleEvent.{Before,On,After}` declare `DeliveryMode.SYNCHRONOUS_LIFECYCLE_BARRIER` and are dispatched synchronously via `publishRuntimeSync` so both Java and Python plugins complete before the JVM exits or the file operation settles.
+   - Python synchronous barrier calls enforce bounded timeouts and immediately abort if the gateway session or companion worker closes during shutdown or plugin unload, preventing shutdown deadlocks.
+3. **Thread Affinity (`EventThreadAffinity.UI`)**:
+   - `EventThreadAffinity.UI` is strictly rejected at compile time (`SubscribeEventProcessor`) and across all runtime subscription entrypoints for every synchronous event (`isSynchronous() == true`) and for every supertype or sealed family root containing synchronous subtypes (`TurboismEvent`, `EventBus.TurboismEvent`, `CancellableEvent`, and Tier 1 sealed family roots). There is no silent fallback to asynchronous delivery.
+4. **Tiered Python Plugin Delivery (`PythonSdkGatewaySession`)**:
+   - **Tier 1 (`SYNCHRONOUS_INTERCEPT`)**: synchronous blocking so vetoes and candidate mutations propagate to `RuntimeEventBroker`.
+   - **Tier 2 (`SYNCHRONOUS_LIFECYCLE_BARRIER`)**: synchronous barrier for `EditorExitEvent.{Before,On,After}` and `ProjectFileLifecycleEvent.{Before,On,After}` with bounded timeouts and shutdown/unload abort protection.
+   - **Tier 3 (`SYNCHRONOUS_OBSERVATION` and `ASYNC`)**: one-way asynchronous delivery with slow-delivery and failure telemetry, avoiding EDT blocking on high-frequency observational events.
+5. **Retained Late-Subscriber Replay (`publishRuntimeRetained`)**:
    - `EditorStartupEvent.After`, `PreviewFocusEvent`, `HostTableEvent`, and `HostPanelSurfaceEvent` are retained in `RuntimeEventBroker` so plugins enabled after initial startup or surface discovery still observe the current state once upon activation.
-4. **Permission Alignment**:
+6. **Permission Alignment**:
    - Observational `Before` events (including `CubismOperationLifecycleEvent.Before` and `ModelUpdateEvent.Before`) require only the corresponding read/observe permission (`turboism.cubism.model.observe`), never an intercept permission.
    - All runtime-owned events (including the 5 bridged domain events) are registered in `RuntimeEventContractCatalog` so plugins cannot forge them via `EventBus.publish`.
 
 ## 3. Rules for Adding New SDK Events
 
 1. Decide whether the new event represents a **Tier 1** lifecycle/operation transition (must implement `TurboismEvent` and declare `Before`, `On`, `After`, with `Before` dispatched synchronously) or a **Tier 2** single-point fact/telemetry/carrier event.
-2. Register the new event class in `SdkEventStratificationContractTest` and update this document.
-3. If the event is runtime-owned (`implements TurboismEvent`), register it in both `RuntimeEventContractCatalog` and `EventSubscriptionPermissionCatalog`.
+2. Annotate every concrete `TurboismEvent` class with an explicit `@TurboismEvent.Delivery(TurboismEvent.DeliveryMode)` matching its runtime publication path.
+3. Register the new event class in `SdkEventStratificationContractTest` and update this document.
+4. If the event is runtime-owned (`implements TurboismEvent`), register it in both `RuntimeEventContractCatalog` and `EventSubscriptionPermissionCatalog`.

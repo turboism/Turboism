@@ -19,6 +19,7 @@ import java.util.Objects;
  * @param currentSelection the current selection
  */
 @CubismEditor
+@TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
 public record SelectionChangedEvent(SelectionSummary previousSelection, SelectionSummary currentSelection)
         implements TurboismEvent {
     /**

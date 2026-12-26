@@ -8,6 +8,7 @@ import java.util.Objects;
  *
  * @param snapshot the snapshot
  */
+@TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
 public record SceneTableSnapshotEvent(SceneTableService.TableSnapshot snapshot) implements TurboismEvent {
     /**
      * Creates a new {@code SceneTableSnapshotEvent} instance.

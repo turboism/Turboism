@@ -1,7 +1,9 @@
 package dev.turboism.eventprocessor;
 
+import dev.turboism.sdk.event.EventThreadAffinity;
 import dev.turboism.sdk.event.GeneratedSubscriberCatalog;
 import dev.turboism.sdk.event.SubscribeEvent;
+import dev.turboism.sdk.event.TurboismEvent;
 import java.io.IOException;
 import java.io.Writer;
 import java.util.ArrayList;
@@ -35,6 +37,8 @@ import javax.tools.StandardLocation;
 public final class SubscribeEventProcessor extends AbstractProcessor {
 
     private static final String EVENT_ROOT = "dev.turboism.sdk.event.EventBus.TurboismEvent";
+    private static final String SDK_EVENT_ROOT = "dev.turboism.sdk.event.TurboismEvent";
+    private static final String CANCELLABLE_EVENT = "dev.turboism.sdk.event.CancellableEvent";
     private static final String SERVICE = GeneratedSubscriberCatalog.class.getName();
 
     private final Set<String> generatedCatalogs = new TreeSet<>();
@@ -132,8 +136,54 @@ public final class SubscribeEventProcessor extends AbstractProcessor {
                 || !declared.getTypeArguments().isEmpty()) {
             error(method, "subscriber parameter must be a concrete reifiable event type");
             valid = false;
+        } else {
+            final SubscribeEvent annotation = method.getAnnotation(SubscribeEvent.class);
+            if (annotation != null
+                    && annotation.thread() == EventThreadAffinity.UI
+                    && includesSynchronousSubtypes(declared, new HashSet<>())) {
+                final String typeName = declared.asElement() instanceof TypeElement typeElement
+                        ? typeElement.getQualifiedName().toString()
+                        : declared.toString();
+                error(
+                        method,
+                        "EventThreadAffinity.UI is not permitted for synchronous event type or family root "
+                                + typeName
+                                + "; use EventThreadAffinity.ASYNC");
+                valid = false;
+            }
         }
         return valid;
+    }
+
+    private boolean includesSynchronousSubtypes(final TypeMirror type, final Set<String> visited) {
+        if (!(type instanceof DeclaredType declared) || !(declared.asElement() instanceof TypeElement typeElement)) {
+            return false;
+        }
+        final String qualifiedName = typeElement.getQualifiedName().toString();
+        if (!visited.add(qualifiedName)) {
+            return false;
+        }
+        if (EVENT_ROOT.equals(qualifiedName) || SDK_EVENT_ROOT.equals(qualifiedName)) {
+            return true;
+        }
+        final TurboismEvent.Delivery delivery = typeElement.getAnnotation(TurboismEvent.Delivery.class);
+        if (delivery != null) {
+            if (delivery.value().isSynchronous()) {
+                return true;
+            }
+        } else {
+            final TypeElement cancellable = processingEnv.getElementUtils().getTypeElement(CANCELLABLE_EVENT);
+            if (cancellable != null
+                    && processingEnv.getTypeUtils().isAssignable(typeElement.asType(), cancellable.asType())) {
+                return true;
+            }
+        }
+        for (TypeMirror permitted : typeElement.getPermittedSubclasses()) {
+            if (includesSynchronousSubtypes(permitted, visited)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void generate(final TypeElement owner, final List<ExecutableElement> discovered) {

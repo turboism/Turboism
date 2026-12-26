@@ -18,6 +18,7 @@ import java.util.Objects;
  * @param statuses the statuses
  */
 @CubismEditor
+@TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
 public record BackupCompletedEvent(
         long completedAtMillis, List<BackupArtifact> artifacts, List<BackupDocumentStatus> statuses)
         implements TurboismEvent {

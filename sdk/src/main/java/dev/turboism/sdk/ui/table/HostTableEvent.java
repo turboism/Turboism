@@ -11,6 +11,7 @@ import java.util.Objects;
  * @param surface the target host table handle, never {@code null}
  */
 @CubismEditor
+@TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
 public record HostTableEvent(Kind kind, HostTableSurface surface) implements TurboismEvent {
 
     /**

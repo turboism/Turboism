@@ -20,6 +20,7 @@ public sealed interface DeformerVisibilityEvent extends TurboismEvent
     Deformer deformer();
 
     /** Synchronous state published before the host visibility write. */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT)
     final class Before implements DeformerVisibilityEvent, CancellableEvent {
         private final Deformer deformer;
         private final boolean requestedVisible;
@@ -173,6 +174,7 @@ public sealed interface DeformerVisibilityEvent extends TurboismEvent
      * @param oldVisible the old visible
      * @param newVisible the new visible
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record On(Deformer deformer, boolean oldVisible, boolean newVisible) implements DeformerVisibilityEvent {
         /**
          * Creates a new {@code On} instance.
@@ -192,6 +194,7 @@ public sealed interface DeformerVisibilityEvent extends TurboismEvent
      * @param deformer the deformer
      * @param finalVisible the final visible
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record After(Deformer deformer, boolean finalVisible) implements DeformerVisibilityEvent {
         /**
          * Creates a new {@code After} instance.
