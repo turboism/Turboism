@@ -2516,6 +2516,212 @@ class HistoryPanelServiceTest {
         assertEquals("Artmesh icon " + longName + " Set opacity", rows.get(1).label());
     }
 
+    @Test
+    void standardizedDecoderValueTokensLocalizeAcrossAllFiveLocalesWithoutEnglishDebugLeaks() {
+        final String unknown = dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("UNKNOWN");
+        final List<HistoryEntry> entries = List.of(
+                tokenEntry(
+                        0,
+                        "EDITABLE_MESH",
+                        "mesh-1",
+                        "meshGeometry",
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "SUMMARY_LIST",
+                                List.of(
+                                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                                "MESH_POINT_COUNT", "4"),
+                                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                                "DOMAIN_POINTS",
+                                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                                        "ITEM_COUNT", "4")),
+                                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                                "MESH_EDGES",
+                                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                                        "ITEM_COUNT", "2")),
+                                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                                "MESH_DELAUNAY",
+                                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(
+                                                        false)))),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "SUMMARY_LIST",
+                                List.of(
+                                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                                "MESH_TARGET_MESHES",
+                                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                                        "ENTRY_COUNT", "2")),
+                                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                                "MESH_STROKED_PATHS",
+                                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                                        "ITEM_COUNT", "3")),
+                                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                                "MESH_MERGED_PATH",
+                                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(true)),
+                                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                                "MESH_WEIGHT_INFO",
+                                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(
+                                                        true))))),
+                tokenEntry(
+                        1,
+                        "ART_MESH",
+                        "m-topo",
+                        "meshTopology",
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("MESH_TOPOLOGY", "2", "1"),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("MESH_TOPOLOGY", "3", "2")),
+                tokenEntry(
+                        2,
+                        "TRACK",
+                        "t-fa",
+                        "formAnimation",
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "FORM_ANIMATION_ALL_FRAMES", "1", "2", "0", "0"),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "FORM_ANIMATION_ALL_FRAMES", "1", "3", "1", "2")),
+                tokenEntry(
+                        3,
+                        "ART_MESH",
+                        "m-pts",
+                        "vertexPositions",
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("POINTS_COUNT", "4"),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("POINTS_CHANGED", "5", "2")),
+                tokenEntry(
+                        4,
+                        "MOVIE_TRACK",
+                        "mt-1",
+                        "movieBounds",
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "MOVIE_TRACK_BOUNDS", "0", "0", "120"),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "MOVIE_TRACK_BOUNDS", "10", "5", "100")),
+                tokenEntry(
+                        5,
+                        "PHYSICS_PRESET",
+                        "pp-1",
+                        "physicsPreset",
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "PHYSICS_PRESET_SUMMARY", "1", unknown, "2"),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "PHYSICS_SETTINGS_SET_SUMMARY", "3", unknown)),
+                tokenEntry(
+                        6,
+                        "SCENE_BLENDING_SETTINGS",
+                        "sb-1",
+                        "sceneBlendingSettings",
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "SCENE_BLENDING_SETTINGS_SUMMARY", "1", unknown),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "SCENE_BLENDING_SETTINGS_SUMMARY", "2", "4")),
+                tokenEntry(
+                        7,
+                        "LEGACY_UI_EDIT",
+                        "lu-1",
+                        "legacyUiState",
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("PARAM_COUNT", "1"),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "PAINT_GRADIENT", "rgba(0,1,0,1)", "rgba(0,0,1,1)")),
+                tokenEntry(
+                        8,
+                        "LEGACY_UI_EDIT",
+                        "lu-2",
+                        "legacyUiState",
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("PAINT_NAMED", "Custom"),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("PAINT_GENERIC")),
+                tokenEntry(
+                        9,
+                        "LEGACY_UI_EDIT",
+                        "lu-3",
+                        "legacyUiState",
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("OPACITY_VALUE", "0.75"),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "STROKE_OPACITY_VALUE", "0.5")),
+                tokenEntry(
+                        10,
+                        "LEGACY_UI_EDIT",
+                        "lu-4",
+                        "legacyUiState",
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("POINT_WEIGHT", "1.5"),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "NAMED_POINT_WEIGHT", "Draw_1", "2.5")));
+
+        final HistorySnapshot snapshot = available(10, entries.size(), entries.size(), entries, true, false);
+        final List<String> debugLeaks = List.of(
+                "@hv:",
+                "pointCount=",
+                "vertices=",
+                "triangles=",
+                "globalTargets=",
+                "points=",
+                "changed=",
+                "start=",
+                "offset=",
+                "duration=",
+                "model=",
+                "input=",
+                "output=",
+                "count=",
+                "fps=",
+                "playlists=",
+                "sceneGroups=",
+                "params[",
+                "gradient(",
+                "paint[",
+                "opacity=",
+                "strokeOpacity=",
+                "point(w=",
+                "(w=",
+                "size=",
+                "len=");
+        for (final String bundle : List.of("en", "zh_Hans", "zh_Hant", "ja", "ko")) {
+            final var localization = bundleLocalization(bundle);
+            final List<PanelView.Toggle> rows =
+                    toggles(service(new FakeHistory(snapshot), new RecordingUiHost(), localization)
+                            .render(snapshot));
+            assertEquals(entries.size(), rows.size(), bundle);
+            final String unknownText = localization.text("history.value.unknown");
+            for (final PanelView.Toggle row : rows) {
+                final String label = row.label();
+                for (final String leak : debugLeaks) {
+                    assertFalse(label.contains(leak), bundle + " leaked '" + leak + "' in: " + label);
+                }
+            }
+            assertTrue(
+                    rows.get(5).label().contains(unknownText),
+                    bundle + ": " + rows.get(5).label());
+            assertTrue(
+                    rows.get(6).label().contains(unknownText),
+                    bundle + ": " + rows.get(6).label());
+            assertFalse(
+                    rows.get(5).label().contains("?"),
+                    bundle + ": " + rows.get(5).label());
+            assertFalse(
+                    rows.get(6).label().contains("?"),
+                    bundle + ": " + rows.get(6).label());
+        }
+    }
+
+    private static HistoryEntry tokenEntry(
+            final int index,
+            final String targetType,
+            final String targetId,
+            final String property,
+            final String before,
+            final String after) {
+        return new HistoryEntry(
+                index,
+                "Token edit " + index,
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("std-tok-" + index)),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Token edit " + index,
+                        HistoryAction.DetailLevel.FULL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(new HistoryTarget(targetType, Optional.of(targetId), Optional.of(targetId))),
+                        List.of(HistoryChange.set(0, property, before, after)),
+                        Optional.empty(),
+                        Optional.empty()));
+    }
+
     private static PanelView renderWithBundle(final HistorySnapshot snapshot) {
         return service(new FakeHistory(snapshot), new RecordingUiHost(), bundleLocalization("messages"))
                 .render(snapshot);

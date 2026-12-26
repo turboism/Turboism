@@ -38,7 +38,7 @@ final class Cubism5AndAnimationHistoryDecoderTest {
 
         final PhysicsSetDouble setTarget = new PhysicsSetDouble();
         final NativeHistoryDecodeResult setResult =
-                registry.decode(resolver, new SimpleUndoDouble(setTarget), "Physics edit");
+                registry.decode(resolver, new SimpleUndoDouble(setTarget), "Physics edit", true);
         assertDecodedOperation(
                 setResult, CubismOperation.UPDATE_PHYSICS_SETTINGS, "PHYSICS_SETTINGS", "physics-settings");
 
@@ -54,7 +54,7 @@ final class Cubism5AndAnimationHistoryDecoderTest {
 
         final MotionSyncSetDouble setTarget = new MotionSyncSetDouble();
         final NativeHistoryDecodeResult setResult =
-                registry.decode(resolver, new SimpleUndoDouble(setTarget), "MotionSync edit");
+                registry.decode(resolver, new SimpleUndoDouble(setTarget), "MotionSync edit", true);
         assertDecodedOperation(setResult, CubismOperation.REPLACE_MOTION_SYNC_SETTINGS, "MOTION_SYNC", "motion-sync");
 
         final MotionSyncSourceDouble sourceTarget = new MotionSyncSourceDouble(new HostId("MsSetting1"), "Mouth");
@@ -69,7 +69,7 @@ final class Cubism5AndAnimationHistoryDecoderTest {
 
         final EffectParameterGroupsDouble target = new EffectParameterGroupsDouble();
         final NativeHistoryDecodeResult result =
-                registry.decode(resolver, new SimpleUndoDouble(target), "Edit effect parameter groups");
+                registry.decode(resolver, new SimpleUndoDouble(target), "Edit effect parameter groups", true);
         assertDecodedOperation(
                 result,
                 CubismOperation.REPLACE_EFFECT_PARAMETER_GROUPS,
@@ -84,7 +84,7 @@ final class Cubism5AndAnimationHistoryDecoderTest {
         final ControllableSourceDouble owner = new ControllableSourceDouble(new HostId("Mesh1"), "Hair");
         final ControllerExtensionDouble ext = new ControllerExtensionDouble(owner);
         final NativeHistoryDecodeResult simpleResult =
-                registry.decode(resolver, new SimpleUndoDouble(ext), "Deform path edit");
+                registry.decode(resolver, new SimpleUndoDouble(ext), "Deform path edit", true);
         assertDecodedOperation(simpleResult, CubismOperation.UPDATE_DEFORMER_PROPERTIES, "DEFORM_PATH", "Mesh1");
 
         final AddRemoveExtensionDouble addExt = new AddRemoveExtensionDouble(owner, true, ext);
@@ -115,12 +115,12 @@ final class Cubism5AndAnimationHistoryDecoderTest {
         final ControllableSourceDouble owner = new ControllableSourceDouble(new HostId("Mesh1"), "Face");
         final MorphTargetSetDouble setTarget = new MorphTargetSetDouble(owner);
         final NativeHistoryDecodeResult setResult =
-                registry.decode(resolver, new SimpleUndoDouble(setTarget), "Edit blend shape set");
+                registry.decode(resolver, new SimpleUndoDouble(setTarget), "Edit blend shape set", true);
         assertDecodedOperation(setResult, CubismOperation.UPDATE_BLEND_SHAPE_BINDING, "BLEND_SHAPE_BINDING", "Mesh1");
 
         final MorphTargetDouble morphTarget = new MorphTargetDouble(owner);
         final NativeHistoryDecodeResult keyformResult =
-                registry.decode(resolver, new SimpleUndoDouble(morphTarget), "Edit blend shape keyform");
+                registry.decode(resolver, new SimpleUndoDouble(morphTarget), "Edit blend shape keyform", true);
         assertDecodedOperation(
                 keyformResult, CubismOperation.UPDATE_BLEND_SHAPE_KEYFORM, "BLEND_SHAPE_KEYFORM", "Mesh1");
 
@@ -156,7 +156,7 @@ final class Cubism5AndAnimationHistoryDecoderTest {
         final ControllableSourceDouble owner = new ControllableSourceDouble(new HostId("MeshHair"), "Hair");
         final AutoYureExtensionDouble ext = new AutoYureExtensionDouble(owner);
         final NativeHistoryDecodeResult simpleResult =
-                registry.decode(resolver, new SimpleUndoDouble(ext), "AutoYure edit");
+                registry.decode(resolver, new SimpleUndoDouble(ext), "AutoYure edit", true);
         assertDecodedOperation(simpleResult, CubismOperation.UPDATE_AUTO_YURE_BINDING, "AUTO_YURE", "MeshHair");
 
         final AddRemoveExtensionDouble addExt = new AddRemoveExtensionDouble(owner, true, ext);
@@ -219,7 +219,7 @@ final class Cubism5AndAnimationHistoryDecoderTest {
         final ControllableSourceDouble owner = new ControllableSourceDouble(new HostId("DeformerHead"), "Head");
         final Rotate3DExtensionDouble ext = new Rotate3DExtensionDouble(owner);
         final NativeHistoryDecodeResult simpleResult =
-                registry.decode(resolver, new SimpleUndoDouble(ext), "Rotate3D edit");
+                registry.decode(resolver, new SimpleUndoDouble(ext), "Rotate3D edit", true);
         assertDecodedOperation(simpleResult, CubismOperation.UPDATE_DEFORMER_PROPERTIES, "ROTATE_3D", "DeformerHead");
 
         final AddRemoveExtensionDouble addExt = new AddRemoveExtensionDouble(owner, true, ext);
@@ -238,12 +238,12 @@ final class Cubism5AndAnimationHistoryDecoderTest {
 
         final AnimationDouble anim = new AnimationDouble("MainAnim");
         final NativeHistoryDecodeResult animResult =
-                registry.decode(resolver, new SimpleUndoDouble(anim), "Manage scenes");
+                registry.decode(resolver, new SimpleUndoDouble(anim), "Manage scenes", true);
         assertDecodedOperation(animResult, CubismOperation.MANAGE_ANIMATION_SCENES, "ANIMATION_DOCUMENT", "MainAnim");
 
         final SceneSourceDouble scene = new SceneSourceDouble(new HostGuid("scene-guid-1"), "Scene1");
         final NativeHistoryDecodeResult sceneSimple =
-                registry.decode(resolver, new SimpleUndoDouble(scene), "Scene edit");
+                registry.decode(resolver, new SimpleUndoDouble(scene), "Scene edit", true);
         assertDecodedOperation(sceneSimple, CubismOperation.UPDATE_ANIMATION_SCENE, "ANIMATION_SCENE", "scene-guid-1");
 
         final TrackSourceDouble trackBefore =

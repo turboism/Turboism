@@ -17,6 +17,7 @@ import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -367,9 +368,8 @@ final class SwingMovieTrackUndoDecoder {
         if (start.isEmpty() || offset.isEmpty() || duration.isEmpty()) {
             return Optional.empty();
         }
-        return Optional.of("start=" + start.orElseThrow()
-                + ",offset=" + offset.orElseThrow()
-                + ",duration=" + duration.orElseThrow());
+        return Optional.of(HistoryVocabulary.encodeValueToken(
+                "MOVIE_TRACK_BOUNDS", start.orElseThrow(), offset.orElseThrow(), duration.orElseThrow()));
     }
 
     private static HistoryTarget trackTarget(final VerifiedMemberResolver resolver, final Optional<Object> trackObj) {

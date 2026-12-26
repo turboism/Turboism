@@ -215,10 +215,10 @@ final class SwingUndoDecoderRegistryTest {
         assertEquals(HistoryAction.DetailLevel.FULL, presetResult.detail().detailLevel());
         assertEquals("PHYSICS_PRESET", presetResult.detail().targets().get(0).type());
         assertEquals(
-                Optional.of("model=1,input=2,output=1"),
+                Optional.of(HistoryVocabulary.encodeValueToken("PHYSICS_PRESET_SUMMARY", "1", "2", "1")),
                 presetResult.detail().changes().get(0).before());
         assertEquals(
-                Optional.of("model=2,input=3,output=2"),
+                Optional.of(HistoryVocabulary.encodeValueToken("PHYSICS_PRESET_SUMMARY", "2", "3", "2")),
                 presetResult.detail().changes().get(0).after());
     }
 
@@ -376,10 +376,10 @@ final class SwingUndoDecoderRegistryTest {
         assertEquals(
                 Optional.of("SceneGuid_1"), sbResult.detail().targets().get(0).id());
         assertEquals(
-                Optional.of("playlists=1,sceneGroups=3"),
+                Optional.of(HistoryVocabulary.encodeValueToken("SCENE_BLENDING_SETTINGS_SUMMARY", "1", "3")),
                 sbResult.detail().changes().get(0).before());
         assertEquals(
-                Optional.of("playlists=2,sceneGroups=4"),
+                Optional.of(HistoryVocabulary.encodeValueToken("SCENE_BLENDING_SETTINGS_SUMMARY", "2", "4")),
                 sbResult.detail().changes().get(0).after());
 
         // 2) Atlas Editor (Resize Canvas)
@@ -481,10 +481,10 @@ final class SwingUndoDecoderRegistryTest {
         assertEquals(
                 Optional.of("BGM Track"), movieResult.detail().targets().get(0).displayName());
         assertEquals(
-                Optional.of("start=0,offset=0,duration=120"),
+                Optional.of(HistoryVocabulary.encodeValueToken("MOVIE_TRACK_BOUNDS", "0", "0", "120")),
                 movieResult.detail().changes().get(0).before());
         assertEquals(
-                Optional.of("start=10,offset=5,duration=100"),
+                Optional.of(HistoryVocabulary.encodeValueToken("MOVIE_TRACK_BOUNDS", "10", "5", "100")),
                 movieResult.detail().changes().get(0).after());
 
         // 4) Compound Edit traversal (jp/noids/ui/l/a) containing sbEdit + atlasResizeEdit + movieEdit
@@ -2298,7 +2298,8 @@ final class SwingUndoDecoderRegistryTest {
                         0f, 0f, new java.awt.Color(0, 255, 0, 255), 1f, 1f, new java.awt.Color(0, 0, 255, 255)));
         assertEquals(Optional.of("rgba(1.0,0.0,0.0,1.0)"), SwingUndoDecoderSupport.formatValue(resolver, paintBefore));
         assertEquals(
-                Optional.of("gradient(rgba(0.0,1.0,0.0,1.0)->rgba(0.0,0.0,1.0,1.0))"),
+                Optional.of(HistoryVocabulary.encodeValueToken(
+                        "PAINT_GRADIENT", "rgba(0.0,1.0,0.0,1.0)", "rgba(0.0,0.0,1.0,1.0)")),
                 SwingUndoDecoderSupport.formatValue(resolver, paintAfter));
 
         // 3) jp/noids/model3Dp/param/ParamDefSet (field paramDefList:Ljava/util/ArrayList;)
@@ -2310,8 +2311,12 @@ final class SwingUndoDecoderRegistryTest {
         setField(paramSetBefore, paramDefListSel.memberName(), new ArrayList<>(List.of("p1")));
         final Object paramSetAfter = paramDefSetType.getDeclaredConstructor().newInstance();
         setField(paramSetAfter, paramDefListSel.memberName(), new ArrayList<>(List.of("p1", "p2", "p3")));
-        assertEquals(Optional.of("params[1]"), SwingUndoDecoderSupport.formatValue(resolver, paramSetBefore));
-        assertEquals(Optional.of("params[3]"), SwingUndoDecoderSupport.formatValue(resolver, paramSetAfter));
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("PARAM_COUNT", "1")),
+                SwingUndoDecoderSupport.formatValue(resolver, paramSetBefore));
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("PARAM_COUNT", "3")),
+                SwingUndoDecoderSupport.formatValue(resolver, paramSetAfter));
 
         // 4) jp/noids/model3Dp/parts/base/creatorEnt/IBaseCreatorEnt
         final StaticSelector idValueSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.id.value");
@@ -2343,7 +2348,9 @@ final class SwingUndoDecoderRegistryTest {
         final Object entAfter = instantiateBaseCreatorEnt(baseCreatorEntType, baseId2, 0.8f);
         final Object entOpacityOnly = instantiateBaseCreatorEnt(baseCreatorEntType, null, 0.75f);
         assertEquals(Optional.of("Deformer_Head"), SwingUndoDecoderSupport.formatValue(resolver, entTarget));
-        assertEquals(Optional.of("opacity=0.75"), SwingUndoDecoderSupport.formatValue(resolver, entOpacityOnly));
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeValueToken("OPACITY_VALUE", "0.75")),
+                SwingUndoDecoderSupport.formatValue(resolver, entOpacityOnly));
 
         // 5) DDPointShapeFill and DDPointShapeFill$a
         final StaticSelector fillToStringSel =
@@ -2377,7 +2384,8 @@ final class SwingUndoDecoderRegistryTest {
         setField(ptAfter, "parent", fillInstance);
         setField(ptAfter, "weight", 2.5d);
         assertEquals(
-                Optional.of("DdPointShapeFill :Draw_1 (w=1.5)"),
+                Optional.of(
+                        HistoryVocabulary.encodeValueToken("NAMED_POINT_WEIGHT", "DdPointShapeFill :Draw_1", "1.5")),
                 SwingUndoDecoderSupport.formatValue(resolver, ptBefore));
 
         // 6) SourceRegion_PSDLayer and shared Model / ISourceImage stubs
@@ -2468,10 +2476,10 @@ final class SwingUndoDecoderRegistryTest {
                 Optional.of("HeroModel"),
                 fLowerHResult.detail().targets().get(0).id());
         assertEquals(
-                Optional.of("params[1]"),
+                Optional.of(HistoryVocabulary.encodeValueToken("PARAM_COUNT", "1")),
                 fLowerHResult.detail().changes().get(0).before());
         assertEquals(
-                Optional.of("params[3]"),
+                Optional.of(HistoryVocabulary.encodeValueToken("PARAM_COUNT", "3")),
                 fLowerHResult.detail().changes().get(0).after());
 
         // f/l: before/after=SourceImage_PSD, target=SourceRegion_PSDLayer
@@ -2523,10 +2531,12 @@ final class SwingUndoDecoderRegistryTest {
                 Optional.of("DdPointShapeFill :Draw_1"),
                 ajAResult.detail().targets().get(0).id());
         assertEquals(
-                Optional.of("DdPointShapeFill :Draw_1 (w=1.5)"),
+                Optional.of(
+                        HistoryVocabulary.encodeValueToken("NAMED_POINT_WEIGHT", "DdPointShapeFill :Draw_1", "1.5")),
                 ajAResult.detail().changes().get(0).before());
         assertEquals(
-                Optional.of("DdPointShapeFill :Draw_1 (w=2.5)"),
+                Optional.of(
+                        HistoryVocabulary.encodeValueToken("NAMED_POINT_WEIGHT", "DdPointShapeFill :Draw_1", "2.5")),
                 ajAResult.detail().changes().get(0).after());
         assertTrue(ajAResult.detail().degradationCode().isEmpty());
     }

@@ -13,6 +13,7 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -745,8 +746,12 @@ class ArtMeshFormListUndoDecoderTest {
         assertEquals(1, detail.changes().size());
         final var change = detail.changes().get(0);
         assertEquals("vertexPositions", change.property().orElseThrow());
-        assertEquals("points=4", change.before().orElseThrow());
-        assertEquals("points=4;changed=2", change.after().orElseThrow());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken("POINTS_COUNT", "4"),
+                change.before().orElseThrow());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken("POINTS_CHANGED", "4", "2"),
+                change.after().orElseThrow());
         assertEquals(HistoryEditContext.Kind.DEFAULT_FORM, change.context().kind());
     }
 
@@ -766,7 +771,9 @@ class ArtMeshFormListUndoDecoderTest {
 
         final var change = detail.changes().get(0);
         assertEquals("vertexPositions", change.property().orElseThrow());
-        assertEquals("points=4;changed=1", change.after().orElseThrow());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken("POINTS_CHANGED", "4", "1"),
+                change.after().orElseThrow());
     }
 
     @Test
@@ -783,8 +790,12 @@ class ArtMeshFormListUndoDecoderTest {
 
         final var change = detail.changes().get(0);
         assertEquals("vertexPositions", change.property().orElseThrow());
-        assertEquals("points=4", change.before().orElseThrow());
-        assertEquals("points=5;changed=1", change.after().orElseThrow());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken("POINTS_COUNT", "4"),
+                change.before().orElseThrow());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken("POINTS_CHANGED", "5", "1"),
+                change.after().orElseThrow());
     }
 
     @Test

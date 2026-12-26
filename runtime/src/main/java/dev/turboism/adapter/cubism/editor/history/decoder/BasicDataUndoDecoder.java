@@ -9,6 +9,7 @@ import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -967,26 +968,24 @@ final class BasicDataUndoDecoder {
     }
 
     private static String topologySummary(final int positionFloats, final int indexCount) {
-        return "vertices=" + (positionFloats / COORDINATES_PER_VERTEX) + ";triangles="
-                + (indexCount / INDICES_PER_TRIANGLE);
+        return HistoryVocabulary.encodeValueToken(
+                "MESH_TOPOLOGY",
+                Integer.toString(positionFloats / COORDINATES_PER_VERTEX),
+                Integer.toString(indexCount / INDICES_PER_TRIANGLE));
     }
 
     private static String formAnimationSummary(final VerifiedMemberResolver resolver, final Object formAnimationSet) {
         if (formAnimationSet == null) {
-            return "globalTargets=0;globalKeyframes=0;localTargets=0;localKeyframes=0";
+            return HistoryVocabulary.encodeValueToken("FORM_ANIMATION_ALL_FRAMES", "0", "0", "0", "0");
         }
         final FormScopeSummary global = summarizeFormScope(resolver, formAnimationSet, Boolean.FALSE);
         final FormScopeSummary local = summarizeFormScope(resolver, formAnimationSet, Boolean.TRUE);
-        return "globalTargets="
-                + global.targets()
-                + ";globalKeyframes="
-                + global.keyframes()
-                + (global.truncated() ? "+" : "")
-                + ";localTargets="
-                + local.targets()
-                + ";localKeyframes="
-                + local.keyframes()
-                + (local.truncated() ? "+" : "");
+        return HistoryVocabulary.encodeValueToken(
+                "FORM_ANIMATION_ALL_FRAMES",
+                Integer.toString(global.targets()),
+                global.keyframes() + (global.truncated() ? "+" : ""),
+                Integer.toString(local.targets()),
+                local.keyframes() + (local.truncated() ? "+" : ""));
     }
 
     private static FormScopeSummary summarizeFormScope(

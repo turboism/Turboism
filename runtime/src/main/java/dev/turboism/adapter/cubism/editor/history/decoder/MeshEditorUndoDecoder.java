@@ -7,7 +7,9 @@ import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.lang.reflect.Array;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
@@ -144,23 +146,24 @@ final class MeshEditorUndoDecoder {
         if (snapshot == null || classify(resolver, snapshot) != kind) {
             return Optional.empty();
         }
-        final StringBuilder out = new StringBuilder();
+        final List<String> parts = new ArrayList<>();
         switch (kind) {
             case EDITABLE_MESH -> {
-                appendSafe(out, "pointCount", invokeQuiet(resolver, EDITABLE_MESH_POINT_COUNT, snapshot));
-                appendSafe(out, "points", invokeQuiet(resolver, EDITABLE_MESH_POINTS, snapshot));
-                appendSafe(out, "edges", invokeQuiet(resolver, EDITABLE_MESH_EDGES, snapshot));
-                appendSafe(out, "delaunay", invokeQuiet(resolver, EDITABLE_MESH_USE_DELAUNAY, snapshot));
+                appendSafe(parts, "MESH_POINT_COUNT", invokeQuiet(resolver, EDITABLE_MESH_POINT_COUNT, snapshot));
+                appendSafe(parts, "DOMAIN_POINTS", invokeQuiet(resolver, EDITABLE_MESH_POINTS, snapshot));
+                appendSafe(parts, "MESH_EDGES", invokeQuiet(resolver, EDITABLE_MESH_EDGES, snapshot));
+                appendSafe(parts, "MESH_DELAUNAY", invokeQuiet(resolver, EDITABLE_MESH_USE_DELAUNAY, snapshot));
             }
             case STROKE_MESH_MEMORY ->
-                appendSafe(out, "targetMeshes", invokeQuiet(resolver, STROKE_MESH_MEMORY_TARGET_MESHES, snapshot));
+                appendSafe(
+                        parts, "MESH_TARGET_MESHES", invokeQuiet(resolver, STROKE_MESH_MEMORY_TARGET_MESHES, snapshot));
             case STROKE_DATA -> {
-                appendSafe(out, "strokedPaths", invokeQuiet(resolver, STROKE_DATA_STROKED_PATHS, snapshot));
-                appendPresence(out, "mergedPath", invokeQuiet(resolver, STROKE_DATA_MERGED_PATH, snapshot));
-                appendPresence(out, "weightInfo", invokeQuiet(resolver, STROKE_DATA_WEIGHT_INFO, snapshot));
+                appendSafe(parts, "MESH_STROKED_PATHS", invokeQuiet(resolver, STROKE_DATA_STROKED_PATHS, snapshot));
+                appendPresence(parts, "MESH_MERGED_PATH", invokeQuiet(resolver, STROKE_DATA_MERGED_PATH, snapshot));
+                appendPresence(parts, "MESH_WEIGHT_INFO", invokeQuiet(resolver, STROKE_DATA_WEIGHT_INFO, snapshot));
             }
         }
-        return out.isEmpty() ? Optional.empty() : Optional.of(out.toString());
+        return parts.isEmpty() ? Optional.empty() : Optional.of(encodeSummaryParts(parts));
     }
 
     private static Object invokeQuiet(final VerifiedMemberResolver resolver, final String alias, final Object target) {
@@ -174,29 +177,30 @@ final class MeshEditorUndoDecoder {
         }
     }
 
-    private static void appendPresence(final StringBuilder out, final String label, final Object raw) {
-        appendField(out, label, Boolean.toString(raw != null));
+    private static void appendPresence(final List<String> parts, final String valueToken, final Object raw) {
+        appendField(parts, valueToken, HistoryVocabulary.encodeBoolean(raw != null));
     }
 
-    private static void appendSafe(final StringBuilder out, final String label, final Object raw) {
+    private static void appendSafe(final List<String> parts, final String valueToken, final Object raw) {
         final String formatted = formatSafe(raw);
         if (formatted != null) {
-            appendField(out, label, formatted);
+            appendField(parts, valueToken, formatted);
         }
     }
 
-    private static void appendField(final StringBuilder out, final String label, final String value) {
-        final String part = label + "=" + value;
-        if (!out.isEmpty()) {
-            if (out.length() + 2 + part.length() > NativeHistoryDecodeContext.MAX_STRING_LENGTH) {
-                return;
-            }
-            out.append(", ");
-        } else if (part.length() > NativeHistoryDecodeContext.MAX_STRING_LENGTH) {
-            out.append(part, 0, NativeHistoryDecodeContext.MAX_STRING_LENGTH);
-            return;
+    private static void appendField(final List<String> parts, final String valueToken, final String value) {
+        final String part = HistoryVocabulary.encodeValueToken(valueToken, value);
+        parts.add(part);
+        if (encodeSummaryParts(parts).length() > NativeHistoryDecodeContext.MAX_STRING_LENGTH) {
+            parts.remove(parts.size() - 1);
         }
-        out.append(part);
+    }
+
+    private static String encodeSummaryParts(final List<String> parts) {
+        if (parts.size() == 1) {
+            return parts.get(0);
+        }
+        return HistoryVocabulary.encodeValueToken("SUMMARY_LIST", parts);
     }
 
     private static String formatSafe(final Object raw) {
@@ -204,7 +208,7 @@ final class MeshEditorUndoDecoder {
             return null;
         }
         if (raw instanceof Boolean bool) {
-            return Boolean.toString(bool);
+            return HistoryVocabulary.encodeBoolean(bool);
         }
         if (raw instanceof Integer || raw instanceof Long || raw instanceof Short || raw instanceof Byte) {
             return Long.toString(((Number) raw).longValue());
@@ -216,13 +220,13 @@ final class MeshEditorUndoDecoder {
             return Double.isFinite(number) ? Double.toString(number) : null;
         }
         if (raw instanceof Collection<?> collection) {
-            return "size=" + collection.size();
+            return HistoryVocabulary.encodeValueToken("ITEM_COUNT", Integer.toString(collection.size()));
         }
         if (raw instanceof Map<?, ?> map) {
-            return "size=" + map.size();
+            return HistoryVocabulary.encodeValueToken("ENTRY_COUNT", Integer.toString(map.size()));
         }
         if (raw.getClass().isArray()) {
-            return "len=" + Array.getLength(raw);
+            return HistoryVocabulary.encodeValueToken("ITEM_COUNT", Integer.toString(Array.getLength(raw)));
         }
         return null;
     }

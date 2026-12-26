@@ -61,7 +61,21 @@ final class DomainUndoDecoder {
         }
         final NativeHistoryDomainCatalog.TargetRule rule = matchedRule.orElseThrow();
         final HistoryTarget projected = domainTarget.orElseThrow();
-        final Object afterSnapshot = redo != null ? redo : (context.mayReadLiveTarget(entry) ? target : null);
+        final Object afterSnapshot;
+        if (redo != null) {
+            afterSnapshot = redo;
+        } else if (context.mayReadLiveTarget(entry)) {
+            afterSnapshot = target;
+        } else {
+            return Optional.of(NativeHistoryDecodeResult.decoded(new HistoryEntryDetail(
+                    boundedLabel,
+                    HistoryAction.DetailLevel.PARTIAL,
+                    HistoryOrigin.hostUnattributed(),
+                    List.of(projected),
+                    List.of(),
+                    Optional.empty(),
+                    Optional.of(POST_STATE_UNAVAILABLE))));
+        }
         final Optional<String> beforeSummary = summarizeSnapshot(resolver, undo, rule);
         final Optional<String> afterSummary = summarizeSnapshot(resolver, afterSnapshot, rule);
         return Optional.of(
@@ -150,8 +164,9 @@ final class DomainUndoDecoder {
                     label,
                     representative,
                     listRule.defaultProperty(),
-                    Optional.of("count=" + undoItems.size()),
-                    Optional.of("count=" + afterItems.size())));
+                    Optional.of(HistoryVocabulary.encodeValueToken("ITEM_COUNT", Integer.toString(undoItems.size()))),
+                    Optional.of(
+                            HistoryVocabulary.encodeValueToken("ITEM_COUNT", Integer.toString(afterItems.size())))));
         }
         return Optional.of(NativeHistoryDecodeResult.decoded(new HistoryEntryDetail(
                 label,

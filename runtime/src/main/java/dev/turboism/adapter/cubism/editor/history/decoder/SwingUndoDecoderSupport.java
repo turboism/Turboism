@@ -245,7 +245,7 @@ final class SwingUndoDecoderSupport {
                 readSummaryMember(resolver, group, "param-def-list", value)
                         .filter(Collection.class::isInstance)
                         .map(Collection.class::cast)
-                        .map(list -> "params[" + list.size() + "]");
+                        .map(list -> HistoryVocabulary.encodeValueToken("PARAM_COUNT", Integer.toString(list.size())));
             case "base-creator-ent" -> formatBaseCreatorEnt(resolver, group, value, depth);
             case "point-shape-fill" -> formatPointShapeFill(resolver, group, value);
             case "point-shape-fill-point" -> formatPointShapeFillPoint(resolver, group, value, depth);
@@ -368,15 +368,15 @@ final class SwingUndoDecoderSupport {
             return Optional.of(formatAwtColor(color));
         }
         if (paint instanceof GradientPaint gradient) {
-            return Optional.of("gradient("
-                    + formatAwtColor(gradient.getColor1())
-                    + "->"
-                    + formatAwtColor(gradient.getColor2())
-                    + ")");
+            return Optional.of(HistoryVocabulary.encodeValueToken(
+                    "PAINT_GRADIENT", formatAwtColor(gradient.getColor1()), formatAwtColor(gradient.getColor2())));
         }
         if (paint instanceof Paint) {
             final String simpleName = sanitize(paint.getClass().getSimpleName(), MAX_VALUE_LENGTH);
-            return Optional.of(simpleName.isEmpty() ? "paint" : "paint[" + simpleName + "]");
+            return Optional.of(
+                    simpleName.isEmpty()
+                            ? HistoryVocabulary.encodeValueToken("PAINT_GENERIC")
+                            : HistoryVocabulary.encodeValueToken("PAINT_NAMED", simpleName));
         }
         return Optional.empty();
     }
@@ -408,7 +408,7 @@ final class SwingUndoDecoderSupport {
         return readSummaryMember(resolver, group, "opacity", value)
                 .filter(Number.class::isInstance)
                 .map(Number.class::cast)
-                .map(opacity -> "opacity=" + formatNumber(opacity));
+                .map(opacity -> HistoryVocabulary.encodeValueToken("OPACITY_VALUE", formatNumber(opacity)));
     }
 
     private static Optional<String> formatPointShapeFill(
@@ -420,7 +420,7 @@ final class SwingUndoDecoderSupport {
         return readSummaryMember(resolver, group, "stroke-opacity", value)
                 .filter(Number.class::isInstance)
                 .map(Number.class::cast)
-                .map(opacity -> "strokeOpacity=" + formatNumber(opacity));
+                .map(opacity -> HistoryVocabulary.encodeValueToken("STROKE_OPACITY_VALUE", formatNumber(opacity)));
     }
 
     private static Optional<String> formatPointShapeFillPoint(
@@ -432,12 +432,13 @@ final class SwingUndoDecoderSupport {
                 .map(Number.class::cast)
                 .map(SwingUndoDecoderSupport::formatNumber);
         if (parent.isPresent() && weight.isPresent()) {
-            return Optional.of(sanitize(parent.orElseThrow() + " (w=" + weight.orElseThrow() + ")", MAX_VALUE_LENGTH));
+            return Optional.of(HistoryVocabulary.encodeValueToken(
+                    "NAMED_POINT_WEIGHT", parent.orElseThrow(), weight.orElseThrow()));
         }
         if (parent.isPresent()) {
             return parent;
         }
-        return weight.map(w -> "point(w=" + w + ")");
+        return weight.map(w -> HistoryVocabulary.encodeValueToken("POINT_WEIGHT", w));
     }
 
     private static Optional<String> formatSourceRegionPsdLayer(
