@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.AlphaComposite;
 import java.awt.Graphics;
@@ -50,19 +52,15 @@ public final class AtlasTilePageCompositor {
     private static final ThreadLocal<IdentityHashMap<Object, Object>> PREBAKED_IMAGES = new ThreadLocal<>();
     private static final ThreadLocal<Integer> MULTI_PAGE_WORKER_DEPTH = ThreadLocal.withInitial(() -> 0);
 
-    private static final ClassValue<Optional<AtlasHostHandles>> ATLAS_HANDLES = new ClassValue<>() {
-        @Override
-        protected Optional<AtlasHostHandles> computeValue(final Class<?> atlasClass) {
-            return Optional.ofNullable(AtlasHostHandles.resolve(atlasClass));
-        }
-    };
+    private static final ReflectCaches.PerClassCache<Optional<AtlasHostHandles>> ATLAS_HANDLES =
+            ReflectCaches.perClass(atlasClass -> {
+                return Optional.ofNullable(AtlasHostHandles.resolve(atlasClass));
+            });
 
-    private static final ClassValue<Optional<MethodHandle>> HINT_BICUBIC_HANDLE = new ClassValue<>() {
-        @Override
-        protected Optional<MethodHandle> computeValue(final Class<?> hostClass) {
-            return Optional.ofNullable(resolveBicubicHintHandle(hostClass.getClassLoader()));
-        }
-    };
+    private static final ReflectCaches.PerClassCache<Optional<MethodHandle>> HINT_BICUBIC_HANDLE =
+            ReflectCaches.perClass(hostClass -> {
+                return Optional.ofNullable(resolveBicubicHintHandle(hostClass.getClassLoader()));
+            });
 
     private AtlasTilePageCompositor() {}
 
@@ -812,7 +810,8 @@ public final class AtlasTilePageCompositor {
     private static MethodHandle resolveBicubicHintHandle(final ClassLoader loader) {
         try {
             final Class<?> hintsClass = Class.forName(CLASS_GRAPHICS_HINTS, false, loader);
-            final Method m = hintsClass.getMethod(OptimizationHostNames.HINTS_METHOD_A, Graphics.class);
+            final Method m =
+                    ReflectAccess.publicMethod(hintsClass, OptimizationHostNames.HINTS_METHOD_A, Graphics.class);
             return MethodHandles.lookup().unreflect(m).asType(MethodType.methodType(void.class, Graphics.class));
         } catch (final ReflectiveOperationException | LinkageError ignored) {
             return null;
@@ -950,42 +949,46 @@ public final class AtlasTilePageCompositor {
                 final MethodHandles.Lookup lookup = MethodHandles.lookup();
                 final Class<?> writableClass = Class.forName(CLASS_WRITABLE_IMAGE, false, loader);
                 final Class<?> colorTypeClass = Class.forName(CLASS_COLOR_TYPE, false, loader);
-                final Field argbField = colorTypeClass.getField(FIELD_ARGB_TYPE);
+                final Field argbField = ReflectAccess.publicField(colorTypeClass, FIELD_ARGB_TYPE);
                 final Object argbType = argbField.get(null);
-                final Constructor<?> wiCtor = writableClass.getConstructor(int.class, int.class, colorTypeClass);
+                final Constructor<?> wiCtor =
+                        ReflectAccess.publicConstructor(writableClass, int.class, int.class, colorTypeClass);
 
-                final Method getModelImagesM = atlasClass.getMethod("getModelImages");
-                final Method getModelSourceM = atlasClass.getMethod("getModelSource");
+                final Method getModelImagesM = ReflectAccess.publicMethod(atlasClass, "getModelImages");
+                final Method getModelSourceM = ReflectAccess.publicMethod(atlasClass, "getModelSource");
                 final Class<?> modelSourceClass = getModelSourceM.getReturnType();
-                final Method getTexMgrM = modelSourceClass.getMethod("getTextureManager");
+                final Method getTexMgrM = ReflectAccess.publicMethod(modelSourceClass, "getTextureManager");
                 final Class<?> texMgrClass = getTexMgrM.getReturnType();
 
                 final Class<?> entryClass = Class.forName(atlasClass.getName() + "$ModelImageEntry", false, loader);
-                final Method getEntryGuidM = entryClass.getMethod("getModelImageGuid");
-                final Method calcTransformM = entryClass.getMethod("calcModelImageLocalToAtlasTransform");
-                final Method getModelImageM = texMgrClass.getMethod("getModelImage", getEntryGuidM.getReturnType());
+                final Method getEntryGuidM = ReflectAccess.publicMethod(entryClass, "getModelImageGuid");
+                final Method calcTransformM =
+                        ReflectAccess.publicMethod(entryClass, "calcModelImageLocalToAtlasTransform");
+                final Method getModelImageM =
+                        ReflectAccess.publicMethod(texMgrClass, "getModelImage", getEntryGuidM.getReturnType());
                 final Class<?> modelImageClass = getModelImageM.getReturnType();
-                final Method getFilteredM = modelImageClass.getMethod("getFilteredImage");
+                final Method getFilteredM = ReflectAccess.publicMethod(modelImageClass, "getFilteredImage");
                 final Class<?> imgResClass = getFilteredM.getReturnType();
-                final Method getResImgM = imgResClass.getMethod("getImage");
-                final Method getJBufM = writableClass.getMethod("getJBufferedImage");
-                final Method getGraphicsM = writableClass.getMethod("getGraphics");
+                final Method getResImgM = ReflectAccess.publicMethod(imgResClass, "getImage");
+                final Method getJBufM = ReflectAccess.publicMethod(writableClass, "getJBufferedImage");
+                final Method getGraphicsM = ReflectAccess.publicMethod(writableClass, "getGraphics");
                 final Class<?> uiGClass = getGraphicsM.getReturnType();
                 final Class<?> cImageClass = writableClass.getSuperclass();
 
                 final Class<?> progressClass = Class.forName(CLASS_PROGRESS, false, loader);
-                final Object progressCompanion = progressClass
-                        .getField(OptimizationHostNames.PROGRESS_COMPANION)
+                final Object progressCompanion = ReflectAccess.publicField(
+                                progressClass, OptimizationHostNames.PROGRESS_COMPANION)
                         .get(null);
-                final Method unwrapM =
-                        progressCompanion.getClass().getMethod(OptimizationHostNames.UNWRAP_M, progressClass);
+                final Method unwrapM = ReflectAccess.publicMethod(
+                        progressCompanion.getClass(), OptimizationHostNames.UNWRAP_M, progressClass);
 
                 Class<?> edgeHelperClass = null;
                 ReflectiveOperationException lastEdgeHelperError = null;
                 for (final String candidate : OptimizationHostNames.classEdgeHelperValues()) {
                     try {
                         final Class<?> resolved = Class.forName(candidate, false, loader);
-                        resolved.getMethod(
+                        ReflectAccess.publicMethod(
+                                resolved,
                                 OptimizationHostNames.EDGE_HELPER_METHOD_A,
                                 writableClass,
                                 uiGClass,
@@ -1004,10 +1007,11 @@ public final class AtlasTilePageCompositor {
                             ? lastEdgeHelperError
                             : new ClassNotFoundException("No reviewed edge helper class found");
                 }
-                final Object helperInstance = edgeHelperClass
-                        .getField(OptimizationHostNames.HELPER_INSTANCE)
+                final Object helperInstance = ReflectAccess.publicField(
+                                edgeHelperClass, OptimizationHostNames.HELPER_INSTANCE)
                         .get(null);
-                final Method helperDrawM = edgeHelperClass.getMethod(
+                final Method helperDrawM = ReflectAccess.publicMethod(
+                        edgeHelperClass,
                         OptimizationHostNames.EDGE_HELPER_METHOD_A,
                         writableClass,
                         uiGClass,
@@ -1015,8 +1019,8 @@ public final class AtlasTilePageCompositor {
                         int.class,
                         int.class,
                         boolean.class);
-                final Method helperEdgeM =
-                        edgeHelperClass.getMethod(OptimizationHostNames.HELPER_EDGE_M, BufferedImage.class, int.class);
+                final Method helperEdgeM = ReflectAccess.publicMethod(
+                        edgeHelperClass, OptimizationHostNames.HELPER_EDGE_M, BufferedImage.class, int.class);
 
                 Class<?> gClass = null;
                 for (final String candidate : List.of(
@@ -1025,7 +1029,8 @@ public final class AtlasTilePageCompositor {
                         OptimizationHostNames.recursiveActionHostClass3Default())) {
                     try {
                         final Class<?> c = Class.forName(candidate, false, loader);
-                        c.getMethod(
+                        ReflectAccess.publicMethod(
+                                c,
                                 OptimizationHostNames.C_METHOD_A,
                                 BufferedImage.class,
                                 Graphics.class,
@@ -1041,10 +1046,12 @@ public final class AtlasTilePageCompositor {
                     }
                 }
                 final Object gInstance = gClass != null
-                        ? gClass.getField(OptimizationHostNames.G_INSTANCE).get(null)
+                        ? ReflectAccess.publicField(gClass, OptimizationHostNames.G_INSTANCE)
+                                .get(null)
                         : null;
                 final Method gDrawM = gClass != null
-                        ? gClass.getMethod(
+                        ? ReflectAccess.publicMethod(
+                                gClass,
                                 OptimizationHostNames.G_DRAW_M,
                                 BufferedImage.class,
                                 Graphics.class,
@@ -1064,51 +1071,62 @@ public final class AtlasTilePageCompositor {
                 final MethodType objIntToVoid = MethodType.methodType(void.class, Object.class, int.class);
 
                 return new AtlasHostHandles(
-                        lookup.unreflect(atlasClass.getMethod("getWidth")).asType(objToInt),
-                        lookup.unreflect(atlasClass.getMethod("getHeight")).asType(objToInt),
+                        lookup.unreflect(ReflectAccess.publicMethod(atlasClass, "getWidth"))
+                                .asType(objToInt),
+                        lookup.unreflect(ReflectAccess.publicMethod(atlasClass, "getHeight"))
+                                .asType(objToInt),
                         lookup.unreflect(getModelImagesM).asType(objToObj),
-                        lookup.unreflect(atlasClass.getMethod("getName")).asType(objToStr),
+                        lookup.unreflect(ReflectAccess.publicMethod(atlasClass, "getName"))
+                                .asType(objToStr),
                         lookup.unreflect(getModelSourceM).asType(objToObj),
                         lookup.unreflect(getTexMgrM).asType(objToObj),
                         lookup.unreflect(getModelImageM).asType(objObjToObj),
                         lookup.unreflect(getEntryGuidM).asType(objToObj),
                         lookup.unreflect(calcTransformM).asType(objToObj),
                         lookup.unreflect(getFilteredM).asType(objToObj),
-                        lookup.unreflect(modelImageClass.getMethod("getName")).asType(objToStr),
+                        lookup.unreflect(ReflectAccess.publicMethod(modelImageClass, "getName"))
+                                .asType(objToStr),
                         lookup.unreflect(getResImgM).asType(objToObj),
                         lookup.unreflect(getJBufM).asType(MethodType.methodType(BufferedImage.class, Object.class)),
                         lookup.unreflectConstructor(wiCtor)
                                 .asType(MethodType.methodType(Object.class, int.class, int.class, Object.class)),
                         argbType,
-                        lookup.unreflect(writableClass.getMethod("fill", int.class))
+                        lookup.unreflect(ReflectAccess.publicMethod(writableClass, "fill", int.class))
                                 .asType(objIntToVoid),
                         lookup.unreflect(getGraphicsM).asType(objToObj),
-                        lookup.unreflect(uiGClass.getMethod(OptimizationHostNames.UI_G_METHOD_A))
+                        lookup.unreflect(ReflectAccess.publicMethod(uiGClass, OptimizationHostNames.UI_G_METHOD_A))
                                 .asType(MethodType.methodType(Graphics2D.class, Object.class)),
-                        lookup.unreflect(uiGClass.getMethod(OptimizationHostNames.UI_G_METHOD_E))
+                        lookup.unreflect(ReflectAccess.publicMethod(uiGClass, OptimizationHostNames.UI_G_METHOD_E))
                                 .asType(objToVoid),
-                        lookup.unreflect(uiGClass.getMethod(
-                                        OptimizationHostNames.UI_G_METHOD_A2, calcTransformM.getReturnType()))
+                        lookup.unreflect(ReflectAccess.publicMethod(
+                                        uiGClass, OptimizationHostNames.UI_G_METHOD_A2, calcTransformM.getReturnType()))
                                 .asType(objObjToVoid),
-                        lookup.unreflect(uiGClass.getMethod(
-                                        OptimizationHostNames.UI_G_METHOD_A3, cImageClass, int.class, int.class))
+                        lookup.unreflect(ReflectAccess.publicMethod(
+                                        uiGClass,
+                                        OptimizationHostNames.UI_G_METHOD_A3,
+                                        cImageClass,
+                                        int.class,
+                                        int.class))
                                 .asType(MethodType.methodType(
                                         void.class, Object.class, Object.class, int.class, int.class)),
-                        lookup.unreflect(uiGClass.getMethod(OptimizationHostNames.UI_G_METHOD_D))
+                        lookup.unreflect(ReflectAccess.publicMethod(uiGClass, OptimizationHostNames.UI_G_METHOD_D))
                                 .asType(objToVoid),
-                        lookup.unreflect(writableClass.getMethod("flush")).asType(objToVoid),
+                        lookup.unreflect(ReflectAccess.publicMethod(writableClass, "flush"))
+                                .asType(objToVoid),
                         lookup.unreflect(unwrapM).bindTo(progressCompanion).asType(objToObj),
-                        lookup.unreflect(progressClass.getMethod(
+                        lookup.unreflect(ReflectAccess.publicMethod(
+                                        progressClass,
                                         OptimizationHostNames.PROGRESS_METHOD_A,
                                         int.class,
                                         String.class,
                                         boolean.class))
                                 .asType(MethodType.methodType(
                                         void.class, Object.class, int.class, String.class, boolean.class)),
-                        lookup.unreflect(
-                                        progressClass.getMethod(OptimizationHostNames.PROGRESS_METHOD_A2, String.class))
+                        lookup.unreflect(ReflectAccess.publicMethod(
+                                        progressClass, OptimizationHostNames.PROGRESS_METHOD_A2, String.class))
                                 .asType(MethodType.methodType(void.class, Object.class, String.class)),
-                        lookup.unreflect(progressClass.getMethod(OptimizationHostNames.PROGRESS_METHOD_B2, int.class))
+                        lookup.unreflect(ReflectAccess.publicMethod(
+                                        progressClass, OptimizationHostNames.PROGRESS_METHOD_B2, int.class))
                                 .asType(objIntToVoid),
                         helperInstance,
                         lookup.unreflect(helperDrawM)

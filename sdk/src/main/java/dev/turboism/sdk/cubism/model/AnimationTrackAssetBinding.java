@@ -5,6 +5,7 @@ import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.sdk.ui.UserFileHandleState;
 import dev.turboism.sdk.ui.UserFileMode;
 import java.util.Objects;
+import java.util.Optional;
 
 /**
  * Typed asset binding payload for timeline tracks created or updated via
@@ -50,16 +51,29 @@ public sealed interface AnimationTrackAssetBinding
      * Text payload binding for {@link AnimationTrackKind#TEXT} tracks.
      *
      * @param text text content to assign to the text layer (non-null)
+     * @param style optional typed text style to apply in the same host undo step (non-null)
      */
     @CubismEditor
-    record TextAsset(String text) implements AnimationTrackAssetBinding {
+    record TextAsset(String text, Optional<AnimationTextStyle> style) implements AnimationTrackAssetBinding {
         /**
-         * Validates that the text content is non-null.
+         * Validates that the text content and optional style container are non-null.
          *
          * @param text non-null text content
+         * @param style non-null optional text style
          */
         public TextAsset {
             text = Objects.requireNonNull(text, "text");
+            style = Objects.requireNonNull(style, "style");
+        }
+
+        /**
+         * Creates a text binding without overriding the text layer's style, preserving historical
+         * behavior.
+         *
+         * @param text non-null text content
+         */
+        public TextAsset(final String text) {
+            this(text, Optional.empty());
         }
     }
 
@@ -114,6 +128,17 @@ public sealed interface AnimationTrackAssetBinding
      */
     static TextAsset ofText(final String text) {
         return new TextAsset(text);
+    }
+
+    /**
+     * Creates a text content and style binding for a text track.
+     *
+     * @param text non-null text content
+     * @param style non-null text style to apply alongside {@code text}
+     * @return text asset binding carrying both text and style
+     */
+    static TextAsset ofText(final String text, final AnimationTextStyle style) {
+        return new TextAsset(text, Optional.of(Objects.requireNonNull(style, "style")));
     }
 
     /**

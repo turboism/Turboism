@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import java.lang.invoke.MethodHandle;
@@ -30,8 +31,8 @@ record EditorImageLayers(MethodHandle root, MethodHandle add) {
                     HostHandles.load(loader, resolver.verifiedSelector(GROUP).ownerInternalName());
             final var entry =
                     HostHandles.load(loader, resolver.verifiedSelector(ENTRY).ownerInternalName());
-            final var root = image.getMethod(ROOT);
-            final var add = root.getReturnType().getMethod(ADD, entry, int.class);
+            final var root = ReflectAccess.publicMethod(image, ROOT);
+            final var add = ReflectAccess.publicMethod(root.getReturnType(), ADD, entry, int.class);
             if (!group.isAssignableFrom(root.getReturnType()) || add.getReturnType() != void.class) return null;
             return new EditorImageLayers(
                     HostHandles.virtual(root, MethodType.methodType(Object.class, Object.class)),

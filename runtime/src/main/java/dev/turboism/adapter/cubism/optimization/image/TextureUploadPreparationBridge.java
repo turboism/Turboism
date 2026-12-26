@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.image;
 
+import dev.turboism.core.reflect.HostSlotRegistry;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.sdk.plugin.Registration;
 import java.awt.image.BufferedImage;
 import java.lang.reflect.Method;
@@ -52,13 +54,13 @@ public final class TextureUploadPreparationBridge implements AutoCloseable {
         if (!profileClass.getName().equals("com.jogamp.opengl.GLProfile"))
             throw new IllegalArgumentException("unattested profile class");
         this.profileClass = profileClass;
-        desktopProfile = profileClass.getMethod("isGL2GL3");
+        desktopProfile = ReflectAccess.publicMethod(profileClass, "isGL2GL3");
     }
 
     /** Rejects occupied callback slots; installation lifetime belongs to bootstrap. */
     public synchronized Registration install() {
         if (active.get()) throw new IllegalStateException("texture preparation already installed");
-        Properties properties = System.getProperties();
+        Properties properties = HostSlotRegistry.backingProperties();
         synchronized (properties) {
             if (properties.containsKey(CALLBACK_PROPERTY) || properties.containsKey(STATS_PROPERTY))
                 throw new IllegalStateException("texture preparation slots occupied");

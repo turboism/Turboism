@@ -8,6 +8,7 @@ import dev.turboism.core.diagnostics.PluginWorkBudgetEvent;
 import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
+import dev.turboism.diagnostics.RecentPreviewDiagnostics;
 import dev.turboism.home.LegacyHomeMigration;
 import dev.turboism.home.TurboismHomeLayout;
 import dev.turboism.kernel.report.KernelReportWriter;

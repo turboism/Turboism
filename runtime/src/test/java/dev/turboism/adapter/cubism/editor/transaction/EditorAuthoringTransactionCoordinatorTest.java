@@ -1503,4 +1503,138 @@ final class EditorAuthoringTransactionCoordinatorTest {
         final var next = f.coordinator.execute(f.binding, AuthoringTransactionOptions.of("next root"), () -> "next");
         assertEquals(AuthoringTransactionOutcome.NO_CHANGE, next.outcome());
     }
+
+    @Test
+    void executeDryRunEvaluatesMutatedStateReturnsValueAndUnconditionallyRollsBack() {
+        final var f = new BindingFixture();
+        final var value = new AtomicInteger(10);
+        final var historyBefore = f.host.history(f.binding);
+
+        final var result =
+                f.coordinator.executeDryRun(f.binding, AuthoringTransactionOptions.of("Dry-run preview"), () -> {
+                    f.coordinator.mutate(
+                            f.binding,
+                            new EditorUndoContribution(
+                                    "step-1",
+                                    "target",
+                                    "Set 42",
+                                    (edit, label) -> {},
+                                    () -> value.set(42),
+                                    () -> value.get() == 42,
+                                    () -> value.set(10),
+                                    () -> value.get() == 10,
+                                    Set.of()));
+                    assertEquals(42, value.get(), "work callback must observe mutated state");
+                    return "evaluated:" + value.get();
+                });
+
+        assertEquals(AuthoringTransactionOutcome.NO_CHANGE, result.outcome());
+        assertTrue(result.successful());
+        assertEquals(Optional.of("evaluated:42"), result.value());
+        assertEquals(10, value.get(), "dry-run must unconditionally roll back state");
+        assertEquals(0, f.host.commitCount, "dry-run must never commit an Undo entry");
+        assertEquals(1, f.host.abortCount, "dry-run must abort the edit scope");
+        assertEquals(0, f.host.groupUndoCount, "pure coordinator contributions use compensation-only rollback");
+        assertEquals(historyBefore, f.host.history(f.binding), "dry-run must leave HistorySnapshot identical");
+        assertEquals(historyBefore, result.receipt().orElseThrow().historyBefore());
+        assertEquals(historyBefore, result.receipt().orElseThrow().historyAfter());
+        assertFalse(f.coordinator.ambientScopeActive());
+    }
+
+    @Test
+    void executeDryRunWithEnvelopeContributionUndoesEditGroupAndAborts() {
+        final var f = new BindingFixture();
+        final var value = new AtomicInteger(10);
+        f.host.groupUndoAction = () -> value.set(10);
+        final var historyBefore = f.host.history(f.binding);
+
+        final var result =
+                f.coordinator.executeDryRun(f.binding, AuthoringTransactionOptions.of("Envelope dry-run"), () -> {
+                    f.coordinator.mutateEnvelope(envelopeContribution(
+                            "env-dry-run", value, 10, 77, f.coordinator, new ArrayList<>(), new ArrayList<>()));
+                    return value.get();
+                });
+
+        assertEquals(AuthoringTransactionOutcome.NO_CHANGE, result.outcome());
+        assertTrue(result.successful());
+        assertEquals(Optional.of(77), result.value());
+        assertEquals(10, value.get(), "group undo must restore envelope mutation");
+        assertEquals(0, f.host.commitCount);
+        assertEquals(1, f.host.groupUndoCount, "envelope contribution must trigger undoEditGroup during dry-run");
+        assertEquals(List.of("group-undo", "end:true"), f.host.order);
+        assertEquals(1, f.host.abortCount);
+        assertEquals(historyBefore, f.host.history(f.binding));
+        assertFalse(f.coordinator.ambientScopeActive());
+    }
+
+    @Test
+    void executeDryRunRollsBackCleanlyWhenCallbackThrows() {
+        final var f = new BindingFixture();
+        final var value = new AtomicInteger(5);
+        final var historyBefore = f.host.history(f.binding);
+
+        final var result =
+                f.coordinator.executeDryRun(f.binding, AuthoringTransactionOptions.of("Dry-run fail"), () -> {
+                    f.coordinator.mutate(
+                            f.binding,
+                            new EditorUndoContribution(
+                                    "step-1",
+                                    "target",
+                                    "Set 99",
+                                    (edit, label) -> {},
+                                    () -> value.set(99),
+                                    () -> value.get() == 99,
+                                    () -> value.set(5),
+                                    () -> value.get() == 5,
+                                    Set.of()));
+                    throw new IllegalStateException("dry-run read failed");
+                });
+
+        assertEquals(AuthoringTransactionOutcome.ROLLED_BACK, result.outcome());
+        assertFalse(result.successful());
+        assertEquals(5, value.get());
+        assertEquals(0, f.host.commitCount);
+        assertEquals(1, f.host.abortCount);
+        assertEquals(historyBefore, f.host.history(f.binding));
+        assertFalse(f.coordinator.ambientScopeActive());
+    }
+
+    @Test
+    void executeDryRunReturnsRecoveryFailedWhenCompensationFailsOrHistoryDrifts() {
+        final var f = new BindingFixture();
+        final var result =
+                f.coordinator.executeDryRun(f.binding, AuthoringTransactionOptions.of("Dry-run unrecovered"), () -> {
+                    f.coordinator.mutate(
+                            f.binding,
+                            new EditorUndoContribution(
+                                    "unrecoverable",
+                                    "target",
+                                    "Break",
+                                    (edit, label) -> {},
+                                    () -> {},
+                                    () -> true,
+                                    () -> {},
+                                    () -> false,
+                                    Set.of()));
+                    return "bad";
+                });
+
+        assertEquals(AuthoringTransactionOutcome.RECOVERY_FAILED, result.outcome());
+        assertFalse(result.successful());
+        assertEquals(Optional.empty(), result.value());
+        assertFalse(f.coordinator.ambientScopeActive());
+    }
+
+    @Test
+    void executeDryRunRejectsNestedDryRunInsideActiveTransaction() {
+        final var f = new BindingFixture();
+        final var outer = f.coordinator.execute(f.binding, AuthoringTransactionOptions.of("Outer"), () -> {
+            final var nested =
+                    f.coordinator.executeDryRun(f.binding, AuthoringTransactionOptions.of("Nested dry-run"), () -> "x");
+            assertEquals(AuthoringTransactionOutcome.REJECTED_SCOPE, nested.outcome());
+            return "outer-ok";
+        });
+        assertEquals(AuthoringTransactionOutcome.NO_CHANGE, outer.outcome());
+        assertEquals(Optional.of("outer-ok"), outer.value());
+    }
 }

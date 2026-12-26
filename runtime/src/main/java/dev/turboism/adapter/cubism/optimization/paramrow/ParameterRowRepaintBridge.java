@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.paramrow;
 
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -140,7 +141,7 @@ public final class ParameterRowRepaintBridge implements AutoCloseable {
         if (active.get()) {
             throw new IllegalStateException(INSTALLED_TWICE_MESSAGE);
         }
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         synchronized (properties) {
             if (properties.containsKey(SELECTION_UPDATE_PROPERTY)
                     || properties.containsKey(INVALIDATE_PROPERTY)
@@ -216,12 +217,12 @@ public final class ParameterRowRepaintBridge implements AutoCloseable {
     }
 
     private static long readActiveKeyformGridEpoch() {
-        final Object slot = System.getProperties().get(KEYFORM_GRID_EPOCH_PROPERTY);
+        final Object slot = HostSlotRegistry.get(KEYFORM_GRID_EPOCH_PROPERTY);
         return slot instanceof AtomicLong counter ? counter.get() : ParameterRowPass.UNAVAILABLE_EPOCH;
     }
 
     private long readActiveMorphEpoch() {
-        final Object slot = System.getProperties().get(MORPH_INVALIDATE_PROPERTY);
+        final Object slot = HostSlotRegistry.get(MORPH_INVALIDATE_PROPERTY);
         return slot instanceof MethodHandle ? morphCache.morphEpoch() : ParameterRowPass.UNAVAILABLE_EPOCH;
     }
 

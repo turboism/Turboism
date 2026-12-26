@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.textureatlas;
 import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -371,15 +372,15 @@ public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCl
     private List<Class<?>> prepareAndRegister() throws Exception {
         installed.set(true);
         nativeInvocations.connect(resolver, scaleLocks);
-        System.getProperties().put(CALLBACK_KEY, ingress);
-        System.getProperties().put(DIALOG_INGRESS_KEY, dialogIngress);
-        System.getProperties().put(STATISTICS_INGRESS_KEY, statisticsIngress);
+        HostSlotRegistry.put(CALLBACK_KEY, ingress);
+        HostSlotRegistry.put(DIALOG_INGRESS_KEY, dialogIngress);
+        HostSlotRegistry.put(STATISTICS_INGRESS_KEY, statisticsIngress);
         if (scaleLockTransformer != null) {
-            System.getProperties().put(SCALE_LOCK_PAINT_KEY, scaleLockPaint);
-            System.getProperties().put(TextureAtlasAutoLayoutTransformer.SCALE_LOCK_VETO_KEY, scaleLockVeto);
+            HostSlotRegistry.put(SCALE_LOCK_PAINT_KEY, scaleLockPaint);
+            HostSlotRegistry.put(TextureAtlasAutoLayoutTransformer.SCALE_LOCK_VETO_KEY, scaleLockVeto);
         }
         if (lifecycleVeto != null) {
-            System.getProperties().put(TextureAtlasAutoLayoutTransformer.LIFECYCLE_VETO_KEY, lifecycleVeto);
+            HostSlotRegistry.put(TextureAtlasAutoLayoutTransformer.LIFECYCLE_VETO_KEY, lifecycleVeto);
         }
         instrumentation.addTransformer(transformer, true);
         instrumentation.addTransformer(dialogTransformer, true);
@@ -553,15 +554,15 @@ public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCl
         if (scaleLockTransformer != null) {
             scaleLockLifecycle.unregisterCompletionListener(scaleLockCompletion);
             instrumentation.removeTransformer(scaleLockTransformer);
-            System.getProperties().remove(SCALE_LOCK_PAINT_KEY, scaleLockPaint);
-            System.getProperties().remove(TextureAtlasAutoLayoutTransformer.SCALE_LOCK_VETO_KEY, scaleLockVeto);
+            HostSlotRegistry.remove(SCALE_LOCK_PAINT_KEY, scaleLockPaint);
+            HostSlotRegistry.remove(TextureAtlasAutoLayoutTransformer.SCALE_LOCK_VETO_KEY, scaleLockVeto);
             scaleLockEditor.close();
         }
-        System.getProperties().remove(CALLBACK_KEY, ingress);
-        System.getProperties().remove(DIALOG_INGRESS_KEY, dialogIngress);
-        System.getProperties().remove(STATISTICS_INGRESS_KEY, statisticsIngress);
+        HostSlotRegistry.remove(CALLBACK_KEY, ingress);
+        HostSlotRegistry.remove(DIALOG_INGRESS_KEY, dialogIngress);
+        HostSlotRegistry.remove(STATISTICS_INGRESS_KEY, statisticsIngress);
         if (lifecycleVeto != null) {
-            System.getProperties().remove(TextureAtlasAutoLayoutTransformer.LIFECYCLE_VETO_KEY, lifecycleVeto);
+            HostSlotRegistry.remove(TextureAtlasAutoLayoutTransformer.LIFECYCLE_VETO_KEY, lifecycleVeto);
         }
         nativeInvocations.deactivate();
         final Class<?> scaleLockLoaded = transformedScaleLockClass;

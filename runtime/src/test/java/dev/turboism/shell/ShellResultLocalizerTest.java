@@ -6,7 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.internal.core.CorePluginManagement.OperationResult;
-import dev.turboism.kernel.PythonInterpreterPreflight;
 import dev.turboism.pluginmanagement.CoordinatedPluginUpdateService.CompatibilityStatus;
 import dev.turboism.pluginmanagement.CoordinatedPluginUpdateService.CoordinatedUpdateException;
 import dev.turboism.pluginmanagement.CoordinatedPluginUpdateService.ExplanationReason;
@@ -15,6 +14,7 @@ import dev.turboism.pluginmanagement.PluginMarketService.PluginMarketStatus;
 import dev.turboism.pluginmanagement.PluginMarketService.StatusType;
 import dev.turboism.pluginmanagement.PluginReleaseCompatibility.CompatibilityDetail;
 import dev.turboism.pluginmanagement.PluginReleaseCompatibility.Rejection;
+import dev.turboism.script.host.PythonInterpreterPreflight;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import java.io.InputStream;
 import java.io.InputStreamReader;

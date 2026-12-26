@@ -2,6 +2,8 @@ package dev.turboism.adapter.cubism.optimization.atlas;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
@@ -80,19 +82,15 @@ public final class TextureAtlasUiListDelegate {
     private static final int CASE_UNUSED_VISIBLE = 4;
     private static final int CASE_USED_SELECTED = 5;
 
-    private static final ClassValue<Optional<UiListHost>> LIST_HOSTS = new ClassValue<>() {
-        @Override
-        protected Optional<UiListHost> computeValue(final Class<?> listClass) {
-            return UiListHost.bind(listClass);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<Optional<UiListHost>> LIST_HOSTS =
+            ReflectCaches.perClass(listClass -> {
+                return UiListHost.bind(listClass);
+            });
 
-    private static final ClassValue<Optional<ConfirmMapHost>> CONFIRM_HOSTS = new ClassValue<>() {
-        @Override
-        protected Optional<ConfirmMapHost> computeValue(final Class<?> modelSourceClass) {
-            return ConfirmMapHost.bind(modelSourceClass);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<Optional<ConfirmMapHost>> CONFIRM_HOSTS =
+            ReflectCaches.perClass(modelSourceClass -> {
+                return ConfirmMapHost.bind(modelSourceClass);
+            });
 
     private TextureAtlasUiListDelegate() {}
 
@@ -127,6 +125,7 @@ public final class TextureAtlasUiListDelegate {
      * @param destination host map to populate
      * @return {@code true} on success, or {@code false} to invoke the native nested loops
      */
+    // Bytecode-hooked host destination Map has erased key/value types.
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static boolean tryPopulateAtlasEntries(final Object modelSource, final Map destination) {
         if (modelSource == null || destination == null) return false;
@@ -162,9 +161,9 @@ public final class TextureAtlasUiListDelegate {
                 if (!MODEL_SOURCE_CLASS.equals(modelSourceClass.getName())) {
                     return Optional.empty();
                 }
-                final Method getTexMgr = modelSourceClass.getMethod(METHOD_GET_TEXTURE_MANAGER);
+                final Method getTexMgr = ReflectAccess.publicMethod(modelSourceClass, METHOD_GET_TEXTURE_MANAGER);
                 final Class<?> texMgrClass = getTexMgr.getReturnType();
-                final Method getAtlases = texMgrClass.getMethod(METHOD_GET_ATLASES);
+                final Method getAtlases = ReflectAccess.publicMethod(texMgrClass, METHOD_GET_ATLASES);
                 final ClassLoader loader = modelSourceClass.getClassLoader();
                 final Class<?> atlasClass =
                         loader.loadClass("com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas");
@@ -173,8 +172,8 @@ public final class TextureAtlasUiListDelegate {
                 return Optional.of(new ConfirmMapHost(
                         getTexMgr,
                         getAtlases,
-                        atlasClass.getMethod(METHOD_GET_ATLAS_IMAGES),
-                        entryClass.getMethod(METHOD_ENTRY_GUID)));
+                        ReflectAccess.publicMethod(atlasClass, METHOD_GET_ATLAS_IMAGES),
+                        ReflectAccess.publicMethod(entryClass, METHOD_ENTRY_GUID)));
             } catch (ReflectiveOperationException | LinkageError | SecurityException failure) {
                 return Optional.empty();
             }
@@ -227,34 +226,36 @@ public final class TextureAtlasUiListDelegate {
                 final Field filterPartsField = optionalField(listClass, FIELD_FILTER_PARTS);
 
                 final Class<?> switchClass = loader.loadClass(UI_LIST_CLASS + OptimizationHostNames.SWITCH_CLASS);
-                final Field switchField = switchClass.getDeclaredField(FIELD_SWITCH_MAP);
+                final Field switchField = ReflectAccess.declaredField(switchClass, FIELD_SWITCH_MAP);
                 switchField.setAccessible(true);
                 final int[] switchMap = (int[]) switchField.get(null);
 
                 final Class<?> itemClass = loader.loadClass(UI_LIST_CLASS + OptimizationHostNames.ITEM_CLASS);
-                final Method itemImage = itemClass.getMethod(METHOD_ITEM_IMAGE);
+                final Method itemImage = ReflectAccess.publicMethod(itemClass, METHOD_ITEM_IMAGE);
                 final Class<?> modelImageClass = itemImage.getReturnType();
-                final Method imageGuid = modelImageClass.getMethod(METHOD_MODEL_IMAGE_GUID);
+                final Method imageGuid = ReflectAccess.publicMethod(modelImageClass, METHOD_MODEL_IMAGE_GUID);
 
                 final Class<?> listModelClass = loader.loadClass(LIST_MODEL_CLASS);
-                final Constructor<?> listModelCtor = listModelClass.getConstructor(List.class);
+                final Constructor<?> listModelCtor = ReflectAccess.publicConstructor(listModelClass, List.class);
 
                 final Class<?> editLayerClass = loader.loadClass(EDIT_LAYER_CLASS);
-                final Method layerModelImage = editLayerClass.getMethod(METHOD_LAYER_MODEL_IMAGE);
+                final Method layerModelImage = ReflectAccess.publicMethod(editLayerClass, METHOD_LAYER_MODEL_IMAGE);
 
                 final Class<?> dataModelClass = dataModelField.getType();
-                final Method pagesMethod = dataModelClass.getMethod(info.pagesMethodName);
+                final Method pagesMethod = ReflectAccess.publicMethod(dataModelClass, info.pagesMethodName);
                 final Class<?> pageClass = loader.loadClass(info.pageInternalName.replace('/', '.'));
-                final Method containerLayerMethod = pageClass.getMethod(info.containerLayerMethodName);
+                final Method containerLayerMethod =
+                        ReflectAccess.publicMethod(pageClass, info.containerLayerMethodName);
                 final Method childrenMethod =
-                        containerLayerMethod.getReturnType().getMethod(METHOD_CHILDREN);
+                        ReflectAccess.publicMethod(containerLayerMethod.getReturnType(), METHOD_CHILDREN);
                 final Class<?> refClass = loader.loadClass(LAYER_REF_CLASS);
-                final Method refLayerMethod = refClass.getMethod(METHOD_REF_LAYER);
+                final Method refLayerMethod = ReflectAccess.publicMethod(refClass, METHOD_REF_LAYER);
 
-                final Method activePageMethod = dataModelClass.getMethod(info.activePageMethodName);
-                final Method selectionHolderMethod = pageClass.getMethod(info.selectionHolderMethodName);
+                final Method activePageMethod = ReflectAccess.publicMethod(dataModelClass, info.activePageMethodName);
+                final Method selectionHolderMethod =
+                        ReflectAccess.publicMethod(pageClass, info.selectionHolderMethodName);
                 final Method selectionLayersMethod =
-                        selectionHolderMethod.getReturnType().getMethod(METHOD_SELECTED_LAYERS);
+                        ReflectAccess.publicMethod(selectionHolderMethod.getReturnType(), METHOD_SELECTED_LAYERS);
 
                 Method dataModelSource = null;
                 Method allArtMeshes = null;
@@ -263,17 +264,17 @@ public final class TextureAtlasUiListDelegate {
                 Method inputGuid = null;
                 Method meshParentGuid = null;
                 if (filterPartsField != null && info.modelSourceMethodName != null) {
-                    dataModelSource = dataModelClass.getMethod(info.modelSourceMethodName);
+                    dataModelSource = ReflectAccess.publicMethod(dataModelClass, info.modelSourceMethodName);
                     final Class<?> srcClass = dataModelSource.getReturnType();
-                    allArtMeshes = srcClass.getMethod(METHOD_ALL_ART_MESHES);
+                    allArtMeshes = ReflectAccess.publicMethod(srcClass, METHOD_ALL_ART_MESHES);
                     final Class<?> artMeshClass =
                             loader.loadClass("com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshSource");
-                    meshTexExt = artMeshClass.getMethod(METHOD_TEX_INPUT_EXT);
+                    meshTexExt = ReflectAccess.publicMethod(artMeshClass, METHOD_TEX_INPUT_EXT);
                     final Class<?> extClass = meshTexExt.getReturnType();
-                    texExtInput = extClass.getMethod(METHOD_MODEL_IMAGE_INPUT);
+                    texExtInput = ReflectAccess.publicMethod(extClass, METHOD_MODEL_IMAGE_INPUT);
                     final Class<?> inputClass = texExtInput.getReturnType();
-                    inputGuid = inputClass.getMethod(METHOD_ENTRY_GUID);
-                    meshParentGuid = artMeshClass.getMethod(METHOD_PARENT_GUID);
+                    inputGuid = ReflectAccess.publicMethod(inputClass, METHOD_ENTRY_GUID);
+                    meshParentGuid = ReflectAccess.publicMethod(artMeshClass, METHOD_PARENT_GUID);
                 }
 
                 return Optional.of(new UiListHost(
@@ -283,13 +284,13 @@ public final class TextureAtlasUiListDelegate {
                         listWidgetField,
                         filterPartsField,
                         switchMap,
-                        comboField.getType().getMethod(METHOD_GET_SELECTED_ITEM),
-                        listWidgetField.getType().getMethod(METHOD_SET_MODEL, listModelClass),
-                        listWidgetField.getType().getMethod(METHOD_REPAINT),
+                        ReflectAccess.publicMethod(comboField.getType(), METHOD_GET_SELECTED_ITEM),
+                        ReflectAccess.publicMethod(listWidgetField.getType(), METHOD_SET_MODEL, listModelClass),
+                        ReflectAccess.publicMethod(listWidgetField.getType(), METHOD_REPAINT),
                         listModelCtor,
                         itemImage,
                         imageGuid,
-                        listClass.getMethod(METHOD_IS_VISIBLE, itemClass),
+                        ReflectAccess.publicMethod(listClass, METHOD_IS_VISIBLE, itemClass),
                         editLayerClass,
                         layerModelImage,
                         pagesMethod,
@@ -317,6 +318,7 @@ public final class TextureAtlasUiListDelegate {
                 return false;
             }
 
+            // Verified host list-widget field stores List<Object>.
             @SuppressWarnings("unchecked")
             final List<Object> allItems = (List<Object>) allUsingImagesField.get(listWidget);
             final Object dataModel = taeDataModelField.get(listWidget);
@@ -425,7 +427,7 @@ public final class TextureAtlasUiListDelegate {
         }
 
         private static Field accessibleField(final Class<?> owner, final String name) throws NoSuchFieldException {
-            final Field field = owner.getDeclaredField(name);
+            final Field field = ReflectAccess.declaredField(owner, name);
             field.setAccessible(true);
             return field;
         }

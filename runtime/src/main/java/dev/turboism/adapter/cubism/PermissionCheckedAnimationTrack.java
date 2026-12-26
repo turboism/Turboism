@@ -8,6 +8,7 @@ import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
 import dev.turboism.sdk.cubism.model.AnimationFormEditEffect;
 import dev.turboism.sdk.cubism.model.AnimationLipSyncEffect;
 import dev.turboism.sdk.cubism.model.AnimationSceneTrackSettings;
+import dev.turboism.sdk.cubism.model.AnimationTextStyle;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
@@ -262,6 +263,20 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
     public Optional<String> textContent() {
         facade.requireModelRead("model.animationTrack.textContent");
         return delegate.textContent();
+    }
+
+    @Override
+    public Optional<AnimationTextStyle> textStyle() {
+        facade.requireModelRead("model.animationTrack.textStyle");
+        return delegate.textStyle();
+    }
+
+    @Override
+    public void setTextStyle(final AnimationTextStyle style) {
+        facade.requireModelWrite("model.animationTrack.setTextStyle");
+        Objects.requireNonNull(style, "style");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setTextStyle(style));
     }
 
     @Override
