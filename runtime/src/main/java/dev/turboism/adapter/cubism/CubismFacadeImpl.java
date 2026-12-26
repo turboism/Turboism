@@ -1421,7 +1421,7 @@ public final class CubismFacadeImpl implements CubismFacade {
 
     @Override
     public dev.turboism.sdk.cubism.owpreview.OwPreviewService owPreview() {
-        return owPreview(dev.turboism.adapter.cubism.editor.NativeOwPreviewBridge.createLiveService());
+        return owPreview(editorBridgeServices.owPreview());
     }
 
     dev.turboism.sdk.cubism.owpreview.OwPreviewService owPreview(
@@ -1526,7 +1526,7 @@ public final class CubismFacadeImpl implements CubismFacade {
 
     @Override
     public dev.turboism.sdk.cubism.owproject.OwProjectService owProject() {
-        return owProject(dev.turboism.adapter.cubism.editor.NativeOwProjectBridge.createLiveService());
+        return owProject(editorBridgeServices.owProject());
     }
 
     dev.turboism.sdk.cubism.owproject.OwProjectService owProject(
@@ -1585,7 +1585,7 @@ public final class CubismFacadeImpl implements CubismFacade {
 
     @Override
     public dev.turboism.sdk.cubism.owdiagnostics.OwDiagnosticsService owDiagnostics() {
-        return owDiagnostics(dev.turboism.adapter.cubism.editor.NativeOwDiagnosticsBridge.createLiveService());
+        return owDiagnostics(editorBridgeServices.owDiagnostics());
     }
 
     dev.turboism.sdk.cubism.owdiagnostics.OwDiagnosticsService owDiagnostics(
