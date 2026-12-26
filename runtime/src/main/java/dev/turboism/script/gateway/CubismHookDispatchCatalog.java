@@ -1,14 +1,9 @@
 package dev.turboism.script.gateway;
 
-import dev.turboism.sdk.cubism.hook.AnimationFileHooks;
-import dev.turboism.sdk.cubism.hook.DeformerHooks;
-import dev.turboism.sdk.cubism.hook.DrawableHooks;
-import dev.turboism.sdk.cubism.hook.EditorLifecycleHooks;
-import dev.turboism.sdk.cubism.hook.ModelFileHooks;
-import dev.turboism.sdk.cubism.hook.ParameterHooks;
-import dev.turboism.sdk.cubism.hook.PartHooks;
-import dev.turboism.sdk.cubism.hook.SemanticOperationHooks;
+import dev.turboism.sdk.cubism.CubismPlugin;
+import dev.turboism.sdk.plugin.TurboismPlugin;
 import java.lang.reflect.Method;
+import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Set;
 
@@ -58,32 +53,49 @@ public final class CubismHookDispatchCatalog {
         }
     }
 
-    @SuppressWarnings("deprecation") // References legacy *Hooks interfaces for gateway dispatch classification
-    private static final Set<Class<?>> HOOK_INTERFACES = Set.of(
-            EditorLifecycleHooks.class,
-            ModelFileHooks.class,
-            AnimationFileHooks.class,
-            SemanticOperationHooks.class,
-            ParameterHooks.class,
-            PartHooks.class,
-            DrawableHooks.class,
-            DeformerHooks.class);
+    private static final Set<Class<?>> HOOK_INTERFACES = resolveHookInterfaces();
 
-    @SuppressWarnings("deprecation") // References legacy *Hooks interfaces for gateway dispatch classification
-    private static final Set<HookMethodKey> SYNCHRONOUS_VOID_HOOKS = Set.of(
-            new HookMethodKey(EditorLifecycleHooks.class, "beforeEditorStartup"),
-            new HookMethodKey(EditorLifecycleHooks.class, "beforeEditorExit"),
-            new HookMethodKey(EditorLifecycleHooks.class, "onEditorExiting"),
-            new HookMethodKey(EditorLifecycleHooks.class, "afterEditorExit"),
-            new HookMethodKey(ModelFileHooks.class, "beforeCreateModel"),
-            new HookMethodKey(ModelFileHooks.class, "beforeOpenModel"),
-            new HookMethodKey(ModelFileHooks.class, "beforeSaveModel"),
-            new HookMethodKey(ModelFileHooks.class, "beforeCloseModel"),
-            new HookMethodKey(AnimationFileHooks.class, "beforeCreateAnimation"),
-            new HookMethodKey(AnimationFileHooks.class, "beforeOpenAnimation"),
-            new HookMethodKey(AnimationFileHooks.class, "beforeSaveAnimation"),
-            new HookMethodKey(AnimationFileHooks.class, "beforeCloseAnimation"),
-            new HookMethodKey(SemanticOperationHooks.class, "beforeCubismOperation"));
+    private static final Set<HookMethodKey> SYNCHRONOUS_VOID_HOOKS = resolveSynchronousVoidHooks();
+
+    private static Set<Class<?>> resolveHookInterfaces() {
+        final LinkedHashSet<Class<?>> interfaces = new LinkedHashSet<>();
+        for (final Class<?> iface : CubismPlugin.class.getInterfaces()) {
+            if (iface != TurboismPlugin.class) {
+                interfaces.add(iface);
+            }
+        }
+        return Set.copyOf(interfaces);
+    }
+
+    private static Set<HookMethodKey> resolveSynchronousVoidHooks() {
+        final Class<?> editorLifecycleHooks = requireHookInterface("EditorLifecycleHooks");
+        final Class<?> modelFileHooks = requireHookInterface("ModelFileHooks");
+        final Class<?> animationFileHooks = requireHookInterface("AnimationFileHooks");
+        final Class<?> semanticOperationHooks = requireHookInterface("SemanticOperationHooks");
+        return Set.of(
+                new HookMethodKey(editorLifecycleHooks, "beforeEditorStartup"),
+                new HookMethodKey(editorLifecycleHooks, "beforeEditorExit"),
+                new HookMethodKey(editorLifecycleHooks, "onEditorExiting"),
+                new HookMethodKey(editorLifecycleHooks, "afterEditorExit"),
+                new HookMethodKey(modelFileHooks, "beforeCreateModel"),
+                new HookMethodKey(modelFileHooks, "beforeOpenModel"),
+                new HookMethodKey(modelFileHooks, "beforeSaveModel"),
+                new HookMethodKey(modelFileHooks, "beforeCloseModel"),
+                new HookMethodKey(animationFileHooks, "beforeCreateAnimation"),
+                new HookMethodKey(animationFileHooks, "beforeOpenAnimation"),
+                new HookMethodKey(animationFileHooks, "beforeSaveAnimation"),
+                new HookMethodKey(animationFileHooks, "beforeCloseAnimation"),
+                new HookMethodKey(semanticOperationHooks, "beforeCubismOperation"));
+    }
+
+    private static Class<?> requireHookInterface(final String simpleName) {
+        for (final Class<?> iface : HOOK_INTERFACES) {
+            if (iface.getSimpleName().equals(simpleName)) {
+                return iface;
+            }
+        }
+        throw new IllegalStateException("Missing expected CubismPlugin hook interface: " + simpleName);
+    }
 
     private CubismHookDispatchCatalog() {}
 
