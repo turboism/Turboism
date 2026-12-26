@@ -143,10 +143,7 @@ final class DynamicRuntimeHostAdaptersRecentPreviewTest {
                     public void triggerBackupNow() {}
 
                     @Override
-                    public File saveDocumentFor(
-                            final File matchFile,
-                            final java.util.List<String> documentUids,
-                            final long timestampMillis) {
+                    public File resolveDocumentFile(final File matchFile, final java.util.List<String> documentUids) {
                         throw new UnsupportedOperationException();
                     }
                 }));
@@ -473,10 +470,7 @@ final class DynamicRuntimeHostAdaptersRecentPreviewTest {
                     }
 
                     @Override
-                    public File saveDocumentFor(
-                            final File matchFile,
-                            final java.util.List<String> documentUids,
-                            final long timestampMillis) {
+                    public File resolveDocumentFile(final File matchFile, final java.util.List<String> documentUids) {
                         return null;
                     }
                 }));
