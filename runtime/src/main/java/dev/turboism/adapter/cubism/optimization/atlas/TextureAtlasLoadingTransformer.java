@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.atlas;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.security.ProtectionDomain;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -19,6 +20,9 @@ import org.objectweb.asm.Type;
  * solving, parallel preview scaling, and non-mesh atlas UI/confirm speedups.
  */
 public final class TextureAtlasLoadingTransformer implements TargetedClassFileTransformer {
+
+    private static final String CONTRACT_ID = "atlas-loading";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     private static final String ATLAS_PACKAGE = "com/live2d/cubism/doc/modeling/ui/atlasEditor/";
     private static final String LAYER_PACKAGE = ATLAS_PACKAGE + "impl/";

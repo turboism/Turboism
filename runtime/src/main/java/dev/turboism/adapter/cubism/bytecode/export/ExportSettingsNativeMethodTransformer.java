@@ -101,6 +101,20 @@ public final class ExportSettingsNativeMethodTransformer implements ClassFileTra
                 classfileBuffer,
                 loader,
                 writer -> new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -111,10 +125,10 @@ public final class ExportSettingsNativeMethodTransformer implements ClassFileTra
                         final MethodVisitor delegate =
                                 super.visitMethod(access, name, descriptor, signature, exceptions);
                         if (attachMethodName.equals(name) && attachMethodDescriptor.equals(descriptor)) {
-                            return new AttachMethodVisitor(delegate, markerFound, attachShape);
+                            return new AttachMethodVisitor(delegate, classVersion, markerFound, attachShape);
                         }
                         if (gateMethodName.equals(name) && gateMethodDescriptor.equals(descriptor)) {
-                            return new GateMethodVisitor(delegate, markerFound, gateShape);
+                            return new GateMethodVisitor(delegate, classVersion, markerFound, gateShape);
                         }
                         return delegate;
                     }
@@ -127,14 +141,20 @@ public final class ExportSettingsNativeMethodTransformer implements ClassFileTra
     // ------------------------------------------------------------------
 
     private final class AttachMethodVisitor extends MethodVisitor {
+        private final int classVersion;
         private final boolean[] markerFound;
         private final boolean[] shape;
         private boolean sawMarker;
         private boolean emitting;
         private int returns;
 
-        private AttachMethodVisitor(final MethodVisitor delegate, final boolean[] markerFound, final boolean[] shape) {
+        private AttachMethodVisitor(
+                final MethodVisitor delegate,
+                final int classVersion,
+                final boolean[] markerFound,
+                final boolean[] shape) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.markerFound = markerFound;
             this.shape = shape;
         }
@@ -184,7 +204,7 @@ public final class ExportSettingsNativeMethodTransformer implements ClassFileTra
             try {
                 super.visitTryCatchBlock(tryStart, tryEnd, handler, "java/lang/Throwable");
                 super.visitLabel(tryStart);
-                emitPropertyLookup(this, CubismExportHostProfile.DIALOG_ATTACH_KEY);
+                emitPropertyLookup(this, classVersion, CubismExportHostProfile.DIALOG_ATTACH_KEY);
             } finally {
                 emitting = false;
             }
@@ -220,6 +240,7 @@ public final class ExportSettingsNativeMethodTransformer implements ClassFileTra
     // ------------------------------------------------------------------
 
     private final class GateMethodVisitor extends MethodVisitor {
+        private final int classVersion;
         private final boolean[] markerFound;
         private final boolean[] shape;
         private boolean sawMarker;
@@ -231,8 +252,13 @@ public final class ExportSettingsNativeMethodTransformer implements ClassFileTra
         private Integer buffered;
         private int ireturnCount;
 
-        private GateMethodVisitor(final MethodVisitor delegate, final boolean[] markerFound, final boolean[] shape) {
+        private GateMethodVisitor(
+                final MethodVisitor delegate,
+                final int classVersion,
+                final boolean[] markerFound,
+                final boolean[] shape) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.markerFound = markerFound;
             this.shape = shape;
         }
@@ -469,7 +495,7 @@ public final class ExportSettingsNativeMethodTransformer implements ClassFileTra
             try {
                 super.visitTryCatchBlock(tryStart, tryEnd, handler, "java/lang/Throwable");
                 super.visitLabel(tryStart);
-                emitPropertyLookup(this, CubismExportHostProfile.DIALOG_CANCEL_KEY);
+                emitPropertyLookup(this, classVersion, CubismExportHostProfile.DIALOG_CANCEL_KEY);
                 super.visitJumpInsn(Opcodes.IFNULL, noBridge);
                 super.visitTypeInsn(Opcodes.CHECKCAST, "java/util/function/Consumer");
                 super.visitVarInsn(Opcodes.ALOAD, 0);
@@ -508,7 +534,7 @@ public final class ExportSettingsNativeMethodTransformer implements ClassFileTra
             try {
                 super.visitTryCatchBlock(tryStart, tryEnd, handler, "java/lang/Throwable");
                 super.visitLabel(tryStart);
-                emitPropertyLookup(this, CubismExportHostProfile.DIALOG_DECIDE_KEY);
+                emitPropertyLookup(this, classVersion, CubismExportHostProfile.DIALOG_DECIDE_KEY);
                 super.visitJumpInsn(Opcodes.IFNULL, noBridge);
                 super.visitTypeInsn(Opcodes.CHECKCAST, "java/util/function/Function");
                 super.visitVarInsn(Opcodes.ALOAD, 0);
@@ -545,8 +571,8 @@ public final class ExportSettingsNativeMethodTransformer implements ClassFileTra
     }
 
     /** Loader-neutral property lookup leaving {@code [value, value]} on the stack. */
-    private static void emitPropertyLookup(final MethodVisitor mv, final String key) {
-        SlotBridgeEmitter.emitGetSlot(mv, key);
+    private static void emitPropertyLookup(final MethodVisitor mv, final int classVersion, final String key) {
+        SlotBridgeEmitter.emitGetSlot(mv, classVersion, key);
         mv.visitInsn(Opcodes.DUP);
     }
 }

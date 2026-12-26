@@ -247,6 +247,29 @@ public class NativeUndoIngressObserverTest {
         assertEquals(Optional.of("Live Edit"), observed.get(0).label());
     }
 
+    @Test
+    void immediateCommitAfterWakeupBeforeSyncBaselineIsClassifiedAndNotSwallowed() {
+        final Manager manager = new Manager();
+        final List<NativeUndoIngressObserver.Event> observed = new ArrayList<>();
+        final NativeUndoIngressObserver observer = new NativeUndoIngressObserver(resolver(), manager, observed::add);
+        observer.attach();
+        observer.setDemandEnabled(false);
+
+        manager.commit(new Entry("Skipped Before Wakeup"));
+        observer.setDemandEnabled(true);
+
+        // Commit arrives immediately after wakeup, before any deferred syncBaseline() runs.
+        final Entry immediate = new Entry("Immediate After Wakeup");
+        manager.commit(immediate);
+        observer.syncBaseline();
+
+        assertEquals(1, observer.drain(), "post-wakeup commit must not be absorbed into baseline");
+        assertEquals(1, observed.size());
+        assertEquals(NativeUndoIngressObserver.Kind.COMMITTED, observed.get(0).kind());
+        assertEquals(Optional.of("Immediate After Wakeup"), observed.get(0).label());
+        assertEquals(Optional.of(immediate), observed.get(0).entry());
+    }
+
     static VerifiedMemberResolver resolver() {
         return TestVerifiedResolvers.create(
                 "5.3.02",

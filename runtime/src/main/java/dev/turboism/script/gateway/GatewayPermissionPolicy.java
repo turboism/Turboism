@@ -1,7 +1,9 @@
 package dev.turboism.script.gateway;
 
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.permissions.BoundaryNarrowingPolicy;
 import dev.turboism.permissions.PermissionChecker;
+import dev.turboism.permissions.SdkBoundaryNarrowable;
 import dev.turboism.permissions.ServiceGate;
 import dev.turboism.permissions.ServiceGateInstaller;
 import dev.turboism.sdk.action.ActionCatalogService;
@@ -1182,69 +1184,99 @@ final class GatewayPermissionPolicy {
     // Narrowed PluginContext & PluginServiceDirectory
     // -----------------------------------------------------------------------
 
+    private static final Map<Class<?>, Map<String, ServiceGate>> NARROWED_SERVICE_GATE_TABLES =
+            buildNarrowedServiceGateTables();
+
     static PluginContext narrowContext(final PluginContext delegate, final Set<String> scriptPermissions) {
+        Objects.requireNonNull(delegate, "delegate");
+        Objects.requireNonNull(scriptPermissions, "scriptPermissions");
         final List<PluginPermission> filteredPermissions = delegate.permissions().stream()
                 .filter(p -> scriptPermissions.contains(p.id()))
                 .toList();
         final PermissionChecker narrowedChecker = PermissionChecker.from(filteredPermissions);
-        final PluginServiceDirectory narrowedDirectory =
-                narrowServiceDirectory(delegate.services(), scriptPermissions, narrowedChecker);
+        final BoundaryNarrowingPolicy narrowingPolicy = new BoundaryNarrowingPolicy(
+                filteredPermissions,
+                serviceType -> isServicePermittedInNarrowedSession(serviceType, scriptPermissions),
+                narrowedChecker,
+                NARROWED_SERVICE_GATE_TABLES,
+                methodName -> unavailableContextAccessor(methodName, scriptPermissions));
+        if (delegate instanceof SdkBoundaryNarrowable narrowable) {
+            return narrowable.narrow(narrowingPolicy);
+        }
+        if (Proxy.isProxyClass(delegate.getClass())
+                && Proxy.getInvocationHandler(delegate) instanceof SdkBoundaryNarrowable narrowable) {
+            return narrowable.narrow(narrowingPolicy);
+        }
+        return narrowStandaloneContext(delegate, narrowingPolicy);
+    }
+
+    private static Object unavailableContextAccessor(final String methodName, final Set<String> scriptPermissions) {
+        return switch (methodName) {
+            case "userFiles" ->
+                hasAnyPermission(
+                                scriptPermissions,
+                                PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST,
+                                PermissionIds.TURBOISM_FILE_READ,
+                                PermissionIds.TURBOISM_FILE_WRITE)
+                        ? null
+                        : UserFileAccessService.unavailable();
+            case "config" ->
+                hasAnyPermission(
+                                scriptPermissions,
+                                PermissionIds.TURBOISM_CONFIG_PLUGIN_READ,
+                                PermissionIds.TURBOISM_CONFIG_PLUGIN_WRITE)
+                        ? null
+                        : PluginConfigRegistry.unavailable();
+            case "storage" ->
+                hasAnyPermission(scriptPermissions, PermissionIds.TURBOISM_FILE_READ, PermissionIds.TURBOISM_FILE_WRITE)
+                        ? null
+                        : PluginStorage.unavailable();
+            case "hostReads" ->
+                scriptPermissions.contains(PermissionIds.TURBOISM_CUBISM_PROJECT_READ)
+                        ? null
+                        : AsyncHostReadService.unavailable();
+            case "selectionQuery" ->
+                hasAnyCubismReadPermission(scriptPermissions) ? null : SelectionQueryService.unavailable();
+            case "modelHierarchyQuery" ->
+                hasAnyCubismReadPermission(scriptPermissions) ? null : ModelHierarchyQueryService.unavailable();
+            case "cubismRead" ->
+                hasAnyCubismReadPermission(scriptPermissions) ? null : CubismReadCapabilityService.unavailable();
+            case "modelObjects" ->
+                hasAnyPermission(
+                                scriptPermissions,
+                                PermissionIds.TURBOISM_CUBISM_MODEL_READ,
+                                PermissionIds.TURBOISM_CUBISM_MODEL_WRITE)
+                        ? null
+                        : ModelObjectService.unavailable();
+            default -> null;
+        };
+    }
+
+    private static PluginContext narrowStandaloneContext(
+            final PluginContext delegate, final BoundaryNarrowingPolicy narrowingPolicy) {
+        final PluginServiceDirectory narrowedDirectory = narrowServiceDirectory(delegate.services(), narrowingPolicy);
         return (PluginContext) Proxy.newProxyInstance(
                 PluginContext.class.getClassLoader(), new Class<?>[] {PluginContext.class}, (proxy, method, args) -> {
+                    if (method.getDeclaringClass() == Object.class) {
+                        return switch (method.getName()) {
+                            case "equals" -> proxy == args[0];
+                            case "hashCode" -> System.identityHashCode(proxy);
+                            case "toString" ->
+                                "NarrowedPluginContext[" + delegate.getClass().getName() + "]";
+                            default -> throw new IllegalStateException("Unexpected Object method: " + method);
+                        };
+                    }
                     final int argCount = args == null ? 0 : args.length;
                     if (argCount == 0) {
-                        switch (method.getName()) {
-                            case "permissions":
-                                return filteredPermissions;
-                            case "services":
-                                return narrowedDirectory;
-                            case "userFiles":
-                                return hasAnyPermission(
-                                                scriptPermissions,
-                                                PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST,
-                                                PermissionIds.TURBOISM_FILE_READ,
-                                                PermissionIds.TURBOISM_FILE_WRITE)
-                                        ? invokeContextMethod(delegate, method, args)
-                                        : UserFileAccessService.unavailable();
-                            case "config":
-                                return hasAnyPermission(
-                                                scriptPermissions,
-                                                PermissionIds.TURBOISM_CONFIG_PLUGIN_READ,
-                                                PermissionIds.TURBOISM_CONFIG_PLUGIN_WRITE)
-                                        ? invokeContextMethod(delegate, method, args)
-                                        : PluginConfigRegistry.unavailable();
-                            case "storage":
-                                return hasAnyPermission(
-                                                scriptPermissions,
-                                                PermissionIds.TURBOISM_FILE_READ,
-                                                PermissionIds.TURBOISM_FILE_WRITE)
-                                        ? invokeContextMethod(delegate, method, args)
-                                        : PluginStorage.unavailable();
-                            case "hostReads":
-                                return scriptPermissions.contains(PermissionIds.TURBOISM_CUBISM_PROJECT_READ)
-                                        ? invokeContextMethod(delegate, method, args)
-                                        : AsyncHostReadService.unavailable();
-                            case "selectionQuery":
-                                return hasAnyCubismReadPermission(scriptPermissions)
-                                        ? invokeContextMethod(delegate, method, args)
-                                        : SelectionQueryService.unavailable();
-                            case "modelHierarchyQuery":
-                                return hasAnyCubismReadPermission(scriptPermissions)
-                                        ? invokeContextMethod(delegate, method, args)
-                                        : ModelHierarchyQueryService.unavailable();
-                            case "cubismRead":
-                                return hasAnyCubismReadPermission(scriptPermissions)
-                                        ? invokeContextMethod(delegate, method, args)
-                                        : CubismReadCapabilityService.unavailable();
-                            case "modelObjects":
-                                return hasAnyPermission(
-                                                scriptPermissions,
-                                                PermissionIds.TURBOISM_CUBISM_MODEL_READ,
-                                                PermissionIds.TURBOISM_CUBISM_MODEL_WRITE)
-                                        ? invokeContextMethod(delegate, method, args)
-                                        : ModelObjectService.unavailable();
-                            default:
-                                break;
+                        if ("permissions".equals(method.getName())) {
+                            return narrowingPolicy.filteredPermissions();
+                        }
+                        if ("services".equals(method.getName())) {
+                            return narrowedDirectory;
+                        }
+                        final Object unavailable = narrowingPolicy.unavailableContextAccessor(method.getName());
+                        if (unavailable != null) {
+                            return unavailable;
                         }
                     }
                     try {
@@ -1258,15 +1290,13 @@ final class GatewayPermissionPolicy {
     }
 
     private static PluginServiceDirectory narrowServiceDirectory(
-            final PluginServiceDirectory delegate,
-            final Set<String> scriptPermissions,
-            final PermissionChecker narrowedChecker) {
+            final PluginServiceDirectory delegate, final BoundaryNarrowingPolicy narrowingPolicy) {
         return new PluginServiceDirectory() {
             @Override
             public Set<PluginService> installed() {
                 final EnumSet<PluginService> filtered = EnumSet.noneOf(PluginService.class);
                 for (final PluginService service : delegate.installed()) {
-                    if (isServicePermittedInNarrowedSession(service.type(), scriptPermissions)) {
+                    if (narrowingPolicy.isServicePermitted(service.type())) {
                         filtered.add(service);
                     }
                 }
@@ -1276,37 +1306,52 @@ final class GatewayPermissionPolicy {
             @Override
             public <T> Optional<T> find(final Class<T> serviceType) {
                 Objects.requireNonNull(serviceType, "serviceType");
-                if (!isServicePermittedInNarrowedSession(serviceType, scriptPermissions)) {
+                if (!narrowingPolicy.isServicePermitted(serviceType)) {
                     return Optional.empty();
                 }
                 final Optional<T> found = delegate.find(serviceType);
                 if (found.isEmpty()) {
                     return Optional.empty();
                 }
-                if (SERVICE_GATE_ROWS_BY_API.containsKey(serviceType)) {
-                    return Optional.of(wrapNarrowedServiceGate(serviceType, found.orElseThrow(), narrowedChecker));
+                final Map<String, ServiceGate> narrowedTable = narrowingPolicy.serviceGateTable(serviceType);
+                if (narrowedTable != null) {
+                    final T rawOrInstalled = found.orElseThrow();
+                    final ServiceGateInstaller.InstalledGate installed =
+                            ServiceGateInstaller.unwrapInstalled(rawOrInstalled);
+                    final T realDelegate = installed != null ? serviceType.cast(installed.delegate()) : rawOrInstalled;
+                    final List<ServiceGate> effectiveRows = List.copyOf(narrowedTable.values());
+                    return Optional.of(ServiceGateInstaller.install(
+                            serviceType,
+                            realDelegate,
+                            narrowingPolicy.narrowedChecker(),
+                            installed != null ? installed.scope() : null,
+                            installed != null ? installed.scopeActive() : null,
+                            effectiveRows));
                 }
                 return found;
             }
         };
     }
 
-    private static <T> T wrapNarrowedServiceGate(
-            final Class<T> api, final T delegate, final PermissionChecker narrowedChecker) {
-        final List<ServiceGate> baseRows = ServiceGateInstaller.rowsFor(api);
-        final List<ServiceGate> effectiveRows = new ArrayList<>(baseRows.size());
-        for (final ServiceGate row : baseRows) {
-            if (row.permissionId() == null && row.access() == ServiceGate.Access.WRITE) {
-                final String capabilityPermission = capabilityWritePermissionFor(api);
-                if (capabilityPermission != null) {
-                    effectiveRows.add(new ServiceGate(
-                            row.api(), row.method(), capabilityPermission, row.operationId(), row.access()));
-                    continue;
+    private static Map<Class<?>, Map<String, ServiceGate>> buildNarrowedServiceGateTables() {
+        final Map<Class<?>, Map<String, ServiceGate>> tables = new LinkedHashMap<>();
+        for (final Class<?> api : SERVICE_GATE_ROWS_BY_API.keySet()) {
+            final List<ServiceGate> baseRows = ServiceGateInstaller.rowsFor(api);
+            final List<ServiceGate> effectiveRows = new ArrayList<>(baseRows.size());
+            for (final ServiceGate row : baseRows) {
+                if (row.permissionId() == null && row.access() == ServiceGate.Access.WRITE) {
+                    final String capabilityPermission = capabilityWritePermissionFor(api);
+                    if (capabilityPermission != null) {
+                        effectiveRows.add(new ServiceGate(
+                                row.api(), row.method(), capabilityPermission, row.operationId(), row.access()));
+                        continue;
+                    }
                 }
+                effectiveRows.add(row);
             }
-            effectiveRows.add(row);
+            tables.put(api, ServiceGateInstaller.admitTable(api, List.copyOf(effectiveRows)));
         }
-        return ServiceGateInstaller.install(api, delegate, narrowedChecker, null, null, List.copyOf(effectiveRows));
+        return Map.copyOf(tables);
     }
 
     @SuppressWarnings(

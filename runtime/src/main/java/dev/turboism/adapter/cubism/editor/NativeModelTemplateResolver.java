@@ -7,6 +7,7 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.optionalHo
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.sdk.cubism.template.ModelTemplateService;
 import dev.turboism.sdk.ui.appearance.NativeLabelColor;
 import dev.turboism.sdk.ui.appearance.UiColor;
@@ -28,6 +29,9 @@ import org.objectweb.asm.Opcodes;
  * non-obfuscated anchor types across Cubism 5.x releases.
  */
 final class NativeModelTemplateResolver {
+    private static final String CONTRACT_ID = "model-template-resolver";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
+
     /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String HOST_COMPANION_SUFFIX_MATCH = hostSymbol("companionSuffixMatch");
 

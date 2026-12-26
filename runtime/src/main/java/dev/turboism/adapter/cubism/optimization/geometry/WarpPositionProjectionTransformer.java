@@ -106,12 +106,26 @@ public final class WarpPositionProjectionTransformer implements ClassFileTransfo
             Projection[] visitor = {null};
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                int version,
+                                int access,
+                                String name,
+                                String signature,
+                                String superName,
+                                String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, name, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 int access, String name, String desc, String sig, String[] exceptions) {
                             MethodVisitor original = super.visitMethod(access, name, desc, sig, exceptions);
                             if (!METHOD.equals(name) || !DESCRIPTOR.equals(desc)) return original;
-                            visitor[0] = new Projection(original, locals[0]);
+                            visitor[0] = new Projection(original, classVersion, locals[0]);
                             return visitor[0];
                         }
                     },
@@ -147,13 +161,15 @@ public final class WarpPositionProjectionTransformer implements ClassFileTransfo
     }
 
     private static final class Projection extends MethodVisitor {
+        final int classVersion;
         final int base;
         final Label resume = new Label();
         final List<Handler> handlers = new ArrayList<>();
         boolean injected, resumed;
 
-        Projection(MethodVisitor original, int base) {
+        Projection(MethodVisitor original, int classVersion, int base) {
             super(Opcodes.ASM9, original);
+            this.classVersion = classVersion;
             this.base = base;
         }
 
@@ -175,7 +191,7 @@ public final class WarpPositionProjectionTransformer implements ClassFileTransfo
                         nativePath = new Label();
                 super.visitTryCatchBlock(start, end, error, "java/lang/Throwable");
                 super.visitLabel(start);
-                SlotBridgeEmitter.emitGetSlot(this, WarpPositionProjectionBridge.CALLBACK_PROPERTY);
+                SlotBridgeEmitter.emitGetSlot(this, classVersion, WarpPositionProjectionBridge.CALLBACK_PROPERTY);
                 this.visitInsn(Opcodes.DUP);
                 this.visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/Function");
                 super.visitJumpInsn(Opcodes.IFEQ, discard);

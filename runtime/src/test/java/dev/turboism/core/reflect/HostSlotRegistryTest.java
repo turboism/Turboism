@@ -94,7 +94,7 @@ class HostSlotRegistryTest {
         final MethodVisitor test = cw.visitMethod(Opcodes.ACC_PUBLIC, "test", "(Ljava/lang/Object;)Z", null, null);
         test.visitCode();
         final Label fallback = new Label();
-        SlotBridgeEmitter.emitPredicateConsult(test, KEY_A, fallback);
+        SlotBridgeEmitter.emitPredicateConsult(test, Opcodes.V17, KEY_A, fallback);
         test.visitVarInsn(Opcodes.ALOAD, 1);
         SlotBridgeEmitter.emitTest(test);
         test.visitInsn(Opcodes.IRETURN);
