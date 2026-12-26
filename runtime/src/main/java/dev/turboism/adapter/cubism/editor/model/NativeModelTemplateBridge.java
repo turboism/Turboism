@@ -245,7 +245,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
         Path tempFile = null;
         try {
             final NativeModelTemplateResolver.ResolvedTemplateApi api =
-                    NativeModelTemplateResolver.resolve(this.hostLoader);
+                    NativeModelTemplateResolver.resolve(this.hostLoader, this.cubismVersion);
             tempFile = Files.createTempFile(TEMP_IMPORT_PREFIX, CMO3_SUFFIX);
             Files.write(tempFile, cmo3Bytes);
             final Object loadedTemplate =
@@ -318,7 +318,7 @@ public final class NativeModelTemplateBridge implements ModelTemplateService {
         final String safeName = validateTemplateName(rawName);
         try {
             final NativeModelTemplateResolver.ResolvedDirectories dirs =
-                    NativeModelTemplateResolver.resolveDirectories(this.hostLoader);
+                    NativeModelTemplateResolver.resolveDirectories(this.hostLoader, this.cubismVersion);
             final Path localRoot = toPath(invoke(dirs.localDirMethod(), dirs.singleton()));
             if (localRoot == null || !Files.isDirectory(localRoot)) {
                 return false;

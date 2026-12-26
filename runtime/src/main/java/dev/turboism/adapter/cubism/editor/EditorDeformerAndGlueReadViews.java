@@ -1065,8 +1065,8 @@ final class EditorDeformerAndGlueReadViews {
             }
         }
 
-        private EditorGlueKeyformAccess.Writer glueKeyformWriter() {
-            return new EditorGlueKeyformAccess.Writer() {
+        private EditorKeyformWriter glueKeyformWriter() {
+            return new EditorKeyformWriter() {
                 @Override
                 public void write(
                         final Object form,
