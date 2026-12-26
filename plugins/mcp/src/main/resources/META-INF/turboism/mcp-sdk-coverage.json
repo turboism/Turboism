@@ -6609,7 +6609,7 @@
     "effect": "UNDOABLE_WRITE",
     "transactionEligible": false,
     "undoVerification": "RUNTIME_VERIFIED",
-    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Bakes MotionSync WAV analysis into animation timeline keyframes non-dialog via NativeMotionSyncBridge with standalone animation-document Undo (ACEditMode / timeline edit object) and path-free WAV grant; intentionally non-transactional across the modeling-vs-animation Undo boundary."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSync(Ldev/turboism/sdk/cubism/model/MotionSyncSettings$UserFileBakeRequest;)Ldev/turboism/sdk/cubism/model/MotionSyncSettings$BakeResult;",
@@ -6879,8 +6879,8 @@
     "effect": "READ",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Reads native MotionSync settings on Cubism 5.1.00–5.3.05 with a fresh state token."
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Reads native MotionSync settings on Cubism 5.0.00–5.3.05 with a fresh state token."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#name()Ljava/lang/String;",
     "classification": "EXCLUDED_WITH_REASON",
@@ -7059,7 +7059,7 @@
     "effect": "UNDOABLE_WRITE",
     "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
-    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Replaces MotionSync settings with state preconditions and joins active authoring transactions."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#replacePhysicsSettings(Ldev/turboism/sdk/cubism/model/PhysicsSettings$DocumentSpec;)V",
@@ -9329,7 +9329,7 @@
     "effect": "READ",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Serialized as settings by turboism.motion_sync.read."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.MotionSyncSettings$MappingDetail#audioId()Ljava/lang/String;",
@@ -9339,7 +9339,7 @@
     "effect": "READ",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Serialized as audioId inside mapping item details by turboism.motion_sync.read."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Parameter#combineWith(Ldev/turboism/sdk/cubism/id/ParameterId;)V",
