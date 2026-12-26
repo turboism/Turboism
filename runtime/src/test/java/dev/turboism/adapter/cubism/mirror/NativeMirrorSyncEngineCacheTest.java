@@ -15,6 +15,7 @@ import dev.turboism.sdk.cubism.mirror.MirrorParameterRule;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationDefinition;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationListener;
 import dev.turboism.sdk.cubism.mirror.MirrorSyncChannels;
+import dev.turboism.sdk.plugin.Registration;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -260,6 +261,77 @@ final class NativeMirrorSyncEngineCacheTest {
                         + " bytes)");
     }
 
+    @Test
+    void shortCircuitsAllFiveCallbacksWhenZeroRelationsAndSwitchesDynamically() throws Exception {
+        final StubRig rig = StubRig.create(12, 1, 3, 3, 4, 0);
+        final MirrorRelationDefinition rel0 = rig.relations.get(0);
+        rig.coordinator.clearPlugin("test-plugin");
+        assertFalse(rig.coordinator.hasAnyRelations());
+        assertFalse(rig.coordinator.hasAnyEnabledRelations());
+
+        final int guidBefore = rig.modelSourceGuidCalls.get();
+        final int editDocBefore = rig.editModeGetDocCalls.get();
+        final int appCtrlBefore = rig.appCtrlCalls.get();
+        final int allObjectsBefore = rig.allObjectsCalls.get();
+
+        // Zero relations: all five callbacks must short-circuit before modelIdentity / host handles / EDT refresh.
+        rig.engine.onBeforeUpdate(rig.modelSource);
+        rig.engine.onAfterBeginEdit(rig.editMode, rig.groupUndo);
+        assertFalse(rig.engine.onBeforeEndEdit(rig.editMode, false));
+        assertFalse(rig.engine.onBeforeEndEdit(rig.editMode, true));
+        rig.engine.onAfterEndEdit(rig.editMode);
+        rig.engine.onUndoRedoScope(new Object(), true);
+        rig.engine.onUndoRedoScope(new Object(), false);
+        javax.swing.SwingUtilities.invokeAndWait(() -> {});
+
+        assertEquals(guidBefore, rig.modelSourceGuidCalls.get(), "Zero-relation hooks must skip modelIdentity");
+        assertEquals(editDocBefore, rig.editModeGetDocCalls.get(), "Zero-relation hooks must skip editModeGetDoc");
+        assertEquals(appCtrlBefore, rig.appCtrlCalls.get(), "Zero-relation undo/redo must skip EDT refresh");
+        assertEquals(allObjectsBefore, rig.allObjectsCalls.get());
+
+        // Dynamically activate a relation: callbacks must resume mirroring.
+        final Registration reg = rig.coordinator.activateRelation("test-plugin", rel0, new MirrorRelationListener() {});
+        assertTrue(rig.coordinator.hasAnyRelations());
+        assertTrue(rig.coordinator.hasAnyEnabledRelations());
+
+        rig.select(rel0.leftGuid());
+        final StubControllable left0 = rig.objectsByGuid.get(rel0.leftGuid());
+        final StubControllable right0 = rig.objectsByGuid.get(rel0.rightGuid());
+        rig.engine.onAfterBeginEdit(rig.editMode, rig.groupUndo);
+        left0.forms.get(0).positions[0] = 175.0f;
+        rig.engine.onBeforeUpdate(rig.modelSource);
+        assertEquals(CANVAS_WIDTH - 175.0f, right0.forms.get(0).positions[0], 1.0E-3f);
+
+        // cancel=true on onBeforeEndEdit must still short-circuit before touching host handles.
+        final int guidBeforeCancel = rig.modelSourceGuidCalls.get();
+        final int editDocBeforeCancel = rig.editModeGetDocCalls.get();
+        assertFalse(rig.engine.onBeforeEndEdit(rig.editMode, true));
+        assertEquals(guidBeforeCancel, rig.modelSourceGuidCalls.get());
+        assertEquals(editDocBeforeCancel, rig.editModeGetDocCalls.get());
+
+        // Release relation and complete edit to clear active session; fast-path must re-engage.
+        reg.close();
+        assertFalse(rig.coordinator.hasAnyRelations());
+        assertFalse(rig.coordinator.hasAnyEnabledRelations());
+        rig.engine.onAfterEndEdit(rig.editMode);
+        assertFalse(rig.engine.hasActiveSessionForTest(rig.modelGuid));
+
+        final int guidAfterRelease = rig.modelSourceGuidCalls.get();
+        final int editDocAfterRelease = rig.editModeGetDocCalls.get();
+        final int appCtrlAfterRelease = rig.appCtrlCalls.get();
+        rig.engine.onBeforeUpdate(rig.modelSource);
+        rig.engine.onAfterBeginEdit(rig.editMode, rig.groupUndo);
+        assertFalse(rig.engine.onBeforeEndEdit(rig.editMode, false));
+        rig.engine.onAfterEndEdit(rig.editMode);
+        rig.engine.onUndoRedoScope(new Object(), true);
+        rig.engine.onUndoRedoScope(new Object(), false);
+        javax.swing.SwingUtilities.invokeAndWait(() -> {});
+
+        assertEquals(guidAfterRelease, rig.modelSourceGuidCalls.get());
+        assertEquals(editDocAfterRelease, rig.editModeGetDocCalls.get());
+        assertEquals(appCtrlAfterRelease, rig.appCtrlCalls.get());
+    }
+
     private static long currentThreadAllocatedBytes() {
         final var bean = ManagementFactory.getThreadMXBean();
         if (bean instanceof com.sun.management.ThreadMXBean sunBean && sunBean.isThreadAllocatedMemorySupported()) {
@@ -287,6 +359,9 @@ final class NativeMirrorSyncEngineCacheTest {
         final AtomicInteger allObjectsCalls = new AtomicInteger();
         final AtomicInteger paramSetCalls = new AtomicInteger();
         final AtomicInteger gridReadCalls = new AtomicInteger();
+        final AtomicInteger appCtrlCalls = new AtomicInteger();
+        final AtomicInteger editModeGetDocCalls = new AtomicInteger();
+        final AtomicInteger modelSourceGuidCalls = new AtomicInteger();
 
         final MirrorRelationCoordinator coordinator = new MirrorRelationCoordinator();
         final NativeMirrorOperations operations;
@@ -541,7 +616,10 @@ final class NativeMirrorSyncEngineCacheTest {
                 m.put(
                         "editModeGetDoc",
                         lookup.findStatic(
-                                StubRig.class, "editModeGetDoc", MethodType.methodType(Object.class, Object.class)));
+                                        StubRig.class,
+                                        "editModeGetDoc",
+                                        MethodType.methodType(Object.class, StubRig[].class, Object.class))
+                                .bindTo(holder));
                 m.put(
                         "editModeIsEditing",
                         lookup.findStatic(
@@ -571,9 +649,10 @@ final class NativeMirrorSyncEngineCacheTest {
                 m.put(
                         "modelSourceGetGuid",
                         lookup.findStatic(
-                                StubRig.class,
-                                "modelSourceGetGuid",
-                                MethodType.methodType(Object.class, Object.class)));
+                                        StubRig.class,
+                                        "modelSourceGetGuid",
+                                        MethodType.methodType(Object.class, StubRig[].class, Object.class))
+                                .bindTo(holder));
                 m.put(
                         "modelSourceGetCanvas",
                         lookup.findStatic(
@@ -844,6 +923,9 @@ final class NativeMirrorSyncEngineCacheTest {
         }
 
         static Object getAppCtrl(final StubRig[] h) {
+            if (h[0] != null) {
+                h[0].appCtrlCalls.incrementAndGet();
+            }
             return h[0].appCtrl;
         }
 
@@ -867,7 +949,10 @@ final class NativeMirrorSyncEngineCacheTest {
             return ((StubDoc) doc).editMode;
         }
 
-        static Object editModeGetDoc(final Object em) {
+        static Object editModeGetDoc(final StubRig[] h, final Object em) {
+            if (h[0] != null) {
+                h[0].editModeGetDocCalls.incrementAndGet();
+            }
             return ((StubEditMode) em).doc;
         }
 
@@ -879,7 +964,10 @@ final class NativeMirrorSyncEngineCacheTest {
             return ((StubEditMode) em).currentUndo;
         }
 
-        static Object modelSourceGetGuid(final Object ms) {
+        static Object modelSourceGetGuid(final StubRig[] h, final Object ms) {
+            if (h[0] != null) {
+                h[0].modelSourceGuidCalls.incrementAndGet();
+            }
             return ((StubModelSource) ms).guid;
         }
 

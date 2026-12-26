@@ -314,7 +314,12 @@ public final class EditorCommandModelingVerificationManifest {
             "cubism.editor-command.modeling.edit-mode.mesh-editor.edit-data-art-mesh",
             "cubism.editor-command.modeling.edit-mode.mesh-editor.undo-manager",
             "cubism.editor-command.modeling.edit-mode.base.begin-edit",
-            "cubism.editor-command.modeling.edit-mode.base.end-edit");
+            "cubism.editor-command.modeling.edit-mode.base.end-edit",
+            "cubism.editor-command.modeling.rotation-deformer-source.class",
+            "cubism.editor-command.modeling.deformer-source.guid",
+            "cubism.editor-command.modeling.model.get-rotation-deformer",
+            "cubism.editor-command.modeling.drawable-source.class",
+            "cubism.editor-command.modeling.art-path-source.class");
     /** Version-gated selector aliases for AutoCreateDeformers (Cubism 5.1.00+). */
     public static final Set<String> AUTO_CREATE_DEFORMERS_ALIASES = Set.of(
             "cubism.editor-command.modeling.warp-deformer.ctor",

@@ -131,7 +131,6 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
                     }
                     modelingCommandResolver.invoke(
                             Aliases.MODELING_MODEL_SOURCE_UPDATE_INSTANCES, context.modelSource());
-                    support.resolver().invoke(Aliases.CANVAS_MARK_DIRTY, context.document());
                     return true;
                 },
                 Aliases.MODELING_ART_MESH_CLASS,
@@ -277,7 +276,6 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
                         Aliases.MODELING_MESH_GENERATOR_UPDATE_MESH, extension, eventType, callback);
             }
         }
-        support.resolver().invoke(Aliases.CANVAS_MARK_DIRTY, context.document());
         return true;
     }
 
@@ -365,7 +363,6 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
             return false;
         }
         modelingCommandResolver.invoke(Aliases.MODELING_MODEL_SOURCE_UPDATE_INSTANCES, context.modelSource());
-        support.resolver().invoke(Aliases.CANVAS_MARK_DIRTY, context.document());
         return true;
     }
 

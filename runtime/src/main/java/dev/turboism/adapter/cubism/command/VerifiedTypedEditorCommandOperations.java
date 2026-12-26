@@ -263,6 +263,13 @@ final class VerifiedTypedEditorCommandOperations {
         static final String MODELING_EDIT_MODE_BASE_BEGIN_EDIT =
                 "cubism.editor-command.modeling.edit-mode.base.begin-edit";
         static final String MODELING_EDIT_MODE_BASE_END_EDIT = "cubism.editor-command.modeling.edit-mode.base.end-edit";
+        static final String MODELING_ROTATION_DEFORMER_SOURCE_CLASS =
+                "cubism.editor-command.modeling.rotation-deformer-source.class";
+        static final String MODELING_DEFORMER_SOURCE_GUID = "cubism.editor-command.modeling.deformer-source.guid";
+        static final String MODELING_MODEL_GET_ROTATION_DEFORMER =
+                "cubism.editor-command.modeling.model.get-rotation-deformer";
+        static final String MODELING_DRAWABLE_SOURCE_CLASS = "cubism.editor-command.modeling.drawable-source.class";
+        static final String MODELING_ART_PATH_SOURCE_CLASS = "cubism.editor-command.modeling.art-path-source.class";
 
         static final String ANIMATION_COMPANION = "cubism.editor-command.animation.companion";
         static final String ANIMATION_CREATE = "cubism.editor-command.animation.create";

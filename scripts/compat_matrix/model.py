@@ -13,14 +13,17 @@ from .constants import (
     FEATURE_LABELS,
     GENERATOR_VERSION,
     GROUP_LABELS,
-    INTERCEPTOR,
     MATRIX_FORMAT,
+    MEMBER_RE,
     NON_FUNCTIONAL_PREFIXES,
+    SDK_BOUNDARY_CAPABILITIES,
+    SDK_MAIN,
     TASK_GROUP_ALIASES,
     TASK_PLUGIN_ALIASES,
 )
 from .extract import (
     _load_boundary_entries,
+    _strip_java,
     index_official_timeline,
     load_campaign,
     load_capabilities,
@@ -30,9 +33,9 @@ from .extract import (
     load_monotonicity_exceptions,
     load_official_timeline,
     load_plugins,
-    load_required_capabilities,
     load_reviewed_versions,
     load_runtime_gates,
+    load_sdk_boundary_capabilities,
     load_version_boundaries,
     load_verified_selector_versions,
     parse_sdk_annotations,
@@ -231,13 +234,95 @@ def _note(key: str, declared, versions, reviewed_set, source, **extra) -> dict:
     return note
 
 
+def _capability_versions(
+    cap_ids: list[str],
+    admitted: dict[str, set[str]],
+    reviewed_set: set[str],
+) -> set[str]:
+    narrowed = set(reviewed_set)
+    for cap in cap_ids:
+        narrowed &= admitted.get(cap, set())
+    return narrowed
+
+
+def _matches_method_override(override: dict, all_java: str, ref_set: set[str]) -> bool:
+    method_name = override["method"]
+    if not re.search(rf"\.{re.escape(method_name)}\s*\(", all_java):
+        return False
+    sdk_params = [
+        p for p in override.get("parameterTypes", []) if p.startswith("dev.turboism.sdk.")
+    ]
+    if not sdk_params:
+        return True
+    for param in sdk_params:
+        dotted = param.replace("$", ".")
+        simple = dotted.split(".")[-1]
+        outer = param.split("$")[0]
+        if (
+            dotted in ref_set
+            or outer in ref_set
+            or re.search(rf"\b{re.escape(simple)}\b", all_java)
+        ):
+            continue
+        return False
+    return True
+
+
+def _sdk_interface_methods(
+    root: Path, fqn: str, cache: dict[str, set[str] | None]
+) -> set[str] | None:
+    if fqn in cache:
+        return cache[fqn]
+    path = root / SDK_MAIN / (fqn.replace(".", "/") + ".java")
+    if not path.is_file():
+        cache[fqn] = None
+        return None
+    stripped = _strip_java(path.read_text(encoding="utf-8"))
+    methods = {name for _, name in MEMBER_RE.findall(stripped)}
+    cache[fqn] = methods
+    return methods
+
+
+def _has_non_overridden_call(
+    ref: str,
+    matched_override_names: set[str],
+    all_java: str,
+    interface_methods: set[str] | None,
+) -> bool:
+    if interface_methods is not None:
+        other_methods = interface_methods - matched_override_names
+        return any(re.search(rf"\.{re.escape(name)}\s*\(", all_java) for name in other_methods)
+    simple = ref.split(".")[-1]
+    var_names = set(re.findall(rf"\b{re.escape(simple)}\s+([a-zA-Z_]\w*)\b", all_java))
+    if var_names:
+        called = set(
+            re.findall(
+                rf"\b(?:{'|'.join(re.escape(v) for v in sorted(var_names))})\.(\w+)\s*\(",
+                all_java,
+            )
+        )
+        return bool(called - matched_override_names)
+    called = set(re.findall(r"\.(\w+)\s*\(", all_java))
+    return bool(called - matched_override_names)
+
+
 def build_matrix(root: Path) -> dict:
     reviewed = load_reviewed_versions(root)
     reviewed_set = set(reviewed)
     caps = load_capabilities(root)
     selector_versions = load_verified_selector_versions(root)
     gates = load_contract_gates(root)
-    required_caps = load_required_capabilities(root)
+    boundary_caps = load_sdk_boundary_capabilities(root)
+    required_caps = boundary_caps["requiredCapabilities"]
+    method_caps_by_owner: dict[str, list[dict]] = {}
+    for entry in boundary_caps["methodCapabilities"]:
+        method_caps_by_owner.setdefault(entry["owner"], []).append(entry)
+    texture_write = boundary_caps["textureWrite"]
+    texture_write_owner = texture_write["owner"]
+    texture_write_cap = texture_write["capability"]
+    texture_write_methods = texture_write["methods"]
+    interface_methods_cache: dict[str, set[str] | None] = {}
+    boundary_source = SDK_BOUNDARY_CAPABILITIES.as_posix()
     sdk_entries, accessor_map = parse_sdk_annotations(root, reviewed)
     type_annotations = {e["api"]: set(e["versions"]) for e in sdk_entries if e["kind"] == "type"}
     commands = load_commands(root, reviewed)
@@ -356,7 +441,7 @@ def build_matrix(root: Path) -> dict:
                         )
                     )
         all_java = "\n".join(plugin["javaTexts"])
-        seen_keys: set[str] = set()
+        seen_keys: set[tuple[str, str | None]] = set()
         ref_set = set(plugin["sdkRefs"])
         # Accessor api -> the return type it produces; a facade method whose
         # return type the plugin references is already counted via that type.
@@ -365,17 +450,17 @@ def build_matrix(root: Path) -> dict:
             for accessor in accessors:
                 accessor_return[accessor["api"]] = return_fqn
         for ref in plugin["sdkRefs"]:
-            constraints: list[tuple[str, set[str], str | None]] = []
+            constraints: list[tuple[str, set[str], str | None, list[str]]] = []
             if ref in type_annotations:
                 ref_file = next(e["file"] for e in sdk_entries if e["api"] == ref)
-                constraints.append((ref, type_annotations[ref], ref_file))
+                constraints.append((ref, type_annotations[ref], ref_file, []))
             for accessor in accessor_map.get(ref, []):
                 method_name = accessor["api"].split("#")[-1].rstrip("()")
                 if not re.search(rf"\.{re.escape(method_name)}\s*\(", all_java):
                     continue
                 # The surfaced feature is the accessor's return type, so the
                 # note keys on the referenced type rather than the accessor.
-                constraints.append((ref, set(accessor["versions"]), accessor["file"]))
+                constraints.append((ref, set(accessor["versions"]), accessor["file"], []))
             for entry in sdk_entries:
                 if entry["kind"] != "method" or entry["api"].split("#")[0] != ref:
                     continue
@@ -385,18 +470,55 @@ def build_matrix(root: Path) -> dict:
                     continue
                 member = entry["api"].split("#")[-1].rstrip("()")
                 if re.search(rf"\.{re.escape(member)}\s*\(", all_java):
-                    constraints.append((entry["api"], set(entry["versions"]), entry["file"]))
+                    constraints.append((entry["api"], set(entry["versions"]), entry["file"], []))
+            matched_overrides = [
+                ov
+                for ov in method_caps_by_owner.get(ref, [])
+                if _matches_method_override(ov, all_java, ref_set)
+            ]
+            matched_override_names = {ov["method"] for ov in matched_overrides}
+            for ov in matched_overrides:
+                ov_caps = ov["capabilities"]
+                if not ov_caps:
+                    continue
+                narrowed = _capability_versions(ov_caps, admitted, reviewed_set)
+                if narrowed != reviewed_set:
+                    constraints.append(
+                        (f"{ref}#{ov['method']}()", narrowed, boundary_source, ov_caps)
+                    )
             req = required_caps.get(ref)
             if req:
-                narrowed = set(reviewed)
-                for cap in req:
-                    narrowed &= admitted.get(cap, set())
-                if narrowed != reviewed_set:
-                    constraints.append((ref, narrowed, str(INTERCEPTOR)))
-            for api, versions, file in constraints:
-                if not versions or versions == reviewed_set or api in seen_keys:
+                exempt_by_override = bool(matched_overrides) and not _has_non_overridden_call(
+                    ref,
+                    matched_override_names,
+                    all_java,
+                    _sdk_interface_methods(root, ref, interface_methods_cache),
+                )
+                if not exempt_by_override:
+                    narrowed = _capability_versions(req, admitted, reviewed_set)
+                    if narrowed != reviewed_set:
+                        constraints.append((ref, narrowed, boundary_source, req))
+            if ref == texture_write_owner:
+                for method_name in texture_write_methods:
+                    if re.search(rf"\.{re.escape(method_name)}\s*\(", all_java):
+                        narrowed = _capability_versions([texture_write_cap], admitted, reviewed_set)
+                        if narrowed != reviewed_set:
+                            constraints.append(
+                                (
+                                    f"{ref}#{method_name}()",
+                                    narrowed,
+                                    boundary_source,
+                                    [texture_write_cap],
+                                )
+                            )
+            for api, versions, file, constraint_caps in constraints:
+                dedup_key = (api, file)
+                if not versions or versions == reviewed_set or dedup_key in seen_keys:
                     continue
-                seen_keys.add(api)
+                seen_keys.add(dedup_key)
+                extra: dict = {"sourceFiles": [file] if file else []}
+                if constraint_caps:
+                    extra["capabilities"] = sorted(constraint_caps)
                 feature_notes.append(
                     _note(
                         api,
@@ -404,7 +526,7 @@ def build_matrix(root: Path) -> dict:
                         versions,
                         reviewed_set,
                         "sdk-api",
-                        sourceFiles=[file] if file else [],
+                        **extra,
                     )
                 )
         coverage_groups: dict[tuple[str, str], dict] = {}
