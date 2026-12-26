@@ -6384,18 +6384,21 @@
       },
       "cameraManagerCenterCanvasMethod": {
         "owner": "@value:cameraManagerClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "()V"
       },
       "cameraManagerClass": {
         "kind": "class"
       },
       "cameraManagerGetViewportRectMethod": {
         "owner": "@value:cameraManagerClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/type/CRect;"
       },
       "cameraManagerSetScaleMethod": {
         "owner": "@value:cameraManagerClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "(FLcom/live2d/type/CPoint;)V"
       },
       "cameraScaleListenerSupported": {
         "kind": "literal"
@@ -6417,19 +6420,23 @@
       },
       "colorGetAlpha255Method": {
         "owner": "@value:colorClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "()I"
       },
       "colorGetBlue255Method": {
         "owner": "@value:colorClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "()I"
       },
       "colorGetGreen255Method": {
         "owner": "@value:colorClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "()I"
       },
       "colorGetRed255Method": {
         "owner": "@value:colorClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "()I"
       },
       "coreItemGetIdMethod": {
         "kind": "literal"
@@ -6466,18 +6473,21 @@
       },
       "modelCanvasHeightGetter": {
         "owner": "@value:modelSdkClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "()I"
       },
       "modelCanvasWidthGetter": {
         "owner": "@value:modelSdkClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "()I"
       },
       "modelSdkClass": {
         "kind": "class"
       },
       "modelSdkGetCoreModelMethod": {
         "owner": "@value:modelSdkClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/sdk/cubism/core/CubismModel;"
       },
       "modelSettingClass": {
         "kind": "class"
@@ -6487,74 +6497,91 @@
       },
       "previewCameraManagerField": {
         "owner": "@value:previewWidgetClass",
-        "memberKind": "field"
+        "memberKind": "field",
+        "descriptor": "Lcom/live2d/graphics3d/sceneGraph/GCameraManager;"
       },
       "previewCameraManagerGetter": {
         "owner": "@value:previewWidgetClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/graphics3d/sceneGraph/GCameraManager;"
       },
       "previewCenterCameraMethod": {
         "owner": "@value:previewWidgetClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "()V"
       },
       "previewClearMouseMotionMethod": {
         "owner": "@value:previewWidgetClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "()V"
       },
       "previewGeneration": {
         "kind": "literal"
       },
       "previewGetCameraScaleMethod": {
         "owner": "@value:previewWidgetClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "()F"
       },
       "previewGetCurrentBgColorMethod": {
         "owner": "@value:previewWidgetClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/type/CColor;"
       },
       "previewGetNormalBgColorMethod": {
         "owner": "@value:previewWidgetClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/type/CColor;"
       },
       "previewGetTranslucentBgColorMethod": {
         "owner": "@value:previewWidgetClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/type/CColor;"
       },
       "previewGetTranslucentMethod": {
         "owner": "@value:previewWidgetClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "()Z"
       },
       "previewSetCameraScaleMethod": {
         "owner": "@value:previewWidgetClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "(F)V"
       },
       "previewSetFpsMethod": {
         "owner": "@value:previewWidgetClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "(I)V"
       },
       "previewSetNormalBgColorMethod": {
         "owner": "@value:previewWidgetClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/type/CColor;)V"
       },
       "previewSetOnCameraScaleChangedMethod": {
         "owner": "@value:previewWidgetClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "(Lkotlin/jvm/functions/Function1;)V"
       },
       "previewSetTranslucentBgColorMethod": {
         "owner": "@value:previewWidgetClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/type/CColor;)V"
       },
       "previewSetTranslucentMethod": {
         "owner": "@value:previewWidgetClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "(Z)V"
       },
       "previewShowFullModelMethod": {
         "owner": "@value:previewWidgetClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "()V"
       },
       "previewTranslucentField": {
         "owner": "@value:previewWidgetClass",
-        "memberKind": "field"
+        "memberKind": "field",
+        "descriptor": "Z"
       },
       "previewWidgetClass": {
         "kind": "class"
@@ -6564,42 +6591,51 @@
       },
       "projectDirtyGetter": {
         "owner": "@value:projectClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "()Z"
       },
       "projectDirtySetter": {
         "owner": "@value:projectClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "(Z)V"
       },
       "projectModelGetter": {
         "owner": "@value:projectClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/model/a;"
       },
       "projectModelNameGetter": {
         "owner": "@value:projectClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "()Ljava/lang/String;"
       },
       "projectModelPathGetter": {
         "owner": "@value:projectClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "()Ljava/lang/String;"
       },
       "projectModelPathSetter": {
         "owner": "@value:projectClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "(Ljava/lang/String;)V"
       },
       "projectSaveExeMethod": {
         "owner": "@value:projectClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "(Ljava/io/File;)Z"
       },
       "rectGetCenterMethod": {
         "kind": "literal"
       },
       "renderOrderGetModelViewMethod": {
         "owner": "@value:renderOrderWidgetClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "()Lcom/live2d/cubism/doc/modeling/ui/viewerForOriginalWorkflow/data/model/modelSdk/OWData_ModelSDK;"
       },
       "renderOrderGetTableDataMethod": {
         "owner": "@value:renderOrderWidgetClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "()Ljava/util/ArrayList;"
       },
       "renderOrderSupported": {
         "kind": "literal"
@@ -6612,11 +6648,13 @@
       },
       "statisticsGetMethod": {
         "owner": "@value:statisticsWidgetClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "()Ljava/lang/String;"
       },
       "statisticsGetOffscreenDepthMethod": {
         "owner": "@value:statisticsWidgetClass",
-        "memberKind": "method"
+        "memberKind": "method",
+        "descriptor": "(Lcom/live2d/sdk/cubism/core/CubismOffscreenRenderingView;)I"
       },
       "statisticsSupported": {
         "kind": "literal"
