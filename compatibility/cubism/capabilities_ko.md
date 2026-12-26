@@ -32,7 +32,7 @@
 | 모델링 사용자 도구 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 오브젝트 계층 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 파라미터와 바인딩 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| 파라미터 컨트롤러 | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 파라미터 컨트롤러 | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ✗ | ◐ | ◐ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 파라미터 키 편집 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 파라미터 구조 편집 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | 파트와 인스펙터 | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ◐ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
@@ -65,6 +65,7 @@
 - `cubism.host-conflict-polygons.control`: 검증된 레코드 없음 5.0.00–5.2.03
 - `cubism.host-conflict-polygons.read`: 검증된 레코드 없음 5.0.00–5.2.03
 - `cubism.editor-model.parameter-controller.read` (파라미터 컨트롤러 읽기): 검증된 레코드 없음 5.0.00–5.1.03
+- `cubism.editor-model.parameter-controller.select-lock` (파라미터 컨트롤러 선택 잠금): 검증된 레코드 없음 5.0.00–5.2.03
 - `cubism.editor-model.parameter-controller.write` (파라미터 컨트롤러 쓰기): 검증된 레코드 없음 5.0.00–5.1.03
 - `cubism.editor-model.part-inspector.write` (파트 인스펙터 쓰기): 검증된 레코드 없음 5.0.00–5.2.03
 - `cubism.editor-model.part-keyform.write`: 검증된 레코드 없음 5.0.00–5.2.03
@@ -122,8 +123,11 @@
 | `dev.turboism.sdk.cubism.model.HostConflictPolygonHighlightState#HostConflictPolygonHighlightState()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.HostConflictPolygonQuery#HostConflictPolygonQuery()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.HostConflictPolygonReport#HostConflictPolygonReport()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllerAssessorMode` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllerKind` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllerMarker` | type | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllerMarker#pointColor()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.model.ParameterControllerMarker#selectLock()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllerPoint#ParameterControllerPoint()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllerPointKind` | type | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.ParameterControllerTargetTracking#ParameterControllerTargetTracking()` | method | 5.2.00–5.3.05 |
@@ -241,7 +245,6 @@
 | `SHOW_SHOW_LABEL_COPY_DIALOG` | EditorParameterizedCommand | 5.0.00–5.2.03 | 실제 경계 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) |
 | `IMPORT_SCENE_FROM_ANIMATION` | EditorFileCommand | 5.0.03–5.3.05 | 실제 경계 | [5.0.03](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates5/) |
 | `EXPORT_AS_TEMPLATE` | EditorFileCommand | 5.1.00–5.3.05 | 실제 경계 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history5-1/) |
-| `EXPORT_COLLECTED_ANIMATION` | EditorFileCommand | — | 미확인 | — |
 
 ## 확인된 버전 경계
 

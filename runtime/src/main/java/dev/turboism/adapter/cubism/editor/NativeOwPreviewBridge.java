@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor;
 
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.owpreview.OwPreviewService;
 import java.lang.reflect.Constructor;
@@ -460,8 +461,8 @@ public final class NativeOwPreviewBridge implements OwPreviewService {
     private Object createHostColor(final Object widget, final ColorRgba color) {
         final Class<?> colorType = resolveColorClass(widget);
         try {
-            final Constructor<?> ctor = colorType.getDeclaredConstructor(int.class, int.class, int.class, int.class);
-            ctor.setAccessible(true);
+            final Constructor<?> ctor =
+                    ReflectAccess.declaredConstructor(colorType, int.class, int.class, int.class, int.class);
             return ctor.newInstance(color.red(), color.green(), color.blue(), color.alpha());
         } catch (ReflectiveOperationException failure) {
             throw new IllegalStateException(
@@ -503,7 +504,7 @@ public final class NativeOwPreviewBridge implements OwPreviewService {
         try {
             final Class<?> unitClass =
                     Class.forName(profile.kotlinUnitClass(), false, loader != null ? loader : hostLoader);
-            final Field instanceField = unitClass.getField(profile.kotlinUnitInstanceField());
+            final Field instanceField = ReflectAccess.publicField(unitClass, profile.kotlinUnitInstanceField());
             return instanceField.get(null);
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
@@ -515,13 +516,13 @@ public final class NativeOwPreviewBridge implements OwPreviewService {
         if (owner == null || methodName == null || methodName.isBlank()) {
             return null;
         }
-        for (final Method method : owner.getMethods()) {
+        for (final Method method : ReflectAccess.publicMethods(owner)) {
             if (method.getName().equals(methodName) && method.getParameterCount() == 1) {
                 return method;
             }
         }
         for (Class<?> cursor = owner; cursor != null; cursor = cursor.getSuperclass()) {
-            for (final Method method : cursor.getDeclaredMethods()) {
+            for (final Method method : ReflectAccess.declaredMethods(cursor)) {
                 if (method.getName().equals(methodName) && method.getParameterCount() == 1) {
                     return method;
                 }

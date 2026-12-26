@@ -143,8 +143,6 @@ class VerifiedEditorCommandAdapterTest {
                 "AdapterProbe", workDir.resolve("AdapterProbe.can3").toFile(), cmo3.toFile(), true);
         VerifiedMemberResolver fileResolver = CollectedProbeHost.fileResolver("5.3.05");
         VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(null, null, fileResolver);
-        VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
-                fileResolver, null, VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE);
 
         Thread callerThread = Thread.currentThread();
         assertFalse(SwingUtilities.isEventDispatchThread(), "test must invoke adapter from a non-EDT thread");
@@ -157,9 +155,7 @@ class VerifiedEditorCommandAdapterTest {
                 false,
                 Optional.of(new EditorCollectedAnimationExportOptions(true, true, true)));
 
-        EditorCommandResult result = adapter.executeCollectedAnimation(
-                () -> fileOps.prepareCollectedAnimationOnEdt(command),
-                staging -> fileOps.exportCollectedAnimationOffEdt(command, staging));
+        EditorCommandResult result = adapter.execute(command);
 
         assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
         assertTrue(Files.isRegularFile(zipOut));
@@ -193,8 +189,6 @@ class VerifiedEditorCommandAdapterTest {
         CollectedProbeHost.reset("DirectEdt", workDir.resolve("DirectEdt.can3").toFile(), cmo3.toFile(), false);
         VerifiedMemberResolver fileResolver = CollectedProbeHost.fileResolver("5.3.05");
         VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(null, null, fileResolver);
-        VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
-                fileResolver, null, VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE);
 
         Path zipOut = tempDir.resolve("direct-edt.zip");
         ResolvedEditorFileCommand command = new ResolvedEditorFileCommand(
@@ -204,12 +198,38 @@ class VerifiedEditorCommandAdapterTest {
                 false,
                 Optional.of(new EditorCollectedAnimationExportOptions(true, true, true)));
         AtomicReference<EditorCommandResult> resultRef = new AtomicReference<>();
-        SwingUtilities.invokeAndWait(() -> resultRef.set(adapter.executeCollectedAnimation(
-                () -> fileOps.prepareCollectedAnimationOnEdt(command),
-                staging -> fileOps.exportCollectedAnimationOffEdt(command, staging))));
+        SwingUtilities.invokeAndWait(() -> resultRef.set(adapter.execute(command)));
 
         assertEquals(EditorCommandResult.Status.EXECUTED, resultRef.get().status());
         assertTrue(Files.isRegularFile(zipOut));
+    }
+
+    @Test
+    void exportCollectedAnimationFailsClosedOnUnreviewedCubismVersion() throws Exception {
+        Path workDir = tempDir.resolve("collected-unreviewed");
+        Files.createDirectories(workDir);
+        Path cmo3 = workDir.resolve("unreviewed.cmo3");
+        Files.writeString(cmo3, "UNREVIEWED-BYTES", StandardCharsets.UTF_8);
+
+        CollectedProbeHost.reset(
+                "Unreviewed", workDir.resolve("Unreviewed.can3").toFile(), cmo3.toFile(), false);
+        VerifiedMemberResolver fileResolver = CollectedProbeHost.fileResolver("5.9.99");
+        VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(null, null, fileResolver);
+
+        Path zipOut = tempDir.resolve("unreviewed.zip");
+        ResolvedEditorFileCommand command = new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_COLLECTED_ANIMATION,
+                zipOut,
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                false,
+                Optional.of(new EditorCollectedAnimationExportOptions(true, true, true)));
+
+        EditorCommandResult result = adapter.execute(command);
+
+        assertEquals(EditorCommandResult.Status.UNSUPPORTED_VERSION, result.status());
+        assertEquals(EditorFileCommand.EXPORT_COLLECTED_ANIMATION.id(), result.commandId());
+        assertFalse(Files.exists(zipOut), "unsupported version must fail before creating output");
+        assertFalse(CollectedProbeHost.activeLookupOnEdt.get(), "unsupported version must fail before host lookup");
     }
 
     private static long dispatchedSince(final Map<String, long[]> baseline, final String label) {
