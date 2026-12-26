@@ -364,13 +364,13 @@ public class NativeEditIngressSessionTest {
             assertTrue(fixture.session.bind(1L, fixture.resolver));
             assertTrue(NativeUndoManagerBridge.isPrimaryManager(fixture.manager));
 
-            NativeUndoManagerBridge.ingress().accept(fixture.manager, NativeUndoManagerBridge.OP_UNDO);
+            NativeUndoManagerBridge.ingress().test(fixture.manager, NativeUndoManagerBridge.OP_UNDO);
             assertEquals(0, fixture.posted.size(), "primary CUndoManager bridge event must be skipped before EDT");
             assertEquals(0, NativeUndoManagerBridge.pendingCount());
             assertEquals(1L, NativeUndoManagerBridge.primarySkippedCount());
 
             final Object standalone = new Object();
-            NativeUndoManagerBridge.ingress().accept(standalone, NativeUndoManagerBridge.OP_UNDO);
+            NativeUndoManagerBridge.ingress().test(standalone, NativeUndoManagerBridge.OP_UNDO);
             assertEquals(1, fixture.posted.size(), "standalone CUndoManager must still schedule drain");
             fixture.runPosted();
 
@@ -402,7 +402,7 @@ public class NativeEditIngressSessionTest {
                 // Dormant native edits must not schedule EDT drains or publish anything
                 NativeEditBeginBridge.ingress().accept("Skipped Edit");
                 fixture.manager.commit(new PartMembershipEntry("BodyMesh", true));
-                NativeUndoManagerBridge.ingress().accept(fixture.manager, NativeUndoManagerBridge.OP_ADD_EDIT);
+                NativeUndoManagerBridge.ingress().test(fixture.manager, NativeUndoManagerBridge.OP_ADD_EDIT);
 
                 assertTrue(fixture.posted.isEmpty(), "dormant session must not post any EDT work");
                 assertEquals(0, fixture.session.drainRequestCount());
@@ -519,6 +519,40 @@ public class NativeEditIngressSessionTest {
         } finally {
             scheduler.shutdown();
         }
+    }
+
+    @Test
+    void standaloneNativeManagerAddEditDecodesSemanticallyAndFallsBackWhenUnmatched() {
+        final Fixture fixture = new Fixture();
+        assertTrue(fixture.session.bind(1L, fixture.resolver));
+
+        final NativeUndoIngressObserverTest.Manager standalone = new NativeUndoIngressObserverTest.Manager();
+        final PartMembershipEntry decodedEntry = new PartMembershipEntry("BodyMesh", true);
+        final NativeUndoIngressObserverTest.Entry unmatchedEntry = new NativeUndoIngressObserverTest.Entry("Custom UI");
+
+        NativeUndoManagerBridge.ingress().accept(standalone, decodedEntry);
+        NativeUndoManagerBridge.ingress().accept(standalone, unmatchedEntry);
+        assertEquals(1, fixture.posted.size(), "standalone events coalesce into one host-thread drain");
+
+        fixture.runPosted();
+
+        assertEquals(2, fixture.published.size());
+        final Published first = fixture.published.get(0);
+        assertEquals(CubismOperation.SET_HIERARCHY_PARENT, first.operation());
+        assertEquals(CubismOperationOrigin.HOST_UI, first.origin());
+        assertEquals(Optional.of("mesh-1"), first.subjectId());
+        assertEquals(Optional.of("Add Part"), first.label());
+        assertTrue(
+                EditorHistoryMetadataRegistry.observed(decodedEntry).isPresent(),
+                "decoded standalone native edit must register observed detail");
+
+        final Published second = fixture.published.get(1);
+        assertEquals(CubismOperation.UPDATE_EDITOR_UI_STATE, second.operation());
+        assertEquals(CubismOperationOrigin.HOST_UI, second.origin());
+        assertTrue(second.subjectId().isEmpty());
+        assertEquals(Optional.of("Custom UI"), second.label());
+
+        fixture.session.close();
     }
 
     /** One session wired to a host double, with the posted work kept for the test to run. */

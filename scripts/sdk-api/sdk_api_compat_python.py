@@ -537,19 +537,6 @@ _COVARIANT_SAME_BASE: frozenset[str] = frozenset(
         "Generator",
     }
 )
-# Narrow, one-time annotation-correction allowlist for unreleased Python SDK
-# stubs where the code generator previously emitted an inaccurate return hint
-# (never returned at runtime and absent from the latest published release tag).
-# Keyed by (symbol, old_return_annotation, new_return_annotation).
-_ALLOWED_RETURN_TYPE_MIGRATIONS: frozenset[tuple[str, str, str]] = frozenset(
-    {
-        (
-            "turboism.cubism.backup.BackupArtifactHandle.open_stream",
-            "bytes | bytearray | memoryview",
-            "SdkInputStream",
-        ),
-    }
-)
 
 
 def _normalize_base_name(name: str) -> str:
@@ -717,7 +704,6 @@ def _signature_incompatible_reason(
     old_sig: dict[str, Any],
     new_sig: dict[str, Any],
     *,
-    symbol: str = "",
     old_type_vars: dict[str, str] | None = None,
     new_type_vars: dict[str, str] | None = None,
 ) -> str | None:
@@ -809,14 +795,11 @@ def _signature_incompatible_reason(
 
     old_ret = old_sig["return_annotation"]
     new_ret = new_sig["return_annotation"]
-    if (
-        not _return_type_compatible(
-            old_ret,
-            new_ret,
-            old_type_vars=old_type_vars,
-            new_type_vars=new_type_vars,
-        )
-        and (symbol, old_ret, new_ret) not in _ALLOWED_RETURN_TYPE_MIGRATIONS
+    if not _return_type_compatible(
+        old_ret,
+        new_ret,
+        old_type_vars=old_type_vars,
+        new_type_vars=new_type_vars,
     ):
         return f"return type changed incompatibly from '{old_ret}' to '{new_ret}'"
 
@@ -856,7 +839,6 @@ def _check_callable_overloads(
             reason = _signature_incompatible_reason(
                 old_sig,
                 new_sig,
-                symbol=symbol,
                 old_type_vars=old_type_vars,
                 new_type_vars=new_type_vars,
             )
