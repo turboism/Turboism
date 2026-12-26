@@ -844,9 +844,6 @@ public final class FastPngEncoder {
             final int bytesPerPixel,
             final StripRowEncoderFactory stripRowEncoderFactory,
             final boolean checkInterrupt) {
-        if (checkInterrupt && Thread.currentThread().isInterrupted()) {
-            return INTERRUPTED_IDAT_LENGTH;
-        }
         final int rowBytes = scanlineBytes(width, bytesPerPixel);
         final byte[] row = scratch.ensureRowBuffer(rowBytes);
         final CRC32 crc = scratch.crc;
@@ -856,9 +853,12 @@ public final class FastPngEncoder {
         idatStream.reset();
         crc.reset();
 
-        final RowEncoder rowEncoder = stripRowEncoderFactory.create(0, height);
         final Deflater deflater = acquireZlibDeflater();
         try {
+            if (checkInterrupt && Thread.currentThread().isInterrupted()) {
+                return INTERRUPTED_IDAT_LENGTH;
+            }
+            final RowEncoder rowEncoder = stripRowEncoderFactory.create(0, height);
             for (int y = 0; y < height; y++) {
                 if (checkInterrupt
                         && (y & INTERRUPT_CHECK_ROW_MASK) == 0
