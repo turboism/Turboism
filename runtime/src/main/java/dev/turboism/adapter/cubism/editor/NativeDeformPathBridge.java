@@ -8,12 +8,12 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.sdk.cubism.deformpath.DeformPathService;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.io.IOException;
 import java.io.InputStream;
-import java.lang.ref.SoftReference;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
@@ -29,7 +29,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -186,9 +185,10 @@ public final class NativeDeformPathBridge implements DeformPathService {
             EditorRefreshRequirement.CANVAS,
             EditorRefreshRequirement.MARK_DIRTY);
 
-    private static final Map<ClassLoader, Boolean> WARP_BINDING_SUPPORT_CACHE =
-            Collections.synchronizedMap(new WeakHashMap<>());
-    private static final Map<ClassLoader, SoftReference<LoaderHandles>> HANDLES_CACHE = new WeakHashMap<>();
+    private static final ReflectCaches.PerClassLoaderCache<Boolean> WARP_BINDING_SUPPORT_CACHE =
+            ReflectCaches.perClassLoader(NativeDeformPathBridge::inspectResetTargetPointsSafe);
+    private static final ReflectCaches.PerClassLoaderCache<LoaderHandles> HANDLES_CACHE =
+            ReflectCaches.perClassLoader(LoaderHandles::new);
 
     private final ClassLoader hostLoader;
     private final EditorAuthoringWriter authoringWriter;
@@ -750,7 +750,7 @@ public final class NativeDeformPathBridge implements DeformPathService {
      * or contains a {@code CHECKCAST CArtMeshSource} instruction.
      */
     static boolean isWarpDeformerBindingSupported(final ClassLoader loader) {
-        return WARP_BINDING_SUPPORT_CACHE.computeIfAbsent(loader, NativeDeformPathBridge::inspectResetTargetPointsSafe);
+        return Boolean.TRUE.equals(WARP_BINDING_SUPPORT_CACHE.get(loader));
     }
 
     private static void requireWarpDeformerBindingSupported(final ClassLoader loader) {
@@ -1386,16 +1386,7 @@ public final class NativeDeformPathBridge implements DeformPathService {
     }
 
     private static LoaderHandles handlesFor(final ClassLoader loader) {
-        synchronized (HANDLES_CACHE) {
-            final SoftReference<LoaderHandles> ref = HANDLES_CACHE.get(loader);
-            final LoaderHandles cached = ref == null ? null : ref.get();
-            if (cached != null) {
-                return cached;
-            }
-            final LoaderHandles created = new LoaderHandles(loader);
-            HANDLES_CACHE.put(loader, new SoftReference<>(created));
-            return created;
-        }
+        return HANDLES_CACHE.get(loader);
     }
 
     private static Method findUniqueZeroArgMethodReturning(
@@ -1594,7 +1585,7 @@ public final class NativeDeformPathBridge implements DeformPathService {
                 return resolved;
             }
             final Class<?> appType = type(loader, APP);
-            final Field companionField = appType.getField(COMPANION);
+            final Field companionField = ReflectAccess.publicField(appType, COMPANION);
             final Class<?> mainModeType = type(loader, MAIN_MODE);
             final Class<?> controllerExtType = type(loader, CONTROLLER_EXT);
             resolved = new ContextHandles(companionField, mainModeType, controllerExtType);
@@ -1632,18 +1623,18 @@ public final class NativeDeformPathBridge implements DeformPathService {
             final Class<?> curveType = type(loader, CONTROLLER_CURVE);
             final Class<?> pointType = type(loader, CONTROLLER_POINT);
             final Class<?> vecType = type(loader, VECTOR2);
-            final Method setEditLevel = extType.getMethod(SET_EDIT_LEVEL, int.class);
-            final Method setBindMethod = extType.getMethod(SET_BIND_METHOD, bindEnumType);
-            final Method addPointAt = curveType.getMethod(ADD_CURVE_POINT_AT, pointType, int.class);
-            final Method setPosDefault = pointType.getMethod(SET_POS_DEFAULT, vecType);
-            final Method setAssignedCurve = pointType.getMethod(SET_ASSIGNED_CURVE, curveType);
-            final Method setOpen = curveType.getMethod(SET_OPEN, boolean.class);
-            final Method setLineWidth = curveType.getMethod(SET_LINE_WIDTH, float.class);
-            final Method setLineHardness = curveType.getMethod(SET_LINE_HARDNESS, float.class);
-            final Constructor<?> extCtor = extType.getConstructor(controllableType);
-            final Constructor<?> curveCtor = curveType.getConstructor();
-            final Constructor<?> pointCtor = pointType.getConstructor(extType);
-            final Constructor<?> vecCtor = vecType.getConstructor(float.class, float.class);
+            final Method setEditLevel = ReflectAccess.publicMethod(extType, SET_EDIT_LEVEL, int.class);
+            final Method setBindMethod = ReflectAccess.publicMethod(extType, SET_BIND_METHOD, bindEnumType);
+            final Method addPointAt = ReflectAccess.publicMethod(curveType, ADD_CURVE_POINT_AT, pointType, int.class);
+            final Method setPosDefault = ReflectAccess.publicMethod(pointType, SET_POS_DEFAULT, vecType);
+            final Method setAssignedCurve = ReflectAccess.publicMethod(pointType, SET_ASSIGNED_CURVE, curveType);
+            final Method setOpen = ReflectAccess.publicMethod(curveType, SET_OPEN, boolean.class);
+            final Method setLineWidth = ReflectAccess.publicMethod(curveType, SET_LINE_WIDTH, float.class);
+            final Method setLineHardness = ReflectAccess.publicMethod(curveType, SET_LINE_HARDNESS, float.class);
+            final Constructor<?> extCtor = ReflectAccess.publicConstructor(extType, controllableType);
+            final Constructor<?> curveCtor = ReflectAccess.publicConstructor(curveType);
+            final Constructor<?> pointCtor = ReflectAccess.publicConstructor(pointType, extType);
+            final Constructor<?> vecCtor = ReflectAccess.publicConstructor(vecType, float.class, float.class);
             resolved = new CreateHandles(
                     extBaseType,
                     Map.copyOf(bindConstants),
@@ -1671,7 +1662,8 @@ public final class NativeDeformPathBridge implements DeformPathService {
             final Class<?> extType = contextHandles().controllerExtType();
             final Class<?> modelType = type(loader, MODEL);
             resolved = new RebindHandles(
-                    extType.getMethod(RESET_TARGET_POINTS, modelType), extType.getMethod(BIND, modelType));
+                    ReflectAccess.publicMethod(extType, RESET_TARGET_POINTS, modelType),
+                    ReflectAccess.publicMethod(extType, BIND, modelType));
             this.rebindHandles = resolved;
             return resolved;
         }
@@ -1706,7 +1698,7 @@ public final class NativeDeformPathBridge implements DeformPathService {
             if (cached != null) {
                 return cached;
             }
-            final Method resolved = handlerType.getMethod(ADD_EXTENSION, extBaseType, int.class);
+            final Method resolved = ReflectAccess.publicMethod(handlerType, ADD_EXTENSION, extBaseType, int.class);
             final Method existing = addExtensionMethods.putIfAbsent(handlerType, resolved);
             return existing == null ? resolved : existing;
         }
@@ -1717,7 +1709,7 @@ public final class NativeDeformPathBridge implements DeformPathService {
             if (cached != null) {
                 return cached;
             }
-            final Method resolved = handlerType.getMethod(REMOVE_EXTENSION, extBaseType);
+            final Method resolved = ReflectAccess.publicMethod(handlerType, REMOVE_EXTENSION, extBaseType);
             final Method existing = removeExtensionMethods.putIfAbsent(handlerType, resolved);
             return existing == null ? resolved : existing;
         }
@@ -1727,7 +1719,7 @@ public final class NativeDeformPathBridge implements DeformPathService {
             if (cached != null) {
                 return cached;
             }
-            final Method resolved = extType.getMethod(DELETE_CURVE, curveType);
+            final Method resolved = ReflectAccess.publicMethod(extType, DELETE_CURVE, curveType);
             final Method existing = deleteCurveMethods.putIfAbsent(curveType, resolved);
             return existing == null ? resolved : existing;
         }
@@ -1742,7 +1734,7 @@ public final class NativeDeformPathBridge implements DeformPathService {
                 undoBase = type(loader, UNDOABLE_BASE);
                 this.undoableBaseType = undoBase;
             }
-            final Method resolved = groupUndoType.getMethod(ADD_EDIT, undoBase, boolean.class);
+            final Method resolved = ReflectAccess.publicMethod(groupUndoType, ADD_EDIT, undoBase, boolean.class);
             final Method existing = addEditMethods.putIfAbsent(groupUndoType, resolved);
             return existing == null ? resolved : existing;
         }
@@ -1752,7 +1744,7 @@ public final class NativeDeformPathBridge implements DeformPathService {
             if (cached != null) {
                 return cached;
             }
-            final Method resolved = packType.getMethod(REPAINT, boolean.class);
+            final Method resolved = ReflectAccess.publicMethod(packType, REPAINT, boolean.class);
             final Method existing = repaintMethods.putIfAbsent(packType, resolved);
             return existing == null ? resolved : existing;
         }
@@ -1845,7 +1837,7 @@ public final class NativeDeformPathBridge implements DeformPathService {
                                 new Class<?>[] {listenerType},
                                 (ignoredProxy, ignoredMethod, ignoredArgs) -> null)
                         .getClass();
-                final Constructor<?> ctor = proxyClass.getConstructor(InvocationHandler.class);
+                final Constructor<?> ctor = ReflectAccess.publicConstructor(proxyClass, InvocationHandler.class);
                 if (!ctor.canAccess(null) && !ctor.trySetAccessible()) {
                     return null;
                 }
@@ -1872,18 +1864,27 @@ public final class NativeDeformPathBridge implements DeformPathService {
             final Class<?> pointRefType = type(loader, POINT_REF);
             final Class<?> pointRefExType = type(loader, POINT_REF_EX);
 
-            final Constructor<?> vecCtor = vecType.getConstructor(float.class, float.class);
-            final Constructor<?> curveCtor = pointCurveType.getConstructor(List.class, boolean.class);
-            final Constructor<?> curvePtCtor = curvePtType.getConstructor(float.class, float.class, boolean.class);
-            final Method getDstPos = effectType.getMethod(
-                    GET_DST_TARGET_PT_POS, modelType, vecType, List.class, List.class, List.class, List.class);
-            final Method getWeight = effectType.getMethod(GET_WEIGHT);
+            final Constructor<?> vecCtor = ReflectAccess.publicConstructor(vecType, float.class, float.class);
+            final Constructor<?> curveCtor = ReflectAccess.publicConstructor(pointCurveType, List.class, boolean.class);
+            final Constructor<?> curvePtCtor =
+                    ReflectAccess.publicConstructor(curvePtType, float.class, float.class, boolean.class);
+            final Method getDstPos = ReflectAccess.publicMethod(
+                    effectType,
+                    GET_DST_TARGET_PT_POS,
+                    modelType,
+                    vecType,
+                    List.class,
+                    List.class,
+                    List.class,
+                    List.class);
+            final Method getWeight = ReflectAccess.publicMethod(effectType, GET_WEIGHT);
             final Method getCompatibleRefEx =
-                    targetFormType.getMethod(GET_COMPATIBLE_POINT_REF_EX, pointRefType, modelType);
+                    ReflectAccess.publicMethod(targetFormType, GET_COMPATIBLE_POINT_REF_EX, pointRefType, modelType);
             final Method readPointRefPos = uniqueZeroArgMethodReturning(pointRefExType, vecType);
             final Method movePointRef = uniqueMethodWithParams(pointRefExType, vecType, float.class);
-            final Method setPosDefault = pointType.getMethod(SET_POS_DEFAULT, vecType);
-            final Method createUndoForKeyformEdit = handlerType.getMethod(CREATE_UNDO_KEYFORM, String.class);
+            final Method setPosDefault = ReflectAccess.publicMethod(pointType, SET_POS_DEFAULT, vecType);
+            final Method createUndoForKeyformEdit =
+                    ReflectAccess.publicMethod(handlerType, CREATE_UNDO_KEYFORM, String.class);
             final Method setUpdated = ReflectAccess.findMethod(targetFormType, SET_UPDATED);
             final Method getPointRefEx = ReflectAccess.findMethod(pointType, GET_POINT_REF_EX, modelType);
 

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasOutline;
 import java.awt.Shape;
@@ -25,10 +26,6 @@ final class TextureAtlasModelImageOutline {
     private static final int NORTH = 3;
     private static final int[] DX = {1, 0, -1, 0};
     private static final int[] DY = {0, 1, 0, -1};
-
-    private static final ClassValue<Optional<Method>> FILTERED_IMAGE_METHODS = methodCache(FILTERED_IMAGE);
-    private static final ClassValue<Optional<Method>> IMAGE_METHODS = methodCache(IMAGE);
-    private static final ClassValue<Optional<Method>> BUFFERED_IMAGE_METHODS = methodCache(BUFFERED_IMAGE);
 
     private TextureAtlasModelImageOutline() {}
 
@@ -86,9 +83,9 @@ final class TextureAtlasModelImageOutline {
     static OccupancyGrid scan(VerifiedMemberResolver resolver, Object layer, int width, int height) {
         try {
             Object model = resolver.invoke(EDIT_LAYER_IMAGE, layer);
-            Object resource = invokeCached(FILTERED_IMAGE_METHODS, model);
-            Object image = invokeCached(IMAGE_METHODS, resource);
-            Object raw = invokeCached(BUFFERED_IMAGE_METHODS, image);
+            Object resource = invokeCached(FILTERED_IMAGE, model);
+            Object image = invokeCached(IMAGE, resource);
+            Object raw = invokeCached(BUFFERED_IMAGE, image);
             if (!(raw instanceof BufferedImage pixels)
                     || pixels.getWidth() != width
                     || pixels.getHeight() != height
@@ -293,34 +290,20 @@ final class TextureAtlasModelImageOutline {
     }
 
     static Optional<Method> cachedFilteredImageMethod(Class<?> type) {
-        return FILTERED_IMAGE_METHODS.get(type);
+        return Optional.ofNullable(ReflectAccess.optionalPublicMethod(type, FILTERED_IMAGE));
     }
 
     static Optional<Method> cachedImageMethod(Class<?> type) {
-        return IMAGE_METHODS.get(type);
+        return Optional.ofNullable(ReflectAccess.optionalPublicMethod(type, IMAGE));
     }
 
     static Optional<Method> cachedBufferedImageMethod(Class<?> type) {
-        return BUFFERED_IMAGE_METHODS.get(type);
+        return Optional.ofNullable(ReflectAccess.optionalPublicMethod(type, BUFFERED_IMAGE));
     }
 
-    private static ClassValue<Optional<Method>> methodCache(String name) {
-        return new ClassValue<>() {
-            @Override
-            protected Optional<Method> computeValue(Class<?> type) {
-                try {
-                    return Optional.of(type.getMethod(name));
-                } catch (NoSuchMethodException unavailable) {
-                    return Optional.empty();
-                }
-            }
-        };
-    }
-
-    private static Object invokeCached(ClassValue<Optional<Method>> cache, Object target)
-            throws ReflectiveOperationException {
+    private static Object invokeCached(String methodName, Object target) throws ReflectiveOperationException {
         if (target == null) return null;
-        Method method = cache.get(target.getClass()).orElse(null);
+        Method method = ReflectAccess.optionalPublicMethod(target.getClass(), methodName);
         if (method == null) return null;
         return method.invoke(target);
     }

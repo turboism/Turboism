@@ -7,6 +7,7 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorArtPathAuthoringSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorArtPathSelectorContract;
@@ -1306,9 +1307,7 @@ final class EditorObjectHierarchyEditAccess {
                 if (updateManager == null) {
                     return;
                 }
-                updateManager
-                        .getClass()
-                        .getMethod(EXPAND_PARTS_PALETTE_METHOD, List.class)
+                ReflectAccess.publicMethod(updateManager.getClass(), EXPAND_PARTS_PALETTE_METHOD, List.class)
                         .invoke(updateManager, guids);
             } catch (final ReflectiveOperationException | RuntimeException ignored) {
                 // Best-effort UI expansion; never fail a completed hierarchy mutation.
