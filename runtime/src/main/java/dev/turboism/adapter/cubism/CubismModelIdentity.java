@@ -1,12 +1,21 @@
 package dev.turboism.adapter.cubism;
 
+import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.io.Sha256;
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
+import dev.turboism.core.runtime.work.FatalErrors;
 import java.io.File;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Locale;
+import java.util.Objects;
 
 /**
  * Resolves a collision-free, restart-stable model identity for Cubism modeling documents.
@@ -25,6 +34,21 @@ public final class CubismModelIdentity {
     private static final String GET_DOCUMENT_METHOD = "getDocument";
     private static final boolean WINDOWS =
             System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
+    private static final MethodType ZERO_ARG_OBJECT = MethodType.methodType(Object.class, Object.class);
+    private static final MethodHandle MISSING_METHOD =
+            MethodHandles.dropArguments(MethodHandles.constant(Object.class, null), 0, Object.class);
+
+    private static final ReflectCaches.PerClassCache<MethodHandle> GET_FILE_HANDLES =
+            ReflectCaches.perClass(type -> resolveNoArgHandle(type, GET_FILE_METHOD));
+
+    private static final ReflectCaches.PerClassCache<MethodHandle> GET_DOCUMENT_HANDLES =
+            ReflectCaches.perClass(type -> resolveNoArgHandle(type, GET_DOCUMENT_METHOD));
+
+    private static final WeakIdentityMap<Object, CachedDocumentIdentity> DOCUMENT_IDENTITY_CACHE =
+            new WeakIdentityMap<>();
+
+    private record CachedDocumentIdentity(
+            String rawGuid, File documentFile, int identityAnchorHash, String scopedKey) {}
 
     private CubismModelIdentity() {}
 
@@ -42,12 +66,23 @@ public final class CubismModelIdentity {
         if (document == null) {
             return rawGuid;
         }
-        final Method getFile = findNoArgMethod(document.getClass(), GET_FILE_METHOD);
-        if (getFile == null) {
+        final MethodHandle getFile = GET_FILE_HANDLES.get(document.getClass());
+        if (getFile == MISSING_METHOD) {
             return rawGuid;
         }
-        final File documentFile = invokeFileMethod(getFile, document);
-        return scopedKey(rawGuid, documentFile, modelSource != null ? modelSource : document);
+        final File documentFile = invokeFileHandle(getFile, document);
+        final Object identityAnchor = modelSource != null ? modelSource : document;
+        final int anchorHash = System.identityHashCode(identityAnchor);
+        final CachedDocumentIdentity cached = DOCUMENT_IDENTITY_CACHE.get(document);
+        if (cached != null
+                && cached.identityAnchorHash() == anchorHash
+                && cached.rawGuid().equals(rawGuid)
+                && Objects.equals(cached.documentFile(), documentFile)) {
+            return cached.scopedKey();
+        }
+        final String resolved = scopedKey(rawGuid, documentFile, identityAnchor);
+        DOCUMENT_IDENTITY_CACHE.put(document, new CachedDocumentIdentity(rawGuid, documentFile, anchorHash, resolved));
+        return resolved;
     }
 
     /**
@@ -61,11 +96,11 @@ public final class CubismModelIdentity {
         if (modelSource == null) {
             return rawGuid;
         }
-        final Method getDocument = findNoArgMethod(modelSource.getClass(), GET_DOCUMENT_METHOD);
-        if (getDocument == null) {
+        final MethodHandle getDocument = GET_DOCUMENT_HANDLES.get(modelSource.getClass());
+        if (getDocument == MISSING_METHOD) {
             return rawGuid;
         }
-        final Object document = invokeObjectMethod(getDocument, modelSource);
+        final Object document = invokeObjectHandle(getDocument, modelSource);
         return resolveForDocument(document, modelSource, rawGuid);
     }
 
@@ -95,6 +130,11 @@ public final class CubismModelIdentity {
         return modelId != null && modelId.contains(SCOPE_SEPARATOR + UNSAVED_PREFIX);
     }
 
+    /** Returns the number of live cached document identity entries after expunging collected keys. */
+    static int documentCacheSizeForTest() {
+        return DOCUMENT_IDENTITY_CACHE.size();
+    }
+
     private static String normalizePath(final File file) {
         try {
             final Path path = file.toPath().toAbsolutePath().normalize();
@@ -106,23 +146,28 @@ public final class CubismModelIdentity {
         }
     }
 
-    private static Method findNoArgMethod(final Class<?> type, final String name) {
+    private static MethodHandle resolveNoArgHandle(final Class<?> type, final String name) {
+        final Method method = ReflectAccess.optionalPublicMethod(type, name);
+        if (method == null || Modifier.isStatic(method.getModifiers()) || method.getReturnType() == void.class) {
+            return MISSING_METHOD;
+        }
         try {
-            return ReflectAccess.publicMethod(type, name);
-        } catch (final NoSuchMethodException ignored) {
-            return null;
+            return HostHandles.virtual(method, ZERO_ARG_OBJECT);
+        } catch (final HostHandles.HostMemberRefused | RuntimeException ignored) {
+            return MISSING_METHOD;
         }
     }
 
-    private static File invokeFileMethod(final Method method, final Object target) {
-        final Object result = invokeObjectMethod(method, target);
+    private static File invokeFileHandle(final MethodHandle handle, final Object target) {
+        final Object result = invokeObjectHandle(handle, target);
         return result instanceof File file ? file : null;
     }
 
-    private static Object invokeObjectMethod(final Method method, final Object target) {
+    private static Object invokeObjectHandle(final MethodHandle handle, final Object target) {
         try {
-            return method.invoke(target);
-        } catch (final ReflectiveOperationException | RuntimeException ignored) {
+            return handle.invokeExact(target);
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             return null;
         }
     }

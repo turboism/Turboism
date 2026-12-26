@@ -29,6 +29,15 @@ except ImportError:  # pragma: no cover - fallback when invoked without scripts/
         return _JAVA_NOISE_FALLBACK.sub(_repl, text)
 
 
+try:
+    from turboism_dev.versions import GENERIC_VERSION, cubism_version_key
+except ImportError:  # pragma: no cover - fallback when invoked without scripts/ on sys.path
+    GENERIC_VERSION = re.compile(r"^\d+(?:\.\d+)+$")
+
+    def cubism_version_key(version: str) -> tuple[int, ...]:
+        return tuple(int(component) for component in version.strip().split("."))
+
+
 VISIBILITY_RANK = {
     "private": 0,
     "package": 1,
@@ -38,15 +47,378 @@ VISIBILITY_RANK = {
 
 TYPE_KIND_FLAGS = frozenset({"interface", "enum", "annotation", "record"})
 DEPRECATED_DESCRIPTOR = "Ljava/lang/Deprecated;"
+CUBISM_EDITOR_DESCRIPTOR = "Ldev/turboism/sdk/CubismEditor;"
 SEMVER_RE = re.compile(r"^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$")
 MIN_DEPRECATION_MINOR_WINDOW = 1
 RETIREMENT_MANIFEST_SCHEMA_VERSION = 1
 RETIREMENT_KINDS = frozenset({"type", "field", "method", "constructor", "record_component"})
+COMPAT_POLICY_SCHEMA_VERSION = 1
+CUBISM_NARROWING_KINDS = frozenset({"type", "method"})
+REVIEWED_RELEASES_FORMAT = "turboism.reviewed-releases/v1"
 _SKIPPED_PLUGIN_DIRS = frozenset({"build", ".gradle", ".git"})
 
 
 class RetirementManifestError(ValueError):
     """Raised when a versioned SDK API retirement manifest is malformed or invalid."""
+
+
+class CompatPolicyError(ValueError):
+    """Raised when a versioned SDK API compatibility policy or reviewed releases file is invalid."""
+
+
+@dataclass(frozen=True)
+class ExtensibleSealedTypeEntry:
+    """One public ``sealed`` SDK type explicitly allowed to add ``permitted`` subclasses."""
+
+    symbol: str
+    rationale: str
+
+
+@dataclass(frozen=True)
+class CubismNarrowingExceptionEntry:
+    """One audited ``@CubismEditor`` support narrowing exception."""
+
+    symbol: str
+    kind: str  # "type" or "method"
+    removed_versions: frozenset[str]
+    rationale: str
+    allow_bound_narrowing: bool = False
+
+
+@dataclass(frozen=True)
+class CompatPolicy:
+    """Parsed versioned Java SDK compatibility governance policy (``sdk/api-contracts/compat-policy.json``)."""
+
+    schema_version: int = COMPAT_POLICY_SCHEMA_VERSION
+    extensible_sealed_types: tuple[ExtensibleSealedTypeEntry, ...] = ()
+    cubism_narrowing_exceptions: tuple[CubismNarrowingExceptionEntry, ...] = ()
+
+    def is_extensible_sealed_type(self, symbol: str) -> bool:
+        return any(entry.symbol == symbol for entry in self.extensible_sealed_types)
+
+    def find_cubism_narrowing_exception(
+        self, symbol: str, kind: str
+    ) -> CubismNarrowingExceptionEntry | None:
+        for entry in self.cubism_narrowing_exceptions:
+            if entry.symbol == symbol and entry.kind == kind:
+                return entry
+        return None
+
+
+def _is_well_formed_cubism_version(version: str) -> bool:
+    return isinstance(version, str) and GENERIC_VERSION.fullmatch(version.strip()) is not None
+
+
+def parse_compat_policy(data: Any) -> CompatPolicy:
+    """Validate and parse a decoded JSON compatibility governance policy object."""
+    if not isinstance(data, dict):
+        raise CompatPolicyError("compat policy root must be a JSON object")
+
+    allowed_root_keys = {
+        "schema_version",
+        "extensible_sealed_types",
+        "cubism_narrowing_exceptions",
+    }
+    unknown_root = sorted(set(data.keys()) - allowed_root_keys)
+    if unknown_root:
+        raise CompatPolicyError(f"compat policy contains unknown top-level key(s): {unknown_root}")
+
+    schema_version = data.get("schema_version")
+    if not _is_strict_int(schema_version) or schema_version != COMPAT_POLICY_SCHEMA_VERSION:
+        raise CompatPolicyError(
+            f"unsupported compat policy schema_version {schema_version!r} "
+            f"(expected {COMPAT_POLICY_SCHEMA_VERSION})"
+        )
+
+    raw_sealed = data.get("extensible_sealed_types")
+    if not isinstance(raw_sealed, list):
+        raise CompatPolicyError("compat policy 'extensible_sealed_types' must be a JSON array")
+
+    sealed_entries: list[ExtensibleSealedTypeEntry] = []
+    seen_sealed: set[str] = set()
+    allowed_sealed_keys = {"symbol", "rationale"}
+    for idx, item in enumerate(raw_sealed):
+        if not isinstance(item, dict):
+            raise CompatPolicyError(
+                f"compat policy extensible_sealed_types[{idx}] must be a JSON object"
+            )
+        unknown_keys = sorted(set(item.keys()) - allowed_sealed_keys)
+        if unknown_keys:
+            raise CompatPolicyError(
+                f"compat policy extensible_sealed_types[{idx}] contains unknown key(s): {unknown_keys}"
+            )
+        symbol = item.get("symbol")
+        if not isinstance(symbol, str) or not symbol.strip() or symbol != symbol.strip():
+            raise CompatPolicyError(
+                f"compat policy extensible_sealed_types[{idx}] 'symbol' must be a non-empty trimmed string"
+            )
+        if "#" in symbol:
+            raise CompatPolicyError(
+                f"compat policy extensible_sealed_types[{idx}] 'symbol' must be a type name without '#': {symbol!r}"
+            )
+        if symbol in seen_sealed:
+            raise CompatPolicyError(
+                f"duplicate symbol {symbol!r} in compat policy extensible_sealed_types"
+            )
+        seen_sealed.add(symbol)
+
+        rationale = item.get("rationale")
+        if not isinstance(rationale, str) or not rationale.strip():
+            raise CompatPolicyError(
+                f"compat policy extensible_sealed_types[{idx}] ({symbol!r}) 'rationale' must be a non-empty string"
+            )
+        sealed_entries.append(ExtensibleSealedTypeEntry(symbol=symbol, rationale=rationale.strip()))
+
+    raw_narrowing = data.get("cubism_narrowing_exceptions")
+    if not isinstance(raw_narrowing, list):
+        raise CompatPolicyError("compat policy 'cubism_narrowing_exceptions' must be a JSON array")
+
+    narrowing_entries: list[CubismNarrowingExceptionEntry] = []
+    seen_narrowing: set[tuple[str, str]] = set()
+    allowed_narrowing_keys = {
+        "symbol",
+        "kind",
+        "removed_versions",
+        "rationale",
+        "allow_bound_narrowing",
+    }
+    for idx, item in enumerate(raw_narrowing):
+        if not isinstance(item, dict):
+            raise CompatPolicyError(
+                f"compat policy cubism_narrowing_exceptions[{idx}] must be a JSON object"
+            )
+        unknown_keys = sorted(set(item.keys()) - allowed_narrowing_keys)
+        if unknown_keys:
+            raise CompatPolicyError(
+                f"compat policy cubism_narrowing_exceptions[{idx}] contains unknown key(s): {unknown_keys}"
+            )
+        symbol = item.get("symbol")
+        if not isinstance(symbol, str) or not symbol.strip() or symbol != symbol.strip():
+            raise CompatPolicyError(
+                f"compat policy cubism_narrowing_exceptions[{idx}] 'symbol' must be a non-empty trimmed string"
+            )
+        kind = item.get("kind")
+        if not isinstance(kind, str) or kind not in CUBISM_NARROWING_KINDS:
+            raise CompatPolicyError(
+                f"compat policy cubism_narrowing_exceptions[{idx}] ({symbol!r}) has invalid kind {kind!r}; "
+                f"expected one of {sorted(CUBISM_NARROWING_KINDS)}"
+            )
+        if kind == "type" and "#" in symbol:
+            raise CompatPolicyError(
+                f"compat policy cubism_narrowing_exceptions[{idx}] type symbol must not contain '#': {symbol!r}"
+            )
+        if kind == "method" and ("#" not in symbol or "#<init>" in symbol):
+            raise CompatPolicyError(
+                f"compat policy cubism_narrowing_exceptions[{idx}] method symbol must use 'Owner#name(desc)ret' format: {symbol!r}"
+            )
+        key = (symbol, kind)
+        if key in seen_narrowing:
+            raise CompatPolicyError(
+                f"duplicate ({kind}, {symbol!r}) entry in compat policy cubism_narrowing_exceptions"
+            )
+        seen_narrowing.add(key)
+
+        raw_versions = item.get("removed_versions")
+        if not isinstance(raw_versions, list):
+            raise CompatPolicyError(
+                f"compat policy cubism_narrowing_exceptions[{idx}] ({symbol!r}) 'removed_versions' must be a JSON array"
+            )
+        versions_set: set[str] = set()
+        for v_idx, raw_ver in enumerate(raw_versions):
+            if (
+                not isinstance(raw_ver, str)
+                or raw_ver != raw_ver.strip()
+                or not _is_well_formed_cubism_version(raw_ver)
+            ):
+                raise CompatPolicyError(
+                    f"compat policy cubism_narrowing_exceptions[{idx}] ({symbol!r}) "
+                    f"removed_versions[{v_idx}] is not a valid Cubism version: {raw_ver!r}"
+                )
+            if raw_ver in versions_set:
+                raise CompatPolicyError(
+                    f"compat policy cubism_narrowing_exceptions[{idx}] ({symbol!r}) "
+                    f"contains duplicate version {raw_ver!r} in removed_versions"
+                )
+            versions_set.add(raw_ver)
+
+        allow_bound_narrowing = item.get("allow_bound_narrowing", False)
+        if not isinstance(allow_bound_narrowing, bool):
+            raise CompatPolicyError(
+                f"compat policy cubism_narrowing_exceptions[{idx}] ({symbol!r}) "
+                "'allow_bound_narrowing' must be a boolean"
+            )
+        if not versions_set and not allow_bound_narrowing:
+            raise CompatPolicyError(
+                f"compat policy cubism_narrowing_exceptions[{idx}] ({symbol!r}) must declare at least "
+                "one version in 'removed_versions' or set 'allow_bound_narrowing' to true"
+            )
+
+        rationale = item.get("rationale")
+        if not isinstance(rationale, str) or not rationale.strip():
+            raise CompatPolicyError(
+                f"compat policy cubism_narrowing_exceptions[{idx}] ({symbol!r}) 'rationale' must be a non-empty string"
+            )
+
+        narrowing_entries.append(
+            CubismNarrowingExceptionEntry(
+                symbol=symbol,
+                kind=kind,
+                removed_versions=frozenset(versions_set),
+                rationale=rationale.strip(),
+                allow_bound_narrowing=allow_bound_narrowing,
+            )
+        )
+
+    return CompatPolicy(
+        schema_version=schema_version,
+        extensible_sealed_types=tuple(sealed_entries),
+        cubism_narrowing_exceptions=tuple(narrowing_entries),
+    )
+
+
+def load_compat_policy(path: Path) -> CompatPolicy:
+    """Read, parse, and validate a compatibility governance policy JSON file from disk."""
+    try:
+        raw_text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise CompatPolicyError(f"failed to read compat policy {path}: {exc}") from exc
+    try:
+        data = json.loads(raw_text)
+    except json.JSONDecodeError as exc:
+        raise CompatPolicyError(f"failed to parse JSON in compat policy {path}: {exc}") from exc
+    return parse_compat_policy(data)
+
+
+def load_reviewed_cubism_versions(path: Path) -> tuple[str, ...]:
+    """Read reviewed Cubism Editor versions from ``compatibility/cubism/reviewed-releases.json``."""
+    try:
+        raw_text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise CompatPolicyError(f"failed to read reviewed releases {path}: {exc}") from exc
+    try:
+        data = json.loads(raw_text)
+    except json.JSONDecodeError as exc:
+        raise CompatPolicyError(f"failed to parse JSON in reviewed releases {path}: {exc}") from exc
+    if not isinstance(data, dict):
+        raise CompatPolicyError(f"reviewed releases {path} root must be a JSON object")
+    fmt = data.get("format")
+    if fmt != REVIEWED_RELEASES_FORMAT:
+        raise CompatPolicyError(
+            f"unsupported reviewed releases format {fmt!r} in {path} (expected {REVIEWED_RELEASES_FORMAT!r})"
+        )
+    raw_releases = data.get("releases")
+    if not isinstance(raw_releases, list) or not raw_releases:
+        raise CompatPolicyError(
+            f"reviewed releases {path} 'releases' must be a non-empty JSON array"
+        )
+    versions: list[str] = []
+    seen: set[str] = set()
+    for idx, item in enumerate(raw_releases):
+        if not isinstance(item, dict):
+            raise CompatPolicyError(
+                f"reviewed releases {path} releases[{idx}] must be a JSON object"
+            )
+        version = item.get("version")
+        if (
+            not isinstance(version, str)
+            or version != version.strip()
+            or not _is_well_formed_cubism_version(version)
+        ):
+            raise CompatPolicyError(
+                f"reviewed releases {path} releases[{idx}] has invalid version {version!r}"
+            )
+        if version in seen:
+            raise CompatPolicyError(f"duplicate version {version!r} in reviewed releases {path}")
+        seen.add(version)
+        versions.append(version)
+    return tuple(sorted(versions, key=cubism_version_key))
+
+
+def validate_compat_policy(
+    policy: CompatPolicy,
+    current: JavaApiSurface,
+    *,
+    baselines: Iterable[JavaApiSurface] | None = None,
+    policy_path_label: str = "sdk/api-contracts/compat-policy.json",
+) -> list[CompatibilityViolation]:
+    """Validate compat policy entries against the current (and optional baseline) Java SDK surfaces."""
+    violations: list[CompatibilityViolation] = []
+    baseline_list = list(baselines) if baselines is not None else []
+    classes_by_display = {cls.display_name: cls for cls in current.classes.values()}
+
+    for entry in policy.extensible_sealed_types:
+        cls = classes_by_display.get(entry.symbol)
+        if cls is None:
+            violations.append(
+                CompatibilityViolation(
+                    surface="java",
+                    code="JAVA_COMPAT_POLICY_INVALID",
+                    symbol=entry.symbol,
+                    message=(
+                        "extensible_sealed_types entry references a symbol that does not exist in "
+                        "the current Java SDK surface"
+                    ),
+                    remediation=(
+                        f"Remove the stale '{entry.symbol}' entry or fix its symbol name in "
+                        f"{policy_path_label}."
+                    ),
+                )
+            )
+            continue
+        if "sealed" not in cls.flags:
+            violations.append(
+                CompatibilityViolation(
+                    surface="java",
+                    code="JAVA_COMPAT_POLICY_INVALID",
+                    symbol=entry.symbol,
+                    message=(
+                        "extensible_sealed_types entry references a type that is not 'sealed' in "
+                        "the current Java SDK surface"
+                    ),
+                    remediation=(
+                        f"Remove '{entry.symbol}' from extensible_sealed_types in {policy_path_label}."
+                    ),
+                )
+            )
+
+    for entry in policy.cubism_narrowing_exceptions:
+        exists_in_current = _surface_contains_symbol(current, entry.symbol, entry.kind)
+        if not exists_in_current:
+            violations.append(
+                CompatibilityViolation(
+                    surface="java",
+                    code="JAVA_COMPAT_POLICY_INVALID",
+                    symbol=entry.symbol,
+                    message=(
+                        f"cubism_narrowing_exceptions entry ({entry.kind}) references a symbol that "
+                        "does not exist in the current Java SDK surface"
+                    ),
+                    remediation=(
+                        f"Remove the stale '{entry.symbol}' entry or fix its symbol name in "
+                        f"{policy_path_label}."
+                    ),
+                )
+            )
+            continue
+        if baseline_list and not any(
+            _surface_contains_symbol(surface, entry.symbol, entry.kind) for surface in baseline_list
+        ):
+            violations.append(
+                CompatibilityViolation(
+                    surface="java",
+                    code="JAVA_COMPAT_POLICY_INVALID",
+                    symbol=entry.symbol,
+                    message=(
+                        f"cubism_narrowing_exceptions entry ({entry.kind}) does not exist in any "
+                        "resolved baseline surface"
+                    ),
+                    remediation=(
+                        f"Remove the obsolete '{entry.symbol}' entry from {policy_path_label}."
+                    ),
+                )
+            )
+
+    return violations
 
 
 @dataclass(frozen=True)
@@ -386,6 +758,45 @@ class DeprecatedInfo:
 
 
 @dataclass(frozen=True)
+class CubismEditorInfo:
+    """Decoded ``@dev.turboism.sdk.CubismEditor`` metadata from a canonical SDK surface line."""
+
+    value: tuple[str, ...] = ()
+    from_version: str = ""
+    to_version: str = ""
+    exclude: tuple[str, ...] = ()
+
+    @property
+    def is_restrictive(self) -> bool:
+        return bool(self.value or self.from_version or self.to_version or self.exclude)
+
+
+@dataclass(frozen=True)
+class EffectiveCubismAvailability:
+    """Resolved effective ``@CubismEditor`` availability for a public SDK type or method."""
+
+    supported_reviewed: frozenset[str]
+    is_exact: bool
+    exact_versions: frozenset[str]
+    lower_bound: str | None  # None means unbounded below (-inf) when not is_exact
+    upper_bound: str | None  # None means unbounded above (+inf) when not is_exact
+    excluded: frozenset[str]
+    is_empty: bool = False
+
+    def permits_version(self, version: str) -> bool:
+        if self.is_empty or version in self.excluded:
+            return False
+        if self.is_exact:
+            return version in self.exact_versions
+        key = cubism_version_key(version)
+        if self.lower_bound is not None and key < cubism_version_key(self.lower_bound):
+            return False
+        if self.upper_bound is not None and key > cubism_version_key(self.upper_bound):
+            return False
+        return True
+
+
+@dataclass(frozen=True)
 class CompatibilityViolation:
     """One detected breaking change in the public Java or Python SDK API surface."""
 
@@ -716,6 +1127,388 @@ def parse_deprecated_annotation(raw_annotations: str) -> DeprecatedInfo | None:
     return None
 
 
+def _decode_encoded_string_array(raw: str) -> tuple[str, ...]:
+    if not raw.startswith("array:"):
+        return ()
+    items = decode_encoded_list(raw[len("array:") :])
+    return tuple(decode_encoded_string(item) for item in items if item.startswith("string:"))
+
+
+def parse_cubism_editor_annotation(raw_annotations: str) -> CubismEditorInfo | None:
+    """Extract ``@CubismEditor`` metadata from a canonical ``annotations=`` field, or ``None``."""
+    if not raw_annotations or not raw_annotations.startswith("list:"):
+        return None
+    for entry in decode_encoded_list(raw_annotations):
+        _vis, sep, rest = entry.partition(":annotation:")
+        if not sep:
+            continue
+        desc_len_str, sep2, after_len = rest.partition(":")
+        if not sep2:
+            continue
+        desc_len = int(desc_len_str)
+        descriptor = after_len[:desc_len]
+        if descriptor != CUBISM_EDITOR_DESCRIPTOR:
+            continue
+        pairs_raw = after_len[desc_len + 1 :]
+        value: tuple[str, ...] = ()
+        from_version = ""
+        to_version = ""
+        exclude: tuple[str, ...] = ()
+        for pair in decode_encoded_list(pairs_raw):
+            enc_name, eq, enc_val = pair.partition("=")
+            if not eq:
+                continue
+            attr_name = decode_encoded_string(enc_name)
+            if attr_name == "from" and enc_val.startswith("string:"):
+                from_version = decode_encoded_string(enc_val)
+            elif attr_name == "to" and enc_val.startswith("string:"):
+                to_version = decode_encoded_string(enc_val)
+            elif attr_name == "value" and enc_val.startswith("array:"):
+                value = _decode_encoded_string_array(enc_val)
+            elif attr_name == "exclude" and enc_val.startswith("array:"):
+                exclude = _decode_encoded_string_array(enc_val)
+        return CubismEditorInfo(
+            value=value,
+            from_version=from_version,
+            to_version=to_version,
+            exclude=exclude,
+        )
+    return None
+
+
+def _lexical_enclosing_types(class_name: str) -> tuple[str, ...]:
+    if "$" not in class_name:
+        return ()
+    parts = class_name.split("$")
+    return tuple("$".join(parts[:i]) for i in range(1, len(parts)))
+
+
+def _collect_cubism_hierarchy_types(surface: JavaApiSurface, class_name: str) -> list[str]:
+    """Collect ``class_name``, its lexically enclosing types, and all transitive superinterfaces."""
+    visited: set[str] = set()
+    ordered: list[str] = []
+
+    def _visit(name: str) -> None:
+        if name in visited:
+            return
+        visited.add(name)
+        for enclosing in _lexical_enclosing_types(name):
+            _visit(enclosing)
+        cls = surface.classes.get(name)
+        if cls is not None:
+            for iface in cls.interfaces:
+                _visit(iface)
+            ordered.append(name)
+
+    _visit(class_name)
+    return ordered
+
+
+def _collect_class_cubism_declarations(
+    surface: JavaApiSurface, class_name: str
+) -> list[CubismEditorInfo]:
+    declarations: list[CubismEditorInfo] = []
+    for type_name in _collect_cubism_hierarchy_types(surface, class_name):
+        cls = surface.classes.get(type_name)
+        if cls is None:
+            continue
+        info = parse_cubism_editor_annotation(cls.annotations)
+        if info is not None and info.is_restrictive:
+            declarations.append(info)
+    return declarations
+
+
+def _collect_method_cubism_declarations(
+    surface: JavaApiSurface,
+    owner_name: str,
+    method: JavaMethodRecord,
+) -> list[CubismEditorInfo]:
+    declarations = _collect_class_cubism_declarations(surface, owner_name)
+    seen_method_owners: set[str] = set()
+    for type_name in _collect_cubism_hierarchy_types(surface, owner_name):
+        if type_name in seen_method_owners:
+            continue
+        seen_method_owners.add(type_name)
+        candidate = surface.methods.get((type_name, method.name, method.descriptor))
+        if candidate is None:
+            continue
+        info = parse_cubism_editor_annotation(candidate.annotations)
+        if info is not None and info.is_restrictive:
+            declarations.append(info)
+    if method.owner not in seen_method_owners:
+        info = parse_cubism_editor_annotation(method.annotations)
+        if info is not None and info.is_restrictive:
+            declarations.append(info)
+    return declarations
+
+
+def resolve_effective_cubism_availability(
+    declarations: Iterable[CubismEditorInfo],
+    reviewed_versions: Iterable[str] = (),
+) -> EffectiveCubismAvailability:
+    """Intersect restrictive ``@CubismEditor`` declarations into effective availability."""
+    reviewed = tuple(sorted(set(reviewed_versions), key=cubism_version_key))
+    restrictive = [d for d in declarations if d.is_restrictive]
+    if not restrictive:
+        return EffectiveCubismAvailability(
+            supported_reviewed=frozenset(reviewed),
+            is_exact=False,
+            exact_versions=frozenset(),
+            lower_bound=None,
+            upper_bound=None,
+            excluded=frozenset(),
+            is_empty=False,
+        )
+
+    is_exact = False
+    exact_set: set[str] | None = None
+    lower_bound: str | None = None
+    upper_bound: str | None = None
+    excluded: set[str] = set()
+
+    for decl in restrictive:
+        excluded.update(decl.exclude)
+        if decl.value:
+            is_exact = True
+            decl_values = set(decl.value)
+            exact_set = decl_values if exact_set is None else (exact_set & decl_values)
+        if decl.from_version:
+            if lower_bound is None or cubism_version_key(decl.from_version) > cubism_version_key(
+                lower_bound
+            ):
+                lower_bound = decl.from_version
+        if decl.to_version:
+            if upper_bound is None or cubism_version_key(decl.to_version) < cubism_version_key(
+                upper_bound
+            ):
+                upper_bound = decl.to_version
+
+    if is_exact:
+        assert exact_set is not None
+        filtered_exact = {
+            v
+            for v in exact_set
+            if v not in excluded
+            and (lower_bound is None or cubism_version_key(v) >= cubism_version_key(lower_bound))
+            and (upper_bound is None or cubism_version_key(v) <= cubism_version_key(upper_bound))
+        }
+        supported_reviewed = frozenset(v for v in reviewed if v in filtered_exact)
+        return EffectiveCubismAvailability(
+            supported_reviewed=supported_reviewed,
+            is_exact=True,
+            exact_versions=frozenset(filtered_exact),
+            lower_bound=None,
+            upper_bound=None,
+            excluded=frozenset(),
+            is_empty=not filtered_exact,
+        )
+
+    if (
+        lower_bound is not None
+        and upper_bound is not None
+        and cubism_version_key(lower_bound) > cubism_version_key(upper_bound)
+    ):
+        return EffectiveCubismAvailability(
+            supported_reviewed=frozenset(),
+            is_exact=False,
+            exact_versions=frozenset(),
+            lower_bound=lower_bound,
+            upper_bound=upper_bound,
+            excluded=frozenset(),
+            is_empty=True,
+        )
+
+    active_excludes = frozenset(
+        v
+        for v in excluded
+        if (lower_bound is None or cubism_version_key(v) >= cubism_version_key(lower_bound))
+        and (upper_bound is None or cubism_version_key(v) <= cubism_version_key(upper_bound))
+    )
+    supported_reviewed = frozenset(
+        v
+        for v in reviewed
+        if v not in active_excludes
+        and (lower_bound is None or cubism_version_key(v) >= cubism_version_key(lower_bound))
+        and (upper_bound is None or cubism_version_key(v) <= cubism_version_key(upper_bound))
+    )
+    return EffectiveCubismAvailability(
+        supported_reviewed=supported_reviewed,
+        is_exact=False,
+        exact_versions=frozenset(),
+        lower_bound=lower_bound,
+        upper_bound=upper_bound,
+        excluded=active_excludes,
+        is_empty=False,
+    )
+
+
+def resolve_effective_class_cubism_availability(
+    surface: JavaApiSurface,
+    class_name: str,
+    reviewed_versions: Iterable[str] = (),
+) -> EffectiveCubismAvailability:
+    return resolve_effective_cubism_availability(
+        _collect_class_cubism_declarations(surface, class_name),
+        reviewed_versions,
+    )
+
+
+def resolve_effective_method_cubism_availability(
+    surface: JavaApiSurface,
+    owner_name: str,
+    method: JavaMethodRecord,
+    reviewed_versions: Iterable[str] = (),
+) -> EffectiveCubismAvailability:
+    return resolve_effective_cubism_availability(
+        _collect_method_cubism_declarations(surface, owner_name, method),
+        reviewed_versions,
+    )
+
+
+def _compare_cubism_availability(
+    old: EffectiveCubismAvailability,
+    new: EffectiveCubismAvailability,
+) -> tuple[list[str], list[str], list[str]]:
+    """Return ``(lost_reviewed, lost_unreviewed_versions, bound_narrowings)``."""
+    if old.is_empty:
+        return [], [], []
+
+    lost_reviewed = sorted(old.supported_reviewed - new.supported_reviewed, key=cubism_version_key)
+    lost_exact_unreviewed: set[str] = set()
+    bound_narrowings: list[str] = []
+
+    if old.is_exact:
+        for version in old.exact_versions:
+            if not new.permits_version(version) and version not in old.supported_reviewed:
+                lost_exact_unreviewed.add(version)
+        return (
+            lost_reviewed,
+            sorted(lost_exact_unreviewed, key=cubism_version_key),
+            bound_narrowings,
+        )
+
+    # old is a range (possibly unbounded on one or both ends).
+    if new.is_empty:
+        bound_narrowings.append("effective supported range became empty")
+        return lost_reviewed, [], bound_narrowings
+
+    if new.is_exact:
+        bound_narrowings.append(
+            "range/unrestricted declaration was narrowed to an exact value list"
+        )
+        return lost_reviewed, [], bound_narrowings
+
+    # Both old and new are non-empty ranges.
+    if old.lower_bound is None and new.lower_bound is not None:
+        bound_narrowings.append(f"lower bound narrowed from unbounded to from='{new.lower_bound}'")
+    elif (
+        old.lower_bound is not None
+        and new.lower_bound is not None
+        and cubism_version_key(new.lower_bound) > cubism_version_key(old.lower_bound)
+    ):
+        bound_narrowings.append(
+            f"lower bound raised from from='{old.lower_bound}' to from='{new.lower_bound}'"
+        )
+
+    if old.upper_bound is None and new.upper_bound is not None:
+        bound_narrowings.append(f"upper bound narrowed from unbounded to to='{new.upper_bound}'")
+    elif (
+        old.upper_bound is not None
+        and new.upper_bound is not None
+        and cubism_version_key(new.upper_bound) < cubism_version_key(old.upper_bound)
+    ):
+        bound_narrowings.append(
+            f"upper bound lowered from to='{old.upper_bound}' to to='{new.upper_bound}'"
+        )
+
+    added_unreviewed_excludes = sorted(
+        (v for v in new.excluded if old.permits_version(v) and v not in old.supported_reviewed),
+        key=cubism_version_key,
+    )
+    return lost_reviewed, added_unreviewed_excludes, bound_narrowings
+
+
+def _is_cubism_narrowing_exempted(
+    compat_policy: CompatPolicy | None,
+    *,
+    symbol: str,
+    kind: str,
+    lost_reviewed: list[str],
+    lost_unreviewed: list[str],
+    bound_narrowings: list[str],
+    fallback_type_symbols: Iterable[str] = (),
+) -> bool:
+    if compat_policy is None:
+        return False
+    all_lost = set(lost_reviewed) | set(lost_unreviewed)
+    has_bound_narrowing = bool(bound_narrowings)
+
+    def _entry_covers(entry: CubismNarrowingExceptionEntry | None) -> bool:
+        if entry is None:
+            return False
+        if not all_lost.issubset(entry.removed_versions):
+            return False
+        if has_bound_narrowing and not entry.allow_bound_narrowing and not all_lost:
+            return False
+        return True
+
+    if _entry_covers(compat_policy.find_cubism_narrowing_exception(symbol, kind)):
+        return True
+    for type_symbol in fallback_type_symbols:
+        if _entry_covers(compat_policy.find_cubism_narrowing_exception(type_symbol, "type")):
+            return True
+    return False
+
+
+def _record_cubism_narrowing_if_any(
+    *,
+    symbol: str,
+    kind: str,
+    old_avail: EffectiveCubismAvailability,
+    new_avail: EffectiveCubismAvailability,
+    compat_policy: CompatPolicy | None,
+    violations: list[CompatibilityViolation],
+    fallback_type_symbols: Iterable[str] = (),
+) -> None:
+    lost_reviewed, lost_unreviewed, bound_narrowings = _compare_cubism_availability(
+        old_avail, new_avail
+    )
+    if not lost_reviewed and not lost_unreviewed and not bound_narrowings:
+        return
+    if _is_cubism_narrowing_exempted(
+        compat_policy,
+        symbol=symbol,
+        kind=kind,
+        lost_reviewed=lost_reviewed,
+        lost_unreviewed=lost_unreviewed,
+        bound_narrowings=bound_narrowings,
+        fallback_type_symbols=fallback_type_symbols,
+    ):
+        return
+
+    details: list[str] = []
+    if lost_reviewed:
+        details.append(f"removed reviewed Cubism Editor version(s): {', '.join(lost_reviewed)}")
+    if lost_unreviewed:
+        details.append(f"newly excluded version(s): {', '.join(lost_unreviewed)}")
+    if bound_narrowings:
+        details.append("; ".join(bound_narrowings))
+    violations.append(
+        CompatibilityViolation(
+            surface="java",
+            code="JAVA_CUBISM_VERSION_SUPPORT_NARROWED",
+            symbol=symbol,
+            message=f"@CubismEditor effective support narrowed ({'; '.join(details)})",
+            remediation=(
+                "Preserve compatibility with previously supported Cubism Editor versions "
+                "(e.g. provide a fallback/degraded path for older hosts), or register an audited "
+                "exception with rationale in sdk/api-contracts/compat-policy.json for a major-version "
+                "or baseline-correction change."
+            ),
+        )
+    )
+
+
 def _parse_semver(version: str) -> tuple[int, int, int] | None:
     if not SEMVER_RE.fullmatch(version):
         return None
@@ -858,9 +1651,16 @@ def check_java_compatibility(
     baseline_version: str | None = None,
     retirements: RetirementManifest | None = None,
     plugins_dir: Path | None = None,
+    compat_policy: CompatPolicy | None = None,
+    reviewed_cubism_versions: Iterable[str] | None = None,
 ) -> list[CompatibilityViolation]:
     """Compare ``baseline`` against ``current`` and return all breaking-change violations."""
     violations: list[CompatibilityViolation] = []
+    reviewed_versions = (
+        tuple(sorted(set(reviewed_cubism_versions), key=cubism_version_key))
+        if reviewed_cubism_versions is not None
+        else ()
+    )
     retirement_ctx = _RetirementContext(
         manifest=retirements,
         current_version=current_version,
@@ -868,10 +1668,24 @@ def check_java_compatibility(
         plugins_dir=plugins_dir,
         plugin_source_cache={},
     )
-    _check_classes(baseline, current, violations, retirement_ctx)
+    _check_classes(
+        baseline,
+        current,
+        violations,
+        retirement_ctx,
+        compat_policy=compat_policy,
+        reviewed_cubism_versions=reviewed_versions,
+    )
     _check_fields(baseline, current, violations, retirement_ctx)
     _check_record_components(baseline, current, violations, retirement_ctx)
-    _check_methods(baseline, current, violations, retirement_ctx)
+    _check_methods(
+        baseline,
+        current,
+        violations,
+        retirement_ctx,
+        compat_policy=compat_policy,
+        reviewed_cubism_versions=reviewed_versions,
+    )
     _check_added_abstract_methods(baseline, current, violations)
     _check_deprecation_lifecycle(baseline, current, violations, current_version=current_version)
     return violations
@@ -1027,6 +1841,9 @@ def _check_classes(
     current: JavaApiSurface,
     violations: list[CompatibilityViolation],
     retirement_ctx: _RetirementContext,
+    *,
+    compat_policy: CompatPolicy | None = None,
+    reviewed_cubism_versions: tuple[str, ...] = (),
 ) -> None:
     for name in sorted(baseline.classes):
         old = baseline.classes[name]
@@ -1169,6 +1986,44 @@ def _check_classes(
                         remediation="Keep previously permitted subclasses in the permits clause.",
                     )
                 )
+            added_permitted = sorted(set(new.permitted) - set(old.permitted))
+            if added_permitted and not (
+                compat_policy is not None
+                and compat_policy.is_extensible_sealed_type(old.display_name)
+            ):
+                formatted = ", ".join(p.replace("/", ".") for p in added_permitted)
+                violations.append(
+                    CompatibilityViolation(
+                        surface="java",
+                        code="JAVA_PERMITTED_SUBCLASS_ADDED",
+                        symbol=old.display_name,
+                        message=(
+                            f"sealed type added new permitted subclass(es): {formatted} "
+                            "(breaks exhaustive Java 21+ pattern-matching switch without default)"
+                        ),
+                        remediation=(
+                            "Avoid adding new permitted subclasses to closed sealed types, or "
+                            "explicitly register this type with an audit rationale under "
+                            "'extensible_sealed_types' in sdk/api-contracts/compat-policy.json "
+                            "(callers must include a default branch in switch)."
+                        ),
+                    )
+                )
+
+        old_cubism = resolve_effective_class_cubism_availability(
+            baseline, name, reviewed_cubism_versions
+        )
+        new_cubism = resolve_effective_class_cubism_availability(
+            current, name, reviewed_cubism_versions
+        )
+        _record_cubism_narrowing_if_any(
+            symbol=old.display_name,
+            kind="type",
+            old_avail=old_cubism,
+            new_avail=new_cubism,
+            compat_policy=compat_policy,
+            violations=violations,
+        )
 
         if old.signature != new.signature:
             violations.append(
@@ -1384,6 +2239,9 @@ def _check_methods(
     current: JavaApiSurface,
     violations: list[CompatibilityViolation],
     retirement_ctx: _RetirementContext,
+    *,
+    compat_policy: CompatPolicy | None = None,
+    reviewed_cubism_versions: tuple[str, ...] = (),
 ) -> None:
     for key in sorted(baseline.methods):
         old = baseline.methods[key]
@@ -1544,6 +2402,28 @@ def _check_methods(
                     message="annotation member default value was removed",
                     remediation="Keep a default value on existing annotation members.",
                 )
+            )
+
+        if not old.is_constructor:
+            old_cubism = resolve_effective_method_cubism_availability(
+                baseline, old.owner, old, reviewed_cubism_versions
+            )
+            new_cubism = resolve_effective_method_cubism_availability(
+                current, old.owner, new, reviewed_cubism_versions
+            )
+            owner_hierarchy_symbols = [
+                current.classes[t].display_name
+                for t in _collect_cubism_hierarchy_types(current, old.owner)
+                if t in current.classes
+            ]
+            _record_cubism_narrowing_if_any(
+                symbol=old.display_name,
+                kind="method",
+                old_avail=old_cubism,
+                new_avail=new_cubism,
+                compat_policy=compat_policy,
+                violations=violations,
+                fallback_type_symbols=owner_hierarchy_symbols,
             )
 
 

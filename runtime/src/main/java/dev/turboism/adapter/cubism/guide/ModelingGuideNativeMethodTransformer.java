@@ -140,6 +140,15 @@ public final class ModelingGuideNativeMethodTransformer implements ClassFileTran
                                                     && owner.equals(profile.drawerClass())
                                                     && methodName.equals(profile.drawLineMethod())
                                                     && methodDescriptor.equals(profile.drawLineDescriptor())) {
+                                                final Label nativeDraw = new Label();
+                                                final Label afterDraw = new Label();
+                                                visitMethodInsn(
+                                                        Opcodes.INVOKESTATIC,
+                                                        BRIDGE,
+                                                        "hasAngleOverrides",
+                                                        "()Z",
+                                                        false);
+                                                visitJumpInsn(Opcodes.IFEQ, nativeDraw);
                                                 visitVarInsn(Opcodes.ALOAD, 0);
                                                 visitVarInsn(Opcodes.ALOAD, 2);
                                                 visitMethodInsn(
@@ -150,6 +159,11 @@ public final class ModelingGuideNativeMethodTransformer implements ClassFileTran
                                                                 + "Ljava/lang/Object;FFILjava/lang/Object;"
                                                                 + "Ljava/lang/Object;Ljava/lang/Object;)V",
                                                         false);
+                                                visitJumpInsn(Opcodes.GOTO, afterDraw);
+                                                visitLabel(nativeDraw);
+                                                super.visitMethodInsn(
+                                                        opcode, owner, methodName, methodDescriptor, isInterface);
+                                                visitLabel(afterDraw);
                                                 drawCalls[0]++;
                                                 return;
                                             }

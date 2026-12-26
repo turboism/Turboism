@@ -48,6 +48,11 @@ public final class OwViewerSessionKernel {
         return HOST_CLASS_LOADER.get();
     }
 
+    static void clearHostForTest() {
+        ACTIVE_HOST_VERSION.set(null);
+        HOST_CLASS_LOADER.set(null);
+    }
+
     /**
      * Dispatches an OWViewer operation onto the Cubism host thread.
      *

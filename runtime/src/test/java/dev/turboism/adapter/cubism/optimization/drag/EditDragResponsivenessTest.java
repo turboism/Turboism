@@ -72,6 +72,7 @@ final class EditDragResponsivenessTest {
         }
         restoreProperty(EditDragResponsivenessBridge.ENABLE_PROPERTY, priorEnable);
         restoreProperty(EditDragResponsivenessBridge.VALIDATION_PROPERTY, priorValidation);
+        EditDragResponsivenessBridge.resetForTests();
         for (final String key : new String[] {
             EditDragResponsivenessBridge.PRESS_PROPERTY,
             EditDragResponsivenessBridge.DRAG_PROPERTY,
@@ -649,6 +650,126 @@ final class EditDragResponsivenessTest {
         assertEquals(List.of(), host.inspectorCtrlUpdates);
         assertEquals(List.of("updated"), host.selectorUpdates);
         assertEquals(List.of("sync=false,skip=true"), host.deformerUpdates);
+    }
+
+    @Test
+    void cachesPreferenceUntilRefreshedBySetConfiguredDefaultInstallOrRefreshPreference() {
+        bridge.close();
+
+        // 1. Both properties unset: configuredDefault governs preferenceEnabled immediately on update.
+        System.clearProperty(EditDragResponsivenessBridge.ENABLE_PROPERTY);
+        System.clearProperty(EditDragResponsivenessBridge.VALIDATION_PROPERTY);
+        EditDragResponsivenessBridge.resetForTests();
+        assertFalse(EditDragResponsivenessBridge.enabledByPreference());
+
+        EditDragResponsivenessBridge.setConfiguredDefault(true);
+        assertTrue(EditDragResponsivenessBridge.enabledByPreference());
+
+        EditDragResponsivenessBridge.setConfiguredDefault(false);
+        assertFalse(EditDragResponsivenessBridge.enabledByPreference());
+
+        // 2. Dynamic property mutations remain cached until refreshPreference() or install(...) runs.
+        System.setProperty(EditDragResponsivenessBridge.VALIDATION_PROPERTY, "true");
+        assertFalse(EditDragResponsivenessBridge.enabledByPreference());
+        assertTrue(EditDragResponsivenessBridge.refreshPreference());
+        assertTrue(EditDragResponsivenessBridge.enabledByPreference());
+
+        // Explicit ENABLE_PROPERTY="false" overrides VALIDATION_PROPERTY="true" and configuredDefault=true once
+        // refreshed.
+        EditDragResponsivenessBridge.setConfiguredDefault(true);
+        System.setProperty(EditDragResponsivenessBridge.ENABLE_PROPERTY, "false");
+        assertTrue(EditDragResponsivenessBridge.enabledByPreference());
+        assertFalse(EditDragResponsivenessBridge.refreshPreference());
+        assertFalse(EditDragResponsivenessBridge.enabledByPreference());
+
+        // 3. install(...) refreshes cached preference from system properties set prior to installation.
+        System.setProperty(EditDragResponsivenessBridge.ENABLE_PROPERTY, "true");
+        assertFalse(EditDragResponsivenessBridge.enabledByPreference());
+        try (EditDragResponsivenessBridge freshBridge =
+                new EditDragResponsivenessBridge(host, () -> queue, nowNanos::get)) {
+            freshBridge.install(true);
+            assertTrue(EditDragResponsivenessBridge.enabledByPreference());
+        }
+
+        // 4. resetForTests() clears configuredDefault back to false and refreshes cached state.
+        System.clearProperty(EditDragResponsivenessBridge.ENABLE_PROPERTY);
+        System.clearProperty(EditDragResponsivenessBridge.VALIDATION_PROPERTY);
+        EditDragResponsivenessBridge.setConfiguredDefault(true);
+        assertTrue(EditDragResponsivenessBridge.enabledByPreference());
+        EditDragResponsivenessBridge.resetForTests();
+        assertFalse(EditDragResponsivenessBridge.enabledByPreference());
+    }
+
+    @Test
+    void shortCircuitsPreRenderPumpAndRepaintElideBeforeExpensiveChecksWhenIdle() {
+        bridge.close();
+        final AtomicLong dispatchChecks = new AtomicLong();
+        final Object canvasListener = new Object();
+        final Object canvasWidget = new Object();
+        host.canvasListener = canvasListener;
+        host.canvasWidget = canvasWidget;
+        host.openDragSession = true;
+
+        try (EditDragResponsivenessBridge fastBridge =
+                new EditDragResponsivenessBridge(host, () -> queue, nowNanos::get, () -> {
+                    dispatchChecks.incrementAndGet();
+                    return true;
+                })) {
+            fastBridge.install(true);
+
+            // When not dragging, pumpLatestDragBeforeRender returns false before invoking dispatchThreadCheck.
+            assertFalse(fastBridge.pumpLatestDragBeforeRender(canvasWidget));
+            assertEquals(0L, dispatchChecks.get());
+
+            // When preRenderPumpDepth <= 0 or widget is null, shouldElideCanvasRepaint returns false immediately.
+            assertFalse(fastBridge.shouldElideCanvasRepaint(canvasWidget));
+            assertFalse(fastBridge.shouldElideCanvasRepaint(null));
+
+            // Once dragging starts, dispatchThreadCheck is consulted normally.
+            fastBridge.onMousePressed(canvasListener, new Object());
+            assertFalse(fastBridge.pumpLatestDragBeforeRender(canvasWidget));
+            assertEquals(1L, dispatchChecks.get());
+        }
+    }
+
+    @Test
+    void clearsPendingDeferredUpdatesDuringReleaseWindowAndIncrementsPaletteEpochWhenIdle() {
+        final Object canvasListener = new Object();
+        final Object inspectorCtrl = new Object();
+        final Object inspectorPanel = new Object();
+        final Object deformerCtrl = new Object();
+        host.canvasListener = canvasListener;
+
+        final JPanel canvasComp = new JPanel();
+        final MouseEvent press = new MouseEvent(
+                canvasComp, MouseEvent.MOUSE_PRESSED, 10L, InputEvent.BUTTON1_DOWN_MASK, 10, 10, 1, false);
+        final MouseEvent release = new MouseEvent(canvasComp, MouseEvent.MOUSE_RELEASED, 11L, 0, 20, 20, 1, false);
+
+        // Idle non-dragging calls return false without locking or recording deferrals.
+        assertFalse(bridge.shouldDeferInspector(inspectorCtrl));
+        assertFalse(bridge.shouldDeferInspectorApply(inspectorPanel));
+        assertFalse(bridge.shouldDeferDeformerPalette(deformerCtrl, 0));
+
+        // Start a drag and defer inspector, inspector-apply, and deformer palette updates.
+        bridge.onMousePressed(canvasListener, press);
+        assertTrue(bridge.shouldDeferInspector(inspectorCtrl));
+        assertTrue(bridge.shouldDeferInspectorApply(inspectorPanel));
+        assertTrue(bridge.shouldDeferDeformerPalette(deformerCtrl, 3));
+
+        // Release begins: canvasDragging becomes false, while hasPendingDeferred stays true.
+        // Direct updates inside the release window must clear each matching pending reference so release-end does not
+        // redundantly flush them.
+        bridge.onMouseReleasedBegin(canvasListener, release);
+        assertFalse(bridge.isCanvasDragging());
+        assertFalse(bridge.shouldDeferInspector(inspectorCtrl));
+        assertFalse(bridge.shouldDeferInspectorApply(inspectorPanel));
+        assertFalse(bridge.shouldDeferDeformerPalette(deformerCtrl, 0));
+        bridge.onMouseReleasedEnd(canvasListener, release);
+
+        assertEquals(List.of(), host.inspectorCtrlUpdates);
+        assertEquals(List.of(), host.inspectorPanelUpdates);
+        assertEquals(List.of(), host.deformerUpdates);
+        assertEquals(0L, bridge.snapshot().get("flushesExecuted"));
     }
 
     @Test

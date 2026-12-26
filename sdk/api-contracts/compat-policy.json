@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "extensible_sealed_types": [ {
+    "symbol": "dev.turboism.sdk.cubism.backup.BackupLifecycleEvent",
+    "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.command.EditorFileCommandOptions",
+    "rationale": "Open file-command options hierarchy that grows as new dialog-free Cubism Editor import/export commands are supported; callers switching on it must include a default branch."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.command.EditorParameterizedRequest",
+    "rationale": "Open command-request family that grows with newly supported parameterized Cubism Editor actions; callers switching on it must include a default branch."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent",
+    "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.event.EditorExitEvent",
+    "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.event.HistoryLifecycleEvent",
+    "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent",
+    "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
+  }, {
+    "symbol": "dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent",
+    "rationale": "Lifecycle event family that evolves with new synchronous veto/phase variants; callers switching on it must include a default branch."
+  } ],
+  "cubism_narrowing_exceptions": [ ]
+}

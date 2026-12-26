@@ -324,6 +324,104 @@ class KernelPluginDiscoveryTest {
                 () -> "malformed sidecar must warn: " + records);
     }
 
+    @Test
+    void logsUndeclaredCubismVersionSupportForPythonCubismPlugin() throws Exception {
+        final Path home = temporary.resolve("py-absent-sidecar");
+        final Path plugins = home.resolve("plugins");
+        writePythonCubismPlugin(plugins.resolve("py-cubist"), "dev.example.py.absent", true, null);
+        final List<LocalPluginRuntime.PluginFailure> failures = new ArrayList<>();
+        final List<String> records = new ArrayList<>();
+
+        try (KernelLog log = new KernelLog(
+                home.resolve("logs/turboism.log"),
+                Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
+                (level, component, message, failure) -> records.add("[" + level + "][" + component + "] " + message))) {
+            final PreviewPluginCandidate candidate =
+                    new KernelPluginDiscovery(plugins, log).discover(failures).get("dev.example.py.absent");
+
+            assertNotNull(candidate);
+            assertTrue(failures.isEmpty());
+        }
+        assertTrue(
+                records.stream()
+                        .anyMatch(line -> line.startsWith("[INFO]")
+                                && line.contains("declares no Cubism Editor version support")
+                                && line.contains("cubism-versions.json absent")),
+                () -> "undeclared python sidecar note must reach INFO log: " + records);
+    }
+
+    @Test
+    void staysQuietWhenPythonCubismVersionsSidecarIsPresent() throws Exception {
+        final Path home = temporary.resolve("py-valid-sidecar");
+        final Path plugins = home.resolve("plugins");
+        writePythonCubismPlugin(plugins.resolve("py-cubist"), "dev.example.py.declared", true, """
+                {"format":"turboism.plugin-cubism-versions/v1","plugin":"dev.example.py.declared",
+                 "supportedVersions":["5.2.03","5.3.05"],"fullFeatureVersions":["5.3.05"]}
+                """);
+        final List<LocalPluginRuntime.PluginFailure> failures = new ArrayList<>();
+        final List<String> records = new ArrayList<>();
+
+        try (KernelLog log = new KernelLog(
+                home.resolve("logs/turboism.log"),
+                Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
+                (level, component, message, failure) -> records.add("[" + level + "][" + component + "] " + message))) {
+            assertNotNull(
+                    new KernelPluginDiscovery(plugins, log).discover(failures).get("dev.example.py.declared"));
+            assertTrue(failures.isEmpty());
+        }
+        assertTrue(
+                records.stream().noneMatch(line -> line.contains("Cubism")),
+                () -> "declared python sidecar must not log: " + records);
+    }
+
+    @Test
+    void warnsWhenPythonCubismVersionsSidecarIsMalformedWithoutBlockingLoad() throws Exception {
+        final Path home = temporary.resolve("py-malformed-sidecar");
+        final Path plugins = home.resolve("plugins");
+        writePythonCubismPlugin(plugins.resolve("py-cubist"), "dev.example.py.malformed", true, "{bad json");
+        final List<LocalPluginRuntime.PluginFailure> failures = new ArrayList<>();
+        final List<String> records = new ArrayList<>();
+
+        try (KernelLog log = new KernelLog(
+                home.resolve("logs/turboism.log"),
+                Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
+                (level, component, message, failure) -> records.add("[" + level + "][" + component + "] " + message))) {
+            assertNotNull(
+                    new KernelPluginDiscovery(plugins, log).discover(failures).get("dev.example.py.malformed"));
+            assertTrue(failures.isEmpty());
+        }
+        assertTrue(
+                records.stream()
+                        .anyMatch(
+                                line -> line.startsWith("[WARN]") && line.contains("unreadable cubism-versions.json")),
+                () -> "malformed python sidecar must warn: " + records);
+    }
+
+    private static void writePythonCubismPlugin(
+            final Path pluginDir, final String pluginId, final boolean requiresCubism, final String sidecar)
+            throws Exception {
+        Files.createDirectories(pluginDir);
+        final String manifest = """
+                {
+                  "format": "turboism.plugin.meta",
+                  "schemaVersion": 3,
+                  "id": "%s",
+                  "name": "Python Cubism Fixture",
+                  "version": "1.0.0",
+                  "category": "workflow",
+                  "language": "py",
+                  "entry": "main.py",
+                  "turboismApi": "[0.67.0,2.0.0)",
+                  "environment": {"requiresCubism": %s, "ui": "none"}
+                }
+                """.formatted(pluginId, requiresCubism);
+        Files.writeString(pluginDir.resolve("plugin.json"), manifest, StandardCharsets.UTF_8);
+        Files.writeString(pluginDir.resolve("main.py"), "def enable(): pass\n", StandardCharsets.UTF_8);
+        if (sidecar != null) {
+            Files.writeString(pluginDir.resolve("cubism-versions.json"), sidecar, StandardCharsets.UTF_8);
+        }
+    }
+
     private byte[] contractArtifact() throws Exception {
         final Path sourceRoot = Files.createDirectories(temporary.resolve("src"));
         final Path classes = Files.createDirectories(temporary.resolve("classes"));

@@ -3,8 +3,6 @@ package dev.turboism.adapter.cubism.mesh;
 import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.*;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
-import dev.turboism.core.reflect.MethodHandleCache;
-import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.mesh.MeshDeletion;
 import dev.turboism.sdk.cubism.mesh.MeshEdgeRef;
@@ -13,9 +11,7 @@ import dev.turboism.sdk.cubism.mesh.MeshEditTool;
 import dev.turboism.sdk.cubism.mesh.MeshPointRef;
 import dev.turboism.sdk.cubism.mesh.MeshSnapshot;
 import dev.turboism.sdk.cubism.mesh.MirrorAxisState;
-import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -30,32 +26,21 @@ public final class NativeMeshMirrorBridge {
     /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String HOST_BEGIN_UNDO_GROUP_BEGIN = hostSymbol("beginUndoGroup.begin");
 
-    private static final String HOST_DRAWER_SORT_ORDER_METHOD = hostSymbol("drawerSortOrderMethod");
-    private static final String HOST_DRAW_AXES_LINE_METHOD = hostSymbol("drawAxesLineMethod");
     private static final String HOST_EDIT_MODE_ACTION_PACK = hostSymbol("editModeActionPack");
     private static final String HOST_END_UNDO_GROUP_COMMIT = hostSymbol("endUndoGroup.commit");
-    private static final String HOST_LEGACY_AXIS_DRAW_METHOD = hostSymbol("legacyAxisDrawMethod");
     private static final String HOST_MIRROR_MOVE_SELECTED_DELTA = hostSymbol("mirrorMoveSelected.delta");
     private static final String HOST_MIRROR_MOVE_SELECTED_MESH = hostSymbol("mirrorMoveSelected.mesh");
     private static final String HOST_MIRROR_MOVE_SELECTED_SCALE = hostSymbol("mirrorMoveSelected.scale");
-    private static final String HOST_NATIVE_SEGMENT_COMPLETE_PACK = hostSymbol("nativeSegment.completePack");
-    private static final String HOST_NATIVE_SEGMENT_DRAWER = hostSymbol("nativeSegment.drawer");
-    private static final String HOST_NATIVE_SEGMENT_VIEW_CONTEXT = hostSymbol("nativeSegment.viewContext");
     private static final String HOST_SNAPSHOT_MESHES_FOR_UNDO_SNAPSHOT = hostSymbol("snapshotMeshesForUndo.snapshot");
-    private static final String HOST_SORTING_LAYER = hostSymbol("sortingLayer");
-    private static final String HOST_SORTING_LAYER2 = hostSymbol("sortingLayer2");
     private static final AtomicReference<Binding> INSTALLED = new AtomicReference<>();
     private static final AtomicReference<Object> CURRENT_PANEL = new AtomicReference<>();
     private static final AtomicReference<Object> CURRENT_CONTEXT = new AtomicReference<>();
-    private static final String CURRENT_EDIT_MODE = "currentEditMode";
-    private static final String EDIT_DATA_LIST = "getEditDataList";
+    private static final AtomicReference<CachedCanvasPivot> CACHED_CANVAS_PIVOT = new AtomicReference<>();
     private static final String EDITABLE_MESH = hostSymbol("editableMesh");
     private static final String CREATE_ACTION_PACK = "createActionPack";
     private static final String FRAME_FOR_MESH = hostSymbol("frameForMesh");
     private static final String MESH_POSITIONS = "getGlPositions";
     private static final String TO_MIRROR_SPACE = hostSymbol("toMirrorSpace");
-    private static final String GET_X = "getX";
-    private static final String GET_Y = "getY";
     private static final String MIRROR_POSITION = hostSymbol("nativeMeshMirrorBridge.mirrorPosition");
     private static final int XY_STRIDE = 2;
     private static final int ORIGIN = 0;
@@ -120,6 +105,7 @@ public final class NativeMeshMirrorBridge {
         AXIS_GESTURE.clear();
         INSTALLED.set(null);
         SELECTED_MESHES.set(null);
+        CACHED_CANVAS_PIVOT.set(null);
         CURRENT_PANEL.set(null);
         CURRENT_CONTEXT.set(null);
         PENDING.set(null);
@@ -207,9 +193,7 @@ public final class NativeMeshMirrorBridge {
         if (binding == null || !binding.enabled || source == null) return original;
         try {
             final MeshMirrorGeometry.Line line = binding.axis.resolveLine();
-            return line == null
-                    ? original
-                    : MeshMirrorGeometry.hit(line, coordinate(source, "getX"), coordinate(source, "getY"), threshold);
+            return line == null ? original : MeshMirrorGeometry.hit(line, vectorX(source), vectorY(source), threshold);
         } catch (ReflectiveOperationException | RuntimeException failure) {
             return original;
         }
@@ -232,6 +216,7 @@ public final class NativeMeshMirrorBridge {
     }
 
     private static Object attachNow(final Binding binding, final Object widget, final Object panel) {
+        CACHED_CANVAS_PIVOT.set(null);
         final Object previousPanel = CURRENT_PANEL.getAndSet(panel);
         if (previousPanel != null && previousPanel != panel) {
             AXIS_GESTURE.clear();
@@ -261,6 +246,19 @@ public final class NativeMeshMirrorBridge {
         if (binding != null) binding.axis.clearPivot();
     }
 
+    /**
+     * Zero-reflection fast-path gate checked by transformed Cubism 5.0/5.1 guide-pass bytecode
+     * before entering {@link #legacyAxisDraw}.
+     *
+     * @return {@code true} when the mirror-axis override should intercept the legacy draw call
+     */
+    public static boolean isLegacyAxisOverrideActive() {
+        final Binding binding = INSTALLED.get();
+        return binding != null
+                && binding.enabled
+                && (hasAxisHandles(binding) || binding.axis.currentAngleDegrees() != 0.0f);
+    }
+
     /** Draws the resolved mirror axis with host-native drawing facilities when available. */
     public static boolean drawAxis(
             final Object drawImpl,
@@ -269,7 +267,7 @@ public final class NativeMeshMirrorBridge {
             final float lineWidth,
             final Object color) {
         final Binding binding = INSTALLED.get();
-        if (binding == null || drawImpl == null) return false;
+        if (binding == null || !binding.enabled || drawImpl == null) return false;
         final boolean handles = hasAxisHandles(binding);
         if (!handles && binding.axis.currentAngleDegrees() == 0.0f) return false;
         try {
@@ -287,9 +285,8 @@ public final class NativeMeshMirrorBridge {
             if (line == null) return false;
             final MeshMirrorGeometry.Segment segment =
                     MeshMirrorGeometry.covering(line, nativeSegment.firstCorner, nativeSegment.oppositeCorner);
-            if (!invokeVoid(
+            if (!drawAxesLine(
                     nativeSegment.drawer,
-                    HOST_DRAW_AXES_LINE_METHOD,
                     vector(drawImpl, segment.start()),
                     vector(drawImpl, segment.end()),
                     color,
@@ -329,10 +326,10 @@ public final class NativeMeshMirrorBridge {
                     && drawer != null
                     && start != null
                     && end != null) {
-                final float startX = coordinate(start, "getX");
-                final float startY = coordinate(start, "getY");
-                final float endX = coordinate(end, "getX");
-                final float endY = coordinate(end, "getY");
+                final float startX = vectorX(start);
+                final float startY = vectorY(start);
+                final float endX = vectorX(end);
+                final float endY = vectorY(end);
                 final boolean vertical = Math.abs(endX - startX) < 0.0001f;
                 final float axisValue = vertical ? startX : startY;
                 MeshMirrorGeometry.Point pivot = canvasCenter(CURRENT_PANEL.get());
@@ -344,7 +341,7 @@ public final class NativeMeshMirrorBridge {
                 Object view = null;
                 try {
                     final Object panel = CURRENT_PANEL.get();
-                    final Object controller = invoke(property(panel, "toolMode"), "getCtrl$cubism");
+                    final Object controller = toolModeCtrl(property(panel, "toolMode"));
                     final Object pack = property(controller, "completePack");
                     view = property(pack, "currentViewContext");
                     final MeshMirrorGeometry.Point[] bounds =
@@ -360,7 +357,7 @@ public final class NativeMeshMirrorBridge {
                         MeshMirrorGeometry.covering(line, firstCorner, oppositeCorner);
                 final Object resolvedStart = vector(start, segment.start());
                 final Object resolvedEnd = vector(start, segment.end());
-                invokeLegacyAxisCall(drawer, resolvedStart, resolvedEnd, color, first, second, flags, defaults);
+                invokeLegacyAxisDraw(drawer, resolvedStart, resolvedEnd, color, first, second, flags, defaults);
                 if (handles) AXIS_GESTURE.draw(binding.axis, line, view, drawer, color);
                 return;
             }
@@ -368,36 +365,10 @@ public final class NativeMeshMirrorBridge {
             // The native segment is drawn below when the custom path is unavailable.
         }
         try {
-            invokeLegacyAxisCall(drawer, start, end, color, first, second, flags, defaults);
+            invokeLegacyAxisDraw(drawer, start, end, color, first, second, flags, defaults);
         } catch (ReflectiveOperationException | RuntimeException failure) {
             diagnostic("LEGACY_AXIS_DRAW_FAILED reason=" + failure.getClass().getName());
         }
-    }
-
-    /** Re-issues the intercepted host draw-line call with identical argument order. */
-    private static void invokeLegacyAxisCall(
-            final Object drawer,
-            final Object start,
-            final Object end,
-            final Object color,
-            final float first,
-            final float second,
-            final int flags,
-            final Object defaults)
-            throws ReflectiveOperationException {
-        if (drawer == null) throw new NoSuchMethodException("drawer");
-        for (final Method method :
-                MethodHandleCache.declaredOverloads(drawer.getClass(), HOST_LEGACY_AXIS_DRAW_METHOD, 8)) {
-            if (!Modifier.isStatic(method.getModifiers())) continue;
-            try {
-                if (!method.canAccess(null)) ReflectAccess.open(method);
-                method.invoke(null, drawer, start, end, color, first, second, flags, defaults);
-                return;
-            } catch (IllegalArgumentException ignored) {
-                // Try the next overload.
-            }
-        }
-        throw new NoSuchMethodException(drawer.getClass().getName() + "#a");
     }
 
     private static Object adjust(
@@ -407,13 +378,13 @@ public final class NativeMeshMirrorBridge {
         try {
             final MeshMirrorGeometry.Line line = binding.axis.resolveLine();
             if (line == null) return original;
+            final float sourceX = vectorX(source);
+            final float sourceY = vectorY(source);
             final MeshMirrorGeometry.Point point = projection
-                    ? MeshMirrorGeometry.project(line, coordinate(source, "getX"), coordinate(source, "getY"))
-                    : MeshMirrorGeometry.reflect(line, coordinate(source, "getX"), coordinate(source, "getY"));
+                    ? MeshMirrorGeometry.project(line, sourceX, sourceY)
+                    : MeshMirrorGeometry.reflect(line, sourceX, sourceY);
             final Object vectorType = original == null ? source : original;
-            final Constructor<?> constructor =
-                    ReflectAccess.publicConstructor(vectorType.getClass(), float.class, float.class);
-            return constructor.newInstance(point.x(), point.y());
+            return newVector(vectorType.getClass(), point.x(), point.y());
         } catch (ReflectiveOperationException | RuntimeException failure) {
             return original;
         }
@@ -421,7 +392,7 @@ public final class NativeMeshMirrorBridge {
 
     static void repaintCanvas(final Object panel) {
         try {
-            final Object controller = invoke(property(panel, "toolMode"), "getCtrl$cubism");
+            final Object controller = toolModeCtrl(property(panel, "toolMode"));
             invoke(property(controller, "completePack"), "repaintCanvas", true);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             // A missing host refresh surface must not break angle input.
@@ -444,6 +415,7 @@ public final class NativeMeshMirrorBridge {
     public static void clearHostContext() {
         AXIS_GESTURE.clear();
         SELECTED_MESHES.set(null);
+        CACHED_CANVAS_PIVOT.set(null);
         CURRENT_PANEL.set(null);
         CURRENT_CONTEXT.set(null);
         final Binding binding = INSTALLED.get();
@@ -452,17 +424,16 @@ public final class NativeMeshMirrorBridge {
 
     private static NativeSegment nativeSegment(final Object drawImpl, final float axisValue, final boolean vertical)
             throws ReflectiveOperationException {
-        final Object viewContext = invoke(drawImpl, HOST_NATIVE_SEGMENT_VIEW_CONTEXT);
-        final Object completePack = invoke(drawImpl, HOST_NATIVE_SEGMENT_COMPLETE_PACK);
-        final Object renderSystem = invoke(viewContext, "getRenderSystem");
-        final Object drawer = invoke(renderSystem, HOST_NATIVE_SEGMENT_DRAWER);
-        final Object sceneGraph = invoke(viewContext, "getSceneGraph");
-        final Object objectsOnCanvas = invoke(sceneGraph, "getObjectsOnCanvas");
-        final Object sortingLayer =
-                staticField(drawImpl.getClass().getClassLoader(), HOST_SORTING_LAYER, HOST_SORTING_LAYER2);
-        if (!invokeVoid(drawer, HOST_DRAWER_SORT_ORDER_METHOD, objectsOnCanvas)
-                || !invokeVoid(drawer, HOST_DRAWER_SORT_ORDER_METHOD, sortingLayer)
-                || !invokeVoid(drawer, HOST_DRAWER_SORT_ORDER_METHOD, 51)) return null;
+        final Object viewContext = drawImplViewContext(drawImpl);
+        final Object completePack = drawImplCompletePack(drawImpl);
+        final Object renderSystem = viewRenderSystem(viewContext);
+        final Object drawer = renderSystemDrawer(renderSystem);
+        final Object sceneGraph = viewSceneGraph(viewContext);
+        final Object objectsOnCanvas = sceneGraphObjectsOnCanvas(sceneGraph);
+        final Object sortingLayer = sortingLayer2(drawImpl.getClass().getClassLoader());
+        if (!drawerSortOrder(drawer, objectsOnCanvas)
+                || !drawerSortOrder(drawer, sortingLayer)
+                || !drawerSortOrder(drawer, 51)) return null;
 
         final MeshMirrorGeometry.Point[] bounds =
                 viewportBounds(viewContext, completePack, drawImpl.getClass().getClassLoader());
@@ -484,20 +455,20 @@ public final class NativeMeshMirrorBridge {
     private static MeshMirrorGeometry.Point[] viewportBounds(
             final Object viewContext, final Object completePack, final ClassLoader loader)
             throws ReflectiveOperationException {
-        final Object viewport = invoke(invoke(viewContext, "getViewArea"), "getViewAreaViewport");
-        final Object panelRect = invoke(invoke(completePack, "getMainViewPanel"), "getRect");
-        final Object camera = invoke(viewContext, "getCameraManager");
-        final int viewX = number(invoke(viewport, "getX")).intValue();
-        final int viewY = number(invoke(viewport, "getY")).intValue();
-        final int viewW = number(invoke(viewport, "getW")).intValue();
-        final int viewH = number(invoke(viewport, "getH")).intValue();
-        final int panelH = number(invoke(panelRect, "getH")).intValue();
-        final Object docTopLeft = invoke(camera, "componentToDocument", point(loader, viewX, -viewY));
+        final Object viewport = viewAreaViewport(viewArea(viewContext));
+        final Object panelRect = mainViewPanelRect(completePackMainViewPanel(completePack));
+        final Object camera = viewCameraManager(viewContext);
+        final int viewX = rectX(viewport);
+        final int viewY = rectY(viewport);
+        final int viewW = rectW(viewport);
+        final int viewH = rectH(viewport);
+        final int panelH = rectH(panelRect);
+        final Object docTopLeft = cameraComponentToDocument(camera, point(loader, viewX, -viewY));
         final Object docBottomRight =
-                invoke(camera, "componentToDocument", point(loader, viewX + viewW, -viewY + viewH + panelH));
+                cameraComponentToDocument(camera, point(loader, viewX + viewW, -viewY + viewH + panelH));
         return new MeshMirrorGeometry.Point[] {
-            new MeshMirrorGeometry.Point(coordinate(docTopLeft, "getX"), coordinate(docTopLeft, "getY")),
-            new MeshMirrorGeometry.Point(coordinate(docBottomRight, "getX"), coordinate(docBottomRight, "getY"))
+            new MeshMirrorGeometry.Point(vectorX(docTopLeft), vectorY(docTopLeft)),
+            new MeshMirrorGeometry.Point(vectorX(docBottomRight), vectorY(docBottomRight))
         };
     }
 
@@ -539,8 +510,8 @@ public final class NativeMeshMirrorBridge {
     private static SelectionBounds selectionBounds(final Object view) {
         if (view == null) return null;
         try {
-            final Object editMode = property(view, CURRENT_EDIT_MODE);
-            final Object editData = invoke(editMode, EDIT_DATA_LIST);
+            final Object editMode = viewCurrentEditMode(view);
+            final Object editData = editModeDataList(editMode);
             final SelectionBounds cached = SELECTED_MESHES.get();
             if (cached != null
                     && cached.view() == view
@@ -571,8 +542,8 @@ public final class NativeMeshMirrorBridge {
             for (int i = 0; i + 1 < positions.length; i += XY_STRIDE) {
                 final Object local = vector(view, new MeshMirrorGeometry.Point(positions[i], positions[i + 1]));
                 final Object document = invoke(frame, TO_MIRROR_SPACE, local);
-                final float x = coordinate(document, GET_X);
-                final float y = coordinate(document, GET_Y);
+                final float x = vectorX(document);
+                final float y = vectorY(document);
                 if (!Float.isFinite(x) || !Float.isFinite(y)) continue;
                 minX = Math.min(minX, x);
                 minY = Math.min(minY, y);
@@ -609,25 +580,30 @@ public final class NativeMeshMirrorBridge {
 
     private static CanvasPivot canvasPivot(final Object panel) throws ReflectiveOperationException {
         final Object toolMode = property(panel, "toolMode");
-        final Object controller = invoke(toolMode, "getCtrl$cubism");
+        final Object controller = toolModeCtrl(toolMode);
         final Object completePack = property(controller, "completePack");
         final Object viewContext = property(completePack, "currentViewContext");
-        final Object editMode = property(viewContext, "currentEditMode");
+        final Object editMode = viewCurrentEditMode(viewContext);
         final Object model = property(editMode, "currentModel");
         final Object source = property(model, "source");
         final Object canvas = property(source, "canvas");
-        return new CanvasPivot(
-                viewContext,
-                editMode,
-                model,
-                source,
-                canvas,
-                number(invokeEither(canvas, "getPixelWidth", "getWidth")).floatValue() * 0.5f,
-                number(invokeEither(canvas, "getPixelHeight", "getHeight")).floatValue() * 0.5f);
+        final CachedCanvasPivot cached = CACHED_CANVAS_PIVOT.get();
+        if (cached != null
+                && cached.panel() == panel
+                && cached.viewContext() == viewContext
+                && cached.editMode() == editMode
+                && cached.canvas() == canvas) {
+            return cached.pivot();
+        }
+        final CanvasPivot pivot = new CanvasPivot(
+                viewContext, editMode, model, source, canvas, canvasWidth(canvas) * 0.5f, canvasHeight(canvas) * 0.5f);
+        CACHED_CANVAS_PIVOT.set(new CachedCanvasPivot(panel, viewContext, editMode, canvas, pivot));
+        return pivot;
     }
 
     /** Canvas-center pivot, or null when the panel chain is unavailable. */
     private static MeshMirrorGeometry.Point canvasCenter(final Object panel) {
+        if (panel == null) return null;
         try {
             final CanvasPivot canvasPivot = canvasPivot(panel);
             return new MeshMirrorGeometry.Point(canvasPivot.centerX(), canvasPivot.centerY());
@@ -652,6 +628,9 @@ public final class NativeMeshMirrorBridge {
             Object canvas,
             float centerX,
             float centerY) {}
+
+    private record CachedCanvasPivot(
+            Object panel, Object viewContext, Object editMode, Object canvas, CanvasPivot pivot) {}
 
     private record ContextIdentity(Object viewContext, Object editMode, Object model, Object source, Object canvas) {
         @Override

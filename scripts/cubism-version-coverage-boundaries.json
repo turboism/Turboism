@@ -7,6 +7,11 @@
       "boundaryIds": [ "cubism.integration.external-app-settings.edit-toggle" ],
       "rationale": "External application WebSocket integration (com/live2d/cubism/doc/webSocket/*) was introduced in Cubism 5.1.00."
     },
+    "editor-model-template": {
+      "introducedIn": "5.1.00",
+      "boundaryIds": [ "cubism.editor-model.template.read", "cubism.editor-model.template.write" ],
+      "rationale": "Native Model Template chooser and merge packages (com/live2d/cubism/doc/modeling/ui/template/*) were introduced in Cubism 5.1.00."
+    },
     "host-conflict-polygons": {
       "introducedIn": "5.3.00",
       "boundaryIds": [ "cubism.host-conflict-polygons.read", "cubism.host-conflict-polygons.control" ],

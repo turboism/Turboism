@@ -23,6 +23,8 @@ val libs = rootProject.extensions.getByType<VersionCatalogsExtension>().named("l
 
 val ktfmtVersion = libs.findVersion("ktfmt").get().requiredVersion
 val jacksonVersion = libs.findVersion("jackson").get().requiredVersion
+// Prevents javac OutOfMemoryError when Error Prone analyzes large modules like :runtime.
+val forkedJavacMaxHeap = "2g"
 
 extensions.configure<com.diffplug.gradle.spotless.SpotlessExtension> {
     java {
@@ -68,6 +70,7 @@ tasks.withType<JavaCompile>().configureEach {
     // code for the CLI lanes, so it gets the same static analysis as main.
     if (name == "compileJava" || name == "compileToolingJava") {
         options.isFork = true
+        options.forkOptions.memoryMaximumSize = forkedJavacMaxHeap
         options.forkOptions.jvmArgs =
             options.forkOptions.jvmArgs.orEmpty() +
                 listOf(

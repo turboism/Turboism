@@ -338,6 +338,29 @@ final class SdkBoundaryProxyTest {
     }
 
     @Test
+    void lookupProbeDoesNotRetainWrappedDelegateAfterReturn() throws Exception {
+        final SdkBoundaryProxy proxy = new SdkBoundaryProxy(BoundaryPolicy.forGeneration(new TestGenerationGate()));
+        java.lang.ref.WeakReference<GuardedServiceFixture> delegateRef;
+        {
+            GuardedServiceFixture ephemeral = new SimpleFixture("probe-ephemeral");
+            delegateRef = new java.lang.ref.WeakReference<>(ephemeral);
+            assertNotNull(proxy.wrap(ephemeral, GuardedServiceFixture.class));
+            // Do not invoke proxy.wrap again on this thread; probe.clear() must have released ephemeral.
+            ephemeral = null;
+        }
+        boolean collected = false;
+        for (int attempt = 0; attempt < 30; attempt++) {
+            System.gc();
+            if (delegateRef.get() == null) {
+                collected = true;
+                break;
+            }
+            Thread.sleep(20);
+        }
+        assertTrue(collected, "ThreadLocal LookupProbe must not retain the wrapped delegate after wrap() returns");
+    }
+
+    @Test
     void preservesGatePrecedenceRegistrationAdoptionAndTerminalExemptions() throws Exception {
         final TestGenerationGate gate = new TestGenerationGate();
         final AtomicBoolean allowPermission = new AtomicBoolean(true);
