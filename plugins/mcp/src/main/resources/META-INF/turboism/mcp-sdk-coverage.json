@@ -5512,6 +5512,36 @@
     "supportedVersions": [ ],
     "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#sceneTrackSettings()Ljava/util/Optional;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas. Nested scene track settings are projected only as the sceneTrackSettings member of turboism.animation.read track output (operation animation_timeline_read) after the runtime model.animationTrack.sceneTrackSettings permission check; there is no dedicated tool. @CubismEditor on AnimationTrack declares no version floor, so every reviewed release is declared, but the projection additionally requires the runtime editor-model profile to admit the cubism.editor-model.track-scene.* read selectors."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#setWorkAreaReferenced(Z)V",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas. Reached only through the turboism.animation.scene.write setSceneTrackSettings action after the runtime model.animationTrack.setWorkAreaReferenced permission check; each call is its own native Undo entry with a work-area readback check, so an action that also sets time remapping records two Undo steps. That tool is registered transactionEligible=false, so the closed MCP_WRITE_UNDOABLE set does not admit it and no tool-level Undo envelope is claimed. @CubismEditor on AnimationTrack declares no version floor, so every reviewed release is declared, but the write additionally requires the runtime editor-model profile to admit cubism.editor-model.track-scene.set-work-area-referenced."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#setTimeRemapped(Z)V",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas. Reached only through the turboism.animation.scene.write setSceneTrackSettings action after the runtime model.animationTrack.setTimeRemapped permission check; each call adds or removes the time remapping effect as its own native Undo entry with a time-remapped readback check, so an action that also sets work-area clipping records two Undo steps. That tool is registered transactionEligible=false, so the closed MCP_WRITE_UNDOABLE set does not admit it and no tool-level Undo envelope is claimed. @CubismEditor on AnimationTrack declares no version floor, so every reviewed release is declared, but the write additionally requires the runtime editor-model profile to admit cubism.editor-model.track-scene.add-time-remap-effect and cubism.editor-model.track-scene.remove-time-remap-effect."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ArtMeshKeyform#coordinates()Ljava/util/List;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
@@ -6729,7 +6759,7 @@
     "effect": "UNDOABLE_WRITE",
     "transactionEligible": false,
     "undoVerification": "RUNTIME_VERIFIED",
-    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Bakes MotionSync WAV analysis into animation timeline keyframes non-dialog via NativeMotionSyncBridge with standalone animation-document Undo (ACEditMode / timeline edit object) and path-free WAV grant; intentionally non-transactional across the modeling-vs-animation Undo boundary."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#bakeMotionSync(Ldev/turboism/sdk/cubism/model/MotionSyncSettings$UserFileBakeRequest;)Ldev/turboism/sdk/cubism/model/MotionSyncSettings$BakeResult;",
@@ -6999,8 +7029,8 @@
     "effect": "READ",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
-    "reason": "Reads native MotionSync settings on Cubism 5.1.00–5.3.05 with a fresh state token."
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Reads native MotionSync settings on Cubism 5.0.00–5.3.05 with a fresh state token."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#name()Ljava/lang/String;",
     "classification": "EXCLUDED_WITH_REASON",
@@ -7179,7 +7209,7 @@
     "effect": "UNDOABLE_WRITE",
     "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
-    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Replaces MotionSync settings with state preconditions and joins active authoring transactions."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.CubismModel#replacePhysicsSettings(Ldev/turboism/sdk/cubism/model/PhysicsSettings$DocumentSpec;)V",
@@ -9449,7 +9479,7 @@
     "effect": "READ",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Serialized as settings by turboism.motion_sync.read."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.MotionSyncSettings$MappingDetail#audioId()Ljava/lang/String;",
@@ -9459,7 +9489,7 @@
     "effect": "READ",
     "transactionEligible": false,
     "undoVerification": "NOT_APPLICABLE",
-    "supportedVersions": [ "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Serialized as audioId inside mapping item details by turboism.motion_sync.read."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Parameter#combineWith(Ldev/turboism/sdk/cubism/id/ParameterId;)V",

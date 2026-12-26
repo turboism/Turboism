@@ -280,7 +280,20 @@ public final class EditorCommandExtendedVerificationManifest {
             "cubism.editor-command.extended.bookmark.set-label-size-effect",
             "cubism.editor-command.extended.bookmark.get-hide-label",
             "cubism.editor-command.extended.bookmark.set-hide-label",
-            "cubism.editor-command.extended.modeling-statistics.set-auto-update");
+            "cubism.editor-command.extended.modeling-statistics.set-auto-update",
+            "cubism.editor-command.extended.id.get-id-string",
+            "cubism.editor-command.extended.model-source.get-parameter-group-set",
+            "cubism.editor-command.extended.parameter.get-guid",
+            "cubism.editor-command.extended.parameter.get-id",
+            "cubism.editor-command.extended.parameter-controllable-source.class",
+            "cubism.editor-command.extended.parameter-controllable-source.get-morph-target-set",
+            "cubism.editor-command.extended.parameter-group-set.get-groups",
+            "cubism.editor-command.extended.parameter-group.get-id",
+            "cubism.editor-command.extended.morph-target-set.get-constraint-set",
+            "cubism.editor-command.extended.morph-constraint-set.try-add",
+            "cubism.editor-command.extended.morph-constraint-set.find",
+            "cubism.editor-command.extended.morph-constraint-set.remove",
+            "cubism.editor-command.extended.convert-id-model.instance");
     /** Version-gated selector aliases for AutoYure (Cubism 5.1.00+). */
     public static final Set<String> AUTO_YURE_ALIASES = Set.of("cubism.editor-command.extended.auto-yure-config");
     /** Version-gated selector aliases for MultiPasteShape dialog toggle (Cubism 5.2.00+). */

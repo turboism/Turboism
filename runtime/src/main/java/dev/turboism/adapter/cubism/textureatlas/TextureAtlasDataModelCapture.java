@@ -24,7 +24,10 @@ public final class TextureAtlasDataModelCapture implements AutoCloseable {
      * Records the host data-model object and announces that atlas contents may have changed.
      *
      * <p>The observation fires only for a recording capture, so a closed connection never reports
-     * a change it does not hold.</p>
+     * a change it does not hold. The first capture of a session reports
+     * {@link dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.Operation#OPEN_EDITOR} only
+     * when it claims that announcement; a bind that already announced the editor opening leaves
+     * this capture as a plain contents change.</p>
      */
     void capture(final Object dataModel) {
         if (closed || dataModel == null) {
@@ -33,7 +36,8 @@ public final class TextureAtlasDataModelCapture implements AutoCloseable {
         final boolean firstCapture = !captured;
         captured = true;
         System.getProperties().put(key, dataModel);
-        final var operation = firstCapture
+        final boolean opensEditor = firstCapture && lifecycleEvents.claimOpenEditorAnnouncement();
+        final var operation = opensEditor
                 ? dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.Operation.OPEN_EDITOR
                 : dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.Operation.DATA_MODEL_CHANGED;
         lifecycleEvents.before(operation, java.util.Optional.empty());

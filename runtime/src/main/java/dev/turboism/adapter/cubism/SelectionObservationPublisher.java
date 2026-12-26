@@ -193,6 +193,7 @@ public final class SelectionObservationPublisher implements AutoCloseable {
         if (subscribedType.isAssignableFrom(SelectionChangedEvent.class)
                 || subscribedType.isAssignableFrom(ProjectDocumentLifecycleEvent.class)
                 || subscribedType.isAssignableFrom(CubismOperationLifecycleEvent.class)
+                || subscribedType.isAssignableFrom(CubismOperationLifecycleEvent.Before.class)
                 || subscribedType.isAssignableFrom(CubismOperationLifecycleEvent.On.class)
                 || subscribedType.isAssignableFrom(CubismOperationLifecycleEvent.After.class)) {
             signalDemand();
@@ -203,6 +204,7 @@ public final class SelectionObservationPublisher implements AutoCloseable {
     private boolean hasDemand() {
         return eventBroker.hasObserversFor(SelectionChangedEvent.class)
                 || eventBroker.hasObserversFor(ProjectDocumentLifecycleEvent.class)
+                || eventBroker.hasObserversFor(CubismOperationLifecycleEvent.Before.class)
                 || eventBroker.hasObserversFor(CubismOperationLifecycleEvent.On.class)
                 || eventBroker.hasObserversFor(CubismOperationLifecycleEvent.After.class);
     }

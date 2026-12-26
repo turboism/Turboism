@@ -134,8 +134,13 @@ public final class EditorClipboardLifecycleCoordinator implements AutoCloseable 
             publish(new EditorClipboardLifecycleEvent.After(operation, false));
             throw failure;
         }
-        publish(new EditorClipboardLifecycleEvent.On(operation));
-        publish(new EditorClipboardLifecycleEvent.After(operation, result != null && result.executed()));
+        // On reports that the host clipboard operation actually ran; a null or non-executed
+        // result settles as Before -> After(succeeded=false) without an On phase.
+        final boolean executed = result != null && result.executed();
+        if (executed) {
+            publish(new EditorClipboardLifecycleEvent.On(operation));
+        }
+        publish(new EditorClipboardLifecycleEvent.After(operation, executed));
         return result;
     }
 

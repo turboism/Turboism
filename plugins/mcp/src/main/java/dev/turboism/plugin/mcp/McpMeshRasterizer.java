@@ -1295,8 +1295,13 @@ final class McpMeshRasterizer {
         final List<PickPointResult> results = new ArrayList<>(queryPoints.size());
         final double[] texCoord = new double[2];
         final ClosestTriangleScratch closestScratch = new ClosestTriangleScratch();
+        // Un-inverted mask coverage per mask group at the current query point; masks shared by
+        // several meshes are then evaluated once per point instead of once per mesh. Cleared per
+        // point because a different point means a different coverage.
+        final Map<List<String>, Double> maskCoverageCache = new HashMap<>();
 
         for (PickQueryPoint query : queryPoints) {
+            maskCoverageCache.clear();
             final double mx = transform != null ? transform.pixelToModelX(query.x()) : query.x();
             final double my = transform != null ? transform.pixelToModelY(query.y()) : query.y();
             final PickQueryPoint modelPoint = new PickQueryPoint(mx, my);
@@ -1432,8 +1437,26 @@ final class McpMeshRasterizer {
                             effectiveAlpha = mesh.opacity();
                         }
                         if (!mesh.maskIds().isEmpty()) {
-                            final double maskCoverage = McpClippingMaskBuffer.evaluateModelPointCoverage(
-                                    hitX, hitY, mesh.maskIds(), mesh.invertedMask(), maskMeshesById);
+                            final double maskCoverage;
+                            if (hitX == mx && hitY == my) {
+                                // Exact hit at the query point: the coverage only depends on the
+                                // mask group, so several meshes sharing masks reuse one result.
+                                final List<String> maskIds = mesh.maskIds();
+                                Double rawCoverage = maskCoverageCache.get(maskIds);
+                                if (rawCoverage == null) {
+                                    rawCoverage = McpClippingMaskBuffer.evaluateModelPointRawCoverage(
+                                            mx, my, maskIds, maskMeshesById);
+                                    maskCoverageCache.put(maskIds, rawCoverage);
+                                }
+                                maskCoverage = mesh.invertedMask()
+                                        ? McpClippingMaskBuffer.invertCoverage(rawCoverage)
+                                        : rawCoverage;
+                            } else {
+                                // Radius pick landed on another point: evaluate there, and never
+                                // store it under the query point.
+                                maskCoverage = McpClippingMaskBuffer.evaluateModelPointCoverage(
+                                        hitX, hitY, mesh.maskIds(), mesh.invertedMask(), maskMeshesById);
+                            }
                             effectiveAlpha *= maskCoverage;
                         }
                         if (!includeTransparent && effectiveAlpha <= MIN_EXTENT_EPSILON) {

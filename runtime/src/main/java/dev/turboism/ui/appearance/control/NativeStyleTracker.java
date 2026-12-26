@@ -14,6 +14,16 @@ import javax.swing.JComponent;
 final class NativeStyleTracker {
     private final Map<Component, AppliedStyle> applied = Collections.synchronizedMap(new WeakHashMap<>());
 
+    /**
+     * Whether any styled component still needs its native state restored.
+     *
+     * <p>Event-maintained: set when a style is recorded and cleared once the last application is
+     * restored, so a paint with nothing tracked never has to contend for the weak map's monitor. It
+     * stays {@code true} while a coordinator override is revoked until the restore actually runs, which
+     * is what keeps a reused renderer from keeping a revoked colour for a frame.</p>
+     */
+    private volatile boolean hasTrackedStyles;
+
     void apply(final Component component, final Optional<PaletteEntryState> style) {
         if (style.isEmpty()) {
             restoreRenderer(component);
@@ -31,23 +41,44 @@ final class NativeStyleTracker {
                 style.orElseThrow());
         overlay.restore(component);
         final ComponentState result = ComponentState.capture(component);
-        if (result.equals(nativeState)) applied.remove(component);
-        else applied.put(component, new AppliedStyle(nativeState, result));
+        if (result.equals(nativeState)) {
+            applied.remove(component);
+            clearIfEmpty();
+        } else {
+            applied.put(component, new AppliedStyle(nativeState, result));
+            hasTrackedStyles = true;
+        }
     }
 
     /** Preserves host styling when Swing reuses a renderer for another row. */
     void restoreRenderer(final Component component) {
+        if (!hasTrackedStyles) {
+            return;
+        }
         final AppliedStyle previous = applied.remove(component);
+        clearIfEmpty();
         if (previous != null) previous.restore(component);
     }
 
     void restoreAll() {
+        if (!hasTrackedStyles) {
+            return;
+        }
         final Map<Component, AppliedStyle> restore;
         synchronized (applied) {
             restore = Map.copyOf(applied);
             applied.clear();
         }
+        hasTrackedStyles = false;
         restore.forEach((component, style) -> style.restore(component));
+    }
+
+    boolean hasTrackedStyles() {
+        return hasTrackedStyles;
+    }
+
+    private void clearIfEmpty() {
+        if (applied.isEmpty()) hasTrackedStyles = false;
     }
 
     private record AppliedStyle(ComponentState nativeState, ComponentState applied) {

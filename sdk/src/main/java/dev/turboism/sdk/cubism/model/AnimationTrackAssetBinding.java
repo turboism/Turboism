@@ -68,18 +68,31 @@ public sealed interface AnimationTrackAssetBinding
      *
      * @param sceneGuid non-blank GUID of the target {@link AnimationScene} in the same animation
      *     document
+     * @param resetEffects {@code true} to reset the track's placement and time remapping effects to
+     *     host defaults, {@code false} to keep the current effects and curves while replacing the
+     *     referenced scene
      */
     @CubismEditor
-    record SceneReference(String sceneGuid) implements AnimationTrackAssetBinding {
+    record SceneReference(String sceneGuid, boolean resetEffects) implements AnimationTrackAssetBinding {
         /**
          * Validates that the target scene GUID is non-blank.
          *
          * @param sceneGuid non-blank target scene GUID
+         * @param resetEffects whether the replacement resets existing track effects
          */
         public SceneReference {
             if (sceneGuid == null || sceneGuid.isBlank()) {
                 throw new IllegalArgumentException("sceneGuid must be non-blank");
             }
+        }
+
+        /**
+         * Creates a binding that resets existing track effects, matching the historical behavior.
+         *
+         * @param sceneGuid non-blank target scene GUID
+         */
+        public SceneReference(final String sceneGuid) {
+            this(sceneGuid, true);
         }
     }
 
@@ -104,12 +117,25 @@ public sealed interface AnimationTrackAssetBinding
     }
 
     /**
-     * Creates a scene reference binding for a nested scene track.
+     * Creates a scene reference binding for a nested scene track that resets existing track
+     * effects, matching the historical replacement behavior.
      *
      * @param sceneGuid non-blank target scene GUID
      * @return scene reference binding
      */
     static SceneReference ofScene(final String sceneGuid) {
         return new SceneReference(sceneGuid);
+    }
+
+    /**
+     * Creates a scene reference binding for a nested scene track.
+     *
+     * @param sceneGuid non-blank target scene GUID
+     * @param resetEffects {@code true} to reset the track's placement and time remapping effects,
+     *     {@code false} to keep the current effects and curves
+     * @return scene reference binding
+     */
+    static SceneReference ofScene(final String sceneGuid, final boolean resetEffects) {
+        return new SceneReference(sceneGuid, resetEffects);
     }
 }

@@ -85,7 +85,8 @@ final class McpAnimationSchemas {
                                 "setTrackUserDataEvent",
                                 "removeTrackUserDataEvent",
                                 "moveChildTrack",
-                                "removeChildTrack")));
+                                "removeChildTrack",
+                                "setSceneTrackSettings")));
         input.put("sceneGuid", text(256));
         input.put("trackGuid", text(256));
         input.put("childTrackGuid", text(256));
@@ -118,6 +119,9 @@ final class McpAnimationSchemas {
         input.put("muted", Map.of("type", "boolean"));
         input.put("repeat", Map.of("type", "boolean"));
         input.put("soloSwitch", Map.of("type", "boolean"));
+        input.put("workAreaReferenced", Map.of("type", "boolean"));
+        input.put("timeRemapped", Map.of("type", "boolean"));
+        input.put("resetEffects", Map.of("type", "boolean"));
         input.put("internalOffset", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
         input.put(
                 "originPoint",
@@ -128,7 +132,7 @@ final class McpAnimationSchemas {
                 "title",
                 "Write animation scenes and tracks",
                 "description",
-                "Mutates animation scene lifecycle (create, duplicate, reorder, delete), scene settings (rename, activate, default parameter/part curve types, timing, canvas, aspect ratio lock, looping, loop motion edit assist on 5.2+, work area, tag, markers, marker lock, freeze frame mode/position, motion export flag), and track hierarchy/properties (including solo switch, internal offset, and origin point) using verified host operations inside a native Undo envelope.",
+                "Mutates animation scene lifecycle (create, duplicate, reorder, delete), scene settings (rename, activate, default parameter/part curve types, timing, canvas, aspect ratio lock, looping, loop motion edit assist on 5.2+, work area, tag, markers, marker lock, freeze frame mode/position, motion export flag), and track hierarchy/properties (including solo switch, internal offset, origin point, and nested scene track work-area and time remapping configuration) using verified host operations inside a native Undo envelope. bindTrackAsset accepts resetEffects=false to replace a referenced scene while keeping existing placement and time remapping curves.",
                 "inputSchema",
                 object(input, List.of("operationId", "action")),
                 "outputSchema",

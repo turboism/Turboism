@@ -447,7 +447,7 @@ A reference snapshot does not track manual edits. MCP write protection ends when
      - **Garments**: Use **3-stage** Blend Shape physics for light/thin/long garments and **1-stage** for short/compact garments.
      - **Female chest**: Use **H** (horizontal sway) + **2-stage V** (Stage 1 vertical bounce, Stage 2 inward gathering / outward spread) Blend Shapes while keeping garment/skin seams continuous.
      - **Eye physics**: Use 2-stage Blend Shapes for catchlight shift (X/Y) and/or jelly-eye pupil squash & concave/convex wobble.
-   - Read or replace MotionSync settings with `turboism.motion_sync.read` and `turboism.motion_sync.apply` (`operation: "replace"`), or run non-dialog WAV baking (`operation: "bake"` with an authorized WAV `audioGrantId`) on Cubism `5.1.00–5.3.05`.
+   - Read or replace MotionSync settings with `turboism.motion_sync.read` and `turboism.motion_sync.apply` (`operation: "replace"`), or run non-dialog WAV baking (`operation: "bake"` with an authorized WAV `audioGrantId`) on Cubism `5.0.00–5.3.05`.
    - Query `turboism.physics.presets({action: "list"})`. Start with one moving segment for short locks or compact garments, and two to three for long hair or flowing garments. Map each output to its moving `vertexIndex`.
    - Set `length > 0` on each moving node. Measure tip travel with `turboism.physics.simulate`. Adjust scale only after checking reversal and settling.
    - Treat `settingFps: 120` as an optional profile. Preserve the target rate and verify playback with `turboism.physics.window`.

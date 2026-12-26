@@ -653,7 +653,9 @@ public final class RuntimeEventBroker {
      * <p>Each subscriber is checked for active registration before invocation. On the first valid
      * veto, delivery short-circuits immediately. A veto recorded before a subscriber throws a
      * non-fatal exception is retained; fatal VM errors propagate. A thread-local reentrancy depth
-     * limit prevents infinite synchronous veto cycles.</p>
+     * limit prevents infinite synchronous veto cycles. A type whose dispatch plan is empty returns
+     * {@code initialValue} uncancelled without touching that depth, so an unobserved write costs a
+     * single cached route lookup.</p>
      *
      * @param eventType concrete transform event state to route
      * @param initialValue initial candidate before subscribers
@@ -674,6 +676,10 @@ public final class RuntimeEventBroker {
         Objects.requireNonNull(eventFactory, "eventFactory");
         Objects.requireNonNull(candidate, "candidate");
         Objects.requireNonNull(validator, "validator");
+        final List<EventSubscription<? extends EventBus.TurboismEvent>> plan = registry.dispatchPlan(eventType);
+        if (plan.isEmpty()) {
+            return new TransformResult<>(initialValue, java.util.Optional.empty());
+        }
         final int depth = syncVetoDepth.get();
         if (depth >= MAX_SYNC_VETO_REENTRANCY_DEPTH) {
             diagnostics.report(
@@ -685,7 +691,7 @@ public final class RuntimeEventBroker {
         syncVetoDepth.set(depth + 1);
         try {
             T current = initialValue;
-            for (EventSubscription<? extends EventBus.TurboismEvent> subscription : registry.dispatchPlan(eventType)) {
+            for (EventSubscription<? extends EventBus.TurboismEvent> subscription : plan) {
                 if (!subscription.active()) {
                     continue;
                 }
@@ -783,7 +789,9 @@ public final class RuntimeEventBroker {
      * preventing retained event references from mutating cancellation state outside the callback
      * window. Delivery short-circuits on the first valid veto, checks {@code subscription.active()}
      * before each subscriber, preserves any veto recorded before a non-fatal exception, and
-     * enforces a thread-local reentrancy depth limit.</p>
+     * enforces a thread-local reentrancy depth limit. A type whose dispatch plan is empty returns
+     * no veto without touching that depth, so an unobserved operation costs a single cached route
+     * lookup.</p>
      *
      * @param eventType concrete cancellable event state to route
      * @param callbackFactory opens one callback scope per subscriber
@@ -794,6 +802,10 @@ public final class RuntimeEventBroker {
             final java.util.function.Supplier<? extends CancellableCallback> callbackFactory) {
         Objects.requireNonNull(eventType, "eventType");
         Objects.requireNonNull(callbackFactory, "callbackFactory");
+        final List<EventSubscription<? extends EventBus.TurboismEvent>> plan = registry.dispatchPlan(eventType);
+        if (plan.isEmpty()) {
+            return java.util.Optional.empty();
+        }
         final int depth = syncVetoDepth.get();
         if (depth >= MAX_SYNC_VETO_REENTRANCY_DEPTH) {
             diagnostics.report(
@@ -804,7 +816,7 @@ public final class RuntimeEventBroker {
         }
         syncVetoDepth.set(depth + 1);
         try {
-            for (EventSubscription<? extends EventBus.TurboismEvent> subscription : registry.dispatchPlan(eventType)) {
+            for (EventSubscription<? extends EventBus.TurboismEvent> subscription : plan) {
                 if (!subscription.active()) {
                     continue;
                 }

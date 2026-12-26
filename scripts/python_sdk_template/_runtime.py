@@ -42,6 +42,11 @@ from dataclasses import fields, is_dataclass
 from pathlib import Path
 from typing import Any, ClassVar, Generic, TypeVar
 
+try:
+    import fcntl as _fcntl
+except ImportError:  # pragma: no cover - Windows
+    _fcntl = None  # type: ignore[assignment]
+
 _T = TypeVar("_T")
 
 PROTOCOL_VERSION = 2
@@ -157,6 +162,24 @@ _FS_MUTATION_EVENT_SPEC: dict[str, tuple[tuple[int, ...], tuple[int, ...]]] = {
     "shutil.copyfile": ((0, 1), ()),
     "shutil.move": ((0, 1), ()),
 }
+# Maps each filesystem mutation audit event to ((path_arg_idx, paired_dir_fd_arg_idx | None), ...).
+_FS_MUTATION_PATH_DIR_FD_PAIRS: dict[str, tuple[tuple[int, int | None], ...]] = {
+    "os.remove": ((0, 1),),
+    "os.rmdir": ((0, 1),),
+    "os.rename": ((0, 2), (1, 3)),
+    "os.mkdir": ((0, 2),),
+    "os.chmod": ((0, 2),),
+    "os.chown": ((0, 3),),
+    "os.symlink": ((0, None), (1, 2)),
+    "os.link": ((0, 2), (1, 3)),
+    "os.truncate": ((0, None),),
+    "shutil.rmtree": ((0, 1),),
+    "shutil.copyfile": ((0, None), (1, None)),
+    "shutil.move": ((0, None), (1, None)),
+}
+_DARWIN_F_GETPATH = 50
+_DARWIN_MAXPATHLEN = 1024
+_LINUX_DELETED_FD_SUFFIX = " (deleted)"
 _FS_MUTATION_AUDIT_EVENTS = frozenset(_FS_MUTATION_EVENT_SPEC.keys())
 # Path argument indices that are actually mutated (written/deleted/created) by each event.
 # Used for read-only protected root enforcement so reading from a protected root (e.g. shutil.copyfile src)
@@ -244,6 +267,7 @@ def _apply_linux_landlock(
     worker_perms: frozenset[str] = frozenset(),
     *,
     allowed_tcp_connect_ports: tuple[int, ...] = (),
+    read_only_roots: tuple[Path, ...] = (),
     libc: Any = None,
     open_fn: Callable[[str, int], int] = os.open,
     close_fn: Callable[[int], None] = os.close,
@@ -303,8 +327,12 @@ def _apply_linux_landlock(
         raise OSError(err, f"landlock_create_ruleset failed (rc={ruleset_fd})")
 
     open_flags = getattr(os, "O_PATH", 0x200000) | getattr(os, "O_CLOEXEC", 0)
+    added_rules: set[tuple[str, int]] = set()
 
     def _add_path_rule(path_str: str, desired_access: int) -> None:
+        rule_key = (path_str, desired_access)
+        if rule_key in added_rules:
+            return
         parent_fd = open_fn(path_str, open_flags)
         try:
             is_dir = isdir_fn(path_str)
@@ -325,6 +353,7 @@ def _apply_linux_landlock(
             if rc != 0:
                 err = ctypes.get_errno() or errno.EINVAL
                 raise OSError(err, f"landlock_add_rule failed for {path_str} (rc={rc})")
+            added_rules.add(rule_key)
         finally:
             close_fn(parent_fd)
 
@@ -349,6 +378,7 @@ def _apply_linux_landlock(
             | _LANDLOCK_ACCESS_FS_READ_FILE
             | _LANDLOCK_ACCESS_FS_READ_DIR
         )
+        # Landlock path rules are recursive and additive; bwrap and the audit hook enforce subtree exclusions.
         _add_path_rule("/", read_access)
         if _PERM_FILE_WRITE in worker_perms:
             _add_path_rule("/", handled_fs)
@@ -357,6 +387,8 @@ def _apply_linux_landlock(
             for root in allowed_write_roots:
                 root_str = str(root)
                 if root_str in seen or not exists_fn(root_str):
+                    continue
+                if read_only_roots and _is_within_roots(root, read_only_roots):
                     continue
                 seen.add(root_str)
                 _add_path_rule(root_str, handled_fs)
@@ -437,6 +469,7 @@ def _install_runtime_sandbox(
                     canonical_write_roots,
                     worker_perms,
                     allowed_tcp_connect_ports=allowed_tcp_connect_ports,
+                    read_only_roots=canonical_read_only_roots,
                 )
                 active_backend = "linux-landlock"
                 if _PERM_NETWORK_FETCH not in worker_perms and abi < 4:
@@ -485,6 +518,7 @@ def _install_runtime_sandbox(
     subprocess_events = _SUBPROCESS_AUDIT_EVENTS
     network_events = _NETWORK_AUDIT_EVENTS
     fs_mutation_spec = dict(_FS_MUTATION_EVENT_SPEC)
+    fs_mutation_path_dir_fd_pairs = dict(_FS_MUTATION_PATH_DIR_FD_PAIRS)
     fs_mutation_events = frozenset(fs_mutation_spec.keys())
     fs_mutation_target_indices = dict(_FS_MUTATION_TARGET_INDICES)
     write_open_flags = int(_WRITE_OPEN_FLAGS)
@@ -495,28 +529,149 @@ def _install_runtime_sandbox(
     is_within_roots = _is_within_roots
     path_cls = Path
     realpath_fn = os.path.realpath
+    readlink_fn = os.readlink
     fspath_fn = os.fspath
     fsdecode_fn = os.fsdecode
     isabs_fn = os.path.isabs
     join_fn = os.path.join
-    pathlike_types = (str, os.PathLike)
+    raw_os_open = os.open
+    platform_str = sys.platform
+    fcntl_fn = _fcntl.fcntl if _fcntl is not None else None
+    f_getpath_cmd = getattr(_fcntl, "F_GETPATH", _DARWIN_F_GETPATH) if _fcntl is not None else None
+    darwin_maxpathlen = _DARWIN_MAXPATHLEN
+    deleted_fd_suffix = _LINUX_DELETED_FD_SUFFIX
+    pathlike_cls = os.PathLike
     symlink_src_types = (str, bytes, os.PathLike)
     permission_error_cls = PermissionError
+
+    def _sealed_resolve_fd_path(fd: int) -> Path | None:
+        if not is_raw_int_fd(fd) or fd < 0:
+            return None
+        if platform_str.startswith("linux"):
+            try:
+                raw_target = readlink_fn(f"/proc/self/fd/{fd}")
+            except OSError:
+                return None
+            if not raw_target or not isabs_fn(raw_target) or raw_target.endswith(deleted_fd_suffix):
+                return None
+            try:
+                return path_cls(realpath_fn(raw_target))
+            except (TypeError, ValueError, OSError):
+                return None
+        if platform_str == "darwin" and fcntl_fn is not None and f_getpath_cmd is not None:
+            try:
+                buf = fcntl_fn(fd, f_getpath_cmd, b"\x00" * darwin_maxpathlen)
+            except OSError:
+                return None
+            raw_bytes = buf.split(b"\x00", 1)[0]
+            if not raw_bytes:
+                return None
+            try:
+                raw_target = fsdecode_fn(raw_bytes)
+            except (TypeError, ValueError, UnicodeDecodeError):
+                return None
+            if not isabs_fn(raw_target):
+                return None
+            try:
+                return path_cls(realpath_fn(raw_target))
+            except (TypeError, ValueError, OSError):
+                return None
+        return None
 
     def _sealed_resolve_audit_path(raw: Any) -> Path | None:
         if is_raw_int_fd(raw):
             return None
+        if isinstance(raw, pathlike_cls):
+            try:
+                raw = fspath_fn(raw)
+            except (TypeError, ValueError, OSError):
+                return None
         if isinstance(raw, bytes):
             try:
                 raw = fsdecode_fn(raw)
             except (TypeError, ValueError, UnicodeDecodeError):
                 return None
-        if isinstance(raw, pathlike_types):
+        if isinstance(raw, str):
             try:
-                return path_cls(realpath_fn(fspath_fn(raw)))
+                return path_cls(realpath_fn(raw))
             except (TypeError, ValueError, OSError):
                 return None
         return None
+
+    def _sealed_resolve_path_with_dir_fd(raw: Any, dir_fd: Any) -> Path | None:
+        if is_raw_int_fd(raw):
+            return _sealed_resolve_fd_path(raw)
+        if isinstance(raw, pathlike_cls):
+            try:
+                raw = fspath_fn(raw)
+            except (TypeError, ValueError, OSError):
+                return None
+        if isinstance(raw, bytes):
+            try:
+                raw = fsdecode_fn(raw)
+            except (TypeError, ValueError, UnicodeDecodeError):
+                return None
+        if not isinstance(raw, str):
+            return None
+        has_dir_fd = dir_fd is not None and (not is_raw_int_fd(dir_fd) or dir_fd != -1)
+        if has_dir_fd and not isabs_fn(raw):
+            if not is_raw_int_fd(dir_fd) or dir_fd < 0:
+                return None
+            base_dir = _sealed_resolve_fd_path(dir_fd)
+            if base_dir is None:
+                return None
+            try:
+                return path_cls(realpath_fn(join_fn(str(base_dir), raw)))
+            except (TypeError, ValueError, OSError):
+                return None
+        try:
+            return path_cls(realpath_fn(raw))
+        except (TypeError, ValueError, OSError):
+            return None
+
+    def _guarded_os_open(
+        path: Any, flags: int, mode: int = 0o777, *, dir_fd: int | None = None
+    ) -> int:
+        if dir_fd is not None:
+            resolved = _sealed_resolve_path_with_dir_fd(path, dir_fd)
+            if resolved is None:
+                raise permission_error_cls(
+                    f"Turboism sandbox blocked os.open({path!r}) with unverifiable dir_fd={dir_fd!r}: "
+                    "cannot verify workspace, cross-worker, and read-only root boundaries"
+                )
+            if (
+                canonical_workers_root is not None
+                and is_within_roots(resolved, (canonical_workers_root,))
+                and not is_within_roots(resolved, canonical_write_roots)
+            ):
+                raise permission_error_cls(
+                    f"Turboism sandbox blocked cross-worker os.open via dir_fd ({resolved}): "
+                    "sibling worker directories and SharedMemoryArena files are isolated"
+                )
+            try:
+                is_write = bool(int(flags) & write_open_flags)
+            except (TypeError, ValueError):
+                is_write = True
+            if (
+                is_write
+                and canonical_read_only_roots
+                and is_within_roots(resolved, canonical_read_only_roots)
+            ):
+                raise permission_error_cls(
+                    f"Turboism sandbox blocked filesystem write via dir_fd to read-only protected path ({resolved}): "
+                    "plugin install, vendor, and SDK directories are immutable"
+                )
+            if (
+                is_write
+                and not allow_file_write
+                and not is_within_roots(resolved, canonical_write_roots)
+            ):
+                raise permission_error_cls(
+                    f"Turboism sandbox blocked filesystem write via dir_fd outside workspace ({resolved}): "
+                    f"missing declared permission '{perm_file_write}'"
+                )
+            return raw_os_open(str(resolved), flags, mode)
+        return raw_os_open(path, flags, mode)
 
     def _turboism_audit_hook(event: str, args: tuple[Any, ...]) -> None:
         if event in native_load_events:
@@ -549,7 +704,9 @@ def _install_runtime_sandbox(
             ) or bool(flags & write_open_flags)
             roots = canonical_write_roots
             resolved_open = (
-                None if is_raw_int_fd(raw_path) else _sealed_resolve_audit_path(raw_path)
+                _sealed_resolve_fd_path(raw_path)
+                if is_raw_int_fd(raw_path)
+                else _sealed_resolve_audit_path(raw_path)
             )
             if (
                 canonical_workers_root is not None
@@ -586,23 +743,54 @@ def _install_runtime_sandbox(
 
         if event in fs_mutation_events:
             path_indices, dir_fd_indices = fs_mutation_spec[event]
-            if canonical_read_only_roots:
-                mutated_indices = fs_mutation_target_indices.get(event, path_indices)
-                for idx in mutated_indices:
-                    if idx >= len(args):
-                        continue
-                    arg = args[idx]
-                    if is_raw_int_fd(arg):
-                        continue
-                    target = _sealed_resolve_audit_path(arg)
-                    if target is not None and is_within_roots(target, canonical_read_only_roots):
+            pairs = fs_mutation_path_dir_fd_pairs.get(
+                event, tuple((idx, None) for idx in path_indices)
+            )
+            mutated_indices = fs_mutation_target_indices.get(event, path_indices)
+            roots = canonical_write_roots
+            for idx, dir_fd_idx in pairs:
+                if idx >= len(args):
+                    continue
+                arg = args[idx]
+                dir_fd_arg = (
+                    args[dir_fd_idx] if dir_fd_idx is not None and dir_fd_idx < len(args) else None
+                )
+                has_dir_fd = dir_fd_arg is not None and (
+                    not is_raw_int_fd(dir_fd_arg) or dir_fd_arg != -1
+                )
+                target = _sealed_resolve_path_with_dir_fd(arg, dir_fd_arg)
+                is_mutated_arg = idx in mutated_indices
+                if target is None:
+                    if (
+                        is_mutated_arg
+                        and (is_raw_int_fd(arg) or has_dir_fd)
+                        and (canonical_read_only_roots or canonical_workers_root is not None)
+                    ):
                         raise permission_error_cls(
-                            f"Turboism sandbox blocked filesystem mutation ({event}: {target}) "
-                            "in read-only protected path: plugin install, vendor, and SDK directories are immutable"
+                            f"Turboism sandbox blocked filesystem mutation ({event}) with unverifiable "
+                            "file descriptor or dir_fd: cannot verify read-only and cross-worker boundaries"
                         )
+                    continue
+                if (
+                    canonical_workers_root is not None
+                    and is_within_roots(target, (canonical_workers_root,))
+                    and not is_within_roots(target, roots)
+                ):
+                    raise permission_error_cls(
+                        f"Turboism sandbox blocked cross-worker filesystem operation ({event}: {target}): "
+                        "sibling worker directories and SharedMemoryArena files are isolated"
+                    )
+                if (
+                    is_mutated_arg
+                    and canonical_read_only_roots
+                    and is_within_roots(target, canonical_read_only_roots)
+                ):
+                    raise permission_error_cls(
+                        f"Turboism sandbox blocked filesystem mutation ({event}: {target}) "
+                        "in read-only protected path: plugin install, vendor, and SDK directories are immutable"
+                    )
             if allow_file_write:
                 return
-            roots = canonical_write_roots
             for idx in dir_fd_indices:
                 if idx < len(args) and is_raw_int_fd(args[idx]) and args[idx] >= 0:
                     raise permission_error_cls(
@@ -644,6 +832,10 @@ def _install_runtime_sandbox(
                             f"missing declared permission '{perm_file_write}'"
                         )
 
+    os.open = _guarded_os_open  # type: ignore[assignment]
+    _native_os_mod = sys.modules.get(os.name)
+    if _native_os_mod is not None and hasattr(_native_os_mod, "open"):
+        _native_os_mod.open = _guarded_os_open
     sys.addaudithook(_turboism_audit_hook)
     return (os_confined, active_backend)
 

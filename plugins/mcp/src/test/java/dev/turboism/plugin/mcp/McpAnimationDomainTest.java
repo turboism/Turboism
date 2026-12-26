@@ -949,6 +949,108 @@ class McpAnimationDomainTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void projectsNestedSceneTrackSettingsViaMcp() {
+        final var fixture = new Fixture();
+        final var read = fixture.call(McpAnimationDomain.READ, Map.of());
+        assertEquals(true, read.get("ok"));
+        final var scenes = (List<Map<String, Object>>) read.get("scenes");
+        final var tracks = (List<Map<String, Object>>) scenes.get(0).get("tracks");
+        final var settings = (Map<String, Object>) tracks.get(0).get("sceneTrackSettings");
+        assertEquals(true, settings.get("workAreaReferenced"));
+        assertEquals(true, settings.get("timeRemapped"));
+        assertEquals(10, settings.get("resourceSceneStartFrame"));
+        assertEquals(109, settings.get("resourceSceneEndFrame"));
+        assertEquals(100, settings.get("resourceSceneDuration"));
+        assertEquals(0.0, settings.get("timeRemapRangeMin"));
+        assertEquals(100.0, settings.get("timeRemapRangeMax"));
+        assertEquals(Map.of("width", 1920, "height", 1080), settings.get("resourceSceneSize"));
+        assertEquals("sceneFrameNo", settings.get("timeRemapAttributeId"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void writesNestedSceneTrackSettingsAndSceneBindingResetFlagViaMcp() {
+        final var fixture = new Fixture();
+
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of(
+                                        "operationId",
+                                        "op-scene-track-settings",
+                                        "action",
+                                        "setSceneTrackSettings",
+                                        "trackGuid",
+                                        "track-1",
+                                        "workAreaReferenced",
+                                        false,
+                                        "timeRemapped",
+                                        true))
+                        .get("ok"));
+        assertTrue(fixture.calls.contains("track.setWorkAreaReferenced:false"));
+        assertTrue(fixture.calls.contains("track.setTimeRemapped:true"));
+
+        final var emptySettings = fixture.call(
+                McpAnimationDomain.SCENE_WRITE,
+                Map.of(
+                        "operationId",
+                        "op-scene-track-settings-empty",
+                        "action",
+                        "setSceneTrackSettings",
+                        "trackGuid",
+                        "track-1"));
+        assertEquals(false, emptySettings.get("ok"));
+        assertEquals("INVALID_ARGUMENT", emptySettings.get("error"));
+
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of(
+                                        "operationId",
+                                        "op-bind-scene-keep",
+                                        "action",
+                                        "bindTrackAsset",
+                                        "trackGuid",
+                                        "track-1",
+                                        "linkedSceneGuid",
+                                        "scene-guid-2",
+                                        "resetEffects",
+                                        false))
+                        .get("ok"));
+        assertTrue(fixture.calls.contains("track.bindAsset:scene:scene-guid-2:false"));
+
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of(
+                                        "operationId",
+                                        "op-bind-scene-reset",
+                                        "action",
+                                        "bindTrackAsset",
+                                        "trackGuid",
+                                        "track-1",
+                                        "linkedSceneGuid",
+                                        "scene-guid-2"))
+                        .get("ok"));
+        assertTrue(fixture.calls.contains("track.bindAsset:scene:scene-guid-2:true"));
+
+        final var definition = fixture.catalog.definitions().stream()
+                .filter(entry -> McpAnimationDomain.SCENE_WRITE.equals(entry.get("name")))
+                .findFirst()
+                .orElseThrow();
+        final var properties =
+                (Map<String, Object>) ((Map<String, Object>) definition.get("inputSchema")).get("properties");
+        assertTrue(properties.containsKey("workAreaReferenced"));
+        assertTrue(properties.containsKey("timeRemapped"));
+        assertTrue(properties.containsKey("resetEffects"));
+        assertTrue(properties.get("action").toString().contains("setSceneTrackSettings"));
+    }
+
+    @Test
     void bookmarkToolsAdvertiseEveryReviewedVersionAndFailClosedWithoutABoundHost() {
         final var fixture = new Fixture();
         for (String toolName : List.of(McpAnimationDomain.BOOKMARK_READ, McpAnimationDomain.BOOKMARK_WRITE)) {
@@ -1389,6 +1491,40 @@ class McpAnimationDomainTest {
                 @Override
                 public Optional<String> linkedSceneGuid() {
                     return Optional.empty();
+                }
+
+                @Override
+                public Optional<dev.turboism.sdk.cubism.model.AnimationSceneTrackSettings> sceneTrackSettings() {
+                    return Optional.of(new dev.turboism.sdk.cubism.model.AnimationSceneTrackSettings(
+                            true,
+                            true,
+                            10,
+                            109,
+                            100,
+                            0.0,
+                            100.0,
+                            new dev.turboism.sdk.cubism.model.AnimationSceneTrackSettings.SceneSize(1920, 1080),
+                            Optional.of("sceneFrameNo")));
+                }
+
+                @Override
+                public void setWorkAreaReferenced(final boolean referenced) {
+                    calls.add("track.setWorkAreaReferenced:" + referenced);
+                }
+
+                @Override
+                public void setTimeRemapped(final boolean enabled) {
+                    calls.add("track.setTimeRemapped:" + enabled);
+                }
+
+                @Override
+                public void bindAsset(final dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding binding) {
+                    if (binding
+                            instanceof dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding.SceneReference scene) {
+                        calls.add("track.bindAsset:scene:" + scene.sceneGuid() + ":" + scene.resetEffects());
+                    } else {
+                        calls.add("track.bindAsset:" + binding.getClass().getSimpleName());
+                    }
                 }
 
                 @Override

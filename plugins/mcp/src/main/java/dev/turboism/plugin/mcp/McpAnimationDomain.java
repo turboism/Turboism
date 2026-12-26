@@ -22,6 +22,7 @@ import dev.turboism.sdk.cubism.model.AnimationResourceGroup;
 import dev.turboism.sdk.cubism.model.AnimationResourceTrackRef;
 import dev.turboism.sdk.cubism.model.AnimationResourceTree;
 import dev.turboism.sdk.cubism.model.AnimationScene;
+import dev.turboism.sdk.cubism.model.AnimationSceneTrackSettings;
 import dev.turboism.sdk.cubism.model.AnimationTemplate;
 import dev.turboism.sdk.cubism.model.AnimationTemplateApplyResult;
 import dev.turboism.sdk.cubism.model.AnimationTemplateRow;
@@ -771,6 +772,26 @@ final class McpAnimationDomain {
                     final AnimationTrack track = resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
                     track.removeChild(requireText(args.get("childTrackGuid"), "childTrackGuid"));
                 }
+                case "setSceneTrackSettings" -> {
+                    final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
+                    final AnimationTrack track = resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
+                    final Boolean workAreaReferenced = args.get("workAreaReferenced") == null
+                            ? null
+                            : requireBool(args.get("workAreaReferenced"), "workAreaReferenced");
+                    final Boolean timeRemapped = args.get("timeRemapped") == null
+                            ? null
+                            : requireBool(args.get("timeRemapped"), "timeRemapped");
+                    if (workAreaReferenced == null && timeRemapped == null) {
+                        throw new IllegalArgumentException(
+                                "setSceneTrackSettings requires workAreaReferenced or timeRemapped");
+                    }
+                    if (workAreaReferenced != null) {
+                        track.setWorkAreaReferenced(workAreaReferenced);
+                    }
+                    if (timeRemapped != null) {
+                        track.setTimeRemapped(timeRemapped);
+                    }
+                }
                 default -> throw new IllegalArgumentException("Unsupported scene action: " + action);
             }
             return writeResult(requireText(args.get("operationId"), "operationId"), action, null, createdGuid);
@@ -1056,7 +1077,8 @@ final class McpAnimationDomain {
         if (rawTextContent != null) {
             return consumer.apply(AnimationTrackAssetBinding.ofText(requireString(rawTextContent, "textContent")));
         }
-        return consumer.apply(AnimationTrackAssetBinding.ofScene(linkedSceneGuid));
+        return consumer.apply(AnimationTrackAssetBinding.ofScene(
+                linkedSceneGuid, McpDomainSupport.optionalBoolean(args, "resetEffects", true)));
     }
 
     private static Set<String> allowedExtensionsForTrackKind(final AnimationTrackKind kind) {
@@ -1442,6 +1464,23 @@ final class McpAnimationDomain {
         return out;
     }
 
+    private static Map<String, Object> projectSceneTrackSettings(final AnimationSceneTrackSettings settings) {
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("workAreaReferenced", settings.workAreaReferenced());
+        out.put("timeRemapped", settings.timeRemapped());
+        out.put("resourceSceneStartFrame", settings.resourceSceneStartFrame());
+        out.put("resourceSceneEndFrame", settings.resourceSceneEndFrame());
+        out.put("resourceSceneDuration", settings.resourceSceneDuration());
+        out.put("timeRemapRangeMin", settings.timeRemapRangeMin());
+        out.put("timeRemapRangeMax", settings.timeRemapRangeMax());
+        final Map<String, Object> size = new LinkedHashMap<>();
+        size.put("width", settings.resourceSceneSize().width());
+        size.put("height", settings.resourceSceneSize().height());
+        out.put("resourceSceneSize", size);
+        out.put("timeRemapAttributeId", settings.timeRemapAttributeId().orElse(null));
+        return out;
+    }
+
     private static Map<String, Object> projectTrack(
             final AnimationTrack track, final boolean includeKeyframes, final boolean includeFormAnimation) {
         final Map<String, Object> out = new LinkedHashMap<>();
@@ -1484,6 +1523,11 @@ final class McpAnimationDomain {
         out.put(
                 "formEditEffect",
                 track.formEditEffect().map(McpAnimationDomain::projectFormEdit).orElse(null));
+        out.put(
+                "sceneTrackSettings",
+                track.sceneTrackSettings()
+                        .map(McpAnimationDomain::projectSceneTrackSettings)
+                        .orElse(null));
         if (includeFormAnimation) {
             out.put(
                     "formAnimation",

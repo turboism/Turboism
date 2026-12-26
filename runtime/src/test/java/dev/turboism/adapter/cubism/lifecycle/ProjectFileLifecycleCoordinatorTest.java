@@ -248,6 +248,8 @@ class ProjectFileLifecycleCoordinatorTest {
                     owner.key(), ProjectDocumentLifecycleEvent.Before.class, event -> phases.add("doc-before"));
             broker.subscribe(owner.key(), ProjectDocumentLifecycleEvent.On.class, event -> phases.add("doc-on"));
             broker.subscribe(owner.key(), ProjectDocumentLifecycleEvent.After.class, event -> phases.add("doc-after"));
+            broker.subscribe(
+                    owner.key(), CubismOperationLifecycleEvent.Before.class, event -> phases.add("operation-before"));
             broker.subscribe(owner.key(), CubismOperationLifecycleEvent.On.class, event -> phases.add("operation-on"));
             broker.subscribe(
                     owner.key(), CubismOperationLifecycleEvent.After.class, event -> phases.add("operation-after"));

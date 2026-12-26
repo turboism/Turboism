@@ -4,7 +4,6 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
 import java.awt.Component;
 import java.awt.Container;
-import java.util.Collection;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JLabel;
@@ -45,6 +44,10 @@ public final class NativePartTreeAppearanceBridge {
      * <p>Exactly one installation may be live at a time. A node whose backing object cannot be
      * classified restores the provider's styling rather than leaving a stale colour behind.
      *
+     * <p>The selectors' host coordinates are compiled into one {@link NativeBridgeReflection.HostTypes}
+     * for this installation, so the hook never converts a name or loads a class per painted cell, and a
+     * provider with nothing to style or restore is consulted without any host reflection at all.
+     *
      * @param hostGeneration the host generation styling is applied under
      * @param selectors reflective coordinates of the host node and source accessors; must not be
      *     {@code null}
@@ -57,12 +60,19 @@ public final class NativePartTreeAppearanceBridge {
             final long hostGeneration, final Selectors selectors, final PartTreeControlAppearanceProvider provider) {
         Objects.requireNonNull(selectors, "selectors");
         Objects.requireNonNull(provider, "provider");
+        final NativeBridgeReflection.HostTypes types = new NativeBridgeReflection.HostTypes(
+                selectors.hostClassLoader(),
+                selectors.nodeOwner(),
+                selectors.partSourceOwner(),
+                selectors.deformerSourceOwner(),
+                selectors.artMeshSourceOwner());
         PROVIDER.set(provider);
         install((component, value) -> {
+            if (!provider.hasWork(hostGeneration)) return component;
             final Component label = label(component);
             if (label == null) return component;
             try {
-                final Selectors.Part part = selectors.part(value);
+                final Selectors.Part part = selectors.part(types, value);
                 if (part == null) provider.restoreRenderer(label);
                 else provider.apply(hostGeneration, part.id(), part.folder(), part.kind(), label);
             } catch (ReflectiveOperationException ignored) {
@@ -125,7 +135,9 @@ public final class NativePartTreeAppearanceBridge {
      *     DEFORMER_PART
      * @param partIdMethod method on a source returning its id object
      * @param idStringMethod method on an id object returning the id as a string
-     * @param childrenMethod method on a source returning its children, used to decide folder-ness
+     * @param childrenMethod method on a source returning its children; kept so the verified selector
+     *     manifest and existing installations stay unchanged, but no longer read per cell because
+     *     {@code folder} is not consumed by {@link PartTreeControlAppearanceProvider}
      * @param hostClassLoader the loader host classes must come from; must not be {@code null}
      */
     public record Selectors(
@@ -157,31 +169,34 @@ public final class NativePartTreeAppearanceBridge {
             ART_MESH
         }
 
-        Part part(final Object node) throws ReflectiveOperationException {
-            if (node == null
-                    || node.getClass().getClassLoader() != hostClassLoader
-                    || !NativeBridgeReflection.isTypeOrSuper(node.getClass(), nodeOwner.replace('/', '.'))) return null;
-            final Object source = NativeBridgeReflection.invoke(node, nodeSourceMethod);
-            if (source == null || source.getClass().getClassLoader() != hostClassLoader) return null;
+        /**
+         * Classifies one host tree node and reads the id it displays, resolving every host member
+         * through {@code types} instead of per-cell reflection.
+         *
+         * @param types this installation's compiled host coordinates
+         * @param node the host tree node
+         * @return the classified node, or {@code null} when it is not a readable part-tree row
+         * @throws ReflectiveOperationException when a resolved host member itself fails
+         */
+        Part part(final NativeBridgeReflection.HostTypes types, final Object node) throws ReflectiveOperationException {
+            if (!types.isTypeOrSuper(node, nodeOwner)) return null;
+            final Object source = types.zeroArg(node, nodeSourceMethod);
+            if (source == null) return null;
             final SourceKind kind;
-            if (NativeBridgeReflection.isTypeOrSuper(source.getClass(), partSourceOwner.replace('/', '.'))) {
+            if (types.isTypeOrSuper(source, partSourceOwner)) {
                 kind = SourceKind.PART;
-            } else if (NativeBridgeReflection.isTypeOrSuper(source.getClass(), deformerSourceOwner.replace('/', '.'))) {
+            } else if (types.isTypeOrSuper(source, deformerSourceOwner)) {
                 kind = SourceKind.DEFORMER;
-            } else if (NativeBridgeReflection.isTypeOrSuper(source.getClass(), artMeshSourceOwner.replace('/', '.'))) {
+            } else if (types.isTypeOrSuper(source, artMeshSourceOwner)) {
                 kind = SourceKind.ART_MESH;
             } else {
                 return null;
             }
-            final Object id = NativeBridgeReflection.invoke(source, partIdMethod);
-            final Object value = id == null ? null : NativeBridgeReflection.invoke(id, idStringMethod);
+            final Object id = types.zeroArg(source, partIdMethod);
+            final Object value = id == null ? null : types.zeroArg(id, idStringMethod);
             if (!(value instanceof String text) || text.isBlank()) return null;
-            if (kind != SourceKind.PART) {
-                return new Part(text, false, kind);
-            }
-            final Object children = NativeBridgeReflection.invoke(source, childrenMethod);
-            if (!(children instanceof Collection<?> values)) return null;
-            return new Part(text, !values.isEmpty(), kind);
+            // The provider ignores folder-ness, so the verified children accessor is no longer called.
+            return new Part(text, false, kind);
         }
 
         record Part(String id, boolean folder, SourceKind kind) {}

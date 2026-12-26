@@ -33,6 +33,8 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.Reader;
+import java.lang.reflect.InvocationTargetException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
@@ -42,8 +44,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import javax.imageio.ImageIO;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -371,6 +375,69 @@ class VerifiedEditorFileCommandOperationsTest {
                 EditorCommandResult.Status.REJECTED,
                 v5305Ops.execute(resolved(EditorFileCommand.IMPORT_MOTION, wrongExt))
                         .status());
+    }
+
+    @Test
+    void importMotionStagesTheSourceOffTheEdtSoOneParseFeedsTheNativeImport() throws Exception {
+        FakeHost host = new FakeHost();
+        host.app.viewContext = host.sceneDoc;
+        RecordingMotionImportIo motionIo = new RecordingMotionImportIo();
+        VerifiedEditorFileCommandOperations ops = host.fileOps("5.3.05", motionIo);
+
+        Path mtnFile = tempDir.resolve("wave.mtn");
+        Files.writeString(mtnFile, "$fps=30\n$fadein=500\nPARAM_ANGLE_X=0,10,20,30\n");
+        FakeHost.FakeV5304MotionImporter.INSTANCE.lastReadContent = null;
+        FakeHost.FakeV5304MotionImporter.INSTANCE.lastImportOnEdt = null;
+
+        EditorCommandResult mtnResult = ops.importMotion(resolved(EditorFileCommand.IMPORT_MOTION, mtnFile));
+
+        assertEquals(EditorCommandResult.Status.EXECUTED, mtnResult.status());
+        assertFalse(motionIo.anyCallOnEdt, "the .mtn read, normalization, and cleanup must leave the EDT");
+        assertTrue(motionIo.edtRanDuringRead, "the EDT must stay free to run queued work while the source is read");
+        assertEquals(1, motionIo.opens, "one forward read of the source must feed the native import");
+        assertEquals(1, motionIo.temporaryWrites);
+        assertEquals(1, motionIo.discards);
+        assertFalse(motionIo.lastTemporary.toFile().exists(), "the normalized temporary motion file must be removed");
+        assertEquals(
+                Boolean.TRUE,
+                FakeHost.FakeV5304MotionImporter.INSTANCE.lastImportOnEdt,
+                "the native import must stay on the EDT");
+        assertTrue(FakeHost.FakeV5304MotionImporter.INSTANCE.lastReadContent.contains("\"Version\": 3"));
+        assertTrue(FakeHost.FakeV5304MotionImporter.INSTANCE.lastReadContent.contains("\"PARAM_ANGLE_X\""));
+
+        // A .json source is preflighted inside the same single forward pass and needs no temporary file.
+        Path jsonFile = tempDir.resolve("wave.motion3.json");
+        Files.writeString(jsonFile, "{\"Version\": 3, \"Meta\": {\"Duration\": 1.0}, \"Curves\": []}");
+        motionIo.reset();
+        EditorCommandResult jsonResult = ops.importMotion(resolved(EditorFileCommand.IMPORT_MOTION, jsonFile));
+
+        assertEquals(EditorCommandResult.Status.EXECUTED, jsonResult.status());
+        assertFalse(motionIo.anyCallOnEdt, "the .json preflight read must leave the EDT");
+        assertTrue(motionIo.edtRanDuringRead);
+        assertEquals(1, motionIo.opens, "the .json preflight must read the source exactly once");
+        assertEquals(0, motionIo.temporaryWrites);
+        assertEquals(jsonFile.toFile(), FakeHost.FakeV5304MotionImporter.INSTANCE.lastFile);
+    }
+
+    @Test
+    void importMotionDiscardsPreparedMotionWhenTheSceneChangesWhileStaging() throws Exception {
+        FakeHost host = new FakeHost();
+        host.app.viewContext = host.sceneDoc;
+        RecordingMotionImportIo motionIo = new RecordingMotionImportIo();
+        // The user closes the scene document while the worker is reading and normalizing the source.
+        motionIo.onOpen = () -> host.app.viewContext = null;
+        VerifiedEditorFileCommandOperations ops = host.fileOps("5.3.05", motionIo);
+
+        Path mtnFile = tempDir.resolve("abandoned.mtn");
+        Files.writeString(mtnFile, "$fps=30\nPARAM_ANGLE_X=0,10,20\n");
+        FakeHost.FakeV5304MotionImporter.INSTANCE.lastFile = null;
+
+        EditorCommandResult result = ops.importMotion(resolved(EditorFileCommand.IMPORT_MOTION, mtnFile));
+
+        assertEquals(EditorCommandResult.Status.INVALID_STATE, result.status());
+        assertNull(FakeHost.FakeV5304MotionImporter.INSTANCE.lastFile, "no native import without a live scene");
+        assertEquals(1, motionIo.discards, "the prepared temporary motion file must be removed");
+        assertFalse(motionIo.lastTemporary.toFile().exists());
     }
 
     @Test
@@ -1417,6 +1484,72 @@ class VerifiedEditorFileCommandOperationsTest {
         }
     }
 
+    /**
+     * Motion-import I/O port that records the thread of every file-system touch. The read path also
+     * round-trips the EDT, so a source read that regressed onto the dispatch thread fails loudly
+     * instead of silently freezing the editor.
+     */
+    static final class RecordingMotionImportIo implements VerifiedEditorFileCommandOperations.MotionImportIo {
+        int opens;
+        int temporaryWrites;
+        int discards;
+        boolean anyCallOnEdt;
+        boolean edtRanDuringRead;
+        Path lastTemporary;
+        Runnable onOpen = () -> {};
+
+        @Override
+        public Reader openSource(final Path sourcePath) throws IOException {
+            opens++;
+            noteThread();
+            final AtomicBoolean ran = new AtomicBoolean();
+            try {
+                SwingUtilities.invokeAndWait(() -> ran.set(true));
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                throw new IOException("interrupted while probing the EDT during motion import", interrupted);
+            } catch (InvocationTargetException failure) {
+                throw new IOException("EDT probe failed during motion import", failure);
+            }
+            edtRanDuringRead = edtRanDuringRead || ran.get();
+            onOpen.run();
+            return Files.newBufferedReader(sourcePath, StandardCharsets.UTF_8);
+        }
+
+        @Override
+        public Path writeTemporaryMotion(final String motion3Json) throws IOException {
+            temporaryWrites++;
+            noteThread();
+            lastTemporary = Files.createTempFile("turboism-motion-import-test-", ".motion3.json");
+            Files.writeString(lastTemporary, motion3Json, StandardCharsets.UTF_8);
+            return lastTemporary;
+        }
+
+        @Override
+        public void discardTemporaryMotion(final Path temporary) {
+            discards++;
+            noteThread();
+            try {
+                Files.deleteIfExists(temporary);
+            } catch (IOException ignored) {
+                // Mirrors the production port's best-effort cleanup.
+            }
+        }
+
+        void reset() {
+            opens = 0;
+            temporaryWrites = 0;
+            discards = 0;
+            anyCallOnEdt = false;
+            edtRanDuringRead = false;
+            lastTemporary = null;
+        }
+
+        private void noteThread() {
+            if (SwingUtilities.isEventDispatchThread()) anyCallOnEdt = true;
+        }
+    }
+
     static final class FakeHost {
         final FakeObject object = new FakeObject("ArtMesh1", "Face");
         final FakeObject object2 = new FakeObject("ArtMesh2", "Body");
@@ -1436,14 +1569,27 @@ class VerifiedEditorFileCommandOperationsTest {
         Consumer<File> templateApplier = appliedTemplates::add;
 
         VerifiedTypedEditorCommandOperations ops(final String version) {
+            return new VerifiedTypedEditorCommandOperations(
+                    fileResolver(version),
+                    fileModelResolver(version),
+                    VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE,
+                    null,
+                    authoringWriter,
+                    templateApplier);
+        }
+
+        VerifiedMemberResolver fileResolver(final String version) {
             FakeApp.INSTANCE = app;
-            VerifiedMemberResolver fileResolver = TestVerifiedResolvers.create(
+            return TestVerifiedResolvers.create(
                     version,
                     "adapter.editor-ui.file-commands",
                     Set.of("cubism.editor-ui.file-commands"),
                     fileSelectors(version),
                     FakeHost.class.getClassLoader());
-            VerifiedMemberResolver modelResolver = TestVerifiedResolvers.create(
+        }
+
+        VerifiedMemberResolver fileModelResolver(final String version) {
+            return TestVerifiedResolvers.create(
                     version,
                     EditorMocExportSelectorContract.ADAPTER_SLICE_ID,
                     Set.of(
@@ -1451,13 +1597,17 @@ class VerifiedEditorFileCommandOperationsTest {
                             EditorMocExportSelectorContract.DISPLAY_INFO_CAPABILITY_ID),
                     mocSelectors(version),
                     FakeHost.class.getClassLoader());
-            return new VerifiedTypedEditorCommandOperations(
-                    fileResolver,
-                    modelResolver,
+        }
+
+        VerifiedEditorFileCommandOperations fileOps(
+                final String version, final VerifiedEditorFileCommandOperations.MotionImportIo motionImportIo) {
+            return new VerifiedEditorFileCommandOperations(
+                    fileResolver(version),
+                    fileModelResolver(version),
                     VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE,
-                    null,
                     authoringWriter,
-                    templateApplier);
+                    templateApplier,
+                    motionImportIo);
         }
 
         private static List<StaticSelector> fileSelectors(final String version) {
@@ -2322,10 +2472,12 @@ class VerifiedEditorFileCommandOperationsTest {
             public static final FakeLegacyMotionImporter INSTANCE = new FakeLegacyMotionImporter();
             File lastFile;
             boolean lastOverwrite;
+            Boolean lastImportOnEdt;
 
             public FakeMotionImportResult importMotion(FakeModelTrack track, File file, boolean overwrite) {
                 this.lastFile = file;
                 this.lastOverwrite = overwrite;
+                this.lastImportOnEdt = SwingUtilities.isEventDispatchThread();
                 return new FakeMotionImportResult(1.5d, true);
             }
         }
@@ -2334,10 +2486,12 @@ class VerifiedEditorFileCommandOperationsTest {
             public static final FakeV5300MotionImporter INSTANCE = new FakeV5300MotionImporter();
             File lastFile;
             boolean lastOverwrite;
+            Boolean lastImportOnEdt;
 
             public FakeMotionImportResult importMotion(FakeModelTrack track, File file, boolean overwrite) {
                 this.lastFile = file;
                 this.lastOverwrite = overwrite;
+                this.lastImportOnEdt = SwingUtilities.isEventDispatchThread();
                 return new FakeMotionImportResult(1.5d, true);
             }
         }
@@ -2350,11 +2504,13 @@ class VerifiedEditorFileCommandOperationsTest {
             boolean simulateVersionMismatch;
             boolean simulateParseError;
             boolean lastVersionCallbackAllowed;
+            Boolean lastImportOnEdt;
 
             public FakeMotionImportResult importMotion(
                     FakeModelTrack track, File file, boolean overwrite, FakeMotionImportCallback callback) {
                 this.lastFile = file;
                 this.lastOverwrite = overwrite;
+                this.lastImportOnEdt = SwingUtilities.isEventDispatchThread();
                 try {
                     this.lastReadContent = Files.readString(file.toPath(), StandardCharsets.UTF_8);
                 } catch (IOException ignored) {

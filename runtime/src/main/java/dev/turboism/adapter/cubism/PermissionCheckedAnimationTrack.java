@@ -7,6 +7,7 @@ import dev.turboism.sdk.cubism.model.AnimationEyeBlinkEffect;
 import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
 import dev.turboism.sdk.cubism.model.AnimationFormEditEffect;
 import dev.turboism.sdk.cubism.model.AnimationLipSyncEffect;
+import dev.turboism.sdk.cubism.model.AnimationSceneTrackSettings;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
@@ -357,5 +358,27 @@ final class PermissionCheckedAnimationTrack implements AnimationTrack {
         facade.requireModelWrite("model.animationTrack.setFormEditEffect");
         facade.runSemanticConfirmed(
                 CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setFormEditEffect(effect));
+    }
+
+    @Override
+    public Optional<AnimationSceneTrackSettings> sceneTrackSettings() {
+        facade.requireModelRead("model.animationTrack.sceneTrackSettings");
+        return delegate.sceneTrackSettings();
+    }
+
+    @Override
+    public void setWorkAreaReferenced(final boolean referenced) {
+        facade.requireModelWrite("model.animationTrack.setWorkAreaReferenced");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_TRACK,
+                delegate.guid(),
+                () -> delegate.setWorkAreaReferenced(referenced));
+    }
+
+    @Override
+    public void setTimeRemapped(final boolean enabled) {
+        facade.requireModelWrite("model.animationTrack.setTimeRemapped");
+        facade.runSemanticConfirmed(
+                CubismOperation.UPDATE_ANIMATION_TRACK, delegate.guid(), () -> delegate.setTimeRemapped(enabled));
     }
 }
