@@ -40,7 +40,90 @@ class HistoryVocabularyTest {
                 .degradation("history.swing.tier1-projected")
                 .map(HistoryVocabulary.DegradationEntry::preferDomainTarget)
                 .orElse(false));
+        assertTrue(vocabulary.valueTokens().size() >= 25, "expected declared structured value tokens");
+        assertTrue(vocabulary.subEditorDomains().size() >= 19, "expected Swing and native sub-editor domains");
+        assertTrue(vocabulary.valueToken("BOOL_TRUE").isPresent());
+        assertTrue(vocabulary.valueToken("REVERSED").isPresent());
+        assertTrue(vocabulary.valueToken("IMAGE_SIZE").isPresent());
+        assertTrue(vocabulary.valueToken("FORM_ANIMATION_ALL_FRAMES").isPresent());
+        assertTrue(vocabulary.valueToken("SUMMARY_LIST").isPresent());
+        assertEquals(
+                "SWING.PHYSICS",
+                vocabulary
+                        .subEditorDomainForTarget("PHYSICS_SETTINGS")
+                        .orElseThrow()
+                        .domain());
+        assertEquals(
+                "MOTION_SYNC",
+                vocabulary.subEditorDomainForTarget("MOTION_SYNC").orElseThrow().domain());
+        assertEquals(
+                "ANIMATION",
+                vocabulary
+                        .subEditorDomainForTarget("ANIMATION_TRACK")
+                        .orElseThrow()
+                        .domain());
+        assertEquals(
+                "BLEND_SHAPE",
+                vocabulary
+                        .subEditorDomainForTarget("BLEND_SHAPE_BINDING")
+                        .orElseThrow()
+                        .domain());
+        assertEquals(
+                "AUTO_YURE",
+                vocabulary.subEditorDomainForTarget("AUTO_YURE").orElseThrow().domain());
+        assertEquals(
+                "DEFORM_PATH",
+                vocabulary.subEditorDomainForTarget("DEFORM_PATH").orElseThrow().domain());
         assertFalse(vocabulary.requiredI18nKeys().isEmpty());
+        for (final HistoryVocabulary.ValueTokenEntry token :
+                vocabulary.valueTokens().values()) {
+            assertTrue(
+                    vocabulary.requiredI18nKeys().contains(token.i18nKey()),
+                    "requiredI18nKeys missing valueToken key: " + token.i18nKey());
+        }
+        for (final HistoryVocabulary.SubEditorDomainEntry domain :
+                vocabulary.subEditorDomains().values()) {
+            assertTrue(
+                    vocabulary.requiredI18nKeys().contains(domain.i18nKey()),
+                    "requiredI18nKeys missing subEditorDomain key: " + domain.i18nKey());
+        }
+    }
+
+    @Test
+    void valueTokenEncodeAndParseRoundTripsNestedAndEscapedArguments() {
+        final HistoryVocabulary vocabulary = HistoryVocabulary.standard();
+
+        assertEquals("@hv:BOOL_TRUE", HistoryVocabulary.encodeBoolean(true));
+        assertEquals("@hv:BOOL_FALSE", HistoryVocabulary.encodeBoolean(false));
+
+        final HistoryVocabulary.ParsedValueToken boolTrue = vocabulary
+                .parseValueToken(HistoryVocabulary.encodeBoolean(true))
+                .orElseThrow();
+        assertEquals("BOOL_TRUE", boolTrue.entry().name());
+        assertTrue(boolTrue.arguments().isEmpty());
+
+        final String itemCount = HistoryVocabulary.encodeValueToken("ITEM_COUNT", "3");
+        final String reversed = HistoryVocabulary.encodeValueToken("REVERSED", itemCount);
+        final HistoryVocabulary.ParsedValueToken parsedReversed =
+                vocabulary.parseValueToken(reversed).orElseThrow();
+        assertEquals("REVERSED", parsedReversed.entry().name());
+        assertEquals(java.util.List.of(itemCount), parsedReversed.arguments());
+        final HistoryVocabulary.ParsedValueToken parsedInner =
+                vocabulary.parseValueToken(parsedReversed.arguments().get(0)).orElseThrow();
+        assertEquals("ITEM_COUNT", parsedInner.entry().name());
+        assertEquals(java.util.List.of("3"), parsedInner.arguments());
+
+        final String escaped = HistoryVocabulary.encodeValueToken("AUTO_YURE_PARAM", "Param(A,B)\\1");
+        final HistoryVocabulary.ParsedValueToken parsedEscaped =
+                vocabulary.parseValueToken(escaped).orElseThrow();
+        assertEquals(java.util.List.of("Param(A,B)\\1"), parsedEscaped.arguments());
+
+        assertTrue(vocabulary.parseValueToken("plain text").isEmpty());
+        assertTrue(vocabulary.parseValueToken("@hv:UNKNOWN_TOKEN").isEmpty());
+        assertTrue(vocabulary.parseValueToken("@hv:IMAGE_SIZE(1024)").isEmpty());
+        assertTrue(vocabulary.parseValueToken("@hv:IMAGE_SIZE(1024,1024").isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> HistoryVocabulary.encodeValueToken("UNDECLARED_TOKEN"));
+        assertThrows(IllegalArgumentException.class, () -> HistoryVocabulary.encodeValueToken("IMAGE_SIZE", "1024"));
     }
 
     @Test
@@ -54,6 +137,12 @@ class HistoryVocabularyTest {
         assertThrows(
                 UnsupportedOperationException.class,
                 () -> vocabulary.degradations().clear());
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> vocabulary.valueTokens().clear());
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> vocabulary.subEditorDomains().clear());
         assertThrows(
                 UnsupportedOperationException.class,
                 () -> vocabulary.requiredI18nKeys().clear());

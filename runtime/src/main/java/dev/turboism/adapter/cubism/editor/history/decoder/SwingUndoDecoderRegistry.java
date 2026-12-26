@@ -232,16 +232,14 @@ public final class SwingUndoDecoderRegistry {
             }
 
             if (isExactInstance(resolver, EditorSwingHistorySliceLoader.NATIVE_BRIDGE_CLASS_ALIAS, edit)) {
-                final String rawBridgeLabel = presentationName(edit);
-                final String bridgeLabel = DEFAULT_PRESENTATION_NAME.equals(rawBridgeLabel) ? label : rawBridgeLabel;
                 final Optional<HistoryEntryDetail> bridged =
-                        decodeNativeBridge(resolver, edit, bridgeLabel, label, budget, depth);
+                        decodeNativeBridge(resolver, edit, label, label, budget, depth);
                 if (bridged.isPresent()) {
                     final HistoryEntryDetail detail = bridged.orElseThrow();
                     final boolean limited = detail.degradationCode()
                             .filter("history.swing.depth-or-node-limit"::equals)
                             .isPresent();
-                    return new SwingDecodeResult(limited ? label : bridgeLabel, significant, domain, detail, !limited);
+                    return new SwingDecodeResult(label, significant, domain, detail, !limited);
                 }
             }
 

@@ -1,10 +1,8 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
-import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.MAX_ID_LENGTH;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.OBJECT_CONTEXT;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.authorized;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.formatValue;
-import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.optionalText;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.readField;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.summary;
 
@@ -16,6 +14,7 @@ import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -249,7 +248,7 @@ final class SwingLegacyUiUndoDecoder {
                 case RESET_FALSE -> {
                     declaredResetFalse++;
                     if (raw.isPresent() && raw.orElseThrow() instanceof Boolean flag) {
-                        resetFalseBefore = Optional.of(String.valueOf(flag));
+                        resetFalseBefore = Optional.of(HistoryVocabulary.encodeBoolean(flag));
                     } else if (raw.isPresent()) {
                         sawOpaqueValue = true;
                     }
@@ -275,19 +274,17 @@ final class SwingLegacyUiUndoDecoder {
             }
         }
 
-        final Optional<String> targetId = !targetValues.isEmpty()
-                ? Optional.of(targetValues.get(0))
-                : optionalText(descriptor.slug(), MAX_ID_LENGTH);
+        final Optional<String> targetId = !targetValues.isEmpty() ? Optional.of(targetValues.get(0)) : Optional.empty();
         final Optional<String> targetDisplayName =
                 targetValues.size() > 1 ? Optional.of(targetValues.get(1)) : Optional.empty();
         final HistoryTarget target = new HistoryTarget("LEGACY_UI_EDIT", targetId, targetDisplayName);
 
         final boolean hasBeforeAfterRoles = declaredBefore > 0 && declaredAfter > 0;
         final Optional<String> beforeText = declaredBefore > 0 && beforeValues.size() == declaredBefore
-                ? Optional.of(String.join(", ", beforeValues))
+                ? Optional.of(joinValues(beforeValues))
                 : Optional.empty();
         final Optional<String> afterText = declaredAfter > 0 && afterValues.size() == declaredAfter
-                ? Optional.of(String.join(", ", afterValues))
+                ? Optional.of(joinValues(afterValues))
                 : Optional.empty();
 
         if (hasBeforeAfterRoles && beforeText.isPresent() && afterText.isPresent()) {
@@ -302,7 +299,7 @@ final class SwingLegacyUiUndoDecoder {
         }
 
         final Optional<String> auxSummary =
-                !auxiliaryValues.isEmpty() ? Optional.of(String.join(", ", auxiliaryValues)) : Optional.empty();
+                !auxiliaryValues.isEmpty() ? Optional.of(joinValues(auxiliaryValues)) : Optional.empty();
 
         if (declaredAddFlag > 0
                 && addFlagValue.isPresent()
@@ -375,7 +372,11 @@ final class SwingLegacyUiUndoDecoder {
                     HistoryAction.DetailLevel.FULL,
                     HistoryOrigin.hostUnattributed(),
                     List.of(target),
-                    List.of(HistoryChange.set(0, "legacyUiState", resetFalseBefore.orElseThrow(), "false")),
+                    List.of(HistoryChange.set(
+                            0,
+                            "legacyUiState",
+                            resetFalseBefore.orElseThrow(),
+                            HistoryVocabulary.encodeBoolean(false))),
                     Optional.empty(),
                     Optional.empty());
         }
@@ -384,22 +385,21 @@ final class SwingLegacyUiUndoDecoder {
                 && involutionValues.size() == declaredInvolution
                 && !targetValues.isEmpty()
                 && !sawOpaqueValue) {
-            final String countText = String.join(", ", involutionValues);
+            final String countText = joinValues(involutionValues);
             return new HistoryEntryDetail(
                     summary(label),
                     HistoryAction.DetailLevel.FULL,
                     HistoryOrigin.hostUnattributed(),
                     List.of(target),
-                    List.of(HistoryChange.set(0, "legacyUiState", countText, "reversed(" + countText + ")")),
+                    List.of(HistoryChange.set(
+                            0, "legacyUiState", countText, HistoryVocabulary.encodeValueToken("REVERSED", countText))),
                     Optional.empty(),
                     Optional.empty());
         }
 
         final Optional<String> partialAfter = afterText
                 .or(() -> auxSummary)
-                .or(() -> !involutionValues.isEmpty()
-                        ? Optional.of(String.join(", ", involutionValues))
-                        : Optional.empty())
+                .or(() -> !involutionValues.isEmpty() ? Optional.of(joinValues(involutionValues)) : Optional.empty())
                 .or(() -> beforeText);
 
         final String diagnosticCode;
@@ -493,5 +493,12 @@ final class SwingLegacyUiUndoDecoder {
             order = Integer.MAX_VALUE;
         }
         return new LegacySlot(order, alias, SlotRole.fromToken(roleText));
+    }
+
+    private static String joinValues(final List<String> values) {
+        if (values.size() == 1) {
+            return values.get(0);
+        }
+        return HistoryVocabulary.encodeValueToken("SUMMARY_LIST", values);
     }
 }

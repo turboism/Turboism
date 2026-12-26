@@ -848,9 +848,12 @@ final class SwingUndoDecoderRegistryTest {
         assertEquals(
                 Optional.of("MainModel"), canvasResult.detail().targets().get(0).id());
         assertEquals(
-                Optional.of("512, 512"), canvasResult.detail().changes().get(0).before());
+                Optional.of(dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST", "512", "512")),
+                canvasResult.detail().changes().get(0).before());
         assertEquals(
-                Optional.of("1024, 2048"),
+                Optional.of(dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST", "1024", "2048")),
                 canvasResult.detail().changes().get(0).after());
 
         // 2) <3-slot legacy-ui classes (jp/live2d/cubism/f/c and jp/live2d/cubism/f/x) must NEVER falsely
@@ -941,7 +944,10 @@ final class SwingUndoDecoderRegistryTest {
         // 4) BufferedImage and File safe formatting, plus opaque host object honest PARTIAL degradation
         final java.awt.image.BufferedImage bufferedImage =
                 new java.awt.image.BufferedImage(64, 32, java.awt.image.BufferedImage.TYPE_INT_ARGB);
-        assertEquals(Optional.of("image[64x32]"), SwingUndoDecoderSupport.formatValue(resolver, bufferedImage));
+        assertEquals(
+                Optional.of(
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("IMAGE_SIZE", "64", "32")),
+                SwingUndoDecoderSupport.formatValue(resolver, bufferedImage));
         assertEquals(
                 Optional.of("texture.png"),
                 SwingUndoDecoderSupport.formatValue(resolver, new java.io.File("/tmp/texture.png")));
@@ -1266,7 +1272,8 @@ final class SwingUndoDecoderRegistryTest {
                 HistoryChange.Operation.ADD,
                 fuAddResult.detail().changes().get(0).operation());
         assertEquals(
-                Optional.of("items[2]"), fuAddResult.detail().changes().get(0).after());
+                Optional.of(dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("ITEM_COUNT", "2")),
+                fuAddResult.detail().changes().get(0).after());
 
         setField(fuEdit, "c", false);
         final SwingUndoDecoderRegistry.SwingDecodeResult fuRemoveResult = registry.decode(resolver, fuEdit);
@@ -1275,7 +1282,7 @@ final class SwingUndoDecoderRegistryTest {
                 HistoryChange.Operation.REMOVE,
                 fuRemoveResult.detail().changes().get(0).operation());
         assertEquals(
-                Optional.of("items[2]"),
+                Optional.of(dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("ITEM_COUNT", "2")),
                 fuRemoveResult.detail().changes().get(0).before());
 
         // 5) jp/live2d/cubism/f/v: unconditional ADD_TARGET
@@ -1312,7 +1319,7 @@ final class SwingUndoDecoderRegistryTest {
                 HistoryChange.Operation.ADD,
                 fwTrueResult.detail().changes().get(0).operation());
         assertEquals(
-                Optional.of("textures[4]"),
+                Optional.of(dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("TEXTURE_COUNT", "4")),
                 fwTrueResult.detail().targets().get(0).id());
         assertEquals(
                 Optional.of("Atlas0 (2048x2048)"),
@@ -1387,9 +1394,12 @@ final class SwingUndoDecoderRegistryTest {
         assertEquals(
                 HistoryChange.Operation.SET,
                 fmFullResult.detail().changes().get(0).operation());
-        assertEquals(Optional.of("true"), fmFullResult.detail().changes().get(0).before());
         assertEquals(
-                Optional.of("false"), fmFullResult.detail().changes().get(0).after());
+                Optional.of(dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(true)),
+                fmFullResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(false)),
+                fmFullResult.detail().changes().get(0).after());
 
         // 9) jp/live2d/cubism/f/y: INVOLUTION pivot reversal
         final StaticSelector fyClassSel =
@@ -1421,9 +1431,13 @@ final class SwingUndoDecoderRegistryTest {
         assertEquals(HistoryAction.DetailLevel.FULL, fyResult.detail().detailLevel());
         assertEquals(
                 HistoryChange.Operation.SET, fyResult.detail().changes().get(0).operation());
-        assertEquals(Optional.of("items[3]"), fyResult.detail().changes().get(0).before());
         assertEquals(
-                Optional.of("reversed(items[3])"),
+                Optional.of(dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("ITEM_COUNT", "3")),
+                fyResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                        "REVERSED",
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("ITEM_COUNT", "3"))),
                 fyResult.detail().changes().get(0).after());
         assertEquals(
                 Optional.of("ArtMeshEye"), fyResult.detail().targets().get(0).id());
@@ -1557,14 +1571,14 @@ final class SwingUndoDecoderRegistryTest {
         final SwingUndoDecoderRegistry.SwingDecodeResult unwrapped = bridgingRegistry.decode(swingResolver, bridgeEdit);
         assertTrue(unwrapped.tier2(), "bridge wrapper with native resolver must unwrap via native decoder");
         assertEquals(SwingUndoDomainClassifier.BRIDGE_DOMAIN, unwrapped.domain());
-        assertEquals("Native Bridge Edit", unwrapped.label());
-        assertEquals("Native Bridge Edit", unwrapped.detail().summary());
+        assertEquals(SwingUndoDomainClassifier.BRIDGE_DOMAIN, unwrapped.label());
+        assertEquals(SwingUndoDomainClassifier.BRIDGE_DOMAIN, unwrapped.detail().summary());
         assertNotEquals(
                 Optional.of("history.swing.tier1-projected"), unwrapped.detail().degradationCode());
         assertEquals("DOCUMENT", unwrapped.detail().targets().get(0).type());
 
-        // 2b) Japanese host presentationName is sanitized and preserved for bridge wrappers, while blank falls back
-        // to SWING.BRIDGE
+        // 2b) Japanese host presentationName must NOT leak into bridge wrapper labels or summaries;
+        // both non-blank and blank bridge wrappers normalize to SWING.BRIDGE.
         final Class<?> jpBridgeClass = defineUndoEditWithFields(
                 loader,
                 bridgeClassSel.ownerInternalName() + "$JpLabelTest",
@@ -1608,10 +1622,9 @@ final class SwingUndoDecoderRegistryTest {
         final SwingUndoDecoderRegistry.SwingDecodeResult jpUnwrapped =
                 bridgingRegistry.decode(jpSwingResolver, jpBridgeEdit);
         assertTrue(jpUnwrapped.tier2());
-        assertEquals("\u4e0d\u900f\u660e\u5ea6\u3092\u5909\u66f4", jpUnwrapped.label());
+        assertEquals(SwingUndoDomainClassifier.BRIDGE_DOMAIN, jpUnwrapped.label());
         assertEquals(
-                "\u4e0d\u900f\u660e\u5ea6\u3092\u5909\u66f4",
-                jpUnwrapped.detail().summary());
+                SwingUndoDomainClassifier.BRIDGE_DOMAIN, jpUnwrapped.detail().summary());
 
         final Class<?> blankBridgeClass = defineUndoEditWithFields(
                 loader,

@@ -175,8 +175,8 @@ class HistoryPanelServiceTest {
                 .get(0);
 
         assertNotNull(toggle.inlineLabel());
-        assertEquals("Artmesh icon Face shadow Set multiply color", toggle.label());
-        assertFalse(toggle.label().contains("#66ccff"), toggle.label());
+        assertEquals("Artmesh icon Face shadow Set multiply color (#66ccff) \u00b7 default shape", toggle.label());
+        assertTrue(toggle.label().contains("#66ccff"), toggle.label());
         assertFalse(toggle.label().contains("Host technical label"), toggle.label());
     }
 
@@ -226,9 +226,11 @@ class HistoryPanelServiceTest {
                 .get(0);
 
         assertNotNull(toggle.inlineLabel());
-        assertEquals("Artmesh icon Face shadow Set multiply color", toggle.label());
-        assertFalse(toggle.label().contains("Angle X=30"), toggle.label());
-        assertFalse(toggle.label().contains("#ffffff"), toggle.label());
+        assertEquals(
+                "Artmesh icon Face shadow Set multiply color (#ffffff \u2192 #66ccff) \u00b7 keyform [Angle X=30, Angle Y=-10]",
+                toggle.label());
+        assertTrue(toggle.label().contains("Angle X=30"), toggle.label());
+        assertTrue(toggle.label().contains("#ffffff"), toggle.label());
     }
 
     @Test
@@ -641,7 +643,7 @@ class HistoryPanelServiceTest {
 
         assertNotNull(row.inlineLabel());
         assertEquals(HistoryPanelService.moveActionId("max-name"), row.actionId());
-        assertEquals("Artmesh icon " + maxName + " Set multiply color", row.label());
+        assertEquals("Artmesh icon " + maxName + " Set multiply color (before \u2192 after)", row.label());
         assertEquals(row.label(), row.inlineLabel().fallbackText());
         assertTrue(
                 row.inlineLabel().runs().stream()
@@ -1537,7 +1539,7 @@ class HistoryPanelServiceTest {
                         Optional.empty()));
         final HistorySnapshot snapshot = available(1, 1, 1, List.of(entry), true, false);
         final String label = toggles(render(snapshot)).get(0).label();
-        assertEquals("Contour Set brush", label);
+        assertEquals("Contour Set brush (brush-a \u2192 brush-b)", label);
         assertFalse(label.contains("Raw ArtPath Brush"), label);
     }
 
@@ -2294,7 +2296,8 @@ class HistoryPanelServiceTest {
         final List<PanelView.Toggle> rows = toggles(panelService.render(snapshot));
 
         assertEquals(2, rows.size());
-        assertEquals("Artmesh icon Eye Set opacity", rows.get(0).label());
+        assertEquals(
+                "Artmesh icon Eye Set opacity (1.0 \u2192 0.5)", rows.get(0).label());
         assertFalse(rows.get(0).label().contains(japaneseHostLabel), rows.get(0).label());
         assertFalse(panelService.entryActionLabel(bridgedNativeEntry).contains(japaneseHostLabel));
 
@@ -2303,6 +2306,214 @@ class HistoryPanelServiceTest {
                 "expected localized bridge headline in: " + rows.get(1).label());
         assertFalse(rows.get(1).label().contains(japaneseHostLabel), rows.get(1).label());
         assertFalse(panelService.entryActionLabel(bridgedFallbackEntry).contains(japaneseHostLabel));
+    }
+
+    @Test
+    void namedPartialMultiChangeRowRetainsSemanticActionInsteadOfDegradingToFallback() {
+        final HistoryEntryDetail detail = new HistoryEntryDetail(
+                "Raw host partial label",
+                HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("ART_MESH", Optional.of("ArtMesh1"), Optional.of("HairMesh"))),
+                List.of(HistoryChange.set(0, "opacity", "0.2", "0.8"), HistoryChange.set(0, "drawOrder", "100", "200")),
+                Optional.empty(),
+                Optional.of("history.capture.before-unavailable"));
+        final HistoryEntry entry = new HistoryEntry(
+                0,
+                "Raw host partial label",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("named-partial-multi")),
+                Optional.empty(),
+                detail);
+        final HistorySnapshot snapshot = available(1, 1, 1, List.of(entry), true, false);
+        final PanelView.Toggle row = toggles(renderWithBundle(snapshot)).get(0);
+
+        assertTrue(row.label().contains("HairMesh"), row.label());
+        assertTrue(row.label().contains("Set opacity"), row.label());
+        assertTrue(row.label().endsWith(" +1"), row.label());
+        assertFalse(row.label().contains("Partial edit"), row.label());
+        assertFalse(row.label().contains("Raw host partial label"), row.label());
+    }
+
+    @Test
+    void groupedMultiTargetLabelRendersNonIconDeclaredTargetsWithoutDegradingToGroupedEdit() {
+        final HistoryEntryDetail childA = new HistoryEntryDetail(
+                "Param A",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("PARAMETER", Optional.of("ParamAngleX"), Optional.of("Angle X"))),
+                List.of(HistoryChange.set(0, "value", "0", "15")),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntryDetail childB = new HistoryEntryDetail(
+                "Param B",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget("PARAMETER", Optional.of("ParamAngleY"), Optional.of("Angle Y"))),
+                List.of(HistoryChange.set(0, "value", "0", "-10")),
+                Optional.empty(),
+                Optional.empty());
+        final HistoryEntryDetail group = new HistoryEntryDetail(
+                "Raw group",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                Optional.of(new HistoryGroup(Optional.empty(), 2, List.of(childA, childB), false)),
+                Optional.empty());
+        final HistoryEntry entry = new HistoryEntry(
+                0,
+                "Raw group",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("group-params")),
+                Optional.empty(),
+                group);
+        final HistorySnapshot snapshot = available(1, 1, 1, List.of(entry), true, false);
+        final PanelView.Toggle row = toggles(renderWithBundle(snapshot)).get(0);
+
+        assertNotNull(row.inlineLabel(), "non-icon multi-target group should produce UiInlineLabel");
+        assertEquals("Angle X, Angle Y Set value (0 \u2192 15)", row.label());
+        assertFalse(row.label().contains("Grouped edit"), row.label());
+    }
+
+    @Test
+    void subEditorHeaderResolvesNativeSubEditorDomainsDeclaratively() {
+        final HistoryEntry motionSyncEntry = new HistoryEntry(
+                0,
+                "MotionSync",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("ms-0")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "MotionSync",
+                        HistoryAction.DetailLevel.FULL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(new HistoryTarget("MOTION_SYNC", Optional.of("ms-1"), Optional.of("LipSync"))),
+                        List.of(HistoryChange.set(0, "settings", "1", "2")),
+                        Optional.empty(),
+                        Optional.empty()));
+        final HistoryEntry animationEntry = new HistoryEntry(
+                0,
+                "Animation",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("anim-0")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Animation",
+                        HistoryAction.DetailLevel.FULL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(new HistoryTarget("ANIMATION_TRACK", Optional.of("t-1"), Optional.of("Idle"))),
+                        List.of(HistoryChange.set(0, "trackName", "A", "B")),
+                        Optional.empty(),
+                        Optional.empty()));
+        final HistoryEntry blendShapeEntry = new HistoryEntry(
+                0,
+                "BlendShape",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("bs-0")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "BlendShape",
+                        HistoryAction.DetailLevel.FULL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(new HistoryTarget("BLEND_SHAPE_KEYFORM", Optional.of("bs-1"), Optional.of("Smile"))),
+                        List.of(HistoryChange.set(0, "keyValue", "0", "1")),
+                        Optional.empty(),
+                        Optional.empty()));
+
+        final HistorySnapshot main = available(1, 1, 0, List.of(), false, false);
+        final HistorySnapshot msSub = available(2, 1, 1, List.of(motionSyncEntry), true, false);
+        final HistorySnapshot animSub = available(3, 1, 1, List.of(animationEntry), true, false);
+        final HistorySnapshot bsSub = available(4, 1, 1, List.of(blendShapeEntry), true, false);
+
+        final HistoryPanelService panelService = service(
+                new FakeHistory(main, List.of(msSub, animSub, bsSub)),
+                new RecordingUiHost(),
+                bundleLocalization("messages"));
+        final String rendered = flatten(panelService.render(main, List.of(msSub, animSub, bsSub)));
+
+        assertTrue(rendered.contains("MotionSync (1)"), rendered);
+        assertTrue(rendered.contains("Animation Editor (1)"), rendered);
+        assertTrue(rendered.contains("BlendShape Editor (1)"), rendered);
+        assertFalse(rendered.contains("Sub-editor History (1)"), rendered);
+    }
+
+    @Test
+    void structuredValueTokensLocalizeRecursivelyAndFallbackGracefullyOnLongValues() {
+        final String nestedValue = dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                "SUMMARY_LIST",
+                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                        "AUTO_YURE_SYNC", dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(true)),
+                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("IMAGE_SIZE", "64", "32"),
+                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                        "REVERSED",
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("ITEM_COUNT", "3")));
+        final HistoryEntry tokenEntry = new HistoryEntry(
+                0,
+                "Token edit",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("tok-0")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Token edit",
+                        HistoryAction.DetailLevel.FULL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(new HistoryTarget("AUTO_YURE", Optional.of("ay-1"), Optional.of("HairSway"))),
+                        List.of(HistoryChange.set(
+                                0,
+                                "autoYureConfig",
+                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(false),
+                                nestedValue)),
+                        Optional.empty(),
+                        Optional.empty()));
+        final String longName = "M".repeat(250);
+        final String longBefore = "a".repeat(250);
+        final String longAfter = "b".repeat(250);
+        final List<HistoryParameterCoordinate> manyCoordinates = new ArrayList<>();
+        for (int i = 0; i < 18; i++) {
+            manyCoordinates.add(new HistoryParameterCoordinate(
+                    new HistoryTarget("PARAMETER", Optional.of("P" + i), Optional.of("P".repeat(240))), "10"));
+        }
+        final HistoryEditContext longKeyform =
+                new HistoryEditContext(HistoryEditContext.Kind.KEYFORM, Optional.of("kf-1"), manyCoordinates);
+        final HistoryEntry overflowEntry = new HistoryEntry(
+                1,
+                "Overflow edit",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("ovr-1")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Overflow edit",
+                        HistoryAction.DetailLevel.FULL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(new HistoryTarget("ART_MESH", Optional.of("m-1"), Optional.of(longName))),
+                        List.of(new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("opacity"),
+                                Optional.of(longBefore),
+                                Optional.of(longAfter),
+                                longKeyform)),
+                        Optional.empty(),
+                        Optional.empty()));
+
+        final HistorySnapshot snapshot = available(1, 2, 2, List.of(tokenEntry, overflowEntry), true, false);
+        final List<PanelView.Toggle> rows = toggles(renderWithBundle(snapshot));
+
+        assertEquals(
+                "HairSway Set Auto Sway Settings (No \u2192 Sync: Yes, Image (64\u00d732), Reversed (3 items))",
+                rows.get(0).label());
+        assertFalse(rows.get(0).label().contains("@hv:"), rows.get(0).label());
+
+        assertNotNull(rows.get(1).inlineLabel(), "overflowing value must fall back gracefully to concise rich label");
+        assertEquals("Artmesh icon " + longName + " Set opacity", rows.get(1).label());
     }
 
     private static PanelView renderWithBundle(final HistorySnapshot snapshot) {
