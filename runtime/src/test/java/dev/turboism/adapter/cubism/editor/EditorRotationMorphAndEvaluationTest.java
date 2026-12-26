@@ -3,10 +3,13 @@ package dev.turboism.adapter.cubism.editor;
 import static dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome.*;
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.RotationDeformerForm;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -158,6 +161,33 @@ class EditorRotationMorphAndEvaluationTest {
                             .outcome());
             final var afterMorph = access.read(new DeformerId("rot"), f.source, instance, f.model);
             assertTrue(afterMorph.hasMorphTargets());
+        });
+    }
+
+    @Test
+    void evaluatedSnapshotRejectsOffEdtAndFormatsUnauthorizedDiagnostics() throws Exception {
+        final var unauthorized = TestVerifiedResolvers.create(
+                "5.3.04",
+                "adapter.editor-model.read",
+                Set.of("cubism.editor-model.unrelated"),
+                List.of(StaticSelector.classSelector(
+                        "cubism.editor-model.unrelated",
+                        EditorRotationEvaluationAccess.class.getName().replace('.', '/'))),
+                EditorRotationEvaluationAccess.class.getClassLoader());
+        final var access = new EditorRotationEvaluationAccess(unauthorized);
+
+        final var offEdt = assertThrows(
+                IllegalStateException.class,
+                () -> access.read(new DeformerId("rot"), new Object(), new Object(), new Object()));
+        assertEquals("Evaluated Rotation reads require the Editor thread", offEdt.getMessage());
+
+        edt(true, f -> {
+            final var denied = assertThrows(
+                    UnsupportedOperationException.class,
+                    () -> access.read(new DeformerId("rot"), f.source, new Object(), f.model));
+            assertTrue(denied.getMessage().startsWith("Verified evaluated Rotation reads are unavailable (admitted="));
+            assertTrue(denied.getMessage().contains("missing=["));
+            assertTrue(denied.getMessage().contains(EditorDeformerEvaluationSupport.CALCULATED_FORM));
         });
     }
 
