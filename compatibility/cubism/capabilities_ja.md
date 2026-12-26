@@ -62,6 +62,8 @@
 - `cubism.integration.external-app-settings.edit-toggle` (外部アプリ編集トグル): 検証済みレコードなし 5.0.00–5.0.06
 - `cubism.integration.external-app.command`: 検証済みレコードなし 5.0.00–5.0.06
 - `cubism.editor-model.alias.write`: 検証済みレコードなし 5.0.00–5.2.03
+- `cubism.editor-model.template.read`: 検証済みレコードなし 5.0.00–5.0.06
+- `cubism.editor-model.template.write`: 検証済みレコードなし 5.0.00–5.0.06
 - `cubism.host-conflict-polygons.control`: 検証済みレコードなし 5.0.00–5.2.03
 - `cubism.host-conflict-polygons.read`: 検証済みレコードなし 5.0.00–5.2.03
 - `cubism.editor-model.parameter-controller.read` (パラメータコントローラー読み取り): 検証済みレコードなし 5.0.00–5.1.03
@@ -249,6 +251,9 @@ Cubism Editor 自体に機能が存在しない確認済みホスト境界。公
 
 | サーフェス / 識別子 | 非対応バージョン | 公式導入バージョン | 理由 |
 |---|---|---|---|
+| `dev.turboism.sdk.cubism.template.ModelTemplateService` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native Model Template chooser and merge packages (com/live2d/cubism/doc/modeling/ui/template/*) were introduced in Cubism 5.1.00. |
+| `cubism.editor-model.template.read` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native Model Template chooser and directory accessors (com/live2d/cubism/doc/modeling/ui/template/chooser/*) were introduced in Cubism 5.1.00. |
+| `cubism.editor-model.template.write` | 5.0.00–5.0.06 | [5.1.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native Model Template merge configuration and apply engine (com/live2d/cubism/doc/modeling/ui/template/merge/*) were introduced in Cubism 5.1.00. |
 | `dev.turboism.sdk.cubism.model.AlphaComposition` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Alpha composition (blend modes) was introduced in Cubism 5.3. |
 | `cubism.host-conflict-polygons.read` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native host ConflictPolygon drawable interface (com/live2d/cubism/doc/model/drawable/ConflictPolygon/h) was introduced in Cubism 5.3.00. |
 | `dev.turboism.sdk.cubism.model.CubismModel#hostConflictPolygons` | 5.0.00–5.2.03 | [5.3.00](https://docs.live2d.com/zh-CHS/cubism-editor-manual/updates-history/) | Native host ConflictPolygon drawable interface (com/live2d/cubism/doc/model/drawable/ConflictPolygon/h) was introduced in Cubism 5.3.00. |

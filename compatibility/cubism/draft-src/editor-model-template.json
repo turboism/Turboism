@@ -1,0 +1,147 @@
+{
+  "family": "editor-model-template",
+  "releases": [
+    "5.1.00",
+    "5.1.01",
+    "5.1.02",
+    "5.1.03",
+    "5.2.00",
+    "5.2.01",
+    "5.2.02",
+    "5.2.03",
+    "5.3.00",
+    "5.3.01",
+    "5.3.02",
+    "5.3.03",
+    "5.3.04",
+    "5.3.05"
+  ],
+  "templates": [
+    {
+      "annotations": {
+        "confidence": "high",
+        "owner": "runtime-editor-model-template-provider",
+        "source": "derived-from-verified-record",
+        "stability": "experimental",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": false
+    },
+    {
+      "annotations": {
+        "confidence": "high",
+        "owner": "runtime-editor-model-template-provider",
+        "source": "derived-from-verified-record",
+        "stability": "experimental",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": true
+    }
+  ],
+  "entries": {
+    "cubism.editor-model.template.chooser-loader.class": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.template.chooser-loader.init": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-model.template.chooser-view.companion": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-model.template.chooser-view.local-directory": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-model.template.chooser-view.official-directory": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-model.template.id-merge-type.add": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-model.template.id-merge-type.class": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.template.id-merge-type.overwrite": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-model.template.label-merge-type.class": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-model.template.label-setting.init": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-model.template.merge-config.companion": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-model.template.merge-config.default": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-model.template.merge-config.init": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ]
+  },
+  "envelopes": [
+    {
+      "versions": "5.1.00-5.3.05",
+      "value": {
+        "cubismVersion": "${version}",
+        "format": "turboism.mapping.pack",
+        "metadata": {
+          "artifactSha256": "${artifactSha256}",
+          "capabilityCount": "${capabilityCount}",
+          "capabilityIds": "${capabilityIds}",
+          "inventoryRef": "${inventoryRef}",
+          "profileId": "${profileId}",
+          "selectorCount": "${selectorCount}",
+          "verificationId": "${verificationId}"
+        },
+        "packId": "cubism-${version}-editor-model-template",
+        "profileId": "cubism-${version}",
+        "schemaVersion": 1,
+        "status": "DRAFT"
+      }
+    }
+  ]
+}

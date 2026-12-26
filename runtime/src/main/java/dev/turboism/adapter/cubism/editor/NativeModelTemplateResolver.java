@@ -29,6 +29,8 @@ import org.objectweb.asm.Opcodes;
  * non-obfuscated anchor types across Cubism 5.x releases.
  */
 final class NativeModelTemplateResolver {
+    static final String CONTRACT_ID = "editor-model-template";
+
     /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String HOST_COMPANION_SUFFIX_MATCH = hostSymbol("companionSuffixMatch");
 
@@ -37,7 +39,6 @@ final class NativeModelTemplateResolver {
     private static final String HOST_OFFICIAL_DIRECTORY_METHOD = hostSymbol("officialDirectoryMethod");
     private static final String TEMPLATE_PKG_INTERNAL = "com/live2d/cubism/doc/modeling/ui/template/";
     private static final String TEMPLATE_PKG = "com.live2d.cubism.doc.modeling.ui.template.";
-    private static final String ID_MERGE_TYPE = "com.live2d.cubism.doc.modeling.ui.template.merge.TemplateIdMergeType";
     private static final String LABEL_COLOR = "com.live2d.cubism.doc.model.CLabelColor";
     private static final String LABEL_COLOR_TYPE = "com.live2d.cubism.doc.model.CLabelColorType";
     private static final String C_COLOR = "com.live2d.type.CColor";
@@ -73,6 +74,7 @@ final class NativeModelTemplateResolver {
             throws ReflectiveOperationException {
         final String chooserLoaderName = resolveHostClassName(cubismVersion, "chooserLoader");
         final String mergeConfigName = resolveHostClassName(cubismVersion, "mergeConfig");
+        final String idMergeTypeName = resolveHostClassName(cubismVersion, "templateIdMergeType");
         synchronized (CACHE) {
             final SoftReference<ResolvedTemplateApi> ref = CACHE.get(loader);
             final ResolvedTemplateApi cached = ref == null ? null : ref.get();
@@ -80,7 +82,8 @@ final class NativeModelTemplateResolver {
                 return cached;
             }
         }
-        final ResolvedTemplateApi resolved = resolveUncached(loader, cubismVersion, chooserLoaderName, mergeConfigName);
+        final ResolvedTemplateApi resolved =
+                resolveUncached(loader, cubismVersion, chooserLoaderName, mergeConfigName, idMergeTypeName);
         synchronized (CACHE) {
             final SoftReference<ResolvedTemplateApi> existingRef = CACHE.get(loader);
             final ResolvedTemplateApi existing = existingRef == null ? null : existingRef.get();
@@ -160,14 +163,15 @@ final class NativeModelTemplateResolver {
             final ClassLoader loader,
             final String cubismVersion,
             final String chooserLoaderName,
-            final String mergeConfigName)
+            final String mergeConfigName,
+            final String idMergeTypeName)
             throws ReflectiveOperationException {
         final Class<?> modelSourceType = load(loader, MODEL_SOURCE);
         final Class<?> completePackType = load(loader, COMPLETE_PACK);
         final Class<?> modelingDocType = load(loader, MODELING_DOC);
         final Class<?> drawableGuidType = load(loader, DRAWABLE_GUID);
         final Class<?> groupUndoType = load(loader, GROUP_UNDO);
-        final Class<?> idMergeType = load(loader, ID_MERGE_TYPE);
+        final Class<?> idMergeType = load(loader, idMergeTypeName);
         final Class<?> mergeConfigType = load(loader, mergeConfigName);
 
         final Class<?> chooserLoaderType = load(loader, chooserLoaderName);
