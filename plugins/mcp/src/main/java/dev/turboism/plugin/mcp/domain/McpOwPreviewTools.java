@@ -1,8 +1,12 @@
-package dev.turboism.plugin.mcp;
+package dev.turboism.plugin.mcp.domain;
 
-import static dev.turboism.plugin.mcp.McpSchemas.*;
-import static dev.turboism.plugin.mcp.McpWriteResults.envelope;
+import static dev.turboism.plugin.mcp.support.McpSchemas.*;
+import static dev.turboism.plugin.mcp.support.McpWriteResults.envelope;
 
+import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
+import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
+import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.owpreview.OwPreviewService;
 import dev.turboism.sdk.cubism.owpreview.OwPreviewService.BackgroundColorSnapshot;
@@ -20,9 +24,10 @@ import java.util.Objects;
  * Independent MCP tool domain for Cubism Original Workflow ({@code OWViewer}) preview canvas
  * camera, background color, translucent mode, and target FPS controls ({@value #TOOL}).
  */
-final class McpOwPreviewTools {
+public final class McpOwPreviewTools {
 
-    static final String TOOL = "turboism.ow.preview";
+    /** Cross-package constant or field for tool. */
+    public static final String TOOL = "turboism.ow.preview";
 
     private static final String ARG_ACTION = "action";
     private static final String ARG_SCALE = "scale";
@@ -63,12 +68,23 @@ final class McpOwPreviewTools {
     private final CubismFacade cubism;
     private final McpExecutionBridge execution;
 
-    McpOwPreviewTools(final CubismFacade cubism, final McpExecutionBridge execution) {
+    /**
+     * Creates a new {@code McpOwPreviewTools} instance.
+     *
+     * @param cubism the cubism facade
+     * @param execution the execution bridge
+     */
+    public McpOwPreviewTools(final CubismFacade cubism, final McpExecutionBridge execution) {
         this.cubism = Objects.requireNonNull(cubism, "cubism");
         this.execution = Objects.requireNonNull(execution, "execution");
     }
 
-    McpToolCatalog tools() {
+    /**
+     * Builds the tool catalog for Original Workflow preview controls.
+     *
+     * @return the tool catalog
+     */
+    public McpToolCatalog tools() {
         return McpToolCatalog.of(List.of(McpRegisteredTool.typed(
                 McpPhysicsDomain.toolDefinition(
                         TOOL,

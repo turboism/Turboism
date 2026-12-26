@@ -1,8 +1,12 @@
-package dev.turboism.plugin.mcp;
+package dev.turboism.plugin.mcp.domain;
 
-import static dev.turboism.plugin.mcp.McpSchemas.*;
-import static dev.turboism.plugin.mcp.McpWriteResults.envelope;
+import static dev.turboism.plugin.mcp.support.McpSchemas.*;
+import static dev.turboism.plugin.mcp.support.McpWriteResults.envelope;
 
+import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
+import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
+import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.owdiagnostics.OwDiagnosticsService;
 import dev.turboism.sdk.cubism.owdiagnostics.OwDiagnosticsService.DiagnosticsCapabilities;
@@ -18,9 +22,10 @@ import java.util.Objects;
  * Independent MCP tool domain for on-demand Cubism Original Workflow ({@code OWViewer}) model
  * statistics and render order diagnostics ({@value #TOOL}).
  */
-final class McpOwDiagnosticsTools {
+public final class McpOwDiagnosticsTools {
 
-    static final String TOOL = "turboism.ow.diagnostics";
+    /** Cross-package constant or field for tool. */
+    public static final String TOOL = "turboism.ow.diagnostics";
 
     private static final String ARG_ACTION = "action";
 
@@ -34,12 +39,23 @@ final class McpOwDiagnosticsTools {
     private final CubismFacade cubism;
     private final McpExecutionBridge execution;
 
-    McpOwDiagnosticsTools(final CubismFacade cubism, final McpExecutionBridge execution) {
+    /**
+     * Creates a new {@code McpOwDiagnosticsTools} instance.
+     *
+     * @param cubism the cubism facade
+     * @param execution the execution bridge
+     */
+    public McpOwDiagnosticsTools(final CubismFacade cubism, final McpExecutionBridge execution) {
         this.cubism = Objects.requireNonNull(cubism, "cubism");
         this.execution = Objects.requireNonNull(execution, "execution");
     }
 
-    McpToolCatalog tools() {
+    /**
+     * Builds the tool catalog for Original Workflow diagnostics.
+     *
+     * @return the tool catalog
+     */
+    public McpToolCatalog tools() {
         return McpToolCatalog.of(List.of(McpRegisteredTool.typed(
                 McpPhysicsDomain.toolDefinition(
                         TOOL,

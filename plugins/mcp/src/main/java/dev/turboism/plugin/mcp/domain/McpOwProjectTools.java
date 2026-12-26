@@ -1,8 +1,13 @@
-package dev.turboism.plugin.mcp;
+package dev.turboism.plugin.mcp.domain;
 
-import static dev.turboism.plugin.mcp.McpSchemas.*;
-import static dev.turboism.plugin.mcp.McpWriteResults.envelope;
+import static dev.turboism.plugin.mcp.support.McpSchemas.*;
+import static dev.turboism.plugin.mcp.support.McpWriteResults.envelope;
 
+import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
+import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
+import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
+import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.owproject.OwProjectService;
 import dev.turboism.sdk.cubism.owproject.OwProjectService.ProjectCapabilities;
@@ -21,9 +26,10 @@ import java.util.Set;
  * <p>Uses {@link McpFileGrantDomain} write leases for {@code save_project_as}; raw filesystem paths
  * are never accepted.</p>
  */
-final class McpOwProjectTools {
+public final class McpOwProjectTools {
 
-    static final String TOOL = "turboism.ow.project";
+    /** Cross-package constant or field for tool. */
+    public static final String TOOL = "turboism.ow.project";
 
     private static final String ARG_ACTION = "action";
     private static final String ARG_GRANT_ID = "grantId";
@@ -44,13 +50,26 @@ final class McpOwProjectTools {
     private final McpFileGrantDomain grants;
     private final McpExecutionBridge execution;
 
-    McpOwProjectTools(final CubismFacade cubism, final McpFileGrantDomain grants, final McpExecutionBridge execution) {
+    /**
+     * Creates a new {@code McpOwProjectTools} instance.
+     *
+     * @param cubism the cubism facade
+     * @param grants the file grant domain
+     * @param execution the execution bridge
+     */
+    public McpOwProjectTools(
+            final CubismFacade cubism, final McpFileGrantDomain grants, final McpExecutionBridge execution) {
         this.cubism = Objects.requireNonNull(cubism, "cubism");
         this.grants = Objects.requireNonNull(grants, "grants");
         this.execution = Objects.requireNonNull(execution, "execution");
     }
 
-    McpToolCatalog tools() {
+    /**
+     * Builds the tool catalog for Original Workflow project inspection and persistence.
+     *
+     * @return the tool catalog
+     */
+    public McpToolCatalog tools() {
         return McpToolCatalog.of(List.of(McpRegisteredTool.typed(
                 McpPhysicsDomain.toolDefinition(
                         TOOL,
