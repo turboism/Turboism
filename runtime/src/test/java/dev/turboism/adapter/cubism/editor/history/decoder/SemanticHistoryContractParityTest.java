@@ -130,6 +130,17 @@ class SemanticHistoryContractParityTest {
                     vocabulary.property(rule.defaultProperty()).isPresent(),
                     "editor-history-domains.json defaultProperty missing from HistoryVocabulary: "
                             + rule.defaultProperty());
+            for (final NativeHistoryDomainCatalog.SummaryField field : rule.summaryFields()) {
+                final Optional<HistoryVocabulary.ValueTokenEntry> token = vocabulary.valueToken(field.valueToken());
+                assertTrue(
+                        token.isPresent(),
+                        "editor-history-domains.json summaryField valueToken missing from HistoryVocabulary: "
+                                + field.valueToken());
+                assertEquals(
+                        1,
+                        token.orElseThrow().arity(),
+                        "editor-history-domains.json summaryField valueToken must have arity 1: " + field.valueToken());
+            }
         }
         for (final NativeHistoryDomainCatalog.PropertyRule rule :
                 NativeHistoryDomainCatalog.instance().properties()) {
