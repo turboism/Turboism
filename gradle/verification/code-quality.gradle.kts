@@ -133,12 +133,15 @@ tasks.register<Exec>("checkCodeQuality") {
     workingDir(rootDir)
     inputs.files(
         "scripts/test/check_code_quality.py",
+        "scripts/test/javadoc-plugin-backlog.json",
         "scripts/test/timer-guardrail-allowlist.json",
         "scripts/test/host-mapping-guardrail-allowlist.json",
         "scripts/python_sdk_template/_runtime.py",
         "scripts/preview/host-validation-tasks.json",
         "scripts/compat_matrix/constants.py",
+        "runtime/build.gradle.kts",
     )
+    inputs.files(fileTree("plugins") { include("**/build.gradle.kts") })
     inputs.files(
         fileTree("plugins") { include("*/src/main/resources/META-INF/turboism/plugin.json") }
     )

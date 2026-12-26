@@ -462,12 +462,42 @@ JAVADOC_RUNTIME_TAG_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
     "other": 99,
 }
 
+JAVADOC_PLUGIN_BACKLOG_PATH = Path(__file__).resolve().parent / "javadoc-plugin-backlog.json"
+
+
+def _load_plugin_javadoc_backlogs() -> tuple[
+    dict[str, int], dict[str, int], dict[str, int], dict[str, int]
+]:
+    """Loads per-plugin Javadoc depth and package-info ceilings from javadoc-plugin-backlog.json."""
+    if not JAVADOC_PLUGIN_BACKLOG_PATH.is_file():
+        return {}, {}, {}, {}
+    payload = json.loads(JAVADOC_PLUGIN_BACKLOG_PATH.read_text(encoding="utf-8"))
+    plugins = payload.get("plugins") or {}
+    constructors: dict[str, int] = {}
+    members: dict[str, int] = {}
+    tags: dict[str, int] = {}
+    packages: dict[str, int] = {}
+    for plugin_key, entry in sorted(plugins.items()):
+        constructors[str(plugin_key)] = int(entry.get("constructors", 0))
+        members[str(plugin_key)] = int(entry.get("members", 0))
+        tags[str(plugin_key)] = int(entry.get("tags", 0))
+        packages[str(plugin_key)] = int(entry.get("packages", 0))
+    return constructors, members, tags, packages
+
+
+(
+    JAVADOC_PLUGIN_CONSTRUCTOR_BACKLOG_BY_PLUGIN,
+    JAVADOC_PLUGIN_MEMBER_BACKLOG_BY_PLUGIN,
+    JAVADOC_PLUGIN_TAG_BACKLOG_BY_PLUGIN,
+    JAVADOC_PLUGIN_PACKAGE_INFO_BACKLOG_BY_PLUGIN,
+) = _load_plugin_javadoc_backlogs()
+
 JAVADOC_CONSTRUCTOR_BACKLOG_BY_MODULE: dict[str, int] = {
     "sdk": 0,
     "core": 0,
     "bootstrap": 0,
     "runtime": sum(JAVADOC_RUNTIME_CONSTRUCTOR_BACKLOG_BY_SUBDOMAIN.values()),
-    "plugins": 141,
+    "plugins": sum(JAVADOC_PLUGIN_CONSTRUCTOR_BACKLOG_BY_PLUGIN.values()),
     "scripts": 1,
 }
 JAVADOC_MEMBER_BACKLOG_BY_MODULE: dict[str, int] = {
@@ -475,7 +505,7 @@ JAVADOC_MEMBER_BACKLOG_BY_MODULE: dict[str, int] = {
     "core": 0,
     "bootstrap": 0,
     "runtime": sum(JAVADOC_RUNTIME_MEMBER_BACKLOG_BY_SUBDOMAIN.values()),
-    "plugins": 209,
+    "plugins": sum(JAVADOC_PLUGIN_MEMBER_BACKLOG_BY_PLUGIN.values()),
     "scripts": 541,
 }
 JAVADOC_TAG_BACKLOG_BY_MODULE: dict[str, int] = {
@@ -483,7 +513,7 @@ JAVADOC_TAG_BACKLOG_BY_MODULE: dict[str, int] = {
     "core": 0,
     "bootstrap": 0,
     "runtime": sum(JAVADOC_RUNTIME_TAG_BACKLOG_BY_SUBDOMAIN.values()),
-    "plugins": 1140,
+    "plugins": sum(JAVADOC_PLUGIN_TAG_BACKLOG_BY_PLUGIN.values()),
     "scripts": 23,
 }
 JAVADOC_PACKAGE_INFO_BACKLOG_BY_MODULE: dict[str, int] = {
@@ -491,7 +521,7 @@ JAVADOC_PACKAGE_INFO_BACKLOG_BY_MODULE: dict[str, int] = {
     "core": 0,
     "bootstrap": 0,
     "runtime": 0,
-    "plugins": 0,
+    "plugins": sum(JAVADOC_PLUGIN_PACKAGE_INFO_BACKLOG_BY_PLUGIN.values()),
     "scripts": 2,
 }
 
@@ -549,6 +579,15 @@ RATCHET_RUNTIME_SUBDOMAIN_MAPS: dict[str, tuple[str, dict[str, int]]] = {
         JAVADOC_RUNTIME_TAG_BACKLOG_BY_SUBDOMAIN,
     ),
 }
+
+RATCHET_PLUGIN_MAPS: dict[str, tuple[str, dict[str, int]]] = {
+    "javadoc-constructors": ("constructors", JAVADOC_PLUGIN_CONSTRUCTOR_BACKLOG_BY_PLUGIN),
+    "javadoc-members": ("members", JAVADOC_PLUGIN_MEMBER_BACKLOG_BY_PLUGIN),
+    "javadoc-tags": ("tags", JAVADOC_PLUGIN_TAG_BACKLOG_BY_PLUGIN),
+    "javadoc-packages": ("packages", JAVADOC_PLUGIN_PACKAGE_INFO_BACKLOG_BY_PLUGIN),
+}
+
+DOCLINT_RELAXATION_RE = re.compile(r'doclintGroups\.set\(\s*"([^"]+)"\s*\)')
 
 JAVADOC_KIND_TO_RULE = {
     "type": "javadoc",
@@ -686,7 +725,7 @@ def _format_javadoc_finding(kind: str, name: str, display: str, line: str) -> st
 
 def _missing_package_info_findings(root: Path) -> list[str]:
     failures = []
-    for relative in PRODUCTION_ROOTS:
+    for relative in PRODUCTION_ROOTS + (PLUGIN_ROOT,):
         package_dirs = sorted(
             {
                 source.parent
@@ -716,7 +755,7 @@ def _scan_javadoc_buckets(
     if include_package_info:
         sources.extend(
             source
-            for relative in PRODUCTION_ROOTS
+            for relative in PRODUCTION_ROOTS + (PLUGIN_ROOT,)
             for source in java_sources(root, relative)
             if source.name == "package-info.java"
         )
@@ -1452,6 +1491,76 @@ def _javadoc_runtime_subdomain_for_finding(finding: str) -> str:
     return "other"
 
 
+def _javadoc_plugin_for_finding(finding: str) -> str:
+    """Classify a formatted plugin Javadoc finding into its owning plugin or shared-library key."""
+    path_part = finding.rsplit(": ", 1)[-1].split(":", 1)[0]
+    parts = path_part.split("/")
+    if len(parts) >= 3 and parts[0] == PLUGIN_ROOT and parts[1] == "shared":
+        return f"shared/{parts[2]}"
+    if len(parts) >= 2 and parts[0] == PLUGIN_ROOT:
+        return parts[1]
+    return "other"
+
+
+def _find_relaxed_doclint_groups(build_file: Path) -> str | None:
+    """Returns the non-'all' doclintGroups value set in a build.gradle.kts file, or None."""
+    if not build_file.is_file():
+        return None
+    text = build_file.read_text(encoding="utf-8")
+    for line in text.splitlines():
+        code = line.split("//", 1)[0]
+        match = DOCLINT_RELAXATION_RE.search(code)
+        if match and match.group(1).strip() != "all":
+            return match.group(1).strip()
+    return None
+
+
+def _check_stale_doclint_relaxations(
+    root: Path,
+    runtime_subdomain_overrides: dict[str, dict[str, int]],
+    plugin_overrides: dict[str, dict[str, int]],
+) -> list[str]:
+    """Fail closed if :runtime or any plugin keeps a doclint relaxation after depth backlog hits 0."""
+    failures: list[str] = []
+    depth_rules = ("javadoc-constructors", "javadoc-members", "javadoc-tags")
+
+    runtime_total = sum(
+        sum(runtime_subdomain_overrides.get(rule, RATCHET_RUNTIME_SUBDOMAIN_MAPS[rule][1]).values())
+        for rule in depth_rules
+    )
+    if runtime_total == 0:
+        relaxed = _find_relaxed_doclint_groups(root / "runtime/build.gradle.kts")
+        if relaxed is not None:
+            failures.append(
+                f":runtime Javadoc depth backlogs have all reached 0, but "
+                f"runtime/build.gradle.kts still sets doclintGroups.set({relaxed!r}); "
+                "delete the transitional turboismJavadoc block so :runtime inherits "
+                "-Xdoclint:all -Xwerror"
+            )
+
+    plugins_dir = root / PLUGIN_ROOT
+    if plugins_dir.is_dir():
+        for build_file in sorted(plugins_dir.rglob("build.gradle.kts")):
+            rel_parent = build_file.parent.relative_to(plugins_dir).as_posix()
+            if rel_parent in (".", "shared"):
+                continue
+            plugin_total = sum(
+                plugin_overrides.get(rule, RATCHET_PLUGIN_MAPS[rule][1]).get(rel_parent, 0)
+                for rule in depth_rules
+            )
+            if plugin_total == 0:
+                relaxed = _find_relaxed_doclint_groups(build_file)
+                if relaxed is not None:
+                    rel_file = build_file.relative_to(root).as_posix()
+                    failures.append(
+                        f"plugins/{rel_parent} Javadoc depth backlogs have all reached 0, but "
+                        f"{rel_file} still sets doclintGroups.set({relaxed!r}); "
+                        "delete the transitional turboismJavadoc block so it inherits "
+                        "-Xdoclint:all -Xwerror"
+                    )
+    return failures
+
+
 def check_python_runtime_docstrings(root: Path) -> list[str]:
     """Require non-empty docstrings on every public class and non-underscore function/method in _runtime.py."""
     runtime_file = root / PYTHON_RUNTIME_PATH
@@ -1657,6 +1766,12 @@ def main() -> int:
         default=None,
         help="JSON object overriding :runtime per-subdomain ceilings by rule for self-tests",
     )
+    parser.add_argument(
+        "--plugin-backlog-maximums",
+        type=str,
+        default=None,
+        help="JSON object overriding per-plugin ceilings by rule for self-tests",
+    )
     args = parser.parse_args()
 
     root = Path(args.root).resolve()
@@ -1697,6 +1812,15 @@ def main() -> int:
                         counts[sub] = counts.get(sub, 0) + 1
                 for sub in RUNTIME_JAVADOC_SUBDOMAINS:
                     print(f"  runtime/{sub}: {counts[sub]}/{ceilings.get(sub, 0)}")
+            if rule in RATCHET_PLUGIN_MAPS:
+                _, plugin_ceilings = RATCHET_PLUGIN_MAPS[rule]
+                plugin_counts: dict[str, int] = {pk: 0 for pk in plugin_ceilings}
+                for failure in failures:
+                    if _javadoc_module_for_finding(failure) == "plugins":
+                        pk = _javadoc_plugin_for_finding(failure)
+                        plugin_counts[pk] = plugin_counts.get(pk, 0) + 1
+                for pk in sorted(plugin_counts):
+                    print(f"  plugins/{pk}: {plugin_counts[pk]}/{plugin_ceilings.get(pk, 0)}")
         return 0
 
     if args.ratchet and any(rule in RATCHET_CONSTANTS for rule in selected):
@@ -1740,12 +1864,32 @@ def main() -> int:
                     file=sys.stderr,
                 )
                 return 2
+        plugin_overrides: dict[str, dict[str, int]] = {}
+        if args.plugin_backlog_maximums:
+            try:
+                parsed = json.loads(args.plugin_backlog_maximums)
+                if not isinstance(parsed, dict):
+                    raise ValueError("must be a JSON object")
+                for rule_name, plug_map in parsed.items():
+                    if not isinstance(plug_map, dict):
+                        raise ValueError(f"override for {rule_name!r} must be a JSON object")
+                    plugin_overrides[str(rule_name)] = {
+                        str(plug): int(val) for plug, val in plug_map.items()
+                    }
+            except (ValueError, TypeError, json.JSONDecodeError) as error:
+                print(
+                    f"FAIL: invalid --plugin-backlog-maximums: {error}",
+                    file=sys.stderr,
+                )
+                return 2
         return _ratchet(
             results,
             selected,
             scalar_overrides,
             module_overrides,
             runtime_subdomain_overrides,
+            plugin_overrides,
+            root=root,
         )
 
     failures = [failure for rule in selected for failure in results[rule]]
@@ -1765,10 +1909,14 @@ def _ratchet(
     scalar_overrides: dict[str, int | None],
     module_overrides: dict[str, dict[str, int]] | None = None,
     runtime_subdomain_overrides: dict[str, dict[str, int]] | None = None,
+    plugin_overrides: dict[str, dict[str, int]] | None = None,
+    *,
+    root: Path | None = None,
 ) -> int:
-    """Enforces javadoc rules as per-module (and :runtime per-subdomain) non-increasing maximums."""
+    """Enforces javadoc rules as per-module, :runtime per-subdomain, and per-plugin maximums."""
     module_overrides = module_overrides or {}
     runtime_subdomain_overrides = runtime_subdomain_overrides or {}
+    plugin_overrides = plugin_overrides or {}
     ratcheted = [rule for rule in selected if rule in RATCHET_CONSTANTS]
     strict = [
         failure for rule in selected if rule not in RATCHET_CONSTANTS for failure in results[rule]
@@ -1865,7 +2013,52 @@ def _ratchet(
                         "so the ratchet keeps holding"
                     )
 
+        if rule in RATCHET_PLUGIN_MAPS and (
+            rule in plugin_overrides or rule not in module_overrides
+        ):
+            plugin_field_name, default_plugin_map = RATCHET_PLUGIN_MAPS[rule]
+            plug_ceilings = plugin_overrides.get(rule, default_plugin_map)
+            plug_grouped: dict[str, list[str]] = {pk: [] for pk in plug_ceilings}
+            for failure in grouped.get("plugins", []):
+                pk = _javadoc_plugin_for_finding(failure)
+                plug_grouped.setdefault(pk, []).append(failure)
+
+            for pk in sorted(plug_grouped):
+                plug_findings = plug_grouped[pk]
+                plug_ceiling = plug_ceilings.get(pk, 0)
+                if len(plug_findings) > plug_ceiling:
+                    exceeded = True
+                    added = len(plug_findings) - plug_ceiling
+                    print(
+                        f"FAIL: {added} new {rule} finding(s) in plugins/{pk}: "
+                        f"{len(plug_findings)} findings exceeds the recorded backlog of "
+                        f"{plug_ceiling}"
+                    )
+                    for failure in plug_findings[:20]:
+                        print(f"  {failure}")
+                elif len(plug_findings) < plug_ceiling:
+                    lowered = True
+                    print(
+                        f"FAIL: {rule} backlog in plugins/{pk} is down to {len(plug_findings)}; "
+                        f"lower scripts/test/javadoc-plugin-backlog.json "
+                        f"plugins[{pk!r}][{plugin_field_name!r}] to {len(plug_findings)} "
+                        "so the ratchet keeps holding"
+                    )
+
         summary_parts.append(f"{rule}={sum(ceilings.values())}")
+
+    depth_rules_selected = any(
+        rule in ("javadoc-constructors", "javadoc-members", "javadoc-tags")
+        and scalar_overrides.get(rule) is None
+        for rule in ratcheted
+    )
+    if root is not None and depth_rules_selected:
+        stale_relaxations = _check_stale_doclint_relaxations(
+            root, runtime_subdomain_overrides, plugin_overrides
+        )
+        for failure in stale_relaxations:
+            exceeded = True
+            print(f"FAIL: {failure}")
 
     if strict:
         print(f"\n{len(strict)} code-quality finding(s)")

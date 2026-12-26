@@ -96,6 +96,7 @@ member devCheck :compatibility-policy:javadoc
 member devCheck :event-processor:javadoc
 member devCheck :bootstrap:javadoc
 member devCheck :runtime:javadoc
+member devCheck @shared-plugin-javadoc
 member devCheck :bootstrap:test
 member devCheck :testing:integration-tests:admissionUnitTests
 
@@ -135,6 +136,7 @@ member checkCompletedCommit :compatibility-policy:javadoc
 member checkCompletedCommit :event-processor:javadoc
 member checkCompletedCommit :bootstrap:javadoc
 member checkCompletedCommit :runtime:javadoc
+member checkCompletedCommit @all-plugin-javadoc
 member checkCompletedCommit checkOfficialPluginI18nCompleteness
 member checkCompletedCommit checkOfficialPluginReadmes
 member checkCompletedCommit checkPluginApiRanges
