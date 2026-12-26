@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
+import dev.turboism.core.reflect.HostSlotRegistry;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -35,7 +36,7 @@ public final class TextureAtlasDataModelCapture implements AutoCloseable {
         }
         final boolean firstCapture = !captured;
         captured = true;
-        System.getProperties().put(key, dataModel);
+        HostSlotRegistry.put(key, dataModel);
         final boolean opensEditor = firstCapture && lifecycleEvents.claimOpenEditorAnnouncement();
         final var operation = opensEditor
                 ? dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.Operation.OPEN_EDITOR
@@ -56,9 +57,7 @@ public final class TextureAtlasDataModelCapture implements AutoCloseable {
      *         or this capture is closed
      */
     public Optional<Object> current() {
-        return closed
-                ? Optional.empty()
-                : Optional.ofNullable(System.getProperties().get(key));
+        return closed ? Optional.empty() : Optional.ofNullable(HostSlotRegistry.get(key));
     }
 
     boolean isClosed() {
@@ -68,6 +67,6 @@ public final class TextureAtlasDataModelCapture implements AutoCloseable {
     @Override
     public void close() {
         closed = true;
-        System.getProperties().remove(key);
+        HostSlotRegistry.remove(key);
     }
 }

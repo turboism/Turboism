@@ -2,6 +2,8 @@ package dev.turboism.adapter.cubism.optimization.meshedit;
 
 import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -43,12 +45,9 @@ public final class MeshSubdivideAccelerator {
     private static final String SET_POSITION_UPDATED = "setPositionUpdated";
     private static final String SET_EDGE_UPDATED = "setEdgeUpdated";
 
-    private static final ClassValue<HostBindings> BINDINGS = new ClassValue<>() {
-        @Override
-        protected HostBindings computeValue(final Class<?> meshClass) {
-            return resolveBindings(meshClass);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<HostBindings> BINDINGS = ReflectCaches.perClass(meshClass -> {
+        return resolveBindings(meshClass);
+    });
 
     private MeshSubdivideAccelerator() {}
 
@@ -220,9 +219,9 @@ public final class MeshSubdivideAccelerator {
         try {
             final ClassLoader loader = meshClass.getClassLoader();
             final Class<?> coordTypeClass = Class.forName(COORD_TYPE_CLASS, false, loader);
-            final Object companion =
-                    coordTypeClass.getField(COORD_TYPE_COMPANION_FIELD).get(null);
-            final Method coordMethod = companion.getClass().getMethod(COORD_TYPE_MODEL_METHOD);
+            final Object companion = ReflectAccess.publicField(coordTypeClass, COORD_TYPE_COMPANION_FIELD)
+                    .get(null);
+            final Method coordMethod = ReflectAccess.publicMethod(companion.getClass(), COORD_TYPE_MODEL_METHOD);
             final Object coordType = coordMethod.invoke(companion);
             if (coordType == null) {
                 return null;
@@ -286,7 +285,7 @@ public final class MeshSubdivideAccelerator {
      */
     private static float probeGVector2Epsilon(final ClassLoader loader) throws ReflectiveOperationException {
         final Class<?> vecClass = Class.forName(GVECTOR2_CLASS, false, loader);
-        final var ctor = vecClass.getConstructor(float.class, float.class);
+        final var ctor = ReflectAccess.publicConstructor(vecClass, float.class, float.class);
         final Object origin = ctor.newInstance(0.0f, 0.0f);
         if (!origin.equals(ctor.newInstance(0.0f, 0.0f))) {
             return -1.0f;

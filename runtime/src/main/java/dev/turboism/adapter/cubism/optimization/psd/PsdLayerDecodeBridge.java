@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.psd;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.image.BufferedImage;
 import java.lang.invoke.MethodHandle;
@@ -10,11 +12,8 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.WeakHashMap;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -53,8 +52,8 @@ public final class PsdLayerDecodeBridge {
     private static final ThreadLocal<IdentityHashMap<BufferedImage, Object[]>> PREPARED_ICONS = new ThreadLocal<>();
 
     private static final Object HANDLES_LOCK = new Object();
-    private static final Map<ClassLoader, DecodeHandles> HANDLES_BY_LOADER =
-            Collections.synchronizedMap(new WeakHashMap<>());
+    private static final ReflectCaches.PerClassLoaderCache<DecodeHandles> HANDLES_BY_LOADER =
+            ReflectCaches.perClassLoader();
     private static volatile DecodeHandles lastHandles;
 
     private PsdLayerDecodeBridge() {}
@@ -488,7 +487,7 @@ public final class PsdLayerDecodeBridge {
             return cached;
         }
         synchronized (HANDLES_LOCK) {
-            final DecodeHandles mapped = HANDLES_BY_LOADER.get(loader);
+            final DecodeHandles mapped = HANDLES_BY_LOADER.getOrNull(loader);
             if (mapped != null) {
                 lastHandles = mapped;
                 return mapped;
@@ -512,18 +511,19 @@ public final class PsdLayerDecodeBridge {
                     layerClass = Class.forName(LAYER_CLASS_LEGACY, false, loader);
                     enumClass = Class.forName(LAYER_ENUM_CLASS_LEGACY, false, loader);
                 }
-                final Object leafEnumValue = enumClass
-                        .getField(OptimizationHostNames.LEAF_ENUM_VALUE)
+                final Object leafEnumValue = ReflectAccess.publicField(enumClass, OptimizationHostNames.LEAF_ENUM_VALUE)
                         .get(null);
 
-                final Field wrapperDataReader = readerClass.getDeclaredField(OptimizationHostNames.WRAPPER_DATA_READER);
+                final Field wrapperDataReader =
+                        ReflectAccess.declaredField(readerClass, OptimizationHostNames.WRAPPER_DATA_READER);
                 wrapperDataReader.setAccessible(true);
-                final Field readerFlagC = readerClass.getDeclaredField(OptimizationHostNames.READER_FLAG_C);
+                final Field readerFlagC = ReflectAccess.declaredField(readerClass, OptimizationHostNames.READER_FLAG_C);
                 readerFlagC.setAccessible(true);
                 final Class<?> dataReaderClass = wrapperDataReader.getType();
-                final Field streamBytes = dataReaderClass.getDeclaredField(OptimizationHostNames.STREAM_BYTES);
+                final Field streamBytes =
+                        ReflectAccess.declaredField(dataReaderClass, OptimizationHostNames.STREAM_BYTES);
                 streamBytes.setAccessible(true);
-                final Field streamPos = dataReaderClass.getDeclaredField(OptimizationHostNames.STREAM_POS);
+                final Field streamPos = ReflectAccess.declaredField(dataReaderClass, OptimizationHostNames.STREAM_POS);
                 streamPos.setAccessible(true);
 
                 final MethodHandle layerInfoList = lookup.findVirtual(
@@ -542,11 +542,11 @@ public final class PsdLayerDecodeBridge {
                         readerClass,
                         OptimizationHostNames.READER_SET_FLAG_D,
                         MethodType.methodType(void.class, boolean.class));
-                final MethodHandle newPsdReader =
-                        lookup.unreflectConstructor(readerClass.getConstructor(byte[].class, psdDocClass));
+                final MethodHandle newPsdReader = lookup.unreflectConstructor(
+                        ReflectAccess.publicConstructor(readerClass, byte[].class, psdDocClass));
 
-                final Object channelCompanionInstance = chDecoderClass
-                        .getField(OptimizationHostNames.CHANNEL_COMPANION_INSTANCE)
+                final Object channelCompanionInstance = ReflectAccess.publicField(
+                                chDecoderClass, OptimizationHostNames.CHANNEL_COMPANION_INSTANCE)
                         .get(null);
                 final MethodHandle decodeChannels = lookup.findVirtual(
                         chCompClass,
@@ -576,8 +576,8 @@ public final class PsdLayerDecodeBridge {
                 final Class<?> ldRectClass = Class.forName(OptimizationHostNames.LD_RECT_CLASS, false, loader);
                 final MethodHandle maskRect = lookup.findVirtual(
                         maskClass, OptimizationHostNames.MASK_RECT, MethodType.methodType(ldRectClass));
-                final Field rectWidth = ldRectClass.getField("width");
-                final Field rectHeight = ldRectClass.getField("height");
+                final Field rectWidth = ReflectAccess.publicField(ldRectClass, "width");
+                final Field rectHeight = ReflectAccess.publicField(ldRectClass, "height");
 
                 final Class<?> chMetaClass = Class.forName(OptimizationHostNames.CH_META_CLASS, false, loader);
                 final MethodHandle channelIsMask = lookup.findVirtual(
@@ -586,11 +586,12 @@ public final class PsdLayerDecodeBridge {
                         chMetaClass, OptimizationHostNames.CHANNEL_DATA_LENGTH, MethodType.methodType(int.class));
 
                 final Class<?> ldImageClass = Class.forName(LDIMAGE_CLASS, false, loader);
-                final Constructor<?> ldCtor = ldImageClass.getConstructor(BufferedImage.class);
+                final Constructor<?> ldCtor = ReflectAccess.publicConstructor(ldImageClass, BufferedImage.class);
                 final MethodHandle newLdImage = lookup.unreflectConstructor(ldCtor);
-                final Field layerLdImageField = layerClass.getDeclaredField(OptimizationHostNames.LAYER_LD_IMAGE_FIELD);
+                final Field layerLdImageField =
+                        ReflectAccess.declaredField(layerClass, OptimizationHostNames.LAYER_LD_IMAGE_FIELD);
                 layerLdImageField.setAccessible(true);
-                final Field ldImageBufField = ldImageClass.getDeclaredField("image");
+                final Field ldImageBufField = ReflectAccess.declaredField(ldImageClass, "image");
                 ldImageBufField.setAccessible(true);
 
                 MethodHandle newWritableFromBuffered = null;
@@ -600,20 +601,17 @@ public final class PsdLayerDecodeBridge {
                 try {
                     final Class<?> writableClass = Class.forName(WRITABLE_IMAGE_CLASS, false, loader);
                     final Class<?> colorTypeClass = Class.forName(COLOR_TYPE_CLASS, false, loader);
-                    newWritableFromBuffered =
-                            lookup.unreflectConstructor(writableClass.getConstructor(BufferedImage.class));
+                    newWritableFromBuffered = lookup.unreflectConstructor(
+                            ReflectAccess.publicConstructor(writableClass, BufferedImage.class));
                     createFit = lookup.findVirtual(
                             writableClass,
                             "createFit",
                             MethodType.methodType(writableClass, int.class, int.class, colorTypeClass));
                     getJBufferedImage = lookup.findVirtual(
                             writableClass, "getJBufferedImage", MethodType.methodType(BufferedImage.class));
-                    final Object companion = colorTypeClass
-                            .getField(OptimizationHostNames.COMPANION2)
+                    final Object companion = ReflectAccess.publicField(colorTypeClass, OptimizationHostNames.COMPANION2)
                             .get(null);
-                    colorTypeA = companion
-                            .getClass()
-                            .getMethod(OptimizationHostNames.COLOR_TYPE_A)
+                    colorTypeA = ReflectAccess.publicMethod(companion.getClass(), OptimizationHostNames.COLOR_TYPE_A)
                             .invoke(companion);
                 } catch (final Throwable ignored) {
                     FatalErrors.rethrowIfFatal(ignored);
@@ -656,7 +654,7 @@ public final class PsdLayerDecodeBridge {
                         createFit,
                         getJBufferedImage,
                         colorTypeA);
-                HANDLES_BY_LOADER.put(loader, created);
+                HANDLES_BY_LOADER.putIfAbsent(loader, created);
                 lastHandles = created;
                 return created;
             } catch (final Throwable failure) {

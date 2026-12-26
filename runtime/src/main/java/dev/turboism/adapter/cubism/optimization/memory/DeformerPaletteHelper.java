@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
@@ -513,7 +514,7 @@ final class DeformerPaletteHelper {
 
     private static Method resolveOptionalMethod(final Class<?> owner, final String name, final Class<?> paramType) {
         try {
-            return owner.getMethod(name, paramType);
+            return ReflectAccess.publicMethod(owner, name, paramType);
         } catch (final NoSuchMethodException missing) {
             return null;
         }
