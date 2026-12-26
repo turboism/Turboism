@@ -44,6 +44,7 @@ class TargetClassTableTest {
             "ow-motion",
             "ow-userdata",
             "ow-model-settings",
+            "ow-preview-diagnostics",
             "model-update-skip",
             "parts-tree-custom-object",
             "physics-editor",

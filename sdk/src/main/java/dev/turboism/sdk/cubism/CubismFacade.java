@@ -109,6 +109,37 @@ public interface CubismFacade {
     }
 
     /**
+     * Returns the optional native Original Workflow preview canvas control service.
+     *
+     * @return the Original Workflow preview service
+     */
+    @dev.turboism.sdk.CubismEditor(from = "5.0.00")
+    default dev.turboism.sdk.cubism.owpreview.OwPreviewService owPreview() {
+        return dev.turboism.sdk.cubism.owpreview.OwPreviewService.unavailable();
+    }
+
+    /**
+     * Returns the optional native Original Workflow project state and headless persistence service.
+     *
+     * @return the Original Workflow project service
+     */
+    @dev.turboism.sdk.CubismEditor(from = "5.0.00")
+    default dev.turboism.sdk.cubism.owproject.OwProjectService owProject() {
+        return dev.turboism.sdk.cubism.owproject.OwProjectService.unavailable();
+    }
+
+    /**
+     * Returns the optional native Original Workflow on-demand model statistics and render order
+     * diagnostics service.
+     *
+     * @return the Original Workflow diagnostics service
+     */
+    @dev.turboism.sdk.CubismEditor(from = "5.0.00")
+    default dev.turboism.sdk.cubism.owdiagnostics.OwDiagnosticsService owDiagnostics() {
+        return dev.turboism.sdk.cubism.owdiagnostics.OwDiagnosticsService.unavailable();
+    }
+
+    /**
      * Returns the host runtime identity and version snapshot.
      *
      * @return the runtime

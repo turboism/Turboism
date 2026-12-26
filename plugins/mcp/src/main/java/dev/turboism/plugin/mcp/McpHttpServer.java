@@ -649,6 +649,9 @@ final class McpHttpServer implements AutoCloseable {
         final McpOwUserDataTools owUserData = new McpOwUserDataTools(checked.cubism(), fileGrants, execution);
         final McpOwModelSettingsTools owModelSettings =
                 new McpOwModelSettingsTools(checked.cubism(), fileGrants, execution);
+        final McpOwPreviewTools owPreview = new McpOwPreviewTools(checked.cubism(), execution);
+        final McpOwProjectTools owProject = new McpOwProjectTools(checked.cubism(), fileGrants, execution);
+        final McpOwDiagnosticsTools owDiagnostics = new McpOwDiagnosticsTools(checked.cubism(), execution);
         final McpAutoYureDomain autoYure = new McpAutoYureDomain(execution, storedAuthoring::context);
         final McpDeformerLifecycleDomain deformerLifecycle =
                 new McpDeformerLifecycleDomain(execution, storedAuthoring::context);
@@ -762,6 +765,9 @@ final class McpHttpServer implements AutoCloseable {
                         owMotions.tools(),
                         owUserData.tools(),
                         owModelSettings.tools(),
+                        owPreview.tools(),
+                        owProject.tools(),
+                        owDiagnostics.tools(),
                         autoYure.tools(),
                         deformerLifecycle.tools(),
                         rotate3d.tools(),
