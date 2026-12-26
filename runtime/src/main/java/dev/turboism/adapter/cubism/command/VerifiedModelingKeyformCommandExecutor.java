@@ -14,6 +14,8 @@ import dev.turboism.sdk.cubism.command.EditorEditReverseAllKeysRequest;
 import dev.turboism.sdk.cubism.command.EditorInversionOfMovementRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -40,6 +42,8 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
             EditorParameterizedCommand.EDIT_MULTIKEY_FOR_ARTPATH,
             EditorParameterizedCommand.AUTO_CREATE_DEFORMERS,
             EditorParameterizedCommand.ADD_PARAMETER_FOR_ROTATION_DEFORMER);
+
+    private static final Method COLLECTION_ADD = resolveCollectionAddMethod();
 
     private final VerifiedCommandSupport support;
     private final VerifiedMemberResolver modelingCommandResolver;
@@ -236,7 +240,6 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                 });
     }
 
-    @SuppressWarnings("unchecked")
     private EditorCommandResult inversionOfMovement(final EditorInversionOfMovementRequest request) {
         return support.executeSelectedModelingEdit(
                 modelingCommandResolver,
@@ -281,10 +284,10 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                             Aliases.MODELING_REFLECTION_MAIN_SETTING_PARAMS, mainSetting);
                     final Object rawSelectedParams = modelingCommandResolver.invoke(
                             Aliases.MODELING_REFLECTION_PARAM_SELECTOR_SELECTED, paramSelector);
-                    if (!(rawSelectedParams instanceof Collection<?>)) {
+                    if (!(rawSelectedParams instanceof Collection<?> selectedParams)) {
                         return false;
                     }
-                    ((Collection<Object>) rawSelectedParams).add(parameter);
+                    addToCollection(selectedParams, parameter);
                     final Object reflection =
                             modelingCommandResolver.readStaticField(Aliases.MODELING_REFLECTION_INSTANCE);
                     modelingCommandResolver.invoke(
@@ -513,5 +516,30 @@ final class VerifiedModelingKeyformCommandExecutor implements VerifiedParameteri
                 },
                 Aliases.MODELING_PARAM_UTILS_INSTANCE,
                 Aliases.MODELING_PARAM_UTILS_ADD_FOR_ROTATION_DEFORMER);
+    }
+
+    private static Method resolveCollectionAddMethod() {
+        try {
+            return Collection.class.getMethod("add", Object.class);
+        } catch (NoSuchMethodException e) {
+            throw new ExceptionInInitializerError(e);
+        }
+    }
+
+    private static void addToCollection(final Collection<?> collection, final Object element) {
+        try {
+            COLLECTION_ADD.invoke(collection, element);
+        } catch (IllegalAccessException e) {
+            throw new IllegalStateException("Failed to add reflection target parameter to selectedParams", e);
+        } catch (InvocationTargetException e) {
+            final Throwable cause = e.getCause();
+            if (cause instanceof RuntimeException runtimeException) {
+                throw runtimeException;
+            }
+            if (cause instanceof Error error) {
+                throw error;
+            }
+            throw new IllegalStateException("Failed to add reflection target parameter to selectedParams", cause);
+        }
     }
 }
