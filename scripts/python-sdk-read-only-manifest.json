@@ -171,6 +171,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/CubismFacade",
+    "method": "shapeCopyPaste",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/CubismFacade",
     "method": "skinning",
     "readOnly": true
   }, {
@@ -5007,6 +5011,34 @@
     "owner": "dev/turboism/sdk/cubism/service/read/CubismReadCapabilityService",
     "method": "workspace",
     "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/shapecopypaste/ShapeCopyPasteService",
+    "method": "blendPaste",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/shapecopypaste/ShapeCopyPasteService",
+    "method": "constraintPaste",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/shapecopypaste/ShapeCopyPasteService",
+    "method": "copyShapes",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/shapecopypaste/ShapeCopyPasteService",
+    "method": "mappedPaste",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/shapecopypaste/ShapeCopyPasteService",
+    "method": "pasteBlendSettings",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/shapecopypaste/ShapeCopyPasteService",
+    "method": "releaseSession",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/shapecopypaste/ShapeCopyPasteService",
+    "method": "updatePasteBlendSettings",
+    "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/skinning/SkinningService",
     "method": "apply",

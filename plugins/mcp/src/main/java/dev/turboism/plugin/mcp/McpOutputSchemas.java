@@ -108,7 +108,15 @@ final class McpOutputSchemas {
                                         "REJECTED",
                                         "FAILED"))),
                         entry("commandId", stringSchema()),
-                        entry("executed", booleanSchema())),
+                        entry("executed", booleanSchema()),
+                        entry(
+                                "effectiveState",
+                                object(
+                                        properties(
+                                                entry("overwriteKeyform", booleanSchema()),
+                                                entry("blendWeight", numberSchema()),
+                                                entry("readbackVerified", booleanSchema())),
+                                        List.of("overwriteKeyform", "blendWeight", "readbackVerified")))),
                 List.of("ok", "status", "commandId", "executed")));
     }
 

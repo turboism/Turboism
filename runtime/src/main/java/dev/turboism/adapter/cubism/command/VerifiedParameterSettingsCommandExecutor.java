@@ -172,26 +172,169 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
     }
 
+    private static final Set<String> PASTE_BLEND_V50_ALIASES = Set.of(
+            Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_CLASS,
+            Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_CTOR,
+            Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_LOAD,
+            Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_SAVE,
+            Aliases.EXTENDED_PASTE_BLEND_V50_GET_BLEND_SETTING,
+            Aliases.EXTENDED_PASTE_BLEND_V50_GET_OPTION_SETTING,
+            Aliases.EXTENDED_PASTE_BLEND_V50_GET_WEIGHT100,
+            Aliases.EXTENDED_PASTE_BLEND_V50_SET_WEIGHT100,
+            Aliases.EXTENDED_PASTE_BLEND_V50_GET_SHOW_PREVIEW,
+            Aliases.EXTENDED_PASTE_BLEND_V50_SET_SHOW_PREVIEW,
+            Aliases.EXTENDED_PASTE_BLEND_V50_PASTE_SETTING_MANAGER);
+
+    private static final Set<String> PASTE_BLEND_V52_ALIASES = Set.of(
+            Aliases.EXTENDED_PASTE_BLEND_V52_MANAGER_INSTANCE,
+            Aliases.EXTENDED_PASTE_BLEND_V52_MANAGER_GET_DATA,
+            Aliases.EXTENDED_PASTE_BLEND_V52_DATA_GET_WEIGHT,
+            Aliases.EXTENDED_PASTE_BLEND_V52_DATA_SET_WEIGHT,
+            Aliases.EXTENDED_PASTE_BLEND_V52_DATA_GET_OVERWRITE,
+            Aliases.EXTENDED_PASTE_BLEND_V52_DATA_SET_OVERWRITE,
+            Aliases.EXTENDED_PASTE_BLEND_V52_STATE_FIELD,
+            Aliases.EXTENDED_PASTE_BLEND_V52_STATE_GET_WEIGHT,
+            Aliases.EXTENDED_PASTE_BLEND_V52_STATE_SET_WEIGHT,
+            Aliases.EXTENDED_PASTE_BLEND_V52_STATE_GET_FLAG,
+            Aliases.EXTENDED_PASTE_BLEND_V52_STATE_SET_FLAG);
+
+    private static final float WEIGHT_EPSILON = 1e-4f;
+    private static final float WEIGHT100_EPSILON = 0.01f;
+
     private EditorCommandResult pasteBlendSetting(final EditorPasteBlendSettingRequest request) {
         final VerifiedMemberResolver extended = extendedCommandResolver;
-        if (extended == null
-                || !extended.authorizesFeature(
-                        EditorCommandExtendedVerificationManifest.ADAPTER_SLICE_ID,
-                        EditorCommandExtendedVerificationManifest.CAPABILITY_ID,
-                        Set.of(Aliases.EXTENDED_APP_SETTING_INSTANCE))) {
+        if (extended == null) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
         }
         if (!request.command().supports(extended.cubismVersion())) {
             return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId());
         }
-        final Object appSetting = extended.readStaticField(Aliases.EXTENDED_APP_SETTING_INSTANCE);
-        if (appSetting == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        final boolean hasV52 = extended.authorizesFeature(
+                EditorCommandExtendedVerificationManifest.ADAPTER_SLICE_ID,
+                EditorCommandExtendedVerificationManifest.CAPABILITY_ID,
+                PASTE_BLEND_V52_ALIASES);
+        final boolean hasV50 = !hasV52
+                && extended.authorizesFeature(
+                        EditorCommandExtendedVerificationManifest.ADAPTER_SLICE_ID,
+                        EditorCommandExtendedVerificationManifest.CAPABILITY_ID,
+                        PASTE_BLEND_V50_ALIASES);
+        if (!hasV52 && !hasV50) {
+            return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
         }
         final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
         final VerifiedMemberResolver resolver = support.resolver();
         if ((Boolean) resolver.invoke(Aliases.CANVAS_IS_EDITING, context.editMode())) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
+        if (hasV52) {
+            return applyPasteBlendSettingV52(extended, request);
+        }
+        return applyPasteBlendSettingV50(extended, request);
+    }
+
+    private EditorCommandResult applyPasteBlendSettingV52(
+            final VerifiedMemberResolver extended, final EditorPasteBlendSettingRequest request) {
+        final Object manager = extended.readStaticField(Aliases.EXTENDED_PASTE_BLEND_V52_MANAGER_INSTANCE);
+        if (manager == null) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
+        final Object data = extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_MANAGER_GET_DATA, manager);
+        final Object state = extended.readStaticField(Aliases.EXTENDED_PASTE_BLEND_V52_STATE_FIELD);
+        if (data == null || state == null) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
+        final float prevWeight = (Float) extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_DATA_GET_WEIGHT, data);
+        final boolean prevOverwrite =
+                (Boolean) extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_DATA_GET_OVERWRITE, data);
+        final float prevStateWeight = (Float) extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_STATE_GET_WEIGHT, state);
+        final boolean prevStateFlag = (Boolean) extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_STATE_GET_FLAG, state);
+        try {
+            extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_DATA_SET_WEIGHT, data, request.blendWeight());
+            extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_DATA_SET_OVERWRITE, data, request.overwriteKeyform());
+            extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_STATE_SET_WEIGHT, state, request.blendWeight());
+            extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_STATE_SET_FLAG, state, request.overwriteKeyform());
+
+            final float actualWeight = (Float) extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_DATA_GET_WEIGHT, data);
+            final boolean actualOverwrite =
+                    (Boolean) extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_DATA_GET_OVERWRITE, data);
+            final float actualStateWeight =
+                    (Float) extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_STATE_GET_WEIGHT, state);
+            final boolean actualStateFlag =
+                    (Boolean) extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_STATE_GET_FLAG, state);
+            if (Math.abs(actualWeight - request.blendWeight()) > WEIGHT_EPSILON
+                    || actualOverwrite != request.overwriteKeyform()
+                    || Math.abs(actualStateWeight - request.blendWeight()) > WEIGHT_EPSILON
+                    || actualStateFlag != request.overwriteKeyform()) {
+                throw new IllegalStateException("Paste-blend setting readback mismatch: weight=" + actualWeight
+                        + ", overwrite=" + actualOverwrite + ", stateWeight=" + actualStateWeight + ", stateFlag="
+                        + actualStateFlag);
+            }
+        } catch (RuntimeException | Error failure) {
+            // @containment-exempt: restore previous paste-blend state on failure
+            try {
+                extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_DATA_SET_WEIGHT, data, prevWeight);
+                extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_DATA_SET_OVERWRITE, data, prevOverwrite);
+                extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_STATE_SET_WEIGHT, state, prevStateWeight);
+                extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V52_STATE_SET_FLAG, state, prevStateFlag);
+            } catch (RuntimeException | Error rollbackFailure) {
+                // @containment-exempt: fatal prioritized before rethrow
+                throw FatalErrors.propagate(FatalErrors.mergeForCleanup(rollbackFailure, failure));
+            }
+            throw failure;
+        }
+        return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+    }
+
+    private EditorCommandResult applyPasteBlendSettingV50(
+            final VerifiedMemberResolver extended, final EditorPasteBlendSettingRequest request) {
+        final Object manager = extended.readStaticField(Aliases.EXTENDED_PASTE_BLEND_V50_PASTE_SETTING_MANAGER);
+        if (manager == null) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
+        final Object setting = extended.construct(Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_CTOR);
+        extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_LOAD, setting);
+        final Object blendSetting = extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V50_GET_BLEND_SETTING, setting);
+        final Object optionSetting = extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V50_GET_OPTION_SETTING, setting);
+        if (blendSetting == null || optionSetting == null) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
+        final float prevWeight100 =
+                (Float) extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V50_GET_WEIGHT100, blendSetting);
+        final boolean prevShowPreview =
+                (Boolean) extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V50_GET_SHOW_PREVIEW, optionSetting);
+        final float targetWeight100 = request.blendWeight() * 100.0f;
+        try {
+            extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V50_SET_WEIGHT100, blendSetting, targetWeight100);
+            extended.invoke(
+                    Aliases.EXTENDED_PASTE_BLEND_V50_SET_SHOW_PREVIEW, optionSetting, request.overwriteKeyform());
+            extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_SAVE, setting);
+
+            final Object readbackSetting = extended.construct(Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_CTOR);
+            extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_LOAD, readbackSetting);
+            final Object readbackBlend =
+                    extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V50_GET_BLEND_SETTING, readbackSetting);
+            final Object readbackOption =
+                    extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V50_GET_OPTION_SETTING, readbackSetting);
+            final float actualWeight100 =
+                    (Float) extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V50_GET_WEIGHT100, readbackBlend);
+            final boolean actualShowPreview =
+                    (Boolean) extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V50_GET_SHOW_PREVIEW, readbackOption);
+            if (Math.abs(actualWeight100 - targetWeight100) > WEIGHT100_EPSILON
+                    || actualShowPreview != request.overwriteKeyform()) {
+                throw new IllegalStateException("Paste-blend setting readback mismatch: weight100=" + actualWeight100
+                        + ", showPreview=" + actualShowPreview);
+            }
+        } catch (RuntimeException | Error failure) {
+            // @containment-exempt: restore previous paste-blend config on failure
+            try {
+                extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V50_SET_WEIGHT100, blendSetting, prevWeight100);
+                extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V50_SET_SHOW_PREVIEW, optionSetting, prevShowPreview);
+                extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_SAVE, setting);
+            } catch (RuntimeException | Error rollbackFailure) {
+                // @containment-exempt: fatal prioritized before rethrow
+                throw FatalErrors.propagate(FatalErrors.mergeForCleanup(rollbackFailure, failure));
+            }
+            throw failure;
         }
         return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
     }

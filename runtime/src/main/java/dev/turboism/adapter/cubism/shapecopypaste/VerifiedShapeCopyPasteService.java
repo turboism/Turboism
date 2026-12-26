@@ -1,0 +1,378 @@
+package dev.turboism.adapter.cubism.shapecopypaste;
+
+import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService;
+import dev.turboism.ui.host.EdtDispatch;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Supplier;
+
+/**
+ * Verified headless implementation of {@link ShapeCopyPasteService}.
+ *
+ * <p>All host interactions are marshalled onto the UI thread via {@link EdtDispatch} (strictly
+ * event-driven, no timers or polling), and copied shapes live in a bounded in-memory session table
+ * so the host system clipboard is never polluted.</p>
+ */
+public final class VerifiedShapeCopyPasteService implements ShapeCopyPasteService {
+
+    static final String UNDO_LABEL_BLEND_PASTE = "Headless Blend Paste";
+    static final String UNDO_LABEL_MAPPED_PASTE = "Headless Mapped Paste";
+    static final String UNDO_LABEL_CONSTRAINT_PASTE = "Headless Constraint Paste";
+
+    private static final int MAX_SESSIONS = 64;
+
+    private final ShapeCopyPasteHostBridge bridge;
+    private final UiRunner uiRunner;
+    private final Map<String, CopySession> sessions = new LinkedHashMap<>(16, 0.75f, true) {
+        @Override
+        protected boolean removeEldestEntry(final Map.Entry<String, CopySession> eldest) {
+            return size() > MAX_SESSIONS;
+        }
+    };
+
+    /** Functional interface for marshalling work onto the UI thread. */
+    @FunctionalInterface
+    public interface UiRunner {
+        /**
+         * Executes {@code work} synchronously on the UI thread and returns its result.
+         *
+         * @param <T> result type
+         * @param label diagnostic operation label
+         * @param work supplier to execute on the UI thread
+         * @return result returned by {@code work}
+         */
+        <T> T run(String label, Supplier<T> work);
+    }
+
+    /**
+     * Creates a production service using {@link EdtDispatch#call(String, java.util.concurrent.Callable)}.
+     *
+     * @param bridge verified host bridge
+     */
+    public VerifiedShapeCopyPasteService(final ShapeCopyPasteHostBridge bridge) {
+        this(bridge, new UiRunner() {
+            @Override
+            public <T> T run(final String label, final Supplier<T> work) {
+                return EdtDispatch.call(label, work::get);
+            }
+        });
+    }
+
+    /**
+     * Creates a service with an explicit UI runner (for deterministic unit testing).
+     *
+     * @param bridge verified host bridge
+     * @param uiRunner UI thread marshaller
+     */
+    public VerifiedShapeCopyPasteService(final ShapeCopyPasteHostBridge bridge, final UiRunner uiRunner) {
+        this.bridge = Objects.requireNonNull(bridge, "bridge");
+        this.uiRunner = Objects.requireNonNull(uiRunner, "uiRunner");
+    }
+
+    @Override
+    public ShapeCopySnapshot copyShapes(final List<String> objectIds) {
+        Objects.requireNonNull(objectIds, "objectIds");
+        final List<String> ids = List.copyOf(objectIds);
+        if (ids.isEmpty()) {
+            throw new IllegalArgumentException("objectIds must not be empty");
+        }
+        for (final String id : ids) {
+            if (id == null || id.isBlank()) {
+                throw new IllegalArgumentException("objectIds must not contain blank IDs");
+            }
+        }
+        return uiRunner.run("headless shape copy", () -> {
+            if (bridge.isCanvasEditing()) {
+                throw new IllegalStateException("Cannot copy shapes while canvas is currently editing");
+            }
+            final LinkedHashMap<String, ShapeCopyPasteHostBridge.CapturedShape> capturedById = new LinkedHashMap<>();
+            final List<ShapeCopyEntry> entries = new ArrayList<>(ids.size());
+            for (final String id : ids) {
+                final ShapeCopyPasteHostBridge.ResolvedObject resolved = bridge.findObject(id)
+                        .orElseThrow(() -> new IllegalArgumentException("Model object not found: " + id));
+                if (!isKindSupported(resolved.kind())) {
+                    throw new UnsupportedOperationException(
+                            "Object kind " + resolved.kind() + " requires a newer Cubism Editor version");
+                }
+                final ShapeCopyPasteHostBridge.CapturedShape captured = bridge.captureShape(resolved);
+                capturedById.put(id, captured);
+                entries.add(new ShapeCopyEntry(
+                        resolved.objectId(), resolved.kind(), resolved.vertexCount(), resolved.pointWeightCount()));
+            }
+            final String sessionId = UUID.randomUUID().toString();
+            final String version = bridge.cubismVersion();
+            synchronized (sessions) {
+                sessions.put(
+                        sessionId,
+                        new CopySession(sessionId, version, List.copyOf(capturedById.values()), capturedById));
+            }
+            return new ShapeCopySnapshot(sessionId, entries, version);
+        });
+    }
+
+    @Override
+    public ShapeCopyPasteResult blendPaste(final ShapeBlendPasteRequest request) {
+        Objects.requireNonNull(request, "request");
+        return uiRunner.run("headless blend paste", () -> {
+            if (bridge.isCanvasEditing()) {
+                return failure(
+                        Status.INVALID_STATE,
+                        request.blendWeight(),
+                        request.overwriteKeyform(),
+                        "Cannot blend paste while canvas is currently editing");
+            }
+            final CopySession session = lookupSession(request.sessionId());
+            if (session == null) {
+                return failure(
+                        Status.NOT_FOUND,
+                        request.blendWeight(),
+                        request.overwriteKeyform(),
+                        "Shape copy session not found: " + request.sessionId());
+            }
+            final List<ShapeCopyPasteHostBridge.CapturedShape> sources = session.ordered();
+            final List<String> targetIds = request.targetObjectIds();
+            if (sources.size() != 1 && sources.size() != targetIds.size()) {
+                return failure(
+                        Status.INVALID_ARGUMENT,
+                        request.blendWeight(),
+                        request.overwriteKeyform(),
+                        "Source count (" + sources.size() + ") must be 1 or match target count (" + targetIds.size()
+                                + ")");
+            }
+            final List<Map.Entry<ShapeCopyPasteHostBridge.CapturedShape, ShapeCopyPasteHostBridge.ResolvedObject>>
+                    pairs = new ArrayList<>(targetIds.size());
+            for (int i = 0; i < targetIds.size(); i++) {
+                final String targetId = targetIds.get(i);
+                final Optional<ShapeCopyPasteHostBridge.ResolvedObject> resolvedOpt = bridge.findObject(targetId);
+                if (resolvedOpt.isEmpty()) {
+                    return failure(
+                            Status.NOT_FOUND,
+                            request.blendWeight(),
+                            request.overwriteKeyform(),
+                            "Target model object not found: " + targetId);
+                }
+                final ShapeCopyPasteHostBridge.ResolvedObject target = resolvedOpt.get();
+                if (!isKindSupported(target.kind())) {
+                    return failure(
+                            Status.UNSUPPORTED_VERSION,
+                            request.blendWeight(),
+                            request.overwriteKeyform(),
+                            "Target object kind " + target.kind() + " is not supported on this Cubism version");
+                }
+                final ShapeCopyPasteHostBridge.CapturedShape source =
+                        sources.size() == 1 ? sources.get(0) : sources.get(i);
+                final String mismatch = validateCompatibility(source.source(), target);
+                if (mismatch != null) {
+                    return failure(Status.TYPE_MISMATCH, request.blendWeight(), request.overwriteKeyform(), mismatch);
+                }
+                pairs.add(Map.entry(source, target));
+            }
+            bridge.applyBlendPaste(pairs, request.blendWeight(), request.overwriteKeyform(), UNDO_LABEL_BLEND_PASTE);
+            return new ShapeCopyPasteResult(
+                    Status.EXECUTED,
+                    targetIds,
+                    request.blendWeight(),
+                    request.overwriteKeyform(),
+                    UNDO_LABEL_BLEND_PASTE,
+                    "");
+        });
+    }
+
+    @Override
+    public ShapeCopyPasteResult mappedPaste(final ShapeMappedPasteRequest request) {
+        Objects.requireNonNull(request, "request");
+        return uiRunner.run("headless mapped paste", () -> {
+            if (!bridge.supportsMappedPaste()) {
+                return failure(
+                        Status.UNSUPPORTED_VERSION,
+                        request.blendWeight(),
+                        request.overwriteKeyform(),
+                        "Multi-object mapped paste is not supported on Cubism " + bridge.cubismVersion());
+            }
+            if (bridge.isCanvasEditing()) {
+                return failure(
+                        Status.INVALID_STATE,
+                        request.blendWeight(),
+                        request.overwriteKeyform(),
+                        "Cannot mapped paste while canvas is currently editing");
+            }
+            final CopySession session = lookupSession(request.sessionId());
+            if (session == null) {
+                return failure(
+                        Status.NOT_FOUND,
+                        request.blendWeight(),
+                        request.overwriteKeyform(),
+                        "Shape copy session not found: " + request.sessionId());
+            }
+            final List<Map.Entry<ShapeCopyPasteHostBridge.CapturedShape, ShapeCopyPasteHostBridge.ResolvedObject>>
+                    pairs = new ArrayList<>(request.mappings().size());
+            final List<String> affectedIds = new ArrayList<>(request.mappings().size());
+            for (final ShapeMappedPastePair mapping : request.mappings()) {
+                final ShapeCopyPasteHostBridge.CapturedShape source =
+                        session.byId().get(mapping.sourceObjectId());
+                if (source == null) {
+                    return failure(
+                            Status.NOT_FOUND,
+                            request.blendWeight(),
+                            request.overwriteKeyform(),
+                            "Source object not in copy session: " + mapping.sourceObjectId());
+                }
+                final Optional<ShapeCopyPasteHostBridge.ResolvedObject> targetOpt =
+                        bridge.findObject(mapping.targetObjectId());
+                if (targetOpt.isEmpty()) {
+                    return failure(
+                            Status.NOT_FOUND,
+                            request.blendWeight(),
+                            request.overwriteKeyform(),
+                            "Target model object not found: " + mapping.targetObjectId());
+                }
+                final ShapeCopyPasteHostBridge.ResolvedObject target = targetOpt.get();
+                if (!isKindSupported(target.kind())) {
+                    return failure(
+                            Status.UNSUPPORTED_VERSION,
+                            request.blendWeight(),
+                            request.overwriteKeyform(),
+                            "Target object kind " + target.kind() + " is not supported on this Cubism version");
+                }
+                final String mismatch = validateCompatibility(source.source(), target);
+                if (mismatch != null) {
+                    return failure(Status.TYPE_MISMATCH, request.blendWeight(), request.overwriteKeyform(), mismatch);
+                }
+                pairs.add(Map.entry(source, target));
+                affectedIds.add(target.objectId());
+            }
+            bridge.applyMappedPaste(pairs, request.blendWeight(), request.overwriteKeyform(), UNDO_LABEL_MAPPED_PASTE);
+            return new ShapeCopyPasteResult(
+                    Status.EXECUTED,
+                    affectedIds,
+                    request.blendWeight(),
+                    request.overwriteKeyform(),
+                    UNDO_LABEL_MAPPED_PASTE,
+                    "");
+        });
+    }
+
+    @Override
+    public ShapeCopyPasteResult constraintPaste(final ShapeConstraintPasteRequest request) {
+        Objects.requireNonNull(request, "request");
+        return uiRunner.run("headless constraint paste", () -> {
+            if (!bridge.supportsConstraintPaste()) {
+                return failure(
+                        Status.UNSUPPORTED_VERSION,
+                        1.0f,
+                        request.overwriteExisting(),
+                        "Constraint paste is not supported on Cubism " + bridge.cubismVersion());
+            }
+            if (bridge.isCanvasEditing()) {
+                return failure(
+                        Status.INVALID_STATE,
+                        1.0f,
+                        request.overwriteExisting(),
+                        "Cannot paste constraints while canvas is currently editing");
+            }
+            final Optional<ShapeCopyPasteHostBridge.ResolvedObject> sourceOpt =
+                    bridge.findObject(request.sourceObjectId());
+            if (sourceOpt.isEmpty()) {
+                return failure(
+                        Status.NOT_FOUND,
+                        1.0f,
+                        request.overwriteExisting(),
+                        "Source model object not found: " + request.sourceObjectId());
+            }
+            final ShapeCopyPasteHostBridge.ResolvedObject source = sourceOpt.get();
+            final List<ShapeCopyPasteHostBridge.ResolvedObject> targets =
+                    new ArrayList<>(request.targetObjectIds().size());
+            for (final String targetId : request.targetObjectIds()) {
+                final Optional<ShapeCopyPasteHostBridge.ResolvedObject> targetOpt = bridge.findObject(targetId);
+                if (targetOpt.isEmpty()) {
+                    return failure(
+                            Status.NOT_FOUND,
+                            1.0f,
+                            request.overwriteExisting(),
+                            "Target model object not found: " + targetId);
+                }
+                targets.add(targetOpt.get());
+            }
+            bridge.applyConstraintPaste(source, targets, request.overwriteExisting(), UNDO_LABEL_CONSTRAINT_PASTE);
+            return new ShapeCopyPasteResult(
+                    Status.EXECUTED,
+                    request.targetObjectIds(),
+                    1.0f,
+                    request.overwriteExisting(),
+                    UNDO_LABEL_CONSTRAINT_PASTE,
+                    "");
+        });
+    }
+
+    @Override
+    public PasteBlendSettingsSnapshot pasteBlendSettings() {
+        return uiRunner.run("read paste-blend settings", bridge::readPasteBlendSettings);
+    }
+
+    @Override
+    public PasteBlendSettingsSnapshot updatePasteBlendSettings(
+            final boolean overwriteKeyform, final float blendWeight) {
+        if (!Float.isFinite(blendWeight) || blendWeight < 0.0f || blendWeight > 1.0f) {
+            throw new IllegalArgumentException("blendWeight must be finite in [0.0, 1.0]: " + blendWeight);
+        }
+        return uiRunner.run("update paste-blend settings", () -> {
+            if (bridge.isCanvasEditing()) {
+                throw new IllegalStateException("Cannot update paste-blend settings while canvas is currently editing");
+            }
+            return bridge.writePasteBlendSettings(overwriteKeyform, blendWeight);
+        });
+    }
+
+    @Override
+    public boolean releaseSession(final String sessionId) {
+        if (sessionId == null || sessionId.isBlank()) {
+            return false;
+        }
+        synchronized (sessions) {
+            return sessions.remove(sessionId) != null;
+        }
+    }
+
+    private CopySession lookupSession(final String sessionId) {
+        synchronized (sessions) {
+            return sessions.get(sessionId);
+        }
+    }
+
+    private boolean isKindSupported(final ShapeObjectKind kind) {
+        if (kind == ShapeObjectKind.PART || kind == ShapeObjectKind.ALIAS) {
+            return bridge.supportsConstraintPaste();
+        }
+        return true;
+    }
+
+    private static String validateCompatibility(
+            final ShapeCopyPasteHostBridge.ResolvedObject source,
+            final ShapeCopyPasteHostBridge.ResolvedObject target) {
+        if (source.kind() != target.kind()) {
+            return "Object kind mismatch: source " + source.objectId() + " is " + source.kind() + ", target "
+                    + target.objectId() + " is " + target.kind();
+        }
+        if (source.vertexCount() > 0 && target.vertexCount() > 0 && source.vertexCount() != target.vertexCount()) {
+            return "Topology vertex count mismatch: source " + source.objectId() + " has " + source.vertexCount()
+                    + " vertices, target " + target.objectId() + " has " + target.vertexCount();
+        }
+        return null;
+    }
+
+    private static ShapeCopyPasteResult failure(
+            final Status status, final float weight, final boolean overwriteKeyform, final String message) {
+        return new ShapeCopyPasteResult(status, List.of(), weight, overwriteKeyform, "", message);
+    }
+
+    private record CopySession(
+            String sessionId,
+            String cubismVersion,
+            List<ShapeCopyPasteHostBridge.CapturedShape> ordered,
+            Map<String, ShapeCopyPasteHostBridge.CapturedShape> byId) {}
+}

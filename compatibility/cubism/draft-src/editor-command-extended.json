@@ -446,6 +446,138 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.paste-blend.v50.get-blend-setting": [
+      {
+        "versions": "5.0.00-5.1.03",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.paste-blend.v50.get-option-setting": [
+      {
+        "versions": "5.0.00-5.1.03",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.paste-blend.v50.get-show-preview": [
+      {
+        "versions": "5.0.00-5.1.03",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.paste-blend.v50.get-weight100": [
+      {
+        "versions": "5.0.00-5.1.03",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.paste-blend.v50.paste-setting-manager": [
+      {
+        "versions": "5.0.00-5.1.03",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.paste-blend.v50.set-show-preview": [
+      {
+        "versions": "5.0.00-5.1.03",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.paste-blend.v50.set-weight100": [
+      {
+        "versions": "5.0.00-5.1.03",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.paste-blend.v50.setting-class": [
+      {
+        "versions": "5.0.00-5.1.03",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.extended.paste-blend.v50.setting-ctor": [
+      {
+        "versions": "5.0.00-5.1.03",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.paste-blend.v50.setting-load": [
+      {
+        "versions": "5.0.00-5.1.03",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.paste-blend.v50.setting-save": [
+      {
+        "versions": "5.0.00-5.1.03",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.paste-blend.v52.data-get-overwrite": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.paste-blend.v52.data-get-weight": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.paste-blend.v52.data-set-overwrite": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.paste-blend.v52.data-set-weight": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.paste-blend.v52.manager-get-data": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.paste-blend.v52.manager-instance": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.paste-blend.v52.state-field": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.paste-blend.v52.state-get-flag": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.paste-blend.v52.state-get-weight": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.paste-blend.v52.state-set-flag": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.paste-blend.v52.state-set-weight": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.texture-atlas.class": [
       {
         "versions": "5.0.00-5.3.05",

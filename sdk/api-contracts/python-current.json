@@ -4777,6 +4777,14 @@
                 "return_annotation": "CubismRuntimeSnapshot"
               }
             ],
+            "shape_copy_paste": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_shapecopypaste.ShapeCopyPasteService"
+              }
+            ],
             "skinning": [
               {
                 "is_async": false,
@@ -5886,6 +5894,7 @@
         "recentpreview",
         "screenshot",
         "service",
+        "shapecopypaste",
         "skinning",
         "template",
         "temporarydeform",
@@ -65681,6 +65690,495 @@
         "SdkException",
         "SdkObject",
         "SdkRecord"
+      ],
+      "functions": {}
+    },
+    "turboism.cubism.shapecopypaste": {
+      "classes": {
+        "ShapeCopyPasteService": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "blend_paste": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ShapeCopyPasteService.ShapeBlendPasteRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "ShapeCopyPasteService.ShapeCopyPasteResult"
+              }
+            ],
+            "constraint_paste": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ShapeCopyPasteService.ShapeConstraintPasteRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "ShapeCopyPasteService.ShapeCopyPasteResult"
+              }
+            ],
+            "copy_shapes": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[str]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "object_ids"
+                  }
+                ],
+                "return_annotation": "ShapeCopyPasteService.ShapeCopySnapshot"
+              }
+            ],
+            "mapped_paste": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ShapeCopyPasteService.ShapeMappedPasteRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "ShapeCopyPasteService.ShapeCopyPasteResult"
+              }
+            ],
+            "paste_blend_settings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ShapeCopyPasteService.PasteBlendSettingsSnapshot"
+              }
+            ],
+            "release_session": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "session_id"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "ShapeCopyPasteService"
+              }
+            ],
+            "update_paste_blend_settings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "overwrite_keyform"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "blend_weight"
+                  }
+                ],
+                "return_annotation": "ShapeCopyPasteService.PasteBlendSettingsSnapshot"
+              }
+            ]
+          }
+        },
+        "ShapeCopyPasteService.PasteBlendSettingsSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "blend_weight": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1
+            },
+            "cubism_version": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            },
+            "overwrite_keyform": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "readback_verified": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ShapeCopyPasteService.ShapeBlendPasteRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "blend_weight": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            },
+            "overwrite_keyform": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3
+            },
+            "session_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "target_object_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ShapeCopyPasteService.ShapeConstraintPasteRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "overwrite_existing": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "source_object_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "target_object_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ShapeCopyPasteService.ShapeCopyEntry": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "object_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "object_kind": {
+              "annotation": "ShapeCopyPasteService.ShapeObjectKind",
+              "has_default": true,
+              "order": 1
+            },
+            "point_weight_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "vertex_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ShapeCopyPasteService.ShapeCopyPasteResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "affected_object_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 1
+            },
+            "applied_weight": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            },
+            "message": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 5
+            },
+            "overwrite_keyform": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3
+            },
+            "status": {
+              "annotation": "ShapeCopyPasteService.Status",
+              "has_default": true,
+              "order": 0
+            },
+            "undo_label": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 4
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "executed": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "ShapeCopyPasteService.ShapeCopySnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "cubism_version": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "entries": {
+              "annotation": "list[ShapeCopyPasteService.ShapeCopyEntry]",
+              "has_default": true,
+              "order": 1
+            },
+            "session_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ShapeCopyPasteService.ShapeMappedPastePair": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "source_object_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "target_object_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ShapeCopyPasteService.ShapeMappedPasteRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "blend_weight": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            },
+            "mappings": {
+              "annotation": "list[ShapeCopyPasteService.ShapeMappedPastePair]",
+              "has_default": true,
+              "order": 1
+            },
+            "overwrite_keyform": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3
+            },
+            "session_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ShapeCopyPasteService.ShapeObjectKind": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ALIAS": {
+              "annotation": "ShapeCopyPasteService.ShapeObjectKind",
+              "has_default": false,
+              "order": 5
+            },
+            "ART_MESH": {
+              "annotation": "ShapeCopyPasteService.ShapeObjectKind",
+              "has_default": false,
+              "order": 0
+            },
+            "ART_PATH": {
+              "annotation": "ShapeCopyPasteService.ShapeObjectKind",
+              "has_default": false,
+              "order": 1
+            },
+            "PART": {
+              "annotation": "ShapeCopyPasteService.ShapeObjectKind",
+              "has_default": false,
+              "order": 4
+            },
+            "ROTATION_DEFORMER": {
+              "annotation": "ShapeCopyPasteService.ShapeObjectKind",
+              "has_default": false,
+              "order": 3
+            },
+            "WARP_DEFORMER": {
+              "annotation": "ShapeCopyPasteService.ShapeObjectKind",
+              "has_default": false,
+              "order": 2
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "ShapeCopyPasteService.Status": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "EXECUTED": {
+              "annotation": "ShapeCopyPasteService.Status",
+              "has_default": false,
+              "order": 0
+            },
+            "INVALID_ARGUMENT": {
+              "annotation": "ShapeCopyPasteService.Status",
+              "has_default": false,
+              "order": 4
+            },
+            "INVALID_STATE": {
+              "annotation": "ShapeCopyPasteService.Status",
+              "has_default": false,
+              "order": 3
+            },
+            "NOT_FOUND": {
+              "annotation": "ShapeCopyPasteService.Status",
+              "has_default": false,
+              "order": 6
+            },
+            "TYPE_MISMATCH": {
+              "annotation": "ShapeCopyPasteService.Status",
+              "has_default": false,
+              "order": 5
+            },
+            "UNAVAILABLE": {
+              "annotation": "ShapeCopyPasteService.Status",
+              "has_default": false,
+              "order": 1
+            },
+            "UNSUPPORTED_VERSION": {
+              "annotation": "ShapeCopyPasteService.Status",
+              "has_default": false,
+              "order": 2
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        }
+      },
+      "constants": {
+        "PasteBlendSettingsSnapshot": {
+          "annotation": null
+        },
+        "ShapeBlendPasteRequest": {
+          "annotation": null
+        },
+        "ShapeConstraintPasteRequest": {
+          "annotation": null
+        },
+        "ShapeCopyEntry": {
+          "annotation": null
+        },
+        "ShapeCopyPasteResult": {
+          "annotation": null
+        },
+        "ShapeCopySnapshot": {
+          "annotation": null
+        },
+        "ShapeMappedPastePair": {
+          "annotation": null
+        },
+        "ShapeMappedPasteRequest": {
+          "annotation": null
+        },
+        "ShapeObjectKind": {
+          "annotation": null
+        },
+        "Status": {
+          "annotation": null
+        }
+      },
+      "exports": [
+        "PasteBlendSettingsSnapshot",
+        "SdkEnum",
+        "SdkException",
+        "SdkObject",
+        "SdkRecord",
+        "ShapeBlendPasteRequest",
+        "ShapeConstraintPasteRequest",
+        "ShapeCopyEntry",
+        "ShapeCopyPasteResult",
+        "ShapeCopyPasteService",
+        "ShapeCopySnapshot",
+        "ShapeMappedPastePair",
+        "ShapeMappedPasteRequest",
+        "ShapeObjectKind",
+        "Status"
       ],
       "functions": {}
     },
