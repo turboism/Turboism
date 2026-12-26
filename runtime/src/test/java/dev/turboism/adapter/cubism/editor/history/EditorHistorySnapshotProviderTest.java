@@ -9,6 +9,8 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecodeResult;
+import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry;
 import dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderRegistry;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -24,6 +26,7 @@ import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -305,6 +308,55 @@ class EditorHistorySnapshotProviderTest {
                 Thread.sleep(10L);
             }
             assertEquals(List.of("before:MOVE_TO:1", "on:MOVE_TO:1/3", "after:MOVE_TO:true"), phases);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void aBeforeVetoShortCircuitsTheMoveAndPublishesNoPhase() throws Exception {
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final Manager manager = new Manager();
+            manager.entries.add(new Entry("First", true));
+            manager.entries.add(new Entry("Second", true));
+            manager.position = 2;
+            Host.document = new Document(manager);
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final dev.turboism.core.event.RuntimeEventBroker.Owner observer = broker.admit("history-veto");
+            final List<String> phases = new java.util.concurrent.CopyOnWriteArrayList<>();
+            broker.subscribe(
+                    observer.key(),
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Before.class,
+                    event -> phases.add("before"));
+            broker.subscribe(
+                    observer.key(),
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.On.class,
+                    event -> phases.add("on"));
+            broker.subscribe(
+                    observer.key(),
+                    dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After.class,
+                    event -> phases.add("after"));
+            final List<String> vetoes = new java.util.concurrent.CopyOnWriteArrayList<>();
+            broker.subscribe(
+                    observer.key(), dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.BeforeVeto.class, event -> {
+                        vetoes.add(event.kind() + ":" + event.targetPosition().orElse(-1));
+                        event.cancel("history locked");
+                    });
+            observer.activate();
+            final EditorHistorySnapshotProvider provider =
+                    new EditorHistorySnapshotProvider(() -> Optional.of(resolver()), () -> 9);
+            provider.attachEventBroker(broker);
+            final HistorySnapshot before = provider.snapshot();
+
+            final HistoryMoveResult result = provider.moveTo(before, 1);
+
+            assertEquals(HistoryMoveResult.Outcome.NO_CHANGE, result.outcome());
+            assertEquals("history.move.vetoed", result.diagnosticId().orElseThrow());
+            assertEquals(List.of("MOVE_TO:1"), vetoes);
+            assertEquals(2, manager.position, "a vetoed move must leave the host cursor untouched");
+            assertEquals(List.of(), phases, "a vetoed move publishes no Before, On or After");
         } finally {
             scheduler.shutdown();
         }
@@ -1061,6 +1113,194 @@ class EditorHistorySnapshotProviderTest {
     }
 
     @Test
+    void groupUndoWithNoChangeChildrenHitsObservedDetailAndMemoUntilNativeCountGrows() {
+        final VerifiedMemberResolver resolver = groupDecodingWithNoChangeResolver();
+        final NativeHistoryDecoderRegistry decoders = new NativeHistoryDecoderRegistry();
+
+        // 1) Commit-time observedDetail with filtered NO_CHANGE child must be reused until native count grows
+        final GroupEntry observedGroup = new GroupEntry("Move with no-op");
+        observedGroup.children.add(new Entry("Real child", true));
+        observedGroup.children.add(new NoChangeEntry("CustomEmptyUndo"));
+        final NativeHistoryDecodeResult commitDecode = decoders.decode(resolver, observedGroup, "Move with no-op");
+        assertEquals(OptionalInt.of(2), commitDecode.observedNativeGroupCount());
+        assertEquals(
+                1, commitDecode.detail().orElseThrow().group().orElseThrow().observedChildCount());
+        final HistoryEntryDetail commitObservedDetail = new HistoryEntryDetail(
+                "Commit-time enriched summary",
+                commitDecode.detail().orElseThrow().detailLevel(),
+                HistoryOrigin.hostUnattributed(),
+                List.of(),
+                List.of(),
+                commitDecode.detail().orElseThrow().group(),
+                commitDecode.detail().orElseThrow().degradationCode());
+        EditorHistoryMetadataRegistry.registerObserved(
+                observedGroup, commitObservedDetail, commitDecode.observedNativeGroupCount());
+
+        final Manager manager = new Manager();
+        manager.entries.add(observedGroup);
+        manager.position = 1;
+        Host.document = new Document(manager);
+        final EditorHistorySnapshotProvider provider =
+                new EditorHistorySnapshotProvider(() -> Optional.of(resolver), () -> 15L);
+
+        final int readsBeforeObservedProjection = observedGroup.decodeReads();
+        final HistorySnapshot first = provider.snapshot();
+        assertEquals(
+                "Commit-time enriched summary",
+                first.entries().get(0).detail().summary(),
+                "commit-time observed detail must be reused when native group count matches observedNativeGroupCount");
+        assertEquals(
+                readsBeforeObservedProjection,
+                observedGroup.decodeReads(),
+                "reusing commit-time observed detail must not re-decode the group");
+
+        // Growing the native group beyond observedNativeGroupCount must invalidate and re-decode
+        observedGroup.children.add(new Entry("Appended child", true));
+        final HistorySnapshot afterGrowth = provider.snapshot();
+        assertEquals("Move with no-op", afterGrowth.entries().get(0).detail().summary());
+        assertEquals(
+                2, afterGrowth.entries().get(0).detail().group().orElseThrow().observedChildCount());
+        assertEquals(readsBeforeObservedProjection + 1, observedGroup.decodeReads());
+
+        // 2) Settled GroupUndo without commit-time observedDetail must hit DecodedDetailMemo across projections
+        final GroupEntry memoGroup = new GroupEntry("Settled group with no-op");
+        memoGroup.children.add(new Entry("Real child", true));
+        memoGroup.children.add(new NoChangeEntry("CustomEmptyUndo"));
+        final Entry tipEntry = new Entry("Tip", true);
+        final Manager memoManager = new Manager();
+        memoManager.entries.add(memoGroup);
+        memoManager.entries.add(tipEntry);
+        memoManager.position = 2;
+        Host.document = new Document(memoManager);
+
+        final HistorySnapshot memoFirst = provider.snapshot();
+        assertEquals(
+                1, memoFirst.entries().get(0).detail().group().orElseThrow().observedChildCount());
+        assertEquals(1, memoGroup.decodeReads());
+
+        // Trigger a fresh projection by renaming the tip; settled memoGroup must hit DecodedDetailMemo
+        tipEntry.label = "Tip renamed";
+        final HistorySnapshot memoSecond = provider.snapshot();
+        assertEquals(
+                1, memoSecond.entries().get(0).detail().group().orElseThrow().observedChildCount());
+        assertEquals(
+                1,
+                memoGroup.decodeReads(),
+                "settled GroupUndo with NO_CHANGE children must hit DecodedDetailMemo instead of re-decoding");
+
+        // Appending another native child must invalidate the memo and trigger re-decode
+        memoGroup.children.add(new Entry("Later child", true));
+        final HistorySnapshot memoGrown = provider.snapshot();
+        assertEquals(
+                2, memoGrown.entries().get(0).detail().group().orElseThrow().observedChildCount());
+        assertEquals(2, memoGroup.decodeReads());
+    }
+
+    @Test
+    void initiallyEmptyCompoundEditInvalidatesStaleTier1CacheWhenChildrenAreAppended() {
+        final VerifiedMemberResolver swingResolver = TestVerifiedResolvers.create(
+                "5.3.02",
+                EditorSwingHistorySliceLoader.ADAPTER_SLICE_ID,
+                Set.of(
+                        EditorSwingHistorySliceLoader.CAPABILITY_SWING_INGRESS,
+                        EditorSwingHistorySliceLoader.CAPABILITY_SWING_SEMANTIC_READ),
+                List.of(
+                        StaticSelector.classSelector(
+                                EditorSwingHistorySliceLoader.MANAGER_CLASS_ALIAS,
+                                internal(CountingCompoundManager.class)),
+                        method(
+                                EditorSwingHistorySliceLoader.MANAGER_EDITS_ALIAS,
+                                CountingCompoundManager.class,
+                                "hostEdits",
+                                "()Ljava/util/List;"),
+                        method(
+                                EditorSwingHistorySliceLoader.MANAGER_CAN_UNDO_ALIAS,
+                                CountingCompoundManager.class,
+                                "canUndo",
+                                "()Z"),
+                        method(
+                                EditorSwingHistorySliceLoader.MANAGER_CAN_REDO_ALIAS,
+                                CountingCompoundManager.class,
+                                "canRedo",
+                                "()Z"),
+                        StaticSelector.field(
+                                EditorSwingHistorySliceLoader.MANAGER_GROUP_ACTIVE_ALIAS,
+                                internal(CountingCompoundManager.class),
+                                "groupActive",
+                                "Z",
+                                StaticSelector.ACCESS_PUBLIC),
+                        StaticSelector.classSelector(
+                                EditorSwingHistorySliceLoader.COMPOUND_EDIT_CLASS_ALIAS,
+                                internal(TestCompoundEdit.class)),
+                        StaticSelector.field(
+                                EditorSwingHistorySliceLoader.COMPOUND_EDIT_EDITS_FIELD_ALIAS,
+                                internal(TestCompoundEdit.class),
+                                "edits",
+                                "Ljava/util/List;",
+                                StaticSelector.ACCESS_PUBLIC)),
+                TestCompoundEdit.class.getClassLoader());
+
+        final SwingUndoDecoderRegistry decoders = new SwingUndoDecoderRegistry();
+        final CountingCompoundManager rootManager = new CountingCompoundManager();
+
+        // 1) Unsettled initially-empty CompoundEdit cached via registerObservedSwing as Tier-1
+        final TestCompoundEdit unsettledCompound = new TestCompoundEdit();
+        final SwingUndoDecoderRegistry.SwingDecodeResult initialUnsettled =
+                decoders.decode(swingResolver, unsettledCompound);
+        assertTrue(initialUnsettled.detail().group().isEmpty());
+        assertEquals(
+                "history.swing.tier1-projected",
+                initialUnsettled.detail().degradationCode().orElseThrow());
+        EditorHistoryMetadataRegistry.registerObservedSwing(unsettledCompound, initialUnsettled);
+        rootManager.addEdit(unsettledCompound);
+
+        final EditorHistorySnapshotProvider provider = new EditorHistorySnapshotProvider(Optional::empty, () -> 16L);
+        final HistorySnapshot whileEmpty = provider.swingSnapshot(rootManager, swingResolver);
+        assertEquals(0L, provider.swingDecodeCount(), "empty CompoundEdit must reuse cached Tier-1 while still empty");
+        assertTrue(whileEmpty.entries().get(0).detail().group().isEmpty());
+
+        // Append child edit to the unsettled CompoundEdit -> must invalidate Tier-1 cache and project group
+        unsettledCompound.edits.add(new AbstractUndoableEdit() {});
+        provider.observeSwing(
+                rootManager, swingResolver, dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.RECORD);
+        final HistorySnapshot afterUnsettledAppend = provider.swingSnapshot(rootManager, swingResolver);
+        assertEquals(1L, provider.swingDecodeCount());
+        final HistoryGroup unsettledGroup =
+                afterUnsettledAppend.entries().get(0).detail().group().orElseThrow();
+        assertEquals(1, unsettledGroup.observedChildCount());
+        assertEquals(1, unsettledGroup.children().size());
+
+        // 2) Settled initially-empty CompoundEdit cached via registerObservedSwing as Tier-1
+        final TestCompoundEdit settledCompound = new TestCompoundEdit();
+        final SwingUndoDecoderRegistry.SwingDecodeResult initialSettled =
+                decoders.decode(swingResolver, settledCompound);
+        assertTrue(initialSettled.detail().group().isEmpty());
+        EditorHistoryMetadataRegistry.registerObservedSwing(settledCompound, initialSettled);
+        rootManager.addEdit(settledCompound);
+        rootManager.addEdit(new AbstractUndoableEdit() {}); // makes settledCompound settled (index 1 < position - 1)
+        provider.observeSwing(
+                rootManager, swingResolver, dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.RECORD);
+        final HistorySnapshot beforeSettledAppend = provider.swingSnapshot(rootManager, swingResolver);
+        assertEquals(3, beforeSettledAppend.entries().size());
+        assertTrue(beforeSettledAppend.entries().get(1).detail().group().isEmpty());
+
+        // Append child edit to the settled CompoundEdit -> must still invalidate stale Tier-1 cache
+        settledCompound.edits.add(new AbstractUndoableEdit() {});
+        provider.observeSwing(
+                rootManager, swingResolver, dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.RECORD);
+        final long decodesBeforeSettledRefresh = provider.swingDecodeCount();
+        final HistorySnapshot afterSettledAppend = provider.swingSnapshot(rootManager, swingResolver);
+        assertEquals(decodesBeforeSettledRefresh + 1L, provider.swingDecodeCount());
+        final HistoryGroup settledGroup =
+                afterSettledAppend.entries().get(1).detail().group().orElseThrow();
+        assertEquals(1, settledGroup.observedChildCount());
+        assertEquals(1, settledGroup.children().size());
+        assertEquals(
+                afterSettledAppend.entries().get(1).detail(),
+                EditorHistoryMetadataRegistry.observed(settledCompound).orElseThrow());
+    }
+
+    @Test
     void lightweightPushObservationsStayConstantTimeWithoutFullStackProjectionAcrossDepths() {
         final VerifiedMemberResolver nativeResolver = groupDecodingResolver();
         final EditorHistorySnapshotProvider provider =
@@ -1203,6 +1443,32 @@ class EditorHistorySnapshotProviderTest {
                                 GroupEntry.class,
                                 "edits",
                                 "()Ljava/util/List;")));
+    }
+
+    /** Admits semantic-group plus custom-empty-undo (NO_CHANGE) for native count cache tests. */
+    private static VerifiedMemberResolver groupDecodingWithNoChangeResolver() {
+        return historyResolver(
+                Set.of(
+                        "cubism.editor-model.read",
+                        "cubism.editor-history.read",
+                        "cubism.editor-history.move",
+                        "cubism.editor-history.semantic-read"),
+                List.of(
+                        StaticSelector.classSelector(
+                                "cubism.editor-history.semantic.group.class", internal(GroupEntry.class)),
+                        method(
+                                "cubism.editor-history.semantic.group.edits",
+                                GroupEntry.class,
+                                "edits",
+                                "()Ljava/util/List;"),
+                        StaticSelector.classSelector(
+                                "cubism.editor-history.semantic.custom-empty-undo.class",
+                                internal(NoChangeEntry.class)),
+                        method(
+                                "cubism.editor-history.semantic.custom-empty-undo.custom-id",
+                                NoChangeEntry.class,
+                                "customId",
+                                "()Ljava/lang/String;")));
     }
 
     private static VerifiedMemberResolver historyResolver(
@@ -1378,5 +1644,21 @@ class EditorHistorySnapshotProviderTest {
         public synchronized boolean canRedo() {
             return super.canRedo();
         }
+    }
+
+    /** Exact-class NO_CHANGE child stand-in for CustomEmptyUndo. */
+    public static final class NoChangeEntry extends Entry {
+        NoChangeEntry(final String label) {
+            super(label, true);
+        }
+
+        public String customId() {
+            return "noop";
+        }
+    }
+
+    /** Exact-class CompoundEdit stand-in with mutable child edits list. */
+    public static final class TestCompoundEdit extends AbstractUndoableEdit {
+        public final List<UndoableEdit> edits = new ArrayList<>();
     }
 }

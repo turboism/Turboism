@@ -39,12 +39,9 @@ final class McpAtlasDomain implements AutoCloseable {
     private final McpExecutionBridge execution;
     private final Supplier<McpStoredAuthoringDomain.Context> context;
     private final LongSupplier clock;
-    private final ExecutorService worker;
-    private final Consumer<McpJobEvent> jobObserver;
     private final Map<String, Snapshot> snapshots = new LinkedHashMap<>();
-    private final Map<Key, Job> jobs = new HashMap<>();
+    private final McpAsyncJobCoordinator<Job> coordinator;
     private Job active;
-    private boolean closed;
 
     McpAtlasDomain(
             CubismFacade cubism, McpExecutionBridge execution, Supplier<McpStoredAuthoringDomain.Context> context) {
@@ -89,8 +86,13 @@ final class McpAtlasDomain implements AutoCloseable {
         this.execution = Objects.requireNonNull(execution);
         this.context = Objects.requireNonNull(context);
         this.clock = Objects.requireNonNull(clock);
-        this.worker = Objects.requireNonNull(worker);
-        this.jobObserver = Objects.requireNonNull(jobObserver);
+        this.coordinator = new McpAsyncJobCoordinator<>(
+                this,
+                worker,
+                jobObserver,
+                this::output,
+                session -> snapshots.values().removeIf(s -> s.session.equals(session)),
+                snapshots::clear);
     }
 
     McpToolCatalog tools() {
@@ -209,7 +211,7 @@ final class McpAtlasDomain implements AutoCloseable {
                     outlinesUsed);
             McpAtlasLayout.budget(output);
             synchronized (this) {
-                if (closed) throw new UnsupportedOperationException();
+                if (coordinator.isClosed()) throw new UnsupportedOperationException();
                 prune();
                 while (snapshots.size() >= 16)
                     snapshots.remove(snapshots.keySet().iterator().next());
@@ -657,7 +659,7 @@ final class McpAtlasDomain implements AutoCloseable {
     private Map<String, Object> apply(Map<String, Object> args) {
         final Job job;
         synchronized (this) {
-            if (closed) return error("UNAVAILABLE");
+            if (coordinator.isClosed()) return error("UNAVAILABLE");
             String session = McpRequestRegistry.currentSessionId();
             if (session.isBlank()) return error("SESSION_REQUIRED");
             String id;
@@ -666,20 +668,19 @@ final class McpAtlasDomain implements AutoCloseable {
             } catch (RuntimeException failure) {
                 return error(code(failure));
             }
-            var key = new Key(session, id);
+            var key = new McpAsyncJobCoordinator.JobKey(session, id);
             String fingerprint = McpWriteResults.digest(args);
-            var old = jobs.get(key);
+            var old = coordinator.get(key);
             if (old != null) return old.fingerprint.equals(fingerprint) ? output(old) : error("OPERATION_ID_CONFLICT");
             if (active != null) return error("ATLAS_BUSY");
-            if (McpWriteResults.sessionEntryCount(jobs, Key::session, session) >= 256)
-                return error("RESULT_STORE_FULL");
+            if (coordinator.sessionJobCount(session) >= 256) return error("RESULT_STORE_FULL");
             try {
                 McpAtlasLayout.budget(args);
             } catch (RuntimeException failure) {
                 return error(code(failure));
             }
             job = new Job(key, fingerprint, Map.copyOf(args));
-            jobs.put(key, job);
+            coordinator.put(key, job);
             active = job;
         }
         if (McpTransactionDomain.isInTransaction()) {
@@ -687,7 +688,7 @@ final class McpAtlasDomain implements AutoCloseable {
             return output(job);
         }
         try {
-            worker.execute(() -> perform(job));
+            coordinator.execute(() -> perform(job));
         } catch (RejectedExecutionException unavailable) {
             finish(job, "NOT_APPLIED", "WORKER_UNAVAILABLE");
         }
@@ -697,7 +698,7 @@ final class McpAtlasDomain implements AutoCloseable {
     private void perform(Job job) {
         try {
             McpRequestRegistry.inSession(
-                    job.key.session,
+                    job.key.session(),
                     () -> execution.ui(() -> {
                         synchronized (this) {
                             if (stopped(job)) {
@@ -807,7 +808,7 @@ final class McpAtlasDomain implements AutoCloseable {
     }
 
     private synchronized Snapshot get(Map<String, Object> args) {
-        if (closed) throw new UnsupportedOperationException();
+        if (coordinator.isClosed()) throw new UnsupportedOperationException();
         prune();
         var value = snapshots.get(McpDomainSupport.text(args.get("snapshotId"), 128));
         if (value == null || !value.session.equals(McpRequestRegistry.currentSessionId()))
@@ -830,7 +831,7 @@ final class McpAtlasDomain implements AutoCloseable {
     }
 
     private synchronized boolean stopped(Job job) {
-        return closed || job.cancelRequested || jobs.get(job.key) != job;
+        return coordinator.isStopped(job.key, job);
     }
 
     private void finish(Job job, String outcome, String code) {
@@ -850,73 +851,26 @@ final class McpAtlasDomain implements AutoCloseable {
             job.completed.complete(null);
             final boolean ok = Set.of("APPLIED", "NO_CHANGE", "APPLIED_WITH_READBACK_WARNING")
                     .contains(job.outcome);
-            event = new McpJobEvent(job.key.session, "atlas.apply", job.key.id, job.outcome, job.code, ok);
+            event = new McpJobEvent(job.key.session(), "atlas.apply", job.key.id(), job.outcome, job.code, ok);
         }
-        emitJobEvent(event);
-    }
-
-    private void emitJobEvent(McpJobEvent event) {
-        if (event == null || event.sessionId().isBlank()) return;
-        try {
-            jobObserver.accept(event);
-        } catch (RuntimeException ignored) {
-            // Never let notification listeners disrupt atlas completion.
-        }
+        coordinator.emitJobEvent(event);
     }
 
     private Map<String, Object> result(Map<String, Object> args) {
-        final int awaitTimeoutMs;
-        try {
-            awaitTimeoutMs = McpJobAwait.parseTimeoutMs(args);
-        } catch (IllegalArgumentException invalid) {
-            return error("INVALID_ARGUMENT");
-        }
-        final Key key = new Key(McpRequestRegistry.currentSessionId(), (String) args.get("operationId"));
-        final Job job;
-        synchronized (this) {
-            if (closed) return error("UNAVAILABLE");
-            job = jobs.get(key);
-            if (job == null) return error("NOT_FOUND");
-            if (awaitTimeoutMs <= 0 || job.completed.isDone()) {
-                return output(job);
-            }
-        }
-        McpJobAwait.await(job.completed, awaitTimeoutMs);
-        synchronized (this) {
-            if (closed) return error("UNAVAILABLE");
-            final Job current = jobs.get(key);
-            return current == null ? error("NOT_FOUND") : output(current);
-        }
+        return coordinator.result(args);
     }
 
-    private synchronized Map<String, Object> cancel(Map<String, Object> args) {
-        if (closed) return error("UNAVAILABLE");
-        var job = jobs.get(new Key(McpRequestRegistry.currentSessionId(), (String) args.get("operationId")));
-        if (job == null) return error("NOT_FOUND");
-        if (job.completedAt == null) job.cancelRequested = true;
-        return output(job);
+    private Map<String, Object> cancel(Map<String, Object> args) {
+        return coordinator.cancel(args);
     }
 
-    synchronized void dropSession(String session) {
-        snapshots.values().removeIf(s -> s.session.equals(session));
-        jobs.entrySet().removeIf(e -> {
-            if (!e.getKey().session.equals(session)) return false;
-            e.getValue().cancelRequested = true;
-            e.getValue().completed.complete(null);
-            return true;
-        });
+    void dropSession(String session) {
+        coordinator.dropSession(session);
     }
 
     @Override
-    public synchronized void close() {
-        if (closed) return;
-        closed = true;
-        snapshots.clear();
-        jobs.values().forEach(j -> {
-            j.cancelRequested = true;
-            j.completed.complete(null);
-        });
-        worker.shutdown();
+    public void close() {
+        coordinator.close();
     }
 
     private static Map<String, Object> error(String code) {
@@ -929,7 +883,7 @@ final class McpAtlasDomain implements AutoCloseable {
                 "ok",
                 Set.of("RUNNING", "APPLIED", "NO_CHANGE", "APPLIED_WITH_READBACK_WARNING")
                         .contains(job.outcome));
-        out.put("operationId", job.key.id);
+        out.put("operationId", job.key.id());
         out.put("phase", job.phase);
         out.put("outcome", job.outcome);
         out.put("code", job.code);
@@ -968,12 +922,10 @@ final class McpAtlasDomain implements AutoCloseable {
             long pixels,
             long created) {}
 
-    private record Key(String session, String id) {}
-
     private static final class AlgorithmUnsupported extends RuntimeException {}
 
-    private static final class Job {
-        final Key key;
+    private static final class Job implements McpAsyncJobState {
+        final McpAsyncJobCoordinator.JobKey key;
         final String fingerprint;
         final String startedAt = Instant.now().toString();
         final CompletableFuture<Void> completed = new CompletableFuture<>();
@@ -989,10 +941,30 @@ final class McpAtlasDomain implements AutoCloseable {
                 actualHash;
         boolean hostAdmitted, cancelRequested, readbackVerified;
 
-        Job(Key key, String fingerprint, Map<String, Object> request) {
+        Job(McpAsyncJobCoordinator.JobKey key, String fingerprint, Map<String, Object> request) {
             this.key = key;
             this.fingerprint = fingerprint;
             this.request = request;
+        }
+
+        @Override
+        public CompletableFuture<Void> completed() {
+            return completed;
+        }
+
+        @Override
+        public boolean isCompleted() {
+            return completedAt != null;
+        }
+
+        @Override
+        public boolean isCancelRequested() {
+            return cancelRequested;
+        }
+
+        @Override
+        public void requestCancel() {
+            cancelRequested = true;
         }
     }
 }

@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.editor.history.decoder;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.MAX_ID_LENGTH;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.OBJECT_CONTEXT;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.authorized;
+import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.formatValue;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.isExactInstance;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.optionalText;
 import static dev.turboism.adapter.cubism.editor.history.decoder.SwingUndoDecoderSupport.readField;
@@ -14,7 +15,6 @@ import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
-import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -76,6 +76,17 @@ final class SwingUiCoreUndoDecoder {
         registrar.register(CORE_STATE_CLASS, CORE_STATE_ALIASES, this::decodeCoreState);
     }
 
+    Optional<List<?>> readTableBatchEdits(final VerifiedMemberResolver resolver, final Object edit) {
+        if (!authorized(resolver, TABLE_BATCH_ALIASES) || !isExactInstance(resolver, TABLE_BATCH_CLASS, edit)) {
+            return Optional.empty();
+        }
+        final Optional<Object> edits = readField(resolver, TABLE_BATCH_EDITS, edit);
+        if (edits.isPresent() && edits.orElseThrow() instanceof List<?> list && !list.isEmpty()) {
+            return Optional.of(list);
+        }
+        return Optional.empty();
+    }
+
     Optional<HistoryEntryDetail> decode(final VerifiedMemberResolver resolver, final Object edit, final String label) {
         if (isExactInstance(resolver, TABLE_CELL_CLASS, edit)) {
             return decodeTableCell(resolver, edit, label);
@@ -101,9 +112,9 @@ final class SwingUiCoreUndoDecoder {
                 : Optional.empty();
         final HistoryTarget target = new HistoryTarget("SWING_TABLE_CELL", cellId, Optional.empty());
         final Optional<String> before =
-                readField(resolver, TABLE_CELL_BEFORE, edit).flatMap(SwingUndoDecoderSupport::formatScalar);
+                readField(resolver, TABLE_CELL_BEFORE, edit).flatMap(value -> formatValue(resolver, value));
         final Optional<String> after =
-                readField(resolver, TABLE_CELL_AFTER, edit).flatMap(SwingUndoDecoderSupport::formatScalar);
+                readField(resolver, TABLE_CELL_AFTER, edit).flatMap(value -> formatValue(resolver, value));
         if (before.isPresent() && after.isPresent()) {
             return Optional.of(new HistoryEntryDetail(
                     summary(label),
@@ -136,17 +147,6 @@ final class SwingUiCoreUndoDecoder {
             return Optional.empty();
         }
         final HistoryTarget target = new HistoryTarget("SWING_TABLE", Optional.empty(), Optional.empty());
-        final Optional<Object> edits = readField(resolver, TABLE_BATCH_EDITS, edit);
-        if (edits.isPresent() && edits.orElseThrow() instanceof Collection<?> collection) {
-            return Optional.of(new HistoryEntryDetail(
-                    summary(label),
-                    HistoryAction.DetailLevel.FULL,
-                    HistoryOrigin.hostUnattributed(),
-                    List.of(target),
-                    List.of(HistoryChange.set(0, "tableEdits", "0", String.valueOf(collection.size()))),
-                    Optional.empty(),
-                    Optional.empty()));
-        }
         return Optional.of(new HistoryEntryDetail(
                 summary(label),
                 HistoryAction.DetailLevel.PARTIAL,
@@ -168,13 +168,14 @@ final class SwingUiCoreUndoDecoder {
         if (!authorized(resolver, CORE_STATE_ALIASES)) {
             return Optional.empty();
         }
-        final Optional<String> id =
-                readField(resolver, CORE_STATE_TARGET, edit).flatMap(v -> optionalText(v, MAX_ID_LENGTH));
+        final Optional<String> id = readField(resolver, CORE_STATE_TARGET, edit)
+                .flatMap(value -> formatValue(resolver, value))
+                .flatMap(value -> optionalText(value, MAX_ID_LENGTH));
         final HistoryTarget target = new HistoryTarget("SWING_STATE", id, Optional.empty());
         final Optional<String> before =
-                readField(resolver, CORE_STATE_BEFORE, edit).flatMap(SwingUndoDecoderSupport::formatScalar);
+                readField(resolver, CORE_STATE_BEFORE, edit).flatMap(value -> formatValue(resolver, value));
         final Optional<String> after =
-                readField(resolver, CORE_STATE_AFTER, edit).flatMap(SwingUndoDecoderSupport::formatScalar);
+                readField(resolver, CORE_STATE_AFTER, edit).flatMap(value -> formatValue(resolver, value));
         if (before.isPresent() && after.isPresent()) {
             return Optional.of(new HistoryEntryDetail(
                     summary(label),

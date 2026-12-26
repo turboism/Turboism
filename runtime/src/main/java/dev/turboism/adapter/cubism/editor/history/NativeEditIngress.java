@@ -266,7 +266,8 @@ public final class NativeEditIngress implements AutoCloseable {
         // post state is no longer provably this entry's own. Persisting the commit-time decode is
         // the only way a later projection can still show what the commit actually did.
         if (detail != null && isObservedDetailWorthPersisting(detail)) {
-            EditorHistoryMetadataRegistry.registerObserved(entry.orElseThrow(), detail);
+            EditorHistoryMetadataRegistry.registerObserved(
+                    entry.orElseThrow(), detail, decoded.observedNativeGroupCount());
         }
         final NativeHistoryOperations.Resolution resolution = NativeHistoryOperations.resolve(detail);
         diagnose(tip, decoded, detail, resolution);
