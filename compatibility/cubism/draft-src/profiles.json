@@ -43,6 +43,7 @@
   "ow-expression-pose",
   "motionsync-presets-ow",
   "ow-model-settings",
+  "ow-preview-diagnostics",
   "ow-userdata",
   "ow-motion",
   "ow-hitarea",
@@ -83,7 +84,8 @@
     "cubism-${version}-ow-hitarea",
     "cubism-${version}-ow-motion",
     "cubism-${version}-ow-userdata",
-    "cubism-${version}-ow-model-settings"
+    "cubism-${version}-ow-model-settings",
+    "cubism-${version}-ow-preview-diagnostics"
    ]
   },
   "5.3.02": {
@@ -120,7 +122,8 @@
     "cubism-${version}-ow-hitarea",
     "cubism-${version}-ow-motion",
     "cubism-${version}-ow-userdata",
-    "cubism-${version}-ow-model-settings"
+    "cubism-${version}-ow-model-settings",
+    "cubism-${version}-ow-preview-diagnostics"
    ]
   },
   "5.3.03": {
@@ -157,7 +160,8 @@
     "cubism-${version}-ow-hitarea",
     "cubism-${version}-ow-motion",
     "cubism-${version}-ow-userdata",
-    "cubism-${version}-ow-model-settings"
+    "cubism-${version}-ow-model-settings",
+    "cubism-${version}-ow-preview-diagnostics"
    ]
   }
  }

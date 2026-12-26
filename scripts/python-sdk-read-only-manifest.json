@@ -135,6 +135,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/CubismFacade",
+    "method": "owDiagnostics",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/CubismFacade",
     "method": "owHitAreas",
     "readOnly": true
   }, {
@@ -144,6 +148,14 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/CubismFacade",
     "method": "owMotions",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/CubismFacade",
+    "method": "owPreview",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/CubismFacade",
+    "method": "owProject",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/CubismFacade",
@@ -4480,6 +4492,18 @@
     "method": "resetPresets",
     "readOnly": false
   }, {
+    "owner": "dev/turboism/sdk/cubism/owdiagnostics/OwDiagnosticsService",
+    "method": "capabilities",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/owdiagnostics/OwDiagnosticsService",
+    "method": "readRenderOrder",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/owdiagnostics/OwDiagnosticsService",
+    "method": "readStatistics",
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/owhitarea/OwHitAreaService",
     "method": "bindHitAreaDrawable",
     "readOnly": false
@@ -4586,6 +4610,86 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/owmotion/OwMotionService",
     "method": "updateMotionSettings",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/owpreview/OwPreviewService",
+    "method": "capabilities",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/owpreview/OwPreviewService",
+    "method": "centerCamera",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/owpreview/OwPreviewService",
+    "method": "clearMouseMotion",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/owpreview/OwPreviewService",
+    "method": "getCameraScale",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/owpreview/OwPreviewService",
+    "method": "onCameraScaleChanged",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/owpreview/OwPreviewService",
+    "method": "readBackgroundColor",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/owpreview/OwPreviewService",
+    "method": "readState",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/owpreview/OwPreviewService",
+    "method": "setBackgroundColor",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/owpreview/OwPreviewService",
+    "method": "setCameraScale",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/owpreview/OwPreviewService",
+    "method": "setFps",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/owpreview/OwPreviewService",
+    "method": "setTranslucent",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/owpreview/OwPreviewService",
+    "method": "setTranslucentBackgroundColor",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/owpreview/OwPreviewService",
+    "method": "showFullModel",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/owpreview/OwPreviewService$CameraScaleSubscription",
+    "method": "active",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/owpreview/OwPreviewService$CameraScaleSubscription",
+    "method": "unavailableReason",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/owproject/OwProjectService",
+    "method": "capabilities",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/owproject/OwProjectService",
+    "method": "readState",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/owproject/OwProjectService",
+    "method": "saveProject",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/owproject/OwProjectService",
+    "method": "saveProjectAs",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/owproject/OwProjectService",
+    "method": "setDirty",
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/owuserdata/OwUserDataService",
