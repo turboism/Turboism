@@ -1,6 +1,7 @@
 package dev.turboism.plugin.demo;
 
 import dev.turboism.sdk.action.ActionRegistry;
+import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventThreadAffinity;
 import dev.turboism.sdk.event.SubscribeEvent;
@@ -122,6 +123,16 @@ public class DemoPlugin implements TurboismPlugin {
     @SubscribeEvent(thread = EventThreadAffinity.ASYNC)
     public void onDemoEvent(final DemoEvent event) {
         logger.info("DemoPlugin received event: " + event.message());
+    }
+
+    /**
+     * Logs settled export lifecycle events delivered through the plugin event bus.
+     *
+     * @param event settled export lifecycle event
+     */
+    @SubscribeEvent(thread = EventThreadAffinity.ASYNC)
+    public void onExportLifecycle(final ExportLifecycleEvent.After event) {
+        logger.info("DemoPlugin observed export: " + event.descriptor().kind() + " succeeded=" + event.succeeded());
     }
 
     @Override

@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator;
 import dev.turboism.mapping.verification.EditorCommandExportVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -9,11 +10,14 @@ import dev.turboism.sdk.cubism.command.EditorExportModelAsPsdRequest;
 import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
 import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
+import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * Domain-scoped executor for typed model PNG and PSD export commands.
@@ -28,11 +32,20 @@ final class VerifiedExportCommandExecutor implements VerifiedParameterizedComman
 
     private final VerifiedCommandSupport support;
     private final VerifiedMemberResolver exportCommandResolver;
+    private final ExportLifecycleCoordinator exportLifecycle;
 
     VerifiedExportCommandExecutor(
             final VerifiedCommandSupport support, final VerifiedMemberResolver exportCommandResolver) {
+        this(support, exportCommandResolver, null);
+    }
+
+    VerifiedExportCommandExecutor(
+            final VerifiedCommandSupport support,
+            final VerifiedMemberResolver exportCommandResolver,
+            final ExportLifecycleCoordinator exportLifecycle) {
         this.support = Objects.requireNonNull(support, "support");
         this.exportCommandResolver = exportCommandResolver;
+        this.exportLifecycle = exportLifecycle;
     }
 
     @Override
@@ -62,48 +75,50 @@ final class VerifiedExportCommandExecutor implements VerifiedParameterizedComman
         if (!targetAdmitted(resolvedFile, request.overwritePolicy())) {
             return new EditorCommandResult(EditorCommandResult.Status.REJECTED, request.commandId());
         }
-        VerifiedCommandSupport.requireResolvable(
-                export,
-                Aliases.EXPORT_VIEW_MODEL,
-                Aliases.EXPORT_PARAMETER_SET,
-                Aliases.EXPORT_COLOR_CTOR,
-                Aliases.EXPORT_RENDER_IMAGE,
-                Aliases.EXPORT_WRITE_IMAGE);
-        support.requireResolvable(
-                Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
-                Aliases.CANVAS_MODELING_VIEW,
-                Aliases.CANVAS_MODELING_DOC,
-                Aliases.CANVAS_MODEL_SOURCE,
-                support.appInstanceAlias());
-        final VerifiedMemberResolver resolver = support.resolver();
-        final Object viewContext = resolver.invoke(Aliases.CANVAS_CURRENT_VIEW_CONTEXT, support.appInstance());
-        final Object document = support.modelingDocument(viewContext);
-        if (document == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-        }
-        final Object modelSource = resolver.invoke(Aliases.CANVAS_MODEL_SOURCE, document);
-        final Object model = export.invoke(Aliases.EXPORT_VIEW_MODEL, viewContext);
-        final Object parameterSet = model == null ? null : export.invoke(Aliases.EXPORT_PARAMETER_SET, model);
-        if (modelSource == null || parameterSet == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-        }
-        final Object background = transparentBackground(export);
-        final Object rendered = export.invokeStatic(
-                Aliases.EXPORT_RENDER_IMAGE,
-                modelSource,
-                viewContext,
-                request.widthPixels(),
-                request.heightPixels(),
-                parameterSet,
-                background,
-                null,
-                32,
-                null);
-        if (rendered == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.FAILED, request.commandId());
-        }
-        export.invoke(Aliases.EXPORT_WRITE_IMAGE, rendered, resolvedFile.toFile(), null);
-        return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+        return runWithExportLifecycle(ExportLifecycleEvent.Kind.MODEL_PNG, request.commandId(), resolvedFile, () -> {
+            VerifiedCommandSupport.requireResolvable(
+                    export,
+                    Aliases.EXPORT_VIEW_MODEL,
+                    Aliases.EXPORT_PARAMETER_SET,
+                    Aliases.EXPORT_COLOR_CTOR,
+                    Aliases.EXPORT_RENDER_IMAGE,
+                    Aliases.EXPORT_WRITE_IMAGE);
+            support.requireResolvable(
+                    Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
+                    Aliases.CANVAS_MODELING_VIEW,
+                    Aliases.CANVAS_MODELING_DOC,
+                    Aliases.CANVAS_MODEL_SOURCE,
+                    support.appInstanceAlias());
+            final VerifiedMemberResolver resolver = support.resolver();
+            final Object viewContext = resolver.invoke(Aliases.CANVAS_CURRENT_VIEW_CONTEXT, support.appInstance());
+            final Object document = support.modelingDocument(viewContext);
+            if (document == null) {
+                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+            }
+            final Object modelSource = resolver.invoke(Aliases.CANVAS_MODEL_SOURCE, document);
+            final Object model = export.invoke(Aliases.EXPORT_VIEW_MODEL, viewContext);
+            final Object parameterSet = model == null ? null : export.invoke(Aliases.EXPORT_PARAMETER_SET, model);
+            if (modelSource == null || parameterSet == null) {
+                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+            }
+            final Object background = transparentBackground(export);
+            final Object rendered = export.invokeStatic(
+                    Aliases.EXPORT_RENDER_IMAGE,
+                    modelSource,
+                    viewContext,
+                    request.widthPixels(),
+                    request.heightPixels(),
+                    parameterSet,
+                    background,
+                    null,
+                    32,
+                    null);
+            if (rendered == null) {
+                return new EditorCommandResult(EditorCommandResult.Status.FAILED, request.commandId());
+            }
+            export.invoke(Aliases.EXPORT_WRITE_IMAGE, rendered, resolvedFile.toFile(), null);
+            return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+        });
     }
 
     private EditorCommandResult exportPsd(
@@ -111,46 +126,85 @@ final class VerifiedExportCommandExecutor implements VerifiedParameterizedComman
         if (!targetAdmitted(resolvedFile, request.overwritePolicy())) {
             return new EditorCommandResult(EditorCommandResult.Status.REJECTED, request.commandId());
         }
-        VerifiedCommandSupport.requireResolvable(
-                export,
-                Aliases.EXPORT_VIEW_MODEL,
-                Aliases.EXPORT_PARAMETER_SET,
-                Aliases.EXPORT_COLOR_CTOR,
-                Aliases.EXPORT_RENDER_PSD,
-                Aliases.EXPORT_WRITE_PSD);
-        support.requireResolvable(
-                Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
-                Aliases.CANVAS_MODELING_VIEW,
-                Aliases.CANVAS_MODELING_DOC,
-                Aliases.CANVAS_MODEL_SOURCE,
-                support.appInstanceAlias());
-        final VerifiedMemberResolver resolver = support.resolver();
-        final Object viewContext = resolver.invoke(Aliases.CANVAS_CURRENT_VIEW_CONTEXT, support.appInstance());
-        final Object document = support.modelingDocument(viewContext);
-        if (document == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        return runWithExportLifecycle(ExportLifecycleEvent.Kind.MODEL_PSD, request.commandId(), resolvedFile, () -> {
+            VerifiedCommandSupport.requireResolvable(
+                    export,
+                    Aliases.EXPORT_VIEW_MODEL,
+                    Aliases.EXPORT_PARAMETER_SET,
+                    Aliases.EXPORT_COLOR_CTOR,
+                    Aliases.EXPORT_RENDER_PSD,
+                    Aliases.EXPORT_WRITE_PSD);
+            support.requireResolvable(
+                    Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
+                    Aliases.CANVAS_MODELING_VIEW,
+                    Aliases.CANVAS_MODELING_DOC,
+                    Aliases.CANVAS_MODEL_SOURCE,
+                    support.appInstanceAlias());
+            final VerifiedMemberResolver resolver = support.resolver();
+            final Object viewContext = resolver.invoke(Aliases.CANVAS_CURRENT_VIEW_CONTEXT, support.appInstance());
+            final Object document = support.modelingDocument(viewContext);
+            if (document == null) {
+                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+            }
+            final Object modelSource = resolver.invoke(Aliases.CANVAS_MODEL_SOURCE, document);
+            final Object model = export.invoke(Aliases.EXPORT_VIEW_MODEL, viewContext);
+            final Object parameterSet = model == null ? null : export.invoke(Aliases.EXPORT_PARAMETER_SET, model);
+            if (modelSource == null || parameterSet == null) {
+                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+            }
+            final Object background = transparentBackground(export);
+            final Object psdDocument = export.invoke(
+                    Aliases.EXPORT_RENDER_PSD,
+                    modelSource,
+                    request.widthPixels(),
+                    request.heightPixels(),
+                    parameterSet,
+                    background,
+                    null,
+                    null);
+            if (psdDocument == null) {
+                return new EditorCommandResult(EditorCommandResult.Status.FAILED, request.commandId());
+            }
+            export.invoke(Aliases.EXPORT_WRITE_PSD, psdDocument, resolvedFile.toFile());
+            return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+        });
+    }
+
+    private EditorCommandResult runWithExportLifecycle(
+            final ExportLifecycleEvent.Kind kind,
+            final String commandId,
+            final Path resolvedFile,
+            final Supplier<EditorCommandResult> action) {
+        if (exportLifecycle == null || exportLifecycle.isActiveOnCurrentThread()) {
+            return action.get();
         }
-        final Object modelSource = resolver.invoke(Aliases.CANVAS_MODEL_SOURCE, document);
-        final Object model = export.invoke(Aliases.EXPORT_VIEW_MODEL, viewContext);
-        final Object parameterSet = model == null ? null : export.invoke(Aliases.EXPORT_PARAMETER_SET, model);
-        if (modelSource == null || parameterSet == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        final ExportLifecycleEvent.Descriptor descriptor = new ExportLifecycleEvent.Descriptor(
+                kind,
+                ExportLifecycleEvent.Origin.SDK_PARAMETERIZED_COMMAND,
+                Optional.empty(),
+                Optional.empty(),
+                ExportLifecycleCoordinator.sanitizeTargetName(resolvedFile),
+                Optional.of(commandId));
+        final ExportLifecycleCoordinator.Invocation invocation = exportLifecycle.begin(descriptor);
+        if (invocation.isCancelled()) {
+            return new EditorCommandResult(EditorCommandResult.Status.REJECTED, commandId);
         }
-        final Object background = transparentBackground(export);
-        final Object psdDocument = export.invoke(
-                Aliases.EXPORT_RENDER_PSD,
-                modelSource,
-                request.widthPixels(),
-                request.heightPixels(),
-                parameterSet,
-                background,
-                null,
-                null);
-        if (psdDocument == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.FAILED, request.commandId());
+        final EditorCommandResult outcome;
+        try {
+            outcome = exportLifecycle.runWithinActiveScope(action);
+        } catch (RuntimeException exception) {
+            exportLifecycle.complete(invocation, false, Optional.of(EditorCommandResult.Status.FAILED.name()));
+            throw exception;
         }
-        export.invoke(Aliases.EXPORT_WRITE_PSD, psdDocument, resolvedFile.toFile());
-        return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+        final boolean succeeded = outcome != null && outcome.executed();
+        final Optional<String> failureSummary = succeeded
+                ? Optional.empty()
+                : Optional.of(
+                        outcome == null
+                                ? EditorCommandResult.Status.FAILED.name()
+                                : outcome.status().name());
+        exportLifecycle.complete(invocation, succeeded, failureSummary);
+        return outcome;
     }
 
     private static Object transparentBackground(final VerifiedMemberResolver export) {

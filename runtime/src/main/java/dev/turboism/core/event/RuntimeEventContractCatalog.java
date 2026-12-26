@@ -29,6 +29,7 @@ import dev.turboism.sdk.cubism.event.RotationDeformerFormEvent;
 import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
+import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
@@ -72,7 +73,8 @@ public final class RuntimeEventContractCatalog {
             PluginLifecycleEvent.class,
             PluginLifecycleEvent.Family.class,
             BackupLifecycleEvent.class,
-            BackupCompletedEvent.class);
+            BackupCompletedEvent.class,
+            ExportLifecycleEvent.class);
 
     // PerformanceSampleEvent is intentionally excluded: RuntimePerformanceEventPublisher already
     // throttles and coalesces samples at the source and carries per-window coalescedSamples counts.
@@ -132,6 +134,7 @@ public final class RuntimeEventContractCatalog {
             AppearanceChangedEvent.Family.class,
             BackupCompletedEvent.class,
             BackupLifecycleEvent.class,
+            ExportLifecycleEvent.class,
             SelectionChangedEvent.class,
             SceneTableHeaderClickEvent.class,
             SceneTableSnapshotEvent.class,

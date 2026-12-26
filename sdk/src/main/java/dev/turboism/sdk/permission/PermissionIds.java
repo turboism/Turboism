@@ -91,6 +91,10 @@ public final class PermissionIds {
     public static final String TURBOISM_CUBISM_BACKUP_OBSERVE = "turboism.cubism.backup.observe";
     /** Constant for turboism cubism backup intercept. */
     public static final String TURBOISM_CUBISM_BACKUP_INTERCEPT = "turboism.cubism.backup.intercept";
+    /** Constant for turboism cubism export observe. */
+    public static final String TURBOISM_CUBISM_EXPORT_OBSERVE = "turboism.cubism.export.observe";
+    /** Constant for turboism cubism export intercept. */
+    public static final String TURBOISM_CUBISM_EXPORT_INTERCEPT = "turboism.cubism.export.intercept";
     /** Constant for turboism cubism selection observe. */
     public static final String TURBOISM_CUBISM_SELECTION_OBSERVE = "turboism.cubism.selection.observe";
     /** Constant for turboism UI scene table observe. */

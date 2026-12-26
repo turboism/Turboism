@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.adapter.cubism.lifecycle.SemanticOperationLifecycleCoordinator;
 import dev.turboism.core.event.RuntimeEventBroker;
@@ -16,6 +17,8 @@ import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import dev.turboism.sdk.cubism.command.EditorCanvasSettingsRequest;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
+import dev.turboism.sdk.cubism.command.EditorExportModelAsPngRequest;
+import dev.turboism.sdk.cubism.command.EditorExportModelAsPsdRequest;
 import dev.turboism.sdk.cubism.command.EditorExternalAppSettingsRequest;
 import dev.turboism.sdk.cubism.command.EditorFileCommand;
 import dev.turboism.sdk.cubism.command.EditorFileCommandRequest;
@@ -28,6 +31,7 @@ import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
 import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
+import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.hook.SemanticOperationHooks;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.permission.PermissionIds;
@@ -156,6 +160,186 @@ class RuntimeEditorCommandServiceTest {
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 fileWriter.execute(EditorCommand.SAVE).status());
+    }
+
+    @Test
+    void allFileExportCommandsPublishExportLifecycleAndHonorBeforeVetoShortCircuit() throws Exception {
+        final List<EditorFileCommand> exportCommands = List.of(
+                EditorFileCommand.EXPORT_EMBEDDED_MODEL,
+                EditorFileCommand.EXPORT_AS_TEMPLATE,
+                EditorFileCommand.EXPORT_MOTION,
+                EditorFileCommand.EXPORT_PHYSICS_SETTINGS,
+                EditorFileCommand.EXPORT_VIDEO,
+                EditorFileCommand.EXPORT_ANIMATED_GIF,
+                EditorFileCommand.EXPORT_PNG_SEQUENCE,
+                EditorFileCommand.EXPORT_COLLECTED_ANIMATION);
+
+        for (final EditorFileCommand command : exportCommands) {
+            final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+            try {
+                final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+                final SemanticOperationLifecycleCoordinator semantic = new SemanticOperationLifecycleCoordinator();
+                semantic.attachEventBroker(broker);
+                final ExportLifecycleCoordinator exportLifecycle = new ExportLifecycleCoordinator(broker);
+
+                final List<String> exportPhases = new CopyOnWriteArrayList<>();
+                final List<String> semanticPhases = new CopyOnWriteArrayList<>();
+                final AtomicBoolean shouldVeto = new AtomicBoolean(true);
+                final CountDownLatch allowedSettled = new CountDownLatch(1);
+                final var vetoOwner = broker.pluginOwner("test.veto");
+                final var obsOwner = broker.pluginOwner("test.obs");
+                final var semOwner = broker.pluginOwner("test.sem");
+
+                broker.subscribe(vetoOwner, ExportLifecycleEvent.BeforeVeto.class, e -> {
+                    exportPhases.add("BeforeVeto:" + e.descriptor().kind());
+                    if (shouldVeto.get()) {
+                        e.cancel("blocked-" + command.id());
+                    }
+                });
+                broker.subscribe(obsOwner, ExportLifecycleEvent.Before.class, e -> exportPhases.add("Before"));
+                broker.subscribe(obsOwner, ExportLifecycleEvent.On.class, e -> exportPhases.add("On"));
+                broker.subscribe(obsOwner, ExportLifecycleEvent.After.class, e -> {
+                    exportPhases.add("After:" + e.succeeded());
+                    allowedSettled.countDown();
+                });
+                broker.subscribe(
+                        semOwner, CubismOperationLifecycleEvent.Before.class, e -> semanticPhases.add("SemBefore"));
+                broker.subscribe(semOwner, CubismOperationLifecycleEvent.On.class, e -> semanticPhases.add("SemOn"));
+                broker.subscribe(
+                        semOwner, CubismOperationLifecycleEvent.After.class, e -> semanticPhases.add("SemAfter"));
+
+                final AtomicInteger adapterCalls = new AtomicInteger();
+                final EditorFileCommandResolver resolver = req -> new ResolvedEditorFileCommand(
+                        req.command(), Path.of("/tmp/secret/output.bin"), req.overwritePolicy());
+                final RuntimeEditorCommandService service = new RuntimeEditorCommandService(
+                        adapter(adapterCalls),
+                        gate(List.of(
+                                permission(dev.turboism.adapter.cubism.CubismFacadeImpl.MODEL_READ_PERMISSION),
+                                permission(dev.turboism.adapter.cubism.CubismFacadeImpl.MODEL_WRITE_PERMISSION),
+                                permission(PermissionIds.TURBOISM_FILE_READ),
+                                permission(PermissionIds.TURBOISM_FILE_WRITE),
+                                permission(PermissionIds.TURBOISM_PROCESS))),
+                        resolver,
+                        () -> true,
+                        semantic,
+                        exportLifecycle,
+                        () -> new RuntimeEditorCommandService.ExportIdentity(
+                                Optional.of("doc-x"), Optional.of("model-x")));
+
+                final boolean bundleGrant = command == EditorFileCommand.EXPORT_EMBEDDED_MODEL
+                        || command == EditorFileCommand.EXPORT_PNG_SEQUENCE;
+                final EditorFileCommandRequest request = new EditorFileCommandRequest(
+                        command,
+                        handle(UserFileMode.WRITE, "output.bin", bundleGrant),
+                        EditorOverwritePolicy.REPLACE_EXISTING);
+
+                // 1. Vetoed path: REJECTED, adapter never invoked, zero subsequent export or semantic events.
+                final EditorCommandResult vetoed = service.execute(request);
+                assertEquals(EditorCommandResult.Status.REJECTED, vetoed.status(), command.id());
+                assertEquals(0, adapterCalls.get(), command.id());
+                assertEquals(1, exportPhases.size(), command.id());
+                assertTrue(semanticPhases.isEmpty(), command.id());
+
+                // 2. Allowed path: EXECUTED, all four export phases published.
+                exportPhases.clear();
+                shouldVeto.set(false);
+                final EditorCommandResult executed = service.execute(request);
+                assertEquals(EditorCommandResult.Status.EXECUTED, executed.status(), command.id());
+                assertEquals(1, adapterCalls.get(), command.id());
+                assertTrue(allowedSettled.await(2, TimeUnit.SECONDS), command.id());
+                assertEquals(4, exportPhases.size(), command.id());
+                assertEquals("Before", exportPhases.get(1));
+                assertEquals("On", exportPhases.get(2));
+                assertEquals("After:true", exportPhases.get(3));
+            } finally {
+                scheduler.shutdown();
+            }
+        }
+    }
+
+    @Test
+    void allParameterizedExportCommandsPublishExportLifecycleAndHonorBeforeVetoShortCircuit() throws Exception {
+        final UserFileHandle writeHandle = handle(UserFileMode.WRITE, "frame.png", false);
+        final List<EditorParameterizedRequest> requests = List.of(
+                new EditorExportModelAsPngRequest(writeHandle, EditorOverwritePolicy.REPLACE_EXISTING, 512, 512),
+                new EditorExportModelAsPsdRequest(writeHandle, EditorOverwritePolicy.REPLACE_EXISTING, 512, 512));
+
+        for (final EditorParameterizedRequest request : requests) {
+            final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+            try {
+                final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+                final SemanticOperationLifecycleCoordinator semantic = new SemanticOperationLifecycleCoordinator();
+                semantic.attachEventBroker(broker);
+                final ExportLifecycleCoordinator exportLifecycle = new ExportLifecycleCoordinator(broker);
+
+                final List<String> exportPhases = new CopyOnWriteArrayList<>();
+                final List<String> semanticPhases = new CopyOnWriteArrayList<>();
+                final AtomicBoolean shouldVeto = new AtomicBoolean(true);
+                final CountDownLatch allowedSettled = new CountDownLatch(1);
+                final var vetoOwner = broker.pluginOwner("test.veto");
+                final var obsOwner = broker.pluginOwner("test.obs");
+                final var semOwner = broker.pluginOwner("test.sem");
+
+                broker.subscribe(vetoOwner, ExportLifecycleEvent.BeforeVeto.class, e -> {
+                    exportPhases.add("BeforeVeto:" + e.descriptor().origin());
+                    if (shouldVeto.get()) {
+                        e.cancel("blocked-" + request.commandId());
+                    }
+                });
+                broker.subscribe(obsOwner, ExportLifecycleEvent.Before.class, e -> exportPhases.add("Before"));
+                broker.subscribe(obsOwner, ExportLifecycleEvent.On.class, e -> exportPhases.add("On"));
+                broker.subscribe(obsOwner, ExportLifecycleEvent.After.class, e -> {
+                    exportPhases.add("After:" + e.succeeded());
+                    allowedSettled.countDown();
+                });
+                broker.subscribe(
+                        semOwner, CubismOperationLifecycleEvent.Before.class, e -> semanticPhases.add("SemBefore"));
+
+                final AtomicInteger adapterCalls = new AtomicInteger();
+                final EditorFileCommandResolver writeTargetResolver = new EditorFileCommandResolver() {
+                    @Override
+                    public ResolvedEditorFileCommand resolve(final EditorFileCommandRequest req) {
+                        return null;
+                    }
+
+                    @Override
+                    public Path resolveWriteTarget(
+                            final UserFileHandle file, final EditorOverwritePolicy overwritePolicy) {
+                        return Path.of("/tmp/secret/" + file.displayName());
+                    }
+                };
+                final RuntimeEditorCommandService service = new RuntimeEditorCommandService(
+                        adapter(adapterCalls),
+                        fullFileAndModelGate(),
+                        writeTargetResolver,
+                        () -> true,
+                        semantic,
+                        exportLifecycle,
+                        () -> new RuntimeEditorCommandService.ExportIdentity(
+                                Optional.of("doc-p"), Optional.of("model-p")));
+
+                // 1. Vetoed path.
+                final EditorCommandResult vetoed = service.execute(request);
+                assertEquals(EditorCommandResult.Status.REJECTED, vetoed.status(), request.commandId());
+                assertEquals(0, adapterCalls.get(), request.commandId());
+                assertEquals(List.of("BeforeVeto:SDK_PARAMETERIZED_COMMAND"), exportPhases, request.commandId());
+                assertTrue(semanticPhases.isEmpty(), request.commandId());
+
+                // 2. Allowed path.
+                exportPhases.clear();
+                shouldVeto.set(false);
+                final EditorCommandResult executed = service.execute(request);
+                assertEquals(EditorCommandResult.Status.EXECUTED, executed.status(), request.commandId());
+                assertEquals(1, adapterCalls.get(), request.commandId());
+                assertTrue(allowedSettled.await(2, TimeUnit.SECONDS), request.commandId());
+                assertEquals(
+                        List.of("BeforeVeto:SDK_PARAMETERIZED_COMMAND", "Before", "On", "After:true"),
+                        exportPhases,
+                        request.commandId());
+            } finally {
+                scheduler.shutdown();
+            }
+        }
     }
 
     @Test

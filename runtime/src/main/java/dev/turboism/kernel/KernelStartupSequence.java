@@ -368,6 +368,8 @@ final class KernelStartupSequence {
                             new dev.turboism.exportsettings.HostDocumentExportSettingsIdentitySource(
                                     dev.turboism.adapter.host.HostSessionSnapshotSource.forSession(
                                             ingress.adapterAccess().adapters().projectWorkspace())));
+            exportSettings.exportLifecycleCoordinator(
+                    ingress.adapterAccess().editorObjectLifecycle().exportLifecycle());
             plugins.bindExportSettingsAuthority(exportSettings);
             exportSettings.locale(effectiveLocale.get());
             exportSettings.pluginSettingsBridge(plugins::hasPluginSettings, plugins::showPluginSettingsModal);

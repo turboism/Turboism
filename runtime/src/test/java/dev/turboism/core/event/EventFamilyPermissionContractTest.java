@@ -22,6 +22,7 @@ import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
+import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorConflictEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthEvent;
 import dev.turboism.sdk.cubism.mirror.MirrorRelationHealthStatus;
@@ -98,10 +99,16 @@ class EventFamilyPermissionContractTest {
                 Set.of(PermissionIds.ACTION_INTERCEPT), requiredPermissions(ActionInvocationEvent.BeforeVeto.class));
         assertEquals(
                 Set.of(PermissionIds.BACKUP_INTERCEPT), requiredPermissions(BackupLifecycleEvent.BeforeVeto.class));
+        assertEquals(
+                Set.of(PermissionIds.EXPORT_INTERCEPT), requiredPermissions(ExportLifecycleEvent.BeforeVeto.class));
 
         // Family roots and observation phases remain unwidened.
         assertEquals(Set.of(PermissionIds.BACKUP), requiredPermissions(BackupLifecycleEvent.class));
         assertEquals(Set.of(PermissionIds.ACTION_INVOCATION), requiredPermissions(ActionInvocationEvent.class));
+        assertEquals(Set.of(PermissionIds.EXPORT_OBSERVE), requiredPermissions(ExportLifecycleEvent.class));
+        assertEquals(Set.of(PermissionIds.EXPORT_OBSERVE), requiredPermissions(ExportLifecycleEvent.Before.class));
+        assertEquals(Set.of(PermissionIds.EXPORT_OBSERVE), requiredPermissions(ExportLifecycleEvent.On.class));
+        assertEquals(Set.of(PermissionIds.EXPORT_OBSERVE), requiredPermissions(ExportLifecycleEvent.After.class));
     }
 
     @Test
@@ -134,6 +141,13 @@ class EventFamilyPermissionContractTest {
                     new ProjectDocumentLifecycleEvent.On(
                             ProjectDocumentLifecycleEvent.Operation.OPEN, Optional.empty(), Optional.empty()),
                     new PluginConfigChangedEvent.On("plugin", "a/b.cfg", Optional.empty()),
+                    new ExportLifecycleEvent.Before(new ExportLifecycleEvent.Descriptor(
+                            ExportLifecycleEvent.Kind.EMBEDDED_MODEL,
+                            ExportLifecycleEvent.Origin.SDK_FILE_COMMAND,
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty())),
                     new CubismOperationLifecycleEvent.On(cubismOperation()))) {
                 assertFalse(
                         RuntimeEventContractCatalogAllows.publish(owner, event),
@@ -322,6 +336,10 @@ class EventFamilyPermissionContractTest {
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_BACKUP_INTERCEPT;
         private static final String ACTION_INTERCEPT =
                 dev.turboism.sdk.permission.PermissionIds.TURBOISM_ACTION_INVOCATION_INTERCEPT;
+        private static final String EXPORT_OBSERVE =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_EXPORT_OBSERVE;
+        private static final String EXPORT_INTERCEPT =
+                dev.turboism.sdk.permission.PermissionIds.TURBOISM_CUBISM_EXPORT_INTERCEPT;
     }
 
     /** Probes the runtime contract catalog without an escaping exception. */
