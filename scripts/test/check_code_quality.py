@@ -188,6 +188,7 @@ ALL_RULES = (
 )
 
 ADAPTER_CUBISM_ROOT = "runtime/src/main/java/dev/turboism/adapter/cubism"
+CORE_REFLECT_ROOT = "runtime/src/main/java/dev/turboism/core/reflect"
 ADAPTER_REFLECTION_GUARDRAIL_ALLOWLIST_PATH = (
     "scripts/test/adapter-reflection-guardrail-allowlist.json"
 )
@@ -238,20 +239,78 @@ HOST_STATIC_SHORT_CLASS_CONST_PATTERN = re.compile(
 HOST_SHORT_MEMBER_LITERAL_EXPR = re.compile(r'^"([a-zA-Z]{1,2})"$')
 HOST_STRING_LITERAL_EXPR = re.compile(r'^"([^"\\]+)"$')
 HOST_SIMPLE_IDENT_EXPR = re.compile(r"^(?:[A-Za-z_][A-Za-z0-9_]*\.)?([A-Za-z_][A-Za-z0-9_]*)$")
+HOST_REFLECT_ACCESS_MEMBER_METHODS = (
+    "declaredField",
+    "optionalDeclaredField",
+    "publicField",
+    "optionalPublicField",
+    "declaredMethod",
+    "optionalDeclaredMethod",
+    "publicMethod",
+    "optionalPublicMethod",
+    "findField",
+    "readField",
+    "findMethod",
+    "tryInvokeZeroArg",
+)
+HOST_REFLECT_HANDLES_MEMBER_METHODS = (
+    "readStaticField",
+    "optionalReadStaticField",
+    "zeroArgMember",
+    "exactMember",
+    "singleArgMember",
+    "twoArgMember",
+    "matchingMember",
+    "nullableSetter",
+    "declaredCandidates",
+    "fieldReader",
+    "enumParameterType",
+    "method",
+    "optionalMethod",
+    "declaredMethod",
+    "optionalDeclaredMethod",
+    "declaredMethodUp",
+    "optionalDeclaredMethodUp",
+    "staticFieldGetter",
+    "optionalStaticFieldGetter",
+    "declaredFieldGetter",
+    "optionalDeclaredFieldGetter",
+    "declaredFieldSetter",
+    "optionalDeclaredFieldSetter",
+    "declaredFieldGetterUp",
+    "optionalDeclaredFieldGetterUp",
+    "declaredFieldSetterUp",
+    "optionalDeclaredFieldSetterUp",
+    "publicMethodByNameAndArity",
+)
+HOST_REFLECT_HANDLES_CLASS_METHODS = ("declaredZeroArgByReturnTypeName",)
+HOST_CLASS_CACHE_LOAD_METHODS = ("load", "optionalLoad")
 HOST_REFLECTION_ARG0_CALL_PATTERN = re.compile(
     r"\b(?:getDeclaredMethod|getMethod|getDeclaredField|getField)\s*\("
 )
 HOST_REFLECTION_ARG1_CALL_PATTERN = re.compile(
     r"\b(?:findVirtual|findStatic|findGetter|findSetter|findStaticGetter|findStaticSetter|findVarHandle"
     r"|HostHandles\.(?:virtual|staticCall|getter|setter|field)"
+    r"|ReflectAccess\.(?:" + "|".join(HOST_REFLECT_ACCESS_MEMBER_METHODS) + r")"
+    r"|ReflectHandles\.(?:" + "|".join(HOST_REFLECT_HANDLES_MEMBER_METHODS) + r")"
     r"|tryOptional(?:Virtual|Static|Getter|Setter|Field|Interface|MethodReturnType))\s*\("
 )
 HOST_ASM_MEMBER_CALL_PATTERN = re.compile(
     r"\b(?:visitMethodInsn|visitFieldInsn|MethodInsnNode|FieldInsnNode)\s*\("
 )
 HOST_ASM_TYPE_CALL_PATTERN = re.compile(r"\b(?:visitTypeInsn|TypeInsnNode)\s*\(")
-HOST_CLASS_LOAD_ARG0_CALL_PATTERN = re.compile(r"\b(?:Class\.forName|loadClass|findClass)\s*\(")
-HOST_CLASS_LOAD_ARG1_CALL_PATTERN = re.compile(r"\b(?:HostHandles\.load|tryOptionalLoad)\s*\(")
+HOST_CLASS_LOAD_ARG0_CALL_PATTERN = re.compile(
+    r"(?:\b(?:Class\.forName|loadClass|findClass)"
+    r"|(?<!HostHandles)\.\s*(?:" + "|".join(HOST_CLASS_CACHE_LOAD_METHODS) + r"))\s*\("
+)
+HOST_CLASS_LOAD_ARG1_CALL_PATTERN = re.compile(
+    r"\b(?:HostHandles\.load|tryOptionalLoad"
+    r"|ReflectHandles\.(?:" + "|".join(HOST_REFLECT_HANDLES_CLASS_METHODS) + r"))\s*\("
+)
+HOST_EXTERNALIZED_API_PATTERN = re.compile(
+    r"\b(?:TargetClassTable|HostSymbols|VerifiedMemberResolver|CubismVersion"
+    r"|ReviewedReleaseTable|HostHandles|ReflectAccess|ReflectHandles|HostClassCache)\b"
+)
 HOST_ASM_VISITOR_CONTEXT_PATTERN = re.compile(
     r"\b(?:visitMethodInsn|visitFieldInsn|visitMethod|visitField|MethodInsnNode|FieldInsnNode|MethodNode|FieldNode)\b"
 )
@@ -1193,9 +1252,9 @@ def _find_hardcoded_host_mappings(code_without_comments: str) -> list[tuple[int,
                         )
                     )
 
-    if has_live2d_class_literal:
-        branch_match = HOST_VERSION_BRANCH_PATTERN.search(code_without_comments)
-        if branch_match:
+    has_externalized_host_api = bool(HOST_EXTERNALIZED_API_PATTERN.search(code_without_comments))
+    if has_live2d_class_literal or has_externalized_host_api:
+        for branch_match in HOST_VERSION_BRANCH_PATTERN.finditer(code_without_comments):
             line = code_without_comments.count("\n", 0, branch_match.start()) + 1
             hits.append(
                 (line, f"version-dependent host mapping branch ({branch_match.group().strip()})")
@@ -1317,14 +1376,20 @@ def _find_adapter_reflection_violations(code: str) -> list[tuple[int, str]]:
 
 
 def check_adapter_reflection_guardrail(root: Path) -> list[str]:
-    """Fail closed if adapter/cubism production sources bypass dev.turboism.core.reflect."""
+    """Fail closed if production or plugin sources bypass dev.turboism.core.reflect."""
     allowlist = _load_adapter_reflection_allowlist(root)
-    candidates = java_sources(root, ADAPTER_CUBISM_ROOT)
+    candidates: list[Path] = []
+    for relative in PRODUCTION_ROOTS:
+        candidates.extend(java_sources(root, relative))
+    candidates.extend(java_sources(root, PLUGIN_ROOT))
+    core_reflect_prefix = f"{CORE_REFLECT_ROOT}/"
 
     matched_allowlisted: set[str] = set()
     failures: list[str] = []
     for source in sorted(set(candidates)):
         relative_path = source.relative_to(root).as_posix()
+        if relative_path.startswith(core_reflect_prefix):
+            continue
         code = _strip_java_comments_and_strings(source.read_text(encoding="utf-8"))
         hits = _find_adapter_reflection_violations(code)
         if not hits:
