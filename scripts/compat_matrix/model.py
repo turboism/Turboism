@@ -249,14 +249,20 @@ def _matches_method_override(override: dict, all_java: str, ref_set: set[str]) -
     method_name = override["method"]
     if not re.search(rf"\.{re.escape(method_name)}\s*\(", all_java):
         return False
-    sdk_params = [p for p in override.get("parameterTypes", []) if p.startswith("dev.turboism.sdk.")]
+    sdk_params = [
+        p for p in override.get("parameterTypes", []) if p.startswith("dev.turboism.sdk.")
+    ]
     if not sdk_params:
         return True
     for param in sdk_params:
         dotted = param.replace("$", ".")
         simple = dotted.split(".")[-1]
         outer = param.split("$")[0]
-        if dotted in ref_set or outer in ref_set or re.search(rf"\b{re.escape(simple)}\b", all_java):
+        if (
+            dotted in ref_set
+            or outer in ref_set
+            or re.search(rf"\b{re.escape(simple)}\b", all_java)
+        ):
             continue
         return False
     return True

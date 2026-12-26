@@ -37,23 +37,15 @@ SDK_BOUNDARY_CAPABILITIES = json.dumps(
         "format": "turboism.sdk-boundary-capabilities/v1",
         "schemaVersion": 1,
         "requiredCapabilities": {
-            "dev.turboism.sdk.cubism.command.EditorCommandService": [
-                "cubism.editor-ui.top-menu"
-            ],
-            "dev.turboism.sdk.cubism.model.ModelTextures": [
-                "cubism.editor-model.texture.read"
-            ],
-            "dev.turboism.sdk.cubism.write.WriteService": [
-                "cubism.editor-model.write"
-            ],
+            "dev.turboism.sdk.cubism.command.EditorCommandService": ["cubism.editor-ui.top-menu"],
+            "dev.turboism.sdk.cubism.model.ModelTextures": ["cubism.editor-model.texture.read"],
+            "dev.turboism.sdk.cubism.write.WriteService": ["cubism.editor-model.write"],
         },
         "methodCapabilities": [
             {
                 "owner": "dev.turboism.sdk.cubism.command.EditorCommandService",
                 "method": "execute",
-                "parameterTypes": [
-                    "dev.turboism.sdk.cubism.command.EditorFileCommandRequest"
-                ],
+                "parameterTypes": ["dev.turboism.sdk.cubism.command.EditorFileCommandRequest"],
                 "capabilities": ["cubism.editor-ui.file-commands"],
             },
             {
@@ -725,7 +717,9 @@ class MatrixTest(unittest.TestCase):
         plugin = GEN.build_matrix(self.root)["plugins"][0]
         notes = {n["key"]: n for n in plugin["partialFeatures"]}
         self.assertNotIn("dev.turboism.sdk.cubism.command.EditorCommandService", notes)
-        self.assertNotIn("dev.turboism.sdk.cubism.command.EditorCommandService#isAvailable()", notes)
+        self.assertNotIn(
+            "dev.turboism.sdk.cubism.command.EditorCommandService#isAvailable()", notes
+        )
 
         # Calling a non-overridden method alongside isAvailable() applies the interface capability.
         _write(
@@ -927,9 +921,7 @@ class RepoSdkBoundaryCapabilitiesTest(unittest.TestCase):
         self.assertEqual("cubism.editor-model.texture.write", texture["capability"])
         self.assertEqual(7, len(texture["methods"]))
 
-        empty_overrides = [
-            (m["owner"], m["method"]) for m in methods if not m["capabilities"]
-        ]
+        empty_overrides = [(m["owner"], m["method"]) for m in methods if not m["capabilities"]]
         self.assertIn(
             ("dev.turboism.sdk.cubism.command.EditorCommandService", "isAvailable"),
             empty_overrides,

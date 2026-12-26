@@ -244,9 +244,7 @@ def load_sdk_boundary_capabilities(root: Path) -> dict:
             _require_non_empty_str(param, f"{ctx}.parameterTypes[{p_idx}]")
             for p_idx, param in enumerate(raw_params)
         ]
-        caps = _require_str_list(
-            entry.get("capabilities"), f"{ctx}.capabilities", allow_empty=True
-        )
+        caps = _require_str_list(entry.get("capabilities"), f"{ctx}.capabilities", allow_empty=True)
         methods.append(
             {
                 "owner": owner,
