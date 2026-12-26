@@ -1904,7 +1904,7 @@ def case_adapter_reflection_guardrail_rejects_all_five_primitives(root: Path) ->
             "DirectReflect.java",
             "package dev.turboism.adapter.cubism.sample;\n"
             "final class DirectReflect {\n"
-            "    Object f(Class<?> c) throws Exception { return c.getDeclaredField(\"x\"); }\n"
+            '    Object f(Class<?> c) throws Exception { return c.getDeclaredField("x"); }\n'
             "}\n",
             "direct reflection call '.getDeclaredField(...)'",
         ),
@@ -1933,7 +1933,7 @@ def case_adapter_reflection_guardrail_rejects_all_five_primitives(root: Path) ->
             "DirectSlot.java",
             "package dev.turboism.adapter.cubism.sample;\n"
             "final class DirectSlot {\n"
-            "    void publish(Object v) { System.getProperties().put(\"k\", v); }\n"
+            '    void publish(Object v) { System.getProperties().put("k", v); }\n'
             "}\n",
             "direct System.getProperties() slot access",
         ),
@@ -1953,7 +1953,9 @@ def case_adapter_reflection_guardrail_rejects_all_five_primitives(root: Path) ->
         (root / rel_path).unlink()
 
 
-def case_adapter_reflection_guardrail_allows_shared_infra_comments_and_non_reflection_maps(root: Path) -> None:
+def case_adapter_reflection_guardrail_allows_shared_infra_comments_and_non_reflection_maps(
+    root: Path,
+) -> None:
     write(
         root,
         "runtime/src/main/java/dev/turboism/adapter/cubism/sample/CleanBridge.java",
@@ -1966,12 +1968,12 @@ def case_adapter_reflection_guardrail_allows_shared_infra_comments_and_non_refle
         "import java.util.concurrent.ThreadPoolExecutor;\n"
         "/** Docs mention System.getProperties(), ClassValue, and getDeclaredField safely. */\n"
         "final class CleanBridge {\n"
-        "    private static final String NOTE = \"System.getProperties() extends ClassLoader\";\n"
+        '    private static final String NOTE = "System.getProperties() extends ClassLoader";\n'
         "    private static final Map<ClassLoader, ThreadPoolExecutor> POOLS = new WeakHashMap<>();\n"
         "    private static final ReflectCaches.PerClassCache<String> CACHE = ReflectCaches.perClass(Class::getName);\n"
         "    void ok(Class<?> c) throws Exception {\n"
-        "        ReflectAccess.declaredField(c, \"x\");\n"
-        "        HostSlotRegistry.put(\"k\", \"v\");\n"
+        '        ReflectAccess.declaredField(c, "x");\n'
+        '        HostSlotRegistry.put("k", "v");\n'
         "    }\n"
         "}\n",
     )
@@ -1986,7 +1988,7 @@ def case_adapter_reflection_guardrail_allowlist_ceilings_and_stale_rejection(roo
         rel_path,
         "package dev.turboism.adapter.cubism.sample;\n"
         "final class LegacyBridge {\n"
-        "    void publish(Object v) { System.getProperties().put(\"k\", v); }\n"
+        '    void publish(Object v) { System.getProperties().put("k", v); }\n'
         "}\n",
     )
     write(
@@ -2002,7 +2004,7 @@ def case_adapter_reflection_guardrail_allowlist_ceilings_and_stale_rejection(roo
         rel_path,
         "package dev.turboism.adapter.cubism.sample;\n"
         "final class LegacyBridge {\n"
-        "    void publish(Object v) { System.getProperties().put(\"k\", v); System.getProperties().remove(\"k\"); }\n"
+        '    void publish(Object v) { System.getProperties().put("k", v); System.getProperties().remove("k"); }\n'
         "}\n",
     )
     exceeded = run(root, "adapter-reflection-guardrail")

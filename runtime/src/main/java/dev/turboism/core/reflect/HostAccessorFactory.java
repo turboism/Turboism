@@ -1,5 +1,10 @@
 package dev.turboism.core.reflect;
 
+import dev.turboism.core.runtime.work.FatalErrors;
+import java.io.ByteArrayOutputStream;
+import java.io.DataOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -7,9 +12,6 @@ import java.lang.reflect.Method;
 import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
-import org.objectweb.asm.ClassWriter;
-import org.objectweb.asm.MethodVisitor;
-import org.objectweb.asm.Opcodes;
 
 /**
  * Shared dynamic bytecode accessor definition factory for Cubism host bridges.
@@ -106,25 +108,90 @@ public final class HostAccessorFactory {
             throws ReflectiveOperationException {
         final String internalName =
                 hiddenClassName(anchorClass, "TurboismLookupAnchor$" + ANCHOR_SEQUENCE.incrementAndGet());
-        final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
-        writer.visit(Opcodes.V17, Opcodes.ACC_FINAL | Opcodes.ACC_SUPER, internalName, null, "java/lang/Object", null);
-        final MethodVisitor mv = writer.visitMethod(
-                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, LOOKUP_ANCHOR_METHOD, LOOKUP_ANCHOR_DESC, null, null);
-        mv.visitCode();
-        mv.visitMethodInsn(
-                Opcodes.INVOKESTATIC,
-                "java/lang/invoke/MethodHandles",
-                LOOKUP_ANCHOR_METHOD,
-                LOOKUP_ANCHOR_DESC,
-                false);
-        mv.visitInsn(Opcodes.ARETURN);
-        mv.visitMaxs(0, 0);
-        mv.visitEnd();
-        writer.visitEnd();
-        final Class<?> anchor = packageAccessLookup.defineClass(writer.toByteArray());
+        final Class<?> anchor = packageAccessLookup.defineClass(emitLookupAnchorClassfile(internalName));
         final Method lookupMethod = anchor.getDeclaredMethod(LOOKUP_ANCHOR_METHOD);
         lookupMethod.setAccessible(true);
         return (MethodHandles.Lookup) lookupMethod.invoke(null);
+    }
+
+    /**
+     * Emits a minimal Java 17 classfile without ASM so {@code dev.turboism.core} stays free of
+     * bytecode-weaving dependencies:
+     * {@code final class <internalName> { public static MethodHandles.Lookup lookup() { return MethodHandles.lookup(); } }}
+     */
+    private static byte[] emitLookupAnchorClassfile(final String internalName) {
+        final ByteArrayOutputStream bytes = new ByteArrayOutputStream(256);
+        try (DataOutputStream out = new DataOutputStream(bytes)) {
+            out.writeInt(0xCAFEBABE);
+            out.writeShort(0); // minor_version
+            out.writeShort(61); // major_version (Java 17)
+            out.writeShort(12); // constant_pool_count (11 entries + 1)
+
+            // #1: Utf8 internalName
+            out.writeByte(1);
+            out.writeUTF(internalName);
+            // #2: Class #1
+            out.writeByte(7);
+            out.writeShort(1);
+            // #3: Utf8 "java/lang/Object"
+            out.writeByte(1);
+            out.writeUTF("java/lang/Object");
+            // #4: Class #3
+            out.writeByte(7);
+            out.writeShort(3);
+            // #5: Utf8 "lookup"
+            out.writeByte(1);
+            out.writeUTF(LOOKUP_ANCHOR_METHOD);
+            // #6: Utf8 "()Ljava/lang/invoke/MethodHandles$Lookup;"
+            out.writeByte(1);
+            out.writeUTF(LOOKUP_ANCHOR_DESC);
+            // #7: Utf8 "Code"
+            out.writeByte(1);
+            out.writeUTF("Code");
+            // #8: Utf8 "java/lang/invoke/MethodHandles"
+            out.writeByte(1);
+            out.writeUTF("java/lang/invoke/MethodHandles");
+            // #9: Class #8
+            out.writeByte(7);
+            out.writeShort(8);
+            // #10: NameAndType #5:#6
+            out.writeByte(12);
+            out.writeShort(5);
+            out.writeShort(6);
+            // #11: Methodref #9.#10
+            out.writeByte(10);
+            out.writeShort(9);
+            out.writeShort(10);
+
+            out.writeShort(0x0030); // ACC_FINAL | ACC_SUPER
+            out.writeShort(2); // this_class (#2)
+            out.writeShort(4); // super_class (#4)
+            out.writeShort(0); // interfaces_count
+            out.writeShort(0); // fields_count
+            out.writeShort(1); // methods_count
+
+            // Method: public static MethodHandles.Lookup lookup()
+            out.writeShort(0x0009); // ACC_PUBLIC | ACC_STATIC
+            out.writeShort(5); // name_index (#5)
+            out.writeShort(6); // descriptor_index (#6)
+            out.writeShort(1); // attributes_count
+            // Code attribute
+            out.writeShort(7); // attribute_name_index (#7 = "Code")
+            out.writeInt(16); // attribute_length = 2 + 2 + 4 + 4 + 2 + 2
+            out.writeShort(1); // max_stack
+            out.writeShort(0); // max_locals
+            out.writeInt(4); // code_length
+            out.writeByte(0xB8); // invokestatic
+            out.writeShort(11); // #11 = MethodHandles.lookup()
+            out.writeByte(0xB0); // areturn
+            out.writeShort(0); // exception_table_length
+            out.writeShort(0); // code attributes_count
+
+            out.writeShort(0); // class attributes_count
+        } catch (IOException unexpected) {
+            throw new UncheckedIOException("Failed to emit lookup anchor classfile", unexpected);
+        }
+        return bytes.toByteArray();
     }
 
     /**
@@ -188,9 +255,11 @@ public final class HostAccessorFactory {
             final Object instance =
                     ctorArgs == null || ctorArgs.length == 0 ? ctor.invoke() : ctor.invokeWithArguments(ctorArgs);
             return contractType.cast(instance);
-        } catch (Error error) {
-            throw error;
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            if (failure instanceof Error error) {
+                throw error;
+            }
             throw new ReflectiveOperationException(
                     "Failed to instantiate hidden accessor " + hiddenClass.getName(), failure);
         }

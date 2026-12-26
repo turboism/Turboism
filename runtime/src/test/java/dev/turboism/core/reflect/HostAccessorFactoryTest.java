@@ -58,6 +58,61 @@ class HostAccessorFactoryTest {
     }
 
     @Test
+    void defineHiddenInstanceWorksAcrossIsolatedHostClassLoader() throws Exception {
+        final String hostBinaryName = "dev.turboism.isolated.HostAnchorStub";
+        final String hostInternalName = hostBinaryName.replace('.', '/');
+        final ClassWriter hostCw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
+        hostCw.visit(
+                Opcodes.V17, Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL, hostInternalName, null, "java/lang/Object", null);
+        hostCw.visitEnd();
+        final byte[] hostBytes = hostCw.toByteArray();
+
+        final ClassLoader isolatedLoader = new ClassLoader(null) {
+            @Override
+            protected Class<?> findClass(final String name) throws ClassNotFoundException {
+                if (hostBinaryName.equals(name)) {
+                    return defineClass(name, hostBytes, 0, hostBytes.length);
+                }
+                throw new ClassNotFoundException(name);
+            }
+        };
+        final Class<?> hostAnchor = isolatedLoader.loadClass(hostBinaryName);
+
+        final String internalName = HostAccessorFactory.hiddenClassName(hostAnchor, "IsolatedEchoAccessor");
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(
+                Opcodes.V17,
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_FINAL,
+                internalName,
+                null,
+                "java/lang/Object",
+                new String[] {"java/util/function/Function"});
+        final MethodVisitor ctor = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        ctor.visitInsn(Opcodes.RETURN);
+        ctor.visitMaxs(0, 0);
+        ctor.visitEnd();
+
+        final MethodVisitor apply =
+                cw.visitMethod(Opcodes.ACC_PUBLIC, "apply", "(Ljava/lang/Object;)Ljava/lang/Object;", null, null);
+        apply.visitCode();
+        apply.visitVarInsn(Opcodes.ALOAD, 1);
+        apply.visitInsn(Opcodes.ARETURN);
+        apply.visitMaxs(0, 0);
+        apply.visitEnd();
+        cw.visitEnd();
+
+        @SuppressWarnings("unchecked")
+        final Function<Object, Object> fn =
+                HostAccessorFactory.defineHiddenInstance(hostAnchor, cw.toByteArray(), Function.class);
+        assertTrue(fn.getClass().isHidden());
+        assertSame(isolatedLoader, fn.getClass().getClassLoader());
+        assertEquals("isolated", fn.apply("isolated"));
+    }
+
+    @Test
     void defineBridgedInstanceImplementsRuntimeContract() throws Exception {
         final String binaryName = "dev.turboism.core.reflect.GeneratedBridgedContractImpl";
         final String internalName = binaryName.replace('.', '/');

@@ -188,7 +188,9 @@ ALL_RULES = (
 )
 
 ADAPTER_CUBISM_ROOT = "runtime/src/main/java/dev/turboism/adapter/cubism"
-ADAPTER_REFLECTION_GUARDRAIL_ALLOWLIST_PATH = "scripts/test/adapter-reflection-guardrail-allowlist.json"
+ADAPTER_REFLECTION_GUARDRAIL_ALLOWLIST_PATH = (
+    "scripts/test/adapter-reflection-guardrail-allowlist.json"
+)
 ADAPTER_DIRECT_REFLECTION_PATTERN = re.compile(
     r"\.\s*(getDeclaredMethod|getDeclaredField|getMethod|getField|getDeclaredConstructor|getConstructor)\s*\("
 )
@@ -1277,23 +1279,33 @@ def _find_adapter_reflection_violations(code: str) -> list[tuple[int, str]]:
     checks = (
         (
             ADAPTER_DIRECT_REFLECTION_PATTERN,
-            lambda m: f"direct reflection call '.{m.group(1)}(...)' (use dev.turboism.core.reflect.ReflectAccess or ReflectHandles)",
+            lambda m: (
+                f"direct reflection call '.{m.group(1)}(...)' (use dev.turboism.core.reflect.ReflectAccess or ReflectHandles)"
+            ),
         ),
         (
             ADAPTER_CLASS_VALUE_PATTERN,
-            lambda m: "hand-rolled ClassValue cache (use dev.turboism.core.reflect.ReflectCaches.perClass)",
+            lambda m: (
+                "hand-rolled ClassValue cache (use dev.turboism.core.reflect.ReflectCaches.perClass)"
+            ),
         ),
         (
             ADAPTER_WEAK_REFLECTION_CACHE_PATTERN,
-            lambda m: "hand-rolled WeakHashMap reflection cache (use dev.turboism.core.reflect.ReflectCaches.perClassLoader)",
+            lambda m: (
+                "hand-rolled WeakHashMap reflection cache (use dev.turboism.core.reflect.ReflectCaches.perClassLoader)"
+            ),
         ),
         (
             ADAPTER_SYS_PROPERTIES_PATTERN,
-            lambda m: "direct System.getProperties() slot access (use dev.turboism.core.reflect.HostSlotRegistry)",
+            lambda m: (
+                "direct System.getProperties() slot access (use dev.turboism.core.reflect.HostSlotRegistry)"
+            ),
         ),
         (
             ADAPTER_CUSTOM_CLASSLOADER_PATTERN,
-            lambda m: "private extends ClassLoader subclass (use dev.turboism.core.reflect.HostAccessorFactory)",
+            lambda m: (
+                "private extends ClassLoader subclass (use dev.turboism.core.reflect.HostAccessorFactory)"
+            ),
         ),
     )
     for pattern, describe in checks:

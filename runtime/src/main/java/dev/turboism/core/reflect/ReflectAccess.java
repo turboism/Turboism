@@ -346,14 +346,12 @@ public final class ReflectAccess {
      *
      * @param type the declaring class
      * @param parameterTypes exact constructor parameter types
-     * @param <T> the constructed type
      * @return the opened declared constructor
      * @throws NoSuchMethodException when no matching declared constructor exists
      */
-    @SuppressWarnings("unchecked")
-    public static <T> Constructor<T> declaredConstructor(final Class<T> type, final Class<?>... parameterTypes)
+    public static Constructor<?> declaredConstructor(final Class<?> type, final Class<?>... parameterTypes)
             throws NoSuchMethodException {
-        final Constructor<T> found = optionalDeclaredConstructor(type, parameterTypes);
+        final Constructor<?> found = optionalDeclaredConstructor(type, parameterTypes);
         if (found == null) {
             throw new NoSuchMethodException((type == null ? "null" : type.getName()) + ".<init>");
         }
@@ -366,12 +364,9 @@ public final class ReflectAccess {
      *
      * @param type the declaring class
      * @param parameterTypes exact constructor parameter types
-     * @param <T> the constructed type
      * @return the opened declared constructor, or {@code null} when absent
      */
-    @SuppressWarnings("unchecked")
-    public static <T> Constructor<T> optionalDeclaredConstructor(
-            final Class<T> type, final Class<?>... parameterTypes) {
+    public static Constructor<?> optionalDeclaredConstructor(final Class<?> type, final Class<?>... parameterTypes) {
         if (type == null) {
             return null;
         }
@@ -384,7 +379,7 @@ public final class ReflectAccess {
                 return Optional.empty();
             }
         });
-        return (Constructor<T>) found.orElse(null);
+        return found.orElse(null);
     }
 
     /**
@@ -392,14 +387,12 @@ public final class ReflectAccess {
      *
      * @param type the target class
      * @param parameterTypes exact constructor parameter types
-     * @param <T> the constructed type
      * @return the public constructor
      * @throws NoSuchMethodException when no matching public constructor exists
      */
-    @SuppressWarnings("unchecked")
-    public static <T> Constructor<T> publicConstructor(final Class<T> type, final Class<?>... parameterTypes)
+    public static Constructor<?> publicConstructor(final Class<?> type, final Class<?>... parameterTypes)
             throws NoSuchMethodException {
-        final Constructor<T> found = optionalPublicConstructor(type, parameterTypes);
+        final Constructor<?> found = optionalPublicConstructor(type, parameterTypes);
         if (found == null) {
             throw new NoSuchMethodException((type == null ? "null" : type.getName()) + ".<init>");
         }
@@ -411,11 +404,9 @@ public final class ReflectAccess {
      *
      * @param type the target class
      * @param parameterTypes exact constructor parameter types
-     * @param <T> the constructed type
      * @return the public constructor, or {@code null} when absent
      */
-    @SuppressWarnings("unchecked")
-    public static <T> Constructor<T> optionalPublicConstructor(final Class<T> type, final Class<?>... parameterTypes) {
+    public static Constructor<?> optionalPublicConstructor(final Class<?> type, final Class<?>... parameterTypes) {
         if (type == null) {
             return null;
         }
@@ -428,7 +419,7 @@ public final class ReflectAccess {
                 return Optional.empty();
             }
         });
-        return (Constructor<T>) found.orElse(null);
+        return found.orElse(null);
     }
 
     /**
