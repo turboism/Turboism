@@ -1,5 +1,6 @@
 package dev.turboism.ui.appearance;
 
+import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -11,7 +12,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -47,11 +47,8 @@ public final class ThemeRuntimeProperties {
     private static long sequence;
     private static volatile Consumer<Thread> ioThreadObserver;
 
-    private static final ExecutorService PERSISTENCE_EXECUTOR = Executors.newSingleThreadExecutor(runnable -> {
-        final Thread thread = new Thread(runnable, "turboism-theme-properties-io");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private static final ExecutorService PERSISTENCE_EXECUTOR =
+            RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName("turboism-theme-properties-io"));
 
     private ThemeRuntimeProperties() {}
 
