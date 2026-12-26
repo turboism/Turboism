@@ -824,9 +824,7 @@ final class NativeMirrorSyncEngine {
             final boolean allowSimultaneousBulkCommand)
             throws Throwable {
         if (!allowSimultaneousBulkCommand && last != null && matchesStructure(obj, last.structure())) {
-            // Verified host handle returns List<Object> of controllable keyforms.
-            @SuppressWarnings("unchecked")
-            final List<Object> keyforms = (List<Object>) handles.controllableGetKeyforms.invokeExact(obj);
+            final List<?> keyforms = (List<?>) handles.controllableGetKeyforms.invokeExact(obj);
             if (keyforms != null && keyforms.size() == last.forms().size()) {
                 final Object activeForm = resolveActiveKeyform(modelInstance, obj);
                 if (activeForm != null) {
@@ -1098,15 +1096,7 @@ final class NativeMirrorSyncEngine {
             return false;
         }
         final Object grid = handles.controllableGetKeyformGridSource.invokeExact(obj);
-        final List<Object> bindings;
-        if (grid != null) {
-            // Verified host handle returns List<Object> of grid parameter bindings.
-            @SuppressWarnings("unchecked")
-            final List<Object> rawBindings = (List<Object>) handles.gridGetBindings.invokeExact(grid);
-            bindings = rawBindings;
-        } else {
-            bindings = null;
-        }
+        final List<?> bindings = grid != null ? (List<?>) handles.gridGetBindings.invokeExact(grid) : null;
         final int bindingCount = bindings == null ? 0 : bindings.size();
         if (bindingCount != previous.bindingParamGuidObjs.length) {
             return false;
@@ -1117,16 +1107,14 @@ final class NativeMirrorSyncEngine {
             if (!guidMatches(paramGuidObj, previous.bindingParamGuidObjs[i], previous.bindingParamGuidStrs[i])) {
                 return false;
             }
-            // Verified host handle returns List<Float> of binding key values.
-            @SuppressWarnings("unchecked")
-            final List<Float> keys = (List<Float>) handles.bindingGetKeys.invokeExact(binding);
+            final List<?> keys = (List<?>) handles.bindingGetKeys.invokeExact(binding);
             final float[] prevKeys = previous.bindingKeys[i];
             final int keyCount = keys == null ? 0 : keys.size();
             if (keyCount != prevKeys.length) {
                 return false;
             }
             for (int j = 0; j < keyCount; j++) {
-                final Float k = keys.get(j);
+                final Float k = (Float) keys.get(j);
                 final float kv = k == null ? Float.NaN : k;
                 if (Float.floatToIntBits(kv) != Float.floatToIntBits(prevKeys[j])) {
                     return false;
@@ -1135,15 +1123,7 @@ final class NativeMirrorSyncEngine {
         }
 
         final Object morphSet = handles.controllableGetKeyformMorphTargetSet.invokeExact(obj);
-        final List<Object> targets;
-        if (morphSet != null) {
-            // Verified host handle returns List<Object> of morph targets.
-            @SuppressWarnings("unchecked")
-            final List<Object> rawTargets = (List<Object>) handles.morphSetGetTargets.invokeExact(morphSet);
-            targets = rawTargets;
-        } else {
-            targets = null;
-        }
+        final List<?> targets = morphSet != null ? (List<?>) handles.morphSetGetTargets.invokeExact(morphSet) : null;
         final int targetCount = targets == null ? 0 : targets.size();
         if (targetCount != previous.morphTargetParamGuidObjs.length) {
             return false;
