@@ -285,7 +285,7 @@ public final class NativeUndoManagerBridge {
     }
 
     static long unboundCount() {
-        return UNBOUND.get();
+        return QUEUE.unboundCount();
     }
 
     static long overflowCount() {
