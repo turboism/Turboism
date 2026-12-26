@@ -69,6 +69,14 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
     private static final String INSTALL_MARKER = "turboism.physics.controller";
     private static final String SURFACE_MARKER = "turboism.physics.tableSurface";
     private static final String STATE_MARKER = "turboism.physics.state";
+    private static final String DIAGNOSTIC_COMPONENT = "physics-editor";
+    private static final String TABLE_MODEL_PROPERTY = "model";
+    private static final String SELECTION_MODEL_PROPERTY = "selectionModel";
+    private static final String GUID_UUID_GETTER = "getUuidString";
+    private static final String SOURCES_GETTER = "getSources";
+    private static final String ENABLE_GETTER = "getEnable";
+    private static final String ENABLE_SETTER = "setEnable";
+    private static final String IDENTITY_GETTER = "getGuid";
     private static final int ENABLE_COLUMN = 0;
     private static final int PRIORITY_COLUMN = 1;
 
@@ -80,6 +88,8 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
 
     @SuppressWarnings("deprecation") // Retains legacy PhysicsEditorContribution state for plugin compatibility
     private PhysicsEditorContribution contribution;
+
+    private boolean legacyRetainOnReopen;
 
     private static final String INTERNAL_OWNER_ID = "turboism.runtime.physics-editor";
     private final List<Controller> controllers = new ArrayList<>();
@@ -269,6 +279,7 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
             if (contribution != null)
                 throw new IllegalStateException("physics editor contribution is already registered");
             contribution = requested;
+            legacyRetainOnReopen = requested.retainEnabledGroupsOnReopen();
         }
         return () -> clearContribution(requested);
     }
@@ -296,6 +307,9 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
             final Registration toClose;
             synchronized (lock) {
                 toClose = tableSubscriptions.remove(subscription) ? subscription.registration() : null;
+                if (toClose != null && !shouldRetainGroupStatesLocked()) {
+                    clearRetainedStatesLocked();
+                }
             }
             if (toClose != null) {
                 toClose.close();
@@ -472,9 +486,8 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
                 projectFileSubscription = null;
             }
             contribution = null;
-            retainedByModel.clear();
-            retainedBySourceList.clear();
-            expungeStaleSourceKeysLocked();
+            legacyRetainOnReopen = false;
+            clearRetainedStatesLocked();
             stale = List.copyOf(controllers);
             controllers.clear();
             staleOverviews = liveParameterOverviews();
@@ -516,9 +529,10 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
         synchronized (lock) {
             if (contribution != expected) return;
             contribution = null;
-            retainedByModel.clear();
-            retainedBySourceList.clear();
-            expungeStaleSourceKeysLocked();
+            legacyRetainOnReopen = false;
+            if (!shouldRetainGroupStatesLocked()) {
+                clearRetainedStatesLocked();
+            }
             stale = List.copyOf(controllers);
             controllers.clear();
             staleOverviews = liveParameterOverviews();
@@ -637,9 +651,14 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
                 surface.close();
                 return;
             }
-            final HostTableEvent openedEvent = new HostTableEvent(HostTableEvent.Kind.OPENED, surface);
-            publishTableSurfaceEvent(surface.tableId(), openedEvent);
-            publishRetainedEvent(openedEvent);
+            surface.initializing = true;
+            try {
+                final HostTableEvent openedEvent = new HostTableEvent(HostTableEvent.Kind.OPENED, surface);
+                publishTableSurfaceEvent(surface.tableId(), openedEvent);
+                publishRetainedEvent(openedEvent);
+            } finally {
+                surface.initializing = false;
+            }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             dev.turboism.runtime.log.RuntimeDiagnostics.error(
@@ -680,6 +699,7 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
                     NativePhysicsParameterPanelSurface.tryCreate(panel, () -> {
                         final NativePhysicsParameterPanelSurface closedSurface = holder[0];
                         if (closedSurface == null) return;
+                        captureRetainedGroupFlagsForSimulator(closedSurface);
                         synchronized (lock) {
                             panelSurfaces.removeIf(ref -> ref.get() == null || ref.get() == closedSurface);
                         }
@@ -702,6 +722,7 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
                 surface.close();
                 return null;
             }
+            restoreRetainedGroupFlagsForSimulator(surface);
             final HostPanelSurfaceEvent openedEvent =
                     new HostPanelSurfaceEvent(HostPanelSurfaceEvent.Kind.OPENED, surface);
             publishPanelSurfaceEvent(surface.surfaceId(), openedEvent);
@@ -766,12 +787,37 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
         private final Map<Integer, ColumnHeaderControl> headerControls = new HashMap<>();
         private final List<RowSubscription> rowSubscriptions = new ArrayList<>();
         private final HierarchyListener disposalListener = this::handleHierarchyChanged;
+        // Cubism CSimpleTableModel.setValueAt omits TableModelEvent, so observe native table mouse events too.
+        private final MouseAdapter tableInputListener = new MouseAdapter() {
+            @Override
+            public void mousePressed(final MouseEvent event) {
+                syncRowsFromHostInteraction();
+            }
+
+            @Override
+            public void mouseReleased(final MouseEvent event) {
+                syncRowsFromHostInteraction();
+            }
+
+            @Override
+            public void mouseClicked(final MouseEvent event) {
+                syncRowsFromHostInteraction();
+            }
+
+            @Override
+            public void mouseDragged(final MouseEvent event) {
+                syncRowsFromHostInteraction();
+            }
+        };
         private TableModel model;
         private ListSelectionModel selectionModel;
+        private List<HostTableRow> lastPublishedRows = List.of();
         private boolean listenerInstalled;
         private boolean disposalListenerInstalled;
         private boolean everDisplayable;
         private boolean disposalCheckPending;
+        private boolean initializing;
+        private boolean rowSyncPending;
         private volatile boolean closing;
         private volatile boolean closed;
 
@@ -910,59 +956,97 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
                 if (closed) return;
                 try {
                     final List<Object> sources = currentSourceScope().sources();
-                    boolean changed = false;
-                    for (final Object source : sources) {
-                        final Boolean value = desiredStates.get(identity(source));
-                        if (value != null && value != enabled(source)) {
-                            changed = true;
-                            break;
-                        }
-                    }
-                    if (!changed) return;
-                    final int[] selectedRows = table.getSelectedRows();
-                    final Object checkpoint = invoke(outer, profile.checkpointMethod());
-                    try {
-                        for (final Object source : sources) {
-                            final Boolean value = desiredStates.get(identity(source));
-                            if (value != null && value != enabled(source)) {
-                                invoke(source, profile.enableSetter(), value);
-                            }
-                        }
-                        invoke(outer, profile.commitMethod());
-                    } catch (Throwable failure) {
-                        FatalErrors.rethrowIfFatal(failure);
-                        if (checkpoint != null) {
-                            try {
-                                invoke(outer, profile.rollbackMethod());
-                            } catch (Throwable rollbackFailure) {
-                                FatalErrors.rethrowIfFatal(rollbackFailure);
-                                failure.addSuppressed(rollbackFailure);
-                            }
-                        }
-                        throw failure;
-                    }
-                    table.clearSelection();
-                    for (final int row : selectedRows) {
-                        if (row >= 0 && row < table.getRowCount()) {
-                            table.addRowSelectionInterval(row, row);
-                        }
-                    }
-                    final TableModel activeModel = table.getModel();
-                    if (activeModel != null && activeModel.getRowCount() == sources.size()) {
-                        for (int index = 0; index < sources.size(); index++) {
-                            final Boolean value = enabled(sources.get(index));
-                            if (!value.equals(activeModel.getValueAt(index, ENABLE_COLUMN))) {
-                                activeModel.setValueAt(value, index, ENABLE_COLUMN);
-                            }
-                        }
+                    if (!hasEnableChanges(sources, desiredStates)) return;
+                    if (initializing) {
+                        applyInitialRowEnabledStates(sources, desiredStates);
+                    } else {
+                        applyTransactionalRowEnabledStates(sources, desiredStates);
                     }
                     notifyPhysicsStateChanged();
+                    publishRowsIfChanged();
                 } catch (Throwable failure) {
                     FatalErrors.rethrowIfFatal(failure);
                     dev.turboism.runtime.log.RuntimeDiagnostics.error(
-                            "physics-editor", "Physics table bulk update failed safely", failure);
+                            DIAGNOSTIC_COMPONENT, "Physics table bulk update failed safely", failure);
                 }
             });
+        }
+
+        private boolean hasEnableChanges(final List<Object> sources, final Map<String, Boolean> desiredStates)
+                throws Exception {
+            for (final Object source : sources) {
+                final Boolean value = desiredStates.get(identity(source));
+                if (value != null && value != enabled(source)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // Mutates sources directly during OPENED before ViewerPhysics_GroupList initializes its undo and panel fields.
+        private void applyInitialRowEnabledStates(final List<Object> sources, final Map<String, Boolean> desiredStates)
+                throws Exception {
+            final boolean[] previous = new boolean[sources.size()];
+            for (int index = 0; index < sources.size(); index++) {
+                previous[index] = enabled(sources.get(index));
+            }
+            try {
+                for (int index = 0; index < sources.size(); index++) {
+                    final Object source = sources.get(index);
+                    final Boolean value = desiredStates.get(identity(source));
+                    if (value != null && value != previous[index]) {
+                        invoke(source, profile.enableSetter(), value);
+                    }
+                }
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                for (int index = 0; index < sources.size(); index++) {
+                    try {
+                        final Object source = sources.get(index);
+                        if (enabled(source) != previous[index]) {
+                            invoke(source, profile.enableSetter(), previous[index]);
+                        }
+                    } catch (Throwable rollbackFailure) {
+                        FatalErrors.rethrowIfFatal(rollbackFailure);
+                        failure.addSuppressed(rollbackFailure);
+                    }
+                }
+                throw failure;
+            }
+            syncTableModelColumn(table, sources, profile.enableGetter());
+        }
+
+        private void applyTransactionalRowEnabledStates(
+                final List<Object> sources, final Map<String, Boolean> desiredStates) throws Exception {
+            final int[] selectedRows = table.getSelectedRows();
+            final Object checkpoint = invoke(outer, profile.checkpointMethod());
+            try {
+                for (final Object source : sources) {
+                    final Boolean value = desiredStates.get(identity(source));
+                    if (value != null && value != enabled(source)) {
+                        invoke(source, profile.enableSetter(), value);
+                    }
+                }
+                invoke(outer, profile.commitMethod());
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                if (checkpoint != null) {
+                    try {
+                        invoke(outer, profile.rollbackMethod());
+                    } catch (Throwable rollbackFailure) {
+                        FatalErrors.rethrowIfFatal(rollbackFailure);
+                        failure.addSuppressed(rollbackFailure);
+                    }
+                }
+                throw failure;
+            }
+            table.clearSelection();
+            for (final int row : selectedRows) {
+                if (row >= 0 && row < table.getRowCount()) {
+                    table.addRowSelectionInterval(row, row);
+                }
+            }
+            syncTableModelColumn(table, sources, profile.enableGetter());
         }
 
         @Override
@@ -979,14 +1063,7 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
         public void tableChanged(final TableModelEvent event) {
             if (closed) return;
             notifyPhysicsStateChanged();
-            final RuntimeEventBroker broker;
-            synchronized (lock) {
-                if (closed || PhysicsEditorCoordinator.this.closed || rowSubscriptions.isEmpty()) return;
-                broker = eventBroker;
-            }
-            if (broker != null) {
-                broker.publishRuntimeSync(new TableRowChangeEvent(this, rows()));
-            }
+            publishRowsIfChanged();
         }
 
         @Override
@@ -998,20 +1075,54 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
         @Override
         public void propertyChange(final PropertyChangeEvent event) {
             if (closed) return;
-            if ("model".equals(event.getPropertyName())) {
+            if (TABLE_MODEL_PROPERTY.equals(event.getPropertyName())) {
                 attachModel((TableModel) event.getNewValue());
                 notifyPhysicsStateChanged();
-            } else if ("selectionModel".equals(event.getPropertyName())) {
+                publishRowsIfChanged();
+            } else if (SELECTION_MODEL_PROPERTY.equals(event.getPropertyName())) {
                 attachSelectionModel((ListSelectionModel) event.getNewValue());
                 notifyPhysicsStateChanged();
+            }
+        }
+
+        private void syncRowsFromHostInteraction() {
+            if (closed) return;
+            publishRowsIfChanged();
+            if (!rowSyncPending) {
+                rowSyncPending = true;
+                SwingUtilities.invokeLater(() -> {
+                    rowSyncPending = false;
+                    if (!closed) {
+                        publishRowsIfChanged();
+                    }
+                });
+            }
+        }
+
+        private void publishRowsIfChanged() {
+            if (closed) return;
+            final List<HostTableRow> current = rows();
+            if (current.equals(lastPublishedRows)) return;
+            lastPublishedRows = current;
+            notifyPhysicsStateChanged();
+            final RuntimeEventBroker broker;
+            synchronized (lock) {
+                if (closed || PhysicsEditorCoordinator.this.closed || rowSubscriptions.isEmpty()) return;
+                broker = eventBroker;
+            }
+            if (broker != null) {
+                broker.publishRuntimeSync(new TableRowChangeEvent(this, current));
             }
         }
 
         private void ensureRowListening() {
             if (closed || listenerInstalled) return;
             listenerInstalled = true;
-            table.addPropertyChangeListener("model", this);
-            table.addPropertyChangeListener("selectionModel", this);
+            lastPublishedRows = rows();
+            table.addPropertyChangeListener(TABLE_MODEL_PROPERTY, this);
+            table.addPropertyChangeListener(SELECTION_MODEL_PROPERTY, this);
+            table.addMouseListener(tableInputListener);
+            table.addMouseMotionListener(tableInputListener);
             attachModel(table.getModel());
             attachSelectionModel(table.getSelectionModel());
         }
@@ -1080,21 +1191,17 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
         private SourceScope currentSourceScope() throws Exception {
             final Object sourceSet = invoke(outer, profile.sourceSetGetter());
             final Object rawSources = sourceSet == null ? null : invoke(sourceSet, profile.sourcesGetter());
-            final List<Object> result = new ArrayList<>();
-            if (rawSources instanceof Iterable<?> iterable) {
-                iterable.forEach(result::add);
-            }
+            final List<Object> result = collectSources(rawSources);
             final Object scopeAnchor = rawSources != null ? rawSources : (sourceSet != null ? sourceSet : outer);
             return new SourceScope(resolveActiveModelId(), scopeAnchor, result);
         }
 
         private String identity(final Object source) throws Exception {
-            final Object value = invoke(source, profile.identityGetter());
-            return value == null ? Integer.toHexString(System.identityHashCode(source)) : value.toString();
+            return stableIdentity(source, profile.identityGetter());
         }
 
         private boolean enabled(final Object source) throws Exception {
-            return Boolean.TRUE.equals(invoke(source, profile.enableGetter()));
+            return readEnabledFlag(source, profile.enableGetter());
         }
 
         private void close() {
@@ -1106,8 +1213,10 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
                 disposalListenerInstalled = false;
             }
             if (listenerInstalled) {
-                table.removePropertyChangeListener("model", this);
-                table.removePropertyChangeListener("selectionModel", this);
+                table.removePropertyChangeListener(TABLE_MODEL_PROPERTY, this);
+                table.removePropertyChangeListener(SELECTION_MODEL_PROPERTY, this);
+                table.removeMouseListener(tableInputListener);
+                table.removeMouseMotionListener(tableInputListener);
                 if (model != null) model.removeTableModelListener(this);
                 if (selectionModel != null) selectionModel.removeListSelectionListener(this);
                 listenerInstalled = false;
@@ -1205,6 +1314,27 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
         private final Object outer;
         private final PhysicsEditorHostProfile profile;
         private final TableCellRenderer originalRenderer;
+        private final MouseAdapter tableInputListener = new MouseAdapter() {
+            @Override
+            public void mousePressed(final MouseEvent event) {
+                syncAfterTableInput();
+            }
+
+            @Override
+            public void mouseReleased(final MouseEvent event) {
+                syncAfterTableInput();
+            }
+
+            @Override
+            public void mouseClicked(final MouseEvent event) {
+                syncAfterTableInput();
+            }
+
+            @Override
+            public void mouseDragged(final MouseEvent event) {
+                syncAfterTableInput();
+            }
+        };
         private TableModel model;
         private boolean active = true;
         private boolean retainOnReopen;
@@ -1224,7 +1354,9 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
             if (contribution.headerSelectAll()) {
                 header.setDefaultRenderer(new HeaderRenderer(this, originalRenderer));
                 header.addMouseListener(this);
-                table.addPropertyChangeListener("model", this);
+                table.addPropertyChangeListener(TABLE_MODEL_PROPERTY, this);
+                table.addMouseListener(tableInputListener);
+                table.addMouseMotionListener(tableInputListener);
                 attach(table.getModel());
             }
             if (retainOnReopen) {
@@ -1232,6 +1364,21 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
                 remember(sources());
             }
             repaint();
+        }
+
+        private void syncAfterTableInput() {
+            if (!active) return;
+            if (retainOnReopen) {
+                try {
+                    remember(sources());
+                } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
+                    dev.turboism.runtime.log.RuntimeDiagnostics.error(
+                            DIAGNOSTIC_COMPONENT, "Physics editor retention failed safely", failure);
+                }
+            }
+            repaint();
+            notifyPhysicsStateChanged();
         }
 
         @Override
@@ -1364,21 +1511,17 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
         private SourceScope currentSourceScope() throws Exception {
             final Object sourceSet = invoke(outer, profile.sourceSetGetter());
             final Object rawSources = sourceSet == null ? null : invoke(sourceSet, profile.sourcesGetter());
-            final List<Object> result = new ArrayList<>();
-            if (rawSources instanceof Iterable<?> iterable) {
-                iterable.forEach(result::add);
-            }
+            final List<Object> result = collectSources(rawSources);
             final Object scopeAnchor = rawSources != null ? rawSources : (sourceSet != null ? sourceSet : outer);
             return new SourceScope(resolveActiveModelId(), scopeAnchor, result);
         }
 
         private String identity(final Object source) throws Exception {
-            final Object value = invoke(source, profile.identityGetter());
-            return value == null ? Integer.toHexString(System.identityHashCode(source)) : value.toString();
+            return stableIdentity(source, profile.identityGetter());
         }
 
         private boolean enabled(final Object source) throws Exception {
-            return Boolean.TRUE.equals(invoke(source, profile.enableGetter()));
+            return readEnabledFlag(source, profile.enableGetter());
         }
 
         private Summary summary() {
@@ -1409,12 +1552,174 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
             if (!active) return;
             active = false;
             header.removeMouseListener(this);
-            table.removePropertyChangeListener("model", this);
+            table.removePropertyChangeListener(TABLE_MODEL_PROPERTY, this);
+            table.removeMouseListener(tableInputListener);
+            table.removeMouseMotionListener(tableInputListener);
             if (model != null) model.removeTableModelListener(this);
             header.setDefaultRenderer(originalRenderer);
             header.putClientProperty(STATE_MARKER, null);
             table.putClientProperty(INSTALL_MARKER, null);
             header.repaint();
+        }
+    }
+
+    private boolean shouldRetainGroupStatesLocked() {
+        if (closed) {
+            return false;
+        }
+        if (legacyRetainOnReopen) {
+            return true;
+        }
+        for (final TableSubscription subscription : tableSubscriptions) {
+            if (HostTableSurfaceService.PHYSICS_GROUPS_TABLE_ID.equals(subscription.tableId())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void clearRetainedStatesLocked() {
+        retainedByModel.clear();
+        retainedBySourceList.clear();
+        expungeStaleSourceKeysLocked();
+    }
+
+    /**
+     * Captures confirmed group enable flags while Physics Settings disposes, before Cubism resets
+     * every {@code CPhysicsSettingsSource} back to enabled.
+     */
+    private void captureRetainedGroupFlagsForSimulator(final NativePhysicsParameterPanelSurface surface) {
+        if (!surface.wasDisplayed()) {
+            return;
+        }
+        synchronized (lock) {
+            if (!shouldRetainGroupStatesLocked()) {
+                return;
+            }
+        }
+        try {
+            final Object sourceSet = surface.resolvePhysicsSettingsSet();
+            if (sourceSet == null) {
+                return;
+            }
+            final Object rawSources = invoke(sourceSet, SOURCES_GETTER);
+            final List<Object> sources = collectSources(rawSources);
+            if (sources.isEmpty()) {
+                return;
+            }
+            final Map<String, Boolean> snapshot = new LinkedHashMap<>();
+            for (final Object source : sources) {
+                snapshot.put(stableIdentity(source, IDENTITY_GETTER), readEnabledFlag(source, ENABLE_GETTER));
+            }
+            final Object anchor = rawSources != null ? rawSources : sourceSet;
+            writeRetained(new SourceScope(resolveActiveModelId(), anchor, sources), Map.copyOf(snapshot));
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            dev.turboism.runtime.log.RuntimeDiagnostics.debug(
+                    DIAGNOSTIC_COMPONENT, "Skipped simulator group enable capture: " + failure.getMessage());
+        }
+    }
+
+    /**
+     * Restores retained group enable flags onto {@code CPhysicsSettingsSource} before Physics
+     * Settings constructs its group controls and simulation loop.
+     */
+    private void restoreRetainedGroupFlagsForSimulator(final NativePhysicsParameterPanelSurface surface) {
+        final String modelId = resolveActiveModelId();
+        final Map<String, Boolean> modelSnapshot;
+        final boolean hasAnchorRetained;
+        synchronized (lock) {
+            if (!shouldRetainGroupStatesLocked()) {
+                return;
+            }
+            expungeStaleSourceKeysLocked();
+            if (modelId != null) {
+                modelSnapshot = retainedByModel.get(modelId);
+                hasAnchorRetained = false;
+            } else {
+                modelSnapshot = null;
+                hasAnchorRetained = !retainedBySourceList.isEmpty();
+            }
+        }
+        if (modelId != null && (modelSnapshot == null || modelSnapshot.isEmpty())) {
+            return;
+        }
+        if (modelId == null && !hasAnchorRetained) {
+            return;
+        }
+        try {
+            final Object sourceSet = surface.resolvePhysicsSettingsSet();
+            if (sourceSet == null) {
+                return;
+            }
+            final Object rawSources = invoke(sourceSet, SOURCES_GETTER);
+            final List<Object> sources = collectSources(rawSources);
+            if (sources.isEmpty()) {
+                return;
+            }
+            final Object anchor = rawSources != null ? rawSources : sourceSet;
+            final Map<String, Boolean> snapshot =
+                    modelId != null ? modelSnapshot : readRetained(new SourceScope(null, anchor, sources));
+            if (snapshot == null || snapshot.isEmpty()) {
+                return;
+            }
+            for (final Object source : sources) {
+                final Boolean desired = snapshot.get(stableIdentity(source, IDENTITY_GETTER));
+                if (desired != null && desired != readEnabledFlag(source, ENABLE_GETTER)) {
+                    invoke(source, ENABLE_SETTER, desired);
+                }
+            }
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            dev.turboism.runtime.log.RuntimeDiagnostics.debug(
+                    DIAGNOSTIC_COMPONENT, "Skipped simulator group enable restore: " + failure.getMessage());
+        }
+    }
+
+    private static List<Object> collectSources(final Object rawSources) {
+        final List<Object> result = new ArrayList<>();
+        if (rawSources instanceof Iterable<?> iterable) {
+            iterable.forEach(result::add);
+        }
+        return result;
+    }
+
+    private static String stableIdentity(final Object source, final String identityGetter) throws Exception {
+        final Object value = invoke(source, identityGetter);
+        if (value == null) {
+            return Integer.toHexString(System.identityHashCode(source));
+        }
+        if (value instanceof String text) {
+            return text;
+        }
+        // Prefer Guid.getUuidString() because Guid.toString() embeds a copy-mutable debug counter.
+        final Object uuid = ReflectAccess.tryInvokeZeroArg(value, GUID_UUID_GETTER);
+        if (uuid instanceof String text && !text.isBlank()) {
+            return text;
+        }
+        return value.toString();
+    }
+
+    private static boolean readEnabledFlag(final Object source, final String enableGetter) throws Exception {
+        return Boolean.TRUE.equals(invoke(source, enableGetter));
+    }
+
+    private static void syncTableModelColumn(final JTable table, final List<Object> sources, final String enableGetter)
+            throws Exception {
+        final TableModel activeModel = table.getModel();
+        if (activeModel == null || activeModel.getRowCount() != sources.size()) {
+            return;
+        }
+        boolean updated = false;
+        for (int index = 0; index < sources.size(); index++) {
+            final Boolean value = readEnabledFlag(sources.get(index), enableGetter);
+            if (!value.equals(activeModel.getValueAt(index, ENABLE_COLUMN))) {
+                activeModel.setValueAt(value, index, ENABLE_COLUMN);
+                updated = true;
+            }
+        }
+        if (updated) {
+            table.repaint();
         }
     }
 

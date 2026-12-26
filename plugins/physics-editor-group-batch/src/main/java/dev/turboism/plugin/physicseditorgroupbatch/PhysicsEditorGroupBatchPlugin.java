@@ -18,11 +18,11 @@ import java.util.Map;
  * Adds a tri-state select-all header checkbox to the Physics Settings group list through {@link
  * HostTableSurfaceService}.
  *
- * <p>Every row of that list is a native {@code CPhysicsSettingsSource}, so each group's enabled
- * flag is model data the host persists and restores on its own when the dialog is closed and
- * reopened. The plugin therefore only mirrors that flag into the header state and writes it
- * through the host transaction when the header is clicked; it keeps no selection of its own and
- * never touches rows while a dialog opens.</p>
+ * <p>Cubism resets every {@code CPhysicsSettingsSource} enable flag to {@code true} when the
+ * Physics Settings window closes. While this plugin holds an active {@link HostTableSurfaceService}
+ * subscription for {@link HostTableSurfaceService#PHYSICS_GROUPS_TABLE_ID}, the host coordinator
+ * retains confirmed group enable flags per model across window reopens; the plugin mirrors live
+ * row states into the header checkbox and submits bulk toggles in one host transaction.</p>
  */
 public final class PhysicsEditorGroupBatchPlugin extends AbstractTurboismPlugin {
 
@@ -87,8 +87,7 @@ public final class PhysicsEditorGroupBatchPlugin extends AbstractTurboismPlugin 
             desired.put(row.id(), targetEnabled);
         }
         surface.applyRowEnabledStates(desired);
-        surface.updateColumnHeaderCheckBox(
-                ENABLE_COLUMN, targetEnabled ? HeaderCheckState.SELECTED : HeaderCheckState.UNSELECTED);
+        surface.updateColumnHeaderCheckBox(ENABLE_COLUMN, headerStateOf(surface.rows()));
     }
 
     private void releaseSurface(final HostTableSurface surface) {

@@ -61,6 +61,7 @@ import javax.swing.UIDefaults;
 import javax.swing.UIManager;
 import javax.swing.plaf.ColorUIResource;
 import javax.swing.plaf.metal.MetalLookAndFeel;
+import javax.swing.table.AbstractTableModel;
 import javax.swing.table.DefaultTableModel;
 import javax.tools.FileObject;
 import javax.tools.ForwardingJavaFileManager;
@@ -1287,6 +1288,317 @@ class PhysicsEditorCoordinatorTest {
     }
 
     @Test
+    void tableSurfaceDetectsSilentTableModelClicksDragsAndModelSwaps() throws Exception {
+        final PhysicsEditorCoordinator coordinator = new PhysicsEditorCoordinator();
+        final AtomicReference<HostTableSurface> opened = new AtomicReference<>();
+        final var tableSub = coordinator.subscribeTables(HostTableSurfaceService.PHYSICS_GROUPS_TABLE_ID, event -> {
+            if (event.kind() == HostTableEvent.Kind.OPENED) {
+                opened.set(event.surface());
+            }
+        });
+
+        final Outer outer = new Outer(true, true, true);
+        final SilentPanel panel = onEdt(() -> new SilentPanel(outer));
+        final int baselineMouseListeners = onEdt(() -> panel.table.getMouseListeners().length);
+        final int baselineMotionListeners = onEdt(() -> panel.table.getMouseMotionListeners().length);
+        final JFrame dialog = onEdt(() -> {
+            final JFrame frame = new JFrame("silent-table-clicks");
+            frame.getContentPane().add(new JScrollPane(panel.table));
+            frame.pack();
+            return frame;
+        });
+        try {
+            onEdt(() -> coordinator.onPanelConstructed(panel, PROFILE));
+            flushEdt();
+
+            final HostTableSurface surface = opened.get();
+            assertNotNull(surface);
+            final List<List<dev.turboism.sdk.ui.table.HostTableRow>> changes = new ArrayList<>();
+            final var rowSub = surface.subscribeRowChanges(changes::add);
+
+            // Simulate Cubism's fk/fm/fl handlers mutating CSimpleTableModel without firing TableModelEvent.
+            onEdt(() -> {
+                final java.awt.Rectangle row0 = panel.table.getCellRect(0, 0, true);
+                final java.awt.Rectangle row1 = panel.table.getCellRect(1, 0, true);
+                final MouseEvent press = new MouseEvent(
+                        panel.table,
+                        MouseEvent.MOUSE_PRESSED,
+                        System.currentTimeMillis(),
+                        0,
+                        row0.x + 2,
+                        row0.y + 2,
+                        1,
+                        false,
+                        MouseEvent.BUTTON1);
+                for (final var listener : panel.table.getMouseListeners()) {
+                    listener.mousePressed(press);
+                }
+                final MouseEvent drag = new MouseEvent(
+                        panel.table,
+                        MouseEvent.MOUSE_DRAGGED,
+                        System.currentTimeMillis(),
+                        0,
+                        row1.x + 2,
+                        row1.y + 2,
+                        0,
+                        false,
+                        MouseEvent.BUTTON1);
+                for (final var listener : panel.table.getMouseMotionListeners()) {
+                    listener.mouseDragged(drag);
+                }
+                final MouseEvent release = new MouseEvent(
+                        panel.table,
+                        MouseEvent.MOUSE_RELEASED,
+                        System.currentTimeMillis(),
+                        0,
+                        row1.x + 2,
+                        row1.y + 2,
+                        1,
+                        false,
+                        MouseEvent.BUTTON1);
+                for (final var listener : panel.table.getMouseListeners()) {
+                    listener.mouseReleased(release);
+                }
+            });
+            flushEdt();
+
+            assertFalse(changes.isEmpty(), "silent CSimpleTableModel clicks and drags must emit row-change events");
+            assertEquals(
+                    List.of(false, false, true),
+                    changes.get(changes.size() - 1).stream()
+                            .map(dev.turboism.sdk.ui.table.HostTableRow::enabled)
+                            .toList());
+
+            // Simulate ViewerPhysics_GroupList.n() swapping a fresh CSimpleTableModel (Add / Delete / Undo / Redo).
+            final int beforeSwap = changes.size();
+            onEdt(() -> {
+                outer.sources.get(2).setEnable(false);
+                panel.table.setModel(SilentTableModel.from(outer.sources));
+            });
+            flushEdt();
+
+            assertTrue(changes.size() > beforeSwap, "replacing the table model must notify row-change subscribers");
+            assertEquals(
+                    List.of(false, false, false),
+                    changes.get(changes.size() - 1).stream()
+                            .map(dev.turboism.sdk.ui.table.HostTableRow::enabled)
+                            .toList());
+
+            rowSub.close();
+            onEdt(dialog::dispose);
+            flushEdt();
+            assertEquals(
+                    baselineMouseListeners,
+                    onEdt(() -> panel.table.getMouseListeners().length),
+                    "table mouse listener must detach on surface close");
+            assertEquals(
+                    baselineMotionListeners,
+                    onEdt(() -> panel.table.getMouseMotionListeners().length),
+                    "table mouse-motion listener must detach on surface close");
+        } finally {
+            onEdt(dialog::dispose);
+        }
+
+        tableSub.close();
+        coordinator.close();
+    }
+
+    @Test
+    void tableSurfaceAppliesInitialRowStatesDuringOpenedWithoutCallingUninitializedOuterTransactions()
+            throws Exception {
+        final PhysicsEditorCoordinator coordinator = new PhysicsEditorCoordinator();
+        final AtomicReference<HostTableSurface> opened = new AtomicReference<>();
+        final var tableSub = coordinator.subscribeTables(HostTableSurfaceService.PHYSICS_GROUPS_TABLE_ID, event -> {
+            if (event.kind() == HostTableEvent.Kind.OPENED) {
+                opened.set(event.surface());
+                event.surface().applyRowEnabledStates(Map.of("g0", false, "g2", false));
+            }
+        });
+
+        final Outer outer = new Outer(true, true, true);
+        outer.rejectTransactionsBeforeInit = true;
+        final Panel panel = onEdt(() -> new Panel(outer));
+        onEdt(() -> coordinator.onPanelConstructed(panel, PROFILE));
+        flushEdt();
+
+        assertEquals(List.of(false, true, false), outer.values(), "OPENED mutation must update sources safely");
+        assertEquals(Boolean.FALSE, onEdt(() -> panel.table.getModel().getValueAt(0, 0)));
+        assertEquals(Boolean.TRUE, onEdt(() -> panel.table.getModel().getValueAt(1, 0)));
+        assertEquals(Boolean.FALSE, onEdt(() -> panel.table.getModel().getValueAt(2, 0)));
+        assertTrue(
+                outer.transactions.isEmpty(),
+                "OPENED mutation must not invoke uninitialized outer checkpoint/commit methods");
+
+        // Once construction completes, interactive batch toggles still execute one atomic host transaction.
+        outer.rejectTransactionsBeforeInit = false;
+        opened.get().applyRowEnabledStates(Map.of("g0", true, "g2", true));
+        flushEdt();
+        assertEquals(List.of(true, true, true), outer.values());
+        assertEquals(List.of("begin", "commit"), outer.transactions);
+
+        tableSub.close();
+        coordinator.close();
+    }
+
+    @Test
+    void tableSurfaceUsesStableGuidUuidStringAcrossDebugNumberChanges() throws Exception {
+        final PhysicsEditorCoordinator coordinator = new PhysicsEditorCoordinator();
+        final AtomicReference<HostTableSurface> opened = new AtomicReference<>();
+        final var tableSub = coordinator.subscribeTables(HostTableSurfaceService.PHYSICS_GROUPS_TABLE_ID, event -> {
+            if (event.kind() == HostTableEvent.Kind.OPENED) {
+                opened.set(event.surface());
+            }
+        });
+
+        final Outer outer = new Outer(true, false);
+        outer.sources.get(0).guidObject = new DebugNumberedGuid(10, "uuid-group-0");
+        outer.sources.get(1).guidObject = new DebugNumberedGuid(11, "uuid-group-1");
+        final Panel panel = onEdt(() -> new Panel(outer));
+        onEdt(() -> coordinator.onPanelConstructed(panel, PROFILE));
+        flushEdt();
+
+        assertEquals(
+                List.of("uuid-group-0", "uuid-group-1"),
+                opened.get().rows().stream()
+                        .map(dev.turboism.sdk.ui.table.HostTableRow::id)
+                        .toList());
+
+        // Simulate ICopyable deepCopy assigning new monotonic debug numbers to the same UUIDs.
+        outer.sources.get(0).guidObject = new DebugNumberedGuid(99, "uuid-group-0");
+        outer.sources.get(1).guidObject = new DebugNumberedGuid(100, "uuid-group-1");
+        opened.get().applyRowEnabledStates(Map.of("uuid-group-0", false, "uuid-group-1", true));
+        flushEdt();
+        assertEquals(List.of(false, true), outer.values());
+
+        tableSub.close();
+        coordinator.close();
+    }
+
+    @Test
+    void simulatorReopenRetainsGroupEnabledFlagsWhenTableSubscriberActiveAndRespectsResetModelScopeAndDisable()
+            throws Exception {
+        final AtomicReference<String> activeModel = new AtomicReference<>("model-A");
+        final PhysicsEditorCoordinator coordinator = new PhysicsEditorCoordinator(
+                new dev.turboism.adapter.cubism.preview.RuntimePreviewSurfaceRegistry(),
+                () -> java.util.Locale.ENGLISH,
+                () -> java.util.Optional.ofNullable(activeModel.get()));
+        final var tableSub =
+                coordinator.subscribeTables(HostTableSurfaceService.PHYSICS_GROUPS_TABLE_ID, ignored -> {});
+
+        final FakePhysicsSettingsSet modelASettings = new FakePhysicsSettingsSet();
+        // Open Simulator #1 for model-A, disable group-a, close Simulator #1, then mimic Cubism's finally reset.
+        final SimulatorPanelFixture sim1 = SimulatorPanelFixture.create(modelASettings);
+        final JFrame frame1 = onEdt(() -> {
+            final JFrame frame = new JFrame("sim-retain-1");
+            frame.getContentPane().add(sim1.borderComponent);
+            frame.pack();
+            return frame;
+        });
+        try {
+            onEdt(() -> coordinator.onParameterPanelConstructed(sim1.parameterPanel));
+            flushEdt();
+            modelASettings.groups.get(0).setEnable(false);
+            onEdt(frame1::dispose);
+            flushEdt();
+        } finally {
+            onEdt(frame1::dispose);
+        }
+        // Mimic ViewerUI_Main.a(Frame)'s finally block resetting every group to enabled=true on close.
+        modelASettings.groups.forEach(group -> group.setEnable(true));
+
+        // Reopen Simulator #2 for model-A: group-a must be restored to false immediately on open.
+        final SimulatorPanelFixture sim2 = SimulatorPanelFixture.create(modelASettings);
+        final JFrame frame2 = onEdt(() -> {
+            final JFrame frame = new JFrame("sim-retain-2");
+            frame.getContentPane().add(sim2.borderComponent);
+            frame.pack();
+            return frame;
+        });
+        try {
+            onEdt(() -> coordinator.onParameterPanelConstructed(sim2.parameterPanel));
+            flushEdt();
+            assertFalse(
+                    modelASettings.groups.get(0).getEnable(),
+                    "reopening Physics Settings must restore previously disabled groups");
+            assertTrue(modelASettings.groups.get(1).getEnable());
+
+            // Re-enable group-a before closing (also covers Undo / Cancel rollback prior to window close).
+            modelASettings.groups.get(0).setEnable(true);
+            onEdt(frame2::dispose);
+            flushEdt();
+        } finally {
+            onEdt(frame2::dispose);
+        }
+        modelASettings.groups.forEach(group -> group.setEnable(true));
+
+        // Reopen Simulator #3 for model-A: must reflect the re-enabled state (all true), not stale disabled flags.
+        final SimulatorPanelFixture sim3 = SimulatorPanelFixture.create(modelASettings);
+        final JFrame frame3 = onEdt(() -> {
+            final JFrame frame = new JFrame("sim-retain-3");
+            frame.getContentPane().add(sim3.borderComponent);
+            frame.pack();
+            return frame;
+        });
+        try {
+            onEdt(() -> coordinator.onParameterPanelConstructed(sim3.parameterPanel));
+            flushEdt();
+            assertTrue(modelASettings.groups.get(0).getEnable());
+            assertTrue(modelASettings.groups.get(1).getEnable());
+
+            // Disable group-b for model isolation, removeModel, and plugin-disable checks.
+            modelASettings.groups.get(1).setEnable(false);
+            onEdt(frame3::dispose);
+            flushEdt();
+        } finally {
+            onEdt(frame3::dispose);
+        }
+        modelASettings.groups.forEach(group -> group.setEnable(true));
+
+        // Switch to model-B with identical group GUIDs: model-A's retained flags must not bleed into model-B.
+        activeModel.set("model-B");
+        final FakePhysicsSettingsSet modelBSettings = new FakePhysicsSettingsSet();
+        final SimulatorPanelFixture simB = SimulatorPanelFixture.create(modelBSettings);
+        onEdt(() -> coordinator.onParameterPanelConstructed(simB.parameterPanel));
+        flushEdt();
+        assertTrue(modelBSettings.groups.get(0).getEnable());
+        assertTrue(modelBSettings.groups.get(1).getEnable());
+
+        // Closing model-A clears its retained state.
+        activeModel.set("model-A");
+        coordinator.removeModel("model-A");
+        final SimulatorPanelFixture simAfterRemove = SimulatorPanelFixture.create(modelASettings);
+        final JFrame frameAfterRemove = onEdt(() -> {
+            final JFrame frame = new JFrame("sim-retain-after-remove");
+            frame.getContentPane().add(simAfterRemove.borderComponent);
+            frame.pack();
+            return frame;
+        });
+        try {
+            onEdt(() -> coordinator.onParameterPanelConstructed(simAfterRemove.parameterPanel));
+            flushEdt();
+            assertTrue(modelASettings.groups.get(1).getEnable(), "removeModel must clear retained flags");
+
+            // Record disabled group-b again, close window, then unsubscribe (plugin disabled).
+            modelASettings.groups.get(1).setEnable(false);
+            onEdt(frameAfterRemove::dispose);
+            flushEdt();
+        } finally {
+            onEdt(frameAfterRemove::dispose);
+        }
+        modelASettings.groups.forEach(group -> group.setEnable(true));
+
+        tableSub.close();
+        final SimulatorPanelFixture simDisabled = SimulatorPanelFixture.create(modelASettings);
+        onEdt(() -> coordinator.onParameterPanelConstructed(simDisabled.parameterPanel));
+        flushEdt();
+        assertTrue(
+                modelASettings.groups.get(1).getEnable(),
+                "disabling the table subscriber must stop retaining and restoring group flags");
+
+        coordinator.close();
+    }
+
+    @Test
     void legacyOverviewClosesAndDetachesListenersOnHierarchyDisposal() throws Exception {
         final SimulatorPanelFixture fixture = SimulatorPanelFixture.create();
         final int baselineAwtListeners = Toolkit.getDefaultToolkit().getAWTEventListeners().length;
@@ -1438,6 +1750,111 @@ class PhysicsEditorCoordinatorTest {
         }
     }
 
+    static final class SilentPanel {
+        private final Outer this$0;
+        private final JTable table;
+        private Boolean dragWriteValue;
+
+        SilentPanel(final Outer outer) {
+            this.this$0 = outer;
+            this.table = new JTable(SilentTableModel.from(outer.sources));
+            final java.awt.event.MouseAdapter nativeHandler = new java.awt.event.MouseAdapter() {
+                @Override
+                public void mousePressed(final MouseEvent event) {
+                    final int row = table.rowAtPoint(event.getPoint());
+                    final int column = table.columnAtPoint(event.getPoint());
+                    if (row < 0 || column != 0) return;
+                    final boolean next = !outer.sources.get(row).getEnable();
+                    dragWriteValue = next;
+                    table.setValueAt(next, row, 0);
+                    outer.sources.get(row).setEnable(next);
+                }
+
+                @Override
+                public void mouseDragged(final MouseEvent event) {
+                    if (dragWriteValue == null) return;
+                    final int row = table.rowAtPoint(event.getPoint());
+                    if (row < 0) return;
+                    table.setValueAt(dragWriteValue, row, 0);
+                    outer.sources.get(row).setEnable(dragWriteValue);
+                }
+
+                @Override
+                public void mouseReleased(final MouseEvent event) {
+                    dragWriteValue = null;
+                }
+            };
+            this.table.addMouseListener(nativeHandler);
+            this.table.addMouseMotionListener(nativeHandler);
+        }
+
+        public TableArea getTableArea() {
+            return new TableArea(table);
+        }
+    }
+
+    static final class SilentTableModel extends AbstractTableModel {
+        private static final int COLUMN_COUNT = 7;
+        private final List<Object[]> rows;
+
+        SilentTableModel(final List<Object[]> rows) {
+            this.rows = rows;
+        }
+
+        static SilentTableModel from(final List<Source> sources) {
+            final List<Object[]> data = new ArrayList<>(sources.size());
+            for (final Source source : sources) {
+                data.add(new Object[] {source.getEnable(), 1, source.getGuid(), "", "", "", ""});
+            }
+            return new SilentTableModel(data);
+        }
+
+        @Override
+        public int getRowCount() {
+            return rows.size();
+        }
+
+        @Override
+        public int getColumnCount() {
+            return COLUMN_COUNT;
+        }
+
+        @Override
+        public Class<?> getColumnClass(final int columnIndex) {
+            return columnIndex == 0 ? Boolean.class : columnIndex == 1 ? Integer.class : String.class;
+        }
+
+        @Override
+        public Object getValueAt(final int rowIndex, final int columnIndex) {
+            return rows.get(rowIndex)[columnIndex];
+        }
+
+        @Override
+        public void setValueAt(final Object aValue, final int rowIndex, final int columnIndex) {
+            // Mirrors Cubism CSimpleTableModel: mutates backing storage without firing TableModelEvent.
+            rows.get(rowIndex)[columnIndex] = aValue;
+        }
+    }
+
+    static final class DebugNumberedGuid {
+        private final int debugNo;
+        private final String uuid;
+
+        DebugNumberedGuid(final int debugNo, final String uuid) {
+            this.debugNo = debugNo;
+            this.uuid = uuid;
+        }
+
+        public String getUuidString() {
+            return uuid;
+        }
+
+        @Override
+        public String toString() {
+            return "CPhysicsSettingsGuid[" + debugNo + " " + uuid + "]";
+        }
+    }
+
     static final class Outer {
         private final List<Source> sources = new ArrayList<>();
         private final List<String> transactions = new ArrayList<>();
@@ -1445,6 +1862,7 @@ class PhysicsEditorCoordinatorTest {
         private int failAt = -1;
         private int writes;
         private CountingTableModel model;
+        private boolean rejectTransactionsBeforeInit;
 
         Outer(final boolean... values) {
             for (int index = 0; index < values.length; index++)
@@ -1456,6 +1874,9 @@ class PhysicsEditorCoordinatorTest {
         }
 
         private Object b() {
+            if (rejectTransactionsBeforeInit) {
+                throw new NullPointerException("GroupListPanel field is null during outer construction");
+            }
             transactions.add("begin");
             checkpoint = values();
             writes = 0;
@@ -1463,6 +1884,9 @@ class PhysicsEditorCoordinatorTest {
         }
 
         private void n() {
+            if (rejectTransactionsBeforeInit) {
+                throw new NullPointerException("GroupListPanel field is null during outer construction");
+            }
             transactions.add("commit");
             if (model != null) {
                 for (int index = 0; index < sources.size(); index++)
@@ -1489,6 +1913,7 @@ class PhysicsEditorCoordinatorTest {
     static final class Source {
         private final Outer owner;
         private final String guid;
+        private Object guidObject;
         private boolean enabled;
 
         Source(final Outer owner, final String guid, final boolean enabled) {
@@ -1497,8 +1922,8 @@ class PhysicsEditorCoordinatorTest {
             this.enabled = enabled;
         }
 
-        public String getGuid() {
-            return guid;
+        public Object getGuid() {
+            return guidObject != null ? guidObject : guid;
         }
 
         public boolean getEnable() {
@@ -1548,8 +1973,11 @@ class PhysicsEditorCoordinatorTest {
         }
 
         private static SimulatorPanelFixture create() throws Exception {
+            return create(new FakePhysicsSettingsSet());
+        }
+
+        private static SimulatorPanelFixture create(final FakePhysicsSettingsSet settingsSet) throws Exception {
             final ClassLoader loader = hostFixtureClassLoader();
-            final FakePhysicsSettingsSet settingsSet = new FakePhysicsSettingsSet();
             final FakeModelSource modelSource = new FakeModelSource(settingsSet);
             final FakeParameterSet parameterSet = new FakeParameterSet(List.of(
                     new FakeParameter("p-in-a", "ParamInA"),
@@ -1815,8 +2243,27 @@ class PhysicsEditorCoordinatorTest {
         }
     }
 
-    public record FakePhysicsGroup(
-            String guid, String id, String name, List<FakeInput> inputs, List<FakeOutput> outputs) {
+    public static final class FakePhysicsGroup {
+        private final String guid;
+        private final String id;
+        private final String name;
+        private final List<FakeInput> inputs;
+        private final List<FakeOutput> outputs;
+        private boolean enabled = true;
+
+        public FakePhysicsGroup(
+                final String guid,
+                final String id,
+                final String name,
+                final List<FakeInput> inputs,
+                final List<FakeOutput> outputs) {
+            this.guid = guid;
+            this.id = id;
+            this.name = name;
+            this.inputs = inputs;
+            this.outputs = outputs;
+        }
+
         public FakeGuid getGuid() {
             return new FakeGuid(guid);
         }
@@ -1827,6 +2274,14 @@ class PhysicsEditorCoordinatorTest {
 
         public String getName() {
             return name;
+        }
+
+        public boolean getEnable() {
+            return enabled;
+        }
+
+        public void setEnable(final boolean enabled) {
+            this.enabled = enabled;
         }
 
         public List<FakeInput> getInputs() {

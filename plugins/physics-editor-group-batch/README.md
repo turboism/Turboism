@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.physics-editor-group-batch
-version: 0.1.1
+version: 0.1.2
 kind: feature
 status: preview
 delivery: store-candidate
@@ -16,11 +16,11 @@ interface: swing
 
 > **Official Turboism plugin** · **Status: Preview**
 
-Adds a tri-state select-all checkbox to the Cubism Physics Settings group list header. Each group keeps the enabled flag Cubism already stores on it, so a reopened dialog shows the selection you left behind without the plugin remembering anything.
+Adds a tri-state select-all checkbox to the Cubism Physics Settings group list header and retains confirmed group enabled flags when reopening the Physics Settings window within the same model session.
 
 | Detail | Value |
 |---|---|
-| Version | `0.1.1` |
+| Version | `0.1.2` |
 | Plugin ID | `dev.turboism.plugin.physics-editor-group-batch` |
 | Category | `modeling` |
 | Tags | physics, editing |
@@ -34,7 +34,7 @@ Adds a tri-state select-all checkbox to the Cubism Physics Settings group list h
 - **Aggregate state reflection:** Shows checked when all groups are enabled, unchecked when all groups are disabled, and indeterminate when groups are mixed.
 - **One-click bulk toggle:** Toggles all physics groups at once (enables all when disabled or mixed; disables all when every group is enabled).
 - **Atomic host transactions:** Applies batch toggles through Cubism's verified Editor transaction path while preserving the selected table row.
-- **Native selection handling:** Never writes group flags while a dialog opens, so the enabled state Cubism persists in the model is exactly what the reopened dialog shows.
+- **Session reopen retention:** Captures confirmed group enabled flags before Cubism resets them when Physics Settings closes, and restores them when reopening Physics Settings for the same model session (cleared when the model closes or the plugin is disabled).
 - **Clean lifecycle teardown:** Unsubscribes table listeners and restores the native header renderer when disabled or hot-reloaded.
 
 ## Requirements and compatibility
@@ -62,7 +62,7 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 2. Locate the tri-state select-all checkbox in the group table header.
 3. Click the header checkbox to enable all groups (when none or some are enabled) or disable all groups (when all are enabled).
 4. Toggle individual rows as needed; the header checkbox updates immediately to reflect the aggregate state.
-5. Close and reopen the dialog to see the same selection: the enabled flag is model data the host saves and restores.
+5. Close and reopen the Physics Settings window during the same model session to keep the confirmed enabled or disabled state of each group.
 
 ## Capabilities
 
@@ -82,7 +82,7 @@ Makes no network connections.
 
 ### Local data
 
-Keeps no state of its own. Group enabled flags are read from and written to the open model through Cubism's own transaction path, exactly as if you clicked each row checkbox by hand.
+Retains confirmed per-group enabled flags in memory only, scoped per open model session. State is cleared automatically when the model closes, the plugin is disabled, or Cubism exits. No files are written to disk.
 
 ### Telemetry
 
@@ -92,7 +92,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 - **Status:** Preview.
 - Requires an active `HostTableSurfaceService` on the Cubism host.
-- Reflects the group enabled flags Cubism stores in the model; the plugin holds no separate selection and never rewrites those flags on its own.
+- Retained group enabled flags are scoped to the active model session in memory; closing the model or restarting Cubism resets all groups to Cubism's default enabled state.
 - Does not alter physics simulation equations, pendulum settings, or motion sync parameters.
 
 ## Troubleshooting
@@ -101,10 +101,15 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 |---|---|
 | Select-all checkbox is missing | Confirm the plugin is enabled before opening Physics Settings. Close and reopen the dialog if it was already open. |
 | Clicking the header does nothing | Check that another modal dialog is not blocking edits and inspect the session log for transaction rollback messages. |
-| Selection resets on reopen | The enabled flag is model data, so a reset means the edit was undone or never confirmed. Check the Undo history and whether the project was saved after confirming. |
+| Selection resets on reopen | Confirm the plugin stayed enabled before closing Physics Settings, that you clicked **OK** (not **Cancel**) in the group list dialog, and that the model was not closed and reopened from disk. |
 | Header shows a dash | The indeterminate mark means some groups are enabled and others are disabled. Click once to enable all groups. |
 
 ## Changelog
+
+### 0.1.2
+
+- Restore model-session group enable retention across closing and reopening Physics Settings. Cubism marks `CPhysicsSettingsSource.enable` as `@DontSerialize` and resets every group back to `true` when Physics Settings closes, so the runtime coordinator now captures confirmed flags on simulator close and restores them before Physics Settings initializes on reopen.
+- Fix live header checkbox reflection on native row clicks, drags, and table-model reloads (`CSimpleTableModel.setValueAt` does not emit `TableModelEvent`), use stable `Guid.getUuidString()` identities across undo/copy operations, and sync the header checkbox to actual row states if a bulk transaction rolls back.
 
 ### 0.1.1
 
