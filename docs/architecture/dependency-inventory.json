@@ -1060,6 +1060,10 @@
       ],
       [
         "dev.turboism.mcp",
+        "dev.turboism.core"
+      ],
+      [
+        "dev.turboism.mcp",
         "dev.turboism.permissions"
       ],
       [
