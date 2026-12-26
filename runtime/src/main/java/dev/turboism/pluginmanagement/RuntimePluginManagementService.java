@@ -3,6 +3,7 @@ package dev.turboism.pluginmanagement;
 import dev.turboism.config.RuntimeConfigRepository;
 import dev.turboism.core.FrameworkBuildInfo;
 import dev.turboism.core.lifecycle.PluginLifecycleState;
+import dev.turboism.core.plugin.PluginHotReloadPort;
 import dev.turboism.core.version.PluginVersion;
 import dev.turboism.core.version.VersionRange;
 import dev.turboism.distribution.LocalPluginJarPreparer;
@@ -688,7 +689,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                     try {
                         if (hotReloadCoordinator.isHotReloadSafe(prepared.stagedJar())) {
                             Files.createDirectories(pluginsDirectory);
-                            final dev.turboism.kernel.PluginHotReloadCoordinator.HotReloadResult hotResult;
+                            final PluginHotReloadPort.HotReloadResult hotResult;
                             if (targetExists) {
                                 hotResult = hotReloadCoordinator.hotReplace(pluginId, prepared.stagedJar(), targetPath);
                             } else {

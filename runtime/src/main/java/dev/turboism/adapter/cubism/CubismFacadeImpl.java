@@ -1242,8 +1242,7 @@ public final class CubismFacadeImpl implements CubismFacade {
 
     @Override
     public dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService animationParameterBookmarks() {
-        return animationParameterBookmarks(
-                dev.turboism.adapter.cubism.editor.NativeAnimationParameterBookmarkService.createLiveService());
+        return animationParameterBookmarks(editorBridgeServices.animationParameterBookmarks());
     }
 
     dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService animationParameterBookmarks(

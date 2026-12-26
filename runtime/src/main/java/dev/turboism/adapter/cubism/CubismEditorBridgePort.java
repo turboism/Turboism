@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism;
 
+import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService;
 import dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.motionsync.MotionSyncService;
@@ -69,6 +70,13 @@ public interface CubismEditorBridgePort {
     OwModelSettingsService owModelSettings();
 
     /**
+     * Returns the live animation parameter bookmark service delegate.
+     *
+     * @return live animation parameter bookmark service
+     */
+    AnimationParameterBookmarkService animationParameterBookmarks();
+
+    /**
      * Updates OW texture settings using an already-resolved local file path when supported by the
      * target service implementation.
      *
@@ -128,6 +136,11 @@ public interface CubismEditorBridgePort {
         @Override
         public OwModelSettingsService owModelSettings() {
             return OwModelSettingsService.unavailable();
+        }
+
+        @Override
+        public AnimationParameterBookmarkService animationParameterBookmarks() {
+            return AnimationParameterBookmarkService.unavailable();
         }
 
         @Override

@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.CubismEditorBridgePort;
+import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService;
 import dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.PhysicsSettings;
@@ -67,6 +68,11 @@ public final class NativeCubismEditorBridgePort implements CubismEditorBridgePor
     @Override
     public OwModelSettingsService owModelSettings() {
         return NativeOwModelSettingsBridge.createLiveService();
+    }
+
+    @Override
+    public AnimationParameterBookmarkService animationParameterBookmarks() {
+        return NativeAnimationParameterBookmarkService.createLiveService();
     }
 
     @Override
