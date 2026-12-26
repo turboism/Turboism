@@ -68,6 +68,9 @@ tasks.withType<JavaCompile>().configureEach {
     // code for the CLI lanes, so it gets the same static analysis as main.
     if (name == "compileJava" || name == "compileToolingJava") {
         options.isFork = true
+        // The generated Python dispatch file and Error Prone exceed Gradle's 512 MiB worker
+        // default.
+        options.forkOptions.memoryMaximumSize = "2g"
         options.forkOptions.jvmArgs =
             options.forkOptions.jvmArgs.orEmpty() +
                 listOf(
