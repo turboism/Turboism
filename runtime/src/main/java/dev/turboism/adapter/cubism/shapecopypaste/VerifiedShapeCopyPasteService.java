@@ -50,7 +50,7 @@ public final class VerifiedShapeCopyPasteService implements ShapeCopyPasteServic
     }
 
     /**
-     * Creates a production service using {@link EdtDispatch#call(String, Supplier)}.
+     * Creates a production service using {@link EdtDispatch#call(String, java.util.concurrent.Callable)}.
      *
      * @param bridge verified host bridge
      */
@@ -107,7 +107,9 @@ public final class VerifiedShapeCopyPasteService implements ShapeCopyPasteServic
             final String sessionId = UUID.randomUUID().toString();
             final String version = bridge.cubismVersion();
             synchronized (sessions) {
-                sessions.put(sessionId, new CopySession(sessionId, version, List.copyOf(capturedById.values()), capturedById));
+                sessions.put(
+                        sessionId,
+                        new CopySession(sessionId, version, List.copyOf(capturedById.values()), capturedById));
             }
             return new ShapeCopySnapshot(sessionId, entries, version);
         });
@@ -211,7 +213,8 @@ public final class VerifiedShapeCopyPasteService implements ShapeCopyPasteServic
                     pairs = new ArrayList<>(request.mappings().size());
             final List<String> affectedIds = new ArrayList<>(request.mappings().size());
             for (final ShapeMappedPastePair mapping : request.mappings()) {
-                final ShapeCopyPasteHostBridge.CapturedShape source = session.byId().get(mapping.sourceObjectId());
+                final ShapeCopyPasteHostBridge.CapturedShape source =
+                        session.byId().get(mapping.sourceObjectId());
                 if (source == null) {
                     return failure(
                             Status.NOT_FOUND,

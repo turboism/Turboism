@@ -49,72 +49,77 @@ final class McpShapeCopyPasteTools {
     McpToolCatalog tools() {
         return McpToolCatalog.of(List.of(
                 McpRegisteredTool.typed(
-                        McpPhysicsDomain.toolDefinition(
+                        toolDefinition(
                                 TOOL_COPY,
                                 "Copy modeling shapes headlessly",
                                 "Copies current interpolated shapes for explicit model object IDs into a headless "
                                         + "session snapshot without opening dialogs or mutating the system clipboard.",
                                 copyInputSchema(),
-                                false,
+                                copyOutputSchema(),
+                                true,
                                 true),
                         McpOperationEffect.READ,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact("cubism.shape.copy-paste", VERSIONS_5_0_PLUS),
                         execution,
                         this::copyShapes),
                 McpRegisteredTool.typed(
-                        McpPhysicsDomain.toolDefinition(
+                        toolDefinition(
                                 TOOL_BLEND_PASTE,
                                 "Apply headless blend paste",
                                 "Applies a single-target or multi-target blend paste from a copied shape session "
                                         + "within a single atomic Undo transaction.",
                                 blendPasteInputSchema(),
+                                pasteResultOutputSchema(),
                                 false,
                                 false),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact("cubism.shape.copy-paste", VERSIONS_5_0_PLUS),
                         execution,
                         this::blendPaste),
                 McpRegisteredTool.typed(
-                        McpPhysicsDomain.toolDefinition(
+                        toolDefinition(
                                 TOOL_MAPPED_PASTE,
                                 "Apply headless multi-object mapped paste",
                                 "Applies explicit source-to-target multi-object mapped shape paste (Cubism 5.2.00+; "
                                         + "includes CPart and CAlias on 5.3.00+) within a single atomic Undo transaction.",
                                 mappedPasteInputSchema(),
+                                pasteResultOutputSchema(),
                                 false,
                                 false),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact("cubism.shape.copy-paste.mapped", VERSIONS_5_2_PLUS),
                         execution,
                         this::mappedPaste),
                 McpRegisteredTool.typed(
-                        McpPhysicsDomain.toolDefinition(
+                        toolDefinition(
                                 TOOL_CONSTRAINT_PASTE,
                                 "Apply headless morph-target constraint paste",
                                 "Copies morph-target blend-weight constraints from one source object to target objects "
                                         + "(Cubism 5.3.00+) within a single atomic Undo transaction.",
                                 constraintPasteInputSchema(),
+                                pasteResultOutputSchema(),
                                 false,
                                 false),
                         McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact("cubism.shape.copy-paste.constraint", VERSIONS_5_3_PLUS),
                         execution,
                         this::constraintPaste),
                 McpRegisteredTool.typed(
-                        McpPhysicsDomain.toolDefinition(
+                        toolDefinition(
                                 TOOL_PASTE_BLEND_SETTINGS,
                                 "Read or update paste-blend settings",
                                 "Reads or updates host paste-blend settings (overwriteKeyform, blendWeight) with "
                                         + "readback verification and rollback on failure across Cubism 5.0.00-5.3.05.",
                                 pasteBlendSettingsInputSchema(),
+                                pasteBlendSettingsOutputSchema(),
                                 false,
                                 false),
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
@@ -138,7 +143,11 @@ final class McpShapeCopyPasteTools {
             out.put("sessionId", snapshot.sessionId());
             out.put("cubismVersion", snapshot.cubismVersion());
             out.put("count", snapshot.entries().size());
-            out.put("entries", snapshot.entries().stream().map(McpShapeCopyPasteTools::entryMap).toList());
+            out.put(
+                    "entries",
+                    snapshot.entries().stream()
+                            .map(McpShapeCopyPasteTools::entryMap)
+                            .toList());
             return envelope(out);
         } catch (IllegalArgumentException | IllegalStateException | UnsupportedOperationException failure) {
             return errorEnvelope(failure.getMessage());
@@ -179,7 +188,8 @@ final class McpShapeCopyPasteTools {
             final List<String> targetObjectIds = requiredStringList(args, "targetObjectIds");
             final boolean overwriteExisting = optionalBoolean(args, "overwriteExisting", true);
             final ShapeCopyPasteResult result = service()
-                    .constraintPaste(new ShapeConstraintPasteRequest(sourceObjectId, targetObjectIds, overwriteExisting));
+                    .constraintPaste(
+                            new ShapeConstraintPasteRequest(sourceObjectId, targetObjectIds, overwriteExisting));
             return envelope(resultMap(result));
         } catch (IllegalArgumentException | IllegalStateException failure) {
             return errorEnvelope(failure.getMessage());
@@ -189,13 +199,16 @@ final class McpShapeCopyPasteTools {
     private Map<String, Object> pasteBlendSettings(final Map<String, Object> args) {
         try {
             final String action = requiredString(args, "action");
-            final PasteBlendSettingsSnapshot snapshot = switch (action) {
-                case "get" -> service().pasteBlendSettings();
-                case "set" -> service()
-                        .updatePasteBlendSettings(
-                                requiredBoolean(args, "overwriteKeyform"), requiredFloat(args, "blendWeight"));
-                default -> throw new IllegalArgumentException("action must be 'get' or 'set'");
-            };
+            final PasteBlendSettingsSnapshot snapshot =
+                    switch (action) {
+                        case "get" -> service().pasteBlendSettings();
+                        case "set" ->
+                            service()
+                                    .updatePasteBlendSettings(
+                                            requiredBoolean(args, "overwriteKeyform"),
+                                            requiredFloat(args, "blendWeight"));
+                        default -> throw new IllegalArgumentException("action must be 'get' or 'set'");
+                    };
             final Map<String, Object> out = new LinkedHashMap<>();
             out.put("ok", true);
             out.put("action", action);
@@ -266,7 +279,8 @@ final class McpShapeCopyPasteTools {
     private static List<ShapeMappedPastePair> requiredMappings(final Map<String, Object> args) {
         final Object value = args == null ? null : args.get("mappings");
         if (!(value instanceof List<?> raw) || raw.isEmpty()) {
-            throw new IllegalArgumentException("mappings must be a non-empty array of {sourceObjectId, targetObjectId}");
+            throw new IllegalArgumentException(
+                    "mappings must be a non-empty array of {sourceObjectId, targetObjectId}");
         }
         final List<ShapeMappedPastePair> out = new ArrayList<>(raw.size());
         for (final Object item : raw) {
@@ -275,8 +289,10 @@ final class McpShapeCopyPasteTools {
             }
             final Object src = map.get("sourceObjectId");
             final Object dst = map.get("targetObjectId");
-            if (!(src instanceof String srcText) || srcText.isBlank()
-                    || !(dst instanceof String dstText) || dstText.isBlank()) {
+            if (!(src instanceof String srcText)
+                    || srcText.isBlank()
+                    || !(dst instanceof String dstText)
+                    || dstText.isBlank()) {
                 throw new IllegalArgumentException("each mapping requires non-blank sourceObjectId and targetObjectId");
             }
             out.add(new ShapeMappedPastePair(srcText.strip(), dstText.strip()));
@@ -316,10 +332,7 @@ final class McpShapeCopyPasteTools {
         return object(
                 properties(entry(
                         "objectIds",
-                        immutableMap(
-                                entry("type", "array"),
-                                entry("minItems", 1),
-                                entry("items", stringSchema())))),
+                        immutableMap(entry("type", "array"), entry("minItems", 1), entry("items", stringSchema())))),
                 List.of("objectIds"));
     }
 
@@ -330,30 +343,27 @@ final class McpShapeCopyPasteTools {
                         entry(
                                 "targetObjectIds",
                                 immutableMap(
-                                        entry("type", "array"),
-                                        entry("minItems", 1),
-                                        entry("items", stringSchema()))),
-                        entry("blendWeight", immutableMap(entry("type", "number"), entry("minimum", 0), entry("maximum", 1))),
+                                        entry("type", "array"), entry("minItems", 1), entry("items", stringSchema()))),
+                        entry(
+                                "blendWeight",
+                                immutableMap(entry("type", "number"), entry("minimum", 0), entry("maximum", 1))),
                         entry("overwriteKeyform", booleanSchema())),
                 List.of("sessionId", "targetObjectIds", "blendWeight", "overwriteKeyform"));
     }
 
     private static Map<String, Object> mappedPasteInputSchema() {
         final Map<String, Object> pairSchema = object(
-                properties(
-                        entry("sourceObjectId", stringSchema()),
-                        entry("targetObjectId", stringSchema())),
+                properties(entry("sourceObjectId", stringSchema()), entry("targetObjectId", stringSchema())),
                 List.of("sourceObjectId", "targetObjectId"));
         return object(
                 properties(
                         entry("sessionId", stringSchema()),
                         entry(
                                 "mappings",
-                                immutableMap(
-                                        entry("type", "array"),
-                                        entry("minItems", 1),
-                                        entry("items", pairSchema))),
-                        entry("blendWeight", immutableMap(entry("type", "number"), entry("minimum", 0), entry("maximum", 1))),
+                                immutableMap(entry("type", "array"), entry("minItems", 1), entry("items", pairSchema))),
+                        entry(
+                                "blendWeight",
+                                immutableMap(entry("type", "number"), entry("minimum", 0), entry("maximum", 1))),
                         entry("overwriteKeyform", booleanSchema())),
                 List.of("sessionId", "mappings", "blendWeight", "overwriteKeyform"));
     }
@@ -365,9 +375,7 @@ final class McpShapeCopyPasteTools {
                         entry(
                                 "targetObjectIds",
                                 immutableMap(
-                                        entry("type", "array"),
-                                        entry("minItems", 1),
-                                        entry("items", stringSchema()))),
+                                        entry("type", "array"), entry("minItems", 1), entry("items", stringSchema()))),
                         entry("overwriteExisting", booleanSchema())),
                 List.of("sourceObjectId", "targetObjectIds"));
     }
@@ -377,7 +385,99 @@ final class McpShapeCopyPasteTools {
                 properties(
                         entry("action", enumSchema(List.of("get", "set"))),
                         entry("overwriteKeyform", booleanSchema()),
-                        entry("blendWeight", immutableMap(entry("type", "number"), entry("minimum", 0), entry("maximum", 1)))),
+                        entry(
+                                "blendWeight",
+                                immutableMap(entry("type", "number"), entry("minimum", 0), entry("maximum", 1)))),
                 List.of("action"));
+    }
+
+    private static Map<String, Object> toolDefinition(
+            final String name,
+            final String title,
+            final String description,
+            final Map<String, Object> inputSchema,
+            final Map<String, Object> outputSchema,
+            final boolean readOnly,
+            final boolean idempotent) {
+        return linked(
+                entry("name", name),
+                entry("title", title),
+                entry("description", description),
+                entry("inputSchema", inputSchema),
+                entry("outputSchema", outputSchema),
+                entry(
+                        "annotations",
+                        Map.of(
+                                "readOnlyHint",
+                                readOnly,
+                                "destructiveHint",
+                                false,
+                                "idempotentHint",
+                                idempotent,
+                                "openWorldHint",
+                                false)));
+    }
+
+    private static Map<String, Object> copyOutputSchema() {
+        final Map<String, Object> entrySchema = object(
+                properties(
+                        entry("objectId", stringSchema()),
+                        entry("objectKind", stringSchema()),
+                        entry("vertexCount", nonNegativeInteger()),
+                        entry("pointWeightCount", nonNegativeInteger())),
+                List.of("objectId", "objectKind", "vertexCount", "pointWeightCount"));
+        final Map<String, Object> success = object(
+                properties(
+                        entry("ok", booleanSchema()),
+                        entry("sessionId", stringSchema()),
+                        entry("cubismVersion", stringSchema()),
+                        entry("count", nonNegativeInteger()),
+                        entry("entries", array(entrySchema))),
+                List.of("ok", "sessionId", "cubismVersion", "count", "entries"));
+        return outputUnion(success);
+    }
+
+    private static Map<String, Object> pasteResultOutputSchema() {
+        final Map<String, Object> result = object(
+                properties(
+                        entry("ok", booleanSchema()),
+                        entry("executed", booleanSchema()),
+                        entry("status", stringSchema()),
+                        entry("affectedObjectIds", array(stringSchema())),
+                        entry("appliedWeight", numberSchema()),
+                        entry("overwriteKeyform", booleanSchema()),
+                        entry("undoLabel", stringSchema()),
+                        entry("message", stringSchema())),
+                List.of(
+                        "ok",
+                        "executed",
+                        "status",
+                        "affectedObjectIds",
+                        "appliedWeight",
+                        "overwriteKeyform",
+                        "undoLabel"));
+        return outputUnion(result);
+    }
+
+    private static Map<String, Object> pasteBlendSettingsOutputSchema() {
+        final Map<String, Object> success = object(
+                properties(
+                        entry("ok", booleanSchema()),
+                        entry("action", stringSchema()),
+                        entry("overwriteKeyform", booleanSchema()),
+                        entry("blendWeight", numberSchema()),
+                        entry("readbackVerified", booleanSchema()),
+                        entry("cubismVersion", stringSchema())),
+                List.of("ok", "action", "overwriteKeyform", "blendWeight", "readbackVerified", "cubismVersion"));
+        return outputUnion(success);
+    }
+
+    private static Map<String, Object> outputUnion(final Map<String, Object> success) {
+        final Map<String, Object> failure = object(
+                properties(entry("ok", booleanSchema()), entry("error", stringSchema())), List.of("ok", "error"));
+        return linked(
+                entry("$schema", "https://json-schema.org/draft/2020-12/schema"),
+                entry("type", "object"),
+                entry("oneOf", List.of(success, failure)));
     }
 }

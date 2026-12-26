@@ -33,8 +33,8 @@ final class VerifiedShapeCopyPasteServiceTest {
             assertEquals(1, snapshot.entries().size());
             assertEquals("MeshA", snapshot.entries().get(0).objectId());
 
-            final ShapeCopyPasteResult result = service.blendPaste(
-                    new ShapeBlendPasteRequest(snapshot.sessionId(), List.of("MeshB"), 0.6f, true));
+            final ShapeCopyPasteResult result =
+                    service.blendPaste(new ShapeBlendPasteRequest(snapshot.sessionId(), List.of("MeshB"), 0.6f, true));
             assertTrue(result.executed());
             assertEquals(Status.EXECUTED, result.status());
             assertEquals(List.of("MeshB"), result.affectedObjectIds());
@@ -277,8 +277,7 @@ final class VerifiedShapeCopyPasteServiceTest {
         }
 
         @Override
-        public PasteBlendSettingsSnapshot writePasteBlendSettings(
-                final boolean overwrite, final float weight) {
+        public PasteBlendSettingsSnapshot writePasteBlendSettings(final boolean overwrite, final float weight) {
             final boolean prevOverwrite = this.overwriteKeyform;
             final float prevWeight = this.blendWeight;
             this.overwriteKeyform = overwrite;

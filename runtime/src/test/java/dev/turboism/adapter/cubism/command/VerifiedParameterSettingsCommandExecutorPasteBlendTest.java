@@ -81,8 +81,7 @@ final class VerifiedParameterSettingsCommandExecutorPasteBlendTest {
         final VerifiedParameterSettingsCommandExecutor executor = host.executorV50("5.0.00");
 
         assertThrows(
-                RuntimeException.class,
-                () -> executor.execute(new EditorPasteBlendSettingRequest(false, 0.15f), null));
+                RuntimeException.class, () -> executor.execute(new EditorPasteBlendSettingRequest(false, 0.15f), null));
 
         assertEquals(80.0f, host.persistedWeight100, 0.01f);
         assertTrue(host.persistedShowPreview);
@@ -158,21 +157,17 @@ final class VerifiedParameterSettingsCommandExecutorPasteBlendTest {
             final List<StaticSelector> selectors = List.of(
                     StaticSelector.staticMethod(APP_INSTANCE_ALIAS, app, "instance", "()L" + app + ";", PUBLIC_STATIC),
                     StaticSelector.method(
-                            Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
-                            app,
-                            "currentViewContext",
-                            "()L" + view + ";",
-                            PUBLIC),
+                            Aliases.CANVAS_CURRENT_VIEW_CONTEXT, app, "currentViewContext", "()L" + view + ";", PUBLIC),
                     StaticSelector.classSelector(Aliases.CANVAS_MODELING_VIEW, view),
                     StaticSelector.method(Aliases.CANVAS_MODELING_DOC, view, "modelingDoc", "()L" + doc + ";", PUBLIC),
                     StaticSelector.method(Aliases.CANVAS_EDIT_MODE, doc, "editMode", "()L" + edit + ";", PUBLIC),
                     StaticSelector.classSelector(Aliases.CANVAS_EDIT_MODE_MAIN, edit),
                     StaticSelector.method(
                             Aliases.CANVAS_MODEL_SOURCE, doc, "modelSource", "()L" + source + ";", PUBLIC),
-                    StaticSelector.method(
-                            Aliases.CANVAS_CANVAS, source, "canvas", "()Ljava/lang/Object;", PUBLIC),
+                    StaticSelector.method(Aliases.CANVAS_CANVAS, source, "canvas", "()Ljava/lang/Object;", PUBLIC),
                     StaticSelector.method(Aliases.CANVAS_MODEL, view, "model", "()Ljava/lang/Object;", PUBLIC),
-                    StaticSelector.method(Aliases.CANVAS_UNDO_MANAGER, edit, "undoManager", "()Ljava/lang/Object;", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.CANVAS_UNDO_MANAGER, edit, "undoManager", "()Ljava/lang/Object;", PUBLIC),
                     StaticSelector.method(Aliases.CANVAS_IS_EDITING, edit, "isEditing", "()Z", PUBLIC));
             return TestVerifiedResolvers.create(
                     cubismVersion,
@@ -238,8 +233,10 @@ final class VerifiedParameterSettingsCommandExecutorPasteBlendTest {
             final List<StaticSelector> selectors = List.of(
                     StaticSelector.classSelector(Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_CLASS, setting),
                     StaticSelector.constructor(Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_CTOR, setting, "()V", PUBLIC),
-                    StaticSelector.method(Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_LOAD, setting, "load", "()V", PUBLIC),
-                    StaticSelector.method(Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_SAVE, setting, "save", "()V", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_LOAD, setting, "load", "()V", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_PASTE_BLEND_V50_SETTING_SAVE, setting, "save", "()V", PUBLIC),
                     StaticSelector.method(
                             Aliases.EXTENDED_PASTE_BLEND_V50_GET_BLEND_SETTING,
                             setting,
@@ -259,7 +256,11 @@ final class VerifiedParameterSettingsCommandExecutorPasteBlendTest {
                     StaticSelector.method(
                             Aliases.EXTENDED_PASTE_BLEND_V50_GET_SHOW_PREVIEW, option, "getShowPreview", "()Z", PUBLIC),
                     StaticSelector.method(
-                            Aliases.EXTENDED_PASTE_BLEND_V50_SET_SHOW_PREVIEW, option, "setShowPreview", "(Z)V", PUBLIC),
+                            Aliases.EXTENDED_PASTE_BLEND_V50_SET_SHOW_PREVIEW,
+                            option,
+                            "setShowPreview",
+                            "(Z)V",
+                            PUBLIC),
                     StaticSelector.field(
                             Aliases.EXTENDED_PASTE_BLEND_V50_PASTE_SETTING_MANAGER,
                             mgr,

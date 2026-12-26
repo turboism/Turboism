@@ -155,8 +155,9 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
 
     @Override
     public Optional<ResolvedObject> findObject(final String objectId) {
-        return session.findHostObject(objectId).flatMap(hostObject -> classify(hostObject)
-                .map(kind -> new ResolvedObject(objectId, kind, hostObject, 0, 0)));
+        return session.findHostObject(objectId)
+                .flatMap(hostObject ->
+                        classify(hostObject).map(kind -> new ResolvedObject(objectId, kind, hostObject, 0, 0)));
     }
 
     @Override

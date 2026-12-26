@@ -35,31 +35,17 @@ final class ShapeCopyPasteServiceTest {
     @Test
     void requestRecordsValidateArguments() {
         assertThrows(
-                IllegalArgumentException.class,
-                () -> new ShapeBlendPasteRequest("sess", List.of("M1"), -0.1f, true));
+                IllegalArgumentException.class, () -> new ShapeBlendPasteRequest("sess", List.of("M1"), -0.1f, true));
         assertThrows(
-                IllegalArgumentException.class,
-                () -> new ShapeBlendPasteRequest("sess", List.of("M1"), 1.1f, true));
+                IllegalArgumentException.class, () -> new ShapeBlendPasteRequest("sess", List.of("M1"), 1.1f, true));
         assertThrows(
                 IllegalArgumentException.class,
                 () -> new ShapeBlendPasteRequest("sess", List.of("M1"), Float.NaN, true));
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> new ShapeBlendPasteRequest(" ", List.of("M1"), 0.5f, true));
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> new ShapeBlendPasteRequest("sess", List.of(), 0.5f, true));
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> new ShapeMappedPasteRequest("sess", List.of(), 0.5f, false));
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> new ShapeMappedPastePair("", "M2"));
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> new ShapeConstraintPasteRequest("M1", List.of(), true));
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> new PasteBlendSettingsSnapshot(true, 1.5f, true, "5.3.05"));
+        assertThrows(IllegalArgumentException.class, () -> new ShapeBlendPasteRequest(" ", List.of("M1"), 0.5f, true));
+        assertThrows(IllegalArgumentException.class, () -> new ShapeBlendPasteRequest("sess", List.of(), 0.5f, true));
+        assertThrows(IllegalArgumentException.class, () -> new ShapeMappedPasteRequest("sess", List.of(), 0.5f, false));
+        assertThrows(IllegalArgumentException.class, () -> new ShapeMappedPastePair("", "M2"));
+        assertThrows(IllegalArgumentException.class, () -> new ShapeConstraintPasteRequest("M1", List.of(), true));
+        assertThrows(IllegalArgumentException.class, () -> new PasteBlendSettingsSnapshot(true, 1.5f, true, "5.3.05"));
     }
 }

@@ -3,10 +3,8 @@ package dev.turboism.plugin.mcp;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.sdk.cubism.CubismFacade;
-import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
-import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.command.EditorPasteBlendSettingRequest;
 import dev.turboism.sdk.cubism.history.CubismHistory;
@@ -61,7 +59,8 @@ final class McpShapeCopyPasteToolsTest {
                 new McpShapeCopyPasteTools(facade(new FakeService()), new McpExecutionBridge(directScheduler()));
         final McpToolCatalog catalog = tools.tools();
 
-        final Map<?, ?> copyRes = call(catalog, McpShapeCopyPasteTools.TOOL_COPY, Map.of("objectIds", List.of("Mesh1")));
+        final Map<?, ?> copyRes =
+                call(catalog, McpShapeCopyPasteTools.TOOL_COPY, Map.of("objectIds", List.of("Mesh1")));
         assertEquals(Boolean.TRUE, copyRes.get("ok"));
         final String sessionId = (String) copyRes.get("sessionId");
         assertNotNull(sessionId);
@@ -70,10 +69,14 @@ final class McpShapeCopyPasteToolsTest {
                 catalog,
                 McpShapeCopyPasteTools.TOOL_BLEND_PASTE,
                 Map.of(
-                        "sessionId", sessionId,
-                        "targetObjectIds", List.of("Mesh2"),
-                        "blendWeight", 0.5,
-                        "overwriteKeyform", true));
+                        "sessionId",
+                        sessionId,
+                        "targetObjectIds",
+                        List.of("Mesh2"),
+                        "blendWeight",
+                        0.5,
+                        "overwriteKeyform",
+                        true));
         assertEquals(Boolean.TRUE, blendRes.get("ok"));
         assertEquals("EXECUTED", blendRes.get("status"));
 
@@ -81,10 +84,14 @@ final class McpShapeCopyPasteToolsTest {
                 catalog,
                 McpShapeCopyPasteTools.TOOL_MAPPED_PASTE,
                 Map.of(
-                        "sessionId", sessionId,
-                        "mappings", List.of(Map.of("sourceObjectId", "Mesh1", "targetObjectId", "Mesh2")),
-                        "blendWeight", 0.75,
-                        "overwriteKeyform", false));
+                        "sessionId",
+                        sessionId,
+                        "mappings",
+                        List.of(Map.of("sourceObjectId", "Mesh1", "targetObjectId", "Mesh2")),
+                        "blendWeight",
+                        0.75,
+                        "overwriteKeyform",
+                        false));
         assertEquals(Boolean.TRUE, mappedRes.get("ok"));
         assertEquals("EXECUTED", mappedRes.get("status"));
 
@@ -126,9 +133,12 @@ final class McpShapeCopyPasteToolsTest {
         final Map<String, Object> result = domain.call(
                         McpHistoryCommandDomain.EDITOR_COMMANDS_EXECUTE,
                         Map.of(
-                                "kind", "open_paste_blend_setting_dialog",
-                                "overwriteKeyform", true,
-                                "blendWeight", 0.65))
+                                "kind",
+                                "open_paste_blend_setting_dialog",
+                                "overwriteKeyform",
+                                true,
+                                "blendWeight",
+                                0.65))
                 .structuredContent();
         assertEquals(Boolean.TRUE, result.get("ok"));
         assertEquals("EXECUTED", result.get("status"));
@@ -140,8 +150,7 @@ final class McpShapeCopyPasteToolsTest {
         assertTrue(McpJsonSchema.validates(result, McpOutputSchemas.editorCommand()));
     }
 
-    private static Map<?, ?> call(
-            final McpToolCatalog catalog, final String toolName, final Map<String, Object> args) {
+    private static Map<?, ?> call(final McpToolCatalog catalog, final String toolName, final Map<String, Object> args) {
         return (Map<?, ?>) McpRequestRegistry.inSession("session-shapecopypaste", () -> catalog.call(toolName, args))
                 .get("structuredContent");
     }
@@ -163,9 +172,7 @@ final class McpShapeCopyPasteToolsTest {
 
     private static CubismFacade facade(final ShapeCopyPasteService service) {
         return (CubismFacade) Proxy.newProxyInstance(
-                CubismFacade.class.getClassLoader(),
-                new Class<?>[] {CubismFacade.class},
-                (proxy, method, args) -> {
+                CubismFacade.class.getClassLoader(), new Class<?>[] {CubismFacade.class}, (proxy, method, args) -> {
                     if ("shapeCopyPaste".equals(method.getName())) {
                         return service;
                     }

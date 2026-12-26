@@ -298,7 +298,8 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         if (blendSetting == null || optionSetting == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final float prevWeight100 = (Float) extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V50_GET_WEIGHT100, blendSetting);
+        final float prevWeight100 =
+                (Float) extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V50_GET_WEIGHT100, blendSetting);
         final boolean prevShowPreview =
                 (Boolean) extended.invoke(Aliases.EXTENDED_PASTE_BLEND_V50_GET_SHOW_PREVIEW, optionSetting);
         final float targetWeight100 = request.blendWeight() * 100.0f;

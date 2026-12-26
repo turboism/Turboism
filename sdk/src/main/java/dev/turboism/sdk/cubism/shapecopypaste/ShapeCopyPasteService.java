@@ -308,8 +308,7 @@ public interface ShapeCopyPasteService {
      * @param targetObjectIds ordered non-empty list of destination model object IDs
      * @param overwriteExisting whether to clear existing constraints on targets before copying
      */
-    record ShapeConstraintPasteRequest(
-            String sourceObjectId, List<String> targetObjectIds, boolean overwriteExisting) {
+    record ShapeConstraintPasteRequest(String sourceObjectId, List<String> targetObjectIds, boolean overwriteExisting) {
 
         /**
          * Validates a constraint paste request.
