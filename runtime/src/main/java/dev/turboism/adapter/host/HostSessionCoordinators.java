@@ -157,7 +157,10 @@ final class HostSessionCoordinators {
         this.textureAtlasAlgorithms.bindSelection(textureAtlasSelection);
         this.textureAtlasAutoLayoutDispatch =
                 new dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutDispatcher(
-                        textureAtlasAlgorithms, textureAtlasSelection, runtimeTextureAtlasLayouts());
+                        textureAtlasAlgorithms,
+                        textureAtlasSelection,
+                        runtimeTextureAtlasLayouts(),
+                        textureAtlasLayouts.lifecycleEvents());
         this.editorStartupIngressRetry =
                 editorLifecycleEvents.registerStartupListener(ignored -> nativeEditIngress.retryBinding());
         this.editorUiReadyIngressRetry = editorUiLifecycle.subscribe(snapshot -> {
@@ -186,6 +189,7 @@ final class HostSessionCoordinators {
             }
             attachedEventBroker = target;
             projectFileLifecycle.attachEventBroker(target);
+            textureAtlasLayouts.attachEventBroker(target);
             editorLifecycleEvents.attachEventBroker(target);
             nativeEditIngress.attachEventBroker(target);
             paletteAppearanceCoordinator.attachEventBroker(target);

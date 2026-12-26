@@ -399,6 +399,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
                 closeLocked();
             }
             NativeUndoManagerBridge.bind(this::requestDrain);
+            NativeUndoManagerBridge.bindVeto(this::vetoNativeEntry);
         }
         return attemptBind(request);
     }
@@ -506,6 +507,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
             NativeEditBeginBridge.bind(beforeSink, this::requestDrain);
             NativeEditBeginBridge.setDemandEnabled(beforeDemand);
             NativeUndoManagerBridge.bind(this::requestDrain);
+            NativeUndoManagerBridge.bindVeto(this::vetoNativeEntry);
             NativeUndoManagerBridge.setPrimaryManager(resolved);
             manager = resolved;
             this.generation = request.generation();
@@ -802,6 +804,27 @@ public final class NativeEditIngressSession implements AutoCloseable {
 
     /** One generation-aware request; identity is the stale-work fence. */
     private record BindingRequest(long generation, VerifiedMemberResolver resolver) {}
+
+    /**
+     * Consults one pending native {@code CUndoManager} entry against the session history veto.
+     *
+     * <p>It runs inline on the host's undo thread, before the entry mutates the host stack, and
+     * publishes {@link HistoryLifecycleEvent.BeforeVeto} through the session history publisher. A
+     * failure anywhere in the consult allows the host operation.</p>
+     *
+     * @param kind the operation that is about to run
+     * @param targetPosition the requested cursor position, empty when the operation has none
+     * @return {@code true} when a subscriber cancelled the entry
+     */
+    private boolean vetoNativeEntry(
+            final HistoryLifecycleEvent.Kind kind, final java.util.Optional<Integer> targetPosition) {
+        try {
+            return historyEvents.veto(kind, targetPosition).isPresent();
+        } catch (RuntimeException | Error failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return false;
+        }
+    }
 
     private void closeLocked() {
         NativeEditBeginBridge.unbind();
