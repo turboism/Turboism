@@ -9,6 +9,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.turboism.internal.core.CorePluginManagement;
+import dev.turboism.persistence.config.StoredDocument;
+import dev.turboism.persistence.config.TypedConfigDocumentCodec;
 import dev.turboism.runtime.json.RuntimeJson;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -17,6 +19,8 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -333,6 +337,293 @@ class ProfileBundleServiceTest {
 
         // Local config.json must remain byte-for-byte unchanged.
         assertEquals(originalConfig, Files.readString(home.resolve("config.json"), StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void exportAndImportSanitizeWebDavTypedConfigAndPreserveCanonicalStructure() throws Exception {
+        final Path home = tempDir.resolve("webdav-home");
+        final Path webdavFile = home.resolve("config/dev.turboism.plugin.webdav/backup/webdav.cfg");
+        final Path allSecretsFile = home.resolve("config/dev.turboism.plugin.webdav/backup/empty-after-sanitize.cfg");
+        Files.createDirectories(webdavFile.getParent());
+
+        final String canaryPassword = "INERT_CANARY_WEBDAV_PASSWORD_9941";
+        final String encodedPasswordValue =
+                Base64.getUrlEncoder().withoutPadding().encodeToString(canaryPassword.getBytes(StandardCharsets.UTF_8));
+        final String encodedPasswordKey =
+                Base64.getUrlEncoder().withoutPadding().encodeToString("password".getBytes(StandardCharsets.UTF_8));
+
+        final Map<String, String> entries = new LinkedHashMap<>();
+        entries.put("enabled", "true");
+        entries.put("url", "https://dav.example.invalid/remote.php/dav");
+        entries.put("username", "demo-user");
+        entries.put("password", canaryPassword);
+        entries.put("remote.path", "/turboism-backup");
+        entries.put("verify.tls", "true");
+        final String rawWebdavCfg = TypedConfigDocumentCodec.encode(new StoredDocument(1, 7L, entries));
+        Files.writeString(webdavFile, rawWebdavCfg, StandardCharsets.UTF_8);
+
+        final Map<String, String> secretOnlyEntries = new LinkedHashMap<>();
+        secretOnlyEntries.put("password", canaryPassword);
+        secretOnlyEntries.put("api_key", "INERT_CANARY_API_KEY_4412");
+        Files.writeString(
+                allSecretsFile,
+                TypedConfigDocumentCodec.encode(new StoredDocument(2, 3L, secretOnlyEntries)),
+                StandardCharsets.UTF_8);
+
+        final ProfileBundleService service = new ProfileBundleService(home, ignored -> {});
+        final Path jsonBundlePath = tempDir.resolve("webdav-profile.json");
+        final Path zipBundlePath = tempDir.resolve("webdav-profile.zip");
+        final ProfileBundle jsonBundle = service.exportToJson(jsonBundlePath, ProfileBundle.KeybindingDelta.empty());
+        final ProfileBundle zipBundle = service.exportToZip(zipBundlePath, ProfileBundle.KeybindingDelta.empty());
+
+        final String rawJsonBundle = Files.readString(jsonBundlePath, StandardCharsets.UTF_8);
+        assertFalse(rawJsonBundle.contains(canaryPassword));
+        assertFalse(rawJsonBundle.contains(encodedPasswordValue));
+        assertFalse(rawJsonBundle.contains(encodedPasswordKey + ":"));
+
+        final String webdavKey = "config/dev.turboism.plugin.webdav/backup/webdav.cfg";
+        final String sanitizedWebdav = jsonBundle.pluginFiles().get(webdavKey);
+        assertEquals(sanitizedWebdav, zipBundle.pluginFiles().get(webdavKey));
+        final StoredDocument decodedWebdav = TypedConfigDocumentCodec.decode(sanitizedWebdav);
+        assertEquals(1, decodedWebdav.schemaVersion());
+        assertEquals(7L, decodedWebdav.revision());
+        assertFalse(decodedWebdav.encodedValues().containsKey("password"));
+        assertEquals("true", decodedWebdav.encodedValues().get("enabled"));
+        assertEquals(
+                "https://dav.example.invalid/remote.php/dav",
+                decodedWebdav.encodedValues().get("url"));
+        assertEquals("demo-user", decodedWebdav.encodedValues().get("username"));
+        assertEquals("/turboism-backup", decodedWebdav.encodedValues().get("remote.path"));
+        assertEquals("true", decodedWebdav.encodedValues().get("verify.tls"));
+
+        // Verify ZIP entry bytes also contain the sanitized canonical document.
+        try (ZipFile zip = new ZipFile(zipBundlePath.toFile())) {
+            final ZipEntry entry = zip.getEntry("plugin-files/" + webdavKey);
+            assertTrue(entry != null);
+            final String zipEntryContent = new String(zip.getInputStream(entry).readAllBytes(), StandardCharsets.UTF_8);
+            assertFalse(zipEntryContent.contains(encodedPasswordValue));
+            assertFalse(TypedConfigDocumentCodec.decode(zipEntryContent)
+                    .encodedValues()
+                    .containsKey("password"));
+        }
+
+        // All-secret typed-config document must still re-encode as a valid canonical count=0 document.
+        final String allSecretsKey = "config/dev.turboism.plugin.webdav/backup/empty-after-sanitize.cfg";
+        final StoredDocument decodedEmpty =
+                TypedConfigDocumentCodec.decode(jsonBundle.pluginFiles().get(allSecretsKey));
+        assertEquals(2, decodedEmpty.schemaVersion());
+        assertEquals(3L, decodedEmpty.revision());
+        assertTrue(decodedEmpty.encodedValues().isEmpty());
+
+        // Import path must also sanitize an unsanitized typed-config document from an external bundle.
+        final ObjectNode incomingJson = JSON.createObjectNode();
+        incomingJson.put("format", ProfileBundle.FORMAT);
+        incomingJson.put("schemaVersion", ProfileBundle.SCHEMA_VERSION);
+        incomingJson.set("runtimeConfig", JSON.createObjectNode());
+        incomingJson.putObject("pluginFiles").put(webdavKey, rawWebdavCfg);
+        final Path incomingJsonPath = tempDir.resolve("incoming-webdav.json");
+        Files.writeString(
+                incomingJsonPath,
+                JSON.writerWithDefaultPrettyPrinter().writeValueAsString(incomingJson),
+                StandardCharsets.UTF_8);
+
+        final ProfileBundle imported = service.readBundle(incomingJsonPath);
+        final StoredDocument importedDoc =
+                TypedConfigDocumentCodec.decode(imported.pluginFiles().get(webdavKey));
+        assertFalse(importedDoc.encodedValues().containsKey("password"));
+        assertEquals("demo-user", importedDoc.encodedValues().get("username"));
+    }
+
+    @Test
+    void exportAndImportSanitizeAllAllowlistedTextFormatsIncludingMultilineSecrets() throws Exception {
+        final Path home = tempDir.resolve("text-formats-home");
+        final Path pluginDir = home.resolve("config/turboism.demo");
+        Files.createDirectories(pluginDir);
+
+        Files.writeString(pluginDir.resolve("settings.toml"), """
+                [sync]
+                endpoint = "https://sync.example.invalid:8443/v1"
+                "api_key" = "INERT_TOML_API_KEY_1001"
+                auth.password = \"\"\"
+                INERT_TOML_MULTILINE_PASS_1
+                INERT_TOML_MULTILINE_PASS_2
+                \"\"\"
+                'bearer_token' = '''
+                INERT_TOML_LITERAL_TOKEN_1
+                INERT_TOML_LITERAL_TOKEN_2
+                '''
+                enabled = true
+                """, StandardCharsets.UTF_8);
+        Files.writeString(pluginDir.resolve("pipeline.yaml"), """
+                service:
+                  host: https://example.invalid
+                  password: |
+                    INERT_YAML_BLOCK_PASS_1
+                    INERT_YAML_BLOCK_PASS_2
+                  credentials:
+                    user: hidden-user
+                    secret: INERT_YAML_NESTED_SECRET
+                  tokens:
+                  - INERT_YAML_SEQ_TOKEN_1
+                  - INERT_YAML_SEQ_TOKEN_2
+                  retries: 3
+                """, StandardCharsets.UTF_8);
+        Files.writeString(pluginDir.resolve("alerts.yml"), """
+                channel: ops
+                "authorization": >
+                  Bearer INERT_YML_FOLDED_TOKEN
+                timeout: 15
+                """, StandardCharsets.UTF_8);
+        Files.writeString(pluginDir.resolve("client.conf"), """
+                host = https://conf.example.invalid
+                access_key = INERT_CONF_ACCESS_KEY
+                mode: fast
+                """, StandardCharsets.UTF_8);
+        Files.writeString(pluginDir.resolve("legacy.cfg"), """
+                mode = portable
+                passwd = INERT_CFG_PASSWD
+                """, StandardCharsets.UTF_8);
+        Files.writeString(pluginDir.resolve("notes.txt"), """
+                Welcome to Turboism
+                https://docs.example.invalid/guide
+                session_id: INERT_TXT_SESSION_ID
+                keep = visible
+                """, StandardCharsets.UTF_8);
+
+        final ProfileBundleService service = new ProfileBundleService(home, ignored -> {});
+        final Path jsonBundlePath = tempDir.resolve("all-formats.json");
+        final Path zipBundlePath = tempDir.resolve("all-formats.zip");
+        final ProfileBundle exportedJson = service.exportToJson(jsonBundlePath, ProfileBundle.KeybindingDelta.empty());
+        final ProfileBundle exportedZip = service.exportToZip(zipBundlePath, ProfileBundle.KeybindingDelta.empty());
+
+        assertEquals(6, exportedJson.pluginFiles().size());
+        assertEquals(exportedJson.pluginFiles(), exportedZip.pluginFiles());
+
+        final String toml = exportedJson.pluginFiles().get("config/turboism.demo/settings.toml");
+        assertTrue(toml.contains("endpoint = \"https://sync.example.invalid:8443/v1\""));
+        assertTrue(toml.contains("enabled = true"));
+        assertFalse(toml.contains("INERT_TOML_"));
+
+        final String yaml = exportedJson.pluginFiles().get("config/turboism.demo/pipeline.yaml");
+        assertTrue(yaml.contains("host: https://example.invalid"));
+        assertTrue(yaml.contains("retries: 3"));
+        assertFalse(yaml.contains("INERT_YAML_"));
+        assertFalse(yaml.contains("hidden-user"));
+
+        final String yml = exportedJson.pluginFiles().get("config/turboism.demo/alerts.yml");
+        assertTrue(yml.contains("channel: ops"));
+        assertTrue(yml.contains("timeout: 15"));
+        assertFalse(yml.contains("INERT_YML_"));
+
+        final String conf = exportedJson.pluginFiles().get("config/turboism.demo/client.conf");
+        assertTrue(conf.contains("host = https://conf.example.invalid"));
+        assertTrue(conf.contains("mode: fast"));
+        assertFalse(conf.contains("INERT_CONF_"));
+
+        final String cfg = exportedJson.pluginFiles().get("config/turboism.demo/legacy.cfg");
+        assertTrue(cfg.contains("mode = portable"));
+        assertFalse(cfg.contains("INERT_CFG_"));
+
+        final String txt = exportedJson.pluginFiles().get("config/turboism.demo/notes.txt");
+        assertTrue(txt.contains("Welcome to Turboism"));
+        assertTrue(txt.contains("https://docs.example.invalid/guide"));
+        assertTrue(txt.contains("keep = visible"));
+        assertFalse(txt.contains("INERT_TXT_"));
+
+        // Verify import path also strips secrets from unsanitized YAML/TOML embedded in a ZIP bundle.
+        final Path unsanitizedZip = tempDir.resolve("unsanitized-text.zip");
+        final ObjectNode manifest = JSON.createObjectNode();
+        manifest.put("format", ProfileBundle.FORMAT);
+        manifest.put("schemaVersion", ProfileBundle.SCHEMA_VERSION);
+        manifest.set("runtimeConfig", JSON.createObjectNode());
+        try (ZipOutputStream zip = new ZipOutputStream(Files.newOutputStream(unsanitizedZip), StandardCharsets.UTF_8)) {
+            zip.putNextEntry(new ZipEntry("profile.json"));
+            zip.write(JSON.writerWithDefaultPrettyPrinter().writeValueAsBytes(manifest));
+            zip.closeEntry();
+            zip.putNextEntry(new ZipEntry("plugin-files/config/turboism.demo/import.yaml"));
+            zip.write("theme: dark\npassword: |\n  INERT_IMPORT_YAML_SECRET\n".getBytes(StandardCharsets.UTF_8));
+            zip.closeEntry();
+        }
+        final ProfileBundle readZip = service.readBundle(unsanitizedZip);
+        final String importedYaml = readZip.pluginFiles().get("config/turboism.demo/import.yaml");
+        assertTrue(importedYaml.contains("theme: dark"));
+        assertFalse(importedYaml.contains("INERT_IMPORT_YAML_SECRET"));
+    }
+
+    @Test
+    void malformedPluginFilesFailClosedOnExportAndRejectImport() throws Exception {
+        final Path home = tempDir.resolve("malformed-home");
+        final Path pluginDir = home.resolve("config/turboism.demo");
+        Files.createDirectories(pluginDir);
+
+        Files.writeString(pluginDir.resolve("valid.json"), "{\"theme\":\"light\"}", StandardCharsets.UTF_8);
+        Files.writeString(
+                pluginDir.resolve("broken.json"),
+                "{\"apiKey\":\"INERT_BROKEN_JSON_SECRET\", invalid",
+                StandardCharsets.UTF_8);
+        Files.writeString(
+                pluginDir.resolve("broken.properties"),
+                "password=INERT_BROKEN_PROPS_SECRET\nbad=\\uZZZZ\n",
+                StandardCharsets.UTF_8);
+        Files.writeString(
+                pluginDir.resolve("broken.cfg"),
+                "turboism-typed-config-v1\nschemaVersion=1\nrevision=1\ncount=99\n",
+                StandardCharsets.UTF_8);
+        Files.writeString(
+                pluginDir.resolve("broken.toml"),
+                "password = \"\"\"\nINERT_UNCLOSED_TOML_SECRET\n",
+                StandardCharsets.UTF_8);
+
+        final ProfileBundleService service = new ProfileBundleService(home, ignored -> {});
+        final Path exportJson = tempDir.resolve("malformed-export.json");
+        final ProfileBundle exported = service.exportToJson(exportJson, ProfileBundle.KeybindingDelta.empty());
+
+        // Only the valid file is exported; all malformed files are skipped fail-closed.
+        assertEquals(1, exported.pluginFiles().size());
+        assertTrue(exported.pluginFiles().containsKey("config/turboism.demo/valid.json"));
+        final String exportedText = Files.readString(exportJson, StandardCharsets.UTF_8);
+        assertFalse(exportedText.contains("INERT_BROKEN_"));
+        assertFalse(exportedText.contains("INERT_UNCLOSED_"));
+
+        // Import paths must reject malformed JSON, properties, and typed-config plugin files.
+        for (Map.Entry<String, String> badCase : Map.of(
+                        "config/turboism.demo/broken.json", "{\"apiKey\":\"leak\", bad",
+                        "config/turboism.demo/broken.properties", "password=leak\nbad=\\uZZZZ\n",
+                        "config/turboism.demo/broken.cfg",
+                                "turboism-typed-config-v1\nschemaVersion=1\nrevision=1\ncount=5\n")
+                .entrySet()) {
+            final ObjectNode manifest = JSON.createObjectNode();
+            manifest.put("format", ProfileBundle.FORMAT);
+            manifest.put("schemaVersion", ProfileBundle.SCHEMA_VERSION);
+            manifest.set("runtimeConfig", JSON.createObjectNode());
+            manifest.putObject("pluginFiles").put(badCase.getKey(), badCase.getValue());
+            final Path badJsonBundle = tempDir.resolve("bad-" + badCase.getKey().replace('/', '_') + ".json");
+            Files.writeString(
+                    badJsonBundle,
+                    JSON.writerWithDefaultPrettyPrinter().writeValueAsString(manifest),
+                    StandardCharsets.UTF_8);
+            final var jsonEx =
+                    assertThrows(ProfileBundle.ValidationException.class, () -> service.readBundle(badJsonBundle));
+            assertEquals(ProfileBundleService.ERROR_MALFORMED, jsonEx.errorCode());
+
+            final Path badZipBundle = tempDir.resolve("bad-" + badCase.getKey().replace('/', '_') + ".zip");
+            final ObjectNode zipManifest = JSON.createObjectNode();
+            zipManifest.put("format", ProfileBundle.FORMAT);
+            zipManifest.put("schemaVersion", ProfileBundle.SCHEMA_VERSION);
+            zipManifest.set("runtimeConfig", JSON.createObjectNode());
+            try (ZipOutputStream zip =
+                    new ZipOutputStream(Files.newOutputStream(badZipBundle), StandardCharsets.UTF_8)) {
+                zip.putNextEntry(new ZipEntry("profile.json"));
+                zip.write(JSON.writerWithDefaultPrettyPrinter().writeValueAsBytes(zipManifest));
+                zip.closeEntry();
+                zip.putNextEntry(new ZipEntry("plugin-files/" + badCase.getKey()));
+                zip.write(badCase.getValue().getBytes(StandardCharsets.UTF_8));
+                zip.closeEntry();
+            }
+            final var zipEx =
+                    assertThrows(ProfileBundle.ValidationException.class, () -> service.readBundle(badZipBundle));
+            assertEquals(ProfileBundleService.ERROR_MALFORMED, zipEx.errorCode());
+        }
     }
 
     /** Constructs a minimal valid ZIP byte stream whose single entry has Unix symlink mode 0120777. */

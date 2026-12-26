@@ -12,6 +12,8 @@ import dev.turboism.core.io.ConfinedPaths;
 import dev.turboism.core.io.DurableFile;
 import dev.turboism.core.io.WriteOptions;
 import dev.turboism.internal.core.CorePluginManagement;
+import dev.turboism.persistence.config.StoredDocument;
+import dev.turboism.persistence.config.TypedConfigDocumentCodec;
 import dev.turboism.runtime.json.RuntimeJson;
 import java.io.IOException;
 import java.io.StringReader;
@@ -36,6 +38,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 import java.util.TreeMap;
@@ -51,8 +54,8 @@ import java.util.zip.ZipOutputStream;
  *
  * <p>Machine-local paths ({@code worktreeId}, {@code pluginDirs}, {@code launcher.graalVmPath}),
  * runtime directories ({@code state/}, {@code cache/}, {@code logs/}, {@code plugins/}),
- * symlinks, and secret credentials (such as {@code mcp.token} or secret JSON/properties keys)
- * are strictly excluded during both export and import.</p>
+ * symlinks, and secret credentials (such as {@code mcp.token} or secret keys in allowlisted
+ * plugin configuration files) are strictly excluded during both export and import.</p>
  */
 public final class ProfileBundleService {
 
@@ -115,8 +118,14 @@ public final class ProfileBundleService {
     };
     private static final Pattern PLUGIN_ID_PATTERN = Pattern.compile("[a-z0-9][a-z0-9._-]{0,127}");
 
+    private static final String TYPED_CONFIG_HEADER = "turboism-typed-config-v1";
+
     private static final Set<String> ALLOWLISTED_EXTENSIONS =
             Set.of(".json", ".properties", ".toml", ".yaml", ".yml", ".txt", ".cfg", ".conf");
+
+    private static final Set<String> TEXT_KV_EXTENSIONS = Set.of(".toml", ".yaml", ".yml", ".txt", ".cfg", ".conf");
+
+    private static final Set<String> YAML_EXTENSIONS = Set.of(".yaml", ".yml");
 
     private static final Set<String> SECRET_FILE_EXTENSIONS =
             Set.of(".token", ".key", ".pem", ".p12", ".jks", ".keystore", ".secret", ".pfx", ".crt");
@@ -535,8 +544,8 @@ public final class ProfileBundleService {
                                 ERROR_TOO_MANY_ENTRIES,
                                 "Archive exceeds maximum plugin file count of " + MAX_PLUGIN_FILES);
                     }
-                    final String sanitized =
-                            sanitizePluginFileContent(relativePath, new String(entryBytes, StandardCharsets.UTF_8));
+                    final String sanitized = requireSanitizedPluginFileContent(
+                            relativePath, new String(entryBytes, StandardCharsets.UTF_8));
                     pluginFiles.put(relativePath, sanitized);
                 } else {
                     throw new ProfileBundle.ValidationException(
@@ -659,7 +668,7 @@ public final class ProfileBundleService {
                     throw new ProfileBundle.ValidationException(
                             ERROR_TOO_MANY_ENTRIES, "Bundle exceeds maximum plugin file count of " + MAX_PLUGIN_FILES);
                 }
-                mergedPluginFiles.put(relativePath, sanitizePluginFileContent(relativePath, rawContent));
+                mergedPluginFiles.put(relativePath, requireSanitizedPluginFileContent(relativePath, rawContent));
             }
         }
 
@@ -924,7 +933,11 @@ public final class ProfileBundleService {
                     return FileVisitResult.CONTINUE;
                 }
                 final String raw = Files.readString(file, StandardCharsets.UTF_8);
-                final String sanitized = sanitizePluginFileContent(relativePath, raw);
+                final Optional<String> sanitizedOpt = sanitizePluginFileContent(relativePath, raw);
+                if (sanitizedOpt.isEmpty()) {
+                    return FileVisitResult.CONTINUE;
+                }
+                final String sanitized = sanitizedOpt.get();
                 final int sanitizedBytes = sanitized.getBytes(StandardCharsets.UTF_8).length;
                 if (sanitizedBytes > MAX_PLUGIN_FILE_BYTES || totalBytes[0] + sanitizedBytes > MAX_TOTAL_BYTES) {
                     return FileVisitResult.CONTINUE;
@@ -1013,39 +1026,435 @@ public final class ProfileBundleService {
         return false;
     }
 
-    private static String sanitizePluginFileContent(final String relativePath, final String content) {
+    private static String requireSanitizedPluginFileContent(final String relativePath, final String content) {
+        return sanitizePluginFileContent(relativePath, content)
+                .orElseThrow(() -> new ProfileBundle.ValidationException(
+                        ERROR_MALFORMED, "Unable to parse plugin file for credential sanitization: " + relativePath));
+    }
+
+    private static Optional<String> sanitizePluginFileContent(final String relativePath, final String content) {
+        if (isTypedConfigDocument(content)) {
+            return sanitizeTypedConfigDocument(content);
+        }
         final String lower = relativePath.toLowerCase(Locale.ROOT);
         if (lower.endsWith(".json")) {
-            try {
-                final JsonNode node = JSON.readTree(content);
-                stripSecretJsonFields(node);
-                return JSON.writerWithDefaultPrettyPrinter().writeValueAsString(node);
-            } catch (IOException ignored) {
-                return content;
-            }
+            return sanitizeJsonPluginFile(content);
         }
         if (lower.endsWith(".properties")) {
-            try {
-                final Properties props = new Properties();
-                props.load(new StringReader(content));
-                final List<String> toRemove = new ArrayList<>();
-                for (String name : props.stringPropertyNames()) {
-                    if (isSecretKeyName(name)) {
-                        toRemove.add(name);
-                    }
-                }
-                if (toRemove.isEmpty()) {
-                    return content;
-                }
-                toRemove.forEach(props::remove);
-                final StringWriter writer = new StringWriter();
-                props.store(writer, null);
-                return writer.toString();
-            } catch (IOException | IllegalArgumentException ignored) {
-                return content;
+            return sanitizePropertiesPluginFile(content);
+        }
+        for (String ext : TEXT_KV_EXTENSIONS) {
+            if (lower.endsWith(ext)) {
+                return sanitizeTextKeyValuePluginFile(content, isYamlExtension(lower));
             }
         }
-        return content;
+        return Optional.empty();
+    }
+
+    private static boolean isTypedConfigDocument(final String content) {
+        if (content == null || !content.startsWith(TYPED_CONFIG_HEADER)) {
+            return false;
+        }
+        if (content.length() == TYPED_CONFIG_HEADER.length()) {
+            return true;
+        }
+        final char next = content.charAt(TYPED_CONFIG_HEADER.length());
+        return next == '\n' || next == '\r';
+    }
+
+    private static Optional<String> sanitizeTypedConfigDocument(final String content) {
+        try {
+            final StoredDocument document = TypedConfigDocumentCodec.decode(content);
+            final Map<String, String> filtered = new LinkedHashMap<>();
+            for (Map.Entry<String, String> entry : document.encodedValues().entrySet()) {
+                if (!isSecretKeyName(entry.getKey())) {
+                    filtered.put(entry.getKey(), entry.getValue());
+                }
+            }
+            return Optional.of(TypedConfigDocumentCodec.encode(
+                    new StoredDocument(document.schemaVersion(), document.revision(), filtered)));
+        } catch (IOException | IllegalArgumentException invalid) {
+            return Optional.empty();
+        }
+    }
+
+    private static Optional<String> sanitizeJsonPluginFile(final String content) {
+        try {
+            final JsonNode node = JSON.readTree(content);
+            if (node == null || node.isMissingNode()) {
+                return Optional.empty();
+            }
+            stripSecretJsonFields(node);
+            return Optional.of(JSON.writerWithDefaultPrettyPrinter().writeValueAsString(node));
+        } catch (IOException invalid) {
+            return Optional.empty();
+        }
+    }
+
+    private static Optional<String> sanitizePropertiesPluginFile(final String content) {
+        try {
+            final Properties props = new Properties();
+            props.load(new StringReader(content));
+            final List<String> toRemove = new ArrayList<>();
+            for (String name : props.stringPropertyNames()) {
+                if (isSecretKeyName(name)) {
+                    toRemove.add(name);
+                }
+            }
+            if (toRemove.isEmpty()) {
+                return Optional.of(content);
+            }
+            toRemove.forEach(props::remove);
+            final StringWriter writer = new StringWriter();
+            props.store(writer, null);
+            return Optional.of(writer.toString());
+        } catch (IOException | IllegalArgumentException invalid) {
+            return Optional.empty();
+        }
+    }
+
+    private static boolean isYamlExtension(final String lowerRelativePath) {
+        for (String ext : YAML_EXTENSIONS) {
+            if (lowerRelativePath.endsWith(ext)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private record ParsedKeyValue(String key, int keyIndent, String rawValue) {}
+
+    private static Optional<String> sanitizeTextKeyValuePluginFile(final String content, final boolean yaml) {
+        if (content == null || content.isEmpty()) {
+            return Optional.ofNullable(content);
+        }
+        final boolean trailingNewline = content.endsWith("\n");
+        final String[] rawLines = content.split("\n", -1);
+        final int lineCount = trailingNewline ? rawLines.length - 1 : rawLines.length;
+        final List<String> keptLines = new ArrayList<>(lineCount);
+        boolean modified = false;
+
+        for (int i = 0; i < lineCount; i++) {
+            final String line = stripTrailingCr(rawLines[i]);
+            final ParsedKeyValue parsed = parseKeyValueLine(line, yaml);
+            if (parsed == null || !isSecretKeyName(parsed.key())) {
+                keptLines.add(rawLines[i]);
+                continue;
+            }
+            modified = true;
+            if (yaml) {
+                final int nextIndex = skipYamlSecretContinuation(rawLines, lineCount, i, parsed);
+                if (nextIndex < 0) {
+                    return Optional.empty();
+                }
+                i = nextIndex - 1;
+            } else {
+                final int nextIndex = skipNonYamlSecretContinuation(rawLines, lineCount, i, line, parsed.rawValue());
+                if (nextIndex < 0) {
+                    return Optional.empty();
+                }
+                i = nextIndex - 1;
+            }
+        }
+
+        if (!modified) {
+            return Optional.of(content);
+        }
+        final String joined = String.join("\n", keptLines);
+        return Optional.of(trailingNewline && !keptLines.isEmpty() ? joined + "\n" : joined);
+    }
+
+    private static int skipYamlSecretContinuation(
+            final String[] rawLines, final int lineCount, final int startLine, final ParsedKeyValue parsed) {
+        int next = startLine + 1;
+        final String rawValue = parsed.rawValue();
+        final boolean emptyValue = isEmptyYamlValue(rawValue);
+        if (!emptyValue && hasUnclosedYamlFlowOrQuote(rawValue)) {
+            int braceDepth = countUnquotedBalance(rawValue, '{', '}');
+            int bracketDepth = countUnquotedBalance(rawValue, '[', ']');
+            char openQuote = unclosedQuoteChar(rawValue);
+            while (braceDepth > 0 || bracketDepth > 0 || openQuote != 0) {
+                if (next >= lineCount) {
+                    return -1;
+                }
+                final String contLine = stripTrailingCr(rawLines[next]);
+                if (openQuote != 0) {
+                    openQuote = advanceQuoteState(contLine, openQuote);
+                } else {
+                    braceDepth += countUnquotedBalance(contLine, '{', '}');
+                    bracketDepth += countUnquotedBalance(contLine, '[', ']');
+                    openQuote = unclosedQuoteChar(contLine);
+                }
+                next++;
+            }
+        }
+        while (next < lineCount) {
+            int probe = next;
+            while (probe < lineCount && stripTrailingCr(rawLines[probe]).isBlank()) {
+                probe++;
+            }
+            if (probe >= lineCount) {
+                break;
+            }
+            final String candidate = stripTrailingCr(rawLines[probe]);
+            final int candidateIndent = leadingIndent(candidate);
+            if (candidateIndent > parsed.keyIndent()
+                    || (emptyValue
+                            && candidateIndent == parsed.keyIndent()
+                            && isYamlSequenceLine(candidate, candidateIndent))) {
+                next = probe + 1;
+                continue;
+            }
+            break;
+        }
+        return next;
+    }
+
+    private static int skipNonYamlSecretContinuation(
+            final String[] rawLines,
+            final int lineCount,
+            final int startLine,
+            final String startLineText,
+            final String rawValue) {
+        if (rawValue.startsWith("\"\"\"")) {
+            if (hasClosingTripleDoubleQuote(rawValue, 3)) {
+                return startLine + 1;
+            }
+            for (int j = startLine + 1; j < lineCount; j++) {
+                if (hasClosingTripleDoubleQuote(stripTrailingCr(rawLines[j]), 0)) {
+                    return j + 1;
+                }
+            }
+            return -1;
+        }
+        if (rawValue.startsWith("'''")) {
+            if (rawValue.indexOf("'''", 3) >= 0) {
+                return startLine + 1;
+            }
+            for (int j = startLine + 1; j < lineCount; j++) {
+                if (stripTrailingCr(rawLines[j]).contains("'''")) {
+                    return j + 1;
+                }
+            }
+            return -1;
+        }
+        if (rawValue.startsWith("[")) {
+            int depth = countUnquotedBalance(rawValue, '[', ']');
+            int next = startLine + 1;
+            while (depth > 0) {
+                if (next >= lineCount) {
+                    return -1;
+                }
+                depth += countUnquotedBalance(stripTrailingCr(rawLines[next]), '[', ']');
+                next++;
+            }
+            return next;
+        }
+        int next = startLine + 1;
+        String current = startLineText;
+        while (endsWithUnescapedBackslash(current) && next < lineCount) {
+            current = stripTrailingCr(rawLines[next]);
+            next++;
+        }
+        return next;
+    }
+
+    private static ParsedKeyValue parseKeyValueLine(final String line, final boolean yaml) {
+        final int len = line.length();
+        int pos = leadingIndent(line);
+        if (pos >= len) {
+            return null;
+        }
+        final char first = line.charAt(pos);
+        if (first == '#' || first == ';' || line.startsWith("//", pos)) {
+            return null;
+        }
+        if (yaml && isYamlSequenceLine(line, pos)) {
+            pos++;
+            while (pos < len && (line.charAt(pos) == ' ' || line.charAt(pos) == '\t')) {
+                pos++;
+            }
+            if (pos >= len) {
+                return null;
+            }
+        }
+        final int keyIndent = pos;
+        final StringBuilder keyBuilder = new StringBuilder();
+        while (pos < len) {
+            final char ch = line.charAt(pos);
+            if (ch == '"' || ch == '\'') {
+                final int endQuote = findClosingQuote(line, pos + 1, ch);
+                if (endQuote < 0) {
+                    return null;
+                }
+                keyBuilder.append(line, pos + 1, endQuote);
+                pos = endQuote + 1;
+            } else if (isUnquotedKeyChar(ch)) {
+                final int start = pos;
+                while (pos < len && isUnquotedKeyChar(line.charAt(pos))) {
+                    pos++;
+                }
+                keyBuilder.append(line, start, pos);
+            } else {
+                break;
+            }
+            while (pos < len && (line.charAt(pos) == ' ' || line.charAt(pos) == '\t')) {
+                pos++;
+            }
+            if (pos < len && line.charAt(pos) == '.') {
+                keyBuilder.append('.');
+                pos++;
+                while (pos < len && (line.charAt(pos) == ' ' || line.charAt(pos) == '\t')) {
+                    pos++;
+                }
+                continue;
+            }
+            break;
+        }
+        if (keyBuilder.isEmpty() || pos >= len) {
+            return null;
+        }
+        final char sep = line.charAt(pos);
+        if (sep == '=') {
+            if (pos + 1 < len && line.charAt(pos + 1) == '=') {
+                return null;
+            }
+            return new ParsedKeyValue(
+                    keyBuilder.toString(), keyIndent, line.substring(pos + 1).trim());
+        }
+        if (sep == ':') {
+            if (line.startsWith("://", pos)) {
+                return null;
+            }
+            return new ParsedKeyValue(
+                    keyBuilder.toString(), keyIndent, line.substring(pos + 1).trim());
+        }
+        return null;
+    }
+
+    private static boolean isUnquotedKeyChar(final char ch) {
+        return Character.isLetterOrDigit(ch) || ch == '_' || ch == '-' || ch == '/';
+    }
+
+    private static int findClosingQuote(final String line, final int start, final char quote) {
+        for (int i = start; i < line.length(); i++) {
+            final char ch = line.charAt(i);
+            if (ch == '\\' && quote == '"') {
+                i++;
+                continue;
+            }
+            if (ch == quote) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static int leadingIndent(final String line) {
+        int i = 0;
+        while (i < line.length() && (line.charAt(i) == ' ' || line.charAt(i) == '\t')) {
+            i++;
+        }
+        return i;
+    }
+
+    private static boolean isYamlSequenceLine(final String line, final int indent) {
+        if (indent >= line.length() || line.charAt(indent) != '-') {
+            return false;
+        }
+        return indent + 1 == line.length() || line.charAt(indent + 1) == ' ' || line.charAt(indent + 1) == '\t';
+    }
+
+    private static boolean isEmptyYamlValue(final String rawValue) {
+        return rawValue.isEmpty() || rawValue.startsWith("#");
+    }
+
+    private static boolean hasUnclosedYamlFlowOrQuote(final String rawValue) {
+        return countUnquotedBalance(rawValue, '{', '}') > 0
+                || countUnquotedBalance(rawValue, '[', ']') > 0
+                || unclosedQuoteChar(rawValue) != 0;
+    }
+
+    private static char unclosedQuoteChar(final String text) {
+        if (text.isEmpty()) {
+            return 0;
+        }
+        final char first = text.charAt(0);
+        if (first != '"' && first != '\'') {
+            return 0;
+        }
+        return advanceQuoteState(text.substring(1), first);
+    }
+
+    private static char advanceQuoteState(final String text, final char quote) {
+        for (int i = 0; i < text.length(); i++) {
+            final char ch = text.charAt(i);
+            if (quote == '"' && ch == '\\') {
+                i++;
+                continue;
+            }
+            if (quote == '\'' && ch == '\'' && i + 1 < text.length() && text.charAt(i + 1) == '\'') {
+                i++;
+                continue;
+            }
+            if (ch == quote) {
+                return 0;
+            }
+        }
+        return quote;
+    }
+
+    private static boolean hasClosingTripleDoubleQuote(final String text, final int startIndex) {
+        for (int i = startIndex; i < text.length(); i++) {
+            final char ch = text.charAt(i);
+            if (ch == '\\') {
+                i++;
+                continue;
+            }
+            if (ch == '"' && i + 2 < text.length() && text.charAt(i + 1) == '"' && text.charAt(i + 2) == '"') {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int countUnquotedBalance(final String text, final char open, final char close) {
+        int depth = 0;
+        char quote = 0;
+        for (int i = 0; i < text.length(); i++) {
+            final char ch = text.charAt(i);
+            if (quote != 0) {
+                if (quote == '"' && ch == '\\') {
+                    i++;
+                } else if (ch == quote) {
+                    quote = 0;
+                }
+                continue;
+            }
+            if (ch == '#') {
+                break;
+            }
+            if (ch == '"' || ch == '\'') {
+                quote = ch;
+            } else if (ch == open) {
+                depth++;
+            } else if (ch == close) {
+                depth--;
+            }
+        }
+        return depth;
+    }
+
+    private static boolean endsWithUnescapedBackslash(final String line) {
+        int backslashes = 0;
+        for (int i = line.length() - 1; i >= 0 && line.charAt(i) == '\\'; i--) {
+            backslashes++;
+        }
+        return (backslashes & 1) == 1;
+    }
+
+    private static String stripTrailingCr(final String line) {
+        return !line.isEmpty() && line.charAt(line.length() - 1) == '\r' ? line.substring(0, line.length() - 1) : line;
     }
 
     private static void stripSecretJsonFields(final JsonNode node) {
