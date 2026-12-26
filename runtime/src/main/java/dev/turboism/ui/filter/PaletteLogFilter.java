@@ -24,14 +24,13 @@ import javax.swing.JTextPane;
 import javax.swing.JTree;
 import javax.swing.JViewport;
 import javax.swing.SwingUtilities;
-import javax.swing.Timer;
 import javax.swing.UIManager;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.tree.TreeModel;
 
 /** Log-palette toolbar, filtered document install, and level filtering. */
-/** Package-visible for the filter regression tests (debounce seam). */
+/** Package-visible for the filter regression tests (coalesced EDT scheduling seam). */
 final class PaletteFilterState {
     final PaletteFilterHostOperations.PaletteKind kind;
     volatile Object controller;
@@ -61,8 +60,8 @@ final class PaletteFilterState {
     volatile JTree tree;
     volatile TreeModel treeModel;
     volatile FilteredTreeModel filteredTreeModel;
-    volatile FilteredTreeModel pendingFilteredTreeModel;
-    volatile Timer treeFilterTimer;
+    volatile boolean treeFilterScheduled;
+    volatile long treeFilterGeneration;
     volatile Object tableModel;
     volatile List<ParameterFilterRow> rows = List.of();
     ParameterFilterStamp parameterFilterStamp;

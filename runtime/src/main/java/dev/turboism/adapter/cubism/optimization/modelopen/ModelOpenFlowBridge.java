@@ -26,15 +26,14 @@ public final class ModelOpenFlowBridge {
     }
 
     /**
-     * Clears the setup token, any unconsumed precomputed extended-interpolation markers, idle
-     * pooled direct buffers, and the transient >64 MiB texture fallback buffer after model open
-     * finishes, retaining pre-packed RGBA entries for subsequent JOGL canvas frames.
+     * Clears the setup token, any unconsumed precomputed extended-interpolation markers, and all
+     * retained off-heap texture buffers (pre-packed RGBA cache, direct buffer pool, and transient
+     * >64 MiB fallback buffer) after model open finishes.
      */
     public static void endDocumentLoad() {
         COMPLETED_FACTORY_SETUP.remove();
         ExtendedInterpolationParallelBridge.clearPrecomputed();
-        DirectTextureUploadBridge.clearDirectBufferPool();
-        DirectTextureUploadBridge.clearTransientFallbackBuffer();
+        DirectTextureUploadBridge.releaseRetainedState();
     }
 
     /**

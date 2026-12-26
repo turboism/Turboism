@@ -45,7 +45,10 @@ PLUGIN_REPORT_BUCKET = "plugins/*/src/main/java"
 
 # Recorded ratchet ceilings for production Java sources (core + runtime tooling + plugins).
 # Lower these constants whenever suppressions are removed or documented.
-TOTAL_SUPPRESS_WARNINGS_MAXIMUM = 359
+# The 359 -> 361 step includes the two documented "unchecked" sites the Animator
+# parameter-bookmark bridge needs to read erased host label lists
+# (NativeAnimationParameterBookmarkService#list and its undo postcondition).
+TOTAL_SUPPRESS_WARNINGS_MAXIMUM = 361
 UNDOCUMENTED_SUPPRESS_WARNINGS_MAXIMUM = 0
 
 SUPPRESS_WARNINGS_RE = re.compile(r"@(?:java\.lang\.)?SuppressWarnings\b")

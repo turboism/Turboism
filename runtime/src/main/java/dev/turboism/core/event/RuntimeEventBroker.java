@@ -678,7 +678,7 @@ public final class RuntimeEventBroker {
         Objects.requireNonNull(candidate, "candidate");
         Objects.requireNonNull(validator, "validator");
         final List<EventSubscription<? extends EventBus.TurboismEvent>> plan = registry.dispatchPlan(eventType);
-        if (plan.isEmpty()) {
+        if (!hasActiveSubscription(plan)) {
             return new TransformResult<>(initialValue, java.util.Optional.empty());
         }
         final int depth = syncVetoDepth.get();
@@ -749,6 +749,15 @@ public final class RuntimeEventBroker {
         }
     }
 
+    private static boolean hasActiveSubscription(final List<EventSubscription<? extends EventBus.TurboismEvent>> plan) {
+        for (int i = 0, size = plan.size(); i < size; i++) {
+            if (plan.get(i).active()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * Invokes Runtime-owned synchronous cancellable subscribers and returns the retained veto.
      *
@@ -804,7 +813,7 @@ public final class RuntimeEventBroker {
         Objects.requireNonNull(eventType, "eventType");
         Objects.requireNonNull(callbackFactory, "callbackFactory");
         final List<EventSubscription<? extends EventBus.TurboismEvent>> plan = registry.dispatchPlan(eventType);
-        if (plan.isEmpty()) {
+        if (!hasActiveSubscription(plan)) {
             return java.util.Optional.empty();
         }
         final int depth = syncVetoDepth.get();
