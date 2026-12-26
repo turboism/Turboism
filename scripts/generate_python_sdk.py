@@ -1288,7 +1288,6 @@ _READ_ONLY_OVERRIDES = frozenset(
         ("dev/turboism/sdk/cubism/model/CubismModel", "exportPoseJson"),
         ("dev/turboism/sdk/cubism/model/CubismModel", "openReadScope"),
         ("dev/turboism/sdk/cubism/model/ModelTextures", "exportRawImagePsd"),
-        ("dev/turboism/sdk/cubism/model/ParameterControllerMarker", "markColor"),
         ("dev/turboism/sdk/cubism/model/ParameterControllers", "exportJson"),
         ("dev/turboism/sdk/cubism/model/Part", "editColor"),
         ("dev/turboism/sdk/cubism/model/Part", "enableDrawOrderGroup"),
@@ -1837,7 +1836,7 @@ def render_java_dispatcher(
         for chunk_idx in range(num_chunks):
             lines.append(f"            case {chunk_idx} -> {{")
             lines.append(
-                f"                return Chunk{chunk_idx}.invoke(methodId, receiver, args, bridge);"
+                f"                return invokeChunk{chunk_idx}(methodId, receiver, args, bridge);"
             )
             lines.append("            }")
         lines.append(
@@ -1847,24 +1846,17 @@ def render_java_dispatcher(
     lines.append("    }")
     lines.append("")
 
-    # Chunk methods. Each chunk is a nested class so its members live in their own class
-    # file: one flat class overruns the 65535-entry JVM constant pool as soon as the public
-    # SDK surface grows, which would make every SDK addition fail to compile.
+    # Chunk methods
     companion_start = len(lines)
     for chunk_idx in range((len(members) + CHUNK_SIZE - 1) // CHUNK_SIZE):
         slice_members = members[chunk_idx * CHUNK_SIZE : (chunk_idx + 1) * CHUNK_SIZE]
-        lines.append(f"    private static final class Chunk{chunk_idx} {{")
-        lines.append("")
-        lines.append(f"        private Chunk{chunk_idx}() {{}}")
-        lines.append("")
-        lines.append("        static Object invoke(")
-        lines.append("                final int methodId,")
-        lines.append("                final Object receiver,")
-        lines.append("                final Object[] args,")
-        lines.append("                final SdkValueBridge bridge)")
-        lines.append("                throws Exception {")
-        lines.append("            switch (methodId) {")
-        chunk_body_start = len(lines)
+        lines.append(f"    private static Object invokeChunk{chunk_idx}(")
+        lines.append("            final int methodId,")
+        lines.append("            final Object receiver,")
+        lines.append("            final Object[] args,")
+        lines.append("            final SdkValueBridge bridge)")
+        lines.append("            throws Exception {")
+        lines.append("        switch (methodId) {")
         for m in slice_members:
             lines.append(f"            case {m.method_id} -> {{")
             arg_exprs: list[str] = []
@@ -1925,11 +1917,6 @@ def render_java_dispatcher(
         lines.append(
             '            default -> throw new IllegalArgumentException("Unknown SDK methodId: " + methodId);'
         )
-        lines.append("            }")
-        # The switch body sits one level deeper inside the chunk class.
-        for index in range(chunk_body_start, len(lines) - 1):
-            if lines[index]:
-                lines[index] = "    " + lines[index]
         lines.append("        }")
         lines.append("    }")
         lines.append("")
