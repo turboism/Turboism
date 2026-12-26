@@ -11,6 +11,7 @@ import dev.turboism.diagnostics.CubismFacadeAuditEvent;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.permissions.CubismPermissionGate;
+import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutAlgorithm;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutApplyResult;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutBackend;
@@ -38,6 +39,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -50,6 +52,63 @@ import org.junit.jupiter.api.Test;
  * no official plugin and no plugin system properties involved.
  */
 final class TextureAtlasAutoLayoutDispatcherTest {
+
+    @Test
+    void aLifecycleVetoRefusesTheSelectedAlgorithmBeforeAnyPhaseOrApply() {
+        final var scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final var owner = broker.admit("dev.test.texture-atlas.veto");
+            final var events = new CopyOnWriteArrayList<TextureAtlasLifecycleEvent>();
+            broker.subscribe(owner.key(), TextureAtlasLifecycleEvent.Before.class, events::add);
+            broker.subscribe(owner.key(), TextureAtlasLifecycleEvent.On.class, events::add);
+            broker.subscribe(owner.key(), TextureAtlasLifecycleEvent.After.class, events::add);
+            final var vetoes = new CopyOnWriteArrayList<TextureAtlasLifecycleEvent.BeforeVeto>();
+            broker.subscribe(owner.key(), TextureAtlasLifecycleEvent.BeforeVeto.class, event -> {
+                vetoes.add(event);
+                event.cancel("manual UV layout locked");
+            });
+            owner.activate();
+
+            final var registry = new RuntimeTextureAtlasLayoutAlgorithmRegistry();
+            final var selection = new TextureAtlasAutoLayoutSelection();
+            registry.bindSelection(selection);
+            final var coordinator = new TextureAtlasNativeInvocationCoordinator();
+            coordinator.connect(resolver());
+            final var lifecycleEvents = new TextureAtlasLifecycleEvents();
+            lifecycleEvents.attachEventBroker(broker);
+            final var dispatcher =
+                    new TextureAtlasAutoLayoutDispatcher(registry, selection, service(coordinator), lifecycleEvents);
+            registry.register(new TextureAtlasLayoutAlgorithm(
+                    "vetoed", "Vetoed", true, new TextureAtlasLayoutPlanner() {
+                        @Override
+                        public TextureAtlasLayoutPlan plan(
+                                final List<TextureAtlasLayoutItem> items,
+                                final TextureAtlasLayoutConstraints constraints) {
+                            return plan(items, constraints, false);
+                        }
+
+                        @Override
+                        public TextureAtlasLayoutPlan plan(
+                                final List<TextureAtlasLayoutItem> items,
+                                final TextureAtlasLayoutConstraints constraints,
+                                final boolean parallel) {
+                            throw new AssertionError("a vetoed selection must never run the planner");
+                        }
+                    }));
+            selection.select(new TextureAtlasLayoutSelection("vetoed", false));
+
+            assertFalse(dispatcher.dispatch(), "a vetoed dispatch defers to the host");
+            assertEquals(1, vetoes.size());
+            assertEquals(
+                    TextureAtlasLifecycleEvent.Operation.AUTO_LAYOUT,
+                    vetoes.get(0).operation());
+            assertEquals(Optional.of("vetoed"), vetoes.get(0).algorithmId());
+            assertTrue(events.isEmpty(), "a vetoed dispatch publishes no Before, On or After");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
 
     @Test
     void registeredPolygonPlannerWritesThroughTheNativeInvocation() {

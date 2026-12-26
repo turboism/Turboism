@@ -1,6 +1,7 @@
 package dev.turboism.sdk.cubism.event;
 
 import dev.turboism.sdk.CubismEditor;
+import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.TurboismEvent;
 import java.util.Objects;
 import java.util.Optional;
@@ -8,17 +9,22 @@ import java.util.Optional;
 /**
  * Typed lifecycle states of one Cubism Undo-history operation.
  *
- * <p>Every runtime producer emits the same ordered trio: {@link Before} when the operation starts,
- * {@link On} when the history state is known to have moved, and {@link After} when the operation
- * settled. All three are asynchronous observations, so a subscriber observes the operation and
- * never vetoes it.</p>
+ * <p>The family mixes one synchronous veto scope with three observation states.
+ * {@link BeforeVeto} is delivered synchronously on the calling thread inside a callback scope, so a
+ * subscriber holding the history interception permission may call {@link BeforeVeto#cancel(String)}
+ * to abort the operation before it touches the host stack. {@link Before} is published
+ * synchronously once the operation is admitted, while {@link On} and {@link After} are asynchronous
+ * observations of a history state that already moved. Only {@code BeforeVeto} can veto.</p>
  *
  * <p>{@link On#position()} and {@link After#position()} report the number of applied Undo entries.
  * Each state reports its entry count and cursor from the same history snapshot.</p>
  */
 @CubismEditor(from = "5.0.00")
 public sealed interface HistoryLifecycleEvent extends TurboismEvent
-        permits HistoryLifecycleEvent.Before, HistoryLifecycleEvent.On, HistoryLifecycleEvent.After {
+        permits HistoryLifecycleEvent.Before,
+                HistoryLifecycleEvent.BeforeVeto,
+                HistoryLifecycleEvent.On,
+                HistoryLifecycleEvent.After {
 
     /**
      * Returns the history operation this state describes.
@@ -67,6 +73,139 @@ public sealed interface HistoryLifecycleEvent extends TurboismEvent
                     throw new IllegalArgumentException("targetPosition must not be negative");
                 }
             });
+        }
+    }
+
+    /**
+     * Synchronous pre-operation veto state.
+     *
+     * <p>A subscriber granted {@code turboism.cubism.history.intercept} may call
+     * {@link #cancel(String)} inside the callback scope to abort the history operation before the
+     * host runs it: the Undo stack and its cursor stay untouched, and the runtime publishes no
+     * {@link Before}, {@link On}, {@link After} or derived phase for that invocation.</p>
+     */
+    final class BeforeVeto implements HistoryLifecycleEvent, CancellableEvent {
+
+        private final Kind kind;
+        private final Optional<Integer> targetPosition;
+        private final CallbackScope callbackScope;
+        private volatile String cancellationReason;
+
+        /**
+         * Creates a new {@code BeforeVeto} instance.
+         *
+         * @param kind the operation that is about to run
+         * @param targetPosition the requested cursor position, empty when the operation has none
+         */
+        public BeforeVeto(final Kind kind, final Optional<Integer> targetPosition) {
+            this(kind, targetPosition, null);
+        }
+
+        private BeforeVeto(final Kind kind, final Optional<Integer> targetPosition, final CallbackScope callbackScope) {
+            this.kind = Objects.requireNonNull(kind, "kind");
+            this.targetPosition = Objects.requireNonNull(targetPosition, "targetPosition");
+            targetPosition.ifPresent(position -> {
+                if (position < 0) {
+                    throw new IllegalArgumentException("targetPosition must not be negative");
+                }
+            });
+            this.callbackScope = callbackScope;
+        }
+
+        /**
+         * Opens one Runtime-controlled callback scope for a synchronous history veto.
+         *
+         * @param kind the operation that is about to run
+         * @param targetPosition the requested cursor position, empty when the operation has none
+         * @return the callback scope and its event
+         */
+        public static Callback openCallback(final Kind kind, final Optional<Integer> targetPosition) {
+            return new Callback(kind, targetPosition);
+        }
+
+        @Override
+        public Kind kind() {
+            return kind;
+        }
+
+        /**
+         * Returns the requested cursor position.
+         *
+         * @return the target position, empty when the operation has none
+         */
+        public Optional<Integer> targetPosition() {
+            return targetPosition;
+        }
+
+        @Override
+        public void cancel(final String reason) {
+            if (callbackScope != null) {
+                callbackScope.requireOpen();
+            }
+            if (cancellationReason != null) {
+                return;
+            }
+            Objects.requireNonNull(reason, "reason");
+            if (reason.isBlank()) {
+                throw new IllegalArgumentException("reason must not be blank");
+            }
+            cancellationReason = reason;
+        }
+
+        @Override
+        public boolean isCancelled() {
+            return cancellationReason != null;
+        }
+
+        @Override
+        public Optional<String> cancellationReason() {
+            return Optional.ofNullable(cancellationReason);
+        }
+
+        /** One Runtime-owned mutable callback scope. */
+        @CubismEditor(from = "5.0.00")
+        public static final class Callback implements AutoCloseable {
+            private final CallbackScope scope = new CallbackScope(Thread.currentThread());
+            private final BeforeVeto event;
+
+            private Callback(final Kind kind, final Optional<Integer> targetPosition) {
+                event = new BeforeVeto(kind, targetPosition, scope);
+            }
+
+            /**
+             * Returns the cancellable event while this callback scope remains open.
+             *
+             * @return the event
+             */
+            public BeforeVeto event() {
+                scope.requireOpen();
+                return event;
+            }
+
+            @Override
+            public void close() {
+                scope.close();
+            }
+        }
+
+        private static final class CallbackScope {
+            private final Thread ownerThread;
+            private boolean open = true;
+
+            private CallbackScope(final Thread ownerThread) {
+                this.ownerThread = ownerThread;
+            }
+
+            private void requireOpen() {
+                if (!open || Thread.currentThread() != ownerThread) {
+                    throw new IllegalStateException("History before-veto cancellation is outside its callback scope.");
+                }
+            }
+
+            private void close() {
+                requireOpen();
+                open = false;
+            }
         }
     }
 

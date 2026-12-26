@@ -211,8 +211,9 @@ final class McpTools {
                 tool(
                         MODEL_OVERVIEW_READ,
                         "Get the active model overview",
-                        "Returns the active document, model, selection, and authoritative model objects in one read.",
-                        McpSchemas.object(properties(), List.of()),
+                        "Returns the active document, model, selection, and authoritative model objects in one read. "
+                                + McpListQuery.HELP,
+                        McpSchemas.object(McpListQuery.inputs(properties()), List.of()),
                         READ_ONLY_HINTS),
                 tool(
                         CLIP_MASKS_LIST,
@@ -221,9 +222,10 @@ final class McpTools {
                                 + "Inspector-editable, user-visible ID (e.g. Warp1); guid filters by the "
                                 + "generated, non-editable internal stable identifier; name filters by the "
                                 + "user-visible mesh display name (case-insensitive substring). All filters may "
-                                + "be combined (AND); omitting all lists every record.",
+                                + "be combined (AND); omitting all lists every record. "
+                                + McpListQuery.HELP,
                         McpSchemas.object(
-                                properties(
+                                McpListQuery.inputs(properties(
                                         entry(
                                                 "id",
                                                 stringSchema(
@@ -241,7 +243,7 @@ final class McpTools {
                                                 stringSchema(
                                                         "Mesh display name to match (case-insensitive substring).",
                                                         1,
-                                                        256))),
+                                                        256)))),
                                 List.of()),
                         READ_ONLY_HINTS),
                 tool(
@@ -334,6 +336,8 @@ final class McpTools {
         } catch (ToolInputException failure) {
             // ToolInputException messages are authored client-facing argument feedback.
             return toolFailure("INVALID_ARGUMENT", failure.getMessage(), failure, false);
+        } catch (McpExpectedState.ValidationException failure) {
+            return toolFailure(failure.code(), failure.getMessage(), failure, false);
         } catch (ModelObjectOperationException failure) {
             if (failure.code() == ModelObjectOperationException.Code.COMMITTED && CREATE.equals(toolName)) {
                 return committedCreate(failure);
@@ -579,8 +583,8 @@ final class McpTools {
      * mesh, deformer, PSD, clip-mask, or atlas family, so this read never collects them.
      */
     private Map<String, Object> modelOverviewRead(final Map<String, Object> arguments) {
-        only(arguments);
-        return overview(new McpListQuery(arguments));
+        only(arguments, McpListQuery.CONTAINS, McpListQuery.PAGE, McpListQuery.SIZE, McpListQuery.EXPECTED_STATE);
+        return overview(listQuery(arguments));
     }
 
     Map<String, Object> overview(final McpListQuery query) {
@@ -588,6 +592,7 @@ final class McpTools {
     }
 
     private Map<String, Object> modelOverviewOnUi(final McpListQuery query) {
+        final McpExpectedState.Snapshot snapshot = query.resolveState(cubism);
         final List<Map<String, Object>> objects;
         try {
             objects = service.list().stream()
@@ -612,39 +617,70 @@ final class McpTools {
                     entry("selection", selection(read.selection())),
                     entry("objects", null));
         }
-        return query.finish(linked(
-                entry("ok", true),
-                entry("availability", "AVAILABLE"),
-                entry(
-                        "document",
-                        cubism.activeDocument().map(McpTools::documentIdentity).orElse(null)),
-                entry("model", cubism.activeModel().map(McpTools::modelIdentity).orElse(null)),
-                entry("selection", selection(read.selection())),
-                entry("objects", objects)));
+        return query.finish(
+                linked(
+                        entry("ok", true),
+                        entry("availability", "AVAILABLE"),
+                        entry(
+                                "document",
+                                cubism.activeDocument()
+                                        .map(McpTools::documentIdentity)
+                                        .orElse(null)),
+                        entry(
+                                "model",
+                                cubism.activeModel()
+                                        .map(McpTools::modelIdentity)
+                                        .orElse(null)),
+                        entry("selection", selection(read.selection())),
+                        entry("objects", objects)),
+                snapshot);
     }
 
     private Map<String, Object> clipMasksList(final Map<String, Object> arguments) {
-        only(arguments, "id", "guid", "name");
-        return clipMasksList(arguments, new McpListQuery(arguments));
+        only(
+                arguments,
+                "id",
+                "guid",
+                "name",
+                McpListQuery.CONTAINS,
+                McpListQuery.PAGE,
+                McpListQuery.SIZE,
+                McpListQuery.EXPECTED_STATE);
+        return clipMasksList(arguments, listQuery(arguments));
     }
 
     Map<String, Object> clipMasksList(final Map<String, Object> arguments, final McpListQuery query) {
         final Optional<String> idFilter = optionalString(arguments, "id");
         final Optional<String> guidFilter = optionalString(arguments, "guid");
         final Optional<String> nameFilter = optionalString(arguments, "name");
-        final List<ClipMaskRecord> records = readService(clipMasks::collectClipMaskRecords).stream()
-                .filter(record -> idFilter.isEmpty() || record.id().equals(idFilter.orElseThrow()))
-                .filter(record -> guidFilter.isEmpty() || record.guid().equals(guidFilter.orElseThrow()))
-                .filter(record ->
-                        nameFilter.isEmpty() || containsIgnoreCase(record.displayName(), nameFilter.orElseThrow()))
-                .filter(record -> query.accept(record.id(), record.guid(), record.displayName()))
-                .toList();
-        return query.finish(linked(
-                entry("ok", true),
-                entry("count", records.size()),
-                entry(
-                        "clipMasks",
-                        records.stream().map(McpTools::clipMaskRecord).toList())));
+        return readService(() -> {
+            final McpExpectedState.Snapshot snapshot = query.resolveState(cubism);
+            final List<ClipMaskRecord> records = clipMasks.collectClipMaskRecords().stream()
+                    .filter(record -> idFilter.isEmpty() || record.id().equals(idFilter.orElseThrow()))
+                    .filter(record -> guidFilter.isEmpty() || record.guid().equals(guidFilter.orElseThrow()))
+                    .filter(record ->
+                            nameFilter.isEmpty() || containsIgnoreCase(record.displayName(), nameFilter.orElseThrow()))
+                    .filter(record -> query.accept(record.id(), record.guid(), record.displayName()))
+                    .toList();
+            return query.finish(
+                    linked(
+                            entry("ok", true),
+                            entry("count", records.size()),
+                            entry(
+                                    "clipMasks",
+                                    records.stream()
+                                            .map(McpTools::clipMaskRecord)
+                                            .toList())),
+                    snapshot);
+        });
+    }
+
+    private static McpListQuery listQuery(final Map<String, Object> arguments) {
+        try {
+            return new McpListQuery(arguments);
+        } catch (IllegalArgumentException failure) {
+            throw new ToolInputException(safeMessage(failure));
+        }
     }
 
     private static final class ModelObjectHierarchy {

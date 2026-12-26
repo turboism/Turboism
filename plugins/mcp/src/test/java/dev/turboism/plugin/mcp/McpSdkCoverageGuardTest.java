@@ -221,7 +221,8 @@ final class McpSdkCoverageGuardTest {
                         Map.entry(
                                 McpDeformerLifecycleDomain.DELETE_AND_REFLECT,
                                 Set.of(McpDeformerLifecycleDomain.OP_DELETE_AND_REFLECT)),
-                        Map.entry(McpAnimationDomain.RESOURCE_WRITE, Set.of("animation_resource_write")));
+                        Map.entry(McpAnimationDomain.RESOURCE_WRITE, Set.of("animation_resource_write")),
+                        Map.entry(McpAnimationDomain.BOOKMARK_WRITE, Set.of("animation_bookmark_write")));
                 final Set<String> ops = allowedUndoable.get(row.get("endpoint"));
                 assertNotNull(ops, "Unexpected MCP_WRITE_UNDOABLE endpoint: " + row.get("endpoint"));
                 assertTrue(

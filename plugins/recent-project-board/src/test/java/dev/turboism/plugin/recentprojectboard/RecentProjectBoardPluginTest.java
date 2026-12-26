@@ -147,6 +147,44 @@ final class RecentProjectBoardPluginTest {
                 "closing an animation document must refresh the board");
     }
 
+    @Test
+    void documentLifecycleAfterEventsRefreshBoardForModelAndAnimationOperations() {
+        final RecentFileSummary model = new RecentFileSummary(new RecentFileId("model-1"), "Hero.cmo3");
+        final RecordingRecentFiles recentFiles = new RecordingRecentFiles(List.of(model));
+        final List<EmbeddedPanelContribution> contributions = new CopyOnWriteArrayList<>();
+        final RecentProjectBoardPlugin plugin = new RecentProjectBoardPlugin();
+
+        plugin.init(context(recentFiles, uiHost(contributions), new ArrayList<>()));
+        plugin.enable();
+
+        for (DocumentKind kind : List.of(DocumentKind.MODEL, DocumentKind.ANIMATION_SCENE)) {
+            for (ProjectDocumentLifecycleEvent.Operation op : List.of(
+                    ProjectDocumentLifecycleEvent.Operation.OPEN,
+                    ProjectDocumentLifecycleEvent.Operation.CREATE,
+                    ProjectDocumentLifecycleEvent.Operation.SAVE,
+                    ProjectDocumentLifecycleEvent.Operation.CLOSE)) {
+                final EmbeddedPanelContribution before = contributions.get(contributions.size() - 1);
+                plugin.onProjectDocumentLifecycle(
+                        new ProjectDocumentLifecycleEvent.After(op, true, Optional.of("doc"), Optional.of(kind)));
+                assertTrue(
+                        contributions.get(contributions.size() - 1) != before,
+                        kind + " " + op + " must refresh the board");
+            }
+        }
+
+        final EmbeddedPanelContribution beforeIgnored = contributions.get(contributions.size() - 1);
+        plugin.onProjectDocumentLifecycle(new ProjectDocumentLifecycleEvent.Before(
+                ProjectDocumentLifecycleEvent.Operation.OPEN, Optional.of("doc"), Optional.of(DocumentKind.MODEL)));
+        plugin.onProjectDocumentLifecycle(new ProjectDocumentLifecycleEvent.After(
+                ProjectDocumentLifecycleEvent.Operation.OPEN,
+                false,
+                Optional.of("doc"),
+                Optional.of(DocumentKind.MODEL)));
+        assertTrue(
+                contributions.get(contributions.size() - 1) == beforeIgnored,
+                "non-After and failed document events must not refresh");
+    }
+
     private static boolean containsHostImage(final PanelView view, final PanelView.HostImageKind kind) {
         if (view instanceof PanelView.HostImage image) {
             return image.kind() == kind;

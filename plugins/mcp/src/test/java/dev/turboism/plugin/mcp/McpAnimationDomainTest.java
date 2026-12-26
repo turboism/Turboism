@@ -1050,6 +1050,193 @@ class McpAnimationDomainTest {
         assertTrue(properties.get("action").toString().contains("setSceneTrackSettings"));
     }
 
+    @Test
+    void bookmarkToolsAdvertiseEveryReviewedVersionAndFailClosedWithoutABoundHost() {
+        final var fixture = new Fixture();
+        for (String toolName : List.of(McpAnimationDomain.BOOKMARK_READ, McpAnimationDomain.BOOKMARK_WRITE)) {
+            final var registration = fixture.catalog.registration(toolName);
+            assertEquals(McpExecutionAffinity.UI_THREAD, registration.affinity(), toolName + " affinity");
+            assertEquals(21, registration.versionSupport().supportedVersions().size(), toolName + " versions");
+            assertTrue(registration.versionSupport().supportedVersions().contains("5.0.00"), toolName);
+            assertTrue(registration.versionSupport().supportedVersions().contains("5.1.03"), toolName);
+            assertTrue(registration.versionSupport().supportedVersions().contains("5.2.00"), toolName);
+            assertTrue(registration.versionSupport().supportedVersions().contains("5.3.05"), toolName);
+        }
+        assertEquals(
+                "cubism.editor-model.animation-parameter-bookmark.read",
+                fixture.catalog
+                        .registration(McpAnimationDomain.BOOKMARK_READ)
+                        .versionSupport()
+                        .providerCapabilityId());
+        assertEquals(
+                "cubism.editor-model.animation-parameter-bookmark.write",
+                fixture.catalog
+                        .registration(McpAnimationDomain.BOOKMARK_WRITE)
+                        .versionSupport()
+                        .providerCapabilityId());
+        assertEquals(
+                McpOperationEffect.UNDOABLE_WRITE,
+                fixture.catalog.registration(McpAnimationDomain.BOOKMARK_WRITE).effect());
+
+        final var read = fixture.call(McpAnimationDomain.BOOKMARK_READ, Map.of());
+        assertEquals(Boolean.FALSE, read.get("ok"));
+        assertEquals("UNAVAILABLE", read.get("error"));
+
+        final var write = fixture.call(
+                McpAnimationDomain.BOOKMARK_WRITE,
+                Map.of(
+                        "operationId",
+                        "op-bookmark-1",
+                        "action",
+                        "createLabel",
+                        "trackGuid",
+                        "track-1",
+                        "title",
+                        "Face",
+                        "paramIds",
+                        List.of("ParamAngleX")));
+        assertEquals(Boolean.FALSE, write.get("ok"));
+        assertNotNull(write.get("error"));
+    }
+
+    @Test
+    void bookmarkReadAndCopyLabelsValidateInputAndOutputSchemas() {
+        final var fixture = new Fixture();
+        fixture.bookmarkService = new dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService() {
+            private ParameterBookmarkSceneSnapshot snapshot() {
+                return new ParameterBookmarkSceneSnapshot(
+                        "Scene1",
+                        "scene-1",
+                        List.of("track-1"),
+                        List.of(new ParameterBookmarkTrackSnapshot(
+                                "track-1",
+                                "Model",
+                                List.of(new ParameterBookmarkSnapshot(
+                                        0,
+                                        "Face",
+                                        List.of(new ParameterId("ParamAngleX")),
+                                        new ParameterBookmarkPosition(
+                                                new Point2(1F, 2F),
+                                                new Point2(3F, 4F),
+                                                new Point2(0.5F, 0.5F),
+                                                10,
+                                                20))))));
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot scene() {
+                return snapshot();
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot scene(final String sceneName) {
+                return snapshot();
+            }
+
+            @Override
+            public List<ParameterBookmarkSceneSnapshot> scenes() {
+                return List.of(snapshot());
+            }
+
+            @Override
+            public ParameterBookmarkSnapshot createLabel(final ParameterBookmarkCreateRequest request) {
+                fixture.calls.add("bookmark.create:" + request.trackGuid() + ":" + request.title());
+                return new ParameterBookmarkSnapshot(0, request.title(), request.paramIds(), request.position());
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot renameLabel(
+                    final String sceneName, final String trackGuid, final int labelIndex, final String title) {
+                return snapshot();
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot updateLabelParameters(
+                    final String sceneName,
+                    final String trackGuid,
+                    final int labelIndex,
+                    final List<ParameterId> paramIds) {
+                return snapshot();
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot updateLabelPosition(
+                    final String sceneName,
+                    final String trackGuid,
+                    final int labelIndex,
+                    final ParameterBookmarkPosition position) {
+                return snapshot();
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot deleteLabel(
+                    final String sceneName, final String trackGuid, final int labelIndex) {
+                return snapshot();
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot moveLabel(
+                    final String sceneName, final String trackGuid, final int fromIndex, final int toIndex) {
+                return snapshot();
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot moveCarrierTrack(
+                    final String sceneName, final String trackGuid, final int toIndex) {
+                return snapshot();
+            }
+
+            @Override
+            public ParameterBookmarkCopyResult copyLabels(final ParameterBookmarkCopyRequest request) {
+                fixture.calls.add("bookmark.copy:" + request.sourceTrackGuid() + ":" + request.targetTrackGuids());
+                return new ParameterBookmarkCopyResult(
+                        1,
+                        0,
+                        List.of(new ParameterBookmarkCopyTarget(
+                                "track-2", List.of("Face"), List.of(), List.of(new ParameterId("ParamMissing")))));
+            }
+        };
+
+        final var read = fixture.call(McpAnimationDomain.BOOKMARK_READ, Map.of("sceneGuid", "scene-1"));
+        assertEquals(Boolean.TRUE, read.get("ok"));
+        assertEquals(List.of("track-1"), read.get("carrierTrackGuids"));
+
+        final var create = fixture.call(
+                McpAnimationDomain.BOOKMARK_WRITE,
+                Map.of(
+                        "operationId",
+                        "op-bookmark-create-1",
+                        "action",
+                        "createLabel",
+                        "trackGuid",
+                        "track-1",
+                        "title",
+                        "Face",
+                        "paramIds",
+                        List.of("ParamAngleX")));
+        assertEquals(Boolean.TRUE, create.get("ok"));
+        assertTrue(fixture.calls.contains("bookmark.create:track-1:Face"));
+
+        final var copy = fixture.call(
+                McpAnimationDomain.BOOKMARK_WRITE,
+                Map.of(
+                        "operationId",
+                        "op-bookmark-copy-1",
+                        "action",
+                        "copyLabels",
+                        "sourceTrackGuid",
+                        "track-1",
+                        "targetTrackGuids",
+                        List.of("track-2"),
+                        "conflictPolicy",
+                        "SKIP_DUPLICATE_PARAMETERS"));
+        assertEquals(Boolean.TRUE, copy.get("ok"));
+        assertEquals(1, copy.get("affectedCount"));
+        assertEquals(0, copy.get("skippedCount"));
+        assertEquals(1, ((List<?>) copy.get("targets")).size());
+        assertTrue(fixture.calls.contains("bookmark.copy:track-1:[track-2]"));
+    }
+
     private static final class Fixture {
         final List<String> calls = new ArrayList<>();
         final List<PhysicsSettings.PhysicsBakeRequest> physicsBakeRequests = new ArrayList<>();
@@ -1057,6 +1244,7 @@ class McpAnimationDomainTest {
         boolean loopMotionEditAssistSupported = true;
         AnimationBezierHandle lastInHandle;
         AnimationBezierHandle lastOutHandle;
+        dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService bookmarkService;
         final McpAnimationDomain domain;
         final McpToolCatalog catalog;
 
@@ -1918,6 +2106,9 @@ class McpAnimationDomainTest {
                     CubismFacade.class.getClassLoader(), new Class<?>[] {CubismFacade.class}, (proxy, method, args) -> {
                         if ("model".equals(method.getName())) {
                             return modelAccess;
+                        }
+                        if ("animationParameterBookmarks".equals(method.getName()) && bookmarkService != null) {
+                            return bookmarkService;
                         }
                         throw new UnsupportedOperationException(method.getName());
                     });
