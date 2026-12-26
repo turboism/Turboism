@@ -23,7 +23,7 @@ import java.util.function.Consumer;
 
 /**
  * Captures preview thumbnails for recent files and serves them from an in-memory
- * copy of the disk cache. The disk cache ({@link PreviewCacheStore}) remains the
+ * copy of the disk cache. The disk cache ({@link PreviewCache}) remains the
  * source of truth across sessions; the memory map exists only so the popup renderer
  * can answer synchronously on the host UI thread.
  */

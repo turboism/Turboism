@@ -25,7 +25,9 @@ from __future__ import annotations
 
 import argparse
 from bisect import bisect_right
+import json
 import re
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -40,12 +42,38 @@ CORE_PRODUCTION_ROOTS = (
     "runtime/src/main/java",
     "runtime/src/tooling/java",
 )
+CORE_ROOT_TO_MODULE: dict[str, str] = {
+    "sdk/src/main/java": "sdk",
+    "core/contract/src/main/java": "core/contract",
+    "core/persistence/src/main/java": "core/persistence",
+    "core/compatibility-policy/src/main/java": "core/compatibility-policy",
+    "core/event-processor/src/main/java": "core/event-processor",
+    "bootstrap/src/main/java": "bootstrap",
+    "runtime/src/main/java": "runtime",
+    "runtime/src/tooling/java": "runtime/tooling",
+}
 PLUGIN_ROOT = "plugins"
-PLUGIN_REPORT_BUCKET = "plugins/*/src/main/java"
+PLUGIN_REPORT_BUCKET = "plugins/**/src/main/java"
 
-# Recorded ratchet ceilings for production Java sources (core + runtime tooling + plugins).
-# Lower these constants whenever suppressions are removed or documented.
-TOTAL_SUPPRESS_WARNINGS_MAXIMUM = 359
+# Recorded per-module ratchet ceilings for production Java sources (core + runtime tooling +
+# plugins). Unlisted plugins (including plugins/shared/*) default to 0. Lower entries whenever
+# suppressions are removed so no module can offset another module's regression.
+SUPPRESS_WARNINGS_MAXIMUM_BY_MODULE: dict[str, int] = {
+    "sdk": 6,
+    "core/contract": 0,
+    "core/persistence": 2,
+    "core/compatibility-policy": 0,
+    "core/event-processor": 0,
+    "bootstrap": 1,
+    "runtime": 303,
+    "runtime/tooling": 0,
+    "plugins/acp": 8,
+    "plugins/history-panel": 1,
+    "plugins/mcp": 34,
+    "plugins/model-import-3d": 3,
+    "plugins/parameter-lock": 1,
+}
+TOTAL_SUPPRESS_WARNINGS_MAXIMUM = sum(SUPPRESS_WARNINGS_MAXIMUM_BY_MODULE.values())
 UNDOCUMENTED_SUPPRESS_WARNINGS_MAXIMUM = 0
 
 SUPPRESS_WARNINGS_RE = re.compile(r"@(?:java\.lang\.)?SuppressWarnings\b")
@@ -241,8 +269,22 @@ def scan_java_text(relative_path: str, text: str) -> list[SuppressionFinding]:
     return findings
 
 
+def module_for_path(relative_path: str) -> str:
+    """Classifies a repository-relative Java path into its owning ratchet module bucket."""
+    for root_prefix, module_name in CORE_ROOT_TO_MODULE.items():
+        if relative_path.startswith(root_prefix + "/"):
+            return module_name
+    if relative_path.startswith(f"{PLUGIN_ROOT}/"):
+        parts = relative_path.split("/")
+        if len(parts) >= 3 and parts[1] == "shared":
+            return f"plugins/shared/{parts[2]}"
+        if len(parts) >= 2:
+            return f"plugins/{parts[1]}"
+    return "other"
+
+
 def scan_repository(repo_root: Path) -> list[SuppressionFinding]:
-    """Scans all production Java roots (core, runtime tooling, and plugins) under ``repo_root``."""
+    """Scans all production Java roots (core, runtime tooling, and plugins/**) under ``repo_root``."""
     findings: list[SuppressionFinding] = []
     for rel_root in CORE_PRODUCTION_ROOTS:
         root_dir = repo_root / rel_root
@@ -254,36 +296,65 @@ def scan_repository(repo_root: Path) -> list[SuppressionFinding]:
             findings.extend(scan_java_text(rel_path, text))
     plugins_dir = repo_root / PLUGIN_ROOT
     if plugins_dir.is_dir():
-        for plugin_dir in sorted(plugins_dir.iterdir()):
-            src_main = plugin_dir / "src" / "main" / "java"
-            if not src_main.is_dir():
+        for java_file in sorted(plugins_dir.rglob("*.java")):
+            rel_path = java_file.relative_to(repo_root).as_posix()
+            if "/src/main/java/" not in rel_path:
                 continue
-            for java_file in sorted(src_main.rglob("*.java")):
-                rel_path = java_file.relative_to(repo_root).as_posix()
-                text = java_file.read_text(encoding="utf-8")
-                findings.extend(scan_java_text(rel_path, text))
+            text = java_file.read_text(encoding="utf-8")
+            findings.extend(scan_java_text(rel_path, text))
     return findings
 
 
 def evaluate_ratchet(
     findings: list[SuppressionFinding],
-    total_maximum: int,
-    undocumented_maximum: int,
+    total_maximum: int | None = None,
+    undocumented_maximum: int = UNDOCUMENTED_SUPPRESS_WARNINGS_MAXIMUM,
+    module_maximums: dict[str, int] | None = None,
 ) -> tuple[int, list[str]]:
-    """Evaluates total and undocumented suppression counts against ratchet ceilings."""
+    """Evaluates per-module (or legacy scalar total) and undocumented suppression ceilings."""
     total = len(findings)
     undocumented = [f for f in findings if not f.has_rationale]
     undoc_count = len(undocumented)
     messages: list[str] = []
     failed = False
+    lowered = False
 
-    if total > total_maximum:
-        failed = True
-        added = total - total_maximum
-        messages.append(
-            f"FAIL: {added} new @SuppressWarnings annotation(s): "
-            f"{total} total exceeds the recorded maximum of {total_maximum}"
+    if total_maximum is not None:
+        if total > total_maximum:
+            failed = True
+            added = total - total_maximum
+            messages.append(
+                f"FAIL: {added} new @SuppressWarnings annotation(s): "
+                f"{total} total exceeds the recorded maximum of {total_maximum}"
+            )
+    else:
+        ceilings = (
+            module_maximums if module_maximums is not None else SUPPRESS_WARNINGS_MAXIMUM_BY_MODULE
         )
+        by_module: dict[str, list[SuppressionFinding]] = {mod: [] for mod in ceilings}
+        for finding in findings:
+            mod = module_for_path(finding.path)
+            by_module.setdefault(mod, []).append(finding)
+
+        for mod in sorted(by_module):
+            mod_findings = by_module[mod]
+            ceiling = ceilings.get(mod, 0)
+            if len(mod_findings) > ceiling:
+                failed = True
+                added = len(mod_findings) - ceiling
+                messages.append(
+                    f"FAIL: {added} new @SuppressWarnings annotation(s) in {mod}: "
+                    f"{len(mod_findings)} exceeds the recorded maximum of {ceiling}"
+                )
+                for finding in mod_findings[:10]:
+                    messages.append(f"  {finding.path}:{finding.line}: {finding.snippet}")
+            elif len(mod_findings) < ceiling:
+                lowered = True
+                messages.append(
+                    f"FAIL: @SuppressWarnings count in {mod} is down to {len(mod_findings)}; "
+                    f"lower SUPPRESS_WARNINGS_MAXIMUM_BY_MODULE[{mod!r}] to {len(mod_findings)} "
+                    "so the ratchet keeps holding"
+                )
 
     if undoc_count > undocumented_maximum:
         failed = True
@@ -298,8 +369,7 @@ def evaluate_ratchet(
     if failed:
         return 1, messages
 
-    lowered = False
-    if total < total_maximum:
+    if total_maximum is not None and total < total_maximum:
         lowered = True
         messages.append(
             f"FAIL: total @SuppressWarnings count is down to {total}; lower "
@@ -343,8 +413,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--total-maximum",
         type=int,
-        default=TOTAL_SUPPRESS_WARNINGS_MAXIMUM,
-        help="Override TOTAL_SUPPRESS_WARNINGS_MAXIMUM (for tests).",
+        default=None,
+        help="Override scalar total ceiling instead of per-module ceilings (for tests).",
+    )
+    parser.add_argument(
+        "--module-maximums",
+        type=str,
+        default=None,
+        help="JSON object overriding per-module ceilings (for tests).",
     )
     parser.add_argument(
         "--undocumented-maximum",
@@ -362,26 +438,40 @@ def main(argv: list[str] | None = None) -> int:
         print(f"total: {len(findings)}")
         print(f"documented: {len(findings) - len(undocumented)}")
         print(f"undocumented: {len(undocumented)}")
-        by_root: dict[str, list[SuppressionFinding]] = {}
+        by_module: dict[str, list[SuppressionFinding]] = {}
         for f in findings:
-            if f.path.startswith(f"{PLUGIN_ROOT}/"):
-                root = PLUGIN_REPORT_BUCKET
-            else:
-                root = next(
-                    (r for r in CORE_PRODUCTION_ROOTS if f.path.startswith(r + "/")), "other"
-                )
-            by_root.setdefault(root, []).append(f)
-        for root in (*CORE_PRODUCTION_ROOTS, PLUGIN_REPORT_BUCKET):
-            items = by_root.get(root, [])
+            by_module.setdefault(module_for_path(f.path), []).append(f)
+        ordered_modules = list(CORE_ROOT_TO_MODULE.values())
+        plugin_modules = sorted(
+            {
+                mod
+                for mod in (*SUPPRESS_WARNINGS_MAXIMUM_BY_MODULE, *by_module)
+                if mod.startswith("plugins/")
+            }
+        )
+        for mod in (*ordered_modules, *plugin_modules):
+            items = by_module.get(mod, [])
             undoc = sum(1 for item in items if not item.has_rationale)
-            print(f"  {root}: total={len(items)}, undocumented={undoc}")
+            ceiling = SUPPRESS_WARNINGS_MAXIMUM_BY_MODULE.get(mod, 0)
+            print(f"  {mod}: total={len(items)}/{ceiling}, undocumented={undoc}")
         return 0
 
     if args.ratchet:
+        module_maximums: dict[str, int] | None = None
+        if args.module_maximums:
+            try:
+                parsed = json.loads(args.module_maximums)
+                if not isinstance(parsed, dict):
+                    raise ValueError("must be a JSON object")
+                module_maximums = {str(mod): int(val) for mod, val in parsed.items()}
+            except (ValueError, TypeError, json.JSONDecodeError) as error:
+                print(f"FAIL: invalid --module-maximums: {error}", file=sys.stderr)
+                return 2
         code, messages = evaluate_ratchet(
             findings,
             total_maximum=args.total_maximum,
             undocumented_maximum=args.undocumented_maximum,
+            module_maximums=module_maximums,
         )
         for msg in messages:
             print(msg)

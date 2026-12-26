@@ -1006,16 +1006,33 @@ def case_missing_param_and_return_tags(root: Path) -> None:
 
 
 def case_package_info_check(root: Path) -> None:
-    """Every non-empty package directory in PRODUCTION_ROOTS needs a documented package-info.java."""
+    """Every non-empty production package directory (including plugins and plugins/shared/*) needs a documented package-info.java."""
     write(
         root,
         "plugins/demo/src/main/java/dev/turboism/demo/PluginOnly.java",
         "package dev.turboism.demo;\n\n/** Doc. */\npublic final class PluginOnly { }\n",
     )
+    write(
+        root,
+        "plugins/shared/psd/src/main/java/dev/turboism/plugin/psd/SharedOnly.java",
+        "package dev.turboism.plugin.psd;\n\n/** Doc. */\npublic final class SharedOnly { }\n",
+    )
+    write(
+        root,
+        "plugins/demo/src/test/java/dev/turboism/demo/PluginTest.java",
+        "package dev.turboism.demo;\n\nclass PluginTest { }\n",
+    )
     result = run(root, "javadoc-packages")
-    assert result.returncode == 1, "missing package-info.java in sdk must fail"
+    assert result.returncode == 1, "missing package-info.java in sdk and plugins must fail"
     assert "missing package-info.java: sdk/src/main/java/dev/turboism/sample" in result.stdout
-    assert "plugins/demo" not in result.stdout
+    assert (
+        "missing package-info.java: plugins/demo/src/main/java/dev/turboism/demo" in result.stdout
+    )
+    assert (
+        "missing package-info.java: plugins/shared/psd/src/main/java/dev/turboism/plugin/psd"
+        in result.stdout
+    )
+    assert "src/test/java" not in result.stdout
 
     # An undocumented package-info.java must still fail.
     write(
@@ -1023,15 +1040,31 @@ def case_package_info_check(root: Path) -> None:
         "sdk/src/main/java/dev/turboism/sample/package-info.java",
         "/* Not Javadoc. */\npackage dev.turboism.sample;\n",
     )
+    write(
+        root,
+        "plugins/demo/src/main/java/dev/turboism/demo/package-info.java",
+        "/* Not Javadoc. */\npackage dev.turboism.demo;\n",
+    )
+    write(
+        root,
+        "plugins/shared/psd/src/main/java/dev/turboism/plugin/psd/package-info.java",
+        "/** Shared PSD package overview. */\npackage dev.turboism.plugin.psd;\n",
+    )
     result = run(root, "javadoc-packages")
     assert result.returncode == 1, "undocumented package-info.java must fail"
     assert "undocumented package-info.java for dev.turboism.sample" in result.stdout
+    assert "undocumented package-info.java for dev.turboism.demo" in result.stdout
 
-    # A documented package-info.java must pass.
+    # Documented package-info.java files across sdk and plugins must pass.
     write(
         root,
         "sdk/src/main/java/dev/turboism/sample/package-info.java",
         "/** Sample package overview. */\npackage dev.turboism.sample;\n",
+    )
+    write(
+        root,
+        "plugins/demo/src/main/java/dev/turboism/demo/package-info.java",
+        "/** Demo plugin package overview. */\npackage dev.turboism.demo;\n",
     )
     result = run(root, "javadoc-packages")
     assert result.returncode == 0, f"documented package-info.java must pass, got:\n{result.stdout}"
@@ -1515,6 +1548,196 @@ def case_runtime_subdomain_depth_ratchets(root: Path) -> None:
     )
     assert "new javadoc-constructors finding(s) in runtime/ui" in regressed.stdout
     assert "JAVADOC_RUNTIME_CONSTRUCTOR_BACKLOG_BY_SUBDOMAIN['adapter']" in regressed.stdout
+
+
+def case_plugin_depth_and_package_ratchets(root: Path) -> None:
+    """Per-plugin ratchets isolate plugins and shared plugin libraries from each other."""
+    import json
+
+    write(
+        root,
+        "sdk/src/main/java/dev/turboism/sample/package-info.java",
+        "/** Sample package. */\npackage dev.turboism.sample;\n",
+    )
+    write(
+        root,
+        "plugins/alpha/src/main/java/dev/turboism/alpha/AlphaThing.java",
+        "package dev.turboism.alpha;\n\n"
+        "/** Documented. */\n"
+        "public final class AlphaThing {\n"
+        "    public AlphaThing() { }\n"
+        "}\n",
+    )
+    write(
+        root,
+        "plugins/shared/psd/src/main/java/dev/turboism/plugin/psd/PsdThing.java",
+        "package dev.turboism.plugin.psd;\n\n"
+        "/** Documented. */\n"
+        "public final class PsdThing {\n"
+        "    /** Documented constructor. */\n"
+        "    public PsdThing() { }\n"
+        "}\n",
+    )
+    mod_overrides = json.dumps(
+        {"javadoc-constructors": {"plugins": 1}, "javadoc-packages": {"plugins": 2}}
+    )
+    plug_overrides = json.dumps(
+        {
+            "javadoc-constructors": {"alpha": 1, "shared/psd": 0},
+            "javadoc-packages": {"alpha": 1, "shared/psd": 1},
+        }
+    )
+    hold = subprocess.run(
+        [
+            sys.executable,
+            str(CHECKER),
+            str(root),
+            "--ratchet",
+            "--rules",
+            "javadoc-constructors,javadoc-packages",
+            "--module-backlog-maximums",
+            mod_overrides,
+            "--plugin-backlog-maximums",
+            plug_overrides,
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert hold.returncode == 0, f"per-plugin match must pass, got:\n{hold.stdout}\n{hold.stderr}"
+
+    # Moving the undocumented constructor from alpha to shared/psd must fail even with total=1.
+    write(
+        root,
+        "plugins/alpha/src/main/java/dev/turboism/alpha/AlphaThing.java",
+        "package dev.turboism.alpha;\n\n"
+        "/** Documented. */\n"
+        "public final class AlphaThing {\n"
+        "    /** Documented constructor. */\n"
+        "    public AlphaThing() { }\n"
+        "}\n",
+    )
+    write(
+        root,
+        "plugins/shared/psd/src/main/java/dev/turboism/plugin/psd/PsdThing.java",
+        "package dev.turboism.plugin.psd;\n\n"
+        "/** Documented. */\n"
+        "public final class PsdThing {\n"
+        "    public PsdThing() { }\n"
+        "}\n",
+    )
+    regressed = subprocess.run(
+        [
+            sys.executable,
+            str(CHECKER),
+            str(root),
+            "--ratchet",
+            "--rules",
+            "javadoc-constructors,javadoc-packages",
+            "--module-backlog-maximums",
+            mod_overrides,
+            "--plugin-backlog-maximums",
+            plug_overrides,
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert regressed.returncode == 1, (
+        "shared/psd regression must fail even when total plugins count is unchanged"
+    )
+    assert "new javadoc-constructors finding(s) in plugins/shared/psd" in regressed.stdout
+    assert "plugins['alpha']['constructors']" in regressed.stdout
+
+    # --report must list per-plugin counts.
+    report = run(root, "javadoc-constructors,javadoc-packages", extra=["--report"])
+    assert report.returncode == 0, f"--report must exit 0, got:\n{report.stderr}"
+    assert "plugins/shared/psd:" in report.stdout
+
+
+def case_stale_doclint_relaxation_fails_closed(root: Path) -> None:
+    """Zero-debt :runtime or plugin must fail closed if build.gradle.kts still relaxes doclintGroups."""
+    import json
+
+    write(
+        root,
+        "runtime/build.gradle.kts",
+        'turboismJavadoc {\n    doclintGroups.set("syntax,reference,html")\n}\n',
+    )
+    write(
+        root,
+        "plugins/demo/build.gradle.kts",
+        'turboismJavadoc {\n    doclintGroups.set("syntax,reference,html")\n}\n',
+    )
+    zero_mod = json.dumps(
+        {
+            "javadoc-constructors": {"runtime": 0, "plugins": 0},
+            "javadoc-members": {"runtime": 0, "plugins": 0},
+            "javadoc-tags": {"sdk": 1, "runtime": 0, "plugins": 0},
+        }
+    )
+    zero_sub = json.dumps(
+        {
+            "javadoc-constructors": {"adapter": 0},
+            "javadoc-members": {"adapter": 0},
+            "javadoc-tags": {"adapter": 0},
+        }
+    )
+    zero_plug = json.dumps(
+        {
+            "javadoc-constructors": {"demo": 0},
+            "javadoc-members": {"demo": 0},
+            "javadoc-tags": {"demo": 0},
+        }
+    )
+    stale = subprocess.run(
+        [
+            sys.executable,
+            str(CHECKER),
+            str(root),
+            "--ratchet",
+            "--rules",
+            "javadoc-constructors,javadoc-members,javadoc-tags",
+            "--module-backlog-maximums",
+            zero_mod,
+            "--runtime-subdomain-backlog-maximums",
+            zero_sub,
+            "--plugin-backlog-maximums",
+            zero_plug,
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert stale.returncode == 1, "stale doclint relaxation at zero backlog must fail closed"
+    assert (
+        "runtime/build.gradle.kts still sets doclintGroups.set('syntax,reference,html')"
+        in stale.stdout
+    )
+    assert (
+        "plugins/demo/build.gradle.kts still sets doclintGroups.set('syntax,reference,html')"
+        in stale.stdout
+    )
+
+    # Removing the transitional blocks restores a passing ratchet.
+    write(root, "runtime/build.gradle.kts", "// strict -Xdoclint:all inherited\n")
+    write(root, "plugins/demo/build.gradle.kts", "// strict -Xdoclint:all inherited\n")
+    clean = subprocess.run(
+        [
+            sys.executable,
+            str(CHECKER),
+            str(root),
+            "--ratchet",
+            "--rules",
+            "javadoc-constructors,javadoc-members,javadoc-tags",
+            "--module-backlog-maximums",
+            zero_mod,
+            "--runtime-subdomain-backlog-maximums",
+            zero_sub,
+            "--plugin-backlog-maximums",
+            zero_plug,
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert clean.returncode == 0, f"removing stale relaxations must pass, got:\n{clean.stdout}"
 
 
 def case_python_runtime_docstrings(root: Path) -> None:
@@ -2302,6 +2525,8 @@ CASES = (
     case_depth_ratchet_ceilings,
     case_per_module_depth_ratchets,
     case_runtime_subdomain_depth_ratchets,
+    case_plugin_depth_and_package_ratchets,
+    case_stale_doclint_relaxation_fails_closed,
     case_python_runtime_docstrings,
     case_no_timers_rejects_forbidden_primitives,
     case_no_timers_ignores_comments_strings_and_tests,

@@ -66,8 +66,28 @@ val spotlessCheckTasks = provider {
         .map { if (it == rootProject) ":spotlessCheck" else "${it.path}:spotlessCheck" }
 }
 
+val sharedPluginJavadocTasks = provider {
+    subprojects
+        .filter {
+            it.path.startsWith(":plugins:shared:") &&
+                it.childProjects.isEmpty() &&
+                it.tasks.findByName("javadoc") != null
+        }
+        .map { "${it.path}:javadoc" }
+}
+
+val allPluginJavadocTasks = provider {
+    subprojects
+        .filter {
+            it.path.startsWith(":plugins:") &&
+                it.childProjects.isEmpty() &&
+                it.tasks.findByName("javadoc") != null
+        }
+        .map { "${it.path}:javadoc" }
+}
+
 /*
- * The tokens are the four dynamic collections the manifest cannot name statically. Loading fails
+ * The tokens are the dynamic collections the manifest cannot name statically. Loading fails
  * closed both ways: a member naming a token this map does not bind, and a bound token no member
  * names, both break the build instead of silently shrinking a gate.
  */
@@ -76,6 +96,8 @@ val gateTokens: Map<String, Any> =
         "@all-module-classes" to productionClasses,
         "@all-module-tests" to ordinaryTestTasks,
         "@all-module-spotless" to spotlessCheckTasks,
+        "@shared-plugin-javadoc" to sharedPluginJavadocTasks,
+        "@all-plugin-javadoc" to allPluginJavadocTasks,
         // Registered on demand by TurboismPluginExtension.verifySubscriberCatalog; the live
         // collection
         // keeps devCheck wired without a hardcoded plugin list and matches nothing if it is not.

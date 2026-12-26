@@ -131,13 +131,59 @@ abstract class TurboismJavadocExtension {
 
 val turboismJavadoc = extensions.create<TurboismJavadocExtension>("turboismJavadoc")
 
+fun pluginJavadocDepthBacklog(projectPath: String): Int {
+    if (!projectPath.startsWith(":plugins:")) {
+        return 0
+    }
+    val pluginKey = projectPath.removePrefix(":plugins:").replace(':', '/')
+    val backlogText =
+        providers
+            .fileContents(
+                rootProject.layout.projectDirectory.file("scripts/test/javadoc-plugin-backlog.json")
+            )
+            .asText
+            .orNull ?: return 0
+    @Suppress("UNCHECKED_CAST")
+    val parsed = groovy.json.JsonSlurper().parseText(backlogText) as? Map<String, Any?> ?: return 0
+    @Suppress("UNCHECKED_CAST") val plugins = parsed["plugins"] as? Map<String, Any?> ?: return 0
+    @Suppress("UNCHECKED_CAST") val entry = plugins[pluginKey] as? Map<String, Any?> ?: return 0
+    val constructors = (entry["constructors"] as? Number)?.toInt() ?: 0
+    val members = (entry["members"] as? Number)?.toInt() ?: 0
+    val tags = (entry["tags"] as? Number)?.toInt() ?: 0
+    return constructors + members + tags
+}
+
+val pluginDepthBacklog = pluginJavadocDepthBacklog(project.path)
+
+if (project.path.startsWith(":plugins:") && pluginDepthBacklog > 0) {
+    turboismJavadoc.doclintGroups.convention("syntax,reference,html")
+    turboismJavadoc.transitionalRelaxationReason.convention(
+        "Transitional gate while ${project.path} Javadoc depth backlog ($pluginDepthBacklog) " +
+            "burns down to zero in scripts/test/javadoc-plugin-backlog.json; automatically " +
+            "upgrades to -Xdoclint:all -Xwerror once constructors, members, and tags reach 0."
+    )
+}
+
 afterEvaluate {
     val groups = turboismJavadoc.doclintGroups.get().trim()
     val relaxationReason = turboismJavadoc.transitionalRelaxationReason.get().trim()
+    val isPlugin = project.path.startsWith(":plugins:")
     if (groups != "all") {
-        require(project.path == ":runtime") {
-            "Relaxing -Xdoclint from 'all' is prohibited for ${project.path}; " +
-                "only :runtime may use a transitional doclint relaxation."
+        require(project.path == ":runtime" || (isPlugin && pluginDepthBacklog > 0)) {
+            if (isPlugin) {
+                "Relaxing -Xdoclint from 'all' is prohibited for ${project.path} because its " +
+                    "Javadoc depth backlog in scripts/test/javadoc-plugin-backlog.json is 0; " +
+                    "remove the transitional turboismJavadoc relaxation block so it inherits " +
+                    "-Xdoclint:all -Xwerror."
+            } else {
+                "Relaxing -Xdoclint from 'all' is prohibited for ${project.path}; " +
+                    "only :runtime and plugins with remaining depth backlog in " +
+                    "scripts/test/javadoc-plugin-backlog.json may use a transitional doclint relaxation."
+            }
+        }
+        require(groups == "syntax,reference,html") {
+            "Transitional -Xdoclint relaxation on ${project.path} must keep " +
+                "'syntax,reference,html' enabled (found '$groups')."
         }
         require(relaxationReason.isNotEmpty()) {
             "Transitional -Xdoclint relaxation on ${project.path} must declare " +
