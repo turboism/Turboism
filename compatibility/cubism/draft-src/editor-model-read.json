@@ -14245,6 +14245,48 @@
         "template": 16
       }
     ],
+    "cubism.editor-history.semantic.part-form.source": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.alias-form.source": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.effect-parameter-groups.groups": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.controller-extension.control-points": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.controller-extension.control-curves": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.controller-extension.edit-level": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.controller-extension.locking": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
     "cubism.editor-history.semantic.basic-data.target-deformer-guid": [
       {
         "versions": "5.0.00-5.3.05",

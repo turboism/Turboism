@@ -1192,6 +1192,26 @@
     "category": "CORE",
     "operations": [ "SET" ],
     "i18nKey": "history.property.sprite-data"
+  }, {
+    "name": "defaultValue",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.default-value"
+  }, {
+    "name": "minValue",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.min-value"
+  }, {
+    "name": "maxValue",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.max-value"
+  }, {
+    "name": "repeat",
+    "category": "CORE",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.repeat"
   } ],
   "degradations": [ {
     "code": "history.detail.group-truncated",

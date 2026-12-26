@@ -163,6 +163,7 @@ history.property.curve-type
 history.property.default-order
 history.property.default-parameter-curve-type
 history.property.default-part-curve-type
+history.property.default-value
 history.property.div-num
 history.property.drag-on
 history.property.draw-order
@@ -209,7 +210,9 @@ history.property.locked
 history.property.locked-in-hierarchy
 history.property.loop-motion-edit-assist
 history.property.marker
+history.property.max-value
 history.property.mesh-topology
+history.property.min-value
 history.property.model-image
 history.property.morph-editor-state
 history.property.movie-attr
@@ -234,6 +237,7 @@ history.property.reference-object-guid
 history.property.reflect-x
 history.property.reflect-y
 history.property.relocator-index
+history.property.repeat
 history.property.rotate3d
 history.property.row
 history.property.scale

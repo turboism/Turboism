@@ -250,6 +250,63 @@ public final class EditorHistorySemanticSelectorContract {
                     "cubism.editor-model.glue-form.intensity"),
             Set.of());
 
+    /** Required all-version selectors for {@code CPartForm} (5.0.00+). */
+    public static final Set<String> PART_FORM_REQUIRED_ALIASES = union(
+            FORM_CONTEXT_ALIASES,
+            Set.of(
+                    "cubism.editor-model.part-form.class",
+                    "cubism.editor-history.semantic.part-form.source",
+                    "cubism.editor-model.part-form.draw-order",
+                    "cubism.editor-model.part-source.class",
+                    "cubism.editor-model.part-source.id",
+                    "cubism.editor-model.part-id.value"),
+            Set.of());
+
+    /** Optional Cubism 5.3.00+ selectors for {@code CPartForm} opacity and blend colors. */
+    public static final Set<String> PART_FORM_53_OPTIONAL_ALIASES = Set.of(
+            "cubism.editor-model.part-form.opacity",
+            "cubism.editor-model.part-form.multiply-color",
+            "cubism.editor-model.part-form.screen-color",
+            "cubism.editor-model.float-color.red",
+            "cubism.editor-model.float-color.green",
+            "cubism.editor-model.float-color.blue");
+
+    /** Optional Cubism 5.3.00+ selectors for {@code CAliasForm}; fails closed on 5.0.00-5.2.03. */
+    public static final Set<String> ALIAS_FORM_REQUIRED_ALIASES = union(
+            FORM_CONTEXT_ALIASES,
+            Set.of(
+                    "cubism.editor-model.alias-form.class",
+                    "cubism.editor-history.semantic.alias-form.source",
+                    "cubism.editor-model.alias-form.draw-order",
+                    "cubism.editor-model.alias-form.opacity",
+                    "cubism.editor-model.alias-form.multiply-color",
+                    "cubism.editor-model.alias-form.screen-color",
+                    "cubism.editor-model.alias-source.class"),
+            Set.of());
+
+    /** Required all-version selectors for {@code CParameterSource} SimpleUndo snapshot decoding. */
+    public static final Set<String> PARAMETER_SNAPSHOT_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.parameter-source.class",
+            "cubism.editor-model.parameter-source.id",
+            "cubism.editor-model.parameter-source.name",
+            "cubism.editor-model.parameter-source.default",
+            "cubism.editor-model.parameter-source.minimum",
+            "cubism.editor-model.parameter-source.maximum",
+            "cubism.editor-model.parameter-source.repeat",
+            "cubism.editor-model.id.value");
+
+    /** Required all-version selectors for {@code CParameterGroup} SimpleUndo snapshot decoding. */
+    public static final Set<String> PARAMETER_GROUP_SNAPSHOT_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.parameter-group.class",
+            "cubism.editor-model.parameter-group.id",
+            "cubism.editor-model.parameter-group.name",
+            "cubism.editor-model.parameter-group.label-color",
+            "cubism.editor-model.id.value",
+            "cubism.editor-model.label-color.color",
+            "cubism.editor-model.color.red",
+            "cubism.editor-model.color.green",
+            "cubism.editor-model.color.blue");
+
     public static final Set<String> BASIC_DATA_REQUIRED_ALIASES = Set.of(
             "cubism.editor-history.semantic.basic-data.class",
             "cubism.editor-history.semantic.basic-data.original",
@@ -930,6 +987,9 @@ public final class EditorHistorySemanticSelectorContract {
             WARP_FORM_REQUIRED_ALIASES,
             ROTATION_FORM_REQUIRED_ALIASES,
             GLUE_FORM_REQUIRED_ALIASES,
+            PART_FORM_REQUIRED_ALIASES,
+            PARAMETER_SNAPSHOT_REQUIRED_ALIASES,
+            PARAMETER_GROUP_SNAPSHOT_REQUIRED_ALIASES,
             ADD_REMOVE_REQUIRED_ALIASES,
             ADD_REMOVE_PARAMETER_REQUIRED_ALIASES,
             ADD_REMOVE_PART_REQUIRED_ALIASES,
