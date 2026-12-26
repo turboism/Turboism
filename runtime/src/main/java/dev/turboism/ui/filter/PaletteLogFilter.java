@@ -68,9 +68,15 @@ final class PaletteFilterState {
     final Map<JComponent, Boolean> originalRowVisibility = new java.util.IdentityHashMap<>();
     volatile String filterText = "";
     volatile boolean refreshScheduled;
-    volatile String lastRawText = "";
     volatile String lastKeyword = "";
-    volatile String lastFiltered = "";
+    volatile int syncedSourceLength;
+    volatile boolean syncedEndsWithLineBreak;
+    volatile LogLevel lastSourceLevel = LogLevel.INFO;
+    volatile boolean fullRebuildRequired;
+    volatile String appliedLogKeyword = "";
+    volatile boolean appliedShowInfo = true;
+    volatile boolean appliedShowWarn = true;
+    volatile boolean appliedShowError = true;
     volatile DocumentListener sourceDocumentListener;
     volatile boolean mirroringToSource;
     volatile boolean attached;
@@ -276,6 +282,25 @@ final class PaletteLogFilter {
         button.repaint();
     }
 
+    /** Resets incremental log-sync metadata so detach, rebind, or filter exit leaves no stale offsets. */
+    static void resetLogSyncState(final PaletteFilterState state) {
+        state.syncedSourceLength = 0;
+        state.syncedEndsWithLineBreak = false;
+        state.lastSourceLevel = LogLevel.INFO;
+        state.fullRebuildRequired = false;
+        state.appliedLogKeyword = "";
+        state.appliedShowInfo = true;
+        state.appliedShowWarn = true;
+        state.appliedShowError = true;
+    }
+
+    private static void recordAppliedFilterCriteria(final PaletteFilterState state) {
+        state.appliedLogKeyword = state.filterText;
+        state.appliedShowInfo = state.showInfo;
+        state.appliedShowWarn = state.showWarn;
+        state.appliedShowError = state.showError;
+    }
+
     /**
      * Attaches the source-document listener and keeps Cubism's shared document active while
      * unfiltered so the docked log palette and double-click popup window stay synchronized.
@@ -289,6 +314,9 @@ final class PaletteLogFilter {
                 @Override
                 public void insertUpdate(final DocumentEvent event) {
                     if (!state.mirroringToSource && isFilterActive(state)) {
+                        if (event.getOffset() < state.syncedSourceLength) {
+                            state.fullRebuildRequired = true;
+                        }
                         scheduleLogRefresh(state);
                     }
                 }
@@ -296,20 +324,19 @@ final class PaletteLogFilter {
                 @Override
                 public void removeUpdate(final DocumentEvent event) {
                     if (!state.mirroringToSource && isFilterActive(state)) {
+                        state.fullRebuildRequired = true;
                         scheduleLogRefresh(state);
                     }
                 }
 
                 @Override
                 public void changedUpdate(final DocumentEvent event) {
-                    if (!state.mirroringToSource && isFilterActive(state)) {
-                        scheduleLogRefresh(state);
-                    }
+                    // Attribute-only updates do not alter log text content.
                 }
             };
             state.sourceDoc.addDocumentListener(state.sourceDocumentListener);
         }
-        state.lastRawText = "";
+        state.fullRebuildRequired = true;
         refreshFilteredLogText(state);
     }
 
@@ -350,31 +377,80 @@ final class PaletteLogFilter {
                 }
             }
             state.filteredDoc = null;
-            state.lastRawText = "";
-            state.lastKeyword = "";
-            state.lastFiltered = "";
+            resetLogSyncState(state);
             return;
         }
-        final String raw = readAllText(state.sourceDoc);
-        final String filteredText =
-                filterLogText(raw, state.filterText, state.showInfo, state.showWarn, state.showError);
-        if (state.filteredDoc != null
-                && pane.getDocument() == state.filteredDoc
-                && state.lastRawText.equals(raw)
-                && state.lastKeyword.equals(state.filterText)
-                && state.lastFiltered.equals(filteredText)) {
+
+        final int sourceLength = state.sourceDoc.getLength();
+        final boolean criteriaUnchanged = state.appliedLogKeyword.equals(state.filterText)
+                && state.appliedShowInfo == state.showInfo
+                && state.appliedShowWarn == state.showWarn
+                && state.appliedShowError == state.showError;
+        final boolean hasInstalledFilteredDoc =
+                state.filteredDoc instanceof MirroredFilteredDocument && pane.getDocument() == state.filteredDoc;
+
+        // Branch 1: O(1) short-circuit when criteria and source length are unchanged.
+        if (hasInstalledFilteredDoc
+                && criteriaUnchanged
+                && !state.fullRebuildRequired
+                && sourceLength == state.syncedSourceLength) {
             return;
         }
-        state.lastRawText = raw;
-        state.lastKeyword = state.filterText;
-        state.lastFiltered = filteredText;
+
         final boolean tail = isAtTail(pane);
         final MirroredFilteredDocument filtered = state.filteredDoc instanceof MirroredFilteredDocument existing
                 ? existing
                 : new MirroredFilteredDocument(state);
         filtered.putProperty(javax.swing.text.DefaultEditorKit.EndOfLineStringProperty, DOCUMENT_LINE_SEPARATOR);
-        filtered.replaceAllInternal(filteredText);
+
+        // O(1) fast path when the source document has been cleared.
+        if (sourceLength == 0) {
+            if (filtered.getLength() > 0) {
+                filtered.replaceAllInternal("");
+            }
+            state.filteredDoc = filtered;
+            state.syncedSourceLength = 0;
+            state.syncedEndsWithLineBreak = false;
+            state.lastSourceLevel = LogLevel.INFO;
+            state.fullRebuildRequired = false;
+            recordAppliedFilterCriteria(state);
+            if (pane.getDocument() != filtered) {
+                pane.setDocument(filtered);
+            }
+            if (tail) {
+                pane.setCaretPosition(0);
+            }
+            return;
+        }
+
+        // Branch 2: O(delta) incremental tail append when on a clean line boundary.
+        if (hasInstalledFilteredDoc
+                && criteriaUnchanged
+                && !state.fullRebuildRequired
+                && sourceLength > state.syncedSourceLength) {
+            final String delta =
+                    readTextRange(state.sourceDoc, state.syncedSourceLength, sourceLength - state.syncedSourceLength);
+            if (canApplyIncrementalDelta(state, delta)) {
+                applyIncrementalDelta(state, filtered, delta, sourceLength);
+                if (tail) {
+                    pane.setCaretPosition(filtered.getLength());
+                }
+                return;
+            }
+        }
+
+        // Branch 3: Full scan and rebuild (criteria change, first activation, non-tail edit, or same-line append).
+        final String raw = readAllText(state.sourceDoc);
+        final String normalizedKeyword = PaletteFilterHostOperations.normalize(state.filterText);
+        final ChunkFilterResult result = filterLogChunk(
+                raw, normalizedKeyword, state.showInfo, state.showWarn, state.showError, LogLevel.INFO, false, false);
+        filtered.replaceAllInternal(result.text());
         state.filteredDoc = filtered;
+        state.syncedSourceLength = raw.length();
+        state.syncedEndsWithLineBreak = endsWithLineBreak(raw);
+        state.lastSourceLevel = result.endLevel();
+        state.fullRebuildRequired = false;
+        recordAppliedFilterCriteria(state);
         if (pane.getDocument() != filtered) {
             pane.setDocument(filtered);
         }
@@ -383,12 +459,83 @@ final class PaletteLogFilter {
         }
     }
 
+    private static boolean canApplyIncrementalDelta(final PaletteFilterState state, final String delta) {
+        if (delta.isEmpty()) {
+            return true;
+        }
+        if (state.syncedSourceLength == 0) {
+            return true;
+        }
+        final char first = delta.charAt(0);
+        if (state.syncedEndsWithLineBreak) {
+            // Fall back to full rebuild if a CRLF pair was split across two appends.
+            if (first == LINE_FEED) {
+                final String prevChar = readTextRange(state.sourceDoc, state.syncedSourceLength - 1, 1);
+                return prevChar.isEmpty() || prevChar.charAt(0) != CARRIAGE_RETURN;
+            }
+            return true;
+        }
+        return first == LINE_FEED || first == CARRIAGE_RETURN;
+    }
+
+    private static void applyIncrementalDelta(
+            final PaletteFilterState state,
+            final MirroredFilteredDocument filtered,
+            final String delta,
+            final int newSourceLength) {
+        final String chunk;
+        final boolean trailingSeparatorAlreadyPresent;
+        if (state.syncedSourceLength == 0) {
+            chunk = delta;
+            trailingSeparatorAlreadyPresent = false;
+        } else if (state.syncedEndsWithLineBreak) {
+            chunk = delta;
+            trailingSeparatorAlreadyPresent = filtered.endsWithLineSeparator();
+        } else {
+            chunk = stripLeadingLineSeparator(delta);
+            trailingSeparatorAlreadyPresent = false;
+        }
+        final String normalizedKeyword = PaletteFilterHostOperations.normalize(state.filterText);
+        final ChunkFilterResult result = filterLogChunk(
+                chunk,
+                normalizedKeyword,
+                state.showInfo,
+                state.showWarn,
+                state.showError,
+                state.lastSourceLevel,
+                filtered.getLength() > 0,
+                trailingSeparatorAlreadyPresent);
+        if (!result.text().isEmpty()) {
+            filtered.appendInternal(result.text(), null);
+        } else if (trailingSeparatorAlreadyPresent && !result.emittedAny()) {
+            filtered.removeTrailingLineSeparatorInternal();
+        }
+        state.syncedSourceLength = newSourceLength;
+        state.syncedEndsWithLineBreak = endsWithLineBreak(delta);
+        state.lastSourceLevel = result.endLevel();
+    }
+
     private static String readAllText(final javax.swing.text.Document document) {
+        return readTextRange(document, 0, document.getLength());
+    }
+
+    private static String readTextRange(final javax.swing.text.Document document, final int offset, final int length) {
+        if (length <= 0) {
+            return "";
+        }
         try {
-            return document.getText(0, document.getLength());
+            return document.getText(offset, length);
         } catch (javax.swing.text.BadLocationException impossible) {
             throw new AssertionError(impossible);
         }
+    }
+
+    private static boolean endsWithLineBreak(final String value) {
+        if (value == null || value.isEmpty()) {
+            return false;
+        }
+        final char last = value.charAt(value.length() - 1);
+        return last == LINE_FEED || last == CARRIAGE_RETURN;
     }
 
     private static String stripLeadingLineSeparator(final String value) {
@@ -431,6 +578,49 @@ final class PaletteLogFilter {
             }
         }
 
+        private void appendInternal(final String text, final javax.swing.text.AttributeSet attributes) {
+            if (text == null || text.isEmpty()) {
+                return;
+            }
+            internalUpdate = true;
+            try {
+                super.insertString(getLength(), text, attributes);
+            } catch (javax.swing.text.BadLocationException impossible) {
+                throw new AssertionError(impossible);
+            } finally {
+                internalUpdate = false;
+            }
+        }
+
+        private boolean endsWithLineSeparator() {
+            final int length = getLength();
+            if (length <= 0) {
+                return false;
+            }
+            try {
+                return DOCUMENT_LINE_SEPARATOR.equals(getText(length - 1, 1));
+            } catch (javax.swing.text.BadLocationException impossible) {
+                throw new AssertionError(impossible);
+            }
+        }
+
+        private void removeTrailingLineSeparatorInternal() {
+            final int length = getLength();
+            if (length <= 0) {
+                return;
+            }
+            internalUpdate = true;
+            try {
+                if (DOCUMENT_LINE_SEPARATOR.equals(getText(length - 1, 1))) {
+                    super.remove(length - 1, 1);
+                }
+            } catch (javax.swing.text.BadLocationException impossible) {
+                throw new AssertionError(impossible);
+            } finally {
+                internalUpdate = false;
+            }
+        }
+
         @Override
         public void insertString(final int offs, final String str, final javax.swing.text.AttributeSet attributes)
                 throws javax.swing.text.BadLocationException {
@@ -443,22 +633,49 @@ final class PaletteLogFilter {
             }
             final String chunk = stripLeadingLineSeparator(str);
             final javax.swing.text.Document source = state.sourceDoc;
+            final boolean hadSourceContent = source != null && source.getLength() > 0;
+            final boolean sourceOutOfSync =
+                    source != null && (state.fullRebuildRequired || source.getLength() != state.syncedSourceLength);
+            final boolean trailingSeparatorAlreadyPresent =
+                    !sourceOutOfSync && hadSourceContent && state.syncedEndsWithLineBreak && endsWithLineSeparator();
+            final String mirrored;
             if (source != null) {
+                mirrored = hadSourceContent && !state.syncedEndsWithLineBreak ? DOCUMENT_LINE_SEPARATOR + chunk : chunk;
                 state.mirroringToSource = true;
                 try {
-                    final String mirrored = source.getLength() > 0 ? DOCUMENT_LINE_SEPARATOR + chunk : chunk;
                     source.insertString(source.getLength(), mirrored, attributes);
                 } finally {
                     state.mirroringToSource = false;
                 }
+            } else {
+                mirrored = chunk;
             }
-            final String filteredChunk =
-                    filterLogText(chunk, state.filterText, state.showInfo, state.showWarn, state.showError);
-            if (!filteredChunk.isEmpty()) {
-                final String visible = getLength() > 0 ? DOCUMENT_LINE_SEPARATOR + filteredChunk : filteredChunk;
-                super.insertString(getLength(), visible, attributes);
+            if (sourceOutOfSync) {
+                state.fullRebuildRequired = true;
+                scheduleLogRefresh(state);
+                return;
             }
-            syncCachedSnapshot(source);
+            final String normalizedKeyword = PaletteFilterHostOperations.normalize(state.filterText);
+            final ChunkFilterResult result = filterLogChunk(
+                    chunk,
+                    normalizedKeyword,
+                    state.showInfo,
+                    state.showWarn,
+                    state.showError,
+                    state.lastSourceLevel,
+                    getLength() > 0,
+                    trailingSeparatorAlreadyPresent);
+            if (!result.text().isEmpty()) {
+                appendInternal(result.text(), attributes);
+            } else if (trailingSeparatorAlreadyPresent && !result.emittedAny()) {
+                removeTrailingLineSeparatorInternal();
+            }
+            state.lastSourceLevel = result.endLevel();
+            if (source != null) {
+                state.syncedSourceLength = source.getLength();
+                state.syncedEndsWithLineBreak = endsWithLineBreak(mirrored);
+            }
+            recordAppliedFilterCriteria(state);
         }
 
         @Override
@@ -470,23 +687,27 @@ final class PaletteLogFilter {
             final boolean fullClear = offs == 0 && len == getLength();
             super.remove(offs, len);
             final javax.swing.text.Document source = state.sourceDoc;
-            if (fullClear && source != null && source.getLength() > 0) {
-                state.mirroringToSource = true;
-                try {
-                    source.remove(0, source.getLength());
-                } finally {
-                    state.mirroringToSource = false;
+            if (fullClear) {
+                if (source != null && source.getLength() > 0) {
+                    state.mirroringToSource = true;
+                    try {
+                        source.remove(0, source.getLength());
+                    } finally {
+                        state.mirroringToSource = false;
+                    }
                 }
+                state.syncedSourceLength = 0;
+                state.syncedEndsWithLineBreak = false;
+                state.lastSourceLevel = LogLevel.INFO;
+                state.fullRebuildRequired = false;
+                recordAppliedFilterCriteria(state);
+            } else {
+                state.fullRebuildRequired = true;
             }
-            syncCachedSnapshot(source);
-        }
-
-        private void syncCachedSnapshot(final javax.swing.text.Document source) {
-            state.lastRawText = source == null ? "" : readAllText(source);
-            state.lastKeyword = state.filterText;
-            state.lastFiltered = readAllText(this);
         }
     }
+
+    private record ChunkFilterResult(String text, LogLevel endLevel, boolean emittedAny) {}
 
     /** Pure log-line filter ported from the legacy log palette installer (keyword + level). */
     static String filterLogText(
@@ -498,28 +719,77 @@ final class PaletteLogFilter {
         if (rawText == null || rawText.isEmpty()) {
             return "";
         }
-        final String[] lines = rawText.split("\\R", -1);
-        final StringBuilder builder = new StringBuilder(rawText.length());
-        LogLevel currentLevel = LogLevel.INFO;
         final String normalizedKeyword = PaletteFilterHostOperations.normalize(keyword);
-        for (String line : lines) {
+        return filterLogChunk(rawText, normalizedKeyword, showInfo, showWarn, showError, LogLevel.INFO, false, false)
+                .text();
+    }
+
+    private static ChunkFilterResult filterLogChunk(
+            final String chunk,
+            final String normalizedKeyword,
+            final boolean showInfo,
+            final boolean showWarn,
+            final boolean showError,
+            final LogLevel initialLevel,
+            final boolean hasPriorOutput,
+            final boolean skipFirstSeparatorInitial) {
+        final StringBuilder builder = new StringBuilder(chunk.length());
+        LogLevel currentLevel = initialLevel == null ? LogLevel.INFO : initialLevel;
+        boolean hasOutput = hasPriorOutput;
+        boolean skipFirstSeparator = skipFirstSeparatorInitial;
+        boolean emittedAny = false;
+
+        int lineStart = 0;
+        final int length = chunk.length();
+        while (true) {
+            int lineEnd = lineStart;
+            while (lineEnd < length) {
+                final char ch = chunk.charAt(lineEnd);
+                if (ch == LINE_FEED || ch == CARRIAGE_RETURN) {
+                    break;
+                }
+                lineEnd++;
+            }
+            final String line = chunk.substring(lineStart, lineEnd);
             final LogLevel explicitLevel = detectExplicitLogLevel(line);
             if (explicitLevel != null) {
                 currentLevel = explicitLevel;
             }
-            final boolean levelVisible = (currentLevel == LogLevel.INFO && showInfo)
-                    || (currentLevel == LogLevel.WARN && showWarn)
-                    || (currentLevel == LogLevel.ERROR && showError);
+            final boolean levelVisible = isLevelVisible(currentLevel, showInfo, showWarn, showError);
             final boolean keywordVisible = normalizedKeyword.isEmpty()
                     || PaletteFilterHostOperations.normalize(line).contains(normalizedKeyword);
             if (levelVisible && keywordVisible) {
-                if (builder.length() > 0) {
+                if (skipFirstSeparator) {
+                    skipFirstSeparator = false;
+                    hasOutput = true;
+                } else if (hasOutput) {
                     builder.append(DOCUMENT_LINE_SEPARATOR);
                 }
                 builder.append(line);
+                if (builder.length() > 0) {
+                    hasOutput = true;
+                }
+                emittedAny = true;
+            }
+            if (lineEnd >= length) {
+                break;
+            }
+            if (chunk.charAt(lineEnd) == CARRIAGE_RETURN
+                    && lineEnd + 1 < length
+                    && chunk.charAt(lineEnd + 1) == LINE_FEED) {
+                lineStart = lineEnd + 2;
+            } else {
+                lineStart = lineEnd + 1;
             }
         }
-        return builder.toString();
+        return new ChunkFilterResult(builder.toString(), currentLevel, emittedAny);
+    }
+
+    private static boolean isLevelVisible(
+            final LogLevel level, final boolean showInfo, final boolean showWarn, final boolean showError) {
+        return (level == LogLevel.INFO && showInfo)
+                || (level == LogLevel.WARN && showWarn)
+                || (level == LogLevel.ERROR && showError);
     }
 
     static LogLevel detectExplicitLogLevel(final String line) {
