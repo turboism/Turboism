@@ -458,4 +458,15 @@ final class Geom {
         out[0] = sx / ring.length;
         out[1] = sy / ring.length;
     }
+
+    /** Writes centroid {@code [cx, cy]} of {@code ring} translated by {@code (tx, ty)} into {@code out}. */
+    static void centroidTranslatedInto(final double[][] ring, final double tx, final double ty, final double[] out) {
+        double sx = 0, sy = 0;
+        for (final double[] p : ring) {
+            sx += p[0] + tx;
+            sy += p[1] + ty;
+        }
+        out[0] = sx / ring.length;
+        out[1] = sy / ring.length;
+    }
 }

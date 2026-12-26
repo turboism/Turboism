@@ -197,7 +197,7 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
         if (!Float.isFinite(effectiveOpacity)) {
             throw new IllegalArgumentException("Part opacity must be finite.");
         }
-        final boolean legacy = broker == null;
+        final boolean legacy = broker == null && registrations.hasRegistrations();
         final boolean hasOn = observed(broker, PartOpacityEvent.On.class);
         final boolean hasAfter = observed(broker, PartOpacityEvent.After.class);
         if (!legacy && !hasOn && !hasAfter) {
@@ -254,7 +254,7 @@ public final class PartLifecycleCoordinator implements AutoCloseable {
                 }
             }
         }
-        final boolean legacy = broker == null;
+        final boolean legacy = broker == null && registrations.hasRegistrations();
         final boolean hasOn = observed(broker, PartNameEvent.On.class);
         final boolean hasAfter = observed(broker, PartNameEvent.After.class);
         if (!legacy && !hasOn && !hasAfter) {
