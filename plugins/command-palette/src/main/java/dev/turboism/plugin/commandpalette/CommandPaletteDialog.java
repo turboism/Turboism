@@ -4,6 +4,7 @@ import dev.turboism.sdk.action.ActionCatalogService;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
+import dev.turboism.sdk.cubism.recentfile.RecentFileService;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
@@ -737,12 +738,21 @@ final class CommandPaletteDialog {
                         entry.name()));
                 return CompletableFuture.completedFuture(null);
             }
-        } else {
+        } else if (entry.kind() == CommandMatcher.Kind.ACTION) {
             if (availableActionCatalog() == null) {
                 logger.warn("Command Palette cannot run action " + entry.id() + ": action catalog unavailable");
                 showErrorBanner(format(
                         "palette.error.action-service-unavailable",
                         "Could not run {0}: action catalog service is unavailable.",
+                        entry.name()));
+                return CompletableFuture.completedFuture(null);
+            }
+        } else {
+            if (availableRecentFileService() == null) {
+                logger.warn("Command Palette cannot open project " + entry.id() + ": recent file service unavailable");
+                showErrorBanner(format(
+                        "palette.error.project-service-unavailable",
+                        "Could not open {0}: recent file service is unavailable.",
                         entry.name()));
                 return CompletableFuture.completedFuture(null);
             }
@@ -770,6 +780,7 @@ final class CommandPaletteDialog {
                     switch (entry.kind()) {
                         case COMMAND -> executeCommand(entry);
                         case ACTION -> invokeAction(entry);
+                        case PROJECT -> openProject(entry);
                     };
             if (error == null) {
                 recentStore.record(entry.id());
@@ -840,6 +851,33 @@ final class CommandPaletteDialog {
         }
     }
 
+    private String openProject(final CommandMatcher.Entry entry) {
+        final RecentFileService service = availableRecentFileService();
+        if (service == null) {
+            logger.warn("Command Palette cannot open project " + entry.id() + ": recent file service unavailable");
+            return format(
+                    "palette.error.project-service-unavailable",
+                    "Could not open {0}: recent file service is unavailable.",
+                    entry.name());
+        }
+        try {
+            if (service.open(entry.recentFileId())) {
+                return null;
+            }
+            logger.warn("Command Palette could not open recent project " + entry.id());
+            return format(
+                    "palette.error.project-open-failed",
+                    "Could not open {0}: the project is no longer available.",
+                    entry.name());
+        } catch (RuntimeException failure) {
+            logger.warn("Command Palette open project " + entry.id() + " threw: " + failure.getMessage());
+            return format(
+                    "palette.error.project-open-failed",
+                    "Could not open {0}: the project is no longer available.",
+                    entry.name());
+        }
+    }
+
     private void reopenWithError(final String savedQuery, final String preferredEntryId, final String errorMessage) {
         if (dialog == null || disposed) {
             return;
@@ -903,6 +941,13 @@ final class CommandPaletteDialog {
                 .orElse(null);
     }
 
+    private RecentFileService availableRecentFileService() {
+        return context.services()
+                .find(RecentFileService.class)
+                .filter(RecentFileService::isAvailable)
+                .orElse(null);
+    }
+
     CommandMatcher.Entry selectedEntry() {
         final int index = list.getSelectedIndex();
         if (index >= 0 && index < model.getSize()) {
@@ -962,12 +1007,16 @@ final class CommandPaletteDialog {
         final String source;
         if (entry.kind() == CommandMatcher.Kind.COMMAND) {
             source = text("palette.source.command", "Editor Command");
+        } else if (entry.kind() == CommandMatcher.Kind.PROJECT) {
+            source = CommandCatalog.isAnimationProject(entry)
+                    ? text("palette.source.project.animation", "Recent Animation")
+                    : text("palette.source.project.model", "Recent Model");
         } else if (CommandCatalog.SHELL_PLUGIN_ID.equals(entry.pluginId())) {
             source = text("palette.source.shell", "Core Shell");
         } else {
             source = text("palette.source.action", "Plugin Action");
         }
-        footerSelectionLabel.setText(source + " · " + entry.id());
+        footerSelectionLabel.setText(source + " · " + entry.secondaryText());
     }
 
     private String text(final String key, final String fallback) {
@@ -1201,7 +1250,7 @@ final class CommandPaletteDialog {
             name.setForeground(foreground);
             id.setForeground(secondary);
             name.setText(markup(value.entry().name(), value.nameHits(), highlightHex));
-            id.setText(markup(value.entry().id(), value.idHits(), highlightHex));
+            id.setText(markup(value.entry().secondaryText(), value.idHits(), highlightHex));
 
             final String shortcut = value.entry().shortcut();
             final boolean hasShortcut = shortcut != null && !shortcut.isBlank();

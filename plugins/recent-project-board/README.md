@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.recent-project-board
-version: 0.68.14
+version: 0.68.15
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Replaces the empty Cubism modeling viewport with a board of recent project thumb
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.14` |
+| Version | `0.68.15` |
 | Plugin ID | `dev.turboism.plugin.recent-project-board` |
 | Category | `workflow` |
 | Tags | recent-files, preview, viewport, navigation |
@@ -121,6 +121,10 @@ No telemetry is sent by this plugin.
 | Double-click does not open a project | Confirm the project file still exists at its original path on disk. |
 
 ## Changelog
+
+### 0.68.15
+
+- Add persistent project pinning with a dedicated Pinned section, unavailable-pin cleanup, and event-driven search and project-type (`.cmo3` / `.can3`) filtering across all board layouts.
 
 ### 0.68.14
 
