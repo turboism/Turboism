@@ -1010,6 +1010,11 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             final HistoryLifecycleEvent.Kind kind,
             final Optional<Integer> targetPosition,
             final Supplier<HistoryMoveResult> move) {
+        // The synchronous veto runs before any phase is published: a cancelled invocation leaves the
+        // history stack untouched and produces no Before, On, After or derived history observation.
+        if (lifecycleEvents.veto(kind, targetPosition).isPresent()) {
+            return noMove("history.move.vetoed");
+        }
         lifecycleEvents.before(kind, targetPosition);
         HistoryMoveResult result = null;
         try {

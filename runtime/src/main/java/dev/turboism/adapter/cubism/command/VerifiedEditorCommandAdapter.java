@@ -288,6 +288,11 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
                 }
                 return operations.encodeRenderedVideoOffEdt(command, staging);
             }
+            if (command.command() == EditorFileCommand.EXPORT_COLLECTED_ANIMATION) {
+                return executeCollectedAnimation(
+                        () -> operations.prepareCollectedAnimationOnEdt(command),
+                        staging -> operations.exportCollectedAnimationOffEdt(command, staging));
+            }
             return onEdt(() -> operations.execute(command));
         } catch (RuntimeException exception) {
             reportFailure(command.commandId(), exception);
@@ -410,12 +415,23 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
                 + " message=" + exception.getMessage());
     }
 
+    EditorCommandResult executeCollectedAnimation(
+            final Operation<CollectedAnimationExporter.CollectedAnimationStaging> prepareOnEdt,
+            final java.util.function.Function<CollectedAnimationExporter.CollectedAnimationStaging, EditorCommandResult>
+                    exportOffEdt) {
+        final CollectedAnimationExporter.CollectedAnimationStaging staging = onEdt(prepareOnEdt);
+        if (staging.immediateResult() != null) {
+            return staging.immediateResult();
+        }
+        return exportOffEdt.apply(staging);
+    }
+
     private static <T> T onEdt(final Operation<T> operation) {
         return EdtDispatch.call("editor command EDT operation", operation::run);
     }
 
     @FunctionalInterface
-    private interface Operation<T> {
+    interface Operation<T> {
         T run();
     }
 }

@@ -48,16 +48,16 @@ Turboism은 **Live2D Cubism Editor**를 위한 Windows 중심의 런타임 확�
 
 ### 퍼스트파티 플러그인
 
-표준 패키지에는 **퍼스트파티 플러그인 38개**가 포함됩니다. `parameter-lock` 등 일부 플러그인은 표준 패키지에 포함되지 않으며 플러그인 마켓에서 다운로드할 수 있습니다. 버전 요구 사항과 실제 환경 테스트 결과는 [플러그인 호환성 매트릭스](../../compatibility/cubism/plugins_ko.md)를 참고하세요.
+표준 패키지에는 **퍼스트파티 플러그인 42개**가 포함됩니다. `parameter-lock` 등 일부 플러그인은 표준 패키지에 포함되지 않으며 플러그인 마켓에서 다운로드할 수 있습니다. 버전 요구 사항과 실제 환경 테스트 결과는 [플러그인 호환성 매트릭스](../../compatibility/cubism/plugins_ko.md)를 참고하세요.
 
 | 용도 | 기본 제공 플러그인 |
 | --- | --- |
 | 메시 정점 배치, 삼각 분할 및 브러시 선택 | `turbo-mesh`, `geometric-mesh-layout`, `selection-brush` |
-| 아트메시와 디포머 미러링, 행과 열 변형 및 일괄 이름 변경 | `artmesh-mirror`, `mesh-edit-mirror-axis-enhance`, `mirror-relation`, `boundingbox-warp-mirror`, `warp-deformer-alt-symmetry`, `warp-row-column-deform`, `deformer-batch-rename` |
-| 파라미터 일괄 전송 및 동기화, 물리 연산 설정 및 연속 이미지 가져오기 | `parameter-batch-transfer`, `parameter-sync`, `physics-editor`, `frame-animation-import` |
+| 아트메시와 디포머 미러링, 행과 열 변형, 일괄 이름 변경 및 제자리 붙여넣기 | `artmesh-mirror`, `mesh-edit-mirror-axis-enhance`, `mirror-relation`, `boundingbox-warp-mirror`, `warp-deformer-alt-symmetry`, `warp-row-column-deform`, `deformer-batch-rename`, `paste-in-place` |
+| 파라미터 일괄 전송 및 동기화, 물리 연산 설정·녹화 및 연속 이미지 가져오기 | `parameter-batch-transfer`, `parameter-sync`, `physics-editor-group-batch`, `physics-gif-recorder`, `physics-runtime-parameter-monitor`, `frame-animation-import` |
 | 외부 PSD 편집, 여러 PSD에서 클리핑 마스크 가져오기 및 GLB, glTF, OBJ 모델 가져오기 | `external-psd-edit`, `psd-clip-mask-import`, `model-import-3d` |
 | 텍스처 아틀라스 배치 및 공간 사용률 확인 | `atlas-maxrects-bssf`, `atlas-dalsoo-polygon`, `atlas-bitmask-nesting`, `atlas-folder-layout`, `texture-atlas-stats` |
-| 패널 설정, 명령 검색(`Ctrl+K`) 및 메인 뷰에서 IME 입력 차단 | `ui-theme`, `command-palette`, `main-view-ime-lock`, `cubism-tab-filter`, `palette-label-style`, `scene-palette-enhancer` |
+| 패널·플라이아웃 설정, 명령 검색(`Ctrl+K`) 및 메인 뷰에서 IME 입력 차단 | `ui-theme`, `command-palette`, `main-view-ime-lock`, `cubism-tab-filter`, `palette-flyout`, `palette-label-style`, `scene-palette-enhancer` |
 | 최근 프로젝트 다시 열기, 실행 취소 기록, 마스크, 성능 및 작업 시간 확인 | `recent-project-board`, `recent-preview`, `history-panel`, `clipmask-viewer`, `perf-stats`, `project-work-time` |
 | WebDAV 백업 및 보호 내보내기 | `webdav-backup`, `protected-export` |
 | 로컬 MCP 서버를 통한 편집 자동화 및 ACP 에이전트와의 대화 | `mcp`, `acp` |

@@ -95,6 +95,88 @@ final class AtlasPageRebuildCoordinatorTest {
         assertEquals(0, env.cacheRegistrations());
     }
 
+    @Test
+    void singlePageTextureUpdateAndConfirmBatchUseThreePhaseOffEdtPipelineWithCacheReuseAndCancel() throws Exception {
+        final SyntheticHostEnv env = SyntheticHostEnv.create(true);
+        AtlasCacheReuseDelegate.releaseRetainedOutputs();
+        final String prefix = "sp-" + System.nanoTime() + "-";
+        try {
+            final List<String> events = Collections.synchronizedList(new ArrayList<>());
+            final Set<Thread> workerThreads = ConcurrentHashMap.newKeySet();
+            final AtomicBoolean cancelFlag = new AtomicBoolean(false);
+            env.configure(Thread.currentThread(), events, workerThreads, cancelFlag);
+            final AtomicBoolean multiPageFlagObservedDuringBake = new AtomicBoolean(true);
+            env.setBakeHook(() -> multiPageFlagObservedDuringBake.set(AtlasTilePageCompositor.inMultiPageWorker()));
+
+            final BufferedImage src = new BufferedImage(16, 16, BufferedImage.TYPE_INT_ARGB);
+            for (int y = 0; y < 16; y++) {
+                for (int x = 0; x < 8; x++) {
+                    src.setRGB(x, y, 0xFF2266AA);
+                }
+            }
+            final Object singleAtlas = env.newAtlas(prefix + "0", 64, 64, src);
+
+            // 1) Single-page runParallelTextureUpdates enters 3-phase off-EDT pipeline with intra-page parallelism.
+            env.runTextureUpdateLoop(env.newTextureUpdateLoop(List.of(singleAtlas)), env.newProgress(false));
+            AtlasCacheReuseDelegate.awaitPendingAsyncRecords();
+            assertFalse(workerThreads.isEmpty(), "Single-page update must bake on a worker thread off EDT");
+            assertFalse(
+                    multiPageFlagObservedDuringBake.get(),
+                    "Single-page worker must NOT enter multi-page serial mode so intra-page parallelism stays active");
+            assertNotNull(env.getAtlasCommittedImage(singleAtlas));
+            assertFalse(env.isDirty(singleAtlas));
+            assertEquals(1, env.cacheRegistrations());
+            assertEquals(0, env.offOwnerResourceCount());
+            assertEquals(0, env.offOwnerProgressCount());
+            final Object firstResource = env.getCachedAtlasResource(singleAtlas);
+            final BufferedImage firstImage = env.getAtlasCommittedImage(singleAtlas);
+
+            // 2) Pass 2 cache hit on single page skips worker tile compositing and retains exact resource.
+            env.resetCounters();
+            workerThreads.clear();
+            env.runTextureUpdateLoop(env.newTextureUpdateLoop(List.of(singleAtlas)), env.newProgress(false));
+            assertEquals(1, env.cacheRegistrations());
+            assertTrue(workerThreads.isEmpty(), "Single-page Pass 2 cache hit must skip worker tile compositing");
+            assertTrue(firstResource == env.getCachedAtlasResource(singleAtlas));
+
+            // 3) Single-page confirm loop supplied copy reuse commits pixel-identical clone without baking.
+            final Object confirmCopy = env.newAtlas(prefix + "0", 64, 64, src);
+            env.resetCounters();
+            workerThreads.clear();
+            env.runConfirmLoop(env.newConfirmLoop(List.of(confirmCopy), true), env.newProgress(false));
+            assertEquals(1, env.cacheRegistrations());
+            assertTrue(workerThreads.isEmpty(), "Single-page confirm Kind.SUPPLIED must skip worker baking");
+            assertNotNull(env.getCachedAtlasResource(confirmCopy));
+            assertTrue(firstResource != env.getCachedAtlasResource(confirmCopy));
+            assertPixelsEqual(firstImage, env.getAtlasCommittedImage(confirmCopy));
+
+            // 4) Single-page confirm loop dirty bake runs off-EDT with intra-page parallelism enabled.
+            final Object confirmDirty = env.newAtlas(prefix + "dirty", 64, 64, 0xFFAA4422);
+            env.resetCounters();
+            workerThreads.clear();
+            multiPageFlagObservedDuringBake.set(true);
+            env.setBakeHook(() -> multiPageFlagObservedDuringBake.set(AtlasTilePageCompositor.inMultiPageWorker()));
+            env.runConfirmLoop(env.newConfirmLoop(List.of(confirmDirty), true), env.newProgress(false));
+            AtlasCacheReuseDelegate.awaitPendingAsyncRecords();
+            assertFalse(workerThreads.isEmpty(), "Single-page confirm dirty bake must run off EDT");
+            assertFalse(
+                    multiPageFlagObservedDuringBake.get(),
+                    "Single-page confirm worker must retain intra-page parallelism");
+            assertEquals(1, env.cacheRegistrations());
+            assertEquals(0, env.offOwnerResourceCount());
+            assertEquals(0, env.offOwnerProgressCount());
+
+            // 5) Single-page cancellation aborts cleanly without committing.
+            env.resetCounters();
+            cancelFlag.set(true);
+            final Object canceledAtlas = env.newAtlas(prefix + "cancel", 32, 32, 0xFF00AA55);
+            env.runConfirmLoop(env.newConfirmLoop(List.of(canceledAtlas), true), env.newProgress(true));
+            assertEquals(0, env.cacheRegistrations());
+        } finally {
+            AtlasCacheReuseDelegate.releaseRetainedOutputs();
+        }
+    }
+
     /** Defines minimal bytecode classes mirroring the Cubism contracts scanned by the patchers. */
     @Test
     void cacheReuseSuppliedPagesCommitAllPagesAndSkipPhase1EdgeFill() throws Exception {

@@ -357,4 +357,116 @@ class RuntimeKeybindingServiceTest {
         assertEquals("F2", row(service, "native:save").effectiveStroke());
         service.close();
     }
+
+    @Test
+    void previewImportProfileJsonComputesDiffAndPredictedConflictsWithoutMutatingState() throws Exception {
+        service();
+        registry.register("example.run", ActionRegistry.Action.of("example.run", "Run", "Ctrl+T", context -> {}));
+        final RuntimeKeybindingService service = service();
+        service.load();
+        service.bind("plugin:" + PLUGIN_ID + "/example.run", "F6");
+        service.bind("native:save", "F2");
+        final String oldCustom = service.addNativeCommand("Old Custom", "Ctrl+F9");
+        final String persistedBefore = java.nio.file.Files.readString(file());
+
+        // Previewing current exported profile yields zero changes
+        final KeybindingService.ProfileImportPreview identical =
+                service.previewImportProfileJson(service.exportProfileJson());
+        assertFalse(identical.hasChanges());
+        assertEquals(0, identical.totalChanges());
+        assertEquals(0, identical.predictedConflicts());
+
+        // Incoming profile:
+        // - changes plugin binding from F6 -> Ctrl+S (which collides with native:save default Ctrl+S)
+        // - clears native:save binding (F2 -> default Ctrl+S)
+        // - disables native:open
+        // - removes Old Custom and adds New Custom
+        final String incoming = """
+                {
+                  "version": 1,
+                  "pluginStates": {
+                    "dev.example.plugin/example.run": "BOUND:Ctrl+S"
+                  },
+                  "nativeStates": {
+                    "open": "DISABLED"
+                  },
+                  "nativeKeyOverrides": {},
+                  "customs": [
+                    { "id": "custom.2", "label": "New Custom", "nativeStroke": "Ctrl+F10", "order": 0 }
+                  ]
+                }
+                """;
+        final KeybindingService.ProfileImportPreview preview = service.previewImportProfileJson(incoming);
+        assertTrue(preview.hasChanges());
+        assertEquals(1, preview.pluginChanges().size());
+        assertEquals(
+                KeybindingService.ChangeKind.MODIFIED,
+                preview.pluginChanges().get(0).kind());
+        assertEquals("F6", preview.pluginChanges().get(0).currentValue());
+        assertEquals("Ctrl+S", preview.pluginChanges().get(0).incomingValue());
+
+        assertEquals(2, preview.nativeChanges().size());
+        assertTrue(preview.nativeChanges().stream()
+                .anyMatch(c -> c.id().equals("save") && c.kind() == KeybindingService.ChangeKind.REMOVED));
+        assertTrue(preview.nativeChanges().stream()
+                .anyMatch(c -> c.id().equals("open") && c.kind() == KeybindingService.ChangeKind.ADDED));
+
+        assertEquals(2, preview.customNativeChanges().size());
+        assertTrue(preview.customNativeChanges().stream()
+                .anyMatch(c -> c.id().equals("custom.1") && c.kind() == KeybindingService.ChangeKind.REMOVED));
+        assertTrue(preview.customNativeChanges().stream()
+                .anyMatch(c -> c.id().equals("custom.2") && c.kind() == KeybindingService.ChangeKind.ADDED));
+
+        assertEquals(1, preview.predictedConflicts());
+
+        // Verify zero side effects on both in-memory bindings and persisted file
+        assertEquals("F6", row(service, "plugin:" + PLUGIN_ID + "/example.run").effectiveStroke());
+        assertEquals("F2", row(service, "native:save").effectiveStroke());
+        assertFalse(row(service, "native:open").disabled());
+        assertTrue(
+                service.snapshot().stream().anyMatch(candidate -> candidate.id().equals(oldCustom)));
+        assertEquals(persistedBefore, java.nio.file.Files.readString(file()));
+        service.close();
+    }
+
+    @Test
+    void previewAndImportClassifyStructuredProfileValidationErrors() {
+        final RuntimeKeybindingService service = service();
+        service.load();
+
+        assertValidationError(service, null, KeybindingService.ProfileValidationError.BLANK_CONTENT);
+        assertValidationError(service, "   ", KeybindingService.ProfileValidationError.BLANK_CONTENT);
+        assertValidationError(
+                service,
+                "{\"version\":1}" + " ".repeat((int) KeybindingService.MAX_PROFILE_BYTES + 8),
+                KeybindingService.ProfileValidationError.TOO_LARGE);
+        assertValidationError(service, "{not-valid-json", KeybindingService.ProfileValidationError.INVALID_JSON);
+        assertValidationError(service, "null", KeybindingService.ProfileValidationError.INVALID_JSON);
+        assertValidationError(service, "{\"version\":2}", KeybindingService.ProfileValidationError.UNSUPPORTED_VERSION);
+        assertValidationError(
+                service,
+                "{\"version\":1,\"nativeStates\":{\"save\":\"BOUND:NotAKey\"}}",
+                KeybindingService.ProfileValidationError.INVALID_ENTRY);
+        assertValidationError(
+                service,
+                "{\"version\":1,\"pluginStates\":{\"bad-key\":\"BOUND:F1\"}}",
+                KeybindingService.ProfileValidationError.INVALID_ENTRY);
+        assertValidationError(
+                service,
+                "{\"version\":1,\"customs\":[{\"id\":\"save\",\"label\":\"Dup\",\"nativeStroke\":\"F5\",\"order\":0}]}",
+                KeybindingService.ProfileValidationError.BUILTIN_ROW_ID_CONFLICT);
+        service.close();
+    }
+
+    private static void assertValidationError(
+            final RuntimeKeybindingService service,
+            final String payload,
+            final KeybindingService.ProfileValidationError expected) {
+        final KeybindingService.ProfileValidationException previewEx = assertThrows(
+                KeybindingService.ProfileValidationException.class, () -> service.previewImportProfileJson(payload));
+        assertEquals(expected, previewEx.errorCode());
+        final KeybindingService.ProfileValidationException importEx = assertThrows(
+                KeybindingService.ProfileValidationException.class, () -> service.importProfileJson(payload));
+        assertEquals(expected, importEx.errorCode());
+    }
 }

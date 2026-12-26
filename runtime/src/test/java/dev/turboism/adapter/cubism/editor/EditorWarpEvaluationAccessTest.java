@@ -112,6 +112,65 @@ final class EditorWarpEvaluationAccessTest {
         assertTrue(error.getMessage().contains("locked"));
     }
 
+    @Test
+    void readFailsOpenWhileWriteFailsClosedWhenDefaultKeyformLockContractUnauthorized() throws Exception {
+        final Fixture fixture = new Fixture(false, false, false);
+        final VerifiedMemberResolver withoutLockAuth = fixture.resolverWithoutDefaultKeyformLock();
+        final EditorWarpEvaluationAccess access = new EditorWarpEvaluationAccess(withoutLockAuth);
+
+        final WarpEvaluationSnapshot expected =
+                onEdt(() -> access.read(WARP_ID, fixture.warpSource, fixture.warpInstance, fixture.modelSource));
+        assertFalse(expected.defaultKeyformLocked());
+
+        final List<Point2> targetCanvas =
+                List.of(new Point2(10f, 10f), new Point2(210f, 10f), new Point2(10f, 210f), new Point2(210f, 210f));
+
+        final IllegalStateException error = assertThrows(
+                IllegalStateException.class,
+                () -> access.writeCanvasPositions(
+                        WARP_ID,
+                        () -> new EditorObjectReadCore.DeformerRef(
+                                WARP_ID.value(),
+                                fixture.warpSource,
+                                fixture.warpInstance,
+                                EditorObjectReadCore.Kind.WARP),
+                        fixture.modelSource,
+                        fixture.model,
+                        expected,
+                        targetCanvas,
+                        () -> {},
+                        (label, mutation, applied, compensation, restored) -> mutation.run()));
+        assertEquals("Default keyform is locked", error.getMessage());
+    }
+
+    @Test
+    void rejectsOffEdtAndFormatsUnauthorizedReadDiagnostics() throws Exception {
+        final Fixture fixture = new Fixture(false, false, false);
+        final EditorWarpEvaluationAccess access = new EditorWarpEvaluationAccess(fixture.resolver());
+
+        final IllegalStateException offEdt = assertThrows(
+                IllegalStateException.class,
+                () -> access.read(WARP_ID, fixture.warpSource, fixture.warpInstance, fixture.modelSource));
+        assertEquals("Evaluated Warp reads require the Editor thread", offEdt.getMessage());
+
+        final VerifiedMemberResolver unauthorized = TestVerifiedResolvers.create(
+                "5.3.04",
+                EditorWarpMirrorSelectorContract.ADAPTER_SLICE_ID,
+                Set.of("cubism.editor-model.unrelated"),
+                List.of(StaticSelector.classSelector(
+                        "cubism.editor-model.unrelated",
+                        FakeWarpInstance.class.getName().replace('.', '/'))),
+                FakeWarpInstance.class.getClassLoader());
+        final EditorWarpEvaluationAccess unauthorizedAccess = new EditorWarpEvaluationAccess(unauthorized);
+        final UnsupportedOperationException denied = assertThrows(
+                UnsupportedOperationException.class,
+                () -> onEdt(() -> unauthorizedAccess.read(
+                        WARP_ID, fixture.warpSource, fixture.warpInstance, fixture.modelSource)));
+        assertTrue(denied.getMessage().startsWith("Verified evaluated Warp reads are unavailable (admitted="));
+        assertTrue(denied.getMessage().contains("missing=["));
+        assertTrue(denied.getMessage().contains(EditorDeformerEvaluationSupport.CALCULATED_FORM));
+    }
+
     private static <T> T onEdt(final CheckedSupplier<T> action) throws Exception {
         final AtomicReference<T> value = new AtomicReference<>();
         final AtomicReference<Throwable> failure = new AtomicReference<>();
@@ -384,6 +443,20 @@ final class EditorWarpEvaluationAccessTest {
                             EditorWarpMirrorSelectorContract.CAPABILITY_ID,
                             EditorWarpAuthoringSelectorContract.WRITE_CAPABILITY_ID,
                             EditorDefaultKeyformLockReadSelectorContract.CAPABILITY_ID,
+                            "cubism.editor-model.objects.read",
+                            "cubism.editor-history.semantic-read",
+                            "cubism.editor-model.morph-target.read"),
+                    selectors(),
+                    FakeWarpInstance.class.getClassLoader());
+        }
+
+        VerifiedMemberResolver resolverWithoutDefaultKeyformLock() {
+            return TestVerifiedResolvers.create(
+                    "5.3.04",
+                    EditorWarpMirrorSelectorContract.ADAPTER_SLICE_ID,
+                    Set.of(
+                            EditorWarpMirrorSelectorContract.CAPABILITY_ID,
+                            EditorWarpAuthoringSelectorContract.WRITE_CAPABILITY_ID,
                             "cubism.editor-model.objects.read",
                             "cubism.editor-history.semantic-read",
                             "cubism.editor-model.morph-target.read"),
