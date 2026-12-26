@@ -35957,7 +35957,8 @@
         },
         "AnimationKeyframeBatchOperation.ApplyEasingPreset": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "AnimationKeyframeBatchOperation"
           ],
           "fields": {
             "attribute_guid": {
@@ -35986,7 +35987,8 @@
         },
         "AnimationKeyframeBatchOperation.ApplyFrameStep": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "AnimationKeyframeBatchOperation"
           ],
           "fields": {
             "attribute_guid": {
@@ -36015,7 +36017,8 @@
         },
         "AnimationKeyframeBatchOperation.RemoveKeyframe": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "AnimationKeyframeBatchOperation"
           ],
           "fields": {
             "attribute_guid": {
@@ -36034,7 +36037,8 @@
         },
         "AnimationKeyframeBatchOperation.SetBezierHandles": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "AnimationKeyframeBatchOperation"
           ],
           "fields": {
             "attribute_guid": {
@@ -36063,7 +36067,8 @@
         },
         "AnimationKeyframeBatchOperation.SetCurveType": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "AnimationKeyframeBatchOperation"
           ],
           "fields": {
             "attribute_guid": {
@@ -36087,7 +36092,8 @@
         },
         "AnimationKeyframeBatchOperation.SetPoint": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "AnimationKeyframeBatchOperation"
           ],
           "fields": {
             "attribute_guid": {
@@ -36116,7 +36122,8 @@
         },
         "AnimationKeyframeBatchOperation.SetScalar": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "AnimationKeyframeBatchOperation"
           ],
           "fields": {
             "attribute_guid": {
@@ -36145,7 +36152,8 @@
         },
         "AnimationKeyframeBatchOperation.TidyHandles": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "AnimationKeyframeBatchOperation"
           ],
           "fields": {
             "attribute_guid": {
