@@ -31,19 +31,29 @@ final class ReviewedVersions {
             5.3.05
             """.lines().toList();
 
-    /** @return reviewed releases starting at the exact reviewed boundary */
+    /**
+     * @param first the first reviewed release boundary
+     * @return reviewed releases starting at the exact reviewed boundary
+     */
     static Set<String> since(final String first) {
         return between(first, VERSIONS.get(VERSIONS.size() - 1));
     }
 
-    /** @return reviewed releases in the named major.minor line */
+    /**
+     * @param line the major.minor release line prefix
+     * @return reviewed releases in the named major.minor line
+     */
     static Set<String> line(final String line) {
         return VERSIONS.stream()
                 .filter(version -> version.startsWith(line + "."))
                 .collect(Collectors.toUnmodifiableSet());
     }
 
-    /** @return reviewed releases between two exact reviewed boundaries, inclusive */
+    /**
+     * @param first the first reviewed release boundary, inclusive
+     * @param last the last reviewed release boundary, inclusive
+     * @return reviewed releases between two exact reviewed boundaries, inclusive
+     */
     static Set<String> between(final String first, final String last) {
         final int start = VERSIONS.indexOf(first);
         final int end = VERSIONS.indexOf(last);

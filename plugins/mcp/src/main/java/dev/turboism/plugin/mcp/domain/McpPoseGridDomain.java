@@ -1,0 +1,959 @@
+package dev.turboism.plugin.mcp.domain;
+
+import dev.turboism.plugin.mcp.geometry.McpHead3dLibrary;
+import dev.turboism.plugin.mcp.geometry.McpHead3dRenderer;
+import dev.turboism.plugin.mcp.geometry.McpMeshRasterizer;
+import dev.turboism.plugin.mcp.geometry.McpSoftwarePoseEvaluator;
+import dev.turboism.plugin.mcp.support.McpDigests;
+import dev.turboism.plugin.mcp.support.McpJsonSupport;
+import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpVersionSupport;
+import dev.turboism.plugin.mcp.support.ReviewedVersions;
+import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
+import dev.turboism.plugin.mcp.transport.McpJobAwait;
+import dev.turboism.plugin.mcp.transport.McpJobEvent;
+import dev.turboism.plugin.mcp.transport.McpRegisteredTool;
+import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
+import dev.turboism.sdk.cubism.CubismFacade;
+import dev.turboism.sdk.json.Json;
+import java.awt.image.BufferedImage;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+import java.util.function.LongSupplier;
+
+/**
+ * Detached read-only pose inspection: captures one immutable model snapshot on the UI thread,
+ * evaluates requested poses off-thread in software, and rasterizes frames without mutating live
+ * parameters, opening authoring transactions, or adding Undo entries.
+ */
+public final class McpPoseGridDomain {
+    /** Cross-package constant or field for scan. */
+    public static final String SCAN = "turboism.render.pose_grid";
+    /** Cross-package constant or field for status. */
+    public static final String STATUS = "turboism.render.pose_grid.status";
+
+    static final String CANCEL = "turboism.render.pose_grid.cancel";
+    static final String RESULT = "turboism.render.pose_grid.result";
+    static final int MAX_POSES = 9;
+    static final int MAX_AXES = 24;
+    static final String RELEASE = "turboism.render.pose_grid.release";
+    static final int MAX_JOBS = 64;
+    static final int MAX_IMAGE_JOBS = 4;
+    static final int MAX_TOTAL_PIXELS = 4_194_304;
+    static final int MAX_METADATA_BYTES = 240 * 1024;
+    static final int MAX_TIME_BUDGET_MS = 120_000;
+    private static final int DEFAULT_TIME_BUDGET_MS = 60_000;
+    private static final String PIXEL_COORDINATES = "origin-top-left,x-right,y-down";
+    private static final PoseRenderer DEFAULT_POSE_RENDERER = McpSoftwarePoseEvaluator::renderPose;
+
+    @FunctionalInterface
+    interface PoseRenderer {
+        BufferedImage render(
+                McpSoftwarePoseEvaluator.ModelPoseSnapshot snapshot,
+                Map<String, Float> poseValues,
+                int width,
+                int height,
+                McpRenderDomain.Crop crop);
+    }
+
+    private final CubismFacade cubism;
+    private final McpExecutionBridge execution;
+    private final McpRenderDomain render;
+    private final LongSupplier clock;
+    private final McpHead3dLibrary head3d;
+    private final PoseRenderer poseRenderer;
+    private final Consumer<McpJobEvent> jobObserver;
+    private final LinkedHashMap<Key, Job> jobs = new LinkedHashMap<>();
+
+    /**
+     * Creates a new {@code McpPoseGridDomain} instance.
+     *
+     * @param cubism the cubism
+     * @param execution the execution
+     * @param render the render
+     */
+    public McpPoseGridDomain(CubismFacade cubism, McpExecutionBridge execution, McpRenderDomain render) {
+        this(
+                cubism,
+                execution,
+                render,
+                System::nanoTime,
+                McpHead3dLibrary.presetsOnly(),
+                DEFAULT_POSE_RENDERER,
+                event -> {});
+    }
+
+    /**
+     * Creates a new {@code McpPoseGridDomain} instance.
+     *
+     * @param cubism the cubism
+     * @param execution the execution
+     * @param render the render
+     * @param head3d the head3d
+     */
+    public McpPoseGridDomain(
+            CubismFacade cubism, McpExecutionBridge execution, McpRenderDomain render, McpHead3dLibrary head3d) {
+        this(cubism, execution, render, System::nanoTime, head3d, DEFAULT_POSE_RENDERER, event -> {});
+    }
+
+    /**
+     * Creates a new {@code McpPoseGridDomain} instance.
+     *
+     * @param cubism the cubism
+     * @param execution the execution
+     * @param render the render
+     * @param head3d the head3d
+     * @param jobObserver the job observer
+     */
+    public McpPoseGridDomain(
+            CubismFacade cubism,
+            McpExecutionBridge execution,
+            McpRenderDomain render,
+            McpHead3dLibrary head3d,
+            Consumer<McpJobEvent> jobObserver) {
+        this(cubism, execution, render, System::nanoTime, head3d, DEFAULT_POSE_RENDERER, jobObserver);
+    }
+
+    /**
+     * Creates a new {@code McpPoseGridDomain} instance.
+     *
+     * @param cubism the cubism
+     * @param execution the execution
+     * @param render the render
+     * @param clock the clock
+     */
+    public McpPoseGridDomain(
+            CubismFacade cubism, McpExecutionBridge execution, McpRenderDomain render, LongSupplier clock) {
+        this(cubism, execution, render, clock, McpHead3dLibrary.presetsOnly(), DEFAULT_POSE_RENDERER, event -> {});
+    }
+
+    /**
+     * Creates a new {@code McpPoseGridDomain} instance.
+     *
+     * @param cubism the cubism
+     * @param execution the execution
+     * @param render the render
+     * @param clock the clock
+     * @param head3d the head3d
+     */
+    public McpPoseGridDomain(
+            CubismFacade cubism,
+            McpExecutionBridge execution,
+            McpRenderDomain render,
+            LongSupplier clock,
+            McpHead3dLibrary head3d) {
+        this(cubism, execution, render, clock, head3d, DEFAULT_POSE_RENDERER, event -> {});
+    }
+
+    /**
+     * Creates a new {@code McpPoseGridDomain} instance.
+     *
+     * @param cubism the cubism
+     * @param execution the execution
+     * @param render the render
+     * @param clock the clock
+     * @param head3d the head3d
+     * @param poseRenderer the pose renderer
+     */
+    public McpPoseGridDomain(
+            CubismFacade cubism,
+            McpExecutionBridge execution,
+            McpRenderDomain render,
+            LongSupplier clock,
+            McpHead3dLibrary head3d,
+            PoseRenderer poseRenderer) {
+        this(cubism, execution, render, clock, head3d, poseRenderer, event -> {});
+    }
+
+    /**
+     * Creates a new {@code McpPoseGridDomain} instance.
+     *
+     * @param cubism the cubism
+     * @param execution the execution
+     * @param render the render
+     * @param clock the clock
+     * @param head3d the head3d
+     * @param jobObserver the job observer
+     */
+    public McpPoseGridDomain(
+            CubismFacade cubism,
+            McpExecutionBridge execution,
+            McpRenderDomain render,
+            LongSupplier clock,
+            McpHead3dLibrary head3d,
+            Consumer<McpJobEvent> jobObserver) {
+        this(cubism, execution, render, clock, head3d, DEFAULT_POSE_RENDERER, jobObserver);
+    }
+
+    /**
+     * Creates a new {@code McpPoseGridDomain} instance.
+     *
+     * @param cubism the cubism
+     * @param execution the execution
+     * @param render the render
+     * @param clock the clock
+     * @param head3d the head3d
+     * @param poseRenderer the pose renderer
+     * @param jobObserver the job observer
+     */
+    public McpPoseGridDomain(
+            CubismFacade cubism,
+            McpExecutionBridge execution,
+            McpRenderDomain render,
+            LongSupplier clock,
+            McpHead3dLibrary head3d,
+            PoseRenderer poseRenderer,
+            Consumer<McpJobEvent> jobObserver) {
+        this.cubism = Objects.requireNonNull(cubism);
+        this.execution = Objects.requireNonNull(execution);
+        this.render = Objects.requireNonNull(render);
+        this.clock = Objects.requireNonNull(clock);
+        this.head3d = Objects.requireNonNull(head3d);
+        this.poseRenderer = Objects.requireNonNull(poseRenderer);
+        this.jobObserver = Objects.requireNonNull(jobObserver);
+    }
+
+    /**
+     * Handles tools.
+     *
+     * @return the result
+     */
+    public McpToolCatalog tools() {
+        var versions = ReviewedVersions.since("5.0.00").stream().sorted().toList();
+        var scan = McpRegisteredTool.typedUiSnapshot(
+                McpPoseGridSchemas.definition(SCAN),
+                McpOperationEffect.READ,
+                false,
+                McpVersionSupport.exact(
+                        "cubism.editor-model.render.read",
+                        versions,
+                        List.of(
+                                McpVersionSupport.OperationSupport.available(
+                                        "pose_grid",
+                                        McpOperationEffect.READ,
+                                        false,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Captures one immutable model snapshot on the UI thread, evaluates requested poses off-thread in software, and rasterizes frames via McpMeshRasterizer without mutating live parameters or adding Undo entries."))),
+                execution,
+                args -> prepareScan(args, null),
+                this::captureSnapshot,
+                this::computeScan);
+        var interpolation = McpRegisteredTool.typedUiSnapshot(
+                McpInterpolationSchemas.definition(),
+                McpOperationEffect.READ,
+                true,
+                McpVersionSupport.exact(
+                        "cubism.editor-model.render.read",
+                        versions,
+                        List.of(
+                                McpVersionSupport.OperationSupport.available(
+                                        McpInterpolationSchemas.OPERATION,
+                                        McpOperationEffect.READ,
+                                        true,
+                                        McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                        versions,
+                                        "Samples detached software-evaluated poses from one immutable UI-thread snapshot. Never mutates live parameters or creates Undo entries."))),
+                execution,
+                args -> prepareScan(args, new McpInterpolation()),
+                this::captureSnapshot,
+                captured -> {
+                    var response = computeScan(captured);
+                    return captured.prepared().inspection().finish(response);
+                });
+        return McpToolCatalog.of(List.of(scan, interpolation));
+    }
+
+    private McpRegisteredTool.PrepareResult<PreparedScan> prepareScan(
+            Map<String, Object> args, McpInterpolation inspection) {
+        String id = "";
+        try {
+            var required = Set.of("width", "height", "poses");
+            var allowed = Set.of(
+                    "operationId",
+                    "expectedState",
+                    "width",
+                    "height",
+                    "poses",
+                    "timeBudgetMs",
+                    "restorePolicy",
+                    "crop",
+                    "autoRelease",
+                    "headReference");
+            if (inspection == null && (!args.keySet().containsAll(required) || !allowed.containsAll(args.keySet()))) {
+                throw new IllegalArgumentException("Unexpected or missing pose_grid arguments");
+            }
+            id = args.containsKey("operationId") && args.get("operationId") != null
+                    ? text(args.get("operationId"), 128)
+                    : UUID.randomUUID().toString();
+            final boolean autoRelease = !Boolean.FALSE.equals(args.get("autoRelease"));
+            final Object restorePolicy = args.get("restorePolicy");
+            if (restorePolicy != null && !"always".equals(restorePolicy)) {
+                throw new IllegalArgumentException("restorePolicy must be 'always'");
+            }
+            final int timeMs = args.containsKey("timeBudgetMs") && args.get("timeBudgetMs") != null
+                    ? integer(args.get("timeBudgetMs"), 1, MAX_TIME_BUDGET_MS)
+                    : DEFAULT_TIME_BUDGET_MS;
+            final String signature = (inspection == null ? SCAN : McpInterpolationSchemas.TOOL) + canonicalJson(args);
+            final String sessionId = McpRequestRegistry.currentSessionId();
+            final Key key = new Key(sessionId, id);
+            synchronized (jobs) {
+                var previous = jobs.get(key);
+                if (previous != null) {
+                    Map<String, Object> replay = previous.signature.equals(signature)
+                            ? previous.result()
+                            : envelope(
+                                    error(id, "OPERATION_ID_CONFLICT", "Identity belongs to a different scan request"),
+                                    List.of());
+                    return new McpRegisteredTool.PrepareResult.Complete<>(
+                            inspection == null ? replay : inspection.finish(replay));
+                }
+            }
+            return new McpRegisteredTool.PrepareResult.Ready<>(
+                    new PreparedScan(args, id, signature, sessionId, key, autoRelease, timeMs, inspection));
+        } catch (RuntimeException failure) {
+            return new McpRegisteredTool.PrepareResult.Complete<>(preflightError(id, failure, inspection));
+        }
+    }
+
+    private CapturedScan captureSnapshot(PreparedScan prepared) {
+        try {
+            var snapshot = McpSoftwarePoseEvaluator.captureSnapshot(
+                    cubism, render, prepared.args().get("expectedState"), requestedBindingParameterIds(prepared));
+            return new CapturedScan(prepared, snapshot, null);
+        } catch (RuntimeException failure) {
+            return new CapturedScan(prepared, null, failure);
+        }
+    }
+
+    private static Set<String> requestedBindingParameterIds(final PreparedScan prepared) {
+        if (prepared.inspection() == null) {
+            return Set.of();
+        }
+        final Map<String, Object> args = prepared.args();
+        final Set<String> ids = new LinkedHashSet<>(2);
+        if (args.get(McpInterpolationSchemas.PARAM) instanceof String primary && !primary.isBlank()) {
+            ids.add(primary);
+        }
+        if (args.get(McpInterpolationSchemas.SECOND) instanceof String secondary && !secondary.isBlank()) {
+            ids.add(secondary);
+        }
+        return ids;
+    }
+
+    private Map<String, Object> computeScan(CapturedScan captured) {
+        final PreparedScan prepared = captured.prepared();
+        final String id = prepared.id();
+        final McpInterpolation inspection = prepared.inspection();
+        if (captured.snapshotError() != null) {
+            return preflightError(id, captured.snapshotError(), null);
+        }
+        final McpSoftwarePoseEvaluator.ModelPoseSnapshot snapshot = captured.snapshot();
+        final Map<String, Object> args = prepared.args();
+        final McpRequestRegistry.Cancellation cancellation = McpRequestRegistry.currentCancellation();
+        Job job = null;
+        boolean admitted = false;
+        try {
+            if (inspection != null) {
+                inspection.prepare(args, snapshot);
+            }
+            final int width = inspection == null ? McpRenderDomain.dimension(args.get("width")) : inspection.width;
+            final int height = inspection == null ? McpRenderDomain.dimension(args.get("height")) : inspection.height;
+            final McpRenderDomain.Crop crop = args.containsKey("crop")
+                    ? McpRenderDomain.crop(args.get("crop"), width, height)
+                    : new McpRenderDomain.Crop(0, 0, width, height);
+            final McpHead3dRenderer.Config headRefConfig =
+                    parseHeadReference(args, prepared.sessionId(), snapshot.canvasWidth(), snapshot.canvasHeight());
+            final List<Pose> poses = inspection == null ? parsePoses(args.get("poses")) : inspection.poses;
+            if ((long) width * height * poses.size() > MAX_TOTAL_PIXELS) {
+                throw new IllegalArgumentException("Total pixel budget exceeded ("
+                        + ((long) width * height * poses.size()) + " > " + MAX_TOTAL_PIXELS + ")");
+            }
+            if (Json.stringify(snapshot.initialParameters()).getBytes(StandardCharsets.UTF_8).length > 128 * 1024) {
+                throw new IllegalArgumentException("Baseline parameter metadata budget exceeded");
+            }
+
+            final Map<String, McpSoftwarePoseEvaluator.ParameterSpec> byId = snapshot.parametersById();
+            final Map<String, Float> baseline = new LinkedHashMap<>();
+            for (var entry : byId.entrySet()) {
+                baseline.put(entry.getKey(), entry.getValue().baselineValue());
+            }
+
+            final Set<String> targets = new LinkedHashSet<>();
+            poses.forEach(p -> targets.addAll(p.values().keySet()));
+            if (targets.size() > MAX_AXES) {
+                throw new IllegalArgumentException(
+                        "Target axis budget exceeded (" + targets.size() + " > " + MAX_AXES + ")");
+            }
+            for (String target : targets) {
+                var spec = byId.get(target);
+                if (spec == null) {
+                    throw new NoSuchElementException("Unknown parameter: " + target);
+                }
+                if (!Float.isFinite(spec.minimum())
+                        || !Float.isFinite(spec.maximum())
+                        || spec.minimum() > spec.maximum()
+                        || spec.baselineValue() < spec.minimum()
+                        || spec.baselineValue() > spec.maximum()) {
+                    throw new UnsupportedOperationException(
+                            "Baseline parameter value outside valid range for " + target);
+                }
+            }
+            for (var pose : poses) {
+                for (var value : pose.values().entrySet()) {
+                    var spec = byId.get(value.getKey());
+                    if (spec == null) {
+                        throw new NoSuchElementException("Unknown parameter: " + value.getKey());
+                    }
+                    if (value.getValue() < spec.minimum() || value.getValue() > spec.maximum()) {
+                        throw new IllegalArgumentException("Parameter "
+                                + value.getKey()
+                                + " value "
+                                + value.getValue()
+                                + " outside ["
+                                + spec.minimum()
+                                + ", "
+                                + spec.maximum()
+                                + "]");
+                    }
+                }
+            }
+
+            job = new Job(
+                    id,
+                    prepared.signature(),
+                    snapshot.state(),
+                    snapshot.initialParameters(),
+                    poses,
+                    snapshot.diagnostics());
+            if (Json.stringify(job.metadata("RUNNING", true, null, null, null)).getBytes(StandardCharsets.UTF_8).length
+                    > 128 * 1024) {
+                throw new IllegalArgumentException("Planned metadata budget exceeded");
+            }
+            synchronized (jobs) {
+                while (jobs.size() >= MAX_JOBS) {
+                    final Iterator<Map.Entry<Key, Job>> it = jobs.entrySet().iterator();
+                    boolean evicted = false;
+                    while (it.hasNext()) {
+                        if (it.next().getValue().terminal) {
+                            it.remove();
+                            evicted = true;
+                            break;
+                        }
+                    }
+                    if (!evicted) break;
+                }
+                for (Job existing : jobs.values()) {
+                    if (existing.terminal && !existing.imagesReleased) {
+                        existing.release();
+                    }
+                }
+                jobs.put(prepared.key(), job);
+                admitted = true;
+            }
+
+            final Job running = job;
+            final long start = clock.getAsLong();
+            final int timeMs = prepared.timeMs();
+            String outcome;
+            try {
+                final McpSoftwarePoseEvaluator.CompiledPoseSnapshot compiledSnapshot =
+                        poseRenderer == DEFAULT_POSE_RENDERER ? McpSoftwarePoseEvaluator.compile(snapshot) : null;
+                for (int i = 0; i < poses.size(); i++) {
+                    running.boundary(cancellation, clock.getAsLong() - start, timeMs);
+                    running.currentPose = i;
+                    final Pose pose = poses.get(i);
+                    final Map<String, Float> desired = new LinkedHashMap<>(baseline);
+                    desired.putAll(pose.values());
+                    running.phase = "RENDERING";
+                    if (inspection != null) {
+                        final BufferedImage rendered = renderPoseSafely(
+                                snapshot,
+                                compiledSnapshot,
+                                desired,
+                                width,
+                                height,
+                                new McpRenderDomain.Crop(0, 0, width, height));
+                        inspection.recordImage(rendered);
+                        running.boundary(cancellation, clock.getAsLong() - start, timeMs);
+                        continue;
+                    }
+                    final BufferedImage rendered =
+                            renderPoseSafely(snapshot, compiledSnapshot, desired, width, height, crop);
+                    byte[] pngBytes = encodePosePng(rendered);
+                    int outWidth = crop.width();
+                    final int outHeight = crop.height();
+                    Map<String, Object> headRefMetrics = null;
+                    if (headRefConfig != null) {
+                        pngBytes = McpHead3dRenderer.compositePosePng(
+                                pngBytes, headRefConfig, width, height, crop, desired);
+                        outWidth = McpHead3dRenderer.MODE_SIDE_BY_SIDE.equals(headRefConfig.mode())
+                                ? crop.width() * 2
+                                : crop.width();
+                        headRefMetrics = McpHead3dRenderer.poseMetrics(headRefConfig, desired);
+                    }
+                    final Map<String, Object> frameMeta = buildFrameCaptureMeta(
+                            snapshot, desired, outWidth, outHeight, width, height, crop, pngBytes);
+                    final Map<String, Object> frameImage = Map.of(
+                            "type",
+                            "image",
+                            "mimeType",
+                            "image/png",
+                            "data",
+                            Base64.getEncoder().encodeToString(pngBytes));
+                    running.addFrame(i, pose, frameMeta, frameImage, desired, targets, headRefMetrics);
+                    running.boundary(cancellation, clock.getAsLong() - start, timeMs);
+                }
+                outcome = "COMPLETED";
+                running.complete(outcome, true, null, null, null);
+            } catch (RuntimeException failure) {
+                running.failureCode = failure instanceof ScanFailed scan ? scan.code : "RENDER_FAILED";
+                outcome = running.stopReason != null ? running.stopReason : "FAILED";
+                running.complete(outcome, true, null, null, null);
+            }
+            emitJobEvent(new McpJobEvent(
+                    prepared.sessionId(),
+                    "render.pose_grid",
+                    id,
+                    outcome,
+                    running.failureCode == null ? "" : running.failureCode,
+                    outcome.equals("COMPLETED")));
+            final Map<String, Object> response = running.result();
+            if (prepared.autoRelease()) {
+                running.release();
+            }
+            return response;
+        } catch (RuntimeException failure) {
+            if (admitted && job != null) {
+                job.complete("FAILED", true, null, null, null);
+                emitJobEvent(new McpJobEvent(
+                        prepared.sessionId(),
+                        "render.pose_grid",
+                        id,
+                        "FAILED",
+                        job.failureCode == null ? "FAILED" : job.failureCode,
+                        false));
+                return job.result();
+            }
+            return preflightError(id, failure, null);
+        }
+    }
+
+    private BufferedImage renderPoseSafely(
+            McpSoftwarePoseEvaluator.ModelPoseSnapshot snapshot,
+            McpSoftwarePoseEvaluator.CompiledPoseSnapshot compiledSnapshot,
+            Map<String, Float> desired,
+            int width,
+            int height,
+            McpRenderDomain.Crop crop) {
+        try {
+            final BufferedImage rendered = compiledSnapshot != null
+                    ? McpSoftwarePoseEvaluator.renderPose(compiledSnapshot, desired, width, height, crop)
+                    : poseRenderer.render(snapshot, desired, width, height, crop);
+            if (rendered == null) {
+                throw new ScanFailed("RENDER_FAILED");
+            }
+            return rendered;
+        } catch (ScanFailed failure) {
+            throw failure;
+        } catch (RuntimeException failure) {
+            throw new ScanFailed("RENDER_FAILED");
+        }
+    }
+
+    private static byte[] encodePosePng(BufferedImage image) {
+        try {
+            return McpMeshRasterizer.encodePng(image, McpRenderDomain.MAX_PNG_BYTES);
+        } catch (IllegalStateException budget) {
+            throw new ScanFailed("IMAGE_BUDGET_EXCEEDED");
+        } catch (IOException failure) {
+            throw new ScanFailed("RENDER_FAILED");
+        }
+    }
+
+    private static Map<String, Object> buildFrameCaptureMeta(
+            McpSoftwarePoseEvaluator.ModelPoseSnapshot snapshot,
+            Map<String, Float> desired,
+            int outWidth,
+            int outHeight,
+            int renderWidth,
+            int renderHeight,
+            McpRenderDomain.Crop crop,
+            byte[] pngBytes) {
+        final Map<String, Object> meta = new LinkedHashMap<>();
+        meta.put("captureId", UUID.randomUUID().toString());
+        meta.put("capturedAt", Instant.now().toString());
+        meta.put("state", snapshot.stateForPose(desired));
+        meta.put("width", outWidth);
+        meta.put("height", outHeight);
+        meta.put("renderWidth", renderWidth);
+        meta.put("renderHeight", renderHeight);
+        meta.put("crop", crop.metadata());
+        meta.put("pixelCoordinates", PIXEL_COORDINATES);
+        meta.put("modelToPixelTransform", null);
+        meta.put("sha256", McpDigests.sha256Hex(pngBytes));
+        meta.put("byteLength", pngBytes.length);
+        return Collections.unmodifiableMap(meta);
+    }
+
+    private Map<String, Object> preflightError(String id, RuntimeException failure, McpInterpolation inspection) {
+        String code = failure instanceof SecurityException
+                        || failure instanceof dev.turboism.sdk.permission.CubismPermissionException
+                ? "PERMISSION_DENIED"
+                : failure instanceof UnsupportedOperationException
+                        ? "UNAVAILABLE"
+                        : failure instanceof NoSuchElementException
+                                ? "NOT_FOUND"
+                                : failure instanceof IllegalArgumentException
+                                        ? "INVALID_ARGUMENT"
+                                        : "STALE_OR_UNAVAILABLE";
+        final String detail =
+                failure.getMessage() == null || failure.getMessage().isBlank()
+                        ? "Scan preflight rejected"
+                        : "Scan preflight rejected: " + failure.getMessage();
+        final Map<String, Object> raw = envelope(error(id, code, detail), List.of());
+        return inspection == null ? raw : inspection.finish(raw);
+    }
+
+    private McpHead3dRenderer.Config parseHeadReference(
+            final Map<String, Object> args, final String sessionId, final double canvasW, final double canvasH) {
+        if (!args.containsKey("headReference") || args.get("headReference") == null) {
+            return null;
+        }
+        if (!(args.get("headReference") instanceof Map<?, ?> rawRef)) {
+            throw new IllegalArgumentException("headReference must be an object");
+        }
+        return McpHead3dRenderer.parseConfig(rawRef, sessionId, head3d, canvasW, canvasH);
+    }
+
+    /**
+     * Releases every scan identity a closed or expired session owns.
+     *
+     * @param session the session
+     */
+    public void dropSession(String session) {
+        synchronized (jobs) {
+            jobs.entrySet().removeIf(entry -> {
+                if (!entry.getKey().session().equals(session)) return false;
+                entry.getValue().done.complete(null);
+                return true;
+            });
+        }
+    }
+
+    boolean awaitJob(String session, String operationId, int timeoutMs) {
+        final Job job;
+        synchronized (jobs) {
+            job = jobs.get(new Key(session, operationId));
+        }
+        return job != null && McpJobAwait.await(job.done, timeoutMs);
+    }
+
+    private void emitJobEvent(McpJobEvent event) {
+        if (event == null || event.sessionId().isBlank()) return;
+        try {
+            jobObserver.accept(event);
+        } catch (RuntimeException ignored) {
+            // Never let notification listeners disrupt pose grid completion.
+        }
+    }
+
+    private static List<Pose> parsePoses(Object raw) {
+        if (!(raw instanceof List<?> values) || values.isEmpty() || values.size() > MAX_POSES)
+            throw new IllegalArgumentException("poses must contain 1.." + MAX_POSES + " entries");
+        var result = new ArrayList<Pose>();
+        var labels = new HashSet<String>();
+        for (Object value : values) {
+            var pose = fields(value, "label", "values");
+            String label = text(pose.get("label"), 64);
+            if (!labels.add(label)) throw new IllegalArgumentException("Duplicate pose label: " + label);
+            var requested = new LinkedHashMap<String, Float>();
+            final Object rawValues = pose.get("values");
+            if (rawValues instanceof Map<?, ?> map) {
+                if (map.size() > MAX_AXES) {
+                    throw new IllegalArgumentException("Pose values map must contain 0.." + MAX_AXES + " entries");
+                }
+                for (Map.Entry<?, ?> entry : map.entrySet()) {
+                    String id = text(entry.getKey(), 4096);
+                    if (!(entry.getValue() instanceof Number number) || !Float.isFinite(number.floatValue()))
+                        throw new IllegalArgumentException("Nonfinite pose value for " + id);
+                    requested.put(id, number.floatValue());
+                }
+            } else if (rawValues instanceof List<?> parameters) {
+                if (parameters.size() > MAX_AXES)
+                    throw new IllegalArgumentException("Pose values list must contain 0.." + MAX_AXES + " entries");
+                for (Object parameter : parameters) {
+                    var edit = fields(parameter, "parameterId", "value");
+                    String id = text(edit.get("parameterId"), 4096);
+                    if (!(edit.get("value") instanceof Number number) || !Float.isFinite(number.floatValue()))
+                        throw new IllegalArgumentException("Nonfinite pose value for " + id);
+                    if (requested.putIfAbsent(id, number.floatValue()) != null)
+                        throw new IllegalArgumentException("Duplicate pose target: " + id);
+                }
+            } else {
+                throw new IllegalArgumentException("Pose values must be a {parameterId: value} map or list");
+            }
+            result.add(new Pose(label, Collections.unmodifiableMap(requested)));
+        }
+        return List.copyOf(result);
+    }
+
+    private record PreparedScan(
+            Map<String, Object> args,
+            String id,
+            String signature,
+            String sessionId,
+            Key key,
+            boolean autoRelease,
+            int timeMs,
+            McpInterpolation inspection) {}
+
+    private record CapturedScan(
+            PreparedScan prepared,
+            McpSoftwarePoseEvaluator.ModelPoseSnapshot snapshot,
+            RuntimeException snapshotError) {}
+
+    private static final class Job {
+        final String id, signature;
+        final Map<String, Object> initialState;
+        final List<Map<String, Object>> initialParameters;
+        final int requested;
+        final List<Pose> poses;
+        final List<String> diagnostics;
+        final AtomicBoolean cancel = new AtomicBoolean();
+        final CompletableFuture<Void> done = new CompletableFuture<>();
+        final List<Map<String, Object>> frames = new ArrayList<>(), images = new ArrayList<>();
+        volatile String phase = "STARTING", stopReason, failureCode;
+        volatile int currentPose = -1;
+        volatile boolean terminal, imagesReleased;
+        Map<String, Object> completed;
+        int bytes;
+
+        Job(
+                String id,
+                String signature,
+                Map<String, Object> state,
+                List<Map<String, Object>> parameters,
+                List<Pose> poses,
+                List<String> diagnostics) {
+            this.id = id;
+            this.signature = signature;
+            initialState = state;
+            initialParameters = parameters;
+            this.poses = poses;
+            this.requested = poses.size();
+            this.diagnostics = diagnostics == null ? List.of() : List.copyOf(diagnostics);
+        }
+
+        void boundary(McpRequestRegistry.Cancellation cancellation, long elapsed, int timeMs) {
+            if (cancel.get() || cancellation.cancelled()) {
+                cancel.set(true);
+                stopReason = "CANCELLED";
+                throw new ScanFailed("CANCELLED");
+            }
+            if (elapsed >= timeMs * 1_000_000L) {
+                stopReason = "TIME_BUDGET_EXCEEDED";
+                throw new ScanFailed("TIME_BUDGET_EXCEEDED");
+            }
+        }
+
+        synchronized void addFrame(
+                int index,
+                Pose pose,
+                Map<String, Object> capture,
+                Map<String, Object> image,
+                Map<String, Float> expected,
+                Set<String> targets,
+                Map<String, Object> headRefMetrics) {
+            int size = ((Number) capture.get("byteLength")).intValue();
+            if (bytes + size > McpRenderDomain.MAX_PNG_BYTES) throw new ScanFailed("IMAGE_BUDGET_EXCEEDED");
+            var frame = new LinkedHashMap<String, Object>();
+            frame.put("index", index);
+            frame.put("label", pose.label());
+            frame.put("imageContentIndex", images.size() + 1);
+            frame.put("captureId", capture.get("captureId"));
+            frame.put("capturedAt", capture.get("capturedAt"));
+            frame.put("state", capture.get("state"));
+            frame.put(
+                    "parameters",
+                    targets.stream()
+                            .map(id -> Map.<String, Object>of("id", id, "value", expected.get(id)))
+                            .toList());
+            frame.put("width", capture.get("width"));
+            frame.put("height", capture.get("height"));
+            for (String field :
+                    List.of("renderWidth", "renderHeight", "crop", "pixelCoordinates", "modelToPixelTransform"))
+                frame.put(field, capture.get(field));
+            frame.put("sha256", capture.get("sha256"));
+            frame.put("byteLength", size);
+            if (headRefMetrics != null) {
+                frame.put("headReference", headRefMetrics);
+            }
+            frames.add(Collections.unmodifiableMap(frame));
+            images.add(image);
+            bytes += size;
+            if (Json.stringify(metadata("RUNNING", true, null, null, null)).getBytes(StandardCharsets.UTF_8).length
+                    > MAX_METADATA_BYTES - 4096) {
+                frames.remove(frames.size() - 1);
+                images.remove(images.size() - 1);
+                bytes -= size;
+                throw new ScanFailed("METADATA_BUDGET_EXCEEDED");
+            }
+        }
+
+        synchronized void complete(
+                String outcome, boolean restored, String tx, Map<String, Object> receipt, String diagnostic) {
+            completed = metadata(outcome, restored, tx, receipt, diagnostic);
+            terminal = true;
+            phase = "TERMINAL";
+            done.complete(null);
+        }
+
+        synchronized Map<String, Object> result() {
+            return envelope(terminal ? completed : metadata("RUNNING", true, null, null, null), List.copyOf(images));
+        }
+
+        synchronized boolean release() {
+            if (!terminal) return false;
+            if (!imagesReleased) {
+                imagesReleased = true;
+                images.clear();
+                bytes = 0;
+                var result = new LinkedHashMap<String, Object>(completed);
+                result.put("imagesReleased", true);
+                result.put(
+                        "frames",
+                        frames.stream()
+                                .map(frame -> {
+                                    var copy = new LinkedHashMap<String, Object>(frame);
+                                    copy.put("imageContentIndex", null);
+                                    return Collections.unmodifiableMap(copy);
+                                })
+                                .toList());
+                completed = Collections.unmodifiableMap(result);
+            }
+            return true;
+        }
+
+        private Map<String, Object> metadata(
+                String outcome, boolean restored, String tx, Map<String, Object> receipt, String diagnostic) {
+            var result = new LinkedHashMap<String, Object>();
+            result.put("ok", outcome.equals("COMPLETED") && restored);
+            result.put("operationId", id);
+            result.put("outcome", outcome);
+            result.put("initialState", initialState);
+            result.put("initialParameters", initialParameters);
+            result.put("requestedPoses", requested);
+            result.put(
+                    "poses",
+                    poses.stream()
+                            .map(p -> Map.<String, Object>of(
+                                    "label",
+                                    p.label(),
+                                    "values",
+                                    p.values().entrySet().stream()
+                                            .map(e -> Map.<String, Object>of(
+                                                    "parameterId", e.getKey(), "value", e.getValue()))
+                                            .toList()))
+                            .toList());
+            result.put("failureCode", failureCode);
+            result.put("failedPoseIndex", failureCode == null || currentPose < 0 ? null : currentPose);
+            result.put("frames", List.copyOf(frames));
+            result.put("parametersRestored", restored);
+            result.put("imagesReleased", imagesReleased);
+            result.put("transactionOutcome", tx);
+            result.put("receipt", receipt);
+            result.put("diagnosticId", diagnostic);
+            result.put("renderer", McpSoftwarePoseEvaluator.RENDERER_ID);
+            result.put("diagnostics", diagnostics);
+            return Collections.unmodifiableMap(result);
+        }
+    }
+
+    private record Key(String session, String id) {}
+
+    record Pose(String label, Map<String, Float> values) {}
+
+    private static final class ScanFailed extends IllegalStateException {
+        final String code;
+
+        ScanFailed(String code) {
+            super(code);
+            this.code = code;
+        }
+    }
+
+    private static Map<String, Object> error(String id, String code, String message) {
+        return Map.of(
+                "ok",
+                false,
+                "operationId",
+                id,
+                "outcome",
+                "NOT_APPLIED",
+                "error",
+                Map.of("code", code, "message", message));
+    }
+
+    static Map<String, Object> envelope(Map<String, Object> output, List<Map<String, Object>> images) {
+        var safe = McpJsonSupport.encodable(output);
+        var content = new ArrayList<Map<String, Object>>();
+        content.add(Map.of("type", "text", "text", Json.stringify(safe)));
+        content.addAll(images);
+        return Map.of(
+                "content",
+                List.copyOf(content),
+                "structuredContent",
+                safe,
+                "isError",
+                !Boolean.TRUE.equals(output.get("ok")));
+    }
+
+    private static Map<String, Object> fields(Object raw, String... keys) {
+        if (!(raw instanceof Map<?, ?> map) || !map.keySet().equals(Set.of(keys)))
+            throw new IllegalArgumentException("Closed schema");
+        var result = new LinkedHashMap<String, Object>();
+        map.forEach((k, v) -> result.put((String) k, v));
+        return result;
+    }
+
+    private static String text(Object raw, int max) {
+        if (!(raw instanceof String s)
+                || s.isBlank()
+                || s.length() > max
+                || s.chars().anyMatch(Character::isISOControl)) throw new IllegalArgumentException("Invalid identity");
+        return s;
+    }
+
+    private static int integer(Object raw, int min, int max) {
+        if (!(raw instanceof Number n)) throw new IllegalArgumentException("Integer required");
+        int value;
+        try {
+            value = new java.math.BigDecimal(n.toString()).intValueExact();
+        } catch (ArithmeticException e) {
+            throw new IllegalArgumentException(e);
+        }
+        if (value < min || value > max) throw new IllegalArgumentException("Integer budget");
+        return value;
+    }
+
+    private static String canonicalJson(Map<String, Object> value) {
+        return Json.stringify(Map.of("value", canonical(value)));
+    }
+
+    private static Object canonical(Object value) {
+        if (value instanceof Map<?, ?> map) {
+            var result = new TreeMap<String, Object>();
+            map.forEach((k, v) -> result.put((String) k, canonical(v)));
+            return result;
+        }
+        if (value instanceof List<?> list)
+            return list.stream().map(McpPoseGridDomain::canonical).toList();
+        return value;
+    }
+}

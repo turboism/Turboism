@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.command.EditorCommand;
+import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import java.awt.Color;
 import javax.swing.JList;
 import javax.swing.SwingUtilities;
@@ -31,6 +32,24 @@ class PaletteColorsTest {
 
         // Light theme with pale selection background (e.g. macOS/Metal light)
         assertThemeContrast(new Color(0xFFFFFF), new Color(0x111111), new Color(0xB8CFE5), new Color(0x000000));
+    }
+
+    @Test
+    void isDarkMatchesTurboismThemeTokensAcrossLuminanceBoundary() {
+        final Color[] samples = {
+            new Color(0x1F1F22),
+            new Color(127, 127, 127),
+            new Color(128, 128, 128),
+            new Color(135, 135, 135),
+            new Color(0xFFFFFF),
+            new Color(255, 110, 255),
+        };
+        for (final Color sample : samples) {
+            assertEquals(
+                    TurboismThemeTokens.isDark(sample),
+                    PaletteColors.isDark(sample),
+                    "PaletteColors.isDark must match TurboismThemeTokens.isDark for " + sample);
+        }
     }
 
     private static void assertThemeContrast(

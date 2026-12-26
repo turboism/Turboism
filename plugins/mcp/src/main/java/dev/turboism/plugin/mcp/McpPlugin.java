@@ -1,5 +1,9 @@
 package dev.turboism.plugin.mcp;
 
+import dev.turboism.plugin.mcp.support.McpPluginSettings;
+import dev.turboism.plugin.mcp.transport.McpHttpServer;
+import dev.turboism.plugin.mcp.transport.McpProtocol;
+import dev.turboism.plugin.mcp.ui.McpConnectionWindow;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.mcp.McpConnectionService;
 import dev.turboism.sdk.mcp.McpHttpConnection;
@@ -17,7 +21,9 @@ import java.time.Duration;
 /** Plugin lifecycle owner of the loopback MCP transport and its local connection window. */
 public final class McpPlugin extends AbstractTurboismPlugin {
 
-    static final String CONNECTION_ACTION_ID = "turboism.mcp.connection.open";
+    /** Cross-package constant or field for connection action id. */
+    public static final String CONNECTION_ACTION_ID = "turboism.mcp.connection.open";
+
     private static final int MENU_ORDER = 30;
 
     private UiScheduler uiScheduler;
@@ -99,7 +105,12 @@ public final class McpPlugin extends AbstractTurboismPlugin {
         }
     }
 
-    synchronized McpHttpServer serverForTests() {
+    /**
+     * Handles server for tests.
+     *
+     * @return the result
+     */
+    public synchronized McpHttpServer serverForTests() {
         return server;
     }
 

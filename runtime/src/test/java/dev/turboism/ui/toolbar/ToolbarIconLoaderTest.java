@@ -176,16 +176,29 @@ class ToolbarIconLoaderTest {
 
     @Test
     void isDarkThemeDetectsPanelBackgroundLuma() {
-        final Object previous = UIManager.get("Panel.background");
+        final Object previousPanel = UIManager.get("Panel.background");
+        final Object previousTextPane = UIManager.get("TextPane.background");
         try {
             UIManager.put("Panel.background", new Color(30, 30, 30));
-            assertTrue(ToolbarIconLoader.isDarkTheme(), "Luma < 140 must be recognized as dark theme");
+            assertTrue(ToolbarIconLoader.isDarkTheme(), "Luma < 128 must be recognized as dark theme");
+
+            UIManager.put("Panel.background", new Color(132, 132, 132));
+            assertFalse(
+                    ToolbarIconLoader.isDarkTheme(),
+                    "Luma >= 128 under light LAF must align with TurboismThemeTokens.isDark()");
 
             UIManager.put("Panel.background", new Color(240, 240, 240));
             assertFalse(
-                    ToolbarIconLoader.isDarkTheme(), "Luma >= 140 under light LAF must be recognized as light theme");
+                    ToolbarIconLoader.isDarkTheme(), "Luma >= 128 under light LAF must be recognized as light theme");
+
+            UIManager.put("Panel.background", null);
+            UIManager.put("TextPane.background", new Color(24, 24, 28));
+            assertTrue(
+                    ToolbarIconLoader.isDarkTheme(),
+                    "Null Panel.background must fall back to TextPane.background via TurboismThemeTokens.isDark()");
         } finally {
-            UIManager.put("Panel.background", previous);
+            UIManager.put("Panel.background", previousPanel);
+            UIManager.put("TextPane.background", previousTextPane);
         }
     }
 

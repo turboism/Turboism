@@ -76,7 +76,9 @@ public final class TurboismMcpBridge {
     private static final int ACCESS_FILE_INDEX = 1;
     private static final int NAME_MODE_INDEX = ACCESS_FILE_INDEX + 1;
     private static final String PORTABLE_NAMES = "--portable-tool-names";
-    static final String PORTABLE_HEADER = "X-Turboism-Portable-Names";
+    /** Cross-package constant or field for portable header. */
+    public static final String PORTABLE_HEADER = "X-Turboism-Portable-Names";
+
     private final boolean portableNames;
     private static final String READ_ONLY_HEADER = "X-Turboism-Read-Only";
     private static final String WRITE_MODE = "write";
@@ -265,8 +267,13 @@ public final class TurboismMcpBridge {
         return id == null ? null : error(id, RELAY_FAILURE_CODE, UNREACHABLE_MESSAGE);
     }
 
-    /** Each ACP request uses the current plugin preference, even during a long turn. */
-    static boolean permitsWrites(final Path accessFile) {
+    /**
+     * Each ACP request uses the current plugin preference, even during a long turn.
+     *
+     * @param accessFile the access file
+     * @return the result
+     */
+    public static boolean permitsWrites(final Path accessFile) {
         if (accessFile == null) return true;
         try {
             return WRITE_MODE.equals(Files.readString(accessFile));

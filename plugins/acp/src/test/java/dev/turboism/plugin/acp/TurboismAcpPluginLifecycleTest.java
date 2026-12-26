@@ -6,6 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.plugin.acp.session.AcpChatController;
+import dev.turboism.plugin.acp.support.AcpPluginSettings;
+import dev.turboism.plugin.acp.support.AcpTargetSdk;
+import dev.turboism.plugin.acp.ui.AcpChatWindow;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.config.ConfigKey;
 import dev.turboism.sdk.config.ConfigMigration;

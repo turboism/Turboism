@@ -6,6 +6,7 @@ import dev.turboism.sdk.cubism.recentpreview.RecentPreviewContent;
 import dev.turboism.sdk.cubism.recentpreview.RecentPreviewRenderer;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.PanelView;
+import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import dev.turboism.ui.panel.SwingPanelViewRenderer;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -44,7 +45,6 @@ import javax.swing.MenuSelectionManager;
 import javax.swing.Popup;
 import javax.swing.PopupFactory;
 import javax.swing.SwingUtilities;
-import javax.swing.UIManager;
 import javax.swing.event.ChangeListener;
 import javax.swing.event.MenuEvent;
 import javax.swing.event.MenuListener;
@@ -583,17 +583,9 @@ public final class VerifiedRecentPreviewPopupHostOperations
         }
     }
 
-    /** Legacy isLikelyDarkLookAndFeel semantics: dark marker in the active LAF name/class. */
+    /** Reports whether the active host surface is dark via {@link TurboismThemeTokens#isDark()}. */
     static boolean isDarkMode() {
-        final javax.swing.LookAndFeel lookAndFeel = UIManager.getLookAndFeel();
-        if (lookAndFeel == null) return false;
-        final String signature =
-                (lookAndFeel.getName() + " " + lookAndFeel.getClass().getName()).toLowerCase(Locale.ROOT);
-        return signature.contains("dark")
-                || signature.contains("darcular")
-                || signature.contains("moonlight")
-                || signature.contains("night")
-                || signature.contains("intellij") && signature.contains("dark");
+        return TurboismThemeTokens.isDark();
     }
 
     private void onEventDispatchThread(final Runnable action) {

@@ -1,0 +1,965 @@
+package dev.turboism.plugin.mcp.domain;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
+import dev.turboism.plugin.mcp.transport.McpExecutionBridge;
+import dev.turboism.plugin.mcp.transport.McpRequestRegistry;
+import dev.turboism.sdk.cubism.command.*;
+import dev.turboism.sdk.cubism.model.CubismMocFormat;
+import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.ui.*;
+import java.lang.reflect.Proxy;
+import java.time.Duration;
+import java.util.*;
+import java.util.concurrent.*;
+import org.junit.jupiter.api.Test;
+
+class McpDocumentFileDomainTest {
+    @Test
+    void typedSaveConsumesWriteGrantOnceAndDistinguishesPersistence() {
+        var f = new Fixture();
+        var args = f.request("save", f.grant(UserFileMode.WRITE));
+        var output = f.save(args);
+        assertEquals("EXECUTED", output.get("outcome"), output.toString());
+        assertEquals("NATIVE_SAVE_REPORTED", output.get("code"));
+        assertEquals(false, output.get("persistenceVerified"));
+        assertEquals(false, output.get("reopenVerified"));
+        assertEquals(1, f.saves);
+        assertEquals(1, f.handle.closes);
+        assertEquals("CONSUMED", f.grants.status("grant0").get("state"));
+        assertEquals(output, f.save(args));
+        assertEquals(1, f.saves);
+        assertEquals(
+                "NOT_APPLIED",
+                f.save(f.request("other", (String) args.get("grantId"))).get("outcome"));
+        assertEquals(1, f.saves);
+    }
+
+    @Test
+    void readAndForeignGrantsRejectWithoutNativeWrite() {
+        var f = new Fixture();
+        assertEquals(
+                "NOT_APPLIED",
+                f.save(f.request("read", f.grant(UserFileMode.READ))).get("outcome"));
+        assertEquals(0, f.saves);
+        assertEquals(0, f.handle.closes);
+        var id = f.grant(UserFileMode.WRITE);
+        f.session = "other";
+        assertEquals("NOT_APPLIED", f.save(f.request("foreign", id)).get("outcome"));
+        assertEquals(0, f.saves);
+    }
+
+    @Test
+    void staleDocumentModelHistoryRejectBeforeGrantConsumption() {
+        for (String field : fstate().keySet()) {
+            var f = new Fixture();
+            var args = f.request("stale", f.grant(UserFileMode.WRITE));
+            var changed = new LinkedHashMap<>(f.state);
+            changed.put(field, field.startsWith("historyG") || field.equals("historyRevision") ? 9L : "other");
+            f.state = changed;
+            assertEquals("STALE_STATE", f.save(args).get("code"));
+            assertEquals(0, f.saves);
+            assertEquals(0, f.handle.closes);
+        }
+    }
+
+    @Test
+    void secondStateCheckRejectsRaceAfterConsumingGrantAndReleasesIt() {
+        var f = new Fixture();
+        var args = f.request("race", f.grant(UserFileMode.WRITE));
+        f.changeAtRead = 2;
+        assertEquals("STALE_STATE", f.save(args).get("code"));
+        assertEquals(0, f.saves);
+        assertEquals(1, f.handle.closes);
+    }
+
+    @Test
+    void failedAndExceptionalNativeResultsRemainUnknownAndCannotReplay() {
+        for (boolean throwsFailure : List.of(false, true)) {
+            var f = new Fixture();
+            f.status = EditorCommandResult.Status.FAILED;
+            f.throwNative = throwsFailure;
+            var args = f.request("lost", f.grant(UserFileMode.WRITE));
+            var output = f.save(args);
+            assertEquals("OUTCOME_UNKNOWN", output.get("outcome"));
+            assertFalse(output.toString().contains("secret"));
+            assertEquals(output, f.save(args));
+            assertEquals(1, f.saves);
+            assertEquals(1, f.handle.closes);
+        }
+    }
+
+    @Test
+    void explicitNativeRejectionsDoNotClaimSave() {
+        for (var status : List.of(
+                EditorCommandResult.Status.UNAVAILABLE,
+                EditorCommandResult.Status.REJECTED,
+                EditorCommandResult.Status.PERMISSION_DENIED,
+                EditorCommandResult.Status.INVALID_STATE,
+                EditorCommandResult.Status.UNSUPPORTED_VERSION)) {
+            var f = new Fixture();
+            f.status = status;
+            var result = f.save(f.request("reject", f.grant(UserFileMode.WRITE)));
+            assertEquals("NOT_APPLIED", result.get("outcome"));
+            assertEquals(status.name(), result.get("nativeStatus"));
+            assertEquals(1, f.handle.closes);
+        }
+    }
+
+    @Test
+    void nativeSuccessWithChangedOrMissingStateReportsWarning() {
+        for (boolean missing : List.of(false, true)) {
+            var f = new Fixture();
+            f.changeAtRead = 3;
+            f.failState = missing;
+            var output = f.save(f.request("warning", f.grant(UserFileMode.WRITE)));
+            assertEquals("EXECUTED", output.get("outcome"));
+            assertEquals("STATE_READBACK_WARNING", output.get("code"));
+            assertEquals(false, output.get("persistenceVerified"));
+        }
+    }
+
+    @Test
+    void conflictingOperationAndFullResultStoreNeverWriteAgain() {
+        var f = new Fixture();
+        var args = f.request("first", f.grant(UserFileMode.WRITE));
+        f.save(args);
+        var conflict = new LinkedHashMap<>(args);
+        conflict.put("grantId", "another");
+        assertEquals("OPERATION_ID_CONFLICT", f.save(conflict).get("error"));
+        for (int i = 1; i < McpDocumentFileDomain.MAX_OPERATIONS; i++) f.save(f.request("op" + i, "missing-grant"));
+        assertEquals(
+                "RESULT_STORE_FULL", f.save(f.request("full", "missing-grant")).get("error"));
+        assertEquals("EXECUTED", f.save(args).get("outcome"));
+        assertEquals(1, f.saves);
+    }
+
+    @Test
+    void cancelBeforeUiAdmissionNeverConsumesGrant() {
+        var f = new Fixture();
+        f.cancelUi = true;
+        var result = f.save(f.request("queued", f.grant(UserFileMode.WRITE)));
+        assertEquals("NOT_APPLIED", result.get("outcome"));
+        assertEquals("CANCELED_BEFORE_HOST", result.get("code"));
+        assertEquals(0, f.saves);
+        assertEquals(0, f.handle.closes);
+    }
+
+    @Test
+    void unavailableServiceAndMissingStateDoNotConsumeGrant() {
+        for (boolean noState : List.of(false, true)) {
+            var f = new Fixture();
+            var args = f.request("unavailable", f.grant(UserFileMode.WRITE));
+            f.available = false;
+            f.failState = noState;
+            f.changeAtRead = noState ? 1 : 0;
+            assertEquals("NOT_APPLIED", f.save(args).get("outcome"));
+            assertEquals(0, f.saves);
+            assertEquals(0, f.handle.closes);
+        }
+    }
+
+    @Test
+    void closedSchemaRejectsPathsOpenAndUnknownOverwritePolicy() {
+        var f = new Fixture();
+        var args = f.request("schema", f.grant(UserFileMode.WRITE));
+        for (String field : List.of("path", "command", "fileHandle")) {
+            var modified = new LinkedHashMap<>(args);
+            modified.put(field, "open");
+            assertThrows(IllegalArgumentException.class, () -> f.save(modified));
+        }
+        var invalidOverwrite = new LinkedHashMap<>(args);
+        invalidOverwrite.put("overwritePolicy", "OVERWRITE_ANYTHING");
+        assertThrows(IllegalArgumentException.class, () -> f.save(invalidOverwrite));
+        assertEquals(0, f.saves);
+    }
+
+    @Test
+    void saveAsAcceptsExplicitReplaceExistingPolicy() {
+        var f = new Fixture();
+        f.expectedOverwritePolicy = EditorOverwritePolicy.REPLACE_EXISTING;
+        var args = new LinkedHashMap<>(f.request("replace-save", f.grant(UserFileMode.WRITE)));
+        args.put("overwritePolicy", "REPLACE_EXISTING");
+        var output = f.save(args);
+        assertEquals("EXECUTED", output.get("outcome"), output.toString());
+        assertEquals(1, f.saves);
+        assertEquals(output, f.result("replace-save"));
+    }
+
+    @Test
+    void guardedInPlaceSaveValidatesStateAndReplaysViaFileResult() {
+        var f = new Fixture();
+        f.commandId = EditorCommand.SAVE.id();
+        var args =
+                Map.<String, Object>of("operationId", "save-in-place", "expectedState", new LinkedHashMap<>(f.state));
+        var output = f.call(McpDocumentFileDomain.SAVE, args);
+        assertEquals("EXECUTED", output.get("outcome"), output.toString());
+        assertEquals("NATIVE_SAVE_REPORTED", output.get("code"));
+        assertEquals(1, f.directSaves);
+        assertEquals(output, f.call(McpDocumentFileDomain.SAVE, args));
+        assertEquals(output, f.result("save-in-place"));
+        assertEquals(1, f.directSaves);
+
+        var staleState = new LinkedHashMap<>(f.state);
+        staleState.put("historyRevision", 99L);
+        var stale =
+                f.call(McpDocumentFileDomain.SAVE, Map.of("operationId", "save-stale", "expectedState", staleState));
+        assertEquals("NOT_APPLIED", stale.get("outcome"));
+        assertEquals("STALE_STATE", stale.get("code"));
+        assertEquals(1, f.directSaves);
+    }
+
+    @Test
+    void runningResultsRemainDirectAndStateInputsAreImmutable() {
+        var f = new Fixture();
+        var args = f.request("running", f.grant(UserFileMode.WRITE));
+        f.onNative = () -> assertEquals("RUNNING", f.save(args).get("outcome"));
+        assertEquals("EXECUTED", f.save(args).get("outcome"));
+        assertEquals(1, f.saves);
+    }
+
+    @Test
+    void nativeCommandMismatchDoesNotMasqueradeAsSuccessfulSave() {
+        var f = new Fixture();
+        f.commandId = "open";
+        var output = f.save(f.request("mismatch", f.grant(UserFileMode.WRITE)));
+        assertEquals("OUTCOME_UNKNOWN", output.get("outcome"));
+        assertEquals("RESULT_COMMAND_MISMATCH", output.get("code"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void queuedQueryIsDirectAndAdmittedStateDoesNotAliasCallerMap() {
+        var f = new Fixture();
+        var args = f.request("queued-read", f.grant(UserFileMode.WRITE));
+        f.beforeUi = () -> ((Map<String, Object>) args.get("expectedState")).put("documentId", "mutated-client-map");
+        assertEquals("EXECUTED", f.save(args).get("outcome"));
+        assertEquals(1, f.saves);
+    }
+
+    @Test
+    void saveRejectsGrantWhoseAuthorizedExtensionIsNotModelOnly() {
+        var f = new Fixture();
+        var args = new LinkedHashMap<>(f.grants.args("image"));
+        args.put("mode", "WRITE");
+        args.put("allowedExtensions", List.of("png", "cmo3"));
+        f.grants.call(McpFileGrantDomain.REQUEST, args);
+        var handle = new McpFileGrantDomainTest.Handle();
+        handle.mode = UserFileMode.WRITE;
+        f.grants.grant(handle);
+        String grant = (String) f.grants.status("image").get("grantId");
+        assertEquals("NOT_APPLIED", f.save(f.request("wrong-extension", grant)).get("outcome"));
+        assertEquals(0, f.saves);
+        assertEquals(0, handle.closes);
+    }
+
+    @Test
+    void openConsumesReadGrantOnceAndNeverClaimsReadinessOrPersistence() {
+        for (boolean empty : List.of(false, true)) {
+            var f = new Fixture();
+            if (empty) {
+                f.inventory.docs.clear();
+                f.inventory.active = null;
+                f.inventory.projectId = null;
+            }
+            var args = f.openRequest("open", f.grant(UserFileMode.READ));
+            var out = f.call(McpDocumentFileDomain.OPEN, args);
+            assertEquals("EXECUTED", out.get("outcome"), out.toString());
+            assertEquals("NATIVE_OPEN_DISPATCHED_REDISCOVER_DOCUMENTS", out.get("code"));
+            assertEquals(false, out.get("reopenVerified"));
+            assertEquals(false, out.get("persistenceVerified"));
+            assertFalse(out.containsKey("authoringReady"));
+            assertEquals(1, f.handle.closes);
+            f.inventory.noReads = true;
+            assertEquals(out, f.call(McpDocumentFileDomain.OPEN, args));
+            assertEquals(1, f.saves);
+            assertEquals(
+                    "OPERATION_ID_CONFLICT", f.save(f.request("open", "unused")).get("error"));
+        }
+    }
+
+    @Test
+    void emptyInventoryDoesNotBypassCommandServiceAvailabilityOrConsumeGrant() {
+        var f = new Fixture();
+        f.inventory.docs.clear();
+        f.inventory.active = null;
+        f.inventory.projectId = null;
+        var args = f.openRequest("no-command-surface", f.grant(UserFileMode.READ));
+        f.available = false;
+        assertEquals("UNAVAILABLE", f.call(McpDocumentFileDomain.OPEN, args).get("code"));
+        assertEquals(0, f.saves);
+        assertEquals(0, f.handle.closes);
+        assertEquals("GRANTED", f.grants.status("grant0").get("state"));
+    }
+
+    @Test
+    void openRejectsWriteForeignAndStaleGrantsOrInventories() {
+        for (String mode : List.of("write", "foreign", "stale", "expired", "race", "ttl-race")) {
+            var f = new Fixture();
+            var args = f.openRequest(mode, f.grant(mode.equals("write") ? UserFileMode.WRITE : UserFileMode.READ));
+            switch (mode) {
+                case "foreign" -> f.session = "foreign";
+                case "stale" -> f.inventory.revision++;
+                case "expired" -> f.inventory.now += McpDocumentLifecycleDomain.TTL;
+                case "race" -> f.onAvailable = () -> f.inventory.revision++;
+                case "ttl-race" -> f.onAvailable = () -> f.inventory.now += McpDocumentLifecycleDomain.TTL;
+            }
+            assertEquals("NOT_APPLIED", f.call(McpDocumentFileDomain.OPEN, args).get("outcome"), mode);
+            assertEquals(0, f.saves);
+            assertEquals(mode.endsWith("race") ? 1 : 0, f.handle.closes, mode);
+        }
+    }
+
+    @Test
+    void openUnknownAndCancelledRequestsAreNeverReplayed() {
+        for (String mode : List.of("failed", "mismatch", "throw", "cancel")) {
+            var f = new Fixture();
+            var args = f.openRequest(mode, f.grant(UserFileMode.READ));
+            switch (mode) {
+                case "failed" -> f.status = EditorCommandResult.Status.FAILED;
+                case "mismatch" -> f.commandId = "save.as";
+                case "throw" -> f.throwNative = true;
+                case "cancel" -> f.cancelUi = true;
+            }
+            var out = f.call(McpDocumentFileDomain.OPEN, args);
+            assertEquals(mode.equals("cancel") ? "NOT_APPLIED" : "OUTCOME_UNKNOWN", out.get("outcome"));
+            assertEquals(out, f.call(McpDocumentFileDomain.OPEN, args));
+            assertEquals(mode.equals("cancel") ? 0 : 1, f.saves);
+        }
+    }
+
+    @Test
+    void openAdvertisesExactlyTheSdkDeclaredReleases() {
+        var f = new Fixture();
+        var support = f.tools.registration(McpDocumentFileDomain.OPEN).versionSupport();
+
+        assertEquals("cubism.editor-ui.top-menu", support.providerCapabilityId());
+        assertEquals(
+                EditorFileCommand.OPEN.supportedVersions().stream().sorted().toList(),
+                support.supportedVersions(),
+                "the plugin must publish the SDK declaration instead of restating versions");
+        assertEquals(21, support.supportedVersions().size(), "every reviewed release admits the typed open");
+        assertEquals(support.supportedVersions(), support.operations().get(0).supportedVersions());
+    }
+
+    @Test
+    void openAcceptsPsdGrantAndRejectsUnsupportedExtensions() {
+        var f = new Fixture();
+        f.inventory.docs.clear();
+        f.inventory.active = null;
+        f.inventory.projectId = null;
+        var psdOut = f.call(
+                McpDocumentFileDomain.OPEN, f.openRequest("open-psd", f.grant(UserFileMode.READ, List.of("psd"))));
+        assertEquals("EXECUTED", psdOut.get("outcome"), psdOut.toString());
+        assertEquals(1, f.saves);
+
+        var pngOut = f.call(
+                McpDocumentFileDomain.OPEN, f.openRequest("open-png", f.grant(UserFileMode.READ, List.of("png"))));
+        assertEquals("NOT_APPLIED", pngOut.get("outcome"), pngOut.toString());
+        assertEquals(1, f.saves);
+
+        var savePsdOut = f.save(f.request("save-psd", f.grant(UserFileMode.WRITE, List.of("psd"))));
+        assertEquals("NOT_APPLIED", savePsdOut.get("outcome"), savePsdOut.toString());
+        assertEquals(1, f.saves);
+    }
+
+    @Test
+    void openSchemaRejectsRawPathsAndSaveOptions() {
+        var f = new Fixture();
+        var args = f.openRequest("schema-open", "ungranted");
+        for (String field : List.of("path", "fileHandle", "expectedState", "overwritePolicy")) {
+            var bad = new LinkedHashMap<>(args);
+            bad.put(field, "forbidden");
+            assertThrows(IllegalArgumentException.class, () -> f.call(McpDocumentFileDomain.OPEN, bad));
+        }
+        assertEquals(0, f.saves);
+    }
+
+    @Test
+    void can3OpenAndSaveAsWithDocumentSnapshotIdWorkEndToEnd() {
+        var f = new Fixture();
+        var openOut = f.call(
+                McpDocumentFileDomain.OPEN, f.openRequest("open-can3", f.grant(UserFileMode.READ, List.of("can3"))));
+        assertEquals("EXECUTED", openOut.get("outcome"), openOut.toString());
+        assertEquals(1, f.saves);
+
+        f.command = EditorFileCommand.SAVE_AS;
+        f.commandId = EditorFileCommand.SAVE_AS.id();
+        String snap = f.snapshotId();
+        var saveCan3 = f.save(Map.of(
+                "operationId",
+                "save-can3",
+                "grantId",
+                f.grant(UserFileMode.WRITE, List.of("can3")),
+                "overwritePolicy",
+                "REJECT_EXISTING",
+                "documentSnapshotId",
+                snap));
+        assertEquals("EXECUTED", saveCan3.get("outcome"), saveCan3.toString());
+        assertEquals(2, f.saves);
+    }
+
+    @Test
+    void embeddedModelExportRequiresBundleGrantAndForwardsSettings() {
+        var f = new Fixture();
+        f.command = EditorFileCommand.EXPORT_EMBEDDED_MODEL;
+        f.commandId = EditorFileCommand.EXPORT_EMBEDDED_MODEL.id();
+
+        // Single-file grant rejected
+        var nonBundle = f.call(
+                McpDocumentFileDomain.EXPORT_EMBEDDED_MODEL,
+                Map.of(
+                        "operationId",
+                        "emb-non-bundle",
+                        "grantId",
+                        f.grant(UserFileMode.WRITE, List.of("moc3")),
+                        "overwritePolicy",
+                        "REJECT_EXISTING",
+                        "expectedState",
+                        new LinkedHashMap<>(f.state)));
+        assertEquals("NOT_APPLIED", nonBundle.get("outcome"), nonBundle.toString());
+        assertEquals(0, f.saves);
+
+        // Bundle grant accepted with typed settings
+        var bundleArgs = Map.<String, Object>of(
+                "operationId",
+                "emb-bundle",
+                "grantId",
+                f.grantBundle(List.of("moc3")),
+                "overwritePolicy",
+                "REJECT_EXISTING",
+                "expectedState",
+                new LinkedHashMap<>(f.state),
+                "settings",
+                Map.of(
+                        "targetFormat",
+                        "V5_00_00",
+                        "includePhysicsJson",
+                        false,
+                        "includeArtMeshDisplayInfo",
+                        false,
+                        "includeModelJson",
+                        true));
+        var ok = f.call(McpDocumentFileDomain.EXPORT_EMBEDDED_MODEL, bundleArgs);
+        assertEquals("EXECUTED", ok.get("outcome"), ok.toString());
+        assertEquals(1, f.saves);
+        var opts = (EditorEmbeddedModelExportOptions) f.lastRequest.options().orElseThrow();
+        assertEquals(Optional.of(CubismMocFormat.V5_00_00), opts.settings().targetFormat());
+        assertFalse(opts.settings().includePhysicsJson());
+        assertFalse(opts.settings().includeArtMeshDisplayInfo());
+        assertTrue(opts.settings().includeModelJson());
+
+        // Single-file save_as rejects bundle grant
+        f.command = EditorFileCommand.SAVE_AS;
+        f.commandId = EditorFileCommand.SAVE_AS.id();
+        var rejectedSave = f.save(f.request("save-bundle", f.grantBundle(List.of("cmo3"))));
+        assertEquals("NOT_APPLIED", rejectedSave.get("outcome"), rejectedSave.toString());
+        assertEquals(1, f.saves);
+    }
+
+    @Test
+    void motionExportAndModelReplaceForwardTypedOptionsAndValidateSnapshot() {
+        var f = new Fixture();
+        f.command = EditorFileCommand.EXPORT_MOTION;
+        f.commandId = EditorFileCommand.EXPORT_MOTION.id();
+        String snap = f.snapshotId();
+        var motionArgs = new LinkedHashMap<String, Object>();
+        motionArgs.put("operationId", "exp-motion");
+        motionArgs.put("grantId", f.grant(UserFileMode.WRITE, List.of("json")));
+        motionArgs.put("overwritePolicy", "REJECT_EXISTING");
+        motionArgs.put("documentSnapshotId", snap);
+        motionArgs.put("targetTrack", Map.of("trackIndex", 1));
+        motionArgs.put("bakeAnimation", true);
+        motionArgs.put("startFrame", 5);
+        motionArgs.put("endFrame", 120);
+        motionArgs.put("fps", 60);
+        motionArgs.put("valueDecimalPlaces", 4);
+        motionArgs.put("timeDecimalPlaces", 2);
+        motionArgs.put("useBezier", false);
+        motionArgs.put("loop", true);
+        motionArgs.put("exportUserData", true);
+        var motionOut = f.call(McpDocumentFileDomain.EXPORT_MOTION, motionArgs);
+        assertEquals("EXECUTED", motionOut.get("outcome"), motionOut.toString());
+        var motionOpts = (EditorMotionExportOptions) f.lastRequest.options().orElseThrow();
+        assertEquals(EditorModelTrackTarget.byIndex(1), motionOpts.targetTrack());
+        assertTrue(motionOpts.bakeAnimation());
+        assertEquals(5, motionOpts.startFrame());
+        assertEquals(120, motionOpts.endFrame());
+        assertEquals(60, motionOpts.fps());
+        assertEquals(4, motionOpts.valueDecimalPlaces());
+        assertEquals(2, motionOpts.timeDecimalPlaces());
+        assertFalse(motionOpts.useBezier());
+        assertTrue(motionOpts.loop());
+        assertTrue(motionOpts.exportUserData());
+
+        f.command = EditorFileCommand.IMPORT_MOTION;
+        f.commandId = EditorFileCommand.IMPORT_MOTION.id();
+        var importArgs = new LinkedHashMap<String, Object>();
+        importArgs.put("operationId", "imp-motion-json");
+        importArgs.put("grantId", f.grant(UserFileMode.READ, List.of("json")));
+        importArgs.put("documentSnapshotId", f.snapshotId());
+        importArgs.put("targetTrack", Map.of("trackIndex", 2));
+        importArgs.put("overwriteExistingKeyframes", false);
+        importArgs.put("mtnSimplificationThreshold", 0.005d);
+        importArgs.put("versionMismatchPolicy", "ALLOW");
+        var importOut = f.call(McpDocumentFileDomain.IMPORT_MOTION, importArgs);
+        assertEquals("EXECUTED", importOut.get("outcome"), importOut.toString());
+        var importOpts = (EditorMotionImportOptions) f.lastRequest.options().orElseThrow();
+        assertEquals(EditorModelTrackTarget.byIndex(2), importOpts.targetTrack());
+        assertFalse(importOpts.overwriteExistingKeyframes());
+        assertEquals(0.005d, importOpts.mtnSimplificationThreshold(), 1e-9);
+        assertEquals(EditorMotionImportOptions.VersionMismatchPolicy.ALLOW, importOpts.versionMismatchPolicy());
+
+        // .mtn READ grant accepted; WRITE grant and disallowed extension rejected
+        var importMtnOut = f.call(
+                McpDocumentFileDomain.IMPORT_MOTION,
+                Map.of(
+                        "operationId",
+                        "imp-motion-mtn",
+                        "grantId",
+                        f.grant(UserFileMode.READ, List.of("mtn")),
+                        "documentSnapshotId",
+                        f.snapshotId()));
+        assertEquals("EXECUTED", importMtnOut.get("outcome"), importMtnOut.toString());
+
+        var wrongModeImport = f.call(
+                McpDocumentFileDomain.IMPORT_MOTION,
+                Map.of(
+                        "operationId",
+                        "imp-motion-write-rejected",
+                        "grantId",
+                        f.grant(UserFileMode.WRITE, List.of("json")),
+                        "documentSnapshotId",
+                        f.snapshotId()));
+        assertEquals("NOT_APPLIED", wrongModeImport.get("outcome"), wrongModeImport.toString());
+
+        var wrongExtImport = f.call(
+                McpDocumentFileDomain.IMPORT_MOTION,
+                Map.of(
+                        "operationId",
+                        "imp-motion-ext-rejected",
+                        "grantId",
+                        f.grant(UserFileMode.READ, List.of("cmo3")),
+                        "documentSnapshotId",
+                        f.snapshotId()));
+        assertEquals("NOT_APPLIED", wrongExtImport.get("outcome"), wrongExtImport.toString());
+
+        f.command = EditorFileCommand.REPLACE_MODEL;
+        f.commandId = EditorFileCommand.REPLACE_MODEL.id();
+        var replaceOut = f.call(
+                McpDocumentFileDomain.REPLACE_MODEL,
+                Map.of(
+                        "operationId",
+                        "rep-model",
+                        "grantId",
+                        f.grant(UserFileMode.READ, List.of("cmo3")),
+                        "documentSnapshotId",
+                        f.snapshotId(),
+                        "targetTrack",
+                        Map.of("trackId", "track-guid-2")));
+        assertEquals("EXECUTED", replaceOut.get("outcome"), replaceOut.toString());
+        var trackOpts =
+                (EditorModelTrackSelectionOptions) f.lastRequest.options().orElseThrow();
+        assertEquals(EditorModelTrackTarget.byId("track-guid-2"), trackOpts.targetTrack());
+
+        f.command = EditorFileCommand.REPLACE_MODEL_RESOURCE;
+        f.commandId = EditorFileCommand.REPLACE_MODEL_RESOURCE.id();
+        var replaceResOut = f.call(
+                McpDocumentFileDomain.REPLACE_MODEL_RESOURCE,
+                Map.of(
+                        "operationId",
+                        "rep-res",
+                        "grantId",
+                        f.grant(UserFileMode.READ, List.of("cmo3")),
+                        "documentSnapshotId",
+                        f.snapshotId(),
+                        "targetTrack",
+                        Map.of("trackIndex", 0)));
+        assertEquals("EXECUTED", replaceResOut.get("outcome"), replaceResOut.toString());
+        assertEquals(
+                EditorModelTrackTarget.byIndex(0),
+                ((EditorModelTrackSelectionOptions) f.lastRequest.options().orElseThrow()).targetTrack());
+    }
+
+    @Test
+    void allFourteenFileCommandToolsAreRegisteredWithVersionFloors() {
+        var f = new Fixture();
+        for (String tool : List.of(
+                McpDocumentFileDomain.OPEN,
+                McpDocumentFileDomain.IMPORT_PSD,
+                McpDocumentFileDomain.REIMPORT_PSD,
+                McpDocumentFileDomain.SAVE_AS,
+                McpDocumentFileDomain.CSV_EXPORT_MODEL_IDS,
+                McpDocumentFileDomain.CSV_IMPORT_MODEL_IDS,
+                McpDocumentFileDomain.CSV_EXPORT_PARAMETERS,
+                McpDocumentFileDomain.CSV_IMPORT_PARAMETERS,
+                McpDocumentFileDomain.EXPORT_PHYSICS_SETTINGS,
+                McpDocumentFileDomain.EXPORT_EMBEDDED_MODEL,
+                McpDocumentFileDomain.EXPORT_AS_TEMPLATE,
+                McpDocumentFileDomain.APPLY_MODELING_TEMPLATE,
+                McpDocumentFileDomain.EXPORT_MOTION,
+                McpDocumentFileDomain.IMPORT_SCENE_FROM_ANIMATION,
+                McpDocumentFileDomain.REPLACE_MODEL,
+                McpDocumentFileDomain.REPLACE_MODEL_RESOURCE)) {
+            assertNotNull(f.tools.registration(tool), "missing tool: " + tool);
+        }
+        assertEquals(
+                EditorFileCommand.IMPORT_SCENE_FROM_ANIMATION.supportedVersions().stream()
+                        .sorted()
+                        .toList(),
+                f.tools
+                        .registration(McpDocumentFileDomain.IMPORT_SCENE_FROM_ANIMATION)
+                        .versionSupport()
+                        .supportedVersions());
+        assertEquals(
+                EditorFileCommand.EXPORT_AS_TEMPLATE.supportedVersions().stream()
+                        .sorted()
+                        .toList(),
+                f.tools
+                        .registration(McpDocumentFileDomain.EXPORT_AS_TEMPLATE)
+                        .versionSupport()
+                        .supportedVersions());
+    }
+
+    @Test
+    void reimportPsdValidatesModeTargetsExpectedStateGrantsAndReplay() {
+        var f = new Fixture();
+        f.command = EditorFileCommand.REIMPORT_PSD;
+        f.commandId = EditorFileCommand.REIMPORT_PSD.id();
+
+        // 1. REPLACE_RAW_IMAGES happy path + operationId replay + file_result
+        var replaceArgs = Map.<String, Object>of(
+                "operationId",
+                "reimport-replace-1",
+                "grantId",
+                f.grant(UserFileMode.READ, List.of("psd")),
+                "expectedState",
+                fstate(),
+                "mode",
+                "REPLACE_RAW_IMAGES",
+                "rawImageIds",
+                List.of("raw-1", "raw-2"));
+        var replaceOut = f.call(McpDocumentFileDomain.REIMPORT_PSD, replaceArgs);
+        assertEquals(true, replaceOut.get("ok"), replaceOut.toString());
+        assertEquals("EXECUTED", replaceOut.get("outcome"));
+        assertEquals(1, f.saves);
+        var replaceOpts = (EditorPsdReimportOptions) f.lastRequest.options().orElseThrow();
+        assertEquals(EditorPsdReimportOptions.Mode.REPLACE_RAW_IMAGES, replaceOpts.mode());
+        assertEquals(
+                List.of(
+                        new dev.turboism.sdk.cubism.id.RawImageId("raw-1"),
+                        new dev.turboism.sdk.cubism.id.RawImageId("raw-2")),
+                replaceOpts.targetRawImageIds());
+
+        // Exact operationId replay returns retained result without re-running
+        var replayOut = f.call(McpDocumentFileDomain.REIMPORT_PSD, replaceArgs);
+        assertEquals("EXECUTED", replayOut.get("outcome"));
+        assertEquals(1, f.saves);
+
+        var resultOut = f.call(McpDocumentFileDomain.RESULT, Map.of("operationId", "reimport-replace-1"));
+        assertEquals("EXECUTED", resultOut.get("outcome"));
+
+        // 2. ADD_AS_NEW_LAYERED_IMAGE happy path without rawImageIds
+        var addArgs = Map.<String, Object>of(
+                "operationId",
+                "reimport-add-1",
+                "grantId",
+                f.grant(UserFileMode.READ, List.of("psd")),
+                "expectedState",
+                fstate(),
+                "mode",
+                "ADD_AS_NEW_LAYERED_IMAGE");
+        var addOut = f.call(McpDocumentFileDomain.REIMPORT_PSD, addArgs);
+        assertEquals("EXECUTED", addOut.get("outcome"), addOut.toString());
+        assertEquals(2, f.saves);
+        assertEquals(
+                McpExecutionAffinity.DIRECT,
+                f.tools.registration(McpDocumentFileDomain.REIMPORT_PSD).affinity());
+        var addOpts = (EditorPsdReimportOptions) f.lastRequest.options().orElseThrow();
+        assertEquals(EditorPsdReimportOptions.Mode.ADD_AS_NEW_LAYERED_IMAGE, addOpts.mode());
+        assertTrue(addOpts.targetRawImageIds().isEmpty());
+
+        // 3. Stale expectedState rejected without mutating
+        var staleState = new LinkedHashMap<>(fstate());
+        staleState.put("historyRevision", 999L);
+        var staleOut = f.call(
+                McpDocumentFileDomain.REIMPORT_PSD,
+                Map.of(
+                        "operationId",
+                        "reimport-stale",
+                        "grantId",
+                        f.grant(UserFileMode.READ, List.of("psd")),
+                        "expectedState",
+                        staleState,
+                        "mode",
+                        "ADD_AS_NEW_LAYERED_IMAGE"));
+        assertEquals("NOT_APPLIED", staleOut.get("outcome"));
+        assertEquals("STALE_STATE", staleOut.get("code"));
+        assertEquals(2, f.saves);
+
+        // 4. Non-PSD grant and non-READ grant rejected without mutating
+        var wrongExtOut = f.call(
+                McpDocumentFileDomain.REIMPORT_PSD,
+                Map.of(
+                        "operationId",
+                        "reimport-wrong-ext",
+                        "grantId",
+                        f.grant(UserFileMode.READ, List.of("cmo3")),
+                        "expectedState",
+                        fstate(),
+                        "mode",
+                        "ADD_AS_NEW_LAYERED_IMAGE"));
+        assertEquals("NOT_APPLIED", wrongExtOut.get("outcome"));
+        assertEquals(2, f.saves);
+
+        var wrongModeGrantOut = f.call(
+                McpDocumentFileDomain.REIMPORT_PSD,
+                Map.of(
+                        "operationId",
+                        "reimport-write-grant",
+                        "grantId",
+                        f.grant(UserFileMode.WRITE, List.of("psd")),
+                        "expectedState",
+                        fstate(),
+                        "mode",
+                        "ADD_AS_NEW_LAYERED_IMAGE"));
+        assertEquals("NOT_APPLIED", wrongModeGrantOut.get("outcome"));
+        assertEquals(2, f.saves);
+
+        // 5. Invalid target combinations rejected before mutation
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> f.call(
+                        McpDocumentFileDomain.REIMPORT_PSD,
+                        Map.of(
+                                "operationId",
+                                "reimport-missing-targets",
+                                "grantId",
+                                f.grant(UserFileMode.READ, List.of("psd")),
+                                "expectedState",
+                                fstate(),
+                                "mode",
+                                "REPLACE_RAW_IMAGES")));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> f.call(
+                        McpDocumentFileDomain.REIMPORT_PSD,
+                        Map.of(
+                                "operationId",
+                                "reimport-add-with-targets",
+                                "grantId",
+                                f.grant(UserFileMode.READ, List.of("psd")),
+                                "expectedState",
+                                fstate(),
+                                "mode",
+                                "ADD_AS_NEW_LAYERED_IMAGE",
+                                "rawImageIds",
+                                List.of("raw-1"))));
+        assertEquals(2, f.saves);
+    }
+
+    @Test
+    void reimportPsdDispatchesNativeExecutionOffUiThreadWhileCheckingStateOnUiThread() {
+        var f = new Fixture();
+        f.command = EditorFileCommand.REIMPORT_PSD;
+        f.commandId = EditorFileCommand.REIMPORT_PSD.id();
+        var uiRuns = new java.util.concurrent.atomic.AtomicInteger();
+        var onUiThread = new java.util.concurrent.atomic.AtomicBoolean();
+        var nativeSawUiThread = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var execution = new McpExecutionBridge(new UiScheduler() {
+            public Registration runOnUiThread(Runnable work) {
+                uiRuns.incrementAndGet();
+                onUiThread.set(true);
+                try {
+                    work.run();
+                } finally {
+                    onUiThread.set(false);
+                }
+                return () -> {};
+            }
+
+            public Registration runOnUiThreadLater(Runnable work, Duration delay) {
+                throw new AssertionError();
+            }
+        });
+        f.onNative = () -> nativeSawUiThread.set(onUiThread.get());
+        var tools =
+                new McpDocumentFileDomain(f.commands, f.grants.domain, execution, () -> f.state, f.documents).tools();
+
+        var args = Map.<String, Object>of(
+                "operationId",
+                "reimport-off-edt",
+                "grantId",
+                f.grant(UserFileMode.READ, List.of("psd")),
+                "expectedState",
+                fstate(),
+                "mode",
+                "ADD_AS_NEW_LAYERED_IMAGE");
+        @SuppressWarnings("unchecked")
+        var out = (Map<String, Object>)
+                McpRequestRegistry.inSession(f.session, () -> tools.call(McpDocumentFileDomain.REIMPORT_PSD, args))
+                        .get("structuredContent");
+
+        assertEquals("EXECUTED", out.get("outcome"), out.toString());
+        assertFalse(nativeSawUiThread.get(), "REIMPORT_PSD must invoke commands.execute off the UI thread");
+        assertEquals(3, uiRuns.get(), "pre-check, second state check, and post-readback must still run on UI thread");
+    }
+
+    static Map<String, Object> fstate() {
+        return Map.of(
+                "documentId",
+                "doc",
+                "modelId",
+                "model",
+                "historyGeneration",
+                1L,
+                "historyRevision",
+                2L,
+                "historyDocumentBinding",
+                "hd",
+                "historyManagerBinding",
+                "hm");
+    }
+
+    static class Fixture {
+        final McpFileGrantDomainTest.Fixture grants = new McpFileGrantDomainTest.Fixture();
+        String session = "session", commandId = "save.as";
+        EditorFileCommand command = EditorFileCommand.SAVE_AS;
+        EditorOverwritePolicy expectedOverwritePolicy = EditorOverwritePolicy.REJECT_EXISTING;
+        Runnable onAvailable = () -> {};
+        final McpDocumentLifecycleDomainTest.Fixture inventory = new McpDocumentLifecycleDomainTest.Fixture();
+        final McpDocumentLifecycleDomain documents = new McpDocumentLifecycleDomain(
+                inventory.facade, inventory.service, inventory.execution, inventory::binding, () -> inventory.now);
+        final McpToolCatalog documentTools = documents.tools();
+        Map<String, Object> state = fstate();
+        boolean available = true, throwNative, cancelUi, failState;
+        int saves, directSaves, reads, changeAtRead, grantCount;
+        Runnable onNative = () -> {};
+        Runnable beforeUi = () -> {};
+        EditorCommandResult.Status status = EditorCommandResult.Status.EXECUTED;
+        EditorFileCommandRequest lastRequest;
+        McpFileGrantDomainTest.Handle handle;
+        final EditorCommandService commands = (EditorCommandService) Proxy.newProxyInstance(
+                EditorCommandService.class.getClassLoader(), new Class<?>[] {EditorCommandService.class}, (p, m, a) -> {
+                    if (m.getName().equals("isAvailable")) {
+                        onAvailable.run();
+                        return available;
+                    }
+                    if (m.getName().equals("available")) {
+                        return available ? Set.of(EditorCommand.SAVE) : Set.of();
+                    }
+                    if (m.getName().equals("execute") && a[0] == EditorCommand.SAVE) {
+                        directSaves++;
+                        onNative.run();
+                        if (throwNative) throw new IllegalStateException("secret path");
+                        return new EditorCommandResult(status, commandId);
+                    }
+                    if (!m.getName().equals("execute") || !(a[0] instanceof EditorFileCommandRequest request))
+                        throw new AssertionError(m.getName());
+                    assertEquals(command, request.command());
+                    assertEquals(command.mode(), request.file().mode());
+                    assertEquals(expectedOverwritePolicy, request.overwritePolicy());
+                    lastRequest = request;
+                    saves++;
+                    onNative.run();
+                    if (throwNative) throw new IllegalStateException("secret path");
+                    return new EditorCommandResult(status, commandId);
+                });
+        final McpExecutionBridge execution = new McpExecutionBridge(new UiScheduler() {
+            public Registration runOnUiThread(Runnable work) {
+                if (cancelUi) throw new CancellationException();
+                beforeUi.run();
+                work.run();
+                return () -> {};
+            }
+
+            public Registration runOnUiThreadLater(Runnable work, Duration delay) {
+                throw new AssertionError();
+            }
+        });
+        final McpToolCatalog tools = new McpDocumentFileDomain(
+                        commands,
+                        grants.domain,
+                        execution,
+                        () -> {
+                            reads++;
+                            if (changeAtRead > 0 && reads >= changeAtRead) {
+                                if (failState) throw new IllegalStateException("secret");
+                                state = new LinkedHashMap<>(state);
+                                state.put("historyRevision", 9L);
+                            }
+                            return state;
+                        },
+                        documents)
+                .tools();
+
+        public String grant(UserFileMode mode) {
+            return grant(mode, List.of("cmo3"));
+        }
+
+        public String grant(UserFileMode mode, List<String> extensions) {
+            return grant(mode, extensions, false);
+        }
+
+        String grantBundle(List<String> extensions) {
+            return grant(UserFileMode.WRITE, extensions, true);
+        }
+
+        public String grant(UserFileMode mode, List<String> extensions, boolean bundleScoped) {
+            var args = new LinkedHashMap<>(grants.args("grant" + grantCount++));
+            args.put("mode", mode.name());
+            args.put("allowedExtensions", extensions);
+            if (bundleScoped) args.put("bundleScoped", true);
+            var output = grants.call(McpFileGrantDomain.REQUEST, args);
+            assertEquals("PENDING", output.get("state"));
+            handle = new McpFileGrantDomainTest.Handle();
+            handle.mode = mode;
+            handle.bundleGrant = bundleScoped;
+            grants.grant(handle);
+            return (String) grants.status((String) args.get("operationId")).get("grantId");
+        }
+
+        String snapshotId() {
+            var read = McpRequestRegistry.inSession(session, () -> (Map<?, ?>) documentTools
+                    .call(McpDocumentLifecycleDomain.READ, Map.of())
+                    .get("structuredContent"));
+            return (String) read.get("snapshotId");
+        }
+
+        Map<String, Object> openRequest(String op, String grant) {
+            command = EditorFileCommand.OPEN;
+            commandId = "open";
+            var read = McpRequestRegistry.inSession(session, () -> (Map<?, ?>) documentTools
+                    .call(McpDocumentLifecycleDomain.READ, Map.of())
+                    .get("structuredContent"));
+            return Map.of("operationId", op, "grantId", grant, "documentSnapshotId", read.get("snapshotId"));
+        }
+
+        Map<String, Object> request(String op, String grant) {
+            return Map.of(
+                    "operationId",
+                    op,
+                    "grantId",
+                    grant,
+                    "overwritePolicy",
+                    "REJECT_EXISTING",
+                    "expectedState",
+                    new LinkedHashMap<>(state));
+        }
+
+        Map<String, Object> save(Map<String, Object> args) {
+            return call(McpDocumentFileDomain.SAVE_AS, args);
+        }
+
+        Map<String, Object> result(String op) {
+            return call(McpDocumentFileDomain.RESULT, Map.of("operationId", op));
+        }
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> call(String name, Map<String, Object> args) {
+            return (Map<String, Object>) McpRequestRegistry.inSession(session, () -> tools.call(name, args))
+                    .get("structuredContent");
+        }
+    }
+}

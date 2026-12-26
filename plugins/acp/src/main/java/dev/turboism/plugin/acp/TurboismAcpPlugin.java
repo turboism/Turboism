@@ -1,5 +1,9 @@
 package dev.turboism.plugin.acp;
 
+import dev.turboism.plugin.acp.session.AcpChatController;
+import dev.turboism.plugin.acp.support.AcpPluginSettings;
+import dev.turboism.plugin.acp.support.AcpProjectAccess;
+import dev.turboism.plugin.acp.ui.AcpChatWindow;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ProjectSnapshot;

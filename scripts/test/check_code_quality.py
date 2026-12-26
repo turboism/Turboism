@@ -400,7 +400,7 @@ JAVADOC_RUNTIME_TAG_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
     "kernel": 87,
     "runtime": 0,
     "script": 0,
-    "other": 99,
+    "other": 95,
 }
 
 JAVADOC_CONSTRUCTOR_BACKLOG_BY_MODULE: dict[str, int] = {
