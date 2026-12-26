@@ -82,20 +82,20 @@ final class McpSourcePropertiesDomain {
                         this::read),
                 McpRegisteredTool.typed(
                         McpSourcePropertiesSchemas.writeDefinition(),
-                        McpOperationEffect.TRANSACTION_CONTROL,
+                        McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.objects.write",
                                 versions,
                                 List.of(
                                         McpVersionSupport.OperationSupport.available(
                                                 "source_properties_batch",
-                                                McpOperationEffect.TRANSACTION_CONTROL,
-                                                false,
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
-                                                "Batched source property and appearance edits for ArtMeshes and Deformers in one Undo transaction."))),
+                                                "Batched source property and appearance edits for ArtMeshes and Deformers in one Undo transaction or joined outer transaction."))),
                         execution,
                         this::write)));
     }
@@ -162,9 +162,11 @@ final class McpSourcePropertiesDomain {
             validatePartMaskIds(preflightModel, items);
             final List<ResolvedTextColor> textOverrides = resolveTextColorTargets(preflightModel, items, false);
             if (!hasNativeWrites) {
-                for (ResolvedTextColor override : textOverrides) {
-                    labelStyles.applyTextColor(
-                            override.paletteKey(), override.objectId(), override.entry(), override.color());
+                if (!McpTransactionDomain.isInDryRun()) {
+                    for (ResolvedTextColor override : textOverrides) {
+                        labelStyles.applyTextColor(
+                                override.paletteKey(), override.objectId(), override.entry(), override.color());
+                    }
                 }
                 final LinkedHashMap<String, Object> out = new LinkedHashMap<>();
                 out.put("ok", true);
@@ -175,8 +177,8 @@ final class McpSourcePropertiesDomain {
             }
             final int[] applied = new int[1];
             final RuntimeException[] innerFailure = new RuntimeException[1];
-            final var tx = cubism.authoringTransactions()
-                    .execute(AuthoringTransactionOptions.of("MCP source properties"), () -> {
+            final var tx = McpTransactionDomain.executeOrJoin(
+                    cubism.authoringTransactions(), AuthoringTransactionOptions.of("MCP source properties"), () -> {
                         try {
                             final CubismModel model = scope(args).model();
                             for (WriteItem item : items) {
@@ -191,7 +193,7 @@ final class McpSourcePropertiesDomain {
                             throw ex;
                         }
                     });
-            if (tx.successful()) {
+            if (tx.successful() && !McpTransactionDomain.isInDryRun()) {
                 final List<ResolvedTextColor> committedOverrides =
                         resolveTextColorTargets(scope(args).model(), items, true);
                 for (ResolvedTextColor override : committedOverrides) {

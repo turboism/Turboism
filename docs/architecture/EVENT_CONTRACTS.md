@@ -85,6 +85,7 @@ Single-point events report immutable facts, telemetry samples, state snapshots, 
 - **State / Snapshot / Domain Facts**:
   - `BackupCompletedEvent` (`dev.turboism.sdk.cubism.backup`)
   - `CubismActivityChangedEvent` (`dev.turboism.sdk.cubism.event`)
+  - `ExternalAppLinkStateChangedEvent` (`dev.turboism.sdk.cubism.event`)
   - `SelectionChangedEvent` (`dev.turboism.sdk.cubism.event`)
   - `MirrorConflictEvent` (`dev.turboism.sdk.cubism.mirror`) — dual-published alongside `MirrorRelationListener`
   - `MirrorRelationHealthEvent` (`dev.turboism.sdk.cubism.mirror`) — dual-published alongside `MirrorRelationListener`

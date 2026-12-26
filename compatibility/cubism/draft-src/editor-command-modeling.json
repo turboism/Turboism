@@ -59,9 +59,123 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.auto-blend.option-group.set-target-type": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.auto-blend.param-group.param1": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.auto-blend.param-group.param2": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.auto-blend.param-selection.set": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.auto-blend.setting.ctor": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.auto-blend.setting.option-group": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.auto-blend.setting.param-group": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.auto-blend.setting.target-key-group": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.auto-blend.setup-edit-data": [
       {
         "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.auto-blend.target-key-group.set-bottom-left": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.auto-blend.target-key-group.set-bottom-right": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.auto-blend.target-key-group.set-top-left": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.auto-blend.target-key-group.set-top-right": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.auto-blend.target-type.all-deformer": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.auto-blend.target-type.all-drawable": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.auto-blend.target-type.selected-object": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.controllable.get-local-name": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.controllable.get-target-deformer-guid": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.controllable.guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.controllable.is-visible": [
+      {
+        "versions": "5.1.00-5.3.05",
         "template": 0
       }
     ],
@@ -74,6 +188,18 @@
     "cubism.editor-command.modeling.controllable.keyforms": [
       {
         "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.controllable.set-local-name": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.controllable.set-target-deformer-guid": [
+      {
+        "versions": "5.1.00-5.3.05",
         "template": 0
       }
     ],
@@ -143,6 +269,12 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.id.string": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.keyform-grid.contains-parameter": [
       {
         "versions": "5.0.00-5.3.05",
@@ -182,6 +314,30 @@
     "cubism.editor-command.modeling.mesh-generator.update-mesh": [
       {
         "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.model-source.add-controllable": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.model-source.all-deformers": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.model-source.all-parameters": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.model-source.update-instances": [
+      {
+        "versions": "5.1.00-5.3.05",
         "template": 0
       }
     ],
@@ -239,6 +395,60 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.reflection.apply": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.reflection.instance": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.reflection.main-setting.params": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.reflection.main-setting.set-reflect-h": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.reflection.main-setting.set-reflect-v": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.reflection.param-selector.selected": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.reflection.reflect-data.ctor": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.reflection.setting.ctor": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.reflection.setting.main-setting": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.selected-objects": [
       {
         "versions": "5.0.00-5.3.05",
@@ -260,6 +470,12 @@
     "cubism.editor-command.modeling.update-manager": [
       {
         "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.warp-deformer.ctor": [
+      {
+        "versions": "5.1.00-5.3.05",
         "template": 0
       }
     ]

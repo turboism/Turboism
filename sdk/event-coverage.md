@@ -76,7 +76,7 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
 
 Every concrete SDK `TurboismEvent` declares its authoritative delivery mode via
 `@TurboismEvent.Delivery(TurboismEvent.DeliveryMode)` (38 synchronous types and
-70 asynchronous types). `EventThreadAffinity.UI` is strictly rejected — at
+71 asynchronous types). `EventThreadAffinity.UI` is strictly rejected — at
 compile time and across all runtime subscription entrypoints — for every
 synchronous event and for any supertype or sealed family root containing
 synchronous subtypes.
@@ -115,7 +115,7 @@ synchronous subtypes.
   delivered one-way asynchronously with slow-delivery telemetry for Python
   subscribers to avoid blocking the host UI. Subscribers cannot veto or mutate
   the operation through them.
-- **Asynchronous observations (`ASYNC`, 70 types)**:
+- **Asynchronous observations (`ASYNC`, 71 types)**:
   All remaining `On`, `After`, and single-point fact/telemetry events are
   queued through the per-owner asynchronous mailbox and support both
   `EventThreadAffinity.ASYNC` and `EventThreadAffinity.UI`.

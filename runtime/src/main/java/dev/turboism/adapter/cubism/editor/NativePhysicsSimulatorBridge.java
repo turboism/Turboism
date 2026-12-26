@@ -716,7 +716,7 @@ public final class NativePhysicsSimulatorBridge {
      */
     static Object newInstance(final Class<?> owner, final Class<?>[] parameterTypes, final Object... arguments) {
         try {
-            final Constructor<?> constructor = owner.getDeclaredConstructor(parameterTypes);
+            final Constructor<?> constructor = ReflectAccess.declaredConstructor(owner, parameterTypes);
             ReflectAccess.open(constructor);
             return constructor.newInstance(arguments);
         } catch (NoSuchMethodException missing) {

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.mirror;
 
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.util.Objects;
 import java.util.Properties;
@@ -46,7 +47,7 @@ final class MirrorSyncBridge implements AutoCloseable {
         if (active.get()) {
             throw new IllegalStateException("Mirror sync bridge is already installed.");
         }
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         synchronized (properties) {
             for (final String key : PROPERTY_KEYS) {
                 if (properties.containsKey(key)) {

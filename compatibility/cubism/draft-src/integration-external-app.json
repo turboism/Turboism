@@ -43,6 +43,114 @@
     }
   ],
   "entries": {
+    "cubism.editor-command.external-app.auth-clear": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.external-app.auth-clear-old": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.external-app.auth-data-get-apps": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.external-app.auth-entry-access-time": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.external-app.auth-entry-authorized": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.external-app.auth-entry-origin": [
+      {
+        "versions": "5.1.02-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.external-app.auth-entry-unauthorized": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.external-app.auth-exists": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.external-app.auth-get-data": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.external-app.auth-get-v1": [
+      {
+        "versions": "5.1.00-5.1.01",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.external-app.auth-get-v2": [
+      {
+        "versions": "5.1.02-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.external-app.auth-instance": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.external-app.auth-load": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.external-app.auth-reset": [
+      {
+        "versions": "5.1.02-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.external-app.auth-save": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.external-app.auth-set-v1": [
+      {
+        "versions": "5.1.00-5.1.01",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.external-app.auth-set-v2": [
+      {
+        "versions": "5.1.02-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.external-app.callback-field": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.external-app.companion": [
       {
         "versions": "5.1.00-5.3.05",
@@ -74,6 +182,54 @@
       }
     ],
     "cubism.editor-command.external-app.manager": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.external-app.session-authorized": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.external-app.session-connected": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.external-app.session-id": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.external-app.session-name": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.external-app.session-origin": [
+      {
+        "versions": "5.1.02-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.external-app.session-token": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.external-app.sessions": [
+      {
+        "versions": "5.1.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.external-app.set-callback": [
       {
         "versions": "5.1.00-5.3.05",
         "template": 1

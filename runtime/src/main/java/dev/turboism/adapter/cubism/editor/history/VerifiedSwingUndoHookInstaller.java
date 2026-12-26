@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor.history;
 
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.StaticSelector;
@@ -343,7 +344,7 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
 
     private synchronized List<Class<?>> prepareAndRegister(final BiConsumer<Object, Object> receiver) {
         installed.set(true);
-        if (System.getProperties().putIfAbsent(CALLBACK_KEY, receiver) != null) {
+        if (HostSlotRegistry.putIfAbsent(CALLBACK_KEY, receiver) != null) {
             throw new IllegalStateException("Swing undo callback slot is already owned by another installation");
         }
         publishedReceiver = receiver;
@@ -426,7 +427,7 @@ public final class VerifiedSwingUndoHookInstaller implements AutoCloseable {
             }
         }
         if (publishedReceiver != null) {
-            System.getProperties().remove(CALLBACK_KEY, publishedReceiver);
+            HostSlotRegistry.remove(CALLBACK_KEY, publishedReceiver);
             publishedReceiver = null;
         }
         final List<Class<?>> toRestore = transformedClasses.stream()

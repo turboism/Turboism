@@ -59,4 +59,24 @@ public interface ParameterControllerMarker {
      * @return the targetTracking value
      */
     Optional<ParameterControllerTargetTracking> targetTracking();
+
+    /**
+     * Returns the marker's display point color, when available (Cubism 5.2.00+).
+     *
+     * @return the marker point color, or empty when unavailable
+     */
+    @CubismEditor(from = "5.2.00")
+    default Optional<Color> pointColor() {
+        return Optional.empty();
+    }
+
+    /**
+     * Returns whether selection lock is enabled on this marker (Cubism 5.3.00+).
+     *
+     * @return the select-lock state, or empty on Cubism versions earlier than 5.3.00
+     */
+    @CubismEditor(from = "5.3.00")
+    default Optional<Boolean> selectLock() {
+        return Optional.empty();
+    }
 }
