@@ -88136,6 +88136,216 @@
     },
     {
       "base": {
+        "alias": "cubism.editor-history.semantic.part-form.source",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/parts/CPartForm",
+        "memberName": "getSource",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/parts/CPartSource;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_history_semantic.method.part_form_source"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.alias-form.source",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/alias/CAliasForm",
+        "memberName": "getSource",
+        "descriptor": "()Lcom/live2d/cubism/doc/model/alias/CAliasSource;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.3.00-",
+      "mappingId": [
+        {
+          "versions": "5.3.00-",
+          "id": "cubism.mapping.editor_history_semantic.method.alias_form_source"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.effect-parameter-groups.groups",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/CEffectParameterGroups",
+        "memberName": "getParameterGroups",
+        "descriptor": "()Ljava/util/Map;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_history_semantic.method.effect_parameter_groups_groups"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.controller-extension.control-points",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/controller/CControllerExtension",
+        "memberName": "getControlPoints",
+        "descriptor": "()Lcom/live2d/type/CArrayList;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_history_semantic.method.controller_extension_control_points"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.controller-extension.control-curves",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/controller/CControllerExtension",
+        "memberName": "getControlCurves",
+        "descriptor": "()Lcom/live2d/type/CArrayList;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_history_semantic.method.controller_extension_control_curves"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.controller-extension.edit-level",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/controller/CControllerExtension",
+        "memberName": "getEditLevel",
+        "descriptor": "()I",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_history_semantic.method.controller_extension_edit_level"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.controller-extension.locking",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/extension/controller/CControllerExtension",
+        "memberName": "getLocking",
+        "descriptor": "()Z",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_history_semantic.method.controller_extension_locking"
+        }
+      ]
+    },
+    {
+      "base": {
         "alias": "cubism.editor-model.param-ctrl-single-assessor.class",
         "kind": "class",
         "ownerInternalName": "com/live2d/cubism/doc/animation/paramCtrl/paramCtrlTargetAssessor/SinglePointPositionParamCtrlTargetAssessor",
@@ -90669,7 +90879,13 @@
         2332,
         2333,
         2334,
-        2335
+        2335,
+        2336,
+        2338,
+        2339,
+        2340,
+        2341,
+        2342
       ]
     },
     {
@@ -92531,7 +92747,13 @@
         2332,
         2333,
         2334,
-        2335
+        2335,
+        2336,
+        2338,
+        2339,
+        2340,
+        2341,
+        2342
       ]
     },
     {
@@ -94394,7 +94616,13 @@
         2332,
         2333,
         2334,
-        2335
+        2335,
+        2336,
+        2338,
+        2339,
+        2340,
+        2341,
+        2342
       ]
     },
     {
@@ -96257,7 +96485,13 @@
         2332,
         2333,
         2334,
-        2335
+        2335,
+        2336,
+        2338,
+        2339,
+        2340,
+        2341,
+        2342
       ]
     },
     {
@@ -98216,7 +98450,13 @@
         2332,
         2333,
         2334,
-        2335
+        2335,
+        2336,
+        2338,
+        2339,
+        2340,
+        2341,
+        2342
       ]
     },
     {
@@ -100180,7 +100420,13 @@
         2332,
         2333,
         2334,
-        2335
+        2335,
+        2336,
+        2338,
+        2339,
+        2340,
+        2341,
+        2342
       ]
     },
     {
@@ -102144,7 +102390,13 @@
         2332,
         2333,
         2334,
-        2335
+        2335,
+        2336,
+        2338,
+        2339,
+        2340,
+        2341,
+        2342
       ]
     },
     {
@@ -104217,7 +104469,6 @@
         2334,
         2335,
         2336,
-        2337,
         2338,
         2339,
         2340,
@@ -104231,7 +104482,14 @@
         2348,
         2349,
         2350,
-        2351
+        2351,
+        2352,
+        2353,
+        2354,
+        2355,
+        2356,
+        2357,
+        2358
       ]
     },
     {
@@ -106304,7 +106562,6 @@
         2334,
         2335,
         2336,
-        2337,
         2338,
         2339,
         2340,
@@ -106318,7 +106575,14 @@
         2348,
         2349,
         2350,
-        2351
+        2351,
+        2352,
+        2353,
+        2354,
+        2355,
+        2356,
+        2357,
+        2358
       ]
     },
     {
@@ -108487,7 +108751,14 @@
         2350,
         2351,
         2352,
-        2353
+        2353,
+        2354,
+        2355,
+        2356,
+        2357,
+        2358,
+        2359,
+        2360
       ]
     },
     {
@@ -110664,7 +110935,14 @@
         2350,
         2351,
         2352,
-        2353
+        2353,
+        2354,
+        2355,
+        2356,
+        2357,
+        2358,
+        2359,
+        2360
       ]
     },
     {
@@ -112841,7 +113119,14 @@
         2350,
         2351,
         2352,
-        2353
+        2353,
+        2354,
+        2355,
+        2356,
+        2357,
+        2358,
+        2359,
+        2360
       ]
     },
     {
@@ -115018,7 +115303,14 @@
         2350,
         2351,
         2352,
-        2353
+        2353,
+        2354,
+        2355,
+        2356,
+        2357,
+        2358,
+        2359,
+        2360
       ]
     },
     {
@@ -117195,7 +117487,14 @@
         2350,
         2351,
         2352,
-        2353
+        2353,
+        2354,
+        2355,
+        2356,
+        2357,
+        2358,
+        2359,
+        2360
       ]
     }
   ],

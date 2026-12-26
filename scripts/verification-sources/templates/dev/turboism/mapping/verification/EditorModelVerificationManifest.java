@@ -1134,6 +1134,12 @@ public final class EditorModelVerificationManifest {
                                                             "cubism.editor-history.gesture.rotation-point.class",
                                                             "cubism.editor-history.gesture.rotation-point.source",
                                                             "cubism.editor-model.controller-extension.class",
+                                                            "cubism.editor-model.controller-extension.control-points",
+                                                            "cubism.editor-model.controller-extension.control-curves",
+                                                            "cubism.editor-model.controller-extension.edit-level",
+                                                            "cubism.editor-model.controller-extension.locking",
+                                                            "cubism.editor-model.effect-parameter-groups.groups",
+                                                            "cubism.editor-history.semantic.part-form.source",
                                                             "cubism.editor-history.semantic.morph-target-param.morph-target",
                                                             "cubism.editor-history.semantic.scene-basic-data.class",
                                                             "cubism.editor-history.semantic.scene-basic-data.original",
@@ -3120,6 +3126,12 @@ public final class EditorModelVerificationManifest {
                                 "cubism.editor-model.spline-curve-point.point",
                                 "cubism.editor-model.spline-curve-point.set-point",
                                 "cubism.editor-model.controller-extension.class",
+                                "cubism.editor-model.controller-extension.control-points",
+                                "cubism.editor-model.controller-extension.control-curves",
+                                "cubism.editor-model.controller-extension.edit-level",
+                                "cubism.editor-model.controller-extension.locking",
+                                "cubism.editor-model.effect-parameter-groups.groups",
+                                "cubism.editor-history.semantic.part-form.source",
                                 "cubism.editor-history.semantic.morph-target-param.morph-target",
                                 "cubism.editor-history.semantic.scene-basic-data.class",
                                 "cubism.editor-history.semantic.scene-basic-data.original",
@@ -3532,6 +3544,7 @@ public final class EditorModelVerificationManifest {
         return unionAll(
                 cubism5_2_00Aliases(),
                 EditorHistorySemanticSelectorContract.ALIAS_BASIC_DATA_REQUIRED_ALIASES,
+                EditorHistorySemanticSelectorContract.ALIAS_FORM_REQUIRED_ALIASES,
                 EditorHistorySemanticSelectorContract.GESTURE_ACTIONS_REQUIRED_ALIASES,
                 EditorPartKeyformSelectorContract.REQUIRED_ALIASES,
                 EditorAliasSelectorContract.REQUIRED_ALIASES,
@@ -3775,6 +3788,7 @@ public final class EditorModelVerificationManifest {
         values.addAll(EditorHistorySemanticSelectorContract.GESTURE_ACTIONS_REQUIRED_ALIASES);
         values.addAll(CUBISM_5302_PROPAGATED_ALIASES);
         values.addAll(EditorHistorySemanticSelectorContract.ALIAS_BASIC_DATA_REQUIRED_ALIASES);
+        values.addAll(EditorHistorySemanticSelectorContract.ALIAS_FORM_REQUIRED_ALIASES);
         values.addAll(EditorPartKeyformSelectorContract.REQUIRED_ALIASES);
         values.addAll(EditorAliasSelectorContract.REQUIRED_ALIASES);
         values.addAll(EditorParameterControllerSelectLockSelectorContract.REQUIRED_ALIASES);
@@ -3828,6 +3842,7 @@ public final class EditorModelVerificationManifest {
                 dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract
                         .REQUIRED_ALIASES);
         values.addAll(EditorHistorySemanticSelectorContract.ALIAS_BASIC_DATA_REQUIRED_ALIASES);
+        values.addAll(EditorHistorySemanticSelectorContract.ALIAS_FORM_REQUIRED_ALIASES);
         values.addAll(
                 dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract
                         .MORPH_CACHE_ALIASES);
@@ -3921,6 +3936,11 @@ public final class EditorModelVerificationManifest {
                         EditorHistorySemanticSelectorContract.ART_MESH_FORM_REQUIRED_ALIASES,
                         EditorHistorySemanticSelectorContract.WARP_FORM_REQUIRED_ALIASES,
                         EditorHistorySemanticSelectorContract.ROTATION_FORM_REQUIRED_ALIASES,
+                        EditorHistorySemanticSelectorContract.PART_FORM_REQUIRED_ALIASES,
+                        EditorHistorySemanticSelectorContract.PART_FORM_53_OPTIONAL_ALIASES,
+                        EditorHistorySemanticSelectorContract.ALIAS_FORM_REQUIRED_ALIASES,
+                        EditorHistorySemanticSelectorContract.PARAMETER_SNAPSHOT_REQUIRED_ALIASES,
+                        EditorHistorySemanticSelectorContract.PARAMETER_GROUP_SNAPSHOT_REQUIRED_ALIASES,
                         EditorHistorySemanticSelectorContract.ADD_REMOVE_REQUIRED_ALIASES,
                         EditorHistorySemanticSelectorContract.ADD_REMOVE_PARAMETER_REQUIRED_ALIASES,
                         EditorHistorySemanticSelectorContract.ADD_REMOVE_PART_REQUIRED_ALIASES,

@@ -307,6 +307,223 @@ class RuntimePluginManagementServiceTest {
         }
     }
 
+    @Test
+    void localJarPreflightRejectsIncompatibleApiAndMissingOrIncompatibleLocalDependencies() throws Exception {
+        final Path badApiJar = home.resolve("bad-api.jar");
+        Files.write(badApiJar, customPluginJarBytes("example.bad-api", "1.0.0", "[99.0.0,100.0.0)", false, List.of()));
+        final Path missingDepJar = home.resolve("missing-dep.jar");
+        Files.write(
+                missingDepJar,
+                customPluginJarBytes(
+                        "example.missing-dep",
+                        "1.0.0",
+                        "[0.67.0,1.0.0)",
+                        false,
+                        List.of("{\"id\":\"example.dep\",\"type\":\"required\",\"version\":\"[1.0.0,2.0.0)\"}")));
+
+        try (var service = service(Optional::empty)) {
+            final var apiResult = installPathSync(service, badApiJar);
+            assertFalse(apiResult.accepted());
+            assertEquals("TURBOISM_API_INCOMPATIBLE", apiResult.code());
+
+            final var missingResult = installPathSync(service, missingDepJar);
+            assertFalse(missingResult.accepted());
+            assertEquals("PLUGIN_DEPENDENCY_MISSING", missingResult.code());
+
+            // Install example.dep 0.5.0 (below required [1.0.0,2.0.0))
+            installNow("example.dep", "0.5.0");
+            final var incompatibleDepResult = installPathSync(service, missingDepJar);
+            assertFalse(incompatibleDepResult.accepted());
+            assertEquals("PLUGIN_DEPENDENCY_INCOMPATIBLE", incompatibleDepResult.code());
+
+            // Staging and pending must remain completely clean after rejected preflight
+            assertTrue(service.pendingChanges().changes().isEmpty());
+            assertFalse(Files.exists(home.resolve("plugins/example.bad-api.jar")));
+            assertFalse(Files.exists(home.resolve("plugins/example.missing-dep.jar")));
+        }
+    }
+
+    @Test
+    void localJarInstallHotLoadsAndHotReplacesEligiblePluginAndFallsBackToPendingWhenNotHotReloadable()
+            throws Exception {
+        final Path v1 = home.resolve("hot-v1.jar");
+        final Path v2 = home.resolve("hot-v2.jar");
+        final Path nonHot = home.resolve("non-hot.jar");
+        writeCompiledPluginJar(v1, "example.hot", "0.1.0", true);
+        writeCompiledPluginJar(v2, "example.hot", "0.2.0", true);
+        writeCompiledPluginJar(nonHot, "example.cold", "0.1.0", false);
+
+        final var scheduler = new dev.turboism.core.runtime.RuntimeScheduler(
+                new dev.turboism.core.runtime.DefaultWorkBudgetPolicy(),
+                new dev.turboism.core.runtime.work.PluginWorkExecutorRegistry(
+                        1, 16, ignored -> {}, java.time.Clock.systemUTC()),
+                ignored -> {});
+        final var host = new dev.turboism.adapter.host.HostSession(Optional::empty);
+        final var log = new dev.turboism.kernel.KernelLog(home.resolve("logs/turboism.log"));
+        try (var runtime = new dev.turboism.kernel.LocalPluginRuntime(
+                        home, scheduler, host.adapterAccess(), log, (dev.turboism.internal.core.ShellAdmission) null);
+                var service = service(Optional::empty)) {
+            runtime.loadAll();
+            final var coordinator = runtime.hotReloadCoordinator();
+            service.bindHotReloadCoordinator(coordinator);
+
+            // 1. Fresh hot-reloadable JAR -> hot-loads directly
+            final var first = installPathSync(service, v1);
+            assertTrue(first.accepted(), first.message());
+            assertEquals("PLUGIN_HOT_APPLIED", first.code());
+            assertTrue(coordinator.isLoaded("example.hot"));
+            assertEquals(
+                    "0.1.0",
+                    runtime.loadedPlugins().stream()
+                            .filter(p -> "example.hot".equals(p.id()))
+                            .findFirst()
+                            .orElseThrow()
+                            .version());
+            assertTrue(service.pendingChanges().changes().isEmpty());
+
+            // 2. Updated hot-reloadable JAR -> hot-replaces directly
+            final var second = installPathSync(service, v2);
+            assertTrue(second.accepted(), second.message());
+            assertEquals("PLUGIN_HOT_APPLIED", second.code());
+            assertEquals(
+                    "0.2.0",
+                    runtime.loadedPlugins().stream()
+                            .filter(p -> "example.hot".equals(p.id()))
+                            .findFirst()
+                            .orElseThrow()
+                            .version());
+            assertTrue(service.pendingChanges().changes().isEmpty());
+
+            // 3. Non-hot-reloadable JAR -> falls back to pending staging
+            final var cold = installPathSync(service, nonHot);
+            assertTrue(cold.accepted(), cold.message());
+            assertEquals("PLUGIN_INSTALL_PENDING", cold.code());
+            assertFalse(coordinator.isLoaded("example.cold"));
+            assertEquals(1, service.pendingChanges().changes().size());
+        }
+    }
+
+    @Test
+    void requestInstallPathsHandlesMultiplePackagesAndRejectsUnsupportedFormat() throws Exception {
+        final Path badFile = home.resolve("notes.txt");
+        Files.writeString(badFile, "not a plugin");
+        final Path depJar = home.resolve("dep.jar");
+        Files.write(depJar, customPluginJarBytes("example.batch.dep", "1.0.0", "[0.67.0,1.0.0)", false, List.of()));
+        final Path mainJar = home.resolve("main.jar");
+        Files.write(
+                mainJar,
+                customPluginJarBytes(
+                        "example.batch.main",
+                        "1.0.0",
+                        "[0.67.0,1.0.0)",
+                        false,
+                        List.of("{\"id\":\"example.batch.dep\",\"type\":\"required\",\"version\":\"[1.0.0,2.0.0)\"}")));
+
+        try (var service = service(Optional::empty)) {
+            final var badResult = installPathsSync(service, List.of(badFile));
+            assertFalse(badResult.accepted());
+            assertEquals("PLUGIN_UNSUPPORTED_PACKAGE_FORMAT", badResult.code());
+
+            final var batchResult = installPathsSync(service, List.of(depJar, mainJar));
+            assertTrue(batchResult.accepted(), batchResult.message());
+            assertEquals(2, service.pendingChanges().changes().size());
+        }
+    }
+
+    private static CorePluginManagement.OperationResult installPathSync(
+            final RuntimePluginManagementService service, final Path path) throws Exception {
+        final var future = new java.util.concurrent.CompletableFuture<CorePluginManagement.OperationResult>();
+        service.requestInstallPath(path, future::complete);
+        return future.get(10, java.util.concurrent.TimeUnit.SECONDS);
+    }
+
+    private static CorePluginManagement.OperationResult installPathsSync(
+            final RuntimePluginManagementService service, final List<Path> paths) throws Exception {
+        final var future = new java.util.concurrent.CompletableFuture<CorePluginManagement.OperationResult>();
+        service.requestInstallPaths(paths, future::complete);
+        return future.get(10, java.util.concurrent.TimeUnit.SECONDS);
+    }
+
+    private static byte[] customPluginJarBytes(
+            final String id,
+            final String version,
+            final String turboismApi,
+            final boolean hotReload,
+            final List<String> dependencyJsonObjects)
+            throws Exception {
+        final String entrypoint = "example.Plugin";
+        final String deps = String.join(",", dependencyJsonObjects);
+        final String descriptor = "{\"format\":\"turboism.plugin.meta\",\"schemaVersion\":3,\"id\":\"" + id
+                + "\",\"name\":\"Example\",\"version\":\"" + version + "\",\"description\":\"Example\","
+                + "\"entrypoints\":[\"" + entrypoint + "\"],\"turboismApi\":\"" + turboismApi + "\","
+                + "\"authors\":[{\"name\":\"Test\"}],\"license\":\"MIT\",\"website\":\"https://example.test\",\"resources\":[],"
+                + "\"i18n\":{\"baseName\":\"META-INF/turboism/i18n/messages\",\"locales\":[]},"
+                + "\"dependencies\":[" + deps + "],\"permissions\":[],\"capabilities\":[],"
+                + "\"environment\":{\"requiresCubism\":false,\"ui\":\"none\"},"
+                + "\"lifecycle\":{\"hotReload\":" + hotReload + "},"
+                + "\"category\":\"development\",\"tags\":[\"test\"]}";
+        final var output = new java.io.ByteArrayOutputStream();
+        try (var jar = new java.util.jar.JarOutputStream(output)) {
+            jar.putNextEntry(new java.util.zip.ZipEntry("META-INF/turboism/plugin.json"));
+            jar.write(descriptor.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            jar.closeEntry();
+            jar.putNextEntry(new java.util.zip.ZipEntry("META-INF/turboism/i18n/messages.properties"));
+            jar.write("plugin.name=Example\nplugin.description=Example\n"
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            jar.closeEntry();
+            jar.putNextEntry(new java.util.zip.ZipEntry(entrypoint.replace('.', '/') + ".class"));
+            jar.write(new byte[] {0});
+            jar.closeEntry();
+        }
+        return output.toByteArray();
+    }
+
+    private void writeCompiledPluginJar(
+            final Path target, final String id, final String version, final boolean hotReload) throws Exception {
+        final Path compileRoot = Files.createTempDirectory(home, "compile-");
+        final Path srcFile = compileRoot.resolve("dev/example/localhot/TestEntrypoint.java");
+        Files.createDirectories(srcFile.getParent());
+        Files.writeString(srcFile, """
+                package dev.example.localhot;
+                import dev.turboism.sdk.plugin.*;
+                public final class TestEntrypoint implements TurboismPlugin {}
+                """);
+        final javax.tools.JavaCompiler compiler = javax.tools.ToolProvider.getSystemJavaCompiler();
+        assertTrue(compiler != null, "JDK compiler required for hot-reload test");
+        final int rc = compiler.run(
+                null,
+                null,
+                null,
+                "-classpath",
+                System.getProperty("java.class.path"),
+                "-d",
+                compileRoot.toString(),
+                srcFile.toString());
+        assertEquals(0, rc, "Failed to compile test plugin entrypoint");
+        final byte[] classBytes = Files.readAllBytes(compileRoot.resolve("dev/example/localhot/TestEntrypoint.class"));
+        final String descriptor = "{\"format\":\"turboism.plugin.meta\",\"schemaVersion\":3,\"id\":\"" + id
+                + "\",\"name\":\"Hot Test\",\"version\":\"" + version + "\",\"description\":\"Hot test\","
+                + "\"entrypoints\":[\"dev.example.localhot.TestEntrypoint\"],\"turboismApi\":\"[0.67.0,1.0.0)\","
+                + "\"authors\":[{\"name\":\"Test\"}],\"license\":\"MIT\",\"website\":\"https://example.test\",\"resources\":[],"
+                + "\"i18n\":{\"baseName\":\"META-INF/turboism/i18n/messages\",\"locales\":[]},"
+                + "\"dependencies\":[],\"permissions\":[],\"capabilities\":[],"
+                + "\"environment\":{\"requiresCubism\":false,\"ui\":\"none\"},"
+                + "\"lifecycle\":{\"hotReload\":" + hotReload + "},"
+                + "\"category\":\"development\",\"tags\":[\"test\"]}";
+        try (var jar = new java.util.jar.JarOutputStream(Files.newOutputStream(target))) {
+            jar.putNextEntry(new java.util.zip.ZipEntry("META-INF/turboism/plugin.json"));
+            jar.write(descriptor.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            jar.closeEntry();
+            jar.putNextEntry(new java.util.zip.ZipEntry("META-INF/turboism/i18n/messages.properties"));
+            jar.write("plugin.name=Hot Test\nplugin.description=Hot test\n"
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            jar.closeEntry();
+            jar.putNextEntry(new java.util.zip.ZipEntry("dev/example/localhot/TestEntrypoint.class"));
+            jar.write(classBytes);
+            jar.closeEntry();
+        }
+    }
+
     private Path createPythonPluginZip(final String id, final String version) throws Exception {
         final Path zipFile = home.resolve(id + ".zip");
         try (java.util.zip.ZipOutputStream zos = new java.util.zip.ZipOutputStream(

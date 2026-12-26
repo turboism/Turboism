@@ -16,6 +16,10 @@ import dev.turboism.sdk.cubism.export.RuntimeAnimationAsset;
 import dev.turboism.sdk.cubism.export.RuntimeAnimationAssetKind;
 import dev.turboism.sdk.cubism.export.RuntimeAnimationExportSettings;
 import dev.turboism.sdk.cubism.export.RuntimeAnimationExporter;
+import dev.turboism.sdk.cubism.export.RuntimeExportPreflightEngine;
+import dev.turboism.sdk.cubism.export.RuntimeExportPreflightOptions;
+import dev.turboism.sdk.cubism.export.RuntimeExportPreflightReport;
+import dev.turboism.sdk.cubism.export.RuntimeExportPreflightStage;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationDocument;
 import dev.turboism.sdk.cubism.model.AnimationResourceEntry;
@@ -367,21 +371,41 @@ final class McpAnimationExportDomain implements AutoCloseable {
                     "REPLACE_AUTHORIZED_FILE");
             final Plan value = new Plan(
                     session, scene.guid(), source, sourceHash, settings, maxArchiveBytes, request, clock.getAsLong());
-            final Map<String, Object> output = Map.of(
-                    "ok",
-                    true,
-                    "snapshotId",
-                    snapshotId,
-                    "source",
-                    source,
-                    "sourceHash",
-                    sourceHash,
-                    "settings",
-                    projectSettings(settings),
-                    "executeRequest",
-                    request,
-                    "writeAdmission",
-                    "NOT_CHECKED");
+            final Map<String, Object> output = new LinkedHashMap<>();
+            output.put("ok", true);
+            output.put("snapshotId", snapshotId);
+            output.put("source", source);
+            output.put("sourceHash", sourceHash);
+            output.put("settings", projectSettings(settings));
+            output.put("executeRequest", request);
+            output.put("writeAdmission", "NOT_CHECKED");
+            if (Boolean.TRUE.equals(args.get("includePreflight"))) {
+                final Set<RuntimeExportPreflightStage> animStages = EnumSet.of(
+                        RuntimeExportPreflightStage.MOTION3,
+                        RuntimeExportPreflightStage.EXP3,
+                        RuntimeExportPreflightStage.POSE3,
+                        RuntimeExportPreflightStage.USERDATA3,
+                        RuntimeExportPreflightStage.FADE);
+                final RuntimeExportPreflightOptions preflightOpts = new RuntimeExportPreflightOptions(
+                        java.util.Optional.empty(),
+                        animStages,
+                        RuntimeExportPreflightOptions.DEFAULT_MAX_FINDINGS,
+                        RuntimeExportPreflightOptions.DEFAULT_MAX_TOTAL_TEXTURE_PIXELS,
+                        RuntimeExportPreflightOptions.DEFAULT_MAX_TEXTURE_DIMENSION,
+                        false,
+                        java.util.Optional.empty(),
+                        java.util.Optional.of(settings),
+                        java.util.Optional.ofNullable(scene.guid()),
+                        false,
+                        settings.kinds().contains(RuntimeAnimationAssetKind.EXP3),
+                        settings.kinds().contains(RuntimeAnimationAssetKind.POSE3),
+                        settings.kinds().contains(RuntimeAnimationAssetKind.USERDATA3),
+                        false,
+                        false);
+                final RuntimeExportPreflightReport preflightReport =
+                        RuntimeExportPreflightEngine.evaluate(cubism, preflightOpts, () -> false);
+                output.put("preflight", McpExportPreflightDomain.compactSummary(preflightReport));
+            }
             synchronized (this) {
                 if (closed) {
                     return error("UNAVAILABLE");

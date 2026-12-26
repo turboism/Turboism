@@ -7,7 +7,6 @@ import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.history.CubismHistory;
 import dev.turboism.sdk.cubism.history.HistoryMoveResult;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
-import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
@@ -47,6 +46,7 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
     private PluginLogger logger;
     private dev.turboism.sdk.i18n.PluginLocalization localization;
     private Registration panelRegistration;
+    private final java.util.List<Registration> panelSubscriptions = new java.util.ArrayList<>();
     private volatile HistoryPanelService panelService;
     private boolean panelVisible;
 
@@ -85,18 +85,14 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
     /**
      * Refreshes the open pane after a host history change.
      *
-     * <p>The subscription exists on the entrypoint so the runtime can register it from the
-     * generated subscriber catalog; a closed pane ignores the callback.</p>
+     * <p>Registered dynamically only while the pane is open so a closed pane neither activates
+     * {@code Before}/{@code After} observation demand nor triggers idle refresh checks.</p>
      */
-    @SubscribeEvent
-    public void onHistoryLifecycle(final HistoryLifecycleEvent event) {
-        if (event instanceof HistoryLifecycleEvent.After) {
-            refreshPanel();
-        }
+    public void onHistoryLifecycle(final HistoryLifecycleEvent.After event) {
+        refreshPanel();
     }
 
     /** Refreshes the open pane after the active document or selection changed. */
-    @SubscribeEvent
     public void onSelectionChanged(final SelectionChangedEvent event) {
         refreshPanel();
     }
@@ -147,6 +143,7 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
                 logger.warn("History panel contribution retried safely: " + failure.getMessage());
             }
         }
+        registerPanelSubscriptions();
         registerMoveActions();
         logger.info("History panel toggled on (floating)");
     }
@@ -170,6 +167,7 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
         }
         panelVisible = false;
         panelService = null;
+        unregisterPanelSubscriptions();
         unregisterMoveActions();
         final Registration current = panelRegistration;
         panelRegistration = null;
@@ -280,6 +278,24 @@ public final class HistoryPanelPlugin implements TurboismPlugin {
             }
         }
         return true;
+    }
+
+    private synchronized void registerPanelSubscriptions() {
+        unregisterPanelSubscriptions();
+        panelSubscriptions.add(
+                context.eventBus().subscribe(HistoryLifecycleEvent.After.class, this::onHistoryLifecycle));
+        panelSubscriptions.add(context.eventBus().subscribe(SelectionChangedEvent.class, this::onSelectionChanged));
+    }
+
+    private synchronized void unregisterPanelSubscriptions() {
+        for (final Registration registration : panelSubscriptions) {
+            try {
+                registration.close();
+            } catch (RuntimeException failure) {
+                logger.warn("History panel subscription close failed safely: " + failure.getMessage());
+            }
+        }
+        panelSubscriptions.clear();
     }
 
     private synchronized void unregisterMoveActions() {

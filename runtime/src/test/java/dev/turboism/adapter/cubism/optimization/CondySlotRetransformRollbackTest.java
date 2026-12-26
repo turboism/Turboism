@@ -253,6 +253,20 @@ final class CondySlotRetransformRollbackTest {
                     final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
                     reader.accept(
                             new ClassVisitor(Opcodes.ASM9, writer) {
+                                private int classVersion;
+
+                                @Override
+                                public void visit(
+                                        final int version,
+                                        final int access,
+                                        final String name,
+                                        final String signature,
+                                        final String superName,
+                                        final String[] interfaces) {
+                                    this.classVersion = version;
+                                    super.visit(version, access, name, signature, superName, interfaces);
+                                }
+
                                 @Override
                                 public MethodVisitor visitMethod(
                                         final int access,
@@ -270,7 +284,7 @@ final class CondySlotRetransformRollbackTest {
                                         public void visitCode() {
                                             super.visitCode();
                                             final Label miss = new Label();
-                                            SlotBridgeEmitter.emitGetSlot(this, TEST_SLOT_PROPERTY);
+                                            SlotBridgeEmitter.emitGetSlot(this, classVersion, TEST_SLOT_PROPERTY);
                                             super.visitInsn(DUP);
                                             super.visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/Supplier");
                                             super.visitJumpInsn(Opcodes.IFEQ, miss);
@@ -313,6 +327,20 @@ final class CondySlotRetransformRollbackTest {
         final ClassWriter v8Writer = HostClassWriters.newFrameWriter(v8Reader, null);
         v8Reader.accept(
                 new ClassVisitor(Opcodes.ASM9, v8Writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -330,7 +358,7 @@ final class CondySlotRetransformRollbackTest {
                             public void visitCode() {
                                 super.visitCode();
                                 final Label miss = new Label();
-                                SlotBridgeEmitter.emitGetSlot(this, TEST_SLOT_PROPERTY);
+                                SlotBridgeEmitter.emitGetSlot(this, classVersion, TEST_SLOT_PROPERTY);
                                 super.visitInsn(DUP);
                                 super.visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/Supplier");
                                 super.visitJumpInsn(Opcodes.IFEQ, miss);

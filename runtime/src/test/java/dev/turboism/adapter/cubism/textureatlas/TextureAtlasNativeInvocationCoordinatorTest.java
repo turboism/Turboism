@@ -1043,8 +1043,12 @@ class TextureAtlasNativeInvocationCoordinatorTest {
         }
     }
 
-    public record LayerIdentity(Guid image, List<Shape> shapes, BufferedImage pixels) {
+    public record LayerIdentity(Guid image, List<Shape> shapes, BufferedImage pixels, AtomicInteger imageReads) {
         private static final String MODEL_GUID = "model-guid";
+
+        LayerIdentity(Guid image, List<Shape> shapes, BufferedImage pixels) {
+            this(image, shapes, pixels, new AtomicInteger());
+        }
 
         public Guid model() {
             return new Guid(MODEL_GUID);
@@ -1063,6 +1067,7 @@ class TextureAtlasNativeInvocationCoordinatorTest {
         }
 
         public BufferedImage getJBufferedImage() {
+            imageReads.incrementAndGet();
             return pixels;
         }
     }
@@ -1281,5 +1286,94 @@ class TextureAtlasNativeInvocationCoordinatorTest {
                 })
                 .test(fixture.receiver));
         assertEquals(before, fixture.first.f);
+    }
+
+    @Test
+    void modelImageModeSkipsImageScanInOpenAndScansOnDemandInPolygonState() {
+        final Fixture fixture = new Fixture();
+        fixture.receiver.b.modelImage = true;
+        fixture.first.layer.pixels().setRGB(2, 2, 0xFF00FF00);
+        fixture.second.layer.pixels().setRGB(1, 1, 0xFF00FF00);
+
+        final var coordinator = new TextureAtlasNativeInvocationCoordinator();
+        coordinator.connect(resolver());
+        final var service = service(new TextureAtlasLayoutCoordinator(), coordinator);
+
+        final var readsBeforePolygon = new ArrayList<Integer>();
+        final var readsAfterFirstPolygon = new ArrayList<Integer>();
+        final var readsAfterSecondPolygon = new ArrayList<Integer>();
+        coordinator
+                .ingress(() -> {
+                    service.current().orElseThrow();
+                    readsBeforePolygon.add(fixture.first.layer.imageReads().get());
+                    readsBeforePolygon.add(fixture.second.layer.imageReads().get());
+
+                    final var polygon = service.currentPolygon().orElseThrow();
+                    assertEquals(2, polygon.items().size());
+                    readsAfterFirstPolygon.add(fixture.first.layer.imageReads().get());
+                    readsAfterFirstPolygon.add(fixture.second.layer.imageReads().get());
+
+                    // Calling currentPolygon again within the same session must reuse cached outlines.
+                    service.currentPolygon().orElseThrow();
+                    readsAfterSecondPolygon.add(fixture.first.layer.imageReads().get());
+                    readsAfterSecondPolygon.add(
+                            fixture.second.layer.imageReads().get());
+                    return false;
+                })
+                .test(fixture.receiver);
+
+        assertEquals(List.of(0, 0), readsBeforePolygon, "modelImage=true must not read images during open()");
+        assertEquals(List.of(1, 1), readsAfterFirstPolygon, "polygonState() must scan images once on demand");
+        assertEquals(List.of(1, 1), readsAfterSecondPolygon, "repeated polygonState() must not rescan images");
+    }
+
+    @Test
+    void meshModeReusesScannedOccupancyGridWithoutRescanningInPolygonState() {
+        final Fixture fixture = new Fixture();
+        fixture.receiver.b.modelImage = false;
+        // Shrink meshRect inside the full image so open() must scan for pixels outside meshRect
+        fixture.first.rect = new Rect(1, 1, 3, 3);
+        fixture.first.layer.shapes().add(new Rectangle2D.Double(1, 1, 3, 3));
+        final BufferedImage pixels = fixture.first.layer.pixels();
+        final int edge = pixels.getWidth() - 1;
+        final int bottom = pixels.getHeight() - 1;
+        pixels.setRGB(edge, bottom, 0x01000000);
+
+        // Give second item a meshRect that already covers the full image -> open() should skip scanning it
+        fixture.second.rect = new Rect(0, 0, fixture.second.fullWidth, fixture.second.fullHeight);
+
+        final var coordinator = new TextureAtlasNativeInvocationCoordinator();
+        coordinator.connect(resolver());
+        final var service = service(new TextureAtlasLayoutCoordinator(), coordinator);
+
+        final var readsAfterOpen = new ArrayList<Integer>();
+        final var readsAfterPolygon = new ArrayList<Integer>();
+        final var rectItemRef = new java.util.concurrent.atomic.AtomicReference<
+                dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutItem>();
+        final var polygonItemRef = new java.util.concurrent.atomic.AtomicReference<TextureAtlasPolygonItem>();
+
+        coordinator
+                .ingress(() -> {
+                    rectItemRef.set(service.current().orElseThrow().items().get(0));
+                    readsAfterOpen.add(fixture.first.layer.imageReads().get());
+                    readsAfterOpen.add(fixture.second.layer.imageReads().get());
+
+                    polygonItemRef.set(
+                            service.currentPolygon().orElseThrow().items().get(0));
+                    readsAfterPolygon.add(fixture.first.layer.imageReads().get());
+                    readsAfterPolygon.add(fixture.second.layer.imageReads().get());
+                    return false;
+                })
+                .test(fixture.receiver);
+
+        assertEquals(List.of(1, 0), readsAfterOpen, "open() scans only items whose meshRect does not cover full image");
+        assertEquals(
+                List.of(1, 1),
+                readsAfterPolygon,
+                "polygonState() reuses cached grid for first item and scans second item on demand");
+        assertEquals(edge + 1 - 1, rectItemRef.get().width(), "sourceRect must include faint pixel outside meshRect");
+        assertEquals(
+                bottom + 1 - 1, rectItemRef.get().height(), "sourceRect must include faint pixel outside meshRect");
+        assertEquals(2, polygonItemRef.get().outline().rings().size());
     }
 }

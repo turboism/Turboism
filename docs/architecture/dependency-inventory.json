@@ -249,6 +249,10 @@
       "compileOnly": [
         ":sdk"
       ],
+      "pluginShared": [
+        ":plugins:shared:declarative-mesh",
+        ":plugins:shared:psd"
+      ],
       "testImplementation": [
         ":sdk",
         ":testing:test-support"
@@ -465,6 +469,9 @@
       "compileOnly": [
         ":sdk"
       ],
+      "pluginShared": [
+        ":plugins:shared:settings-binding"
+      ],
       "testImplementation": [
         ":sdk",
         ":testing:test-support"
@@ -476,6 +483,9 @@
       ],
       "compileOnly": [
         ":sdk"
+      ],
+      "pluginShared": [
+        ":plugins:shared:psd"
       ],
       "testImplementation": [
         ":sdk",
@@ -530,6 +540,33 @@
         ":testing:test-support"
       ]
     },
+    ":plugins:shared:declarative-mesh": {
+      "compileOnly": [
+        ":sdk"
+      ],
+      "testImplementation": [
+        ":sdk",
+        ":testing:test-support"
+      ]
+    },
+    ":plugins:shared:psd": {
+      "compileOnly": [
+        ":sdk"
+      ],
+      "testImplementation": [
+        ":sdk",
+        ":testing:test-support"
+      ]
+    },
+    ":plugins:shared:settings-binding": {
+      "compileOnly": [
+        ":sdk"
+      ],
+      "testImplementation": [
+        ":sdk",
+        ":testing:test-support"
+      ]
+    },
     ":plugins:texture-atlas-stats": {
       "annotationProcessor": [
         ":event-processor"
@@ -548,6 +585,9 @@
       ],
       "compileOnly": [
         ":sdk"
+      ],
+      "pluginShared": [
+        ":plugins:shared:declarative-mesh"
       ],
       "testImplementation": [
         ":sdk",
@@ -596,6 +636,9 @@
       ],
       "compileOnly": [
         ":sdk"
+      ],
+      "pluginShared": [
+        ":plugins:shared:settings-binding"
       ],
       "testImplementation": [
         ":sdk",

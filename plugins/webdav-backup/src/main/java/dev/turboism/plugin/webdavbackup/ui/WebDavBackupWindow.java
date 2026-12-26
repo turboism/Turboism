@@ -102,18 +102,53 @@ public final class WebDavBackupWindow {
      *
      * @param success whether the restore succeeded
      * @param savedFileName final local filename written to disk when successful
+     * @param savedDirectory local directory path where the copy was written when successful
      * @param message localized status or error message
      */
-    public record RestoreResult(boolean success, String savedFileName, String message) {
+    public record RestoreResult(boolean success, String savedFileName, String savedDirectory, String message) {
         /**
          * Validates and normalizes the restore result components.
          *
          * @param success whether the restore succeeded
          * @param savedFileName final local filename written to disk when successful
+         * @param savedDirectory local directory path where the copy was written when successful
          * @param message localized status or error message
          */
         public RestoreResult {
             savedFileName = savedFileName == null ? "" : savedFileName;
+            savedDirectory = savedDirectory == null ? "" : savedDirectory;
+            message = message == null ? "" : message;
+        }
+
+        /**
+         * Backwards-compatible constructor without an explicit saved directory path.
+         *
+         * @param success whether the restore succeeded
+         * @param savedFileName final local filename written to disk when successful
+         * @param message localized status or error message
+         */
+        public RestoreResult(final boolean success, final String savedFileName, final String message) {
+            this(success, savedFileName, "", message);
+        }
+    }
+
+    /**
+     * Result of opening the local restored-backups directory in the host file manager.
+     *
+     * @param success whether the directory was opened
+     * @param directoryPath resolved local restored-backups directory path when known
+     * @param message localized status or fallback guidance message
+     */
+    public record OpenDirectoryResult(boolean success, String directoryPath, String message) {
+        /**
+         * Validates and normalizes the open-directory result components.
+         *
+         * @param success whether the directory was opened
+         * @param directoryPath resolved local restored-backups directory path when known
+         * @param message localized status or fallback guidance message
+         */
+        public OpenDirectoryResult {
+            directoryPath = directoryPath == null ? "" : directoryPath;
             message = message == null ? "" : message;
         }
     }
@@ -168,6 +203,15 @@ public final class WebDavBackupWindow {
             Objects.requireNonNull(onResult, "onResult");
             onResult.accept(new RestoreResult(false, "", "Remote backup restore is unavailable."));
         }
+
+        /**
+         * Opens the local directory containing restored backup copies in the host file manager.
+         *
+         * @return result indicating whether the directory was opened and any fallback path guidance
+         */
+        default OpenDirectoryResult openRestoredDirectory() {
+            return new OpenDirectoryResult(false, "", "");
+        }
     }
 
     private static final DateTimeFormatter EVENT_TIME =
@@ -217,10 +261,12 @@ public final class WebDavBackupWindow {
     private final List<JLabel> mutedLabels = new ArrayList<>();
     private JPanel verticalDivider;
     private JTabbedPane rightTabs;
+    private JPanel remoteBackupsTabPanel;
     private JScrollPane activityScrollPane;
     private JScrollPane remoteBackupsScrollPane;
     private ThemePalette activePalette = paletteFor(TurboismThemeTokens.currentColorMode());
     private BannerKind activeBannerKind = BannerKind.NONE;
+    private BannerKind activeRemoteBannerKind = BannerKind.NONE;
     private final AtomicLong loadGeneration = new AtomicLong();
 
     // Settings controls
@@ -237,9 +283,9 @@ public final class WebDavBackupWindow {
     private final JTextField timeoutField = new JTextField();
     private final JButton testConnectionButton = new JButton();
     private final JProgressBar testSpinner = new JProgressBar();
-    private final JPanel statusBanner = new JPanel(new BorderLayout(8, 0));
     private final JLabel statusIcon = new JLabel();
     private final JTextArea statusBannerText = new JTextArea();
+    private final JPanel statusBanner = createBannerPanel(statusIcon, statusBannerText);
     private final JButton saveSettingsButton = new JButton();
 
     // Activity controls
@@ -257,9 +303,14 @@ public final class WebDavBackupWindow {
     private final JLabel remoteEmptyLabel = new JLabel();
     private final CardLayout remoteContentCards = new CardLayout();
     private final JPanel remoteContentPanel = new JPanel(remoteContentCards);
+    private final JLabel remoteStatusIcon = new JLabel();
+    private final JTextArea remoteStatusBannerText = new JTextArea();
+    private final JPanel remoteStatusBanner = createBannerPanel(remoteStatusIcon, remoteStatusBannerText);
     private final JButton restoreCopyButton = new JButton();
+    private final JButton openRestoredFolderButton = new JButton();
     private List<RemoteBackupEntry> allRemoteBackups = List.of();
     private boolean remoteBackupsLoaded;
+    private boolean remoteAutoLoadAttempted;
     private boolean remoteRefreshInFlight;
     private boolean restoreInFlight;
 
@@ -270,6 +321,7 @@ public final class WebDavBackupWindow {
     private boolean passwordCleared;
     private boolean updatingForm;
     private boolean saveInFlight;
+    private boolean testInFlight;
     private WebDavConfig lastLoadedConfig;
 
     public WebDavBackupWindow(
@@ -393,10 +445,19 @@ public final class WebDavBackupWindow {
             remoteBackupsScrollPane.setBackground(palette.rightBackground());
             remoteBackupsScrollPane.getViewport().setBackground(palette.rightBackground());
         }
+        remoteStatusBannerText.setForeground(palette.textPrimary());
         stylePrimaryButton(restoreCopyButton, palette);
+        restoreCopyButton.setBorder(BorderFactory.createEmptyBorder(6, 12, 6, 12));
+        styleSecondaryButton(openRestoredFolderButton, palette);
+        openRestoredFolderButton.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(palette.border(), 1), BorderFactory.createEmptyBorder(5, 10, 5, 10)));
 
         if (activeBannerKind != BannerKind.NONE) {
-            applyBannerStyle(activeBannerKind, palette);
+            applyBannerStyle(statusBanner, statusIcon, statusBannerText, activeBannerKind, palette);
+        }
+        if (activeRemoteBannerKind != BannerKind.NONE) {
+            applyBannerStyle(
+                    remoteStatusBanner, remoteStatusIcon, remoteStatusBannerText, activeRemoteBannerKind, palette);
         }
         if (dialog.getContentPane() != null) {
             dialog.getContentPane().repaint();
@@ -422,6 +483,15 @@ public final class WebDavBackupWindow {
     /** Exposes banner visibility/text for verification in tests. */
     public String statusBannerTextForTests() {
         return statusBanner.isVisible() ? statusBannerText.getText() : "";
+    }
+
+    /**
+     * Exposes remote-backups in-place banner visibility/text for verification in tests.
+     *
+     * @return visible remote banner text, or an empty string when hidden
+     */
+    public String remoteStatusBannerTextForTests() {
+        return remoteStatusBanner.isVisible() ? remoteStatusBannerText.getText() : "";
     }
 
     /** Reloads settings fields from the host configuration asynchronously. */
@@ -458,6 +528,7 @@ public final class WebDavBackupWindow {
         } finally {
             updatingForm = false;
         }
+        maybeAutoLoadRemoteBackups();
     }
 
     private void configureComponents() {
@@ -557,27 +628,8 @@ public final class WebDavBackupWindow {
         testSpinner.setMaximumSize(new Dimension(96, 14));
         testSpinner.setVisible(false);
 
-        statusBanner.setName("webdav.statusBanner");
-        statusBanner.setOpaque(true);
-        statusBanner.setVisible(false);
-
-        statusIcon.setVerticalAlignment(SwingConstants.TOP);
-        statusIcon.setFont(statusIcon.getFont().deriveFont(Font.BOLD, 13f));
-
-        statusBannerText.setEditable(false);
-        statusBannerText.setFocusable(false);
-        statusBannerText.setLineWrap(true);
-        statusBannerText.setWrapStyleWord(true);
-        statusBannerText.setRows(2);
-        statusBannerText.setOpaque(false);
-        statusBannerText.setForeground(activePalette.textPrimary());
-        statusBannerText.setBorder(BorderFactory.createEmptyBorder());
-        statusBannerText.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
-
-        statusBanner.add(statusIcon, BorderLayout.WEST);
-        statusBanner.add(statusBannerText, BorderLayout.CENTER);
-        statusBanner.setPreferredSize(new Dimension(480, 54));
-        statusBanner.setMaximumSize(new Dimension(Integer.MAX_VALUE, 60));
+        configureBannerComponents(statusBanner, "webdav.statusBanner", statusIcon, statusBannerText);
+        statusBannerText.setName("webdav.statusBannerText");
 
         saveSettingsButton.setName("webdav.saveSettings");
         saveSettingsButton.setText(localization.text("window.button.save-settings", "Save Settings"));
@@ -647,11 +699,25 @@ public final class WebDavBackupWindow {
         remoteEmptyLabel.setVerticalAlignment(SwingConstants.TOP);
         remoteEmptyLabel.setText(localization.text("window.remote.empty-initial", "No remote backups loaded yet."));
 
+        configureBannerComponents(
+                remoteStatusBanner, "webdav.remoteBackups.statusBanner", remoteStatusIcon, remoteStatusBannerText);
+        remoteStatusBannerText.setName("webdav.remoteBackups.statusBannerText");
+
         restoreCopyButton.setName("webdav.remoteBackups.restore");
         restoreCopyButton.setText(localization.text("window.button.restore-copy", "Restore as Copy"));
         stylePrimaryButton(restoreCopyButton, activePalette);
+        restoreCopyButton.setBorder(BorderFactory.createEmptyBorder(6, 12, 6, 12));
         restoreCopyButton.setEnabled(false);
         restoreCopyButton.addActionListener(ignored -> onRestoreSelectedBackup());
+
+        openRestoredFolderButton.setName("webdav.remoteBackups.openRestoredFolder");
+        openRestoredFolderButton.setText(
+                localization.text("window.button.open-restored-folder", "Open Restored Folder"));
+        styleSecondaryButton(openRestoredFolderButton, activePalette);
+        openRestoredFolderButton.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(activePalette.border(), 1),
+                BorderFactory.createEmptyBorder(5, 10, 5, 10)));
+        openRestoredFolderButton.addActionListener(ignored -> onOpenRestoredDirectory());
     }
 
     private void buildLayout() {
@@ -793,7 +859,8 @@ public final class WebDavBackupWindow {
         final JPanel right = new JPanel(new BorderLayout(0, 0));
         registerRightSurface(right);
         right.setBorder(BorderFactory.createEmptyBorder(10, 12, 12, 12));
-        right.setPreferredSize(new Dimension(360, 520));
+        right.setMinimumSize(new Dimension(360, 400));
+        right.setPreferredSize(new Dimension(400, 520));
 
         rightTabs = new JTabbedPane(SwingConstants.TOP, JTabbedPane.SCROLL_TAB_LAYOUT);
         rightTabs.setName("webdav.rightTabs");
@@ -867,8 +934,9 @@ public final class WebDavBackupWindow {
             }
         });
         rightTabs.addTab(localization.text("window.section.activity", "Recent Sync Activity"), buildActivityTabPanel());
-        rightTabs.addTab(
-                localization.text("window.section.remote-backups", "Remote Backups"), buildRemoteBackupsTabPanel());
+        remoteBackupsTabPanel = buildRemoteBackupsTabPanel();
+        rightTabs.addTab(localization.text("window.section.remote-backups", "Remote Backups"), remoteBackupsTabPanel);
+        rightTabs.addChangeListener(ignored -> maybeAutoLoadRemoteBackups());
 
         right.add(rightTabs, BorderLayout.CENTER);
         return right;
@@ -977,10 +1045,17 @@ public final class WebDavBackupWindow {
         final JPanel footer = new JPanel(new BorderLayout(0, 8));
         registerRightSurface(footer);
         footer.add(registerHorizontalDivider(), BorderLayout.NORTH);
-        final JPanel restoreRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+        footer.add(remoteStatusBanner, BorderLayout.CENTER);
+        final JPanel restoreRow = new JPanel();
+        restoreRow.setLayout(new BoxLayout(restoreRow, BoxLayout.X_AXIS));
         registerRightSurface(restoreRow);
+        restoreCopyButton.setAlignmentY(Component.CENTER_ALIGNMENT);
+        openRestoredFolderButton.setAlignmentY(Component.CENTER_ALIGNMENT);
         restoreRow.add(restoreCopyButton);
-        footer.add(restoreRow, BorderLayout.CENTER);
+        restoreRow.add(Box.createHorizontalStrut(8));
+        restoreRow.add(openRestoredFolderButton);
+        restoreRow.add(Box.createHorizontalGlue());
+        footer.add(restoreRow, BorderLayout.SOUTH);
 
         panel.add(northPanel, BorderLayout.NORTH);
         panel.add(remoteContentPanel, BorderLayout.CENTER);
@@ -1079,7 +1154,7 @@ public final class WebDavBackupWindow {
         if (saveInFlight || disposed.get()) {
             return;
         }
-        final ValidatedForm validated = validateForm();
+        final ValidatedForm validated = validateForm(this::showErrorBanner);
         if (validated == null) {
             return;
         }
@@ -1159,76 +1234,125 @@ public final class WebDavBackupWindow {
     }
 
     private void onTestConnection() {
-        final WebDavConfig candidate = buildCandidateConfig();
+        if (testInFlight || disposed.get()) {
+            return;
+        }
+        final WebDavConfig candidate = buildCandidateConfig(this::showErrorBanner);
         if (candidate == null) {
             return;
         }
 
+        testInFlight = true;
         testConnectionButton.setEnabled(false);
         testSpinner.setVisible(true);
         showInfoBanner(localization.text("window.status.testing", "Testing connection..."));
 
-        actions.testConnection(
-                candidate,
-                result -> runOnEdt(() -> {
-                    if (disposed.get()) {
-                        return;
-                    }
-                    testConnectionButton.setEnabled(true);
-                    testSpinner.setVisible(false);
-                    if (result != null && result.success()) {
-                        showSuccessBanner(result.message());
-                    } else {
-                        showErrorBanner(
-                                result == null || result.message().isBlank()
-                                        ? localization.text(
-                                                "error.generic",
-                                                "Operation failed. Check your WebDAV settings and try again.")
-                                        : result.message());
-                    }
-                }));
+        try {
+            actions.testConnection(
+                    candidate,
+                    result -> runOnEdt(() -> {
+                        if (disposed.get()) {
+                            return;
+                        }
+                        testInFlight = false;
+                        testConnectionButton.setEnabled(true);
+                        testSpinner.setVisible(false);
+                        if (result != null && result.success()) {
+                            showSuccessBanner(result.message());
+                        } else {
+                            showErrorBanner(
+                                    result == null || result.message().isBlank()
+                                            ? localization.text(
+                                                    "error.generic",
+                                                    "Operation failed. Check your WebDAV settings and try again.")
+                                            : result.message());
+                        }
+                    }));
+        } catch (RuntimeException failure) {
+            testInFlight = false;
+            testConnectionButton.setEnabled(true);
+            testSpinner.setVisible(false);
+            showErrorBanner(
+                    localization.text("error.generic", "Operation failed. Check your WebDAV settings and try again."));
+        }
+    }
+
+    private void maybeAutoLoadRemoteBackups() {
+        if (disposed.get()
+                || remoteAutoLoadAttempted
+                || remoteBackupsLoaded
+                || remoteRefreshInFlight
+                || !isRemoteBackupsTabSelected()) {
+            return;
+        }
+        final WebDavConfig candidate = buildCandidateConfig(null);
+        if (candidate == null) {
+            return;
+        }
+        startRefreshRemoteBackups(candidate);
+    }
+
+    private boolean isRemoteBackupsTabSelected() {
+        return rightTabs != null
+                && remoteBackupsTabPanel != null
+                && rightTabs.getSelectedComponent() == remoteBackupsTabPanel;
     }
 
     private void onRefreshRemoteBackups() {
         if (remoteRefreshInFlight || disposed.get()) {
             return;
         }
-        final WebDavConfig candidate = buildCandidateConfig();
+        final WebDavConfig candidate = buildCandidateConfig(this::showRemoteErrorBanner);
         if (candidate == null) {
             return;
         }
+        startRefreshRemoteBackups(candidate);
+    }
+
+    private void startRefreshRemoteBackups(final WebDavConfig candidate) {
+        remoteAutoLoadAttempted = true;
         remoteRefreshInFlight = true;
         refreshRemoteButton.setEnabled(false);
         updateRemoteSpinnerVisibility();
         updateRestoreButtonState();
-        showInfoBanner(localization.text("window.status.loading-remote", "Loading remote backups..."));
+        showRemoteInfoBanner(localization.text("window.status.loading-remote", "Loading remote backups..."));
 
-        actions.listRemoteBackups(
-                candidate,
-                result -> runOnEdt(() -> {
-                    if (disposed.get()) {
-                        return;
-                    }
-                    remoteRefreshInFlight = false;
-                    refreshRemoteButton.setEnabled(true);
-                    updateRemoteSpinnerVisibility();
-                    if (result != null && result.success()) {
-                        final List<RemoteBackupEntry> sorted = new ArrayList<>(result.entries());
-                        sorted.sort(RemoteBackupEntry.NEWEST_FIRST);
-                        allRemoteBackups = List.copyOf(sorted);
-                        remoteBackupsLoaded = true;
-                        applyRemoteFilter();
-                        showSuccessBanner(localization.format("window.status.remote-loaded", allRemoteBackups.size()));
-                    } else {
-                        showErrorBanner(
-                                result == null || result.message().isBlank()
-                                        ? localization.text(
-                                                "error.generic",
-                                                "Operation failed. Check your WebDAV settings and try again.")
-                                        : result.message());
-                    }
-                    updateRestoreButtonState();
-                }));
+        try {
+            actions.listRemoteBackups(
+                    candidate,
+                    result -> runOnEdt(() -> {
+                        if (disposed.get()) {
+                            return;
+                        }
+                        remoteRefreshInFlight = false;
+                        refreshRemoteButton.setEnabled(true);
+                        updateRemoteSpinnerVisibility();
+                        if (result != null && result.success()) {
+                            final List<RemoteBackupEntry> sorted = new ArrayList<>(result.entries());
+                            sorted.sort(RemoteBackupEntry.NEWEST_FIRST);
+                            allRemoteBackups = List.copyOf(sorted);
+                            remoteBackupsLoaded = true;
+                            applyRemoteFilter();
+                            showRemoteSuccessBanner(
+                                    localization.format("window.status.remote-loaded", allRemoteBackups.size()));
+                        } else {
+                            showRemoteErrorBanner(
+                                    result == null || result.message().isBlank()
+                                            ? localization.text(
+                                                    "error.generic",
+                                                    "Operation failed. Check your WebDAV settings and try again.")
+                                            : result.message());
+                        }
+                        updateRestoreButtonState();
+                    }));
+        } catch (RuntimeException failure) {
+            remoteRefreshInFlight = false;
+            refreshRemoteButton.setEnabled(true);
+            updateRemoteSpinnerVisibility();
+            updateRestoreButtonState();
+            showRemoteErrorBanner(
+                    localization.text("error.generic", "Operation failed. Check your WebDAV settings and try again."));
+        }
     }
 
     private void onRestoreSelectedBackup() {
@@ -1239,39 +1363,84 @@ public final class WebDavBackupWindow {
         if (selected == null) {
             return;
         }
-        final WebDavConfig candidate = buildCandidateConfig();
+        final WebDavConfig candidate = buildCandidateConfig(this::showRemoteErrorBanner);
         if (candidate == null) {
             return;
         }
         restoreInFlight = true;
         updateRemoteSpinnerVisibility();
         updateRestoreButtonState();
-        showInfoBanner(localization.format("window.status.restoring", selected.fileName()));
+        showRemoteInfoBanner(localization.format("window.status.restoring", selected.fileName()));
 
-        actions.restoreRemoteBackup(
-                candidate,
-                selected,
-                result -> runOnEdt(() -> {
-                    if (disposed.get()) {
-                        return;
-                    }
-                    restoreInFlight = false;
-                    updateRemoteSpinnerVisibility();
-                    updateRestoreButtonState();
-                    if (result != null && result.success()) {
-                        final String message = result.message().isBlank()
-                                ? localization.format("window.status.restored", result.savedFileName())
-                                : result.message();
-                        showSuccessBanner(message);
-                    } else {
-                        showErrorBanner(
-                                result == null || result.message().isBlank()
-                                        ? localization.text(
-                                                "error.generic",
-                                                "Operation failed. Check your WebDAV settings and try again.")
-                                        : result.message());
-                    }
-                }));
+        try {
+            actions.restoreRemoteBackup(
+                    candidate,
+                    selected,
+                    result -> runOnEdt(() -> {
+                        if (disposed.get()) {
+                            return;
+                        }
+                        restoreInFlight = false;
+                        updateRemoteSpinnerVisibility();
+                        updateRestoreButtonState();
+                        if (result != null && result.success()) {
+                            showRemoteSuccessBanner(formatRestoreSuccessMessage(result));
+                        } else {
+                            showRemoteErrorBanner(
+                                    result == null || result.message().isBlank()
+                                            ? localization.text(
+                                                    "error.generic",
+                                                    "Operation failed. Check your WebDAV settings and try again.")
+                                            : result.message());
+                        }
+                    }));
+        } catch (RuntimeException failure) {
+            restoreInFlight = false;
+            updateRemoteSpinnerVisibility();
+            updateRestoreButtonState();
+            showRemoteErrorBanner(
+                    localization.text("error.generic", "Operation failed. Check your WebDAV settings and try again."));
+        }
+    }
+
+    private void onOpenRestoredDirectory() {
+        if (disposed.get()) {
+            return;
+        }
+        try {
+            final OpenDirectoryResult result = actions.openRestoredDirectory();
+            if (result != null && result.success()) {
+                if (!result.message().isBlank()) {
+                    showRemoteInfoBanner(result.message());
+                }
+                return;
+            }
+            if (result != null && !result.message().isBlank()) {
+                showRemoteErrorBanner(result.message());
+            } else if (result != null && !result.directoryPath().isBlank()) {
+                showRemoteErrorBanner(
+                        localization.format("window.status.open-restored-dir-unavailable", result.directoryPath()));
+            } else {
+                showRemoteErrorBanner(localization.text(
+                        "window.status.open-restored-dir-unavailable-generic",
+                        "Could not open the restored folder in this environment."));
+            }
+        } catch (RuntimeException failure) {
+            showRemoteErrorBanner(localization.text(
+                    "window.status.open-restored-dir-unavailable-generic",
+                    "Could not open the restored folder in this environment."));
+        }
+    }
+
+    private String formatRestoreSuccessMessage(final RestoreResult result) {
+        if (!result.message().isBlank()) {
+            return result.message();
+        }
+        if (!result.savedDirectory().isBlank()) {
+            return localization.format(
+                    "window.status.restored-in-dir", result.savedFileName(), result.savedDirectory());
+        }
+        return localization.format("window.status.restored", result.savedFileName());
     }
 
     private void applyRemoteFilter() {
@@ -1323,8 +1492,8 @@ public final class WebDavBackupWindow {
                 !restoreInFlight && !remoteRefreshInFlight && remoteBackupsList.getSelectedValue() != null);
     }
 
-    private WebDavConfig buildCandidateConfig() {
-        final ValidatedForm validated = validateForm();
+    private WebDavConfig buildCandidateConfig(final Consumer<String> validationErrorSink) {
+        final ValidatedForm validated = validateForm(validationErrorSink);
         if (validated == null) {
             return null;
         }
@@ -1370,26 +1539,32 @@ public final class WebDavBackupWindow {
         }
     }
 
-    private ValidatedForm validateForm() {
+    private ValidatedForm validateForm(final Consumer<String> errorSink) {
         final String url =
                 serverUrlField.getText() == null ? "" : serverUrlField.getText().strip();
         if (!WebDavConfigWriter.isSupportedUrl(url)) {
-            showErrorBanner(
-                    localization.text("settings.invalid.url", "Enter an HTTP(S) URL without embedded credentials"));
+            if (errorSink != null) {
+                errorSink.accept(
+                        localization.text("settings.invalid.url", "Enter an HTTP(S) URL without embedded credentials"));
+            }
             return null;
         }
         final String remotePath = remotePathField.getText() == null
                 ? ""
                 : remotePathField.getText().strip();
         if (!WebDavConfigWriter.isSupportedRemotePath(remotePath)) {
-            showErrorBanner(localization.text(
-                    "settings.invalid.remote-path", "Keep every remote path segment inside the collection root"));
+            if (errorSink != null) {
+                errorSink.accept(localization.text(
+                        "settings.invalid.remote-path", "Keep every remote path segment inside the collection root"));
+            }
             return null;
         }
         final Integer timeout = WebDavConfigWriter.parseBoundedIntOrNull(timeoutField.getText(), 1, 300);
         if (timeout == null) {
-            showErrorBanner(
-                    localization.text("settings.invalid.timeout", "Enter a whole number of seconds between 1 and 300"));
+            if (errorSink != null) {
+                errorSink.accept(localization.text(
+                        "settings.invalid.timeout", "Enter a whole number of seconds between 1 and 300"));
+            }
             return null;
         }
         final String username =
@@ -1536,14 +1711,92 @@ public final class WebDavBackupWindow {
 
     private void showBanner(final BannerKind kind, final String message) {
         activeBannerKind = kind;
-        applyBannerStyle(kind, activePalette);
-        statusBannerText.setText(message);
-        statusBanner.setVisible(true);
-        statusBanner.revalidate();
-        statusBanner.repaint();
+        applyBannerStyle(statusBanner, statusIcon, statusBannerText, kind, activePalette);
+        updateBannerText(statusBanner, statusBannerText, message);
     }
 
-    private void applyBannerStyle(final BannerKind kind, final ThemePalette palette) {
+    private void showRemoteErrorBanner(final String message) {
+        showRemoteBanner(BannerKind.ERROR, message);
+    }
+
+    private void showRemoteSuccessBanner(final String message) {
+        showRemoteBanner(BannerKind.SUCCESS, message);
+    }
+
+    private void showRemoteInfoBanner(final String message) {
+        showRemoteBanner(BannerKind.INFO, message);
+    }
+
+    private void showRemoteBanner(final BannerKind kind, final String message) {
+        activeRemoteBannerKind = kind;
+        applyBannerStyle(remoteStatusBanner, remoteStatusIcon, remoteStatusBannerText, kind, activePalette);
+        updateBannerText(remoteStatusBanner, remoteStatusBannerText, message);
+    }
+
+    private static void updateBannerText(final JPanel banner, final JTextArea text, final String message) {
+        text.setText(message);
+        banner.setVisible(true);
+        banner.revalidate();
+        banner.repaint();
+        if (banner.getParent() != null) {
+            banner.getParent().revalidate();
+            banner.getParent().repaint();
+        }
+    }
+
+    private void configureBannerComponents(
+            final JPanel banner, final String name, final JLabel icon, final JTextArea text) {
+        banner.setName(name);
+        banner.setOpaque(true);
+        banner.setVisible(false);
+
+        icon.setVerticalAlignment(SwingConstants.TOP);
+        icon.setFont(icon.getFont().deriveFont(Font.BOLD, 13f));
+
+        text.setEditable(false);
+        text.setFocusable(false);
+        text.setLineWrap(true);
+        text.setWrapStyleWord(true);
+        text.setOpaque(false);
+        text.setForeground(activePalette.textPrimary());
+        text.setBorder(BorderFactory.createEmptyBorder());
+        text.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+    }
+
+    private static JPanel createBannerPanel(final JLabel icon, final JTextArea text) {
+        final JPanel banner = new JPanel(new BorderLayout(8, 0)) {
+            @Override
+            public Dimension getPreferredSize() {
+                final int parentWidth = getParent() != null ? getParent().getWidth() : 0;
+                final int width = getWidth() > 0 ? getWidth() : parentWidth;
+                if (width > 40) {
+                    final Insets insets = getInsets();
+                    final int iconWidth = icon.getPreferredSize().width;
+                    final int textWidth = Math.max(120, width - insets.left - insets.right - iconWidth - 8);
+                    text.setSize(new Dimension(textWidth, Short.MAX_VALUE));
+                }
+                return super.getPreferredSize();
+            }
+
+            @Override
+            public Dimension getMaximumSize() {
+                final Dimension pref = getPreferredSize();
+                return new Dimension(Integer.MAX_VALUE, pref.height);
+            }
+        };
+        banner.setOpaque(true);
+        banner.setVisible(false);
+        banner.add(icon, BorderLayout.WEST);
+        banner.add(text, BorderLayout.CENTER);
+        return banner;
+    }
+
+    private static void applyBannerStyle(
+            final JPanel banner,
+            final JLabel icon,
+            final JTextArea text,
+            final BannerKind kind,
+            final ThemePalette palette) {
         final TurboismThemeTokens.BannerColors colors;
         final String iconText;
         switch (kind) {
@@ -1563,11 +1816,11 @@ public final class WebDavBackupWindow {
                 return;
             }
         }
-        statusBanner.setBackground(colors.background());
-        statusBanner.setBorder(bannerBorder(colors.border()));
-        statusIcon.setText(iconText);
-        statusIcon.setForeground(colors.foreground());
-        statusBannerText.setForeground(colors.foreground());
+        banner.setBackground(colors.background());
+        banner.setBorder(bannerBorder(colors.border()));
+        icon.setText(iconText);
+        icon.setForeground(colors.foreground());
+        text.setForeground(colors.foreground());
     }
 
     private void registerLeftSurface(final JPanel panel) {

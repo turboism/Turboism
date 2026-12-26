@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -24,6 +25,8 @@ import org.objectweb.asm.Opcodes;
  * disposal remain untouched. The host bytecode references only JDK callback interfaces.
  */
 public final class ImageArchiveReuseTransformer implements ClassFileTransformer {
+    private static final String CONTRACT_ID = "image-archive-reuse";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final String RESOURCE = "com/live2d/graphics/CImageResource";
     private static final String IMAGE = "com/live2d/graphics/CWritableImage";
     private static final String KEY = "turboism.image-archive-reuse.callback";
@@ -75,12 +78,28 @@ public final class ImageArchiveReuseTransformer implements ClassFileTransformer 
             final ClassWriter writer = HostClassWriters.newFrameWriter(reader, expectedLoader);
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                int version,
+                                int access,
+                                String name,
+                                String signature,
+                                String superName,
+                                String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, name, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 int access, String method, String desc, String signature, String[] exceptions) {
                             var delegate = super.visitMethod(access, method, desc, signature, exceptions);
                             int target = target(method, desc);
-                            return target < 0 ? delegate : new Augmentation(delegate, target, locals[target]);
+                            return target < 0
+                                    ? delegate
+                                    : new Augmentation(delegate, classVersion, target, locals[target]);
                         }
                     },
                     ClassReader.EXPAND_FRAMES);
@@ -150,12 +169,14 @@ public final class ImageArchiveReuseTransformer implements ClassFileTransformer 
     }
 
     private static final class Augmentation extends MethodVisitor {
+        private final int classVersion;
         private final int target;
         private final int base;
         private final List<Handler> originalHandlers = new ArrayList<>();
 
-        Augmentation(MethodVisitor delegate, int target, int base) {
+        Augmentation(MethodVisitor delegate, int classVersion, int target, int base) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.target = target;
             this.base = base;
         }
@@ -210,7 +231,7 @@ public final class ImageArchiveReuseTransformer implements ClassFileTransformer 
                     done = new Label();
             super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
             super.visitLabel(start);
-            SlotBridgeEmitter.emitGetSlot(this, KEY);
+            SlotBridgeEmitter.emitGetSlot(this, classVersion, KEY);
             this.visitInsn(Opcodes.DUP);
             this.visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/BiFunction");
             super.visitJumpInsn(Opcodes.IFEQ, notCallback);

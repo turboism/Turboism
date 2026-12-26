@@ -52,6 +52,44 @@ public interface CorePluginManagement extends AutoCloseable {
     }
 
     /**
+     * Installs one local plugin package ({@code .jar} or {@code .zip}) directly from the given
+     * filesystem path without opening a modal file chooser.
+     *
+     * @param packagePath local plugin package path
+     * @param completion receives exactly one outcome
+     */
+    default void requestInstallPath(
+            final java.nio.file.Path packagePath, final java.util.function.Consumer<OperationResult> completion) {
+        java.util.Objects.requireNonNull(completion, "completion");
+        completion.accept(OperationResult.rejected(
+                "PLUGIN_OPERATION_UNAVAILABLE", "Direct local package installation is unavailable."));
+    }
+
+    /**
+     * Installs one or more local plugin packages ({@code .jar} or {@code .zip}) sequentially from
+     * the given filesystem paths without opening a modal file chooser.
+     *
+     * @param packagePaths ordered local plugin package paths
+     * @param completion receives the aggregated outcome once all paths have been processed
+     */
+    default void requestInstallPaths(
+            final List<java.nio.file.Path> packagePaths,
+            final java.util.function.Consumer<OperationResult> completion) {
+        java.util.Objects.requireNonNull(completion, "completion");
+        if (packagePaths == null || packagePaths.isEmpty()) {
+            completion.accept(
+                    OperationResult.rejected("PLUGIN_INSTALL_CANCELLED", "No plugin packages were provided."));
+            return;
+        }
+        if (packagePaths.size() == 1) {
+            requestInstallPath(packagePaths.get(0), completion);
+            return;
+        }
+        completion.accept(OperationResult.rejected(
+                "PLUGIN_OPERATION_UNAVAILABLE", "Direct local package installation is unavailable."));
+    }
+
+    /**
      * Stages the removal of an installed plugin.
      *
      * @param pluginId the plugin to remove
