@@ -119,6 +119,11 @@ public final class CoreShell implements ShellHandle {
                     if (pluginWindows != null) {
                         pluginWindows.showPluginMarket();
                     }
+                },
+                restartRequired -> {
+                    if (infoWindows != null) {
+                        infoWindows.syncGuidePluginsAfterImport(restartRequired);
+                    }
                 });
         this.pluginWindows = new PluginManagementWindows(
                 windowHost,
@@ -285,7 +290,7 @@ public final class CoreShell implements ShellHandle {
             final boolean showGuide, final dev.turboism.internal.core.UpdateNotesService.ReleaseNotes notes) {
         if (closed) return;
         if (showGuide) {
-            infoWindows.showGuide(plugins, this::importProfileFromGuide, () -> {
+            infoWindows.showGuide(plugins, this::importProfileFromGuide, pluginOperationExecutor, () -> {
                 markGuideSeen();
                 if (!closed && notes != null) {
                     updateWindows.showUpdateNotes(notes, () -> markReleaseNotesSeen(notes.version()));
@@ -299,7 +304,7 @@ public final class CoreShell implements ShellHandle {
     }
 
     private void openGuide() {
-        infoWindows.showGuide(plugins, this::importProfileFromGuide, this::markGuideSeen);
+        infoWindows.showGuide(plugins, this::importProfileFromGuide, pluginOperationExecutor, this::markGuideSeen);
     }
 
     private void importProfileFromGuide() {
