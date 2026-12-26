@@ -530,8 +530,8 @@ public class NativeEditIngressSessionTest {
         final PartMembershipEntry decodedEntry = new PartMembershipEntry("BodyMesh", true);
         final NativeUndoIngressObserverTest.Entry unmatchedEntry = new NativeUndoIngressObserverTest.Entry("Custom UI");
 
-        NativeUndoManagerBridge.ingress().accept(standalone, decodedEntry);
-        NativeUndoManagerBridge.ingress().accept(standalone, unmatchedEntry);
+        NativeUndoManagerBridge.ingress().test(standalone, decodedEntry);
+        NativeUndoManagerBridge.ingress().test(standalone, unmatchedEntry);
         assertEquals(1, fixture.posted.size(), "standalone events coalesce into one host-thread drain");
 
         fixture.runPosted();

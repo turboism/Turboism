@@ -18,8 +18,11 @@ import dev.turboism.sdk.cubism.backup.BackupArtifactHandle;
 import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
 import dev.turboism.sdk.cubism.backup.EditorAutoBackupService;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
+import dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditorExitEvent;
+import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
+import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.export.ExportSettingsContributionService;
 import dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService;
 import dev.turboism.sdk.cubism.guide.ModelingGuideService;
@@ -1066,6 +1069,18 @@ final class GatewayPermissionPolicy {
         }
         if (concreteClass == ActionInvocationEvent.BeforeVeto.class) {
             requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_ACTION_INVOCATION_INTERCEPT);
+            return null;
+        }
+        if (concreteClass == HistoryLifecycleEvent.BeforeVeto.class) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_HISTORY_INTERCEPT);
+            return null;
+        }
+        if (concreteClass == EditorClipboardLifecycleEvent.BeforeVeto.class) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_CLIPBOARD_INTERCEPT);
+            return null;
+        }
+        if (concreteClass == TextureAtlasLifecycleEvent.BeforeVeto.class) {
+            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_TEXTURE_ATLAS_INTERCEPT);
             return null;
         }
         if (concreteClass == PluginConfigChangedEvent.Before.class) {
