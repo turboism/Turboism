@@ -26,8 +26,9 @@ import org.junit.jupiter.api.Test;
 class HostClassCatalogSnapshotTest {
 
     /**
-     * Exact SHA-256 of the sorted JSON serialization of all 59 snapshot-covered target-classes
-     * tables (57 pre-migration tables + {@code motionsync-presets-ow} +
+     * Exact SHA-256 of the sorted JSON serialization of all 66 snapshot-covered target-classes
+     * tables (57 pre-migration tables - {@code optimization-host-names} + 8 split
+     * {@code optimization-*-host-names} domain tables + {@code motionsync-presets-ow} +
      * {@code animation-parameter-bookmark}) across all reviewed Cubism versions.
      *
      * <p>A table added after the migration joins the snapshot as soon as its authored class
@@ -35,7 +36,7 @@ class HostClassCatalogSnapshotTest {
      * cannot change one resolved class unnoticed.</p>
      */
     private static final String PRE_MIGRATION_SNAPSHOT_SHA256 =
-            "11c41415e32800a36380416cf5f43001d5ce6075a131b2f3e074aaeebadfe8a5";
+            "36a4d72e7a8f990feca659529cd5e5e1e0e5b6cfd1a9c2a3004a93ecdee33c4d";
 
     private static final Path TARGET_CLASSES_DIR =
             Path.of("src/main/resources/dev/turboism/adapter/cubism/target-classes");
@@ -51,11 +52,11 @@ class HostClassCatalogSnapshotTest {
                     .toList();
         }
         assertEquals(
-                67,
+                74,
                 tableNames.size(),
-                "Expected 67 target-classes tables (59 prior + ow-hitarea + ow-motion + ow-userdata"
+                "Expected 74 target-classes tables (59 prior + ow-hitarea + ow-motion + ow-userdata"
                         + " + ow-model-settings + motion-import + ui-host-readiness + ow-preview-diagnostics"
-                        + " + animation-parameter-bookmark)");
+                        + " + animation-parameter-bookmark + 7 from splitting optimization-host-names into 8 domain tables)");
         assertTrue(tableNames.contains("host-conflict-polygons"), "Expected host-conflict-polygons table");
         assertTrue(tableNames.contains("motionsync-presets-ow"), "Expected motionsync-presets-ow table");
         assertTrue(tableNames.contains("ow-hitarea"), "Expected ow-hitarea table");
@@ -66,6 +67,23 @@ class HostClassCatalogSnapshotTest {
         assertTrue(tableNames.contains("ui-host-readiness"), "Expected ui-host-readiness table");
         assertTrue(tableNames.contains("ow-preview-diagnostics"), "Expected ow-preview-diagnostics table");
         assertTrue(tableNames.contains("animation-parameter-bookmark"), "Expected animation-parameter-bookmark table");
+        assertTrue(
+                tableNames.contains("optimization-animation-host-names"),
+                "Expected optimization-animation-host-names table");
+        assertTrue(
+                tableNames.contains("optimization-atlas-host-names"), "Expected optimization-atlas-host-names table");
+        assertTrue(
+                tableNames.contains("optimization-common-host-names"), "Expected optimization-common-host-names table");
+        assertTrue(
+                tableNames.contains("optimization-deform-host-names"), "Expected optimization-deform-host-names table");
+        assertTrue(tableNames.contains("optimization-mesh-host-names"), "Expected optimization-mesh-host-names table");
+        assertTrue(
+                tableNames.contains("optimization-model-host-names"), "Expected optimization-model-host-names table");
+        assertTrue(
+                tableNames.contains("optimization-persistence-host-names"),
+                "Expected optimization-persistence-host-names table");
+        assertTrue(
+                tableNames.contains("optimization-render-host-names"), "Expected optimization-render-host-names table");
 
         final Map<String, Map<String, List<String>>> resolved = new TreeMap<>();
         for (final String name : tableNames) {

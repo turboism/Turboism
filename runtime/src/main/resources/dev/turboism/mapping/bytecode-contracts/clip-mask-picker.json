@@ -26,7 +26,7 @@
     "treeSetExpanded": {
       "owner": "com/live2d/ui/tree/CTree",
       "method": "setExpanded",
-      "descriptor": "@targetTable:optimization-host-names#ctreeSetExpandedDescriptor",
+      "descriptor": "@targetTable:optimization-render-host-names#ctreeSetExpandedDescriptor",
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0

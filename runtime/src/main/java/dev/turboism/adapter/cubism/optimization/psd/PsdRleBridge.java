@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.psd;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -24,10 +24,10 @@ public final class PsdRleBridge {
     private static final int INITIAL_HEADER_PADDING = 16;
     private static final int PACKBITS_MIN_FACTOR = 2;
 
-    private static final String READER_WRAPPER_FIELD = OptimizationHostNames.READER_WRAPPER_FIELD;
-    private static final String STREAM_BYTES_FIELD = OptimizationHostNames.STREAM_BYTES_FIELD;
-    private static final String STREAM_POS_FIELD = OptimizationHostNames.STREAM_POS_FIELD;
-    private static final String RESULT_CLASS = OptimizationHostNames.RESULT_CLASS2;
+    private static final String READER_WRAPPER_FIELD = OptimizationAtlasHostNames.READER_WRAPPER_FIELD;
+    private static final String STREAM_BYTES_FIELD = OptimizationAtlasHostNames.STREAM_BYTES_FIELD;
+    private static final String STREAM_POS_FIELD = OptimizationAtlasHostNames.STREAM_POS_FIELD;
+    private static final String RESULT_CLASS = OptimizationAtlasHostNames.RESULT_CLASS2;
 
     private static final Object HANDLES_LOCK = new Object();
     private static final ReflectCaches.PerClassLoaderCache<Handles> HANDLES_BY_LOADER = ReflectCaches.perClassLoader();

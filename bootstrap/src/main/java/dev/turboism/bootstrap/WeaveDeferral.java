@@ -12,7 +12,7 @@ import java.util.List;
  * that follows must stay sequential to keep hook order. A batch records the weave of each hook
  * bound inside it, so the phase weaves them afterwards in declaration order.</p>
  */
-final class WeaveDeferral {
+public final class WeaveDeferral {
 
     private static final ThreadLocal<Batch> CURRENT = new ThreadLocal<>();
 
@@ -90,7 +90,7 @@ final class WeaveDeferral {
      *
      * @param action post-weave callback that inspects woven target state
      */
-    static void afterWeave(final Runnable action) {
+    public static void afterWeave(final Runnable action) {
         final Batch batch = CURRENT.get();
         if (batch == null || batch.weaves.isEmpty()) {
             action.run();

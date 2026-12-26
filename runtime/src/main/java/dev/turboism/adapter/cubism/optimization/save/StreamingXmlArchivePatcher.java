@@ -10,7 +10,7 @@ import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -39,7 +39,7 @@ public final class StreamingXmlArchivePatcher {
             + "Lcom/live2d/serialize/XmlWriter;";
 
     private static final String UTIL_PACKAGE_PREFIX = "com/live2d/util/";
-    private static final String XML_STRING_METHOD_NAME = OptimizationHostNames.XML_STRING_METHOD_NAME;
+    private static final String XML_STRING_METHOD_NAME = OptimizationPersistenceHostNames.XML_STRING_METHOD_NAME;
     private static final String XML_STRING_METHOD_DESC = "(Lorg/jdom/Document;Ljava/lang/String;Z)Ljava/lang/String;";
 
     private static final String ARCHIVE_WRITER_INTERNAL = "com/live2d/serialize/archiver/ArchiveWriter";

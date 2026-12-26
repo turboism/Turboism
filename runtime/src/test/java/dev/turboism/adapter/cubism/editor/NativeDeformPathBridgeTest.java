@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.editor;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.adapter.cubism.editor.deformer.NativeDeformPathBridge;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;

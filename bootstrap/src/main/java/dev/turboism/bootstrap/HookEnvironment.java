@@ -22,7 +22,7 @@ import java.util.Optional;
  * Premain hooks inspect their targets before a runtime verdict exists and defer
  * runtime-dependent capability readiness until binding.</p>
  */
-final class HookEnvironment {
+public final class HookEnvironment {
 
     private final Instrumentation instrumentation;
     private final StartupSuppressionInstaller.AttachmentMode attachmentMode;
@@ -119,7 +119,7 @@ final class HookEnvironment {
      *
      * @return the resolved decisions for this launch
      */
-    OptimizationPlan plan() {
+    public OptimizationPlan plan() {
         return plan;
     }
 
@@ -139,7 +139,12 @@ final class HookEnvironment {
         return resolved;
     }
 
-    Instrumentation instrumentation() {
+    /**
+     * Returns the active JVM {@link Instrumentation} instance.
+     *
+     * @return the JVM instrumentation handle
+     */
+    public Instrumentation instrumentation() {
         return instrumentation;
     }
 
@@ -159,7 +164,7 @@ final class HookEnvironment {
      * @return the located host, present from {@link HookContributor.Phase#HOST_RESOLVED}
      *     onward
      */
-    Optional<HostClassLocator.LocatedHost> host() {
+    public Optional<HostClassLocator.LocatedHost> host() {
         return Optional.ofNullable(host);
     }
 
@@ -167,7 +172,7 @@ final class HookEnvironment {
      * @return the started preview runtime, present only in
      *     {@link HookContributor.Phase#RUNTIME_STARTED}
      */
-    Optional<KernelRuntime> runtime() {
+    public Optional<KernelRuntime> runtime() {
         return Optional.ofNullable(runtime);
     }
 
@@ -236,8 +241,11 @@ final class HookEnvironment {
      * Allows a runtime hook to attempt its own target proof for one admitted slice.
      * Contributors using this gate must verify actual transformation and withdraw
      * dependent capabilities on failure before plugin initialization.
+     *
+     * @param sliceId slice identifier to check for runtime admission
+     * @return {@code true} when the slice is admitted for runtime installation
      */
-    boolean runtimeSliceAdmitted(final String sliceId) {
+    public boolean runtimeSliceAdmitted(final String sliceId) {
         return hostResolution == null
                 ? ordinaryReviewedRuntimeAdmitted()
                 : hostResolution.runtimeAdmitted() && sliceAdmitted(sliceId);
@@ -274,7 +282,7 @@ final class HookEnvironment {
      *
      * @return whether runtime-installed hooks may run on this host
      */
-    boolean hookRuntimeAdmitted() {
+    public boolean hookRuntimeAdmitted() {
         return ordinaryReviewedRuntimeAdmitted()
                 || (hostResolution != null
                         && hostResolution.runtimeAdmitted()
@@ -390,7 +398,7 @@ final class HookEnvironment {
     /**
      * @return whether startup suppression detected safe mode
      */
-    boolean safeMode() {
+    public boolean safeMode() {
         return safeMode;
     }
 
@@ -460,7 +468,7 @@ final class HookEnvironment {
     /**
      * @return the loaded startup policy, {@code null} when unavailable
      */
-    RuntimeStartupConfig startupPolicy() {
+    public RuntimeStartupConfig startupPolicy() {
         return startupPolicy;
     }
 

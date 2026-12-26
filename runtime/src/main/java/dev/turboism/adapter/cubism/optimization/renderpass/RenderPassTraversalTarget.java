@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.renderpass;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationRenderHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -57,10 +57,10 @@ public record RenderPassTraversalTarget(
     private static final String EXPECTED_SITES_VALUE = "expectedSites";
 
     /** Private render-pass implementation method name across all reviewed versions. */
-    public static final String RENDER_IMPL_METHOD = OptimizationHostNames.RENDER_IMPL_METHOD;
+    public static final String RENDER_IMPL_METHOD = OptimizationRenderHostNames.RENDER_IMPL_METHOD;
 
     /** Recursive entity traversal method name on Cubism 5.3.x. */
-    public static final String TRAVERSE_METHOD = OptimizationHostNames.TRAVERSE_METHOD;
+    public static final String TRAVERSE_METHOD = OptimizationRenderHostNames.TRAVERSE_METHOD;
 
     /** Descriptor of {@code rendering/e.a(GEntity, Z, Z, Z, ArrayList)}. */
     public static final String TRAVERSE_DESCRIPTOR =
@@ -82,10 +82,10 @@ public record RenderPassTraversalTarget(
     public static final String CARRAY_LIST_OWNER = "com/live2d/type/CArrayList";
 
     /** Sorting-info component owner. */
-    public static final String SORTING_INFO_OWNER = OptimizationHostNames.SORTING_INFO_OWNER;
+    public static final String SORTING_INFO_OWNER = OptimizationRenderHostNames.SORTING_INFO_OWNER;
 
     /** Shader error helper method the rewritten traversal calls. */
-    public static final String SHADER_DEFAULT_METHOD = OptimizationHostNames.SHADER_DEFAULT_METHOD;
+    public static final String SHADER_DEFAULT_METHOD = OptimizationRenderHostNames.SHADER_DEFAULT_METHOD;
 
     /**
      * Tail of the shader error helper descriptor every reviewed generation declares; the leading
@@ -101,14 +101,14 @@ public record RenderPassTraversalTarget(
     public static final int EXPECTED_SITES_53 = 9;
 
     /** Render systems the reviewed table may name across admitted generations. */
-    private static final Set<String> REVIEWED_RENDER_SYSTEMS = OptimizationHostNames.renderSystemValues();
+    private static final Set<String> REVIEWED_RENDER_SYSTEMS = OptimizationRenderHostNames.renderSystemValues();
 
     /** Render implementation descriptors the reviewed table may name. */
     private static final Set<String> REVIEWED_RENDER_IMPL_DESCRIPTORS =
-            OptimizationHostNames.renderImplDescriptorValues();
+            OptimizationRenderHostNames.renderImplDescriptorValues();
 
     /** Shader error helpers the reviewed table may name across admitted generations. */
-    private static final Set<String> REVIEWED_SHADER_HELPERS = OptimizationHostNames.shaderHelperValues();
+    private static final Set<String> REVIEWED_SHADER_HELPERS = OptimizationRenderHostNames.shaderHelperValues();
 
     /** Proven rewrite-site counts the reviewed table may name. */
     private static final Set<Integer> REVIEWED_SITE_COUNTS = Set.of(EXPECTED_SITES_50, EXPECTED_SITES_53);
@@ -123,7 +123,7 @@ public record RenderPassTraversalTarget(
     private static final String GET_LIST_METHOD = "getList";
     private static final String GET_LIST_DESCRIPTOR = "()Ljava/util/List;";
     private static final String GET_SORTING_INFO_METHOD = "getSortingInfo";
-    private static final String GET_SORTING_INFO_DESCRIPTOR = OptimizationHostNames.GET_SORTING_INFO_DESCRIPTOR;
+    private static final String GET_SORTING_INFO_DESCRIPTOR = OptimizationRenderHostNames.GET_SORTING_INFO_DESCRIPTOR;
 
     /** Validates non-null metadata fields. */
     public RenderPassTraversalTarget {

@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import java.lang.management.ManagementFactory;
 import java.lang.reflect.Constructor;
 import java.util.Iterator;
@@ -397,8 +397,8 @@ final class EditableMeshSelectionOptimizerTest {
             init.visitMaxs(0, 0);
             init.visitEnd();
 
-            final MethodVisitor getIdx =
-                    cw.visitMethod(Opcodes.ACC_PUBLIC, OptimizationHostNames.MESH_POINT_METHOD_A, "()I", null, null);
+            final MethodVisitor getIdx = cw.visitMethod(
+                    Opcodes.ACC_PUBLIC, OptimizationMeshHostNames.MESH_POINT_METHOD_A, "()I", null, null);
             getIdx.visitCode();
             getIdx.visitVarInsn(Opcodes.ALOAD, 0);
             getIdx.visitFieldInsn(Opcodes.GETFIELD, MESH_POINT_REF_INTERNAL, "index", "I");

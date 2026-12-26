@@ -8,7 +8,7 @@
     "updateTexture": {
       "owner": "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas",
       "method": "updateTexture",
-      "descriptor": "@targetTable:optimization-host-names#methodDesc",
+      "descriptor": "@targetTable:optimization-atlas-host-names#methodDesc",
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0

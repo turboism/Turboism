@@ -6,8 +6,8 @@
   "cubismVersion": "5.0-5.3",
   "methods": {
     "parseFloatArray": {
-      "owner": "@targetTable:optimization-host-names#floatArrayParseTarget",
-      "method": "@targetTable:optimization-host-names#floatArrayParseMemberA",
+      "owner": "@targetTable:optimization-persistence-host-names#floatArrayParseTarget",
+      "method": "@targetTable:optimization-persistence-host-names#floatArrayParseMemberA",
       "descriptor": "(ILjava/util/List;)Ljava/lang/Object;",
       "scratchSlots": {
         "budget": 0,

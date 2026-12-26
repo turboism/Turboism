@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -9,7 +9,7 @@ import java.util.ArrayList;
 
 /** Runtime guard for fresh-edge searches at the three reviewed, nonescaping h.c() sites. */
 public final class FreshTriangulationEdgeSearch {
-    private static final String EDGE = OptimizationHostNames.EDGE;
+    private static final String EDGE = OptimizationMeshHostNames.EDGE;
     private static final String DIAGNOSTIC_PROPERTY = "turboism.validation.triangulationEdgeGuard";
     private static final String DIAGNOSTIC_TOKEN = "FRESH_EDGE_GUARD_METADATA_V1";
 

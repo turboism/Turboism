@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.extinterpsibling;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -27,13 +27,14 @@ public record ExtendedInterpolationSiblingTarget(HostArtifactDigest digest, Stri
     public static final String ENABLE_PROPERTY = "turboism.optimization.extendedInterpolationSiblingElision";
 
     /** Reviewed Cubism versions sharing the sibling extended-interpolation bytecode shape. */
-    public static final Set<String> SUPPORTED_VERSIONS = TargetClassTable.supportedVersions("optimization-host-names");
+    public static final Set<String> SUPPORTED_VERSIONS =
+            TargetClassTable.supportedVersions("optimization-deform-host-names");
 
     /** Internal name of the extended-interpolation coordinator class. */
-    public static final String OWNER = OptimizationHostNames.EXTENDED_INTERPOLATION_SIBLING_OWNER;
+    public static final String OWNER = OptimizationDeformHostNames.EXTENDED_INTERPOLATION_SIBLING_OWNER;
 
     /** Private sibling-update method name on {@code extendedInterpolation.l}. */
-    public static final String TARGET_METHOD = OptimizationHostNames.TARGET_METHOD;
+    public static final String TARGET_METHOD = OptimizationDeformHostNames.TARGET_METHOD;
 
     /** Descriptor of {@code extendedInterpolation.l.a(ACParameterControllableSource)}. */
     public static final String TARGET_DESCRIPTOR = "(Lcom/live2d/cubism/doc/model/ACParameterControllableSource;)V";

@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.security.ProtectionDomain;
@@ -28,7 +28,7 @@ public final class TriangulationEdgeIndexTransformer implements ModuleClassFileT
     /** Binary name used for already-loaded detection. */
     static final String TARGET_CLASS_NAME = "com.live2d.graphics3d.editableMesh.triangulation.TriangleList";
 
-    static final String MEMBERSHIP_INTERNAL_NAME = OptimizationHostNames.MEMBERSHIP_INTERNAL_NAME;
+    static final String MEMBERSHIP_INTERNAL_NAME = OptimizationMeshHostNames.MEMBERSHIP_INTERNAL_NAME;
     static final String MEMBERSHIP_CLASS_NAME = MEMBERSHIP_INTERNAL_NAME.replace('/', '.');
     /** What the transformer concluded, for diagnostics and tests. */
     public enum Outcome {

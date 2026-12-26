@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.memory;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.reflect.HostHandles;
@@ -45,13 +45,15 @@ final class PartsPaletteHelper {
     private static final String VIEW_CONTEXT_CLASS = "com/live2d/cubism/view/context/CEViewContext";
     private static final String COMPLETE_PACK_CLASS = "com/live2d/cubism/pack/CECompletePack";
     private static final String UPDATE_MANAGER_CLASS = "com/live2d/cubism/CEUpdateManager";
-    private static final String REPAINT_TYPE_CLASS = OptimizationHostNames.REPAINT_TYPE_CLASS2;
+    private static final String REPAINT_TYPE_CLASS = OptimizationPersistenceHostNames.REPAINT_TYPE_CLASS2;
     private static final String TEXT_FIELD_CLASS = "com/live2d/ui/control/CTextField";
     private static final String TWO_STATE_BTN_CLASS = "com/live2d/ui/control/CTwoStateIconButton";
     private static final String CHECK_BOX_CLASS = "com/live2d/ui/control/CCheckBox";
-    private static final String PARTS_INTERACTION_CLASS = OptimizationHostNames.PARTS_INTERACTION_CLASS;
-    private static final String INTERACTION_FULL_SYNC_METHOD = OptimizationHostNames.INTERACTION_FULL_SYNC_METHOD;
-    private static final String INTERACTION_LEGACY_SYNC_METHOD = OptimizationHostNames.INTERACTION_LEGACY_SYNC_METHOD;
+    private static final String PARTS_INTERACTION_CLASS = OptimizationPersistenceHostNames.PARTS_INTERACTION_CLASS;
+    private static final String INTERACTION_FULL_SYNC_METHOD =
+            OptimizationPersistenceHostNames.INTERACTION_FULL_SYNC_METHOD;
+    private static final String INTERACTION_LEGACY_SYNC_METHOD =
+            OptimizationPersistenceHostNames.INTERACTION_LEGACY_SYNC_METHOD;
 
     private final ParameterRefresh parameterRefresh;
 
@@ -244,11 +246,12 @@ final class PartsPaletteHelper {
                 MethodType.methodType(void.class, Object.class, Object.class));
         try {
             repaintCanvasPartsFlag = HostHandles.field(
-                            repaintEnumClass, OptimizationHostNames.REPAINT_CANVAS_PARTS_FLAG)
+                            repaintEnumClass, OptimizationPersistenceHostNames.REPAINT_CANVAS_PARTS_FLAG)
                     .get(null);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            throw new ReflectiveOperationException(OptimizationHostNames.COVERS_CANVAS_MEMBER_FRAGMENT, failure);
+            throw new ReflectiveOperationException(
+                    OptimizationPersistenceHostNames.COVERS_CANVAS_MEMBER_FRAGMENT, failure);
         }
         updateMgrSelectionGuids = HostHandles.virtual(
                 updateMgrClass,

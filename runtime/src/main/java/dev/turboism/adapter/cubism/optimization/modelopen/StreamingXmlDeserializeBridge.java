@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
 import dev.turboism.adapter.cubism.optimization.RuntimeExportScope;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.reflect.ReflectCaches;
@@ -53,7 +53,7 @@ public final class StreamingXmlDeserializeBridge {
     private static final String CUSTOM_CLASS_SERIALIZER_CLASS = "com.live2d.serialize.impl.CustomClassSerializer";
     private static final String A_CLASS_SERIALIZER_CLASS = "com.live2d.serialize.impl.AClassSerializer";
     private static final String PROPERTY_SET_CLASS = "com.live2d.serialize.impl.PropertySet";
-    private static final String SIMPLE_SERIALIZER_IFACE = OptimizationHostNames.SIMPLE_SERIALIZER_IFACE;
+    private static final String SIMPLE_SERIALIZER_IFACE = OptimizationModelHostNames.SIMPLE_SERIALIZER_IFACE;
     private static final String POST_PROCESS_IFACE = "com.live2d.serialize.IXmlSerializable_postProcess";
     private static final String CARRAY_LIST_CLASS = "com.live2d.type.CArrayList";
     private static final String GUID_CLASS = "com.live2d.type.Guid";
@@ -61,9 +61,9 @@ public final class StreamingXmlDeserializeBridge {
     private static final String FLOAT_COLOR_CLASS = "com.live2d.type.CFloatColor";
     private static final String AFFINE_CLASS = "com.live2d.type.CAffine";
     private static final String SIZE_CLASS = "com.live2d.type.CSize";
-    private static final String ID_CLASS = OptimizationHostNames.ID_CLASS;
+    private static final String ID_CLASS = OptimizationModelHostNames.ID_CLASS;
     private static final String EXCLUDED_ID_CLASS = "com.live2d.cubism.doc.model.id.CParameterControllableId";
-    private static final String CANCEL_EXCEPTION_CLASS = OptimizationHostNames.CANCEL_EXCEPTION_CLASS;
+    private static final String CANCEL_EXCEPTION_CLASS = OptimizationModelHostNames.CANCEL_EXCEPTION_CLASS;
     private static final int PARALLEL_FLOAT_MIN_COUNT = 64;
     private static final int FLOAT_BATCH_MAX_ARRAYS = 64;
     private static final int FLOAT_BATCH_TARGET_FLOATS = 8_192;

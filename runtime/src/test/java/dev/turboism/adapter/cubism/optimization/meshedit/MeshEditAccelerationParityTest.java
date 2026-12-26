@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
@@ -2661,12 +2661,13 @@ final class MeshEditAccelerationParityTest {
 
         private static final String SOURCE_INTERNAL = "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource";
         private static final String FORM_INTERNAL = "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm";
-        private static final String GL_MESH_INTERNAL = OptimizationHostNames.GL_MESH_CLASS.replace('.', '/');
-        private static final String FLOAT_BUF_INTERNAL = OptimizationHostNames.FLOAT_BUF_CLASS.replace('.', '/');
-        private static final String INT_BUF_INTERNAL = OptimizationHostNames.INT_BUF_CLASS.replace('.', '/');
-        private static final String DEFORMER_INTERNAL = OptimizationHostNames.SUBDIV_DEFORMER_CLASS.replace('.', '/');
-        private static final String MARK_UPDATED = OptimizationHostNames.MARK_BUFFER_UPDATED;
-        private static final String APPLY_FORM = OptimizationHostNames.DEFORMER_APPLY_FORM;
+        private static final String GL_MESH_INTERNAL = OptimizationMeshHostNames.GL_MESH_CLASS.replace('.', '/');
+        private static final String FLOAT_BUF_INTERNAL = OptimizationMeshHostNames.FLOAT_BUF_CLASS.replace('.', '/');
+        private static final String INT_BUF_INTERNAL = OptimizationMeshHostNames.INT_BUF_CLASS.replace('.', '/');
+        private static final String DEFORMER_INTERNAL =
+                OptimizationMeshHostNames.SUBDIV_DEFORMER_CLASS.replace('.', '/');
+        private static final String MARK_UPDATED = OptimizationMeshHostNames.MARK_BUFFER_UPDATED;
+        private static final String APPLY_FORM = OptimizationMeshHostNames.DEFORMER_APPLY_FORM;
 
         private final Class<?> sourceClass;
         private final Class<?> formClass;

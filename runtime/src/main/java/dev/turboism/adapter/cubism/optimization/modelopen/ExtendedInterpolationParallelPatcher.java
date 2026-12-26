@@ -11,7 +11,7 @@ import static org.objectweb.asm.Opcodes.RETURN;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -40,7 +40,7 @@ final class ExtendedInterpolationParallelPatcher {
             "com/live2d/cubism/doc/model/interpolator/extendedInterpolation/CExtendedInterpolationExtension";
     private static final String UTIL_PREFIX = "com/live2d/util/";
 
-    private static final String MOTION_SETUP_NAME = OptimizationHostNames.MOTION_SETUP_NAME;
+    private static final String MOTION_SETUP_NAME = OptimizationModelHostNames.MOTION_SETUP_NAME;
     private static final String MOTION_SETUP_DESC = "(Lcom/live2d/cubism/doc/model/CModelSource;)V";
     private static final String SETUP_DEFAULT_NAME = "setupFormStructure$default";
     private static final String SETUP_DEFAULT_DESC =
@@ -187,10 +187,10 @@ final class ExtendedInterpolationParallelPatcher {
                             final String signature,
                             final String[] exceptions) {
                         final MethodVisitor mv = super.visitMethod(access, name, desc, signature, exceptions);
-                        final boolean isStartOrEnd = (OptimizationHostNames.IS_START_METHOD_A.equals(name)
-                                        || OptimizationHostNames.IS_START_METHOD_B.equals(name))
+                        final boolean isStartOrEnd = (OptimizationModelHostNames.IS_START_METHOD_A.equals(name)
+                                        || OptimizationModelHostNames.IS_START_METHOD_B.equals(name))
                                 && STOPWATCH_START_DESC.equals(desc);
-                        final boolean isThresholdEnd = OptimizationHostNames.IS_THRESHOLD_END_METHOD_A.equals(name)
+                        final boolean isThresholdEnd = OptimizationModelHostNames.IS_THRESHOLD_END_METHOD_A.equals(name)
                                 && STOPWATCH_END_DESC.equals(desc);
                         if (!isStartOrEnd && !isThresholdEnd) {
                             return mv;
@@ -243,9 +243,9 @@ final class ExtendedInterpolationParallelPatcher {
         @Override
         public MethodVisitor visitMethod(
                 final int access, final String name, final String desc, final String sig, final String[] ex) {
-            if (OptimizationHostNames.IS_START_METHOD_A.equals(name) && STOPWATCH_START_DESC.equals(desc)) {
+            if (OptimizationModelHostNames.IS_START_METHOD_A.equals(name) && STOPWATCH_START_DESC.equals(desc)) {
                 hasStartMethod = true;
-            } else if (OptimizationHostNames.IS_THRESHOLD_END_METHOD_A.equals(name)
+            } else if (OptimizationModelHostNames.IS_THRESHOLD_END_METHOD_A.equals(name)
                     && STOPWATCH_END_DESC.equals(desc)) {
                 hasThresholdEndMethod = true;
             }

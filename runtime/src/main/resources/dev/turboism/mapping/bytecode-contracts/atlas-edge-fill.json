@@ -6,8 +6,8 @@
   "cubismVersion": "5.0-5.3",
   "methods": {
     "edgeFill": {
-      "owner": "@targetTable:optimization-host-names#textureAtlasEdgeFillTarget",
-      "method": "@targetTable:optimization-host-names#edgeFillMethod",
+      "owner": "@targetTable:optimization-atlas-host-names#textureAtlasEdgeFillTarget",
+      "method": "@targetTable:optimization-atlas-host-names#edgeFillMethod",
       "descriptor": "(Ljava/awt/image/BufferedImage;I)V",
       "scratchSlots": {
         "budget": 0,

@@ -77,7 +77,7 @@
     }
   },
   "metadata": {
-    "transformer": "dev.turboism.adapter.cubism.editor.NativeModelTemplateResolver",
+    "transformer": "dev.turboism.adapter.cubism.editor.model.NativeModelTemplateResolver",
     "description": "Reviewed Model Template chooser, directory, and merge configuration bytecode signatures for NativeModelTemplateResolver across Cubism 5.1.00-5.3.05."
   }
 }

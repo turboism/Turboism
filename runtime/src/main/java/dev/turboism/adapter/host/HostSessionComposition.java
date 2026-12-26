@@ -5,7 +5,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
- * Scoped composition wiring allowing {@code dev.turboism.bootstrap.HostRuntimeIngress} to supply
+ * Scoped composition wiring allowing {@code dev.turboism.runtime.ingress.HostRuntimeIngress} to supply
  * runtime-wired dependencies while constructing {@link HostSession} without widening
  * {@link HostSession}'s public constructor surface or moving {@link HostSession} instantiation
  * outside {@code HostRuntimeIngress}.
