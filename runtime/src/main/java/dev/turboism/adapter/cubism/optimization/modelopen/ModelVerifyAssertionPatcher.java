@@ -10,6 +10,7 @@ import static org.objectweb.asm.Opcodes.ISTORE;
 import static org.objectweb.asm.Opcodes.POP2;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.BitSet;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -31,6 +32,9 @@ import org.objectweb.asm.MethodVisitor;
  * assertions are disabled while preserving exact assertion semantics under {@code -ea}.</p>
  */
 public final class ModelVerifyAssertionPatcher {
+
+    private static final String CONTRACT_ID = "modelopen-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     /** Internal JVM name of Cubism's {@code CModelSource}. */
     public static final String TARGET = "com/live2d/cubism/doc/model/CModelSource";

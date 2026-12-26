@@ -4,6 +4,7 @@ import static org.objectweb.asm.Opcodes.*;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -23,6 +24,9 @@ import org.objectweb.asm.Type;
  * structural bytecode matching.
  */
 final class MotionExportPatcher {
+
+    private static final String CONTRACT_ID = "export-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final String ANIMATION_IO_PREFIX = "com/live2d/cubism/doc/animation/io/";
     static final String PHYSICS_IO_PREFIX = OptimizationHostNames.PHYSICS_IO_PREFIX;

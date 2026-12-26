@@ -141,13 +141,27 @@ public final class MatrixScratchTransformer implements ClassFileTransformer {
             ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                int version,
+                                int access,
+                                String name,
+                                String signature,
+                                String superName,
+                                String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, name, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 int access, String method, String descriptor, String signature, String[] exceptions) {
                             MethodVisitor original =
                                     super.visitMethod(access, method, descriptor, signature, exceptions);
                             return METHOD.equals(method) && DESCRIPTOR.equals(descriptor)
-                                    ? new ScratchVisitor(original, localBase)
+                                    ? new ScratchVisitor(original, classVersion, localBase)
                                     : original;
                         }
                     },
@@ -163,11 +177,13 @@ public final class MatrixScratchTransformer implements ClassFileTransformer {
     }
 
     private static final class ScratchVisitor extends MethodVisitor {
+        private final int classVersion;
         private final int enabled, first, second, left, right, destination, bridge;
         private final java.util.List<Handler> nativeHandlers = new java.util.ArrayList<>();
 
-        ScratchVisitor(MethodVisitor original, int base) {
+        ScratchVisitor(MethodVisitor original, int classVersion, int base) {
             super(Opcodes.ASM9, original);
+            this.classVersion = classVersion;
             enabled = base;
             first = base + 1;
             second = base + 2;
@@ -197,7 +213,7 @@ public final class MatrixScratchTransformer implements ClassFileTransformer {
                     nativeTraversal = new Label();
             super.visitTryCatchBlock(start, end, failed, THROWABLE);
             super.visitLabel(start);
-            SlotBridgeEmitter.emitGetSlot(mv, ADMISSION_PROPERTY);
+            SlotBridgeEmitter.emitGetSlot(mv, classVersion, ADMISSION_PROPERTY);
             super.visitInsn(Opcodes.DUP);
             super.visitTypeInsn(Opcodes.INSTANCEOF, ATOMIC_BOOLEAN);
             super.visitJumpInsn(Opcodes.IFEQ, popAndEnd);
@@ -207,7 +223,7 @@ public final class MatrixScratchTransformer implements ClassFileTransformer {
             super.visitVarInsn(Opcodes.ISTORE, enabled);
             super.visitJumpInsn(Opcodes.IFEQ, end);
             // Lookup callback slot via cached ConstantDynamic when admitted.
-            SlotBridgeEmitter.emitGetSlot(mv, CALLBACK_PROPERTY);
+            SlotBridgeEmitter.emitGetSlot(mv, classVersion, CALLBACK_PROPERTY);
             super.visitVarInsn(Opcodes.ASTORE, bridge);
             super.visitJumpInsn(Opcodes.GOTO, end);
             super.visitLabel(popAndEnd);

@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.extendedinterpolation;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -27,6 +28,9 @@ import org.objectweb.asm.Opcodes;
  * anything is rewritten.</p>
  */
 public final class ExtendedInterpolationSetupTarget {
+
+    private static final String CONTRACT_ID = "extended-interpolation-setup";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     /** Owner of the reviewed setup entry. */
     public static final String MODEL_SOURCE = "com/live2d/cubism/doc/model/CModelSource";

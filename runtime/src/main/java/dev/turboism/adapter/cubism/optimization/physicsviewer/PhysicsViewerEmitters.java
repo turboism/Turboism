@@ -81,11 +81,12 @@ final class PhysicsViewerEmitters {
      * minimum replaces the rate and leaves the call shape unchanged.</p>
      *
      * @param visitor method visitor positioned immediately before the panel setter call
+     * @param classVersion classfile version reported to {@link org.objectweb.asm.ClassVisitor#visit}
      */
-    static void emitGlFpsCap(final MethodVisitor visitor) {
+    static void emitGlFpsCap(final MethodVisitor visitor, final int classVersion) {
         final Label missingSlot = new Label();
         final Label capReady = new Label();
-        SlotBridgeEmitter.emitGetSlot(visitor, PhysicsViewerBridge.GL_FPS_CAP_PROPERTY);
+        SlotBridgeEmitter.emitGetSlot(visitor, classVersion, PhysicsViewerBridge.GL_FPS_CAP_PROPERTY);
         visitor.visitInsn(Opcodes.DUP);
         visitor.visitJumpInsn(Opcodes.IFNULL, missingSlot);
         visitor.visitTypeInsn(Opcodes.CHECKCAST, INT_SUPPLIER_OWNER);
@@ -107,12 +108,17 @@ final class PhysicsViewerEmitters {
      * the host behaviour including its own null handling.</p>
      *
      * @param visitor method visitor of the reviewed attribute-panel value method
+     * @param classVersion classfile version reported to {@link org.objectweb.asm.ClassVisitor#visit}
      * @param target reviewed physics-viewer contract
      * @param localBase first appended local slot, past every local the host body uses
      * @param fallback label placed at the original body
      */
     static void emitParameterMapFastPath(
-            final MethodVisitor visitor, final PhysicsViewerTarget target, final int localBase, final Label fallback) {
+            final MethodVisitor visitor,
+            final int classVersion,
+            final PhysicsViewerTarget target,
+            final int localBase,
+            final Label fallback) {
         final int rowsSlot = localBase + LOCAL_ROWS;
         final int iteratorSlot = localBase + LOCAL_ITERATOR;
         final int rowSlot = localBase + LOCAL_ROW;
@@ -120,7 +126,7 @@ final class PhysicsViewerEmitters {
         final int valueSlot = localBase + LOCAL_VALUE;
         final int changedSlot = localBase + LOCAL_CHANGED;
 
-        emitActiveGate(visitor, fallback);
+        emitActiveGate(visitor, classVersion, fallback);
 
         visitor.visitVarInsn(Opcodes.ALOAD, PARAMETER_MAP_SLOT);
         visitor.visitJumpInsn(Opcodes.IFNULL, fallback);
@@ -252,12 +258,13 @@ final class PhysicsViewerEmitters {
      * inactive.
      *
      * @param visitor method visitor receiving the emitted instructions
+     * @param classVersion classfile version reported to {@link org.objectweb.asm.ClassVisitor#visit}
      * @param fallback label placed at the original body
      */
-    static void emitActiveGate(final MethodVisitor visitor, final Label fallback) {
+    static void emitActiveGate(final MethodVisitor visitor, final int classVersion, final Label fallback) {
         final Label missingSlot = new Label();
         final Label active = new Label();
-        SlotBridgeEmitter.emitPredicateConsult(visitor, PhysicsViewerBridge.ACTIVE_PROPERTY, missingSlot);
+        SlotBridgeEmitter.emitPredicateConsult(visitor, classVersion, PhysicsViewerBridge.ACTIVE_PROPERTY, missingSlot);
         visitor.visitVarInsn(Opcodes.ALOAD, 0);
         SlotBridgeEmitter.emitTest(visitor);
         visitor.visitJumpInsn(Opcodes.IFNE, active);

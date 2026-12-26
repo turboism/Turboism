@@ -231,25 +231,25 @@ final class TopologyVisibilityEpochGatingTest {
             final Map<String, MethodAdapterFactory> acFormAdapters = new LinkedHashMap<>();
             acFormAdapters.put(
                     WarpDeformEditTarget.SET_UPDATED_METHOD + WarpDeformEditTarget.SET_UPDATED_DESCRIPTOR,
-                    mv -> new EditSubtreeMethodWeavers.AcFormMutationAdapter(mv, false));
+                    (mv, v) -> new EditSubtreeMethodWeavers.AcFormMutationAdapter(mv, v, false));
             acFormAdapters.put(
                     WarpDeformEditTarget.REINIT_METHOD + "()V",
-                    mv -> new EditSubtreeMethodWeavers.AcFormMutationAdapter(mv, true));
+                    (mv, v) -> new EditSubtreeMethodWeavers.AcFormMutationAdapter(mv, v, true));
             wovenClasses.put(WarpDeformEditTarget.ACFORM_OWNER, weave(emitAcFormStub(), acFormAdapters));
 
             final Map<String, MethodAdapterFactory> partFormAdapters = new LinkedHashMap<>();
             partFormAdapters.put(
                     "setDrawOrder(I)V",
-                    mv -> new EditSubtreeMethodWeavers.EpochIncrementEntryAdapter(
-                            mv, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY, false));
+                    (mv, v) -> new EditSubtreeMethodWeavers.EpochIncrementEntryAdapter(
+                            mv, v, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY, false));
             partFormAdapters.put(
                     "set_drawOrder(F)V",
-                    mv -> new EditSubtreeMethodWeavers.EpochIncrementEntryAdapter(
-                            mv, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY, false));
+                    (mv, v) -> new EditSubtreeMethodWeavers.EpochIncrementEntryAdapter(
+                            mv, v, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY, false));
             partFormAdapters.put(
                     "reinit()V",
-                    mv -> new EditSubtreeMethodWeavers.EpochIncrementEntryAdapter(
-                            mv, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY, false));
+                    (mv, v) -> new EditSubtreeMethodWeavers.EpochIncrementEntryAdapter(
+                            mv, v, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY, false));
             wovenClasses.put(
                     WarpDeformEditTarget.PART_FORM_OWNER,
                     weave(
@@ -274,16 +274,20 @@ final class TopologyVisibilityEpochGatingTest {
             final Map<String, MethodAdapterFactory> controllableAdapters = new LinkedHashMap<>();
             controllableAdapters.put(
                     "setVisible(Z)V",
-                    mv -> new EditSubtreeMethodWeavers.LocalMeshEpochEntryAdapter(mv, false, false, false, true));
+                    (mv, v) ->
+                            new EditSubtreeMethodWeavers.LocalMeshEpochEntryAdapter(mv, v, false, false, false, true));
             controllableAdapters.put(
                     "internal_setVisibilityAndLockInHierarchy$cubism(ZZ)V",
-                    mv -> new EditSubtreeMethodWeavers.LocalMeshEpochEntryAdapter(mv, false, false, false, true));
+                    (mv, v) ->
+                            new EditSubtreeMethodWeavers.LocalMeshEpochEntryAdapter(mv, v, false, false, false, true));
             controllableAdapters.put(
                     "setParentGuid(Ljava/lang/Object;)V",
-                    mv -> new EditSubtreeMethodWeavers.LocalMeshEpochEntryAdapter(mv, false, false, false, true));
+                    (mv, v) ->
+                            new EditSubtreeMethodWeavers.LocalMeshEpochEntryAdapter(mv, v, false, false, false, true));
             controllableAdapters.put(
                     "internal_setParent(Ljava/lang/Object;)V",
-                    mv -> new EditSubtreeMethodWeavers.LocalMeshEpochEntryAdapter(mv, false, false, false, true));
+                    (mv, v) ->
+                            new EditSubtreeMethodWeavers.LocalMeshEpochEntryAdapter(mv, v, false, false, false, true));
             wovenClasses.put(
                     WarpDeformEditTarget.AC_CONTROLLABLE_SOURCE_OWNER,
                     weave(
@@ -300,13 +304,14 @@ final class TopologyVisibilityEpochGatingTest {
             // 3. ACDeformerSource (setTargetDeformerGuid & reinit bump topologyEpoch; setUpdatedFlag must NOT!)
             final Map<String, MethodAdapterFactory> deformerSrcAdapters = new LinkedHashMap<>();
             deformerSrcAdapters.put(
-                    "setUpdatedFlag()V", mv -> new EditSubtreeMethodWeavers.DeformerSourceMutationAdapter(mv, false));
+                    "setUpdatedFlag()V",
+                    (mv, v) -> new EditSubtreeMethodWeavers.DeformerSourceMutationAdapter(mv, v, false));
             deformerSrcAdapters.put(
                     "setTargetDeformerGuid(Ljava/lang/Object;)V",
-                    mv -> new EditSubtreeMethodWeavers.EpochIncrementEntryAdapter(
-                            mv, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY, false));
+                    (mv, v) -> new EditSubtreeMethodWeavers.EpochIncrementEntryAdapter(
+                            mv, v, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY, false));
             deformerSrcAdapters.put(
-                    "reinit()V", mv -> new EditSubtreeMethodWeavers.DeformerSourceMutationAdapter(mv, true));
+                    "reinit()V", (mv, v) -> new EditSubtreeMethodWeavers.DeformerSourceMutationAdapter(mv, v, true));
             wovenClasses.put(
                     WarpDeformEditTarget.AC_DEFORMER_SOURCE_OWNER,
                     weave(
@@ -382,8 +387,8 @@ final class TopologyVisibilityEpochGatingTest {
                 for (final MethodSpec spec : entry.getValue()) {
                     factories.put(
                             spec.name() + spec.desc(),
-                            mv -> new EditSubtreeMethodWeavers.EpochIncrementEntryAdapter(
-                                    mv, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY, false));
+                            (mv, v) -> new EditSubtreeMethodWeavers.EpochIncrementEntryAdapter(
+                                    mv, v, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY, false));
                 }
                 wovenClasses.put(
                         entry.getKey(),
@@ -532,7 +537,7 @@ final class TopologyVisibilityEpochGatingTest {
 
     @FunctionalInterface
     private interface MethodAdapterFactory {
-        MethodVisitor wrap(MethodVisitor delegate);
+        MethodVisitor wrap(MethodVisitor delegate, int classVersion);
     }
 
     private static byte[] emitAcFormStub() {
@@ -623,6 +628,20 @@ final class TopologyVisibilityEpochGatingTest {
         final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -632,7 +651,7 @@ final class TopologyVisibilityEpochGatingTest {
                             final String[] exceptions) {
                         final MethodVisitor out = super.visitMethod(access, name, descriptor, signature, exceptions);
                         final MethodAdapterFactory factory = adapters.get(name + descriptor);
-                        return factory == null ? out : factory.wrap(out);
+                        return factory == null ? out : factory.wrap(out, classVersion);
                     }
                 },
                 ClassReader.EXPAND_FRAMES);
