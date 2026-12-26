@@ -159,8 +159,9 @@ final class NativeMeshMirrorReflectionOps {
         return HOST_CONSTRUCTORS
                 .computeIfAbsent(key, unresolved -> {
                     try {
-                        return Optional.of(Class.forName(unresolved.className(), false, unresolved.loader())
-                                .getConstructor(unresolved.parameters().toArray(Class<?>[]::new)));
+                        return Optional.of(ReflectAccess.publicConstructor(
+                                Class.forName(unresolved.className(), false, unresolved.loader()),
+                                unresolved.parameters().toArray(Class<?>[]::new)));
                     } catch (ReflectiveOperationException | RuntimeException failure) {
                         return Optional.empty();
                     }
@@ -173,8 +174,8 @@ final class NativeMeshMirrorReflectionOps {
         final Field field = STATIC_FIELDS
                 .computeIfAbsent(new FieldKey(loader, className, fieldName), key -> {
                     try {
-                        final Field resolved = Class.forName(key.className(), false, key.loader())
-                                .getDeclaredField(key.fieldName());
+                        final Field resolved = ReflectAccess.declaredField(
+                                Class.forName(key.className(), false, key.loader()), key.fieldName());
                         ReflectAccess.open(resolved);
                         return Optional.of(resolved);
                     } catch (ReflectiveOperationException | RuntimeException failure) {
@@ -211,7 +212,8 @@ final class NativeMeshMirrorReflectionOps {
         return VECTOR_CONSTRUCTORS
                 .computeIfAbsent(vectorType, type -> {
                     try {
-                        final Constructor<?> constructor = type.getDeclaredConstructor(float.class, float.class);
+                        final Constructor<?> constructor =
+                                ReflectAccess.declaredConstructor(type, float.class, float.class);
                         ReflectAccess.open(constructor);
                         return Optional.of(constructor);
                     } catch (ReflectiveOperationException | RuntimeException failure) {

@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -18,12 +19,9 @@ public final class EditableMeshSelectionOptimizer {
 
     private static final ThreadLocal<SoftSelectionScratch> SCRATCH = ThreadLocal.withInitial(SoftSelectionScratch::new);
 
-    private static final ClassValue<SelectorAccess> SELECTOR_ACCESS = new ClassValue<>() {
-        @Override
-        protected SelectorAccess computeValue(final Class<?> type) {
-            return SelectorAccess.resolve(type);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<SelectorAccess> SELECTOR_ACCESS = ReflectCaches.perClass(type -> {
+        return SelectorAccess.resolve(type);
+    });
 
     private EditableMeshSelectionOptimizer() {}
 
@@ -75,6 +73,7 @@ public final class EditableMeshSelectionOptimizer {
             if (selector == null) {
                 return false;
             }
+            // Verified host selector implements Iterable over mesh-point reference objects.
             @SuppressWarnings("unchecked")
             final Iterable<Object> selected = (Iterable<Object>) selector;
             final float[] vertexWeights;

@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.lifecycle;
 
 import dev.turboism.core.reflect.MethodHandleCache;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.plugin.PluginDescriptor;
@@ -22,26 +23,22 @@ import java.util.concurrent.ConcurrentHashMap;
 final class HookEntrypointSupport {
 
     /** Subscribed event parameter types per entrypoint class, in declaration order. */
-    private static final ClassValue<List<Class<?>>> SUBSCRIBED_PARAMETERS = new ClassValue<>() {
-        @Override
-        protected List<Class<?>> computeValue(final Class<?> type) {
-            final List<Class<?>> parameters = new ArrayList<>();
-            for (final Method method : type.getMethods()) {
-                if (method.isAnnotationPresent(SubscribeEvent.class) && method.getParameterCount() == 1) {
-                    parameters.add(method.getParameterTypes()[0]);
+    private static final ReflectCaches.PerClassCache<List<Class<?>>> SUBSCRIBED_PARAMETERS =
+            ReflectCaches.perClass(type -> {
+                final List<Class<?>> parameters = new ArrayList<>();
+                for (final Method method : type.getMethods()) {
+                    if (method.isAnnotationPresent(SubscribeEvent.class) && method.getParameterCount() == 1) {
+                        parameters.add(method.getParameterTypes()[0]);
+                    }
                 }
-            }
-            return List.copyOf(parameters);
-        }
-    };
+                return List.copyOf(parameters);
+            });
 
     /** Override verdicts per entrypoint class, keyed by the exact callback signature. */
-    private static final ClassValue<Map<OverrideKey, Boolean>> OVERRIDES = new ClassValue<>() {
-        @Override
-        protected Map<OverrideKey, Boolean> computeValue(final Class<?> type) {
-            return new ConcurrentHashMap<>();
-        }
-    };
+    private static final ReflectCaches.PerClassCache<Map<OverrideKey, Boolean>> OVERRIDES =
+            ReflectCaches.perClass(type -> {
+                return new ConcurrentHashMap<>();
+            });
 
     private HookEntrypointSupport() {}
 

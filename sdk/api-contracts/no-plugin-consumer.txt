@@ -131,7 +131,6 @@ dev.turboism.sdk.cubism.preview.PreviewFrameSourceClosedException
 dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutService
 dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutTarget
 dev.turboism.sdk.cubism.textureatlas.TextureAtlasSizeBucket
-dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork
 dev.turboism.sdk.event.EventPriority
 dev.turboism.sdk.event.EventSubscriberHandler
 dev.turboism.sdk.event.EventSubscriberRegistrar

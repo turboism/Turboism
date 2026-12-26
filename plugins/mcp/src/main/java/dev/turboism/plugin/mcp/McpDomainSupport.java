@@ -303,6 +303,7 @@ final class McpDomainSupport {
             if (!(item instanceof Map<?, ?> raw)) {
                 throw new IllegalArgumentException("Each operation must be an object");
             }
+            // Validated MCP operation JSON objects always have String keys.
             @SuppressWarnings("unchecked")
             final Map<String, Object> op = (Map<String, Object>) raw;
             ops.add(op);
@@ -325,20 +326,22 @@ final class McpDomainSupport {
         final int[] appliedCount = new int[1];
         final int[] currentIndex = new int[] {-1};
         final RuntimeException[] innerFailure = new RuntimeException[1];
-        final var tx = cubism.authoringTransactions().execute(AuthoringTransactionOptions.of(label), () -> {
-            try {
-                final CubismModel model = requireAuthoringScope(context, args).model();
-                for (int idx = 0; idx < ops.size(); idx++) {
-                    currentIndex[0] = idx;
-                    applier.accept(model, ops.get(idx));
-                    appliedCount[0]++;
-                }
-                return Boolean.TRUE;
-            } catch (RuntimeException ex) {
-                innerFailure[0] = ex;
-                throw ex;
-            }
-        });
+        final var tx = McpTransactionDomain.executeOrJoin(
+                cubism.authoringTransactions(), AuthoringTransactionOptions.of(label), () -> {
+                    try {
+                        final CubismModel model =
+                                requireAuthoringScope(context, args).model();
+                        for (int idx = 0; idx < ops.size(); idx++) {
+                            currentIndex[0] = idx;
+                            applier.accept(model, ops.get(idx));
+                            appliedCount[0]++;
+                        }
+                        return Boolean.TRUE;
+                    } catch (RuntimeException ex) {
+                        innerFailure[0] = ex;
+                        throw ex;
+                    }
+                });
         final LinkedHashMap<String, Object> result = new LinkedHashMap<>();
         result.put("ok", tx.successful());
         result.put("appliedCount", appliedCount[0]);

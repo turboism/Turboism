@@ -1539,6 +1539,7 @@ final class EditSubtreeCoordinator {
             if (!targetsContainGuid(targets, targetCount, paramGuid)) {
                 continue;
             }
+            // Verified host handle returns List<Object> of keyform morph targets.
             @SuppressWarnings("unchecked")
             final List<Object> kfMorphs =
                     (List<Object>) (Object) h.morphTargetSetGetList.invokeExact(morphSet, paramGuid);
@@ -1564,6 +1565,7 @@ final class EditSubtreeCoordinator {
 
             float weight = UNIT_SCALE;
             if (constraintSet != null) {
+                // Verified host handle returns List<Object> of morph target constraints.
                 @SuppressWarnings("unchecked")
                 final List<Object> constraints =
                         (List<Object>) (Object) h.morphTargetConstraintGetByParam.invokeExact(constraintSet, paramGuid);

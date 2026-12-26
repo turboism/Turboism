@@ -103,7 +103,7 @@ public final class GuideSettingsAngleColumn {
     }
 
     private static Field field(final Class<?> owner, final String name) throws ReflectiveOperationException {
-        final Field field = owner.getDeclaredField(name);
+        final Field field = ReflectAccess.declaredField(owner, name);
         ReflectAccess.open(field);
         return field;
     }

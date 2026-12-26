@@ -760,6 +760,7 @@ final class NativeMirrorOperations {
             boolean dstGridMutated = false;
             if (srcGrid != null && dstGrid != null) {
                 final Set<String> expectedDstParamGuids = new HashSet<>();
+                // Verified host handle returns List<Object> of grid parameter bindings.
                 @SuppressWarnings("unchecked")
                 final List<Object> srcBindings = (List<Object>) handles.gridGetBindings.invokeExact(srcGrid);
                 if (srcBindings != null) {
@@ -771,6 +772,7 @@ final class NativeMirrorOperations {
                             continue;
                         }
                         expectedDstParamGuids.add(mapping.dstParamGuidStr);
+                        // Verified host handle returns List<Float> of binding key values.
                         @SuppressWarnings("unchecked")
                         final List<Float> srcKeys = (List<Float>) handles.bindingGetKeys.invokeExact(binding);
                         final List<Float> targetKeys = mapSortedKeyList(srcKeys, mapping);
@@ -779,6 +781,7 @@ final class NativeMirrorOperations {
                         }
                     }
                 }
+                // Verified host handle returns List<Object> of destination grid bindings.
                 @SuppressWarnings("unchecked")
                 final List<Object> dstBindings =
                         new ArrayList<>((List<Object>) handles.gridGetBindings.invokeExact(dstGrid));
@@ -895,6 +898,7 @@ final class NativeMirrorOperations {
                 final Object srcMorphSet = handles.controllableGetKeyformMorphTargetSet.invokeExact(srcObj);
                 final Object dstMorphSet = handles.controllableGetKeyformMorphTargetSet.invokeExact(dstObj);
                 if (srcMorphSet != null && dstMorphSet != null) {
+                    // Verified host handle returns List<Object> of morph targets.
                     @SuppressWarnings("unchecked")
                     final List<Object> srcTargets = (List<Object>) handles.morphSetGetTargets.invokeExact(srcMorphSet);
                     if (srcTargets != null) {
@@ -1241,11 +1245,13 @@ final class NativeMirrorOperations {
         if (srcMorphSet == null || dstMorphSet == null) {
             return 0;
         }
+        // Verified host handle returns List<Object> of source morph targets.
         @SuppressWarnings("unchecked")
         final List<Object> srcTargets = (List<Object>) handles.morphSetGetTargets.invokeExact(srcMorphSet);
         if (srcTargets == null) {
             return 0;
         }
+        // Verified host handle returns List<Object> of destination morph targets.
         @SuppressWarnings("unchecked")
         final List<Object> existing = (List<Object>) handles.morphSetGetTargets.invokeExact(dstMorphSet);
         final List<Object> previous = List.copyOf(existing);
@@ -1380,6 +1386,7 @@ final class NativeMirrorOperations {
         }
     }
 
+    // Verified host handle returns List<Object> of controllable keyforms.
     @SuppressWarnings("unchecked")
     private List<Object> keyforms(final Object owner) throws Throwable {
         return (List<Object>) handles.controllableGetKeyforms.invokeExact(owner);
@@ -1399,6 +1406,7 @@ final class NativeMirrorOperations {
         if (morphSet == null) {
             return;
         }
+        // Verified host handle returns List<Object> of morph targets.
         @SuppressWarnings("unchecked")
         final List<Object> existing = new ArrayList<>((List<Object>) handles.morphSetGetTargets.invokeExact(morphSet));
         for (final Object target : existing) {
@@ -1416,6 +1424,7 @@ final class NativeMirrorOperations {
         final float srcMax = (float) handles.paramSourceGetMax.invokeExact(srcParam);
         final float dstMin = (float) handles.paramSourceGetMin.invokeExact(dstParam);
         final float dstMax = (float) handles.paramSourceGetMax.invokeExact(dstParam);
+        // Verified host handle returns List<Object> of morph targets.
         @SuppressWarnings("unchecked")
         final List<Object> targets = (List<Object>) handles.morphSetGetTargets.invokeExact(morphSet);
         if (targets == null) {
@@ -1574,6 +1583,7 @@ final class NativeMirrorOperations {
 
     private String uniqueObjectId(final Object modelSource, final String baseId) throws Throwable {
         final Set<String> used = new HashSet<>();
+        // Verified host handle returns List<Object> of controllable model objects.
         @SuppressWarnings("unchecked")
         final List<Object> objects = (List<Object>) handles.modelSourceGetAllObjects.invokeExact(modelSource);
         if (objects != null) {
@@ -1588,6 +1598,7 @@ final class NativeMirrorOperations {
         final Set<String> used = new HashSet<>();
         final Object paramSet = handles.modelSourceGetParameterSourceSet.invokeExact(modelSource);
         if (paramSet != null) {
+            // Verified host handle returns List<Object> of parameter sources.
             @SuppressWarnings("unchecked")
             final List<Object> sources = (List<Object>) handles.paramSetGetSources.invokeExact(paramSet);
             if (sources != null) {
@@ -1935,6 +1946,7 @@ final class NativeMirrorOperations {
         final Object existingBinding = handles.gridFindBinding.invokeExact(dstGrid, dstParamGuidObj);
         final List<Float> existingKeys = new ArrayList<>();
         if (existingBinding != null) {
+            // Verified host handle returns List<Float> of existing binding key values.
             @SuppressWarnings("unchecked")
             final List<Float> raw = (List<Float>) handles.bindingGetKeys.invokeExact(existingBinding);
             if (raw != null) {
@@ -2004,6 +2016,7 @@ final class NativeMirrorOperations {
 
     private List<MirrorGridIndex.GridFormEntry> readGridEntries(final Object ownerObj, final Object gridSource)
             throws Throwable {
+        // Verified host handle returns List<Object> of grid keyforms.
         @SuppressWarnings("unchecked")
         final List<Object> onGrid = (List<Object>) handles.gridGetKeyformsOnGrid.invokeExact(gridSource);
         if (onGrid == null || onGrid.isEmpty()) {
@@ -2019,6 +2032,7 @@ final class NativeMirrorOperations {
             }
             final Map<String, Float> coords = new LinkedHashMap<>();
             if (accessKey != null) {
+                // Verified host handle returns List<Object> of parameter-key coordinates.
                 @SuppressWarnings("unchecked")
                 final List<Object> keyList = (List<Object>) handles.accessKeyGetList.invokeExact(accessKey);
                 if (keyList != null) {
@@ -2145,6 +2159,7 @@ final class NativeMirrorOperations {
             }
             final Object grid = handles.controllableGetKeyformGridSource.invokeExact(parentObj);
             if (grid != null) {
+                // Verified host handle returns List<Object> of grid parameter bindings.
                 @SuppressWarnings("unchecked")
                 final List<Object> bindings = (List<Object>) handles.gridGetBindings.invokeExact(grid);
                 if (bindings != null) {
@@ -2158,6 +2173,7 @@ final class NativeMirrorOperations {
             }
             final Object morphSet = handles.controllableGetKeyformMorphTargetSet.invokeExact(parentObj);
             if (morphSet != null) {
+                // Verified host handle returns List<Object> of morph targets.
                 @SuppressWarnings("unchecked")
                 final List<Object> targets = (List<Object>) handles.morphSetGetTargets.invokeExact(morphSet);
                 if (targets != null) {
@@ -2503,6 +2519,7 @@ final class NativeMirrorOperations {
         if (paramSet == null) {
             return List.of();
         }
+        // Verified host handle returns List<Object> of parameter sources.
         @SuppressWarnings("unchecked")
         final List<Object> sources = (List<Object>) handles.paramSetGetSources.invokeExact(paramSet);
         if (sources == null) {
@@ -2527,11 +2544,13 @@ final class NativeMirrorOperations {
         final Map<String, List<Float>> keysByParamGuid = new LinkedHashMap<>();
         final Object grid = handles.controllableGetKeyformGridSource.invokeExact(obj);
         if (grid != null) {
+            // Verified host handle returns List<Object> of grid parameter bindings.
             @SuppressWarnings("unchecked")
             final List<Object> bindings = (List<Object>) handles.gridGetBindings.invokeExact(grid);
             if (bindings != null) {
                 for (final Object binding : bindings) {
                     final String guid = handles.uuidString(handles.bindingGetParamGuid.invokeExact(binding));
+                    // Verified host handle returns List<Float> of binding key values.
                     @SuppressWarnings("unchecked")
                     final List<Float> keys = (List<Float>) handles.bindingGetKeys.invokeExact(binding);
                     keysByParamGuid.put(guid, keys == null ? List.of() : List.copyOf(keys));
@@ -2540,6 +2559,7 @@ final class NativeMirrorOperations {
         }
         final Object morphSet = handles.controllableGetKeyformMorphTargetSet.invokeExact(obj);
         if (morphSet != null) {
+            // Verified host handle returns List<Object> of morph targets.
             @SuppressWarnings("unchecked")
             final List<Object> targets = (List<Object>) handles.morphSetGetTargets.invokeExact(morphSet);
             if (targets != null) {
@@ -2577,6 +2597,7 @@ final class NativeMirrorOperations {
         if (paramSet == null) {
             return new ParameterIndex(Map.of(), Map.of(), List.of());
         }
+        // Verified host handle returns List<Object> of parameter sources.
         @SuppressWarnings("unchecked")
         final List<Object> sources = (List<Object>) handles.paramSetGetSources.invokeExact(paramSet);
         if (sources == null || sources.isEmpty()) {

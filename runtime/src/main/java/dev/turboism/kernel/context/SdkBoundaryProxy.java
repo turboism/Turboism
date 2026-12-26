@@ -6,6 +6,7 @@ import dev.turboism.permissions.SdkBoundaryNarrowable;
 import dev.turboism.permissions.ServiceGate;
 import dev.turboism.permissions.ServiceGateInstaller;
 import dev.turboism.sdk.CubismEditor;
+import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginService;
 import dev.turboism.sdk.plugin.PluginServiceDirectory;
@@ -414,6 +415,12 @@ public final class SdkBoundaryProxy {
                 }
                 if (narrowing != null && dispatch.pluginServiceDirectoryInstalled && result instanceof Set<?> rawSet) {
                     return filterInstalledServices(rawSet, narrowing);
+                }
+                if (narrowing != null
+                        && dispatch.pluginContextNoArg
+                        && "eventBus".equals(method.getName())
+                        && result instanceof EventBus eventBus) {
+                    result = narrowing.narrowEventBus(eventBus);
                 }
                 return wrapInvocationResult(dispatch, method, arguments, result);
             } finally {

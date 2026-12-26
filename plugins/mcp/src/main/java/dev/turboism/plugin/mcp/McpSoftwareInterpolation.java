@@ -1124,6 +1124,7 @@ final class McpSoftwareInterpolation {
             final Object[] denseCells,
             final List<WeightedForm<F>> out) {
         if (axisIndex == brackets.length) {
+            // denseCells stores only F instances inserted by this interpolation grid.
             @SuppressWarnings("unchecked")
             final F form = (F) denseCells[flatIndex];
             if (form != null) {
@@ -1199,6 +1200,7 @@ final class McpSoftwareInterpolation {
             final Object[] denseCells,
             final List<WeightedForm<F>> out) {
         if (axisIndex == samples.length) {
+            // denseCells stores only F instances inserted by this interpolation grid.
             @SuppressWarnings("unchecked")
             final F form = (F) denseCells[flatIndex];
             if (form != null) {
@@ -1257,6 +1259,7 @@ final class McpSoftwareInterpolation {
         if (axisIndex == samples.length) {
             final F form;
             if (grid.denseCells != null) {
+                // denseCells stores only F instances inserted by this interpolation grid.
                 @SuppressWarnings("unchecked")
                 final F denseForm = (F) grid.denseCells[flatIndex];
                 form = denseForm;

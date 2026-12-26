@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
@@ -140,12 +141,10 @@ final class GlDeleteQueue {
         void onContextPruned();
     }
 
-    private final ClassValue<HostHandles.HostField[]> bufferFieldsCache = new ClassValue<>() {
-        @Override
-        protected HostHandles.HostField[] computeValue(final Class<?> type) {
-            return scanResourceFields(type);
-        }
-    };
+    private final ReflectCaches.PerClassCache<HostHandles.HostField[]> bufferFieldsCache =
+            ReflectCaches.perClass(type -> {
+                return scanResourceFields(type);
+            });
 
     GlDeleteQueue(final ClassLoader loader, final MemoryLeakMitigationTarget target, final StatsRecorder recorder)
             throws ReflectiveOperationException {

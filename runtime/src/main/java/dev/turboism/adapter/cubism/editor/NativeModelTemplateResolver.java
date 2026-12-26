@@ -6,6 +6,7 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.optionalHo
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.sdk.cubism.template.ModelTemplateService;
 import dev.turboism.sdk.ui.appearance.NativeLabelColor;
@@ -13,14 +14,12 @@ import dev.turboism.sdk.ui.appearance.UiColor;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.lang.ref.SoftReference;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.List;
 import java.util.Map;
-import java.util.WeakHashMap;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -60,9 +59,11 @@ final class NativeModelTemplateResolver {
     private static final String LOCAL_DIR_MARKER = "template_local";
     private static final String RESOLVE_FAILED = "Native Model Template classes are unavailable on this host";
 
-    private static final Map<ClassLoader, SoftReference<ResolvedTemplateApi>> CACHE = new WeakHashMap<>();
-    private static final Map<ClassLoader, SoftReference<ResolvedDirectories>> DIRECTORIES_CACHE = new WeakHashMap<>();
-    private static final Map<ClassLoader, SoftReference<MergeConfigHandles>> MERGE_CONFIG_CACHE = new WeakHashMap<>();
+    private static final ReflectCaches.PerClassLoaderCache<ResolvedTemplateApi> CACHE = ReflectCaches.perClassLoader();
+    private static final ReflectCaches.PerClassLoaderCache<ResolvedDirectories> DIRECTORIES_CACHE =
+            ReflectCaches.perClassLoader();
+    private static final ReflectCaches.PerClassLoaderCache<MergeConfigHandles> MERGE_CONFIG_CACHE =
+            ReflectCaches.perClassLoader();
 
     private NativeModelTemplateResolver() {}
 
@@ -77,24 +78,9 @@ final class NativeModelTemplateResolver {
         final String chooserLoaderName = resolveHostClassName(cubismVersion, "chooserLoader");
         final String mergeConfigName = resolveHostClassName(cubismVersion, "mergeConfig");
         final String idMergeTypeName = resolveHostClassName(cubismVersion, "templateIdMergeType");
-        synchronized (CACHE) {
-            final SoftReference<ResolvedTemplateApi> ref = CACHE.get(loader);
-            final ResolvedTemplateApi cached = ref == null ? null : ref.get();
-            if (cached != null) {
-                return cached;
-            }
-        }
-        final ResolvedTemplateApi resolved =
-                resolveUncached(loader, cubismVersion, chooserLoaderName, mergeConfigName, idMergeTypeName);
-        synchronized (CACHE) {
-            final SoftReference<ResolvedTemplateApi> existingRef = CACHE.get(loader);
-            final ResolvedTemplateApi existing = existingRef == null ? null : existingRef.get();
-            if (existing != null) {
-                return existing;
-            }
-            CACHE.put(loader, new SoftReference<>(resolved));
-        }
-        return resolved;
+        return CACHE.getOrCompute(
+                loader,
+                key -> resolveUncached(key, cubismVersion, chooserLoaderName, mergeConfigName, idMergeTypeName));
     }
 
     /** Resolves and caches the native template directory helper independently of modeling session state. */
@@ -106,23 +92,7 @@ final class NativeModelTemplateResolver {
     static ResolvedDirectories resolveDirectories(final ClassLoader loader, final String cubismVersion)
             throws ReflectiveOperationException {
         final String chooserViewName = resolveHostClassName(cubismVersion, "chooserView");
-        synchronized (DIRECTORIES_CACHE) {
-            final SoftReference<ResolvedDirectories> ref = DIRECTORIES_CACHE.get(loader);
-            final ResolvedDirectories cached = ref == null ? null : ref.get();
-            if (cached != null) {
-                return cached;
-            }
-        }
-        final ResolvedDirectories resolved = resolveDirectoriesUncached(loader, chooserViewName);
-        synchronized (DIRECTORIES_CACHE) {
-            final SoftReference<ResolvedDirectories> existingRef = DIRECTORIES_CACHE.get(loader);
-            final ResolvedDirectories existing = existingRef == null ? null : existingRef.get();
-            if (existing != null) {
-                return existing;
-            }
-            DIRECTORIES_CACHE.put(loader, new SoftReference<>(resolved));
-        }
-        return resolved;
+        return DIRECTORIES_CACHE.getOrCompute(loader, key -> resolveDirectoriesUncached(key, chooserViewName));
     }
 
     private static String resolveHostClassName(final String cubismVersion, final String symbolId)
@@ -142,7 +112,7 @@ final class NativeModelTemplateResolver {
     private static ResolvedDirectories resolveDirectoriesUncached(
             final ClassLoader loader, final String chooserViewName) throws ReflectiveOperationException {
         final Class<?> chooserViewClass = load(loader, chooserViewName);
-        final Field companionField = chooserViewClass.getField(INSTANCE_FIELD);
+        final Field companionField = ReflectAccess.publicField(chooserViewClass, INSTANCE_FIELD);
         final Class<?> companionType = companionField.getType();
         Method localDirMethod = null;
         Method officialDirMethod = null;
@@ -191,7 +161,7 @@ final class NativeModelTemplateResolver {
         final Class<?> templateModelType = loadInternal(loader, loaderScan.templateModelInternal);
         final Class<?> templateBaseType = templateModelType.getSuperclass();
         final Method templateModelSourceGetter = findNoArgMethodReturning(templateModelType, modelSourceType);
-        final Field templateModelCompanionField = templateModelType.getField(COMPANION_FIELD);
+        final Field templateModelCompanionField = ReflectAccess.publicField(templateModelType, COMPANION_FIELD);
         final Method templateModelFactory =
                 findMethodByParams(templateModelCompanionField.getType(), templateModelType, File.class);
 
@@ -204,17 +174,17 @@ final class NativeModelTemplateResolver {
         }
 
         final Class<?> mergeWrapperType = loadInternal(loader, dialogScan.mergeWrapperInternal);
-        final Field mergeWrapperCompanionField = mergeWrapperType.getField(COMPANION_FIELD);
+        final Field mergeWrapperCompanionField = ReflectAccess.publicField(mergeWrapperType, COMPANION_FIELD);
         final Method mergeWrapperFactory =
                 findMethodByParams(mergeWrapperCompanionField.getType(), mergeWrapperType, modelSourceType, List.class);
         final Method mergeWrapperApply =
                 findMethodByParams(mergeWrapperType, modelSourceType, groupUndoType, List.class, mergeConfigType);
 
         final Constructor<?> sessionCtor =
-                sessionType.getConstructor(templateBaseType, completePackType, modelingDocType);
+                ReflectAccess.publicConstructor(sessionType, templateBaseType, completePackType, modelingDocType);
         final Method sessionSetTemplate = findMethodByParams(sessionType, void.class, templateModelType);
         final Method sessionSetFile = findMethodByParams(sessionType, void.class, File.class);
-        final Method sessionInitPairing = sessionType.getMethod(loaderScan.initPairingMethod);
+        final Method sessionInitPairing = ReflectAccess.publicMethod(sessionType, loaderScan.initPairingMethod);
         final Method sessionGetPairManager = findPairManagerGetter(sessionType, drawableGuidType);
         final Class<?> pairManagerType = sessionGetPairManager.getReturnType();
         final Method pairGetMap = findOptionalNoArgMethodReturning(pairManagerType, Map.class);
@@ -224,12 +194,12 @@ final class NativeModelTemplateResolver {
         final Method pairAdd = findMethodByParams(pairManagerType, boolean.class, drawableGuidType, drawableGuidType);
 
         final Class<?> applyEngineType = loadInternal(loader, dialogScan.applyEngineInternal);
-        final Field applyEngineSingletonField = applyEngineType.getField(INSTANCE_FIELD);
+        final Field applyEngineSingletonField = ReflectAccess.publicField(applyEngineType, INSTANCE_FIELD);
         final Class<?> function0Type = load(loader, KOTLIN_FUNCTION0);
         final Class<?> unitType = load(loader, KOTLIN_UNIT);
         final Method applyEngineMethod = findApplyEngineMethod(applyEngineType, sessionType, function0Type);
 
-        final Field mergeConfigCompanionField = mergeConfigType.getField(INSTANCE_FIELD);
+        final Field mergeConfigCompanionField = ReflectAccess.publicField(mergeConfigType, INSTANCE_FIELD);
         final Method mergeConfigDefault =
                 findNoArgMethodReturning(mergeConfigCompanionField.getType(), mergeConfigType);
 
@@ -676,23 +646,7 @@ final class NativeModelTemplateResolver {
 
     private static MergeConfigHandles resolveMergeConfigHandles(
             final ClassLoader loader, final ResolvedTemplateApi api) {
-        synchronized (MERGE_CONFIG_CACHE) {
-            final SoftReference<MergeConfigHandles> ref = MERGE_CONFIG_CACHE.get(loader);
-            final MergeConfigHandles cached = ref == null ? null : ref.get();
-            if (cached != null) {
-                return cached;
-            }
-        }
-        final MergeConfigHandles resolved = resolveMergeConfigHandlesUncached(loader, api);
-        synchronized (MERGE_CONFIG_CACHE) {
-            final SoftReference<MergeConfigHandles> existingRef = MERGE_CONFIG_CACHE.get(loader);
-            final MergeConfigHandles existing = existingRef == null ? null : existingRef.get();
-            if (existing != null) {
-                return existing;
-            }
-            MERGE_CONFIG_CACHE.put(loader, new SoftReference<>(resolved));
-        }
-        return resolved;
+        return MERGE_CONFIG_CACHE.getOrCompute(loader, key -> resolveMergeConfigHandlesUncached(key, api));
     }
 
     private static MergeConfigHandles resolveMergeConfigHandlesUncached(
@@ -812,6 +766,7 @@ final class NativeModelTemplateResolver {
         throw new UnsupportedOperationException("Unsupported NativeLabelColor variant: " + color);
     }
 
+    // enumType.isEnum() is verified before reflective Enum.valueOf lookup.
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static Object resolveEnumConstant(final Class<?> enumType, final String constantName) {
         if (!enumType.isEnum()) {
@@ -891,14 +846,16 @@ final class NativeModelTemplateResolver {
             final Class<?> labelMergeType =
                     load(loader, resolveHostClassName(cubismVersion, "mergeConfigLabelMergeType"));
             final Class<?> labelColorType = load(loader, LABEL_COLOR);
-            final Constructor<?> settingCtor = labelSettingType.getConstructor(labelMergeType, labelColorType);
+            final Constructor<?> settingCtor =
+                    ReflectAccess.publicConstructor(labelSettingType, labelMergeType, labelColorType);
             final Class<?> labelColorEnum = load(loader, LABEL_COLOR_TYPE);
             final Class<?> cColorClass = load(loader, C_COLOR);
             final Constructor<?> cColorCtor =
-                    cColorClass.getConstructor(float.class, float.class, float.class, float.class);
-            final Constructor<?> labelColorFromCColorCtor = labelColorType.getConstructor(cColorClass);
-            final Constructor<?> labelColorDefaultCtor = labelColorType.getConstructor();
-            final Field labelTypeField = labelColorType.getDeclaredField("labelType");
+                    ReflectAccess.publicConstructor(cColorClass, float.class, float.class, float.class, float.class);
+            final Constructor<?> labelColorFromCColorCtor =
+                    ReflectAccess.publicConstructor(labelColorType, cColorClass);
+            final Constructor<?> labelColorDefaultCtor = ReflectAccess.publicConstructor(labelColorType);
+            final Field labelTypeField = ReflectAccess.declaredField(labelColorType, "labelType");
             if (labelTypeField.getType() != labelColorEnum) {
                 throw new UnsupportedOperationException("Unexpected CLabelColor.labelType field type: "
                         + labelTypeField.getType().getName());

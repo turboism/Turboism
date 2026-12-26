@@ -294,7 +294,8 @@ final class NativeRandomPoseBridge {
 
     private static void putMapEntry(final Map<?, ?> map, final Object key, final Object value) {
         try {
-            Map.class.getMethod("put", Object.class, Object.class).invoke(map, key, value);
+            ReflectAccess.publicMethod(Map.class, "put", Object.class, Object.class)
+                    .invoke(map, key, value);
         } catch (ReflectiveOperationException failure) {
             final Throwable cause = failure.getCause();
             if (cause instanceof RuntimeException runtime) {

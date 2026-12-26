@@ -1,0 +1,102 @@
+# Event-driven cross-repository SHA consistency check for reusable-commit-hygiene.yml.
+#
+# Triggers only on push/pull_request changes to reusable-commit-hygiene.yml or this
+# sync checker, or on manual workflow_dispatch (never scheduled polling).
+#
+# - On push to main and workflow_dispatch: verifies all downstream callers pin the
+#   latest main-branch SHA of reusable-commit-hygiene.yml and fails closed on drift
+#   or non-main SHAs.
+# - On pull_request: runs unit tests strictly and emits advisory drift notices
+#   against origin/main so PRs updating reusable-commit-hygiene.yml do not deadlock
+#   before merge (downstream callers must never pin unmerged PR SHAs).
+
+name: Commit hygiene sync
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - ".github/workflows/reusable-commit-hygiene.yml"
+      - ".github/workflows/commit-hygiene-sync.yml"
+      - "scripts/check_commit_hygiene_sync.py"
+      - "scripts/test/test_check_commit_hygiene_sync.py"
+  pull_request:
+    paths:
+      - ".github/workflows/reusable-commit-hygiene.yml"
+      - ".github/workflows/commit-hygiene-sync.yml"
+      - "scripts/check_commit_hygiene_sync.py"
+      - "scripts/test/test_check_commit_hygiene_sync.py"
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: Optional 40-character main SHA override for reusable-commit-hygiene.yml
+        required: false
+        type: string
+        default: ""
+      require_private_token:
+        description: Fail closed if CUBISM_HOST_ARTIFACTS_TOKEN is not configured
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: commit-hygiene-sync-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify-sync:
+    name: Verify downstream commit-hygiene SHA pins
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository (full history)
+        uses: actions/checkout@f548e57e544e1ff5a4c46bf1e1b8685f8e4a348a
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Run reusable commit-hygiene and sync unit tests
+        run: |
+          set -euo pipefail
+          python3 scripts/test/test_reusable_commit_hygiene.py
+          python3 scripts/test/test_check_commit_hygiene_sync.py
+
+      - name: Remind post-merge downstream sync when reusable workflow changes in PR
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          if git diff --name-only origin/main...HEAD -- .github/workflows/reusable-commit-hygiene.yml | grep -q .; then
+            echo "::notice::.github/workflows/reusable-commit-hygiene.yml changed in this PR. After merging to main, update .github/workflows/commit-hygiene.yml in turboism/turboism-www, turboism/turboism-docs, turboism/turboism-plugin-directory, and turboism/cubism-host-artifacts to the new main commit SHA. See docs/COMMIT_HYGIENE_SYNC.md."
+          fi
+
+      - name: Check downstream callers (advisory on pull_request)
+        if: github.event_name == 'pull_request'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CUBISM_HOST_ARTIFACTS_TOKEN: ${{ secrets.CUBISM_HOST_ARTIFACTS_TOKEN }}
+        run: |
+          python3 scripts/check_commit_hygiene_sync.py \
+            --main-ref origin/main \
+            --allow-missing-private-token \
+            --warn-only
+
+      - name: Check downstream callers (strict on push to main and workflow_dispatch)
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CUBISM_HOST_ARTIFACTS_TOKEN: ${{ secrets.CUBISM_HOST_ARTIFACTS_TOKEN }}
+          EXPECTED_SHA: ${{ github.event_name == 'workflow_dispatch' && inputs.expected_sha || '' }}
+          REQUIRE_PRIVATE_TOKEN: ${{ github.event_name == 'workflow_dispatch' && inputs.require_private_token && 'true' || 'false' }}
+        run: |
+          set -euo pipefail
+          ARGS=(--main-ref HEAD)
+          if [ -n "$EXPECTED_SHA" ]; then
+            ARGS+=(--expected-sha "$EXPECTED_SHA")
+          fi
+          if [ "$REQUIRE_PRIVATE_TOKEN" != "true" ]; then
+            ARGS+=(--allow-missing-private-token)
+          fi
+          python3 scripts/check_commit_hygiene_sync.py "${ARGS[@]}"

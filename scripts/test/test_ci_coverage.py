@@ -302,6 +302,7 @@ PR_CONCURRENCY_CANCEL = "${{ github.event_name == 'pull_request' }}"
 AFFECTED_TEST_SELECTOR = "scripts/select_affected_tests.py"
 MAIN_SAFE_CONCURRENCY_WORKFLOWS = (
     "ci.yml",
+    "commit-hygiene-sync.yml",
     "remote-hygiene.yml",
     "unified-channel-checks.yml",
 )
@@ -1532,6 +1533,7 @@ scripts/test/test_backup_interactive_session_local.sh
 scripts/test/test_build_channels.py
 scripts/test/test_check_ast_grep.py
 scripts/test/test_check_code_quality.py
+scripts/test/test_check_commit_hygiene_sync.py
 scripts/test/test_check_cubism_version_coverage.py
 scripts/test/test_check_doc_language.py
 scripts/test/test_check_golden_snapshots.py

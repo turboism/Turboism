@@ -34,6 +34,7 @@ final class McpAnimationExportSchemas {
             input.put("sceneGuid", text(256));
             input.put("settings", settingsSchema());
             input.put("budgets", object(Map.of("maxArchiveBytes", integer(256, MAX_ARCHIVE_BYTES))));
+            input.put("includePreflight", Map.of("type", "boolean"));
             requiredInput.addAll(List.of("settings", "budgets"));
         }
         if (execute) {
@@ -44,17 +45,13 @@ final class McpAnimationExportSchemas {
         }
         final Map<String, Object> success;
         if (plan) {
-            success = object(Map.of(
-                    "ok",
-                    Map.of("const", true),
-                    "snapshotId",
-                    text(128),
-                    "source",
-                    Map.of("type", "object"),
-                    "sourceHash",
-                    text(64),
-                    "settings",
-                    Map.of("type", "object"),
+            final var planProps = new LinkedHashMap<String, Object>();
+            planProps.put("ok", Map.of("const", true));
+            planProps.put("snapshotId", text(128));
+            planProps.put("source", Map.of("type", "object"));
+            planProps.put("sourceHash", text(64));
+            planProps.put("settings", Map.of("type", "object"));
+            planProps.put(
                     "executeRequest",
                     object(Map.of(
                             "operationId",
@@ -64,9 +61,19 @@ final class McpAnimationExportSchemas {
                             "grantId",
                             text(128),
                             "writePolicy",
-                            Map.of("const", "REPLACE_AUTHORIZED_FILE"))),
-                    "writeAdmission",
-                    Map.of("const", "NOT_CHECKED")));
+                            Map.of("const", "REPLACE_AUTHORIZED_FILE"))));
+            planProps.put("writeAdmission", Map.of("const", "NOT_CHECKED"));
+            planProps.put("preflight", McpExportPreflightSchemas.compactSummarySchema());
+            success = object(
+                    planProps,
+                    List.of(
+                            "ok",
+                            "snapshotId",
+                            "source",
+                            "sourceHash",
+                            "settings",
+                            "executeRequest",
+                            "writeAdmission"));
         } else {
             final var output = new LinkedHashMap<String, Object>();
             output.put("ok", Map.of("type", "boolean"));
