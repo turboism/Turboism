@@ -186,7 +186,8 @@ final class McpAtlasSchemas {
                                     "PLAN_INVALID",
                                     "PROVIDER_REJECTED",
                                     "PROVIDER_FAILED",
-                                    "RUNTIME_CLOSED"))));
+                                    "RUNTIME_CLOSED",
+                                    "VETOED"))));
             for (String key : List.of("beforeSnapshotHash", "expectedLayoutHash", "actualLayoutHash"))
                 fields.put(key, nullable(text(64)));
             fields.put("historyAfter", nullable(state()));

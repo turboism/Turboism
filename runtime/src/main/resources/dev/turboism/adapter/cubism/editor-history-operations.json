@@ -854,6 +854,14 @@
     "changeOperation": "REMOVE",
     "operation": "UPDATE_BLEND_SHAPE_BINDING"
   }, {
+    "targetType": "BLEND_SHAPE_BINDING",
+    "changeOperation": "ADD",
+    "operation": "UPDATE_BLEND_SHAPE_BINDING"
+  }, {
+    "targetType": "BLEND_SHAPE_BINDING",
+    "changeOperation": "REMOVE",
+    "operation": "UPDATE_BLEND_SHAPE_BINDING"
+  }, {
     "targetType": "ANIMATION_TRACK",
     "changeOperation": "ADD",
     "operation": "UPDATE_ANIMATION_TRACK"

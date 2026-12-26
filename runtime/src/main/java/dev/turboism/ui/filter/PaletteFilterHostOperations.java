@@ -923,6 +923,10 @@ public class PaletteFilterHostOperations
                 LogPaletteHostStructure.replaceComponent(parent, state.wrapper, state.scrollShell);
             }
         }
+        // Advance generation first so any queued coalesced tree-filter EDT callback becomes a no-op
+        // and cannot re-install a FilteredTreeModel onto a detached or re-bound JTree.
+        state.treeFilterGeneration++;
+        state.treeFilterScheduled = false;
         if (state.filteredTreeModel != null) {
             if (state.tree != null && state.treeModel != null && state.tree.getModel() == state.filteredTreeModel) {
                 state.tree.setModel(state.treeModel);
@@ -930,17 +934,6 @@ public class PaletteFilterHostOperations
             }
             state.filteredTreeModel.dispose();
             state.filteredTreeModel = null;
-        }
-
-        // A pre-warming model may still be in flight; dispose it and stop the debounce timer so a
-        // detached binding can neither install itself nor fire a stale filter.
-        if (state.pendingFilteredTreeModel != null) {
-            state.pendingFilteredTreeModel.dispose();
-            state.pendingFilteredTreeModel = null;
-        }
-        if (state.treeFilterTimer != null) {
-            state.treeFilterTimer.stop();
-            state.treeFilterTimer = null;
         }
         state.controller = null;
         state.scenePalette = null;
@@ -969,9 +962,8 @@ public class PaletteFilterHostOperations
         state.rows = List.of();
         state.parameterFilterStamp = null;
         state.originalRowVisibility.clear();
-        state.lastRawText = "";
         state.lastKeyword = "";
-        state.lastFiltered = "";
+        PaletteLogFilter.resetLogSyncState(state);
         state.filterText = filterText;
         state.attached = false;
         state.appliedContributionVersion = -1L;
@@ -1461,5 +1453,9 @@ public class PaletteFilterHostOperations
 
     static void onEdt(final Runnable runnable) {
         EdtDispatch.post("palette filter EDT update", runnable);
+    }
+
+    static void deferOnEdt(final Runnable runnable) {
+        SwingUtilities.invokeLater(runnable);
     }
 }

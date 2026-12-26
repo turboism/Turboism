@@ -7,19 +7,25 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.command.EditorCollectedAnimationExportOptions;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorFileCommand;
 import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
 import dev.turboism.ui.host.EdtDispatch;
+import java.io.File;
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JMenu;
 import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
@@ -126,6 +132,86 @@ class VerifiedEditorCommandAdapterTest {
                 "the native import phase must be a round trip from the calling thread");
     }
 
+    @Test
+    void exportCollectedAnimationSnapshotsOnEdtAndRunsIoAndPackagingOffEdt() throws Exception {
+        Path workDir = tempDir.resolve("collected-adapter-src");
+        Files.createDirectories(workDir);
+        Path cmo3 = workDir.resolve("hero.cmo3");
+        Files.writeString(cmo3, "CMO3-ADAPTER-BYTES", StandardCharsets.UTF_8);
+
+        CollectedProbeHost.reset(
+                "AdapterProbe", workDir.resolve("AdapterProbe.can3").toFile(), cmo3.toFile(), true);
+        VerifiedMemberResolver fileResolver = CollectedProbeHost.fileResolver("5.3.05");
+        VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(null, null, fileResolver);
+        VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
+                fileResolver, null, VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE);
+
+        Thread callerThread = Thread.currentThread();
+        assertFalse(SwingUtilities.isEventDispatchThread(), "test must invoke adapter from a non-EDT thread");
+
+        Path zipOut = tempDir.resolve("adapter-collected.zip");
+        ResolvedEditorFileCommand command = new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_COLLECTED_ANIMATION,
+                zipOut,
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                false,
+                Optional.of(new EditorCollectedAnimationExportOptions(true, true, true)));
+
+        EditorCommandResult result = adapter.executeCollectedAnimation(
+                () -> fileOps.prepareCollectedAnimationOnEdt(command),
+                staging -> fileOps.exportCollectedAnimationOffEdt(command, staging));
+
+        assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
+        assertTrue(Files.isRegularFile(zipOut));
+        assertTrue(CollectedProbeHost.activeLookupOnEdt.get(), "active animation lookup must run on the EDT");
+        assertTrue(CollectedProbeHost.writeXmlOnEdt.get(), "UUSerialize.writeXml must run on the EDT");
+        assertTrue(CollectedProbeHost.readXmlOnEdt.get(), "UUSerialize.readXml must run on the EDT");
+        assertTrue(CollectedProbeHost.resourceManagerOnEdt.get(), "getResourceManager must run on the EDT");
+        assertTrue(
+                CollectedProbeHost.animationNameOnEdt.get(), "deriveCan3FileName must read live animation on the EDT");
+
+        assertFalse(CollectedProbeHost.refListOnEdt.get(), "resource enumeration must run off the EDT");
+        assertFalse(CollectedProbeHost.setSrcFileOnEdt.get(), "clone resource path rewrite must run off the EDT");
+        assertFalse(CollectedProbeHost.saveAnimationOnEdt.get(), "CAnimation.saveAnimation must run off the EDT");
+        assertEquals(callerThread, CollectedProbeHost.saveAnimationThread.get(), "off-EDT work runs on caller thread");
+        assertTrue(
+                CollectedProbeHost.edtResponsiveDuringSave.get(),
+                "Swing EDT must remain responsive while off-EDT save/packaging executes");
+
+        Path stagedDir = CollectedProbeHost.stagedDirObserved.get();
+        assertTrue(stagedDir != null && !Files.exists(stagedDir), "temporary staging directory must be cleaned up");
+        assertEquals(cmo3.toFile(), CollectedProbeHost.liveResource.getSrcFile(), "live resource must not be mutated");
+    }
+
+    @Test
+    void exportCollectedAnimationCalledDirectlyOnEdtCompletesWithoutDeadlock() throws Exception {
+        Path workDir = tempDir.resolve("collected-edt-direct");
+        Files.createDirectories(workDir);
+        Path cmo3 = workDir.resolve("direct.cmo3");
+        Files.writeString(cmo3, "DIRECT-EDT-BYTES", StandardCharsets.UTF_8);
+
+        CollectedProbeHost.reset("DirectEdt", workDir.resolve("DirectEdt.can3").toFile(), cmo3.toFile(), false);
+        VerifiedMemberResolver fileResolver = CollectedProbeHost.fileResolver("5.3.05");
+        VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(null, null, fileResolver);
+        VerifiedEditorFileCommandOperations fileOps = new VerifiedEditorFileCommandOperations(
+                fileResolver, null, VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE);
+
+        Path zipOut = tempDir.resolve("direct-edt.zip");
+        ResolvedEditorFileCommand command = new ResolvedEditorFileCommand(
+                EditorFileCommand.EXPORT_COLLECTED_ANIMATION,
+                zipOut,
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                false,
+                Optional.of(new EditorCollectedAnimationExportOptions(true, true, true)));
+        AtomicReference<EditorCommandResult> resultRef = new AtomicReference<>();
+        SwingUtilities.invokeAndWait(() -> resultRef.set(adapter.executeCollectedAnimation(
+                () -> fileOps.prepareCollectedAnimationOnEdt(command),
+                staging -> fileOps.exportCollectedAnimationOffEdt(command, staging))));
+
+        assertEquals(EditorCommandResult.Status.EXECUTED, resultRef.get().status());
+        assertTrue(Files.isRegularFile(zipOut));
+    }
+
     private static long dispatchedSince(final Map<String, long[]> baseline, final String label) {
         long[] before = baseline.get(label);
         long[] after = EdtDispatch.labelSnapshot().get(label);
@@ -221,4 +307,303 @@ class VerifiedEditorCommandAdapterTest {
     public record Window(MenuBarWrapper menuBar) {}
 
     public record MenuBarWrapper(JMenuBar swing) {}
+
+    public static final class CollectedProbeHost {
+        static CollectedProbeApp currentApp;
+        static CollectedProbeResourceFile liveResource;
+        static boolean verifyEdtResponsiveInSave;
+        static final AtomicBoolean activeLookupOnEdt = new AtomicBoolean();
+        static final AtomicBoolean writeXmlOnEdt = new AtomicBoolean();
+        static final AtomicBoolean readXmlOnEdt = new AtomicBoolean();
+        static final AtomicBoolean resourceManagerOnEdt = new AtomicBoolean();
+        static final AtomicBoolean animationNameOnEdt = new AtomicBoolean();
+        static final AtomicBoolean refListOnEdt = new AtomicBoolean(true);
+        static final AtomicBoolean setSrcFileOnEdt = new AtomicBoolean(true);
+        static final AtomicBoolean saveAnimationOnEdt = new AtomicBoolean(true);
+        static final AtomicBoolean edtResponsiveDuringSave = new AtomicBoolean();
+        static final AtomicReference<Thread> saveAnimationThread = new AtomicReference<>();
+        static final AtomicReference<Path> stagedDirObserved = new AtomicReference<>();
+
+        static void reset(
+                final String name, final File can3File, final File srcFile, final boolean probeEdtResponsiveness) {
+            verifyEdtResponsiveInSave = probeEdtResponsiveness;
+            activeLookupOnEdt.set(false);
+            writeXmlOnEdt.set(false);
+            readXmlOnEdt.set(false);
+            resourceManagerOnEdt.set(false);
+            animationNameOnEdt.set(false);
+            refListOnEdt.set(true);
+            setSrcFileOnEdt.set(true);
+            saveAnimationOnEdt.set(true);
+            edtResponsiveDuringSave.set(false);
+            saveAnimationThread.set(null);
+            stagedDirObserved.set(null);
+            liveResource = new CollectedProbeResourceFile(srcFile);
+            CollectedProbeAnimation animation =
+                    new CollectedProbeAnimation(name, can3File, List.of(new CollectedProbeResourceData(liveResource)));
+            currentApp =
+                    new CollectedProbeApp(new CollectedProbeSceneDocument(new CollectedProbeSceneContent(animation)));
+        }
+
+        static VerifiedMemberResolver fileResolver(final String version) {
+            return TestVerifiedResolvers.create(
+                    version,
+                    "cubism.editor-file-commands",
+                    Set.of("cubism.editor-file-commands.export-collected-animation"),
+                    List.of(
+                            StaticSelector.staticMethod(
+                                    VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE,
+                                    internal(CollectedProbeApp.class),
+                                    "getInstance",
+                                    "()L" + internal(CollectedProbeApp.class) + ";",
+                                    StaticSelector.ACCESS_PUBLIC),
+                            StaticSelector.method(
+                                    VerifiedTypedEditorCommandOperations.Aliases.CANVAS_CURRENT_VIEW_CONTEXT,
+                                    internal(CollectedProbeApp.class),
+                                    "getCurrentViewContext",
+                                    "()Ljava/lang/Object;"),
+                            StaticSelector.classSelector(
+                                    VerifiedTypedEditorCommandOperations.Aliases.FILE_SCENE_DOCUMENT,
+                                    internal(CollectedProbeSceneDocument.class)),
+                            StaticSelector.method(
+                                    VerifiedTypedEditorCommandOperations.Aliases.FILE_SCENE_CONTENT,
+                                    internal(CollectedProbeSceneDocument.class),
+                                    "getContent",
+                                    "()L" + internal(CollectedProbeSceneContent.class) + ";"),
+                            StaticSelector.method(
+                                    VerifiedEditorFileCommandOperations.SCENE_ANIMATION,
+                                    internal(CollectedProbeSceneContent.class),
+                                    "getAnimation",
+                                    "()L" + internal(CollectedProbeAnimation.class) + ";"),
+                            StaticSelector.method(
+                                    CollectedAnimationExporter.ANIMATION_RESOURCE_MANAGER,
+                                    internal(CollectedProbeAnimation.class),
+                                    "getResourceManager",
+                                    "()L" + internal(CollectedProbeResourceManager.class) + ";"),
+                            StaticSelector.method(
+                                    CollectedAnimationExporter.ANIMATION_SAVE_ANIMATION,
+                                    internal(CollectedProbeAnimation.class),
+                                    "saveAnimation",
+                                    "(Ljava/io/File;Z)Z"),
+                            StaticSelector.method(
+                                    CollectedAnimationExporter.ANIMATION_NAME,
+                                    internal(CollectedProbeAnimation.class),
+                                    "getName",
+                                    "()Ljava/lang/String;"),
+                            StaticSelector.method(
+                                    CollectedAnimationExporter.ANIMATION_FILE,
+                                    internal(CollectedProbeAnimation.class),
+                                    "getFile",
+                                    "()Ljava/io/File;"),
+                            StaticSelector.method(
+                                    CollectedAnimationExporter.RESOURCE_MANAGER_REF_LIST,
+                                    internal(CollectedProbeResourceManager.class),
+                                    "getRefList",
+                                    "()Ljava/util/List;"),
+                            StaticSelector.method(
+                                    CollectedAnimationExporter.RESOURCE_DATA_REF,
+                                    internal(CollectedProbeResourceData.class),
+                                    "getResourceRef",
+                                    "()L" + internal(CollectedProbeResourceFile.class) + ";"),
+                            StaticSelector.classSelector(
+                                    VerifiedEditorFileCommandOperations.RESOURCE_FILE_BASE,
+                                    internal(CollectedProbeResourceFile.class)),
+                            StaticSelector.method(
+                                    CollectedAnimationExporter.RESOURCE_GET_SRC_FILE,
+                                    internal(CollectedProbeResourceFile.class),
+                                    "getSrcFile",
+                                    "()Ljava/io/File;"),
+                            StaticSelector.method(
+                                    VerifiedEditorFileCommandOperations.RESOURCE_SET_SRC_FILE,
+                                    internal(CollectedProbeResourceFile.class),
+                                    "setSrcFile",
+                                    "(Ljava/io/File;)V"),
+                            StaticSelector.classSelector(
+                                    CollectedAnimationExporter.RESOURCE_LINKED_GUIDE_IMAGES,
+                                    internal(CollectedProbeGuideImages.class)),
+                            StaticSelector.classSelector(
+                                    CollectedAnimationExporter.RESOURCE_LINKED_MOC3,
+                                    internal(CollectedProbeMoc3.class)),
+                            StaticSelector.field(
+                                    CollectedAnimationExporter.SERIALIZE_INSTANCE,
+                                    internal(CollectedProbeSerializer.class),
+                                    "INSTANCE",
+                                    "L" + internal(CollectedProbeSerializer.class) + ";",
+                                    StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC),
+                            StaticSelector.method(
+                                    CollectedAnimationExporter.SERIALIZE_WRITE_XML,
+                                    internal(CollectedProbeSerializer.class),
+                                    "writeXml",
+                                    "(Ljava/lang/Object;Ljava/util/Map;)Ljava/lang/Object;"),
+                            StaticSelector.method(
+                                    CollectedAnimationExporter.SERIALIZE_READ_XML,
+                                    internal(CollectedProbeSerializer.class),
+                                    "readXml",
+                                    "(Ljava/lang/Object;Ljava/util/Map;)Ljava/lang/Object;")),
+                    CollectedProbeHost.class.getClassLoader());
+        }
+    }
+
+    public static final class CollectedProbeApp {
+        private final Object viewContext;
+
+        CollectedProbeApp(final Object viewContext) {
+            this.viewContext = viewContext;
+        }
+
+        public static CollectedProbeApp getInstance() {
+            CollectedProbeHost.activeLookupOnEdt.set(SwingUtilities.isEventDispatchThread());
+            return CollectedProbeHost.currentApp;
+        }
+
+        public Object getCurrentViewContext() {
+            return viewContext;
+        }
+    }
+
+    public static final class CollectedProbeSceneDocument {
+        private final CollectedProbeSceneContent content;
+
+        CollectedProbeSceneDocument(final CollectedProbeSceneContent content) {
+            this.content = content;
+        }
+
+        public CollectedProbeSceneContent getContent() {
+            return content;
+        }
+    }
+
+    public static final class CollectedProbeSceneContent {
+        private final CollectedProbeAnimation animation;
+
+        CollectedProbeSceneContent(final CollectedProbeAnimation animation) {
+            this.animation = animation;
+        }
+
+        public CollectedProbeAnimation getAnimation() {
+            return animation;
+        }
+    }
+
+    public static final class CollectedProbeAnimation {
+        private final String name;
+        private final File file;
+        private final CollectedProbeResourceManager resourceManager;
+
+        CollectedProbeAnimation(final String name, final File file, final List<CollectedProbeResourceData> refs) {
+            this.name = name;
+            this.file = file;
+            this.resourceManager = new CollectedProbeResourceManager(refs);
+        }
+
+        public String getName() {
+            CollectedProbeHost.animationNameOnEdt.set(SwingUtilities.isEventDispatchThread());
+            return name;
+        }
+
+        public File getFile() {
+            return file;
+        }
+
+        public CollectedProbeResourceManager getResourceManager() {
+            CollectedProbeHost.resourceManagerOnEdt.set(SwingUtilities.isEventDispatchThread());
+            return resourceManager;
+        }
+
+        public boolean saveAnimation(final File target, final boolean updateHistory) {
+            CollectedProbeHost.saveAnimationOnEdt.set(SwingUtilities.isEventDispatchThread());
+            CollectedProbeHost.saveAnimationThread.set(Thread.currentThread());
+            CollectedProbeHost.stagedDirObserved.set(target.toPath().getParent());
+            if (CollectedProbeHost.verifyEdtResponsiveInSave) {
+                try {
+                    SwingUtilities.invokeAndWait(() -> CollectedProbeHost.edtResponsiveDuringSave.set(true));
+                } catch (Exception e) {
+                    throw new IllegalStateException("EDT was blocked during saveAnimation", e);
+                }
+            }
+            try {
+                Files.writeString(target.toPath(), "CAN3:" + name, StandardCharsets.UTF_8);
+                return true;
+            } catch (IOException e) {
+                return false;
+            }
+        }
+
+        CollectedProbeAnimation deepCopy() {
+            List<CollectedProbeResourceData> copies = new ArrayList<>();
+            for (CollectedProbeResourceData data : resourceManager.refs) {
+                copies.add(new CollectedProbeResourceData(
+                        new CollectedProbeResourceFile(data.getResourceRef().getSrcFile())));
+            }
+            return new CollectedProbeAnimation(name, file, copies);
+        }
+    }
+
+    public static final class CollectedProbeResourceManager {
+        private final List<CollectedProbeResourceData> refs;
+
+        CollectedProbeResourceManager(final List<CollectedProbeResourceData> refs) {
+            this.refs = refs;
+        }
+
+        public List<CollectedProbeResourceData> getRefList() {
+            CollectedProbeHost.refListOnEdt.set(SwingUtilities.isEventDispatchThread());
+            return refs;
+        }
+    }
+
+    public static final class CollectedProbeResourceData {
+        private final CollectedProbeResourceFile ref;
+
+        CollectedProbeResourceData(final CollectedProbeResourceFile ref) {
+            this.ref = ref;
+        }
+
+        public CollectedProbeResourceFile getResourceRef() {
+            return ref;
+        }
+    }
+
+    public static class CollectedProbeResourceFile {
+        private File srcFile;
+
+        CollectedProbeResourceFile(final File srcFile) {
+            this.srcFile = srcFile;
+        }
+
+        public File getSrcFile() {
+            return srcFile;
+        }
+
+        public void setSrcFile(final File srcFile) {
+            CollectedProbeHost.setSrcFileOnEdt.set(SwingUtilities.isEventDispatchThread());
+            this.srcFile = srcFile;
+        }
+    }
+
+    public static final class CollectedProbeGuideImages extends CollectedProbeResourceFile {
+        CollectedProbeGuideImages(final File srcFile) {
+            super(srcFile);
+        }
+    }
+
+    public static final class CollectedProbeMoc3 extends CollectedProbeResourceFile {
+        CollectedProbeMoc3(final File srcFile) {
+            super(srcFile);
+        }
+    }
+
+    public static final class CollectedProbeSerializer {
+        public static final CollectedProbeSerializer INSTANCE = new CollectedProbeSerializer();
+
+        public Object writeXml(final Object target, final Map<Object, Object> options) {
+            CollectedProbeHost.writeXmlOnEdt.set(SwingUtilities.isEventDispatchThread());
+            return ((CollectedProbeAnimation) target).deepCopy();
+        }
+
+        public Object readXml(final Object xmlDoc, final Map<Object, Object> options) {
+            CollectedProbeHost.readXmlOnEdt.set(SwingUtilities.isEventDispatchThread());
+            return xmlDoc;
+        }
+    }
 }

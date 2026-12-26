@@ -48,16 +48,16 @@ Turboism 是面向 **Live2D Cubism Editor** 的运行时增强工具与插件框
 
 ### 第一方插件
 
-标准发行包内置 **38 个第一方插件**。部分插件（如 `parameter-lock`）不随标准包发布，可通过插件市场下载。各插件的版本要求和实机测试结果见[插件兼容矩阵](../../compatibility/cubism/plugins_zh.md)。
+标准发行包内置 **42 个第一方插件**。部分插件（如 `parameter-lock`）不随标准包发布，可通过插件市场下载。各插件的版本要求和实机测试结果见[插件兼容矩阵](../../compatibility/cubism/plugins_zh.md)。
 
 | 用途 | 内置插件 |
 | --- | --- |
 | 网格布点、三角剖分与笔刷选择 | `turbo-mesh`, `geometric-mesh-layout`, `selection-brush` |
-| 网格与变形器镜像、行列变形和批量重命名 | `artmesh-mirror`, `mesh-edit-mirror-axis-enhance`, `mirror-relation`, `boundingbox-warp-mirror`, `warp-deformer-alt-symmetry`, `warp-row-column-deform`, `deformer-batch-rename` |
-| 参数批量迁移与同步、物理设置和序列帧导入 | `parameter-batch-transfer`, `parameter-sync`, `physics-editor`, `frame-animation-import` |
+| 网格与变形器镜像、行列变形、批量重命名与原位粘贴 | `artmesh-mirror`, `mesh-edit-mirror-axis-enhance`, `mirror-relation`, `boundingbox-warp-mirror`, `warp-deformer-alt-symmetry`, `warp-row-column-deform`, `deformer-batch-rename`, `paste-in-place` |
+| 参数批量迁移与同步、物理设置与录制和序列帧导入 | `parameter-batch-transfer`, `parameter-sync`, `physics-editor-group-batch`, `physics-gif-recorder`, `physics-runtime-parameter-monitor`, `frame-animation-import` |
 | 外部编辑 PSD、从多个 PSD 导入剪贴蒙版，以及导入 GLB、glTF 或 OBJ 模型 | `external-psd-edit`, `psd-clip-mask-import`, `model-import-3d` |
 | 纹理图集排布与空间利用率统计 | `atlas-maxrects-bssf`, `atlas-dalsoo-polygon`, `atlas-bitmask-nesting`, `atlas-folder-layout`, `texture-atlas-stats` |
-| 自定义面板、搜索命令（`Ctrl+K`）和主视图输入法锁定 | `ui-theme`, `command-palette`, `main-view-ime-lock`, `cubism-tab-filter`, `palette-label-style`, `scene-palette-enhancer` |
+| 自定义面板与侧边栏浮窗、搜索命令（`Ctrl+K`）和主视图输入法锁定 | `ui-theme`, `command-palette`, `main-view-ime-lock`, `cubism-tab-filter`, `palette-flyout`, `palette-label-style`, `scene-palette-enhancer` |
 | 重开最近项目、浏览撤销历史、查看蒙版、性能和工时 | `recent-project-board`, `recent-preview`, `history-panel`, `clipmask-viewer`, `perf-stats`, `project-work-time` |
 | WebDAV 备份与受保护导出 | `webdav-backup`, `protected-export` |
 | 通过本地 MCP 服务自动编辑，或与 ACP 智能体对话 | `mcp`, `acp` |

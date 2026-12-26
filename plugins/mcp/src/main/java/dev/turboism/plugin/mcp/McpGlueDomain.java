@@ -100,11 +100,13 @@ final class McpGlueDomain {
     }
 
     private Map<String, Object> list(final Map<String, Object> arguments) {
-        only(arguments, "operation", "offset", "limit");
+        only(arguments, "operation", "offset", "limit", McpListQuery.EXPECTED_STATE);
         final int offset = optionalInteger(arguments, "offset", 0, 0, Integer.MAX_VALUE);
         final int limit = optionalInteger(arguments, "limit", DEFAULT_LIMIT, 1, MAX_LIMIT);
         final Context context = context();
-        return SUPPORT.success("list", context, page(context.glues().all(), offset, limit, McpGlueDomain::glue));
+        SUPPORT.verifyReadExpectedState(arguments, context);
+        return SUPPORT.success(
+                "list", context, page(context.glues().all(), offset, limit, context, McpGlueDomain::glue));
     }
 
     private Map<String, Object> get(final Map<String, Object> arguments) {
@@ -418,7 +420,10 @@ final class McpGlueDomain {
                                         linked(
                                                 entry("operation", constant("list")),
                                                 entry("offset", nonNegativeInteger()),
-                                                entry("limit", integer(1, MAX_LIMIT))),
+                                                entry("limit", integer(1, MAX_LIMIT)),
+                                                entry(
+                                                        McpListQuery.EXPECTED_STATE,
+                                                        oneOf(McpExpectedState.schema(), SUPPORT.stateTokenSchema()))),
                                         List.of("operation")),
                                 object(
                                         linked(entry("operation", constant("get")), entry("id", text(1, 256))),

@@ -45,11 +45,17 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
 - `sdk.cubism.event.ProjectDocumentLifecycleEvent` — document create/open/save/
   close and active-document switches; requires `turboism.cubism.project.read`.
 - `sdk.cubism.event.HistoryLifecycleEvent` — Undo/Redo/move/record/transaction
-  transitions with the entry count and cursor position; requires
-  `turboism.cubism.model.observe`.
+  transitions with the entry count and cursor position; the observation phases
+  require `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
+  requires `turboism.cubism.history.intercept`.
+- `sdk.cubism.event.EditorClipboardLifecycleEvent` — native Copy/Cut/Paste
+  command, shortcut and button actions; text-field edits are filtered out. The
+  observation phases require `turboism.cubism.model.observe` and the synchronous
+  `BeforeVeto` state requires `turboism.cubism.clipboard.intercept`.
 - `sdk.cubism.event.TextureAtlasLifecycleEvent` — texture-atlas editor open,
-  automatic layout, layout apply and data-model capture; requires
-  `turboism.cubism.model.observe`.
+  automatic layout, layout apply and data-model capture; the observation phases
+  require `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
+  requires `turboism.cubism.texture-atlas.intercept`.
 - `sdk.cubism.event.SelectionChangedEvent` — selection transitions.
 - `sdk.cubism.event.CubismActivityChangedEvent` — process foreground-state and
   active-project transitions; requires `turboism.cubism.project.read`.
@@ -88,12 +94,27 @@ Not every `*Before` state is a synchronous interceptor:
   do not imply interception: the current catalog also requires the intercept
   permission for semantic-operation and model-update `Before` observations.
 - `PluginConfigChangedEvent.Before`, all thirteen synchronous transform
-  `Before` events, and the four synchronous pre-veto states
+  `Before` events, and the seven synchronous pre-veto states
   (`ProjectFileLifecycleEvent.BeforeVeto`, `EditorExitEvent.BeforeVeto`,
-  `ActionInvocationEvent.BeforeVeto`, and `BackupLifecycleEvent.BeforeVeto`)
+  `ActionInvocationEvent.BeforeVeto`, `BackupLifecycleEvent.BeforeVeto`,
+  `HistoryLifecycleEvent.BeforeVeto`,
+  `EditorClipboardLifecycleEvent.BeforeVeto`, and
+  `TextureAtlasLifecycleEvent.BeforeVeto`)
   implement `CancellableEvent`. They are delivered synchronously on the calling
   thread inside a callback scope, and a `cancel(reason)` call aborts the pending
-  operation before it takes effect. The retained reason is the first one
+  operation before it takes effect. `HistoryLifecycleEvent.BeforeVeto` covers the
+  programmatic history move and every verified `CUndoManager` entry (`addEdit`,
+  `undo`, `redo`, `clear`, `revert`, `undoRedoTo`);
+  `EditorClipboardLifecycleEvent.BeforeVeto` covers the programmatic
+  `EditorCommand`, the `Ctrl/Cmd + C/X/V` shortcut, and the `CMD_COPY`,
+  `CMD_CUT` and `CMD_PASTE` toolbar and menu buttons, while `JTextComponent`
+  focus stays filtered out; `TextureAtlasLifecycleEvent.BeforeVeto` covers the
+  native automatic-layout entry and the plugin `AUTO_LAYOUT` and `APPLY_LAYOUT`
+  paths.
+  Each of the three requires its own interception permission
+  (`turboism.cubism.history.intercept`, `turboism.cubism.clipboard.intercept`,
+  `turboism.cubism.texture-atlas.intercept`) and is never delivered to a
+  subscriber that only holds the matching observe permission. The retained reason is the first one
   supplied; later calls are ignored and remaining subscribers are
   short-circuited. A cancelled state is terminal for that invocation: the
   runtime publishes no further phase of any family for it — no `Before`, no

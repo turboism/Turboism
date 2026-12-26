@@ -158,7 +158,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
                 }
             }
             if (!Float.isFinite(effective)) throw new IllegalArgumentException("Drawable opacity must be finite.");
-            final boolean legacy = broker == null;
+            final boolean legacy = broker == null && registrations.hasRegistrations();
             final boolean hasOn = observed(broker, DrawableOpacityEvent.On.class);
             final boolean hasAfter = observed(broker, DrawableOpacityEvent.After.class);
             final float oldValue = legacy || hasOn ? drawable.getOpacity() : 0.0F;
@@ -245,7 +245,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
                     }
                 }
             }
-            final boolean legacy = broker == null;
+            final boolean legacy = broker == null && registrations.hasRegistrations();
             final boolean hasOn = observed(broker, DrawableVisibilityEvent.On.class);
             final boolean hasAfter = observed(broker, DrawableVisibilityEvent.After.class);
             final boolean oldValue = legacy || hasOn ? drawable.visible() : false;
@@ -332,7 +332,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
                     }
                 }
             }
-            final boolean legacy = broker == null;
+            final boolean legacy = broker == null && registrations.hasRegistrations();
             final boolean hasOn = observed(broker, DrawableLockEvent.On.class);
             final boolean hasAfter = observed(broker, DrawableLockEvent.After.class);
             final boolean oldValue = legacy || hasOn ? drawable.locked() : false;
@@ -424,7 +424,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
                     }
                 }
             }
-            final boolean legacy = broker == null;
+            final boolean legacy = broker == null && registrations.hasRegistrations();
             final boolean hasOn = observed(broker, DrawableGeometryEvent.On.class);
             final boolean hasAfter = observed(broker, DrawableGeometryEvent.After.class);
             final ArtMeshGeometry oldValue = legacy || hasOn ? drawable.geometry() : null;

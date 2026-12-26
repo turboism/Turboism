@@ -6,11 +6,19 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.internal.core.KeybindingService;
+import dev.turboism.internal.core.KeybindingService.BindingChange;
+import dev.turboism.internal.core.KeybindingService.ChangeKind;
+import dev.turboism.internal.core.KeybindingService.ProfileImportPreview;
+import dev.turboism.internal.core.KeybindingService.ProfileValidationError;
+import dev.turboism.internal.core.KeybindingService.ProfileValidationException;
 import dev.turboism.internal.core.KeybindingService.Row;
 import dev.turboism.internal.core.KeybindingService.Scope;
+import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.Registration;
 import java.awt.Color;
+import java.awt.Component;
+import java.awt.Container;
 import java.awt.GraphicsEnvironment;
 import java.awt.Point;
 import java.awt.Rectangle;
@@ -21,13 +29,19 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.text.MessageFormat;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
@@ -139,17 +153,69 @@ class KeybindingsWindowTest {
                     "keybindings.import",
                     "keybindings.import.tooltip",
                     "keybindings.import.title",
+                    "keybindings.import.busy",
+                    "keybindings.import.applying",
+                    "keybindings.import.preview.title",
+                    "keybindings.import.preview.apply",
+                    "keybindings.import.preview.cancel",
+                    "keybindings.import.preview.no-changes",
+                    "keybindings.import.preview.conflicts-warning",
+                    "keybindings.import.preview.section.plugin",
+                    "keybindings.import.preview.section.native",
+                    "keybindings.import.preview.section.custom",
+                    "keybindings.import.preview.value.default",
+                    "keybindings.import.preview.value.none",
+                    "keybindings.import.preview.change.added",
+                    "keybindings.import.preview.change.modified",
+                    "keybindings.import.preview.change.removed",
+                    "keybindings.import.success",
+                    "keybindings.import.success.conflicts",
+                    "keybindings.import.action.show-conflicts",
                     "keybindings.import.error.title",
+                    "keybindings.import.error.symlink-rejected",
+                    "keybindings.import.error.blank-content",
                     "keybindings.import.error.too-large",
+                    "keybindings.import.error.invalid-json",
+                    "keybindings.import.error.unsupported-version",
+                    "keybindings.import.error.invalid-entry",
+                    "keybindings.import.error.builtin-row-id-conflict",
+                    "keybindings.import.error.permission-denied",
+                    "keybindings.import.error.io-read",
                     "keybindings.import.error.failed",
                     "keybindings.export",
                     "keybindings.export.tooltip",
                     "keybindings.export.title",
+                    "keybindings.export.busy",
+                    "keybindings.export.overwrite.title",
+                    "keybindings.export.overwrite.confirm",
+                    "keybindings.export.success",
                     "keybindings.export.error.title",
+                    "keybindings.export.error.permission-denied",
+                    "keybindings.export.error.io-write",
                     "keybindings.export.error.failed",
                     "keybindings.profile.file-filter")) {
                 assertFalse(props.getProperty(requiredKey, "").isBlank(), path + " must define " + requiredKey);
             }
+            assertTrue(
+                    props.getProperty("keybindings.import.preview.conflicts-warning", "")
+                            .contains("{0}"),
+                    path + " keybindings.import.preview.conflicts-warning must reference {0}");
+            assertTrue(
+                    props.getProperty("keybindings.import.success", "").contains("{0}"),
+                    path + " keybindings.import.success must reference {0}");
+            assertTrue(
+                    props.getProperty("keybindings.import.success.conflicts", "")
+                                    .contains("{0}")
+                            && props.getProperty("keybindings.import.success.conflicts", "")
+                                    .contains("{1}"),
+                    path + " keybindings.import.success.conflicts must reference {0} and {1}");
+            assertTrue(
+                    props.getProperty("keybindings.export.overwrite.confirm", "")
+                            .contains("{0}"),
+                    path + " keybindings.export.overwrite.confirm must reference {0}");
+            assertTrue(
+                    props.getProperty("keybindings.export.success", "").contains("{0}"),
+                    path + " keybindings.export.success must reference {0}");
             assertTrue(
                     props.getProperty("keybindings.bind.conflict.message", "").contains("{0}")
                             && props.getProperty("keybindings.bind.conflict.message", "")
@@ -466,15 +532,29 @@ class KeybindingsWindowTest {
         final StubKeybindingService service = new StubKeybindingService(SAMPLE_ROWS);
         service.exportedJson = "{\"version\":1}";
         final AtomicBoolean confirmReset = new AtomicBoolean(false);
+        final AtomicBoolean confirmPreview = new AtomicBoolean(true);
         final List<String> messages = new ArrayList<>();
         final AtomicReference<Path> nextFile = new AtomicReference<>();
+        service.nextPreview = new ProfileImportPreview(
+                List.of(new BindingChange(
+                        Scope.PLUGIN,
+                        "dev.example/run",
+                        "Example Plugin: Run Action",
+                        ChangeKind.MODIFIED,
+                        "Ctrl+S",
+                        "F6")),
+                List.of(),
+                List.of(),
+                0);
         final KeybindingsWindow window = new KeybindingsWindow(
                 i18n,
                 service,
                 (owner, title) -> null,
                 (owner, title, message) -> confirmReset.get(),
                 (owner, title, message) -> messages.add(title + ": " + message),
-                (owner, title, save) -> nextFile.get());
+                (owner, title, save) -> nextFile.get(),
+                Runnable::run,
+                (owner, preview) -> confirmPreview.get());
 
         final Path exportTarget = tempDir.resolve("exported");
         final Path oversizedFile = tempDir.resolve("too-big.json");
@@ -489,6 +569,7 @@ class KeybindingsWindowTest {
                 final JButton resetAllButton = (JButton) get(window, "resetAll");
                 final JButton exportButton = (JButton) get(window, "exportProfile");
                 final JButton importButton = (JButton) get(window, "importProfile");
+                final ActionFeedback feedback = (ActionFeedback) get(window, "feedback");
 
                 // Reset All declined -> no call
                 resetAllButton.doClick();
@@ -499,11 +580,13 @@ class KeybindingsWindowTest {
                 resetAllButton.doClick();
                 assertEquals(1, service.resetAllCalls.get());
 
-                // Export appends .json when missing and writes exported JSON
+                // Export appends .json when missing, writes exported JSON, and shows success path
                 nextFile.set(exportTarget);
                 exportButton.doClick();
                 final Path written = tempDir.resolve("exported.json");
                 assertTrue(Files.exists(written));
+                assertTrue(feedback.isSuccessTone());
+                assertTrue(feedback.statusText().contains("exported.json"), feedback.statusText());
                 try {
                     assertEquals("{\"version\":1}", Files.readString(written, StandardCharsets.UTF_8));
                 } catch (Exception failure) {
@@ -516,15 +599,366 @@ class KeybindingsWindowTest {
                 assertTrue(service.importedPayloads.isEmpty());
                 assertEquals(1, messages.size());
                 assertTrue(messages.get(0).contains("256 KiB"), messages.get(0));
+                assertTrue(feedback.isErrorTone());
 
-                // Valid import passes JSON through to service
+                // Valid import previews then passes JSON through to service on confirmation
                 nextFile.set(validImport);
                 importButton.doClick();
                 assertEquals(List.of("{\"version\":1}"), service.importedPayloads);
+                assertTrue(feedback.isSuccessTone());
             } finally {
+                window.close();
                 dialog.dispose();
             }
         });
+    }
+
+    @Test
+    void importPreviewCancellationPreservesBindingsAndPreviewDialogDisablesApplyWhenNoChanges(
+            @TempDir final Path tempDir) throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
+        final PluginLocalization i18n =
+                loadLocalization("META-INF/turboism/i18n/messages_en.properties", Locale.ENGLISH);
+        final StubKeybindingService service = new StubKeybindingService(SAMPLE_ROWS);
+        service.nextPreview = new ProfileImportPreview(
+                List.of(new BindingChange(
+                        Scope.PLUGIN,
+                        "dev.example/run",
+                        "Example Plugin: Run Action",
+                        ChangeKind.MODIFIED,
+                        "Ctrl+S",
+                        "F6")),
+                List.of(),
+                List.of(),
+                2);
+        final Path validImport = tempDir.resolve("profile.json");
+        Files.writeString(validImport, "{\"version\":1}");
+        final AtomicReference<ProfileImportPreview> capturedPreview = new AtomicReference<>();
+
+        final KeybindingsWindow window = new KeybindingsWindow(
+                i18n,
+                service,
+                (owner, title) -> null,
+                (owner, title, message) -> false,
+                (owner, title, message) -> {},
+                (owner, title, save) -> validImport,
+                Runnable::run,
+                (owner, preview) -> {
+                    capturedPreview.set(preview);
+                    return false;
+                });
+
+        SwingUtilities.invokeAndWait(() -> {
+            final JDialog dialog = window.createDialog();
+            try {
+                window.refresh();
+                final JButton importButton = (JButton) get(window, "importProfile");
+                final ActionFeedback feedback = (ActionFeedback) get(window, "feedback");
+
+                importButton.doClick();
+                assertNotNull(capturedPreview.get());
+                assertTrue(service.importedPayloads.isEmpty(), "cancelled preview must not apply import");
+                assertTrue(feedback.isIdleTone());
+
+                // Verify createImportPreviewDialog disables Apply when there are no changes
+                final JDialog emptyPreview =
+                        window.createImportPreviewDialog(dialog, ProfileImportPreview.empty(), new boolean[] {false});
+                try {
+                    final JButton apply = findButton(emptyPreview, "Apply changes");
+                    assertNotNull(apply);
+                    assertFalse(apply.isEnabled(), "Apply button must be disabled when preview has no changes");
+                } finally {
+                    emptyPreview.dispose();
+                }
+
+                // Verify createImportPreviewDialog enables Apply when there are changes
+                final JDialog populatedPreview =
+                        window.createImportPreviewDialog(dialog, service.nextPreview, new boolean[] {false});
+                try {
+                    final JButton apply = findButton(populatedPreview, "Apply changes");
+                    assertNotNull(apply);
+                    assertTrue(apply.isEnabled(), "Apply button must be enabled when preview has changes");
+                } finally {
+                    populatedPreview.dispose();
+                }
+            } finally {
+                window.close();
+                dialog.dispose();
+            }
+        });
+    }
+
+    @Test
+    void importWithConflictsShowsSuccessActionButtonThatFiltersConflicts(@TempDir final Path tempDir) throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
+        final PluginLocalization i18n =
+                loadLocalization("META-INF/turboism/i18n/messages_en.properties", Locale.ENGLISH);
+        final StubKeybindingService service = new StubKeybindingService(SAMPLE_ROWS);
+        service.nextPreview = new ProfileImportPreview(
+                List.of(new BindingChange(
+                        Scope.PLUGIN, "dev.example/run", "Example Plugin: Run Action", ChangeKind.ADDED, "", "Ctrl+S")),
+                List.of(),
+                List.of(),
+                2);
+        final Path validImport = tempDir.resolve("conflicts.json");
+        Files.writeString(validImport, "{\"version\":1}");
+
+        final KeybindingsWindow window = new KeybindingsWindow(
+                i18n,
+                service,
+                (owner, title) -> null,
+                (owner, title, message) -> true,
+                (owner, title, message) -> {},
+                (owner, title, save) -> validImport,
+                Runnable::run,
+                (owner, preview) -> true);
+
+        SwingUtilities.invokeAndWait(() -> {
+            final JDialog dialog = window.createDialog();
+            try {
+                window.refresh();
+                final JTable table = (JTable) get(window, "table");
+                final JCheckBox conflictsOnly = (JCheckBox) get(window, "conflictsOnly");
+                final JButton importButton = (JButton) get(window, "importProfile");
+                final ActionFeedback feedback = (ActionFeedback) get(window, "feedback");
+
+                assertEquals(4, table.getRowCount());
+                importButton.doClick();
+
+                assertTrue(feedback.isSuccessTone());
+                assertTrue(feedback.statusText().contains("1"), feedback.statusText());
+                assertTrue(feedback.statusText().contains("2"), feedback.statusText());
+                assertTrue(feedback.actionButton().isVisible());
+                assertEquals("Show conflicts", feedback.actionButton().getText());
+
+                feedback.actionButton().doClick();
+                assertTrue(conflictsOnly.isSelected());
+                assertEquals(3, table.getRowCount());
+            } finally {
+                window.close();
+                dialog.dispose();
+            }
+        });
+    }
+
+    @Test
+    void exportToExistingFilePromptsOverwriteAndRespectsCancellation(@TempDir final Path tempDir) throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
+        final PluginLocalization i18n =
+                loadLocalization("META-INF/turboism/i18n/messages_en.properties", Locale.ENGLISH);
+        final StubKeybindingService service = new StubKeybindingService(SAMPLE_ROWS);
+        service.exportedJson = "{\"version\":1,\"exported\":true}";
+        final Path existing = tempDir.resolve("existing.json");
+        Files.writeString(existing, "ORIGINAL_CONTENT", StandardCharsets.UTF_8);
+
+        final AtomicBoolean allowOverwrite = new AtomicBoolean(false);
+        final AtomicReference<String> overwritePrompt = new AtomicReference<>("");
+        final KeybindingsWindow window = new KeybindingsWindow(
+                i18n,
+                service,
+                (owner, title) -> null,
+                (owner, title, message) -> {
+                    overwritePrompt.set(message);
+                    return allowOverwrite.get();
+                },
+                (owner, title, message) -> {},
+                (owner, title, save) -> existing,
+                Runnable::run,
+                (owner, preview) -> true);
+
+        SwingUtilities.invokeAndWait(() -> {
+            final JDialog dialog = window.createDialog();
+            try {
+                window.refresh();
+                final JButton exportButton = (JButton) get(window, "exportProfile");
+                final ActionFeedback feedback = (ActionFeedback) get(window, "feedback");
+
+                // Declining overwrite keeps original file untouched
+                exportButton.doClick();
+                assertTrue(overwritePrompt.get().contains("existing.json"), overwritePrompt.get());
+                try {
+                    assertEquals("ORIGINAL_CONTENT", Files.readString(existing, StandardCharsets.UTF_8));
+                } catch (Exception failure) {
+                    throw new AssertionError(failure);
+                }
+                assertTrue(feedback.isIdleTone());
+
+                // Confirming overwrite replaces file atomically and shows path in success state
+                allowOverwrite.set(true);
+                exportButton.doClick();
+                try {
+                    assertEquals(
+                            "{\"version\":1,\"exported\":true}", Files.readString(existing, StandardCharsets.UTF_8));
+                } catch (Exception failure) {
+                    throw new AssertionError(failure);
+                }
+                assertTrue(feedback.isSuccessTone());
+                assertTrue(feedback.statusText().contains("existing.json"), feedback.statusText());
+            } finally {
+                window.close();
+                dialog.dispose();
+            }
+        });
+    }
+
+    @Test
+    void importReportsDistinctLocalizedErrorsForSymlinkValidationAndPermissionFailures(@TempDir final Path tempDir)
+            throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
+        final PluginLocalization i18n =
+                loadLocalization("META-INF/turboism/i18n/messages_en.properties", Locale.ENGLISH);
+        final StubKeybindingService service = new StubKeybindingService(SAMPLE_ROWS);
+        final List<String> messages = new ArrayList<>();
+        final AtomicReference<Path> nextFile = new AtomicReference<>();
+
+        final KeybindingsWindow window = new KeybindingsWindow(
+                i18n,
+                service,
+                (owner, title) -> null,
+                (owner, title, message) -> true,
+                (owner, title, message) -> messages.add(message),
+                (owner, title, save) -> nextFile.get(),
+                Runnable::run,
+                (owner, preview) -> true);
+
+        final Path target = tempDir.resolve("target.json");
+        Files.writeString(target, "{\"version\":1}", StandardCharsets.UTF_8);
+        final Path symlink = tempDir.resolve("link.json");
+        Files.createSymbolicLink(symlink, target);
+
+        SwingUtilities.invokeAndWait(() -> {
+            final JDialog dialog = window.createDialog();
+            try {
+                window.refresh();
+                final JButton importButton = (JButton) get(window, "importProfile");
+                final ActionFeedback feedback = (ActionFeedback) get(window, "feedback");
+
+                // Symlink rejected
+                nextFile.set(symlink);
+                importButton.doClick();
+                assertTrue(feedback.isErrorTone());
+
+                // All structured validation error codes produce distinct localized messages
+                nextFile.set(target);
+                for (final ProfileValidationError error : ProfileValidationError.values()) {
+                    service.previewFailure = new ProfileValidationException(error, "detail-" + error);
+                    importButton.doClick();
+                    assertTrue(feedback.isErrorTone());
+                }
+
+                // AccessDeniedException produces permission-denied error
+                service.previewFailure = new java.io.UncheckedIOException(new AccessDeniedException(target.toString()));
+                importButton.doClick();
+                assertTrue(feedback.isErrorTone());
+
+                // Also verify direct non-existent file produces io-read error
+                service.previewFailure = null;
+                nextFile.set(tempDir.resolve("missing.json"));
+                importButton.doClick();
+                assertTrue(feedback.isErrorTone());
+
+                final Set<String> uniqueMessages = new HashSet<>(messages);
+                assertEquals(
+                        messages.size(),
+                        uniqueMessages.size(),
+                        "each error category must produce a distinct localized message: " + messages);
+                assertTrue(service.importedPayloads.isEmpty());
+            } finally {
+                window.close();
+                dialog.dispose();
+            }
+        });
+    }
+
+    @Test
+    void asyncSlowTransferKeepsEdtResponsiveLocksControlsAndHandlesWindowCloseSafely(@TempDir final Path tempDir)
+            throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
+        final PluginLocalization i18n =
+                loadLocalization("META-INF/turboism/i18n/messages_en.properties", Locale.ENGLISH);
+        final StubKeybindingService service = new StubKeybindingService(SAMPLE_ROWS);
+        final CountDownLatch workerStarted = new CountDownLatch(1);
+        final CountDownLatch releaseWorker = new CountDownLatch(1);
+        final CountDownLatch workerFinished = new CountDownLatch(1);
+        service.onPreviewHook = () -> {
+            workerStarted.countDown();
+            try {
+                releaseWorker.await(5, TimeUnit.SECONDS);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            } finally {
+                workerFinished.countDown();
+            }
+        };
+        final Path validImport = tempDir.resolve("slow.json");
+        Files.writeString(validImport, "{\"version\":1}", StandardCharsets.UTF_8);
+
+        final ExecutorService serial =
+                RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName("test-keybindings-transfer"));
+        final AtomicBoolean previewShown = new AtomicBoolean(false);
+        final KeybindingsWindow window = new KeybindingsWindow(
+                i18n,
+                service,
+                (owner, title) -> null,
+                (owner, title, message) -> true,
+                (owner, title, message) -> {},
+                (owner, title, save) -> validImport,
+                serial,
+                (owner, preview) -> {
+                    previewShown.set(true);
+                    return true;
+                });
+
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                window.createDialog();
+                window.refresh();
+                final JButton importButton = (JButton) get(window, "importProfile");
+                final JButton exportButton = (JButton) get(window, "exportProfile");
+                final JButton resetAllButton = (JButton) get(window, "resetAll");
+                final JTable table = (JTable) get(window, "table");
+                final ActionFeedback feedback = (ActionFeedback) get(window, "feedback");
+
+                importButton.doClick();
+
+                // EDT returned immediately; controls are locked and feedback is busy
+                assertTrue(window.isTransferInProgress());
+                assertFalse(importButton.isEnabled());
+                assertFalse(exportButton.isEnabled());
+                assertFalse(resetAllButton.isEnabled());
+                assertFalse(table.isEnabled());
+                assertTrue(feedback.progressBar().isVisible());
+                assertTrue(feedback.progressBar().isIndeterminate());
+            });
+
+            assertTrue(workerStarted.await(5, TimeUnit.SECONDS), "worker should start off the EDT");
+
+            // Closing the window mid-transfer must not throw when the worker later completes
+            window.close();
+            releaseWorker.countDown();
+            assertTrue(workerFinished.await(5, TimeUnit.SECONDS));
+            SwingUtilities.invokeAndWait(() -> {});
+            assertFalse(previewShown.get(), "closed window must not show late preview dialog");
+            assertTrue(service.importedPayloads.isEmpty());
+        } finally {
+            releaseWorker.countDown();
+            serial.shutdownNow();
+        }
+    }
+
+    private static JButton findButton(final Container root, final String text) {
+        for (final Component child : root.getComponents()) {
+            if (child instanceof JButton button && text.equals(button.getText())) {
+                return button;
+            }
+            if (child instanceof Container container) {
+                final JButton found = findButton(container, text);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
     }
 
     private static String tooltipAtRow(final JTable table, final int row) {
@@ -582,6 +1016,9 @@ class KeybindingsWindowTest {
         List<Row> rows;
         boolean failMutations;
         String exportedJson = "{}";
+        ProfileImportPreview nextPreview = ProfileImportPreview.empty();
+        RuntimeException previewFailure;
+        Runnable onPreviewHook;
         final List<String> boundCalls = new ArrayList<>();
         final AtomicInteger resetAllCalls = new AtomicInteger();
         final List<String> importedPayloads = new ArrayList<>();
@@ -638,6 +1075,14 @@ class KeybindingsWindowTest {
         public String exportProfileJson() {
             if (failMutations) throw new IllegalStateException("secret-internal-detail");
             return exportedJson;
+        }
+
+        @Override
+        public ProfileImportPreview previewImportProfileJson(final String json) {
+            if (onPreviewHook != null) onPreviewHook.run();
+            if (previewFailure != null) throw previewFailure;
+            if (failMutations) throw new IllegalArgumentException("secret-internal-detail");
+            return nextPreview;
         }
 
         @Override
