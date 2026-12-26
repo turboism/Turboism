@@ -296,7 +296,7 @@ final class PythonEventAffinityAndGovernanceIntegrationTest {
                                     1L));
                     failedLatch.countDown();
                 },
-                Duration.ofMillis(300));
+                Duration.ofMillis(500));
 
         final RuntimeEventBroker.Owner owner = broker.admit("test.async.governance");
         final PluginEventOwnerKey ownerKey = owner.key();
@@ -339,14 +339,14 @@ final class PythonEventAffinityAndGovernanceIntegrationTest {
                     seq = event.operation.sequence
                     # Sequences 100..199 simulate slow callbacks; 200+ are fast.
                     if 100 <= seq < 200:
-                        time.sleep(0.40)
+                        time.sleep(0.65)
                     with LOG.open("a", encoding="utf-8") as fh:
                         fh.write("op:" + str(seq) + "\\n")
 
                 @subscribe_event(PluginLifecycleEvent.Before)
                 def on_critical_lifecycle(event):
                     if event.plugin_id.startswith("slow"):
-                        time.sleep(0.40)
+                        time.sleep(0.65)
                     with LOG.open("a", encoding="utf-8") as fh:
                         fh.write("lifecycle:" + event.plugin_id + "\\n")
 
