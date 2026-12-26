@@ -3683,8 +3683,16 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
                     {
                         "schemaVersion": 1,
                         "entries": [
-                            {"owner": "dev/turboism/sdk/cubism/A", "method": "foo", "readOnly": True},
-                            {"owner": "dev/turboism/sdk/cubism/A", "method": "foo", "readOnly": False},
+                            {
+                                "owner": "dev/turboism/sdk/cubism/A",
+                                "method": "foo",
+                                "readOnly": True,
+                            },
+                            {
+                                "owner": "dev/turboism/sdk/cubism/A",
+                                "method": "foo",
+                                "readOnly": False,
+                            },
                         ],
                     }
                 ),
@@ -3699,7 +3707,11 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
                     {
                         "schemaVersion": 1,
                         "entries": [
-                            {"owner": "dev/turboism/sdk/cubism/A", "method": "foo", "readOnly": True},
+                            {
+                                "owner": "dev/turboism/sdk/cubism/A",
+                                "method": "foo",
+                                "readOnly": True,
+                            },
                             {
                                 "owner": "dev/turboism/sdk/cubism/A",
                                 "method": "foo",
@@ -3771,9 +3783,7 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
             validate_manifest=True,
         )
 
-        raw_manifest = json.loads(
-            gen.DEFAULT_READ_ONLY_MANIFEST_PATH.read_text(encoding="utf-8")
-        )
+        raw_manifest = json.loads(gen.DEFAULT_READ_ONLY_MANIFEST_PATH.read_text(encoding="utf-8"))
 
         with tempfile.TemporaryDirectory() as tmp:
             # 2. Stale entry causes fail-closed validation failure
@@ -3884,9 +3894,7 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
             gen.render_python_sdk_package(admitted, members, constants_by_owner, pkg_out)
 
             saved_modules = {
-                k: v
-                for k, v in sys.modules.items()
-                if k == "turboism" or k.startswith("turboism.")
+                k: v for k, v in sys.modules.items() if k == "turboism" or k.startswith("turboism.")
             }
             for k in list(saved_modules):
                 sys.modules.pop(k, None)
@@ -3943,10 +3951,16 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
                         recorded_ids,
                         [
                             expected_method_ids[
-                                ("dev/turboism/sdk/cubism/model/AnimationDocument", "relinkResource")
+                                (
+                                    "dev/turboism/sdk/cubism/model/AnimationDocument",
+                                    "relinkResource",
+                                )
                             ],
                             expected_method_ids[
-                                ("dev/turboism/sdk/cubism/motionsync/MotionSyncService", "controlOwAudio")
+                                (
+                                    "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+                                    "controlOwAudio",
+                                )
                             ],
                             expected_method_ids[
                                 ("dev/turboism/sdk/cubism/owmotion/OwMotionService", "previewPlay")
@@ -3955,7 +3969,10 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
                                 ("dev/turboism/sdk/cubism/owmotion/OwMotionService", "previewStop")
                             ],
                             expected_method_ids[
-                                ("dev/turboism/sdk/cubism/owuserdata/OwUserDataService", "unloadUserData")
+                                (
+                                    "dev/turboism/sdk/cubism/owuserdata/OwUserDataService",
+                                    "unloadUserData",
+                                )
                             ],
                             expected_method_ids[
                                 (

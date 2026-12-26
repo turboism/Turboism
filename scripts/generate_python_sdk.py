@@ -1360,7 +1360,9 @@ def load_read_only_manifest(
         if not isinstance(method, str) or not method:
             raise ValueError(f"Manifest {path} entry #{idx} has invalid 'method': {method!r}")
         if not isinstance(read_only, bool):
-            raise ValueError(f"Manifest {path} entry #{idx} has non-boolean 'readOnly': {read_only!r}")
+            raise ValueError(
+                f"Manifest {path} entry #{idx} has non-boolean 'readOnly': {read_only!r}"
+            )
         if descriptor is not None:
             if not isinstance(descriptor, str) or not descriptor.startswith("("):
                 raise ValueError(
@@ -1843,9 +1845,7 @@ def collect_sdk_model(
                 f"Stale entries in read-only manifest ({len(stale_keys)}):\n{formatted_stale}"
             )
         if unclassified_cubism:
-            formatted_unclassified = "\n".join(
-                f"  - {sig}" for sig in sorted(unclassified_cubism)
-            )
+            formatted_unclassified = "\n".join(f"  - {sig}" for sig in sorted(unclassified_cubism))
             errors.append(
                 "Unclassified non-void dev.turboism.sdk.cubism.* methods not covered by "
                 f"safe default rules or read-only manifest ({len(unclassified_cubism)}):\n"
