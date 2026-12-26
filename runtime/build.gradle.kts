@@ -664,6 +664,14 @@ val admissionUnitTests by
         val buildMetadata = rootProject.extra["turboismBuildMetadata"] as Map<String, String>
         testClassesDirs = sourceSets.test.get().output.classesDirs
         classpath = sourceSets.test.get().runtimeClasspath
+        inputs.files(
+            rootProject.file("packaging/release-plugins.txt"),
+            rootProject.file("README.md"),
+            rootProject.file("docs/en/README.md"),
+            rootProject.file("docs/zh/README.md"),
+            rootProject.file("docs/ja/README.md"),
+            rootProject.file("docs/ko/README.md"),
+        )
         useJUnitPlatform()
         maxParallelForks = runtimeTestParallelForks
         // Host-structure AST inspection and CanonicalRgbaImage large-image tests exceed Gradle's

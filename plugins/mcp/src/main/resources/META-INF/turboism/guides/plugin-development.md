@@ -1,7 +1,7 @@
 # Turboism Plugin Development Guide (Turboism MCP)
 
 Use this guide to choose, write, package, test, install, enable, and submit a Turboism plugin.
-Official documentation and the public SDK are authoritative. The repository runtime source defines Python runtime behavior when the public documentation site does not cover it.
+Official documentation and the public SDK are authoritative. Full-lifecycle Python plugins and Python scripts require Turboism Beta `0.70.17+` (Stable `0.70.16` does not include the Python runtime) and are documented on the Beta documentation channel; the repository runtime source defines any runtime detail not yet covered on the documentation site.
 Read the linked official pages before you fix API details, versions, or manifests.
 
 ## Official sources
@@ -12,10 +12,13 @@ Read the linked official pages before you fix API details, versions, or manifest
 | [LLM coding context](https://turboism.dev/docs/en/build-a-plugin/llm-coding-context) | Vendor-neutral brief, project boundaries, and verification expectations. |
 | [Quick start](https://turboism.dev/docs/en/build-a-plugin/quick-start) | Standalone Java plugin template setup and minimal skeleton. |
 | [Build your first plugin](https://turboism.dev/docs/en/build-a-plugin/first-plugin) | Guided Java plugin tutorial from template to installed, tested plugin. |
+| [Python SDK & Plugins (Beta 0.70.17+)](https://turboism.dev/docs/en/beta/build-a-plugin/python-sdk) | Full-lifecycle Python plugins, dedicated CPython workers, manifest tiers, and sandbox boundaries. |
+| [Build your first Python plugin (Beta 0.70.17+)](https://turboism.dev/docs/en/beta/build-a-plugin/python-first-plugin) | Guided Python plugin tutorial from template to installed ZIP package. |
 | [Plugin interfaces](https://turboism.dev/docs/en/build-a-plugin/plugin-interfaces) | Services, actions, menus, settings, and events. |
 | [Plugin manifest and packaging](https://turboism.dev/docs/en/build-a-plugin/manifest) | Java plugin descriptor schema, permissions, resources, i18n, and packaging. |
 | [Key mechanisms](https://turboism.dev/docs/en/build-a-plugin/key-mechanisms/lifecycle-and-cleanup) | Lifecycle, cleanup, permissions, availability, threads, tasks, and load failures. |
-| [SDK API guide](https://turboism.dev/docs/en/reference/sdk-api) | Public SDK architecture, object model, and version admission. |
+| [SDK API guide (Stable)](https://turboism.dev/docs/en/reference/sdk-api) | Public SDK architecture, object model, and version admission for Stable releases. |
+| [SDK API guide (Beta)](https://turboism.dev/docs/en/beta/reference/sdk-api) | Public SDK architecture, Python API floors (`0.70.17+`), and Beta additions. |
 | [Plugin template](https://github.com/turboism/turboism-plugin-template) | Standalone Java plugin project template. |
 | [Python plugin template](https://github.com/turboism/turboism-python-plugin-template) | Standalone Python plugin project template. |
 | [SDK source and plugin author guide](https://github.com/turboism/Turboism/tree/main/sdk) | Public SDK modules, contracts, and repository annotations. |
@@ -50,7 +53,7 @@ Confirm the requested path before you scaffold a project.
   3. The `TURBOISM_PYTHON_EXECUTABLE` environment variable.
   4. `python3` or `python` on the system `PATH`.
 - Set `-Dturboism.python.enabled=false` to disable the Python host.
-- Run one worker process for Python operations. Workers use authenticated local IPC, MessagePack frames, and shared-memory arrays.
+- Every full-lifecycle Python plugin runs in its own dedicated companion CPython worker process bound to the plugin's disposable lifecycle scope. One-shot Python scripts with elevated OS permissions also spawn a dedicated worker via `spawnWorker`, while standard scripts share a managed worker. All workers use authenticated local IPC, MessagePack frames, and shared-memory arrays.
 - Python objects use snake_case wrappers over the generated Java SDK. Install the generated package for full type hints in an external editor.
 
 ### 2.2 Install the Python SDK
@@ -115,22 +118,30 @@ Legacy `schemaVersion: 2` manifests remain supported: top-level `hotReload`, str
 
 | Field | Required | Type and rules |
 | :--- | :--- | :--- |
+| `format` | No | Canonical manifest format `"turboism.plugin.meta"` (admitted in schema `2`–`5`; defaults to `"turboism.plugin.meta"` when omitted). |
 | `schemaVersion` | Yes | Integer `2` through `5`. Schema `2` normalizes legacy shorthand (`hotReload`, string `permissions`/`authors`, `versionRange`/`optional`). |
 | `id` | Yes | Stable dotted plugin identifier, 1–128 characters. Use reverse-domain style, such as `dev.example.angle-tools`. |
 | `name` | Yes | Display name, 1–256 characters. |
 | `version` | Yes | Plugin version string, 1–128 characters. Use SemVer for releases. |
-| `language` | Yes | `"py"`. |
+| `language` | Yes | `"py"` or `"python"`. |
 | `entry` | Yes | Relative path to the entry `.py` file. Append `:Symbol` to select an entry attribute. |
 | `description` | No | Short description, up to 2048 characters. |
-| `turboismApi` | No | API range. Default is `[0.70.0,1.0.0)`. Use the minimum API that provides every member you call. |
-| `authors` | No | List of `{name, email}` objects (or string shorthand in schema `2`). |
+| `turboismApi` | No | API range. Default is `[0.70.0,1.0.0)`. Use `[0.70.17,)` or higher for Python runtime compatibility and the minimum API that provides every member you call. |
+| `authors` | No | List of `{name, email}` objects (or string shorthand in schema `2` only). |
 | `license` | No | License text or identifier. Default is `Unspecified`. |
 | `website` | No | Project URL, up to 1024 characters. |
-| `permissions` | No | List of `{id, scope, reason}` objects (or permission ID string shorthand in schema `2`). |
-| `dependencies` | No | List of dependency objects (`{id, version, type, ordering}`, or `{id, versionRange, optional}` in schema `2`). |
-| `hotReload` | No | Top-level boolean shorthand in schema `2` (canonical schemas use `lifecycle.hotReload`). Default is `false`. |
+| `permissions` | No | List of `{id, scope, reason}` objects (or permission ID string shorthand in schema `2` only). |
+| `capabilities` | No | Optional list of declared capability identifiers (schema `2`–`5`). |
+| `dependencies` | No | List of dependency objects (`{id, version, type, ordering, reason}`, or `{id, versionRange, optional}` in schema `2` only). |
+| `lifecycle` | No | Canonical `{hotReload}` boolean object (default `false`; required form for hot reload in schema `3`–`5` and cannot be combined with top-level `hotReload`). |
+| `hotReload` | No | Legacy top-level boolean shorthand accepted in schema `2` only (use `lifecycle.hotReload` in schema `3`–`5`). Default is `false`. |
 | `environment` | No | `{requiresCubism, ui}` object. Default is `{requiresCubism: true, ui: "swing"}`. |
 | `python` | No | Optional `{requiresPython, vendorDir}` object. `requiresPython` is a version specifier string (1–128 characters); `vendorDir` is a relative directory inside the plugin (1–512 characters; defaults to `vendor` if present). Unknown keys inside `python` are rejected. |
+| `category` | Yes (v3+) | Lowercase kebab-case token (2–32 characters), e.g. `"modeling"` or `"workflow"`. Required when `schemaVersion` is `3`, `4`, or `5`. |
+| `tags` | No | Up to 12 lowercase kebab-case tokens (2–32 characters), admitted in schema `3`–`5`. |
+| `eventExports` | No | Public cross-plugin event declarations (`{id, contractVersion, eventType}`), admitted in schema `4`–`5`. |
+| `eventImports` | No | Consumed cross-plugin event declarations (`{provider, eventId, contractVersion, eventType, required}`), admitted in schema `4`–`5`. |
+| `eventContracts` | No | Embedded public event contract artifacts (`{id, version, artifact, sha256}`), admitted in schema `5`. |
 
 - Use canonical permission IDs only. The runtime validates each ID against the public permission catalog.
 - Put `id` values in `dependencies` in the standard dotted plugin-ID form.
@@ -233,7 +244,7 @@ Compress-Archive -Path .\my-python-plugin -DestinationPath .\angle-tools.zip
 - Exclude `.git`, `.venv`, `__pycache__`, editor state, and build caches.
 - The ZIP must contain UTF-8 safe relative paths only. Reject traversal, absolute paths, duplicate names, and symlinks.
 - The ZIP installer validates `language`, `plugin.json`, `turboismApi`, and the entry file before install.
-- Include `README.md` when the Plugin Details view should show usage notes. Supported names include `README_zh.md`, `README.md`, `readme.md`, and `README.txt`.
+- Include `README.md` when the Plugin Details view should show usage notes. Supported names include `README_zh.md`, `README_ja.md`, `README_ko.md`, `README.md`, `readme.md`, and `README.txt`.
 
 ### 4.2 Install, enable, and verify
 
@@ -394,7 +405,7 @@ Keep these Java contracts:
 - Follow the wizard instructions for the current accepted package types.
 - Submit Python plugins through [the Plugin Directory submission wizard](https://turboism.dev/plugins/submit) by uploading a Python ZIP package directly or importing a published GitHub Release asset.
 - The Plugin Directory uses curated review. Submission does not guarantee listing, endorsement, or security certification.
-- For first-party plugins in this repository, use [docs/RELEASING.md](../../docs/RELEASING.md) and the Plugin Directory publication workflow.
+- For first-party plugins in this repository, use [docs/RELEASING.md](https://github.com/turboism/Turboism/blob/main/docs/RELEASING.md) and the Plugin Directory publication workflow.
 - Ask the user for confirmation before uploading a package to an external service.
 
 ## 8. Delivery checklist
