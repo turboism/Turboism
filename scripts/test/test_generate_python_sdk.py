@@ -158,7 +158,8 @@ class GeneratePythonSdkUnitTest(unittest.TestCase):
             }
         )
         self.assertEqual(
-            gen.decode_constant_value(cp, 2, "Ljava/lang/String;"), "'turboism.cubism.model.read'"
+            gen.decode_constant_value(cp, 2, "Ljava/lang/String;"),
+            "'turboism.cubism.model.read'",
         )
         self.assertEqual(gen.decode_constant_value(cp, 3, "Z"), "True")
         self.assertEqual(gen.decode_constant_value(cp, 4, "Z"), "False")
@@ -190,7 +191,9 @@ class GeneratePythonSdkUnitTest(unittest.TestCase):
             gen.validate_c3_mro(classes, emitted, kinds)
         self.assertIn("MRO conflict", str(ctx.exception))
 
-    def test_topological_sort_orders_bases_before_subclasses_and_detects_cycles(self) -> None:
+    def test_topological_sort_orders_bases_before_subclasses_and_detects_cycles(
+        self,
+    ) -> None:
         sub = _make_class("dev/turboism/sdk/A_Sub")
         base = _make_class("dev/turboism/sdk/Z_Base")
         ordered = gen.topological_sort_classes(
@@ -273,6 +276,7 @@ class GeneratePythonSdkUnitTest(unittest.TestCase):
                     SdkException,
                     SdkObject,
                     SdkRecord,
+                    _is_handle_proxy_class,
                 )
                 from turboism.action import ActionRegistry
                 from turboism.config import PluginConfigChangedEvent
@@ -281,12 +285,14 @@ class GeneratePythonSdkUnitTest(unittest.TestCase):
                 from turboism.cubism.command import (
                     EditorExternalAppSettingsRequest,
                     EditorModelingStatisticsRequest,
+                    EditorParameterizedRequest,
                 )
                 from turboism.cubism.edit import (
                     EditCancelledException,
                     EditSessionException,
                     EditUnavailableException,
                 )
+                from turboism.cubism.event import ParameterValueEvent
                 from turboism.cubism.mesh.automesh import AutoMeshResult
                 from turboism.cubism.model import (
                     Deformer,
@@ -328,15 +334,23 @@ class GeneratePythonSdkUnitTest(unittest.TestCase):
                 self.assertTrue(issubclass(BackupSyncTarget.Noop, BackupSyncTarget))
                 self.assertIsInstance(BackupSyncTarget.Noop.INSTANCE, BackupSyncTarget)
 
-                # Records remain isolated from SdkObject handle inheritance but keep inherited default methods
-                for rec_cls in (
-                    RuntimeSettings,
-                    ActionRegistry.SimpleAction,
-                    EditorExternalAppSettingsRequest,
-                    EditorModelingStatisticsRequest,
+                # Records inherit SdkRecord first plus any admitted Java interfaces, while remaining
+                # excluded from remote handle proxy classification.
+                self.assertTrue(issubclass(RuntimeSettings, SdkRecord))
+                self.assertFalse(issubclass(RuntimeSettings, SdkObject))
+                self.assertFalse(_is_handle_proxy_class(RuntimeSettings))
+                for rec_cls, expected_iface in (
+                    (ActionRegistry.SimpleAction, ActionRegistry.Action),
+                    (EditorExternalAppSettingsRequest, EditorParameterizedRequest),
+                    (EditorModelingStatisticsRequest, EditorParameterizedRequest),
+                    (ParameterValueEvent.On, ParameterValueEvent),
                 ):
                     self.assertTrue(issubclass(rec_cls, SdkRecord))
-                    self.assertFalse(issubclass(rec_cls, SdkObject))
+                    self.assertTrue(issubclass(rec_cls, expected_iface))
+                    self.assertFalse(_is_handle_proxy_class(rec_cls))
+                    self.assertIs(rec_cls._invoke, SdkRecord._invoke)
+                    self.assertIs(rec_cls._invoke_overload, SdkRecord._invoke_overload)
+                self.assertTrue(issubclass(ParameterValueEvent.On, TurboismEvent))
                 self.assertTrue(hasattr(ActionRegistry.SimpleAction, "default_shortcut"))
                 self.assertTrue(hasattr(EditorExternalAppSettingsRequest, "command_id"))
                 self.assertTrue(hasattr(EditorModelingStatisticsRequest, "command_id"))
@@ -380,9 +394,10 @@ class GeneratePythonSdkUnitTest(unittest.TestCase):
                                 m.access & (ACC_STATIC | ACC_BRIDGE | ACC_SYNTHETIC)
                             ):
                                 continue
-                            if m.name in ("<init>", "<clinit>") or not gen.descriptor_allowed(
-                                m.descriptor, by_name
-                            ):
+                            if m.name in (
+                                "<init>",
+                                "<clinit>",
+                            ) or not gen.descriptor_allowed(m.descriptor, by_name):
                                 continue
                             snake = gen.to_snake_case(m.name)
                             if snake in rec_comps and m.descriptor.startswith("()"):
@@ -417,9 +432,10 @@ class GeneratePythonSdkUnitTest(unittest.TestCase):
                 self.assertGreaterEqual(total_constants, 128)
 
                 perm_consts = [k for k in PermissionIds.__dict__ if k.isupper()]
-                self.assertEqual(len(perm_consts), 56)
+                self.assertEqual(len(perm_consts), 59)
                 self.assertEqual(
-                    PermissionIds.TURBOISM_CUBISM_MODEL_READ, "turboism.cubism.model.read"
+                    PermissionIds.TURBOISM_CUBISM_MODEL_READ,
+                    "turboism.cubism.model.read",
                 )
             finally:
                 sys.path.remove(str(pkg_out))
@@ -458,7 +474,9 @@ def _make_member(
 
 
 class GeneratePythonSdkTest(unittest.TestCase):
-    def test_sdk_type_hint_resolution_same_module_cross_module_nested_and_arrays(self) -> None:
+    def test_sdk_type_hint_resolution_same_module_cross_module_nested_and_arrays(
+        self,
+    ) -> None:
         root_ctx = _make_class("dev/turboism/sdk/PluginContext")
         param_id = _make_class("dev/turboism/sdk/cubism/id/ParameterId")
         outer = _make_class("dev/turboism/sdk/cubism/model/Model")
@@ -521,7 +539,10 @@ class GeneratePythonSdkTest(unittest.TestCase):
         self.assertEqual(
             "Any",
             gen.python_type_hint(
-                gen.parse_type("Ldev/turboism/sdk/Unadmitted;")[0], index, "cubism.model", imports
+                gen.parse_type("Ldev/turboism/sdk/Unadmitted;")[0],
+                index,
+                "cubism.model",
+                imports,
             ),
         )
         self.assertEqual(
@@ -545,7 +566,12 @@ class GeneratePythonSdkTest(unittest.TestCase):
                 param_names=["name"],
             ),
             _make_member(
-                1, svc.name, "<init>", "(I)V", is_constructor=True, param_names=["capacity"]
+                1,
+                svc.name,
+                "<init>",
+                "(I)V",
+                is_constructor=True,
+                param_names=["capacity"],
             ),
             # Overloaded instance method where int and long erase to identical Python param types
             # with differing return types -> deduplicated + unioned return, plus a distinct str overload
@@ -612,7 +638,8 @@ class GeneratePythonSdkTest(unittest.TestCase):
         ast.parse(pyi_code)
 
         self.assertIn(
-            "from typing import Any, Callable, ClassVar, Final, Sequence, overload", pyi_code
+            "from typing import Any, Callable, ClassVar, Final, Sequence, overload",
+            pyi_code,
         )
         # Runtime .py keeps *args dispatch
         self.assertIn("def __init__(self, *args: Any) -> None:", py_code)
@@ -623,13 +650,18 @@ class GeneratePythonSdkTest(unittest.TestCase):
         self.assertNotIn("*args", pyi_code)
         # Constructor overloads
         self.assertIn("    @overload\n    def __init__(self, name: str) -> None: ...", pyi_code)
-        self.assertIn("    @overload\n    def __init__(self, capacity: int) -> None: ...", pyi_code)
+        self.assertIn(
+            "    @overload\n    def __init__(self, capacity: int) -> None: ...",
+            pyi_code,
+        )
         # Deduplicated int/long -> unioned int | float
         self.assertIn(
-            "    @overload\n    def lookup(self, index: int) -> int | float: ...", pyi_code
+            "    @overload\n    def lookup(self, index: int) -> int | float: ...",
+            pyi_code,
         )
         self.assertIn(
-            "    @overload\n    def lookup(self, key: str) -> HistorySnapshot: ...", pyi_code
+            "    @overload\n    def lookup(self, key: str) -> HistorySnapshot: ...",
+            pyi_code,
         )
         # Collapsed static method emits single non-overloaded @staticmethod
         self.assertIn("    @staticmethod\n    def of(value: int) -> HistoryService: ...", pyi_code)
@@ -644,7 +676,9 @@ class GeneratePythonSdkTest(unittest.TestCase):
             pyi_code,
         )
 
-    def test_five_colliding_records_and_secondary_collision_disambiguation(self) -> None:
+    def test_five_colliding_records_and_secondary_collision_disambiguation(
+        self,
+    ) -> None:
         # Build synthetic versions of all 5 documented colliding records plus a secondary collision case
         # and an instance-method collision case (TexturePixels.uvToPixel).
         script_res = _make_class(
@@ -744,7 +778,14 @@ class GeneratePythonSdkTest(unittest.TestCase):
                 param_names=["path"],
             ),
             # Record accessor (0-arg instance) should be skipped; 3-arg instance method should be renamed to uv_to_pixel_method
-            _make_member(15, tex_pixels.name, "uvToPixel", "()[D", is_static=False, param_names=[]),
+            _make_member(
+                15,
+                tex_pixels.name,
+                "uvToPixel",
+                "()[D",
+                is_static=False,
+                param_names=[],
+            ),
             _make_member(
                 16,
                 tex_pixels.name,
@@ -795,10 +836,12 @@ class GeneratePythonSdkTest(unittest.TestCase):
                 script_py,
             )
             self.assertIn(
-                "    def failure_factory_2(code: str) -> DoubleCollision: ...", script_pyi
+                "    def failure_factory_2(code: str) -> DoubleCollision: ...",
+                script_pyi,
             )
             self.assertIn(
-                "    def failure_factory_2(code: str, msg: str) -> DoubleCollision: ...", script_pyi
+                "    def failure_factory_2(code: str, msg: str) -> DoubleCollision: ...",
+                script_pyi,
             )
 
             cubism_py = (out_dir / "turboism/cubism/__init__.py").read_text(encoding="utf-8")
@@ -809,14 +852,16 @@ class GeneratePythonSdkTest(unittest.TestCase):
                 cubism_py,
             )
             self.assertIn(
-                "    def succeeded_factory() -> ProjectFileOperationResult: ...", cubism_pyi
+                "    def succeeded_factory() -> ProjectFileOperationResult: ...",
+                cubism_pyi,
             )
 
             settings_pyi = (out_dir / "turboism/ui/settings/__init__.pyi").read_text(
                 encoding="utf-8"
             )
             self.assertIn(
-                "    def succeeded_factory(msg: str) -> SettingsActionResult: ...", settings_pyi
+                "    def succeeded_factory(msg: str) -> SettingsActionResult: ...",
+                settings_pyi,
             )
 
             ui_pyi = (out_dir / "turboism/ui/__init__.pyi").read_text(encoding="utf-8")
@@ -1158,7 +1203,9 @@ class GeneratePythonSdkTest(unittest.TestCase):
         ].attributes.signature = "Ljava/util/Optional<Ljava/nio/file/Path;>;"
         self.assertTrue(gen.descriptor_allowed_for_record(path_record, [admitted_cls, path_record]))
 
-    def test_generated_dispatcher_emits_type_descriptors_without_reflection(self) -> None:
+    def test_generated_dispatcher_emits_type_descriptors_without_reflection(
+        self,
+    ) -> None:
         sdk_dir = _find_compiled_sdk_dir()
         if sdk_dir is None:
             self.skipTest("Compiled :sdk classes not found; run :sdk:classes first")
@@ -1226,7 +1273,9 @@ class GeneratePythonSdkTest(unittest.TestCase):
         )
         self.assertTrue(
             classify(
-                model_cls.name, "editLevel", "()Ldev/turboism/sdk/cubism/model/ModelEditLevel;"
+                model_cls.name,
+                "editLevel",
+                "()Ldev/turboism/sdk/cubism/model/ModelEditLevel;",
             )
         )
         self.assertTrue(
@@ -1254,7 +1303,11 @@ class GeneratePythonSdkTest(unittest.TestCase):
             )
         )
         self.assertTrue(
-            classify("dev/turboism/sdk/cubism/model/Parameter", "name", "()Ljava/util/Optional;")
+            classify(
+                "dev/turboism/sdk/cubism/model/Parameter",
+                "name",
+                "()Ljava/util/Optional;",
+            )
         )
         self.assertTrue(classify("dev/turboism/sdk/cubism/model/Parameter", "getValue", "()F"))
         self.assertTrue(
@@ -1467,26 +1520,39 @@ class GeneratePythonSdkTest(unittest.TestCase):
         imports: dict[str, str] = {}
 
         def _hint(
-            desc: str, sig: str | None, bounds: dict[str, tuple[gen.JvmTypeSig, ...]] | None = None
+            desc: str,
+            sig: str | None,
+            bounds: dict[str, tuple[gen.JvmTypeSig, ...]] | None = None,
         ) -> str:
             jt, _ = gen.parse_type(desc)
             gs = gen.parse_field_signature(sig)
             return gen.python_type_hint(
-                jt, index, "cubism.model", imports, generic_type=gs, type_var_bounds=bounds
+                jt,
+                index,
+                "cubism.model",
+                imports,
+                generic_type=gs,
+                type_var_bounds=bounds,
             )
 
         self.assertEqual(
-            "str | None", _hint("Ljava/util/Optional;", "Ljava/util/Optional<Ljava/lang/String;>;")
+            "str | None",
+            _hint("Ljava/util/Optional;", "Ljava/util/Optional<Ljava/lang/String;>;"),
         )
         self.assertEqual(
-            "None", _hint("Ljava/util/Optional;", "Ljava/util/Optional<Ljava/lang/Void;>;")
+            "None",
+            _hint("Ljava/util/Optional;", "Ljava/util/Optional<Ljava/lang/Void;>;"),
         )
         self.assertEqual(
             "list[_sdk_cubism_id.ParameterId]",
-            _hint("Ljava/util/List;", "Ljava/util/List<Ldev/turboism/sdk/cubism/id/ParameterId;>;"),
+            _hint(
+                "Ljava/util/List;",
+                "Ljava/util/List<Ldev/turboism/sdk/cubism/id/ParameterId;>;",
+            ),
         )
         self.assertEqual(
-            "set[str] | list[str]", _hint("Ljava/util/Set;", "Ljava/util/Set<Ljava/lang/String;>;")
+            "set[str] | list[str]",
+            _hint("Ljava/util/Set;", "Ljava/util/Set<Ljava/lang/String;>;"),
         )
         self.assertEqual(
             "dict[str, list[_sdk_cubism_id.ParameterId]]",
@@ -1532,7 +1598,10 @@ class GeneratePythonSdkTest(unittest.TestCase):
         )
         self.assertEqual(
             "type[Model] | str",
-            _hint("Ljava/lang/Class;", "Ljava/lang/Class<Ldev/turboism/sdk/cubism/model/Model;>;"),
+            _hint(
+                "Ljava/lang/Class;",
+                "Ljava/lang/Class<Ldev/turboism/sdk/cubism/model/Model;>;",
+            ),
         )
         self.assertEqual(
             "SdkFuture[Model]",
@@ -1558,7 +1627,10 @@ class GeneratePythonSdkTest(unittest.TestCase):
         # Wildcards: + extends, - super, * unbounded
         self.assertEqual(
             "list[Model]",
-            _hint("Ljava/util/List;", "Ljava/util/List<+Ldev/turboism/sdk/cubism/model/Model;>;"),
+            _hint(
+                "Ljava/util/List;",
+                "Ljava/util/List<+Ldev/turboism/sdk/cubism/model/Model;>;",
+            ),
         )
         self.assertEqual(
             "Callable[[Model], None]",
@@ -1792,7 +1864,8 @@ class GeneratePythonSdkTest(unittest.TestCase):
                 continue
             cls = by_name[m.owner_internal]
             raw_m = next(
-                (x for x in cls.methods if x.name == m.name and x.descriptor == m.descriptor), None
+                (x for x in cls.methods if x.name == m.name and x.descriptor == m.descriptor),
+                None,
             )
             if raw_m is not None and raw_m.attributes.signature:
                 self.assertIsNotNone(
@@ -1863,12 +1936,18 @@ class GeneratePythonSdkTest(unittest.TestCase):
                     continue
                 gs = gen.parse_field_signature(rc.attributes.signature)
                 self.assertIsNotNone(
-                    gs, f"Failed to parse record component signature on {cls.name}.{rc.name}"
+                    gs,
+                    f"Failed to parse record component signature on {cls.name}.{rc.name}",
                 )
                 assert gs is not None
                 jt, _ = gen.parse_type(rc.descriptor)
                 hint = gen.python_type_hint(
-                    jt, sdk_type_index, "", None, generic_type=gs, type_var_bounds=rec_bounds
+                    jt,
+                    sdk_type_index,
+                    "",
+                    None,
+                    generic_type=gs,
+                    type_var_bounds=rec_bounds,
                 )
                 if hint in erased_hints and _has_concrete_arg(gs, rec_bounds):
                     unexpected_erased.append(("record", cls.name, rc.name, hint))
@@ -1893,10 +1972,17 @@ class GeneratePythonSdkTest(unittest.TestCase):
             action_pyi = (out_dir / "turboism/action/__init__.pyi").read_text(encoding="utf-8")
             self.assertIn("default_shortcut: str | None = ...", action_pyi)
             event_pyi = (out_dir / "turboism/event/__init__.pyi").read_text(encoding="utf-8")
+            self.assertIn('_E = TypeVar("_E", bound="EventBus.TurboismEvent")', event_pyi)
             self.assertRegex(
                 event_pyi,
-                r"def subscribe\(self, \w+: type\[EventBus\.TurboismEvent\] \| str, "
-                r"\w+: Callable\[\[EventBus\.TurboismEvent\], None\]\) -> _sdk_plugin\.Registration: \.\.\.",
+                r"def subscribe\(self, \w+: type\[_E\] \| str, "
+                r"\w+: Callable\[\[_E\], None\]\) -> _sdk_plugin\.Registration: \.\.\.",
+            )
+            self.assertIn("class EventSubscriberHandler(SdkObject, Generic[_E]):", event_pyi)
+            self.assertRegex(
+                event_pyi,
+                r"def register\(self, \w+: type\[_E\] \| str, .*, "
+                r"\w+: EventSubscriberHandler\[_E\]\) -> None: \.\.\.",
             )
 
     def test_format_docstring_escaping_and_sections(self) -> None:
@@ -2003,14 +2089,20 @@ class GeneratePythonSdkTest(unittest.TestCase):
                             fn_doc += 1
 
             self.assertEqual(
-                mod_doc, mod_total, "Every generated Python module/.pyi should have a docstring"
+                mod_doc,
+                mod_total,
+                "Every generated Python module/.pyi should have a docstring",
             )
             self.assertEqual(
-                cls_doc, cls_total, "Every generated Python class/.pyi should have a docstring"
+                cls_doc,
+                cls_total,
+                "Every generated Python class/.pyi should have a docstring",
             )
             self.assertGreater(fn_doc / max(fn_total, 1), 0.95)
 
-    def test_dispatch_table_hash_and_canonical_keys_emitted_in_java_and_python(self) -> None:
+    def test_dispatch_table_hash_and_canonical_keys_emitted_in_java_and_python(
+        self,
+    ) -> None:
         m_ctor = _make_member(0, "dev/turboism/sdk/Sample", "<init>", "()V", is_constructor=True)
         m_inst = _make_member(1, "dev/turboism/sdk/Sample", "getValue", "()I")
         m_field = gen.AdmittedMember(
@@ -2035,7 +2127,8 @@ class GeneratePythonSdkTest(unittest.TestCase):
         self.assertEqual(gen.canonical_member_key(m_ctor), "dev.turboism.sdk.Sample#<init>:()V:M")
         self.assertEqual(gen.canonical_member_key(m_inst), "dev.turboism.sdk.Sample#getValue:()I:M")
         self.assertEqual(
-            gen.canonical_member_key(m_field), "dev.turboism.sdk.Sample#ITEMS:Ljava/util/List;:F"
+            gen.canonical_member_key(m_field),
+            "dev.turboism.sdk.Sample#ITEMS:Ljava/util/List;:F",
         )
 
         h1 = gen.compute_dispatch_table_hash(members)
@@ -2063,7 +2156,8 @@ class GeneratePythonSdkTest(unittest.TestCase):
             self.assertIn('map.put("dev.turboism.sdk.Sample#<init>:()V:M", 0);', java_src)
             self.assertIn('map.put("dev.turboism.sdk.Sample#getValue:()I:M", 1);', java_src)
             self.assertIn(
-                'map.put("dev.turboism.sdk.Sample#ITEMS:Ljava/util/List;:F", 2);', java_src
+                'map.put("dev.turboism.sdk.Sample#ITEMS:Ljava/util/List;:F", 2);',
+                java_src,
             )
 
             dispatch_mod_path = pkg_out / "turboism" / "_dispatch_table.py"
@@ -2173,7 +2267,9 @@ class GeneratePythonSdkTest(unittest.TestCase):
                 "dev/turboism/sdk/cubism/model/MotionSyncSettings$UserFileBakeRequest",
             )
 
-    def test_value_type_receivers_typed_enums_and_exception_field_accessors(self) -> None:
+    def test_value_type_receivers_typed_enums_and_exception_field_accessors(
+        self,
+    ) -> None:
         enum_cls = _make_class(
             "dev/turboism/sdk/demo/DemoCommand",
             super_name="java/lang/Enum",
@@ -2225,7 +2321,10 @@ class GeneratePythonSdkTest(unittest.TestCase):
         members = [
             _make_member(0, "dev/turboism/sdk/demo/DemoCommand", "id", "()Ljava/lang/String;"),
             _make_member(
-                1, "dev/turboism/sdk/demo/DemoCommand", "supports", "(Ljava/lang/String;)Z"
+                1,
+                "dev/turboism/sdk/demo/DemoCommand",
+                "supports",
+                "(Ljava/lang/String;)Z",
             ),
             _make_member(2, "dev/turboism/sdk/demo/DemoCommand", "supports", "(I)Z"),
             _make_member(3, "dev/turboism/sdk/demo/DemoRequest", "isCancellable", "()Z"),
@@ -2236,10 +2335,16 @@ class GeneratePythonSdkTest(unittest.TestCase):
                 "(Ljava/lang/String;)Ldev/turboism/sdk/demo/DemoRequest;",
             ),
             _make_member(
-                5, "dev/turboism/sdk/demo/DemoServiceException", "code", "()Ljava/lang/String;"
+                5,
+                "dev/turboism/sdk/demo/DemoServiceException",
+                "code",
+                "()Ljava/lang/String;",
             ),
             _make_member(
-                6, "dev/turboism/sdk/demo/DemoServiceException", "message", "()Ljava/lang/String;"
+                6,
+                "dev/turboism/sdk/demo/DemoServiceException",
+                "message",
+                "()Ljava/lang/String;",
             ),
             _make_member(
                 7,
@@ -2254,7 +2359,14 @@ class GeneratePythonSdkTest(unittest.TestCase):
                 "()Ljava/util/Optional;",
             ),
         ]
-        classes = [enum_cls, rec_cls, exc_cls, op_exc_cls, nested_code_enum, generic_exc_cls]
+        classes = [
+            enum_cls,
+            rec_cls,
+            exc_cls,
+            op_exc_cls,
+            nested_code_enum,
+            generic_exc_cls,
+        ]
 
         with tempfile.TemporaryDirectory() as tmp:
             pkg_out = Path(tmp) / "pkg"
@@ -2304,13 +2416,20 @@ class GeneratePythonSdkTest(unittest.TestCase):
                         return rt.BridgeConnection.from_wire(self, raw)  # type: ignore[arg-type]
 
                     def invoke_method(
-                        self, method_id: int, handle_id: object, args: tuple[object, ...]
+                        self,
+                        method_id: int,
+                        handle_id: object,
+                        args: tuple[object, ...],
                     ) -> object:
                         calls.append(("INV", (method_id, handle_id, args)))
                         return "ok-inv"
 
                     def invoke_overload(
-                        self, owner: str, member: str, handle_id: object, args: tuple[object, ...]
+                        self,
+                        owner: str,
+                        member: str,
+                        handle_id: object,
+                        args: tuple[object, ...],
                     ) -> object:
                         calls.append(("OVL", (owner, member, handle_id, args)))
                         return True
@@ -2331,7 +2450,17 @@ class GeneratePythonSdkTest(unittest.TestCase):
                     self.assertEqual(demo.DemoCommand.COPY.id(), "ok-inv")
                     self.assertEqual(
                         calls[-1],
-                        ("INV", (0, {"$e": "dev.turboism.sdk.demo.DemoCommand", "v": "COPY"}, ())),
+                        (
+                            "INV",
+                            (
+                                0,
+                                {
+                                    "$e": "dev.turboism.sdk.demo.DemoCommand",
+                                    "v": "COPY",
+                                },
+                                (),
+                            ),
+                        ),
                     )
                     self.assertTrue(demo.DemoCommand.COPY.supports("5.0.00"))
                     self.assertEqual(
@@ -2341,7 +2470,10 @@ class GeneratePythonSdkTest(unittest.TestCase):
                             (
                                 "dev.turboism.sdk.demo.DemoCommand",
                                 "supports",
-                                {"$e": "dev.turboism.sdk.demo.DemoCommand", "v": "COPY"},
+                                {
+                                    "$e": "dev.turboism.sdk.demo.DemoCommand",
+                                    "v": "COPY",
+                                },
                                 ("5.0.00",),
                             ),
                         ),
@@ -2451,7 +2583,8 @@ class GeneratePythonSdkTest(unittest.TestCase):
 
         stream_type, _ = gen.parse_type("Ljava/io/InputStream;")
         self.assertEqual(
-            gen.python_type_hint(stream_type, is_return=False), "bytes | bytearray | memoryview"
+            gen.python_type_hint(stream_type, is_return=False),
+            "bytes | bytearray | memoryview",
         )
         self.assertEqual(gen.python_type_hint(stream_type, is_return=True), "SdkInputStream")
 
@@ -2548,7 +2681,10 @@ class GeneratePythonSdkTest(unittest.TestCase):
                 wire = rt.BridgeConnection.to_wire(conn, inst)
                 self.assertEqual(
                     wire,
-                    {"$e": "dev.turboism.sdk.demo.DemoOutcome$Cancelled", "v": "INSTANCE"},
+                    {
+                        "$e": "dev.turboism.sdk.demo.DemoOutcome$Cancelled",
+                        "v": "INSTANCE",
+                    },
                 )
                 self.assertIs(rt.BridgeConnection.from_wire(conn, wire), inst)
 
@@ -2643,7 +2779,14 @@ public interface ParamService {
                 text=True,
             )
             subprocess.run(
-                ["javac", "--release", "17", "-d", str(cls_without_params), str(java_file)],
+                [
+                    "javac",
+                    "--release",
+                    "17",
+                    "-d",
+                    str(cls_without_params),
+                    str(java_file),
+                ],
                 check=True,
                 capture_output=True,
                 text=True,
@@ -3041,7 +3184,8 @@ public interface ParamService {
             self.assertEqual(len(bake_phys_async), 1)
             for m in (*bake_ms, *bake_phys):
                 self.assertFalse(
-                    m.requires_ui_thread, f"{m.name}{m.descriptor} must not require UI thread"
+                    m.requires_ui_thread,
+                    f"{m.name}{m.descriptor} must not require UI thread",
                 )
                 self.assertTrue(
                     m.forbids_ui_thread, f"{m.name}{m.descriptor} must forbid UI thread"
@@ -3052,7 +3196,8 @@ public interface ParamService {
                     f"{m.name}{m.descriptor} must keep requires_ui_thread=True",
                 )
                 self.assertFalse(
-                    m.forbids_ui_thread, f"{m.name}{m.descriptor} must not forbid UI thread"
+                    m.forbids_ui_thread,
+                    f"{m.name}{m.descriptor} must not forbid UI thread",
                 )
 
 
@@ -3210,7 +3355,9 @@ class PluginCliAndWheelTests(unittest.TestCase):
 class RuntimeDeprecationWarningTest(unittest.TestCase):
     """Verify generated deprecated Python SDK types, methods, and static fields emit DeprecationWarning."""
 
-    def test_generated_deprecated_record_methods_and_static_field_emit_warnings(self) -> None:
+    def test_generated_deprecated_record_methods_and_static_field_emit_warnings(
+        self,
+    ) -> None:
         import warnings
         from sdk_api_baseline_common import encode_string
         from sdk_api_baseline_model import Annotation
@@ -3406,7 +3553,11 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
                         pass
 
                     def invoke_method(
-                        self, *, method_id: int, handle_id: int | None, args: tuple[object, ...]
+                        self,
+                        *,
+                        method_id: int,
+                        handle_id: int | None,
+                        args: tuple[object, ...],
                     ) -> object:
                         return f"result:{method_id}:{handle_id}"
 
@@ -3986,6 +4137,72 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
                     runtime_mod._THREAD_STATE.connection = None
             finally:
                 sys.path.remove(str(pkg_out))
+                for k in list(sys.modules):
+                    if k == "turboism" or k.startswith("turboism."):
+                        sys.modules.pop(k, None)
+                sys.modules.update(saved_modules)
+
+    def test_record_interface_inheritance_mro_polymorphism_and_event_fallback(
+        self,
+    ) -> None:
+        sdk_dir = _find_compiled_sdk_dir()
+        if sdk_dir is None:
+            self.skipTest("Compiled :sdk classes not found; run :sdk:classes first")
+
+        admitted, members, constants_by_owner, _by_name = gen.collect_sdk_model(sdk_dir)
+        admitted_by_name = {c.name: c for c in admitted}
+        kinds = gen._classify_admitted_classes(admitted)
+        emitted_bases = gen.compute_emitted_bases(admitted, admitted_by_name, kinds)
+        gen.validate_c3_mro(admitted, emitted_bases, kinds)
+
+        event_types = set(gen._collect_turboism_event_types(admitted_by_name))
+        rec_with_ifaces = [c for c in admitted if kinds[c.name] == "rec" and emitted_bases[c.name]]
+        rec_events = [c for c in rec_with_ifaces if c.name.replace("/", ".") in event_types]
+        rec_non_events = [c for c in rec_with_ifaces if c.name.replace("/", ".") not in event_types]
+        self.assertGreaterEqual(len(rec_events), 87)
+        self.assertGreaterEqual(len(rec_non_events), 132)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp)
+            gen.render_python_sdk_package(admitted, members, constants_by_owner, out_dir)
+            saved_modules = {
+                k: v for k, v in sys.modules.items() if k == "turboism" or k.startswith("turboism.")
+            }
+            for k in list(saved_modules):
+                sys.modules.pop(k, None)
+            sys.path.insert(0, str(out_dir))
+            try:
+                import turboism._runtime as rt
+                from turboism.cubism.event import ParameterValueEvent
+                from turboism.event import EventBus
+
+                ev = ParameterValueEvent.On(parameter=None, old_value=0.0, new_value=1.0)
+                self.assertIsInstance(ev, rt.SdkRecord)
+                self.assertIsInstance(ev, ParameterValueEvent)
+                self.assertIsInstance(ev, EventBus.TurboismEvent)
+                self.assertFalse(rt._is_handle_proxy(ev))
+
+                old_cache = rt._KNOWN_EVENT_TYPES_CACHE
+                rt._KNOWN_EVENT_TYPES_CACHE = None
+                try:
+                    for c in rec_events:
+                        mod_key = gen._module_key_for_class(c.name, admitted_by_name)
+                        mod_name = f"turboism.{mod_key}" if mod_key else "turboism"
+                        mod = importlib.import_module(mod_name)
+                        cls_obj = mod
+                        for part in gen._qual_name_in_module(c.name, admitted_by_name).split("."):
+                            cls_obj = getattr(cls_obj, part)
+                        self.assertTrue(issubclass(cls_obj, rt.SdkRecord))
+                        self.assertTrue(issubclass(cls_obj, EventBus.TurboismEvent))
+                        self.assertFalse(rt._is_handle_proxy_class(cls_obj))
+                        self.assertTrue(
+                            rt._is_valid_event_type_class(cls_obj, cls_obj.__turboism_type__),
+                            f"MRO fallback failed for {cls_obj}",
+                        )
+                finally:
+                    rt._KNOWN_EVENT_TYPES_CACHE = old_cache
+            finally:
+                sys.path.remove(str(out_dir))
                 for k in list(sys.modules):
                     if k == "turboism" or k.startswith("turboism."):
                         sys.modules.pop(k, None)

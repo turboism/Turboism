@@ -906,6 +906,26 @@
     "method": "operation",
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/event/EditorClipboardLifecycleEvent$BeforeVeto",
+    "method": "cancellationReason",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/EditorClipboardLifecycleEvent$BeforeVeto",
+    "method": "isCancelled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/EditorClipboardLifecycleEvent$BeforeVeto",
+    "method": "openCallback",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/EditorClipboardLifecycleEvent$BeforeVeto",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/EditorClipboardLifecycleEvent$BeforeVeto$Callback",
+    "method": "event",
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/event/EditorExitEvent",
     "method": "editor",
     "readOnly": true
@@ -936,6 +956,30 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/event/HistoryLifecycleEvent",
     "method": "kind",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/HistoryLifecycleEvent$BeforeVeto",
+    "method": "cancellationReason",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/HistoryLifecycleEvent$BeforeVeto",
+    "method": "isCancelled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/HistoryLifecycleEvent$BeforeVeto",
+    "method": "kind",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/HistoryLifecycleEvent$BeforeVeto",
+    "method": "openCallback",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/HistoryLifecycleEvent$BeforeVeto",
+    "method": "targetPosition",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/HistoryLifecycleEvent$BeforeVeto$Callback",
+    "method": "event",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/event/ModelUpdateEvent",
@@ -1132,6 +1176,30 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/event/TextureAtlasLifecycleEvent",
     "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/TextureAtlasLifecycleEvent$BeforeVeto",
+    "method": "algorithmId",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/TextureAtlasLifecycleEvent$BeforeVeto",
+    "method": "cancellationReason",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/TextureAtlasLifecycleEvent$BeforeVeto",
+    "method": "isCancelled",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/TextureAtlasLifecycleEvent$BeforeVeto",
+    "method": "openCallback",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/TextureAtlasLifecycleEvent$BeforeVeto",
+    "method": "operation",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/event/TextureAtlasLifecycleEvent$BeforeVeto$Callback",
+    "method": "event",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/event/WarpDeformerGridEvent",

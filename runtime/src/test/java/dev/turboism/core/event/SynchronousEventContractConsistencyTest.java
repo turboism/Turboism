@@ -15,7 +15,9 @@ import dev.turboism.sdk.cubism.event.DrawableGeometryEvent;
 import dev.turboism.sdk.cubism.event.DrawableLockEvent;
 import dev.turboism.sdk.cubism.event.DrawableOpacityEvent;
 import dev.turboism.sdk.cubism.event.DrawableVisibilityEvent;
+import dev.turboism.sdk.cubism.event.EditorClipboardLifecycleEvent;
 import dev.turboism.sdk.cubism.event.EditorExitEvent;
+import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import dev.turboism.sdk.cubism.event.ModelUpdateEvent;
 import dev.turboism.sdk.cubism.event.ParameterValueEvent;
 import dev.turboism.sdk.cubism.event.PartNameEvent;
@@ -23,6 +25,7 @@ import dev.turboism.sdk.cubism.event.PartOpacityEvent;
 import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerBaseAngleEvent;
 import dev.turboism.sdk.cubism.event.RotationDeformerFormEvent;
+import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
 import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.EventBus;
@@ -94,6 +97,9 @@ final class SynchronousEventContractConsistencyTest {
         expectedAllSyncEvents.add(EditorExitEvent.BeforeVeto.class);
         expectedAllSyncEvents.add(ActionInvocationEvent.BeforeVeto.class);
         expectedAllSyncEvents.add(BackupLifecycleEvent.BeforeVeto.class);
+        expectedAllSyncEvents.add(HistoryLifecycleEvent.BeforeVeto.class);
+        expectedAllSyncEvents.add(EditorClipboardLifecycleEvent.BeforeVeto.class);
+        expectedAllSyncEvents.add(TextureAtlasLifecycleEvent.BeforeVeto.class);
         assertEquals(expectedAllSyncEvents, discoveredSyncEvents);
 
         assertTrue(RuntimeEventContractCatalog.isSynchronousEventType(CancellableEvent.class));

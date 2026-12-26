@@ -177,11 +177,11 @@ public final class EditApiDispatchTransformer implements ModuleClassFileTransfor
                 expectedClassLoader,
                 methodName,
                 descriptor,
-                delegate -> new MethodVisitor(Opcodes.ASM9, delegate) {
+                (delegate, classVersion) -> new MethodVisitor(Opcodes.ASM9, delegate) {
                     @Override
                     public void visitCode() {
                         super.visitCode();
-                        injectGuard(mv);
+                        injectGuard(mv, classVersion);
                     }
 
                     @Override
@@ -214,7 +214,7 @@ public final class EditApiDispatchTransformer implements ModuleClassFileTransfor
      * FatalErrors.rethrowIfFatal(ignored); }
      * </pre>
      */
-    private void injectGuard(final MethodVisitor mv) {
+    private void injectGuard(final MethodVisitor mv, final int classVersion) {
         final Label start = new Label();
         final Label end = new Label();
         final Label handler = new Label();
@@ -224,7 +224,7 @@ public final class EditApiDispatchTransformer implements ModuleClassFileTransfor
 
         mv.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
         mv.visitLabel(start);
-        SlotBridgeEmitter.emitGetSlot(mv, callbackKey);
+        SlotBridgeEmitter.emitGetSlot(mv, classVersion, callbackKey);
         mv.visitInsn(Opcodes.DUP);
         mv.visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/BiFunction");
         mv.visitJumpInsn(Opcodes.IFNE, receiver);

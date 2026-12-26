@@ -47,16 +47,16 @@ Turboism is a Windows-first runtime enhancement tool and plugin framework for **
 
 ### First-Party Plugins
 
-Standard packages include **38 first-party plugins**. Some plugins, including `parameter-lock`, ship separately. Download them from the Plugin Marketplace. Check the [plugin compatibility matrix](compatibility/cubism/plugins.md) for version requirements and host test results.
+Standard packages include **42 first-party plugins**. Some plugins, including `parameter-lock`, ship separately. Download them from the Plugin Marketplace. Check the [plugin compatibility matrix](compatibility/cubism/plugins.md) for version requirements and host test results.
 
 | Task | Bundled plugins |
 | --- | --- |
 | Place mesh points, triangulate and select with a brush | `turbo-mesh`, `geometric-mesh-layout`, `selection-brush` |
-| Mirror ArtMeshes and deformers, edit rows and columns, batch rename | `artmesh-mirror`, `mesh-edit-mirror-axis-enhance`, `mirror-relation`, `boundingbox-warp-mirror`, `warp-deformer-alt-symmetry`, `warp-row-column-deform`, `deformer-batch-rename` |
-| Transfer and sync parameters, edit physics and import frame sequences | `parameter-batch-transfer`, `parameter-sync`, `physics-editor`, `frame-animation-import` |
+| Mirror ArtMeshes and deformers, edit rows and columns, batch rename and paste in place | `artmesh-mirror`, `mesh-edit-mirror-axis-enhance`, `mirror-relation`, `boundingbox-warp-mirror`, `warp-deformer-alt-symmetry`, `warp-row-column-deform`, `deformer-batch-rename`, `paste-in-place` |
+| Transfer and sync parameters, manage physics and import frame sequences | `parameter-batch-transfer`, `parameter-sync`, `physics-editor-group-batch`, `physics-gif-recorder`, `physics-runtime-parameter-monitor`, `frame-animation-import` |
 | Edit PSDs, import clipping masks from multiple files and import GLB, glTF or OBJ models | `external-psd-edit`, `psd-clip-mask-import`, `model-import-3d` |
 | Pack texture atlases and inspect space usage | `atlas-maxrects-bssf`, `atlas-dalsoo-polygon`, `atlas-bitmask-nesting`, `atlas-folder-layout`, `texture-atlas-stats` |
-| Customize panels, search commands (`Ctrl+K`) and suppress IME input in the main view | `ui-theme`, `command-palette`, `main-view-ime-lock`, `cubism-tab-filter`, `palette-label-style`, `scene-palette-enhancer` |
+| Customize panels and flyouts, search commands (`Ctrl+K`) and suppress IME input in the main view | `ui-theme`, `command-palette`, `main-view-ime-lock`, `cubism-tab-filter`, `palette-flyout`, `palette-label-style`, `scene-palette-enhancer` |
 | Reopen projects, browse undo history and track masks, performance and work time | `recent-project-board`, `recent-preview`, `history-panel`, `clipmask-viewer`, `perf-stats`, `project-work-time` |
 | Back up to WebDAV and export protected models | `webdav-backup`, `protected-export` |
 | Automate editing with a local MCP server or chat with an ACP agent | `mcp`, `acp` |

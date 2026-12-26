@@ -41,7 +41,10 @@ CORE_PRODUCTION_ROOTS = (
 
 # Recorded ratchet ceilings for core production Java sources.
 # Lower these constants whenever suppressions are removed or documented.
-TOTAL_SUPPRESS_WARNINGS_MAXIMUM = 310
+# The 310 -> 312 step records the two documented "unchecked" sites the Animator
+# parameter-bookmark bridge needs to read erased host label lists
+# (NativeAnimationParameterBookmarkService#list and its undo postcondition).
+TOTAL_SUPPRESS_WARNINGS_MAXIMUM = 312
 UNDOCUMENTED_SUPPRESS_WARNINGS_MAXIMUM = 169
 
 SUPPRESS_WARNINGS_RE = re.compile(r"@(?:java\.lang\.)?SuppressWarnings\b")
