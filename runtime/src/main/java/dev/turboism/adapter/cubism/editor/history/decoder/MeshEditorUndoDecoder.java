@@ -133,7 +133,8 @@ final class MeshEditorUndoDecoder {
                 yield new HistoryTarget(
                         TARGET_TYPE, Optional.of(id.isEmpty() ? "editable-mesh" : id), Optional.empty());
             }
-            case STROKE_MESH_MEMORY -> new HistoryTarget(TARGET_TYPE, Optional.of("stroke-mesh-memory"), Optional.empty());
+            case STROKE_MESH_MEMORY ->
+                new HistoryTarget(TARGET_TYPE, Optional.of("stroke-mesh-memory"), Optional.empty());
             case STROKE_DATA -> new HistoryTarget(TARGET_TYPE, Optional.of("stroke-data"), Optional.empty());
         };
     }
@@ -162,8 +163,7 @@ final class MeshEditorUndoDecoder {
         return out.isEmpty() ? Optional.empty() : Optional.of(out.toString());
     }
 
-    private static Object invokeQuiet(
-            final VerifiedMemberResolver resolver, final String alias, final Object target) {
+    private static Object invokeQuiet(final VerifiedMemberResolver resolver, final String alias, final Object target) {
         if (!resolver.hasAlias(alias)) {
             return null;
         }

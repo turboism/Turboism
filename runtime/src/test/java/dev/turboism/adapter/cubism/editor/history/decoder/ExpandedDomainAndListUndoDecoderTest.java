@@ -18,7 +18,6 @@ import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -38,8 +37,10 @@ class ExpandedDomainAndListUndoDecoderTest {
         final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
 
         // 1. GEditableMesh2 (MeshEditorUndoDecoder)
-        final EditableMesh meshBefore = new EditableMesh(new GuidValue("mesh-guid-1"), 4, List.of(1, 2, 3, 4), List.of(1, 2), false);
-        final EditableMesh meshAfter = new EditableMesh(new GuidValue("mesh-guid-1"), 6, List.of(1, 2, 3, 4, 5, 6), List.of(1, 2, 3), true);
+        final EditableMesh meshBefore =
+                new EditableMesh(new GuidValue("mesh-guid-1"), 4, List.of(1, 2, 3, 4), List.of(1, 2), false);
+        final EditableMesh meshAfter =
+                new EditableMesh(new GuidValue("mesh-guid-1"), 6, List.of(1, 2, 3, 4, 5, 6), List.of(1, 2, 3), true);
         final HistoryEntryDetail meshDetail = decodeOk(
                 registry, resolver, new SimpleEntry("Edit mesh", meshAfter, meshBefore, meshAfter), "Edit mesh");
         assertEquals("EDITABLE_MESH", meshDetail.targets().get(0).type());
@@ -56,10 +57,11 @@ class ExpandedDomainAndListUndoDecoderTest {
         // 2. StrokeMeshExecutor$EditMeshMemory (MeshEditorUndoDecoder)
         final StrokeMeshMemory smBefore = new StrokeMeshMemory(List.of("m1"));
         final StrokeMeshMemory smAfter = new StrokeMeshMemory(List.of("m1", "m2"));
-        final HistoryEntryDetail smDetail = decodeOk(
-                registry, resolver, new SimpleEntry("Stroke mesh", smAfter, smBefore, smAfter), "Stroke mesh");
+        final HistoryEntryDetail smDetail =
+                decodeOk(registry, resolver, new SimpleEntry("Stroke mesh", smAfter, smBefore, smAfter), "Stroke mesh");
         assertEquals("EDITABLE_MESH", smDetail.targets().get(0).type());
-        assertEquals(Optional.of("stroke-mesh-memory"), smDetail.targets().get(0).id());
+        assertEquals(
+                Optional.of("stroke-mesh-memory"), smDetail.targets().get(0).id());
         assertEquals("meshGeometry", smDetail.changes().get(0).property().orElseThrow());
         assertEquals("targetMeshes=size=1", smDetail.changes().get(0).before().orElseThrow());
         assertEquals("targetMeshes=size=2", smDetail.changes().get(0).after().orElseThrow());
@@ -68,8 +70,8 @@ class ExpandedDomainAndListUndoDecoderTest {
         // 3. StrokeData (MeshEditorUndoDecoder)
         final StrokeData sdBefore = new StrokeData(List.of("p1"), null, null);
         final StrokeData sdAfter = new StrokeData(List.of("p1", "p2"), new Object(), new Object());
-        final HistoryEntryDetail sdDetail = decodeOk(
-                registry, resolver, new SimpleEntry("Stroke data", sdAfter, sdBefore, sdAfter), "Stroke data");
+        final HistoryEntryDetail sdDetail =
+                decodeOk(registry, resolver, new SimpleEntry("Stroke data", sdAfter, sdBefore, sdAfter), "Stroke data");
         assertEquals("EDITABLE_MESH", sdDetail.targets().get(0).type());
         assertEquals(Optional.of("stroke-data"), sdDetail.targets().get(0).id());
         assertEquals(
@@ -104,21 +106,27 @@ class ExpandedDomainAndListUndoDecoderTest {
                 "Move guide");
         assertEquals("MODELING_GUIDE", guideListDetail.targets().get(0).type());
         assertEquals(Optional.of("guide-1"), guideListDetail.targets().get(0).id());
-        assertEquals(Optional.of("Center shifted"), guideListDetail.targets().get(0).displayName());
+        assertEquals(
+                Optional.of("Center shifted"), guideListDetail.targets().get(0).displayName());
         assertEquals("guide", guideListDetail.changes().get(0).property().orElseThrow());
         assertTypedOp(guideListDetail, CubismOperation.UPDATE_EDITOR_UI_STATE);
 
         // 6. AParamCtrlMarkerSource (INSTANCE_OF concrete subclass)
-        final ConcreteParamCtrlMarker markerBefore =
-                new ConcreteParamCtrlMarker(new GuidValue("marker-1"), "EyeMarker", false, List.of("ParamEyeL"), List.of("pt1"));
-        final ConcreteParamCtrlMarker markerAfter =
-                new ConcreteParamCtrlMarker(new GuidValue("marker-1"), "EyeMarker2", true, List.of("ParamEyeL", "ParamEyeR"), List.of("pt1", "pt2"));
+        final ConcreteParamCtrlMarker markerBefore = new ConcreteParamCtrlMarker(
+                new GuidValue("marker-1"), "EyeMarker", false, List.of("ParamEyeL"), List.of("pt1"));
+        final ConcreteParamCtrlMarker markerAfter = new ConcreteParamCtrlMarker(
+                new GuidValue("marker-1"),
+                "EyeMarker2",
+                true,
+                List.of("ParamEyeL", "ParamEyeR"),
+                List.of("pt1", "pt2"));
         final HistoryEntryDetail markerDetail = decodeOk(
                 registry,
                 resolver,
                 new SimpleEntry("Edit marker", markerAfter, markerBefore, markerAfter),
                 "Edit marker");
-        assertEquals("PARAMETER_CONTROLLER_MARKER", markerDetail.targets().get(0).type());
+        assertEquals(
+                "PARAMETER_CONTROLLER_MARKER", markerDetail.targets().get(0).type());
         assertEquals(Optional.of("marker-1"), markerDetail.targets().get(0).id());
         assertEquals(Optional.of("EyeMarker2"), markerDetail.targets().get(0).displayName());
         assertEquals("marker", markerDetail.changes().get(0).property().orElseThrow());
@@ -149,9 +157,12 @@ class ExpandedDomainAndListUndoDecoderTest {
                 resolver,
                 new SimpleEntry("Edit assessor", assessorAfter, assessorBefore, assessorAfter),
                 "Edit assessor");
-        assertEquals("PARAMETER_CONTROLLER_ASSESSOR", assessorDetail.targets().get(0).type());
-        assertEquals(Optional.of("owner-marker-1"), assessorDetail.targets().get(0).id());
-        assertEquals("targetAssessor", assessorDetail.changes().get(0).property().orElseThrow());
+        assertEquals(
+                "PARAMETER_CONTROLLER_ASSESSOR", assessorDetail.targets().get(0).type());
+        assertEquals(
+                Optional.of("owner-marker-1"), assessorDetail.targets().get(0).id());
+        assertEquals(
+                "targetAssessor", assessorDetail.changes().get(0).property().orElseThrow());
         assertEquals(
                 "targetMarker=target-marker-A, targetTrack=track-1",
                 assessorDetail.changes().get(0).before().orElseThrow());
@@ -162,8 +173,10 @@ class ExpandedDomainAndListUndoDecoderTest {
 
         // 9. CExtendedInterpolationExtension
         final ControllableOwner ownerMesh = new ControllableOwner(new IdValue("ArtMesh1"), "Face");
-        final ExtendedInterpolationExt eiBefore = new ExtendedInterpolationExt(ownerMesh, false, List.of("f1"), List.of());
-        final ExtendedInterpolationExt eiAfter = new ExtendedInterpolationExt(ownerMesh, true, List.of("f1", "f2"), List.of("m1"));
+        final ExtendedInterpolationExt eiBefore =
+                new ExtendedInterpolationExt(ownerMesh, false, List.of("f1"), List.of());
+        final ExtendedInterpolationExt eiAfter =
+                new ExtendedInterpolationExt(ownerMesh, true, List.of("f1", "f2"), List.of("m1"));
         final HistoryEntryDetail eiDetail = decodeOk(
                 registry,
                 resolver,
@@ -172,7 +185,8 @@ class ExpandedDomainAndListUndoDecoderTest {
         assertEquals("EXTENDED_INTERPOLATION", eiDetail.targets().get(0).type());
         assertEquals(Optional.of("ArtMesh1"), eiDetail.targets().get(0).id());
         assertEquals(Optional.of("Face"), eiDetail.targets().get(0).displayName());
-        assertEquals("extendedInterpolation", eiDetail.changes().get(0).property().orElseThrow());
+        assertEquals(
+                "extendedInterpolation", eiDetail.changes().get(0).property().orElseThrow());
         assertTypedOp(eiDetail, CubismOperation.SET_PARAMETER_INTERPOLATION);
 
         // 10. CImageCanvas
@@ -185,8 +199,11 @@ class ExpandedDomainAndListUndoDecoderTest {
                 "Resize canvas");
         assertEquals("CANVAS", canvasDetail.targets().get(0).type());
         assertEquals("canvasSize", canvasDetail.changes().get(0).property().orElseThrow());
-        assertEquals("width=1024, height=1024", canvasDetail.changes().get(0).before().orElseThrow());
-        assertEquals("width=2048, height=2048", canvasDetail.changes().get(0).after().orElseThrow());
+        assertEquals(
+                "width=1024, height=1024",
+                canvasDetail.changes().get(0).before().orElseThrow());
+        assertEquals(
+                "width=2048, height=2048", canvasDetail.changes().get(0).after().orElseThrow());
         assertTypedOp(canvasDetail, CubismOperation.UPDATE_MODEL_SETTINGS);
 
         // 11. MorphTargetBlendWeightConstraintSet
@@ -199,7 +216,8 @@ class ExpandedDomainAndListUndoDecoderTest {
                 "Edit blend weight constraint");
         assertEquals("BLEND_SHAPE_CONSTRAINT", mcDetail.targets().get(0).type());
         assertEquals(Optional.of("ArtMesh1"), mcDetail.targets().get(0).id());
-        assertEquals("blendWeightConstraint", mcDetail.changes().get(0).property().orElseThrow());
+        assertEquals(
+                "blendWeightConstraint", mcDetail.changes().get(0).property().orElseThrow());
         assertEquals("entries=size=1", mcDetail.changes().get(0).before().orElseThrow());
         assertEquals("entries=size=2", mcDetail.changes().get(0).after().orElseThrow());
         assertTypedOp(mcDetail, CubismOperation.UPDATE_BLEND_SHAPE_BINDING);
@@ -208,10 +226,7 @@ class ExpandedDomainAndListUndoDecoderTest {
         final ArtPathBindingExt apbBefore = new ArtPathBindingExt(ownerMesh, List.of("b1"));
         final ArtPathBindingExt apbAfter = new ArtPathBindingExt(ownerMesh, List.of("b1", "b2", "b3"));
         final HistoryEntryDetail apbDetail = decodeOk(
-                registry,
-                resolver,
-                new SimpleEntry("Bind art path", apbAfter, apbBefore, apbAfter),
-                "Bind art path");
+                registry, resolver, new SimpleEntry("Bind art path", apbAfter, apbBefore, apbAfter), "Bind art path");
         assertEquals("ART_PATH_BINDING", apbDetail.targets().get(0).type());
         assertEquals(Optional.of("ArtMesh1"), apbDetail.targets().get(0).id());
         assertEquals("artPathBinding", apbDetail.changes().get(0).property().orElseThrow());
@@ -223,14 +238,13 @@ class ExpandedDomainAndListUndoDecoderTest {
         final ModelViewerSetting mvBefore = new ModelViewerSetting(List.of("t1"));
         final ModelViewerSetting mvAfter = new ModelViewerSetting(List.of("t1", "t2"));
         final HistoryEntryDetail mvDetail = decodeOk(
-                registry,
-                resolver,
-                new SimpleEntry("Viewer setting", mvAfter, mvBefore, mvAfter),
-                "Viewer setting");
+                registry, resolver, new SimpleEntry("Viewer setting", mvAfter, mvBefore, mvAfter), "Viewer setting");
         assertEquals("MODEL_VIEWER_SETTINGS", mvDetail.targets().get(0).type());
         assertEquals("viewerSettings", mvDetail.changes().get(0).property().orElseThrow());
-        assertEquals("trackCursorSettings=size=1", mvDetail.changes().get(0).before().orElseThrow());
-        assertEquals("trackCursorSettings=size=2", mvDetail.changes().get(0).after().orElseThrow());
+        assertEquals(
+                "trackCursorSettings=size=1", mvDetail.changes().get(0).before().orElseThrow());
+        assertEquals(
+                "trackCursorSettings=size=2", mvDetail.changes().get(0).after().orElseThrow());
         assertTypedOp(mvDetail, CubismOperation.UPDATE_EDITOR_UI_STATE);
 
         // 14. MotionSyncPresetManager
@@ -243,8 +257,12 @@ class ExpandedDomainAndListUndoDecoderTest {
                 "MotionSync presets");
         assertEquals("MOTION_SYNC", mspDetail.targets().get(0).type());
         assertEquals("motionSyncPresets", mspDetail.changes().get(0).property().orElseThrow());
-        assertEquals("presets=size=1, customized=false", mspDetail.changes().get(0).before().orElseThrow());
-        assertEquals("presets=size=2, customized=true", mspDetail.changes().get(0).after().orElseThrow());
+        assertEquals(
+                "presets=size=1, customized=false",
+                mspDetail.changes().get(0).before().orElseThrow());
+        assertEquals(
+                "presets=size=2, customized=true",
+                mspDetail.changes().get(0).after().orElseThrow());
         assertTypedOp(mspDetail, CubismOperation.REPLACE_MOTION_SYNC_SETTINGS);
 
         // 15. MotionSyncPostProcSetting
@@ -256,7 +274,8 @@ class ExpandedDomainAndListUndoDecoderTest {
                 new SimpleEntry("MotionSync post-proc", msppAfter, msppBefore, msppAfter),
                 "MotionSync post-proc");
         assertEquals("MOTION_SYNC", msppDetail.targets().get(0).type());
-        assertEquals("motionSyncPostProc", msppDetail.changes().get(0).property().orElseThrow());
+        assertEquals(
+                "motionSyncPostProc", msppDetail.changes().get(0).property().orElseThrow());
         assertEquals(
                 "blendPercentage=50.0, smoothAmount=0.2, sampleRate=60",
                 msppDetail.changes().get(0).before().orElseThrow());
@@ -305,10 +324,12 @@ class ExpandedDomainAndListUndoDecoderTest {
         final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
 
         // MeshEditorUndoDecoder: redo == null, livePostStateAllowed = true -> reads live target
-        final EditableMesh meshBefore = new EditableMesh(new GuidValue("m-live"), 3, List.of(1, 2, 3), List.of(1), false);
-        final EditableMesh meshLive = new EditableMesh(new GuidValue("m-live"), 5, List.of(1, 2, 3, 4, 5), List.of(1, 2), true);
-        final HistoryEntryDetail meshLiveDetail = registry
-                .decode(resolver, new SimpleEntry("Edit mesh", meshLive, meshBefore, null), "Edit mesh", true)
+        final EditableMesh meshBefore =
+                new EditableMesh(new GuidValue("m-live"), 3, List.of(1, 2, 3), List.of(1), false);
+        final EditableMesh meshLive =
+                new EditableMesh(new GuidValue("m-live"), 5, List.of(1, 2, 3, 4, 5), List.of(1, 2), true);
+        final HistoryEntryDetail meshLiveDetail = registry.decode(
+                        resolver, new SimpleEntry("Edit mesh", meshLive, meshBefore, null), "Edit mesh", true)
                 .detail()
                 .orElseThrow();
         assertEquals(HistoryAction.DetailLevel.FULL, meshLiveDetail.detailLevel());
@@ -316,8 +337,8 @@ class ExpandedDomainAndListUndoDecoderTest {
         assertTrue(meshLiveDetail.changes().get(0).after().orElseThrow().contains("pointCount=5"));
 
         // MeshEditorUndoDecoder: redo == null, livePostStateAllowed = false -> PARTIAL + post-state-unavailable
-        final HistoryEntryDetail meshDegraded = registry
-                .decode(resolver, new SimpleEntry("Edit mesh", meshLive, meshBefore, null), "Edit mesh", false)
+        final HistoryEntryDetail meshDegraded = registry.decode(
+                        resolver, new SimpleEntry("Edit mesh", meshLive, meshBefore, null), "Edit mesh", false)
                 .detail()
                 .orElseThrow();
         assertEquals(HistoryAction.DetailLevel.PARTIAL, meshDegraded.detailLevel());
@@ -329,30 +350,34 @@ class ExpandedDomainAndListUndoDecoderTest {
         // DomainUndoDecoder: redo == null, livePostStateAllowed = true vs false
         final ImageCanvas cBefore = new ImageCanvas(512, 512);
         final ImageCanvas cLive = new ImageCanvas(1024, 1024);
-        final HistoryEntryDetail cLiveDetail = registry
-                .decode(resolver, new SimpleEntry("Canvas", cLive, cBefore, null), "Canvas", true)
+        final HistoryEntryDetail cLiveDetail = registry.decode(
+                        resolver, new SimpleEntry("Canvas", cLive, cBefore, null), "Canvas", true)
                 .detail()
                 .orElseThrow();
-        assertEquals(Optional.of("width=1024, height=1024"), cLiveDetail.changes().get(0).after());
-        final HistoryEntryDetail cWithheldDetail = registry
-                .decode(resolver, new SimpleEntry("Canvas", cLive, cBefore, null), "Canvas", false)
+        assertEquals(
+                Optional.of("width=1024, height=1024"),
+                cLiveDetail.changes().get(0).after());
+        final HistoryEntryDetail cWithheldDetail = registry.decode(
+                        resolver, new SimpleEntry("Canvas", cLive, cBefore, null), "Canvas", false)
                 .detail()
                 .orElseThrow();
-        assertEquals(Optional.of("width=512, height=512"), cWithheldDetail.changes().get(0).before());
+        assertEquals(
+                Optional.of("width=512, height=512"),
+                cWithheldDetail.changes().get(0).before());
         assertEquals(Optional.empty(), cWithheldDetail.changes().get(0).after());
 
         // ListUndoDecoder (CGuide_Modeling & TemporarySettingInfo): live fallback vs post-state-unavailable
         final ModelingGuide gBefore = new ModelingGuide(new GuidValue("g-live"), 10.0F, "Top");
         final ModelingGuide gLive = new ModelingGuide(new GuidValue("g-live"), 20.0F, "Bottom");
-        final HistoryEntryDetail gLiveDetail = registry
-                .decode(resolver, new ListEntry("Guide", List.of(gLive), List.of(gBefore), null), "Guide", true)
+        final HistoryEntryDetail gLiveDetail = registry.decode(
+                        resolver, new ListEntry("Guide", List.of(gLive), List.of(gBefore), null), "Guide", true)
                 .detail()
                 .orElseThrow();
         assertEquals(HistoryAction.DetailLevel.FULL, gLiveDetail.detailLevel());
         assertTrue(gLiveDetail.changes().get(0).after().orElseThrow().contains("position=20.0"));
 
-        final HistoryEntryDetail gDegraded = registry
-                .decode(resolver, new ListEntry("Guide", List.of(gLive), List.of(gBefore), null), "Guide", false)
+        final HistoryEntryDetail gDegraded = registry.decode(
+                        resolver, new ListEntry("Guide", List.of(gLive), List.of(gBefore), null), "Guide", false)
                 .detail()
                 .orElseThrow();
         assertEquals(HistoryAction.DetailLevel.PARTIAL, gDegraded.detailLevel());
@@ -363,13 +388,14 @@ class ExpandedDomainAndListUndoDecoderTest {
 
         final TempMotionSyncSettingInfo tsBefore =
                 new TempMotionSyncSettingInfo(new GuidValue("tr-1"), new IdValue("s1"), false);
-        final HistoryEntryDetail tsDegraded = registry
-                .decode(resolver, new ListEntry("TempMS", List.of(tsBefore), List.of(tsBefore), null), "TempMS", false)
+        final HistoryEntryDetail tsDegraded = registry.decode(
+                        resolver, new ListEntry("TempMS", List.of(tsBefore), List.of(tsBefore), null), "TempMS", false)
                 .detail()
                 .orElseThrow();
         assertEquals(HistoryAction.DetailLevel.PARTIAL, tsDegraded.detailLevel());
         assertEquals(Optional.of("history.detail.post-state-unavailable"), tsDegraded.degradationCode());
-        assertEquals("MOTION_SYNC_TEMPORARY_SETTING", tsDegraded.targets().get(0).type());
+        assertEquals(
+                "MOTION_SYNC_TEMPORARY_SETTING", tsDegraded.targets().get(0).type());
         assertEquals(Optional.of("tr-1"), tsDegraded.targets().get(0).id());
     }
 
@@ -390,8 +416,8 @@ class ExpandedDomainAndListUndoDecoderTest {
                 registry.decode(resolver50, new SimpleEntry("Order", order, order, order), "Order");
         assertNotEquals(NativeHistoryDecodeResult.Outcome.DECODED, orderRes.outcome());
 
-        final ConcreteParamCtrlAssessor assessor = new ConcreteParamCtrlAssessor(
-                new GuidValue("o"), new GuidValue("t"), new GuidValue("tr"));
+        final ConcreteParamCtrlAssessor assessor =
+                new ConcreteParamCtrlAssessor(new GuidValue("o"), new GuidValue("t"), new GuidValue("tr"));
         final NativeHistoryDecodeResult assessorRes =
                 registry.decode(resolver50, new SimpleEntry("Assessor", assessor, assessor, assessor), "Assessor");
         assertNotEquals(NativeHistoryDecodeResult.Outcome.DECODED, assessorRes.outcome());
@@ -410,7 +436,11 @@ class ExpandedDomainAndListUndoDecoderTest {
 
         final ModelingGuide guide = new ModelingGuide(new GuidValue("g50"), 10.0F, "G");
         assertTypedOp(
-                decodeOk(registry, resolver50, new ListEntry("Add guide", List.of(guide), List.of(), List.of(guide)), "Add guide"),
+                decodeOk(
+                        registry,
+                        resolver50,
+                        new ListEntry("Add guide", List.of(guide), List.of(), List.of(guide)),
+                        "Add guide"),
                 CubismOperation.UPDATE_EDITOR_UI_STATE);
     }
 
@@ -435,7 +465,8 @@ class ExpandedDomainAndListUndoDecoderTest {
         final HistoryEntryDetail removeDetail = decodeOk(
                 registry, resolver, new ListEntry("Remove guide", List.of(), List.of(g1), List.of()), "Remove guide");
         assertEquals(1, removeDetail.changes().size());
-        assertEquals(HistoryChange.Operation.REMOVE, removeDetail.changes().get(0).operation());
+        assertEquals(
+                HistoryChange.Operation.REMOVE, removeDetail.changes().get(0).operation());
         assertTypedOp(removeDetail, CubismOperation.UPDATE_EDITOR_UI_STATE);
 
         // Mixed batch: g1 modified (SET), g3 added (ADD), g2 removed (REMOVE)
@@ -551,7 +582,11 @@ class ExpandedDomainAndListUndoDecoderTest {
                         desc(ControllableOwner.class)),
                 // 1. Mesh Editor
                 cls("cubism.editor-model.editable-mesh.class", EditableMesh.class),
-                method("cubism.editor-model.editable-mesh.mesh-guid", EditableMesh.class, "meshGuid", desc(GuidValue.class)),
+                method(
+                        "cubism.editor-model.editable-mesh.mesh-guid",
+                        EditableMesh.class,
+                        "meshGuid",
+                        desc(GuidValue.class)),
                 method("cubism.editor-model.editable-mesh.point-count", EditableMesh.class, "pointCount", "()I"),
                 method("cubism.editor-model.editable-mesh.points", EditableMesh.class, "points", desc(List.class)),
                 method("cubism.editor-model.editable-mesh.edges", EditableMesh.class, "edges", desc(List.class)),
@@ -563,9 +598,21 @@ class ExpandedDomainAndListUndoDecoderTest {
                         "targetMeshes",
                         desc(List.class)),
                 cls("cubism.editor-model.stroke-data.class", StrokeData.class),
-                method("cubism.editor-model.stroke-data.stroked-paths", StrokeData.class, "strokedPaths", desc(List.class)),
-                method("cubism.editor-model.stroke-data.merged-path", StrokeData.class, "mergedPath", desc(Object.class)),
-                method("cubism.editor-model.stroke-data.weight-info", StrokeData.class, "weightInfo", desc(Object.class)),
+                method(
+                        "cubism.editor-model.stroke-data.stroked-paths",
+                        StrokeData.class,
+                        "strokedPaths",
+                        desc(List.class)),
+                method(
+                        "cubism.editor-model.stroke-data.merged-path",
+                        StrokeData.class,
+                        "mergedPath",
+                        desc(Object.class)),
+                method(
+                        "cubism.editor-model.stroke-data.weight-info",
+                        StrokeData.class,
+                        "weightInfo",
+                        desc(Object.class)),
                 // 2. Modeling Guides
                 cls("cubism.editor-model.guides-setting.class", GuidesSetting.class),
                 method(
@@ -579,8 +626,16 @@ class ExpandedDomainAndListUndoDecoderTest {
                 method("cubism.editor-model.guide-modeling.memo", ModelingGuide.class, "memo", desc(String.class)),
                 // 4. Extended Interpolation
                 cls("cubism.editor-model.extended-interpolation.class", ExtendedInterpolationExt.class),
-                method("cubism.editor-model.extended-interpolation.enabled", ExtendedInterpolationExt.class, "enabled", "()Z"),
-                method("cubism.editor-model.extended-interpolation.forms", ExtendedInterpolationExt.class, "forms", desc(List.class)),
+                method(
+                        "cubism.editor-model.extended-interpolation.enabled",
+                        ExtendedInterpolationExt.class,
+                        "enabled",
+                        "()Z"),
+                method(
+                        "cubism.editor-model.extended-interpolation.forms",
+                        ExtendedInterpolationExt.class,
+                        "forms",
+                        desc(List.class)),
                 method(
                         "cubism.editor-model.extended-interpolation.morph-forms",
                         ExtendedInterpolationExt.class,
@@ -597,7 +652,11 @@ class ExpandedDomainAndListUndoDecoderTest {
                         MorphConstraintSet.class,
                         "owner",
                         desc(ControllableOwner.class)),
-                method("cubism.editor-model.morph-constraints.entries", MorphConstraintSet.class, "entries", desc(List.class)),
+                method(
+                        "cubism.editor-model.morph-constraints.entries",
+                        MorphConstraintSet.class,
+                        "entries",
+                        desc(List.class)),
                 // 7. Art Path Binding
                 cls("cubism.editor-model.art-path-point-to-art-mesh-extension.class", ArtPathBindingExt.class),
                 method(

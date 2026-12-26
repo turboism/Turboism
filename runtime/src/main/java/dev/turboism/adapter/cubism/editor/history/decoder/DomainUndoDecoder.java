@@ -206,7 +206,8 @@ final class DomainUndoDecoder {
         if (matched.isEmpty()) {
             return Optional.empty();
         }
-        final NativeHistoryDomainCatalog.TargetRule targetRule = matched.orElseThrow().asTargetRule();
+        final NativeHistoryDomainCatalog.TargetRule targetRule =
+                matched.orElseThrow().asTargetRule();
         final LinkedHashSet<HistoryTarget> targets = new LinkedHashSet<>();
         for (final Object item : undoItems) {
             if (targets.size() >= NativeHistoryDecodeContext.MAX_NODES) {
