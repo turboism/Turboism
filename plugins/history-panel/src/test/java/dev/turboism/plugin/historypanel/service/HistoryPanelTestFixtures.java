@@ -346,6 +346,7 @@ final class HistoryPanelTestFixtures {
                 case "history.property.keyforms" -> "keyforms";
                 case "history.property.selection" -> "selection";
                 case "history.panel.empty" -> "No history yet";
+                case "history.entry.action.context.default-form" -> "default shape";
                 case "history.entry.action.add" -> "Add";
                 case "history.entry.action.remove" -> "Remove";
                 case "history.entry.action.move" -> "Move";
@@ -353,6 +354,15 @@ final class HistoryPanelTestFixtures {
                 case "history.entry.action.vertex-selection" -> "Select vertices";
                 case "history.entry.action.control-point-move" -> "Control point edit";
                 case "history.entry.action.selection" -> "Selection";
+                case "history.sub-editor.animation" -> "Animation Editor";
+                case "history.sub-editor.blend-shape" -> "BlendShape Editor";
+                case "history.value.boolean.true" -> "Yes";
+                case "history.value.boolean.false" -> "No";
+                case "history.value.present" -> "Configured";
+                case "history.value.unknown" -> "Unknown";
+                case "history.value.form-animation.scope.local" -> "Local";
+                case "history.value.form-animation.scope.global" -> "Global";
+                case "history.value.list-separator" -> ", ";
                 case "history.icon.art-mesh" -> "Artmesh icon";
                 case "history.icon.warp-deformer" -> "Warp deformer icon";
                 case "history.icon.rotation-deformer" -> "Rotation deformer icon";
@@ -389,6 +399,83 @@ final class HistoryPanelTestFixtures {
             }
             if (key.equals("history.entry.action.set")) {
                 return "Set " + arguments[0];
+            }
+            if (key.equals("history.entry.action.set-range")) {
+                return "Set " + arguments[0] + " (" + arguments[1] + " \u2192 " + arguments[2] + ")";
+            }
+            if (key.equals("history.entry.action.set-after")) {
+                return "Set " + arguments[0] + " (" + arguments[1] + ")";
+            }
+            if (key.equals("history.entry.action.with-context")) {
+                return arguments[0] + " \u00b7 " + arguments[1];
+            }
+            if (key.equals("history.entry.action.context.keyform")) {
+                return "keyform [" + arguments[0] + "]";
+            }
+            if (key.equals("history.panel.sub-editor.header")) {
+                return "Sub-editor History (" + arguments[0] + ")";
+            }
+            if (key.equals("history.panel.sub-editor.domain-header")) {
+                return arguments[0] + " (" + arguments[1] + ")";
+            }
+            if (key.equals("history.value.reversed")) {
+                return "Reversed (" + arguments[0] + ")";
+            }
+            if (key.equals("history.value.image-size")) {
+                return "Image (" + arguments[0] + "\u00d7" + arguments[1] + ")";
+            }
+            if (key.equals("history.value.item-count")) {
+                return arguments[0] + " items";
+            }
+            if (key.equals("history.value.entry-count")) {
+                return arguments[0] + " entries";
+            }
+            if (key.equals("history.value.texture-count")) {
+                return arguments[0] + " textures";
+            }
+            if (key.equals("history.value.form-animation.single-frame")) {
+                return "Frame " + arguments[0] + " (" + arguments[1] + ", " + arguments[2] + " objects)";
+            }
+            if (key.equals("history.value.form-animation.single-frame-keys")) {
+                return "Frame " + arguments[0] + " (" + arguments[1] + ", " + arguments[2] + " objects: " + arguments[3]
+                        + ")";
+            }
+            if (key.equals("history.value.form-animation.all-frames")) {
+                return "Global " + arguments[0] + " objects / " + arguments[1] + " frames, Local " + arguments[2]
+                        + " objects / " + arguments[3] + " frames";
+            }
+            if (key.equals("history.value.auto-yure.sync")) {
+                return "Sync: " + arguments[0];
+            }
+            if (key.equals("history.value.auto-yure.root")) {
+                return "Root: " + arguments[0];
+            }
+            if (key.equals("history.value.auto-yure.flip")) {
+                return "Flip: " + arguments[0];
+            }
+            if (key.equals("history.value.auto-yure.param")) {
+                return "Parameter: " + arguments[0];
+            }
+            if (key.equals("history.value.auto-yure.enabled")) {
+                return "Enabled: " + arguments[0];
+            }
+            if (key.equals("history.value.auto-yure.entries")) {
+                return "Entries: " + arguments[0];
+            }
+            if (key.equals("history.value.auto-yure.targets")) {
+                return "Targets: " + arguments[0];
+            }
+            if (key.equals("history.value.original-shape.available")) {
+                return "Available: " + arguments[0];
+            }
+            if (key.equals("history.value.original-shape.auto-refresh")) {
+                return "Auto refresh: " + arguments[0];
+            }
+            if (key.equals("history.value.original-shape.method")) {
+                return "Method: " + arguments[0];
+            }
+            if (key.equals("history.value.original-shape.positions")) {
+                return "Positions: " + arguments[0];
             }
             if (key.equals("history.entry.target.named")) {
                 return arguments[0] + "(" + arguments[1] + ")";
