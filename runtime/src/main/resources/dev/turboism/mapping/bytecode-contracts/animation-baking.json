@@ -122,19 +122,57 @@
     "trackGroupUpdateForFormAnimation": {
       "owner": "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Group_Instance",
       "method": "updateTrackInstance_testImpl_forFA",
-      "descriptor": "*",
+      "descriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/F;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V",
       "hostSlots": {
         "this": 0
       },
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
+      },
+      "overrides": {
+        "5.0.00": {
+          "descriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/E;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V"
+        },
+        "5.0.01": {
+          "descriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/E;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V"
+        },
+        "5.0.02": {
+          "descriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/E;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V"
+        },
+        "5.0.03": {
+          "descriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/E;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V"
+        },
+        "5.0.04": {
+          "descriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/E;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V"
+        },
+        "5.0.05": {
+          "descriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/E;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V"
+        },
+        "5.0.06": {
+          "descriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/E;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V"
+        },
+        "5.1.00": {
+          "descriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/E;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V"
+        },
+        "5.1.01": {
+          "descriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/E;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V"
+        },
+        "5.1.02": {
+          "descriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/E;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V"
+        },
+        "5.1.03": {
+          "descriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/E;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V"
+        },
+        "5.2.03": {
+          "descriptor": "(Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/doc/animation/movie/core/a;Lcom/live2d/cubism/doc/animation/movie/track/H;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;)V"
+        }
       }
     },
     "headerRowPaint": {
       "owner": "com/live2d/cubism/view/palette/timeline/insidePanel/headerPanel/HeaderRowEditPanel",
       "method": "paint_exe",
-      "descriptor": "*",
+      "descriptor": "(Lcom/live2d/ui/g;)V",
       "hostSlots": {
         "this": 0,
         "graphics": 1
@@ -147,7 +185,7 @@
     "graphEditorPaint": {
       "owner": "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor",
       "method": "paint_exe",
-      "descriptor": "*",
+      "descriptor": "(Lcom/live2d/ui/g;)V",
       "hostSlots": {
         "this": 0,
         "graphics": 1
@@ -160,7 +198,7 @@
     "viewportDisplay": {
       "owner": "com/live2d/graphics3d/view/glWrapper/GLJPanelWrapper$c",
       "method": "display",
-      "descriptor": "*",
+      "descriptor": "(Lcom/jogamp/opengl/GLAutoDrawable;)V",
       "hostSlots": {
         "this": 0,
         "drawable": 1

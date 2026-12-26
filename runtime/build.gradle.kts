@@ -508,6 +508,9 @@ val hostTableArtifactTest by
             rootProject.file("runtime/src/main/resources/dev/turboism/mapping/host-symbols.json"),
             rootProject.file("scripts/verification-sources/host-table-member-bindings.json"),
             rootProject.file(
+                "scripts/verification-sources/host-table-descriptor-coverage-baseline.json"
+            ),
+            rootProject.file(
                 "scripts/verification-sources/bytecode-contract-coverage-baseline.json"
             ),
             rootProject.fileTree(

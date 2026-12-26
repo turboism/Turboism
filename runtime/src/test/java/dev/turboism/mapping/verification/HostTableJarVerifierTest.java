@@ -615,6 +615,208 @@ final class HostTableJarVerifierTest {
         assertTrue(summary.contains("ghost-table.json [sidecar] -> <stale sidecar table"), summary);
     }
 
+    @Test
+    void rejectsUnlinkedSameTableDescriptorKeysInOfflineAndJarVerification() throws Exception {
+        final byte[] holderBytes = generateClassBytes("com/live2d/cubism/Holder", Map.of(), Map.of("a", "(I)V"));
+        final Map<String, HostTableJarVerifier.JarInventory> jars = Map.of(
+                "5.3.05",
+                HostTableJarVerifier.JarInventory.fromClassesAndMembers(
+                        Set.of("com/live2d/cubism/Holder"),
+                        Map.of("com/live2d/cubism/Holder", HostTableJarVerifier.parseClassMembers(holderBytes))));
+
+        final Path catalog = writeFile("host-class-catalog.json", """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {}
+                }
+                """);
+        final Path table = writeFile("sibling-desc.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["com/live2d/cubism/Holder"],
+                  "values": {
+                    "default": {
+                      "holderOwner": "com/live2d/cubism/Holder",
+                      "zoomMethod": "a",
+                      "zoomDescriptor": "(I)V",
+                      "helperName": "a",
+                      "helperDesc": "(I)V"
+                    }
+                  }
+                }
+                """);
+        final Path unlinkedSidecar = writeFile("sibling-unlinked-sidecar.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "tables": {
+                    "sibling-desc.json": {
+                      "zoomMethod": { "owner": "@value:holderOwner", "memberKind": "method" },
+                      "zoomDescriptor": { "kind": "non_host_descriptor" },
+                      "helperName": { "owner": "@value:holderOwner", "memberKind": "method" },
+                      "helperDesc": { "kind": "non_host_descriptor" }
+                    }
+                  }
+                }
+                """);
+
+        final var offlineFailed = HostTableJarVerifier.verifySidecarBindingsOffline(
+                List.of("5.3.05"), catalog, null, List.of(table), unlinkedSidecar);
+        assertFalse(offlineFailed.isSuccess());
+        final String offlineSummary = offlineFailed.formatFailureSummary();
+        assertTrue(offlineSummary.contains("sibling-desc.json [values.zoomMethod]"), offlineSummary);
+        assertTrue(offlineSummary.contains("zoomDescriptor"), offlineSummary);
+        assertTrue(offlineSummary.contains("sibling-desc.json [values.helperName]"), offlineSummary);
+        assertTrue(offlineSummary.contains("helperDesc"), offlineSummary);
+
+        final var jarFailed =
+                HostTableJarVerifier.verifyInventories(jars, catalog, null, List.of(table), unlinkedSidecar);
+        assertFalse(jarFailed.isSuccess());
+        final String jarSummary = jarFailed.formatFailureSummary();
+        assertTrue(jarSummary.contains("sibling-desc.json [values.zoomMethod]"), jarSummary);
+        assertTrue(jarSummary.contains("sibling-desc.json [values.helperName]"), jarSummary);
+
+        final Path linkedSidecar = writeFile("sibling-linked-sidecar.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "tables": {
+                    "sibling-desc.json": {
+                      "zoomMethod": { "owner": "@value:holderOwner", "memberKind": "method", "descriptor": "@value:zoomDescriptor" },
+                      "zoomDescriptor": { "kind": "non_host_descriptor" },
+                      "helperName": { "owner": "@value:holderOwner", "memberKind": "method", "descriptor": "@value:helperDesc" },
+                      "helperDesc": { "kind": "non_host_descriptor" }
+                    }
+                  }
+                }
+                """);
+
+        final var offlineOk = HostTableJarVerifier.verifySidecarBindingsOffline(
+                List.of("5.3.05"), catalog, null, List.of(table), linkedSidecar);
+        assertTrue(offlineOk.isSuccess(), offlineOk.formatFailureSummary());
+        assertTrue(offlineOk.missingDescriptorMembers().isEmpty());
+
+        final var jarOk = HostTableJarVerifier.verifyInventories(jars, catalog, null, List.of(table), linkedSidecar);
+        assertTrue(jarOk.isSuccess(), jarOk.formatFailureSummary());
+        assertTrue(jarOk.missingDescriptorMembers().isEmpty());
+    }
+
+    @Test
+    void enforcesBidirectionalDescriptorBaselineRatchetAndAnnotatesHighRiskOverloads() throws Exception {
+        final ClassWriter writer = new ClassWriter(0);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "com/live2d/cubism/Overloaded", null, "java/lang/Object", null);
+        for (final String desc : List.of("()V", "(I)V", "(II)V")) {
+            final var mv = writer.visitMethod(Opcodes.ACC_PUBLIC, "a", desc, null, null);
+            mv.visitCode();
+            mv.visitInsn(Opcodes.RETURN);
+            mv.visitMaxs(0, 3);
+            mv.visitEnd();
+        }
+        final var single = writer.visitMethod(Opcodes.ACC_PUBLIC, "uniqueMethod", "()V", null, null);
+        single.visitCode();
+        single.visitInsn(Opcodes.RETURN);
+        single.visitMaxs(0, 1);
+        single.visitEnd();
+        writer.visitEnd();
+
+        final Map<String, HostTableJarVerifier.JarInventory> jars = Map.of(
+                "5.3.05",
+                HostTableJarVerifier.JarInventory.fromClassesAndMembers(
+                        Set.of("com/live2d/cubism/Overloaded"),
+                        Map.of(
+                                "com/live2d/cubism/Overloaded",
+                                HostTableJarVerifier.parseClassMembers(writer.toByteArray()))));
+
+        final Path catalog = writeFile("host-class-catalog.json", """
+                {
+                  "format": "turboism.host-class-catalog/v1",
+                  "schemaVersion": 1,
+                  "symbols": {}
+                }
+                """);
+        final Path table = writeFile("ratchet-sample.json", """
+                {
+                  "format": "turboism.host-table/v2",
+                  "schemaVersion": 2,
+                  "default": ["com/live2d/cubism/Overloaded"],
+                  "values": {
+                    "default": {
+                      "ownerClass": "com/live2d/cubism/Overloaded",
+                      "overloadedShortMethod": "a",
+                      "uniqueUnboundMethod": "uniqueMethod"
+                    }
+                  }
+                }
+                """);
+        final Path sidecar = writeFile("ratchet-sidecar.json", """
+                {
+                  "format": "turboism.host-table-member-bindings/v1",
+                  "schemaVersion": 1,
+                  "tables": {
+                    "ratchet-sample.json": {
+                      "overloadedShortMethod": { "owner": "@value:ownerClass", "memberKind": "method" },
+                      "uniqueUnboundMethod": { "owner": "@value:ownerClass", "memberKind": "method", "descriptor": "()V" }
+                    }
+                  }
+                }
+                """);
+
+        final var result = HostTableJarVerifier.verifyInventories(jars, catalog, null, List.of(table), sidecar);
+        assertTrue(result.isSuccess(), result.formatFailureSummary());
+        assertEquals(Set.of("ratchet-sample.json#overloadedShortMethod"), result.missingDescriptorMembers());
+        assertEquals(1, result.highRiskOverloads().size());
+        final var risk = result.highRiskOverloads().get(0);
+        assertEquals("ratchet-sample.json#overloadedShortMethod", risk.entryId());
+        assertEquals(3, risk.maxOverloadCount());
+        assertTrue(risk.shortObfuscatedName());
+        assertTrue(result.formatOverloadRiskSummary(5).contains("overloads=3"), result.formatOverloadRiskSummary(5));
+
+        final Path matchingBaseline = writeFile("baseline-match.json", """
+                {
+                  "format": "turboism.host-table-descriptor-coverage-baseline/v1",
+                  "schemaVersion": 1,
+                  "missingDescriptorMembers": ["ratchet-sample.json#overloadedShortMethod"]
+                }
+                """);
+        final var matchCheck = HostTableJarVerifier.verifyDescriptorBaseline(result, matchingBaseline);
+        assertTrue(matchCheck.isSuccess(), matchCheck.formatFailureSummary());
+
+        final Path emptyBaseline = writeFile("baseline-empty.json", """
+                {
+                  "format": "turboism.host-table-descriptor-coverage-baseline/v1",
+                  "schemaVersion": 1,
+                  "missingDescriptorMembers": []
+                }
+                """);
+        final var newEntryCheck = HostTableJarVerifier.verifyDescriptorBaseline(result, emptyBaseline);
+        assertFalse(newEntryCheck.isSuccess());
+        assertEquals(
+                Set.of("ratchet-sample.json#overloadedShortMethod"),
+                newEntryCheck.unexpectedMissingDescriptorMembers());
+        assertTrue(
+                newEntryCheck.formatFailureSummary().contains("[overloads=3, short-obfuscated]"),
+                newEntryCheck.formatFailureSummary());
+
+        final Path staleBaseline = writeFile("baseline-stale.json", """
+                {
+                  "format": "turboism.host-table-descriptor-coverage-baseline/v1",
+                  "schemaVersion": 1,
+                  "missingDescriptorMembers": [
+                    "ratchet-sample.json#overloadedShortMethod",
+                    "ratchet-sample.json#uniqueUnboundMethod"
+                  ]
+                }
+                """);
+        final var staleCheck = HostTableJarVerifier.verifyDescriptorBaseline(result, staleBaseline);
+        assertFalse(staleCheck.isSuccess());
+        assertEquals(Set.of("ratchet-sample.json#uniqueUnboundMethod"), staleCheck.staleBaselineEntries());
+        assertTrue(
+                staleCheck.formatFailureSummary().contains("Stale missingDescriptorMembers baseline entries"),
+                staleCheck.formatFailureSummary());
+    }
+
     private static byte[] generateClassBytes(
             final String internalName, final Map<String, String> fields, final Map<String, String> methods) {
         final ClassWriter writer = new ClassWriter(0);

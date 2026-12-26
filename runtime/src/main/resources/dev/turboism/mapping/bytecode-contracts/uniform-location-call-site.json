@@ -8,7 +8,7 @@
     "default": {
       "owner": "com/live2d/graphics3d/shader/GShader",
       "method": "preDraw_exe",
-      "descriptor": "*",
+      "descriptor": "(Lcom/live2d/graphics3d/a;Lcom/live2d/graphics3d/material/GMaterial;Lcom/live2d/graphics3d/type/GMatrix44;)V",
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
