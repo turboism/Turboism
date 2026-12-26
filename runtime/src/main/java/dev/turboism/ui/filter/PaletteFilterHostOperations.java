@@ -969,9 +969,8 @@ public class PaletteFilterHostOperations
         state.rows = List.of();
         state.parameterFilterStamp = null;
         state.originalRowVisibility.clear();
-        state.lastRawText = "";
         state.lastKeyword = "";
-        state.lastFiltered = "";
+        PaletteLogFilter.resetLogSyncState(state);
         state.filterText = filterText;
         state.attached = false;
         state.appliedContributionVersion = -1L;
