@@ -1101,6 +1101,148 @@ class RuntimeEventBrokerTest {
     }
 
     @Test
+    void publishRuntimeCancellableTransformShortCircuitsAnEmptyDispatchPlan() {
+        final RuntimeScheduler scheduler = scheduler();
+        try {
+            final List<RuntimeEventBroker.DeliveryDiagnostic> diagnostics = new CopyOnWriteArrayList<>();
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, 8, diagnostics::add);
+            final List<String> factories = new ArrayList<>();
+
+            final RuntimeEventBroker.TransformResult<Float> result = broker.publishRuntimeCancellableTransform(
+                    ParameterValueEvent.Before.class,
+                    0.25F,
+                    value -> {
+                        factories.add("factory:" + value);
+                        return new TestTransformCallback(0);
+                    },
+                    event -> 1.0F);
+
+            assertEquals(0.25F, result.value());
+            assertFalse(result.isCancelled());
+            assertEquals(List.of(), factories, "no transform event may be allocated without a routed subscriber");
+            assertEquals(List.of(), diagnostics, "an unobserved transform must not report at all");
+
+            assertThrows(
+                    NullPointerException.class,
+                    () -> broker.publishRuntimeCancellableTransform(
+                            null, 1.0F, value -> new TestTransformCallback(0), event -> 1.0F));
+            assertThrows(
+                    NullPointerException.class,
+                    () -> broker.publishRuntimeCancellableTransform(
+                            ParameterValueEvent.Before.class, 1.0F, null, event -> 1.0F));
+            assertThrows(
+                    NullPointerException.class,
+                    () -> broker.publishRuntimeCancellableTransform(
+                            ParameterValueEvent.Before.class, 1.0F, value -> new TestTransformCallback(0), null));
+            assertThrows(
+                    NullPointerException.class,
+                    () -> broker.publishRuntimeCancellableTransform(
+                            ParameterValueEvent.Before.class,
+                            "candidate",
+                            value -> new TestTransformCallback(0),
+                            event -> "candidate",
+                            null));
+
+            // A routed subscriber keeps the full transform pipeline, so the fast path is conditional.
+            final RuntimeEventBroker.Owner owner = broker.admit("dev.example.transform.empty-plan");
+            broker.subscribe(
+                    owner.key(), ParameterValueEvent.Before.class, event -> event.setValue(event.value() + 1.0F));
+            owner.activate();
+            factories.clear();
+
+            final RuntimeEventBroker.TransformResult<Float> transformed = broker.publishRuntimeCancellableTransform(
+                    ParameterValueEvent.Before.class,
+                    0.25F,
+                    value -> {
+                        factories.add("factory:" + value);
+                        final var callback = ParameterValueEvent.Before.openCallback(new TestParameter(), 0.25F, value);
+                        return new RuntimeEventBroker.TransformCallback() {
+                            @Override
+                            public TurboismEvent event() {
+                                return callback.event();
+                            }
+
+                            @Override
+                            public void close() {
+                                callback.close();
+                            }
+                        };
+                    },
+                    event -> ((ParameterValueEvent.Before) event).value());
+
+            assertFalse(transformed.isCancelled());
+            assertEquals(1.25F, transformed.value());
+            assertEquals(List.of("factory:0.25"), factories);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void publishRuntimeCancellableScopedShortCircuitsAnEmptyDispatchPlan() {
+        final RuntimeScheduler scheduler = scheduler();
+        try {
+            final List<RuntimeEventBroker.DeliveryDiagnostic> diagnostics = new CopyOnWriteArrayList<>();
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler, 8, diagnostics::add);
+            final List<String> factories = new ArrayList<>();
+
+            final java.util.Optional<String> reason =
+                    broker.publishRuntimeCancellableScoped(PluginConfigChangedEvent.Before.class, () -> {
+                        factories.add("factory");
+                        final var callback = PluginConfigChangedEvent.Before.openCallback(
+                                "dev.example.p", "settings.json", java.util.Optional.empty());
+                        return new RuntimeEventBroker.CancellableCallback() {
+                            @Override
+                            public CancellableEvent event() {
+                                return callback.event();
+                            }
+
+                            @Override
+                            public void close() {
+                                callback.close();
+                            }
+                        };
+                    });
+
+            assertEquals(java.util.Optional.empty(), reason);
+            assertEquals(List.of(), factories, "no cancellable event may be allocated without a routed subscriber");
+            assertEquals(List.of(), diagnostics, "an unobserved veto probe must not report at all");
+            assertThrows(NullPointerException.class, () -> broker.publishRuntimeCancellableScoped(null, () -> null));
+            assertThrows(
+                    NullPointerException.class,
+                    () -> broker.publishRuntimeCancellableScoped(PluginConfigChangedEvent.Before.class, null));
+
+            final RuntimeEventBroker.Owner owner = broker.admit("dev.example.veto.empty-plan");
+            broker.subscribe(owner.key(), PluginConfigChangedEvent.Before.class, event -> event.cancel("blocked"));
+            owner.activate();
+            factories.clear();
+
+            final java.util.Optional<String> vetoed =
+                    broker.publishRuntimeCancellableScoped(PluginConfigChangedEvent.Before.class, () -> {
+                        factories.add("factory");
+                        final var callback = PluginConfigChangedEvent.Before.openCallback(
+                                "dev.example.p", "settings.json", java.util.Optional.empty());
+                        return new RuntimeEventBroker.CancellableCallback() {
+                            @Override
+                            public CancellableEvent event() {
+                                return callback.event();
+                            }
+
+                            @Override
+                            public void close() {
+                                callback.close();
+                            }
+                        };
+                    });
+
+            assertEquals(java.util.Optional.of("blocked"), vetoed);
+            assertEquals(List.of("factory"), factories);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     void publishRuntimeCancellableClosesCallbackScopeSoPostCloseCancelFails() {
         final RuntimeScheduler scheduler = scheduler();
         try {

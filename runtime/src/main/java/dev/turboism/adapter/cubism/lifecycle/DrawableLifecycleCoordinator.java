@@ -10,6 +10,7 @@ import dev.turboism.sdk.cubism.event.DrawableVisibilityEvent;
 import dev.turboism.sdk.cubism.hook.DrawableHooks;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
 import dev.turboism.sdk.cubism.model.Drawable;
+import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginLogger;
 import java.util.List;
@@ -110,7 +111,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
         runGuarded(OPACITY_OPERATION_ID, () -> {
             float effective = requested;
             final RuntimeEventBroker broker = registrations.eventBroker();
-            if (broker != null) {
+            if (observed(broker, DrawableOpacityEvent.Before.class)) {
                 final Drawable detached = DetachedDrawable.capture(drawable, drawable.getOpacity());
                 final RuntimeEventBroker.TransformResult<Float> result = broker.publishRuntimeCancellableTransform(
                         DrawableOpacityEvent.Before.class,
@@ -135,7 +136,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
                     return;
                 }
                 effective = result.value();
-            } else {
+            } else if (broker == null) {
                 for (LifecycleRegistrationSupport.Registration<PluginHooks> registration :
                         registrations.registrations()) {
                     final PluginHooks plugin = registration.plugin();
@@ -157,15 +158,27 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
                 }
             }
             if (!Float.isFinite(effective)) throw new IllegalArgumentException("Drawable opacity must be finite.");
-            final float oldValue = drawable.getOpacity();
+            final boolean legacy = broker == null;
+            final boolean hasOn = observed(broker, DrawableOpacityEvent.On.class);
+            final boolean hasAfter = observed(broker, DrawableOpacityEvent.After.class);
+            final float oldValue = legacy || hasOn ? drawable.getOpacity() : 0.0F;
             nativeOperation.accept(effective);
+            if (!legacy && !hasOn && !hasAfter) {
+                return;
+            }
             final float newValue = drawable.getOpacity();
             if (broker != null) {
+                final boolean emitOn = hasOn && Float.compare(oldValue, newValue) != 0;
+                if (!emitOn && !hasAfter) {
+                    return;
+                }
                 final Drawable detached = DetachedDrawable.capture(drawable, newValue);
-                if (Float.compare(oldValue, newValue) != 0) {
+                if (emitOn) {
                     broker.publishRuntime(new DrawableOpacityEvent.On(detached, oldValue, newValue));
                 }
-                broker.publishRuntime(new DrawableOpacityEvent.After(detached, newValue));
+                if (hasAfter) {
+                    broker.publishRuntime(new DrawableOpacityEvent.After(detached, newValue));
+                }
                 return;
             }
             publish(OPACITY_OPERATION_ID, plugin -> hook -> {
@@ -190,7 +203,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
         runGuarded(VISIBILITY_OPERATION_ID, () -> {
             boolean effective = requested;
             final RuntimeEventBroker broker = registrations.eventBroker();
-            if (broker != null) {
+            if (observed(broker, DrawableVisibilityEvent.Before.class)) {
                 final Drawable detached = DetachedDrawable.capture(drawable, drawable.getOpacity());
                 final RuntimeEventBroker.TransformResult<Boolean> result = broker.publishRuntimeCancellableTransform(
                         DrawableVisibilityEvent.Before.class,
@@ -216,7 +229,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
                     return;
                 }
                 effective = result.value();
-            } else {
+            } else if (broker == null) {
                 for (LifecycleRegistrationSupport.Registration<PluginHooks> registration :
                         registrations.registrations()) {
                     final PluginHooks plugin = registration.plugin();
@@ -232,15 +245,27 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
                     }
                 }
             }
-            final boolean oldValue = drawable.visible();
+            final boolean legacy = broker == null;
+            final boolean hasOn = observed(broker, DrawableVisibilityEvent.On.class);
+            final boolean hasAfter = observed(broker, DrawableVisibilityEvent.After.class);
+            final boolean oldValue = legacy || hasOn ? drawable.visible() : false;
             nativeOperation.accept(effective);
+            if (!legacy && !hasOn && !hasAfter) {
+                return;
+            }
             final boolean newValue = drawable.visible();
             if (broker != null) {
+                final boolean emitOn = hasOn && oldValue != newValue;
+                if (!emitOn && !hasAfter) {
+                    return;
+                }
                 final Drawable detached = DetachedDrawable.capture(drawable, drawable.getOpacity());
-                if (oldValue != newValue) {
+                if (emitOn) {
                     broker.publishRuntime(new DrawableVisibilityEvent.On(detached, oldValue, newValue));
                 }
-                broker.publishRuntime(new DrawableVisibilityEvent.After(detached, newValue));
+                if (hasAfter) {
+                    broker.publishRuntime(new DrawableVisibilityEvent.After(detached, newValue));
+                }
                 return;
             }
             publish(VISIBILITY_OPERATION_ID, plugin -> hook -> {
@@ -265,7 +290,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
         runGuarded(LOCK_OPERATION_ID, () -> {
             boolean effective = requested;
             final RuntimeEventBroker broker = registrations.eventBroker();
-            if (broker != null) {
+            if (observed(broker, DrawableLockEvent.Before.class)) {
                 final Drawable detached = DetachedDrawable.capture(drawable, drawable.getOpacity());
                 final RuntimeEventBroker.TransformResult<Boolean> result = broker.publishRuntimeCancellableTransform(
                         DrawableLockEvent.Before.class,
@@ -291,7 +316,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
                     return;
                 }
                 effective = result.value();
-            } else {
+            } else if (broker == null) {
                 for (LifecycleRegistrationSupport.Registration<PluginHooks> registration :
                         registrations.registrations()) {
                     final PluginHooks plugin = registration.plugin();
@@ -307,15 +332,27 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
                     }
                 }
             }
-            final boolean oldValue = drawable.locked();
+            final boolean legacy = broker == null;
+            final boolean hasOn = observed(broker, DrawableLockEvent.On.class);
+            final boolean hasAfter = observed(broker, DrawableLockEvent.After.class);
+            final boolean oldValue = legacy || hasOn ? drawable.locked() : false;
             nativeOperation.accept(effective);
+            if (!legacy && !hasOn && !hasAfter) {
+                return;
+            }
             final boolean newValue = drawable.locked();
             if (broker != null) {
+                final boolean emitOn = hasOn && oldValue != newValue;
+                if (!emitOn && !hasAfter) {
+                    return;
+                }
                 final Drawable detached = DetachedDrawable.capture(drawable, drawable.getOpacity());
-                if (oldValue != newValue) {
+                if (emitOn) {
                     broker.publishRuntime(new DrawableLockEvent.On(detached, oldValue, newValue));
                 }
-                broker.publishRuntime(new DrawableLockEvent.After(detached, newValue));
+                if (hasAfter) {
+                    broker.publishRuntime(new DrawableLockEvent.After(detached, newValue));
+                }
                 return;
             }
             publish(LOCK_OPERATION_ID, plugin -> hook -> {
@@ -342,7 +379,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
         runGuarded(GEOMETRY_OPERATION_ID, () -> {
             ArtMeshGeometry effective = Objects.requireNonNull(requested, "geometry");
             final RuntimeEventBroker broker = registrations.eventBroker();
-            if (broker != null) {
+            if (observed(broker, DrawableGeometryEvent.Before.class)) {
                 final Drawable detached = DetachedDrawable.capture(drawable, drawable.getOpacity());
                 final RuntimeEventBroker.TransformResult<ArtMeshGeometry> result =
                         broker.publishRuntimeCancellableTransform(
@@ -369,7 +406,7 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
                     return;
                 }
                 effective = result.value();
-            } else {
+            } else if (broker == null) {
                 for (LifecycleRegistrationSupport.Registration<PluginHooks> registration :
                         registrations.registrations()) {
                     final PluginHooks plugin = registration.plugin();
@@ -387,15 +424,27 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
                     }
                 }
             }
-            final ArtMeshGeometry oldValue = drawable.geometry();
+            final boolean legacy = broker == null;
+            final boolean hasOn = observed(broker, DrawableGeometryEvent.On.class);
+            final boolean hasAfter = observed(broker, DrawableGeometryEvent.After.class);
+            final ArtMeshGeometry oldValue = legacy || hasOn ? drawable.geometry() : null;
             nativeOperation.accept(effective);
+            if (!legacy && !hasOn && !hasAfter) {
+                return;
+            }
             final ArtMeshGeometry newValue = drawable.geometry();
             if (broker != null) {
+                final boolean emitOn = hasOn && !oldValue.equals(newValue);
+                if (!emitOn && !hasAfter) {
+                    return;
+                }
                 final Drawable detached = DetachedDrawable.capture(drawable, drawable.getOpacity());
-                if (!oldValue.equals(newValue)) {
+                if (emitOn) {
                     broker.publishRuntime(new DrawableGeometryEvent.On(detached, oldValue, newValue));
                 }
-                broker.publishRuntime(new DrawableGeometryEvent.After(detached, newValue));
+                if (hasAfter) {
+                    broker.publishRuntime(new DrawableGeometryEvent.After(detached, newValue));
+                }
                 return;
             }
             publish(GEOMETRY_OPERATION_ID, plugin -> hook -> {
@@ -416,6 +465,16 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
         } finally {
             lifecycleActive.remove();
         }
+    }
+
+    /**
+     * True when the attached broker holds at least one active subscriber for one lifecycle event.
+     * The probe reads the registry's cached dispatch plan, so a coordinator can gate snapshot
+     * capture and event publication on it without paying for either when nobody is listening.
+     */
+    private static boolean observed(
+            final RuntimeEventBroker broker, final Class<? extends EventBus.TurboismEvent> eventType) {
+        return broker != null && broker.hasObserversFor(eventType);
     }
 
     @SuppressWarnings("deprecation") // Dispatches legacy DrawableHooks in standalone mode
@@ -442,10 +501,14 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
         if (!Float.isFinite(oldValue) || !Float.isFinite(newValue)) return;
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
-            if (Float.compare(oldValue, newValue) != 0) {
+            final boolean hasOn =
+                    Float.compare(oldValue, newValue) != 0 && observed(broker, DrawableOpacityEvent.On.class);
+            if (hasOn) {
                 broker.publishRuntime(new DrawableOpacityEvent.On(detached, oldValue, newValue));
             }
-            broker.publishRuntime(new DrawableOpacityEvent.After(detached, newValue));
+            if (observed(broker, DrawableOpacityEvent.After.class)) {
+                broker.publishRuntime(new DrawableOpacityEvent.After(detached, newValue));
+            }
             return;
         }
         publish(OPACITY_OPERATION_ID, plugin -> hook -> {
@@ -458,10 +521,13 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
     void publishObservedVisible(final Drawable detached, final boolean oldValue, final boolean newValue) {
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
-            if (oldValue != newValue) {
+            final boolean hasOn = oldValue != newValue && observed(broker, DrawableVisibilityEvent.On.class);
+            if (hasOn) {
                 broker.publishRuntime(new DrawableVisibilityEvent.On(detached, oldValue, newValue));
             }
-            broker.publishRuntime(new DrawableVisibilityEvent.After(detached, newValue));
+            if (observed(broker, DrawableVisibilityEvent.After.class)) {
+                broker.publishRuntime(new DrawableVisibilityEvent.After(detached, newValue));
+            }
             return;
         }
         publish(VISIBILITY_OPERATION_ID, plugin -> hook -> {
@@ -474,10 +540,13 @@ public final class DrawableLifecycleCoordinator implements AutoCloseable {
     void publishObservedLocked(final Drawable detached, final boolean oldValue, final boolean newValue) {
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
-            if (oldValue != newValue) {
+            final boolean hasOn = oldValue != newValue && observed(broker, DrawableLockEvent.On.class);
+            if (hasOn) {
                 broker.publishRuntime(new DrawableLockEvent.On(detached, oldValue, newValue));
             }
-            broker.publishRuntime(new DrawableLockEvent.After(detached, newValue));
+            if (observed(broker, DrawableLockEvent.After.class)) {
+                broker.publishRuntime(new DrawableLockEvent.After(detached, newValue));
+            }
             return;
         }
         publish(LOCK_OPERATION_ID, plugin -> hook -> {
