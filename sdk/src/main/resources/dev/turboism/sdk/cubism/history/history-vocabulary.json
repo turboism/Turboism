@@ -339,7 +339,7 @@
   }, {
     "type": "LEGACY_UI_EDIT",
     "category": "SWING_TIER2",
-    "operations": [ "SET" ],
+    "operations": [ "SET", "ADD", "REMOVE" ],
     "i18nKey": "history.target.legacy-ui-edit"
   }, {
     "type": "SWING.ANIME",
@@ -1025,7 +1025,7 @@
   }, {
     "name": "legacyUiState",
     "category": "SWING_TIER2",
-    "operations": [ "SET" ],
+    "operations": [ "SET", "ADD", "REMOVE" ],
     "i18nKey": "history.property.legacy-ui-state"
   }, {
     "name": "keyformPositionsBatch",

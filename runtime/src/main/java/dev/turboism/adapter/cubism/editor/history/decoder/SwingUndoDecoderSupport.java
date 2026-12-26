@@ -6,6 +6,10 @@ import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryVocabulary;
+import java.awt.Color;
+import java.awt.GradientPaint;
+import java.awt.Paint;
+import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.lang.reflect.Array;
@@ -83,6 +87,19 @@ final class SwingUndoDecoderSupport {
         }
         try {
             return Optional.ofNullable(resolver.invoke(alias, target));
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return Optional.empty();
+        }
+    }
+
+    static Optional<Object> invoke(
+            final VerifiedMemberResolver resolver, final String alias, final Object target, final Object... arguments) {
+        if (target == null || !resolver.hasAlias(alias)) {
+            return Optional.empty();
+        }
+        try {
+            return Optional.ofNullable(resolver.invoke(alias, target, arguments));
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return Optional.empty();
@@ -222,6 +239,17 @@ final class SwingUndoDecoderSupport {
                         .map(Number.class::cast)
                         .map(count -> HistoryVocabulary.encodeValueToken(
                                 "TEXTURE_COUNT", Integer.toString(count.intValue())));
+            case "affine-transform" -> formatAffineTransform(value);
+            case "paint-xs" -> formatPaintXs(resolver, group, value, depth);
+            case "param-def-set" ->
+                readSummaryMember(resolver, group, "param-def-list", value)
+                        .filter(Collection.class::isInstance)
+                        .map(Collection.class::cast)
+                        .map(list -> "params[" + list.size() + "]");
+            case "base-creator-ent" -> formatBaseCreatorEnt(resolver, group, value, depth);
+            case "point-shape-fill" -> formatPointShapeFill(resolver, group, value);
+            case "point-shape-fill-point" -> formatPointShapeFillPoint(resolver, group, value, depth);
+            case "source-region-psd-layer" -> formatSourceRegionPsdLayer(resolver, group, value, depth);
             default -> {
                 for (final StaticSelector selector : group.members().values()) {
                     final Optional<String> formatted =
@@ -300,6 +328,131 @@ final class SwingUndoDecoderSupport {
                     "IMAGE_SIZE", Integer.toString(w.intValue()), Integer.toString(h.intValue())));
         }
         return Optional.empty();
+    }
+
+    private static Optional<String> formatAffineTransform(final Object value) {
+        if (!(value instanceof AffineTransform transform)) {
+            return Optional.empty();
+        }
+        return Optional.of("["
+                + formatNumber(transform.getScaleX())
+                + ","
+                + formatNumber(transform.getShearX())
+                + ","
+                + formatNumber(transform.getTranslateX())
+                + ";"
+                + formatNumber(transform.getShearY())
+                + ","
+                + formatNumber(transform.getScaleY())
+                + ","
+                + formatNumber(transform.getTranslateY())
+                + "]");
+    }
+
+    private static Optional<String> formatPaintXs(
+            final VerifiedMemberResolver resolver, final SummaryGroup group, final Object value, final int depth) {
+        final StaticSelector selector = group.members().get("get-paint");
+        if (selector == null || selector.kind() != StaticSelector.Kind.METHOD) {
+            return Optional.empty();
+        }
+        final Optional<Object> rawPaint = invoke(resolver, selector.alias(), value, new Object[] {null});
+        if (rawPaint.isEmpty()) {
+            return Optional.empty();
+        }
+        final Object paint = rawPaint.orElseThrow();
+        final Optional<String> nested = formatValue(resolver, paint, depth + 1);
+        if (nested.isPresent()) {
+            return nested;
+        }
+        if (paint instanceof Color color) {
+            return Optional.of(formatAwtColor(color));
+        }
+        if (paint instanceof GradientPaint gradient) {
+            return Optional.of("gradient("
+                    + formatAwtColor(gradient.getColor1())
+                    + "->"
+                    + formatAwtColor(gradient.getColor2())
+                    + ")");
+        }
+        if (paint instanceof Paint) {
+            final String simpleName = sanitize(paint.getClass().getSimpleName(), MAX_VALUE_LENGTH);
+            return Optional.of(simpleName.isEmpty() ? "paint" : "paint[" + simpleName + "]");
+        }
+        return Optional.empty();
+    }
+
+    private static String formatAwtColor(final Color color) {
+        return "rgba("
+                + formatNumber(color.getRed() / 255.0f)
+                + ","
+                + formatNumber(color.getGreen() / 255.0f)
+                + ","
+                + formatNumber(color.getBlue() / 255.0f)
+                + ","
+                + formatNumber(color.getAlpha() / 255.0f)
+                + ")";
+    }
+
+    private static Optional<String> formatBaseCreatorEnt(
+            final VerifiedMemberResolver resolver, final SummaryGroup group, final Object value, final int depth) {
+        final Optional<String> id = readSummaryMember(resolver, group, "base-data-id", value)
+                .flatMap(rawId -> formatValue(resolver, rawId, depth + 1));
+        if (id.isPresent()) {
+            return id;
+        }
+        final Optional<String> creator = readSummaryMember(resolver, group, "base-data-creator", value)
+                .flatMap(rawCreator -> formatValue(resolver, rawCreator, depth + 1));
+        if (creator.isPresent()) {
+            return creator;
+        }
+        return readSummaryMember(resolver, group, "opacity", value)
+                .filter(Number.class::isInstance)
+                .map(Number.class::cast)
+                .map(opacity -> "opacity=" + formatNumber(opacity));
+    }
+
+    private static Optional<String> formatPointShapeFill(
+            final VerifiedMemberResolver resolver, final SummaryGroup group, final Object value) {
+        final Optional<String> text = readSummaryText(resolver, group, "to-string", value);
+        if (text.isPresent()) {
+            return text;
+        }
+        return readSummaryMember(resolver, group, "stroke-opacity", value)
+                .filter(Number.class::isInstance)
+                .map(Number.class::cast)
+                .map(opacity -> "strokeOpacity=" + formatNumber(opacity));
+    }
+
+    private static Optional<String> formatPointShapeFillPoint(
+            final VerifiedMemberResolver resolver, final SummaryGroup group, final Object value, final int depth) {
+        final Optional<String> parent = readSummaryMember(resolver, group, "parent", value)
+                .flatMap(rawParent -> formatValue(resolver, rawParent, depth + 1));
+        final Optional<String> weight = readSummaryMember(resolver, group, "weight", value)
+                .filter(Number.class::isInstance)
+                .map(Number.class::cast)
+                .map(SwingUndoDecoderSupport::formatNumber);
+        if (parent.isPresent() && weight.isPresent()) {
+            return Optional.of(sanitize(parent.orElseThrow() + " (w=" + weight.orElseThrow() + ")", MAX_VALUE_LENGTH));
+        }
+        if (parent.isPresent()) {
+            return parent;
+        }
+        return weight.map(w -> "point(w=" + w + ")");
+    }
+
+    private static Optional<String> formatSourceRegionPsdLayer(
+            final VerifiedMemberResolver resolver, final SummaryGroup group, final Object value, final int depth) {
+        final Optional<String> text = readSummaryText(resolver, group, "to-string", value);
+        if (text.isPresent()) {
+            return text;
+        }
+        final Optional<String> sourceImage = readSummaryMember(resolver, group, "source-image", value)
+                .flatMap(rawSource -> formatValue(resolver, rawSource, depth + 1));
+        if (sourceImage.isPresent()) {
+            return sourceImage;
+        }
+        return readSummaryMember(resolver, group, "layer-image", value)
+                .flatMap(rawImage -> formatValue(resolver, rawImage, depth + 1));
     }
 
     private static Optional<String> readSummaryText(

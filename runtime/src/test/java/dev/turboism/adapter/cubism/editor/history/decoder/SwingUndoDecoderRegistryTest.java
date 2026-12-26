@@ -11,6 +11,8 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import dev.turboism.sdk.cubism.history.HistoryGroup;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -2262,6 +2264,686 @@ final class SwingUndoDecoderRegistryTest {
         assertTrue(managerResult.detail().targets().isEmpty(), "nested manager must not hoist root targets");
         assertTrue(managerResult.detail().changes().isEmpty(), "nested manager must not hoist root changes");
         assertEquals(1, managerResult.detail().group().orElseThrow().observedChildCount());
+    }
+
+    @Test
+    void extendedHostSummariesEliminateOpaqueValuesAcrossNineLegacyUiEditClasses() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+
+        // 1) jp/live2d/type_editor/a (extends java.awt.geom.AffineTransform)
+        final StaticSelector affineSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.affine-transform.create-inverse");
+        final Class<?> affineType = defineAffineTransformSubclass(loader, affineSel.ownerInternalName());
+        final Object affineBefore = affineType.getDeclaredConstructor().newInstance();
+        final Object affineAfter = affineType.getDeclaredConstructor().newInstance();
+        ((java.awt.geom.AffineTransform) affineAfter).setTransform(2.0, 0.0, 0.0, 3.0, 10.0, 20.0);
+        assertEquals(
+                Optional.of("[1.0,0.0,0.0;0.0,1.0,0.0]"), SwingUndoDecoderSupport.formatValue(resolver, affineBefore));
+        assertEquals(
+                Optional.of("[2.0,0.0,10.0;0.0,3.0,20.0]"), SwingUndoDecoderSupport.formatValue(resolver, affineAfter));
+
+        // 2) jp/noids/grid/paint/IPaintXs (interface with getPaint(Ljp/noids/framework/range/b;)Ljava/awt/Paint;)
+        final StaticSelector paintSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.paint-xs.get-paint");
+        final Class<?> paintType = definePaintXsClass(loader, paintSel.ownerInternalName());
+        final Object paintBefore = paintType.getDeclaredConstructor().newInstance();
+        setField(paintBefore, "paintValue", new java.awt.Color(255, 0, 0, 255));
+        final Object paintAfter = paintType.getDeclaredConstructor().newInstance();
+        setField(
+                paintAfter,
+                "paintValue",
+                new java.awt.GradientPaint(
+                        0f, 0f, new java.awt.Color(0, 255, 0, 255), 1f, 1f, new java.awt.Color(0, 0, 255, 255)));
+        assertEquals(Optional.of("rgba(1.0,0.0,0.0,1.0)"), SwingUndoDecoderSupport.formatValue(resolver, paintBefore));
+        assertEquals(
+                Optional.of("gradient(rgba(0.0,1.0,0.0,1.0)->rgba(0.0,0.0,1.0,1.0))"),
+                SwingUndoDecoderSupport.formatValue(resolver, paintAfter));
+
+        // 3) jp/noids/model3Dp/param/ParamDefSet (field paramDefList:Ljava/util/ArrayList;)
+        final StaticSelector paramDefListSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.param-def-set.param-def-list");
+        final Class<?> paramDefSetType = defineClassWithFields(
+                loader, paramDefListSel.ownerInternalName(), "java/lang/Object", List.of(paramDefListSel));
+        final Object paramSetBefore = paramDefSetType.getDeclaredConstructor().newInstance();
+        setField(paramSetBefore, paramDefListSel.memberName(), new ArrayList<>(List.of("p1")));
+        final Object paramSetAfter = paramDefSetType.getDeclaredConstructor().newInstance();
+        setField(paramSetAfter, paramDefListSel.memberName(), new ArrayList<>(List.of("p1", "p2", "p3")));
+        assertEquals(Optional.of("params[1]"), SwingUndoDecoderSupport.formatValue(resolver, paramSetBefore));
+        assertEquals(Optional.of("params[3]"), SwingUndoDecoderSupport.formatValue(resolver, paramSetAfter));
+
+        // 4) jp/noids/model3Dp/parts/base/creatorEnt/IBaseCreatorEnt
+        final StaticSelector idValueSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.id.value");
+        defineClassWithFields(loader, idValueSel.ownerInternalName(), "java/lang/Object", List.of(idValueSel));
+        final StaticSelector baseCreatorIdSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.base-creator-ent.base-data-id");
+        final StaticSelector baseCreatorCreatorSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.base-creator-ent.base-data-creator");
+        final StaticSelector baseCreatorOpacitySel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.base-creator-ent.opacity");
+        final Class<?> baseDataIdType = defineClassWithFields(
+                loader,
+                internalFromDescriptor(returnDescriptor(baseCreatorIdSel.descriptor())),
+                idValueSel.ownerInternalName(),
+                List.of());
+        final Object baseId1 = baseDataIdType.getDeclaredConstructor().newInstance();
+        final Field idField = baseDataIdType.getSuperclass().getDeclaredField(idValueSel.memberName());
+        idField.setAccessible(true);
+        idField.set(baseId1, "Deformer_Head");
+        final Object baseId2 = baseDataIdType.getDeclaredConstructor().newInstance();
+        idField.set(baseId2, "Deformer_Body");
+        final Class<?> baseCreatorEntType = defineBaseCreatorEntClass(
+                loader,
+                baseCreatorIdSel.ownerInternalName(),
+                returnDescriptor(baseCreatorIdSel.descriptor()),
+                returnDescriptor(baseCreatorCreatorSel.descriptor()));
+        final Object entTarget = instantiateBaseCreatorEnt(baseCreatorEntType, baseId1, 1.0f);
+        final Object entBefore = instantiateBaseCreatorEnt(baseCreatorEntType, baseId1, 0.5f);
+        final Object entAfter = instantiateBaseCreatorEnt(baseCreatorEntType, baseId2, 0.8f);
+        final Object entOpacityOnly = instantiateBaseCreatorEnt(baseCreatorEntType, null, 0.75f);
+        assertEquals(Optional.of("Deformer_Head"), SwingUndoDecoderSupport.formatValue(resolver, entTarget));
+        assertEquals(Optional.of("opacity=0.75"), SwingUndoDecoderSupport.formatValue(resolver, entOpacityOnly));
+
+        // 5) DDPointShapeFill and DDPointShapeFill$a
+        final StaticSelector fillToStringSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.point-shape-fill.to-string");
+        final StaticSelector fillStrokeOpacitySel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.point-shape-fill.stroke-opacity");
+        final StaticSelector fillPointParentSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.point-shape-fill-point.parent");
+        final StaticSelector fillPointWeightSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.point-shape-fill-point.weight");
+        final String parentInternal = internalFromDescriptor(returnDescriptor(fillPointParentSel.descriptor()));
+        defineInterface(loader, parentInternal);
+        final Class<?> fillType = definePointShapeFillClass(
+                loader, fillToStringSel.ownerInternalName(), fillStrokeOpacitySel.memberName(), parentInternal);
+        final Object fillInstance = fillType.getDeclaredConstructor().newInstance();
+        setField(fillInstance, "text", "DdPointShapeFill :Draw_1");
+        setField(fillInstance, "strokeOpacity", 0.9f);
+        assertEquals(
+                Optional.of("DdPointShapeFill :Draw_1"), SwingUndoDecoderSupport.formatValue(resolver, fillInstance));
+
+        final Class<?> fillPointType = definePointShapeFillPointClass(
+                loader,
+                fillPointParentSel.ownerInternalName(),
+                returnDescriptor(fillPointParentSel.descriptor()),
+                fillPointParentSel.memberName(),
+                fillPointWeightSel.memberName());
+        final Object ptBefore = fillPointType.getDeclaredConstructor().newInstance();
+        setField(ptBefore, "parent", fillInstance);
+        setField(ptBefore, "weight", 1.5d);
+        final Object ptAfter = fillPointType.getDeclaredConstructor().newInstance();
+        setField(ptAfter, "parent", fillInstance);
+        setField(ptAfter, "weight", 2.5d);
+        assertEquals(
+                Optional.of("DdPointShapeFill :Draw_1 (w=1.5)"),
+                SwingUndoDecoderSupport.formatValue(resolver, ptBefore));
+
+        // 6) SourceRegion_PSDLayer and shared Model / ISourceImage stubs
+        final StaticSelector psdToStringSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.source-region-psd-layer.to-string");
+        final StaticSelector psdSourceImgSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.source-region-psd-layer.source-image");
+        final StaticSelector psdLayerImgSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.source-region-psd-layer.layer-image");
+        final StaticSelector sourceImageTextSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.source-image.combo-box-text");
+        final Class<?> sourceImageIface = defineSimpleBean(
+                loader,
+                sourceImageTextSel.ownerInternalName(),
+                Map.of(sourceImageTextSel.memberName(), "Ljava/lang/String;"));
+        final Class<?> sourceImagePsdType = defineSubclassBean(
+                loader,
+                "jp/live2d/cubism/ui/morphEditor/source/SourceImage_PSD",
+                sourceImageTextSel.ownerInternalName());
+        final Object srcImgBefore = sourceImagePsdType.getDeclaredConstructor().newInstance();
+        final Field srcImgTextField = sourceImageIface.getDeclaredField("f_" + sourceImageTextSel.memberName());
+        srcImgTextField.setAccessible(true);
+        srcImgTextField.set(srcImgBefore, "PSD_A");
+        final Object srcImgAfter = sourceImagePsdType.getDeclaredConstructor().newInstance();
+        srcImgTextField.set(srcImgAfter, "PSD_B");
+        final Class<?> psdRegionType = defineSourceRegionPsdLayerClass(
+                loader,
+                psdToStringSel.ownerInternalName(),
+                returnDescriptor(psdSourceImgSel.descriptor()),
+                returnDescriptor(psdLayerImgSel.descriptor()));
+        final Object psdRegion = psdRegionType.getDeclaredConstructor().newInstance();
+        setField(psdRegion, "text", "PSDLayer [Hair //12]");
+        assertEquals(Optional.of("PSDLayer [Hair //12]"), SwingUndoDecoderSupport.formatValue(resolver, psdRegion));
+
+        final StaticSelector modelNameSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.model.name");
+        final Class<?> modelType = defineSimpleBean(
+                loader, modelNameSel.ownerInternalName(), Map.of(modelNameSel.memberName(), "Ljava/lang/String;"));
+        final Object modelObj = instantiateBean(modelType, Map.of(modelNameSel.memberName(), "HeroModel"));
+
+        // Verify all 9 legacy-ui edit classes decode cleanly with zero opaque-value degradation:
+        // f/B: target=DDPointShapeFill, before/after=IPaintXs
+        final SwingUndoDecoderRegistry.SwingDecodeResult fBResult = decodeLegacyWithSlots(
+                loader,
+                resolver,
+                "jp-live2d-cubism-f-cap-b",
+                Map.of("a", fillInstance, "b", paintBefore, "c", paintAfter));
+        assertEquals(HistoryAction.DetailLevel.FULL, fBResult.detail().detailLevel());
+        assertEquals(
+                Optional.of("DdPointShapeFill :Draw_1"),
+                fBResult.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("rgba(1.0,0.0,0.0,1.0)"),
+                fBResult.detail().changes().get(0).before());
+        assertTrue(fBResult.detail().degradationCode().isEmpty());
+
+        // f/G: target=ISourceImage, before/after=jp/live2d/type_editor/a
+        final SwingUndoDecoderRegistry.SwingDecodeResult fGResult = decodeLegacyWithSlots(
+                loader,
+                resolver,
+                "jp-live2d-cubism-f-cap-g",
+                Map.of("a", srcImgBefore, "b", affineBefore, "c", affineAfter));
+        assertEquals(HistoryAction.DetailLevel.FULL, fGResult.detail().detailLevel());
+        assertEquals(Optional.of("PSD_A"), fGResult.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("[2.0,0.0,10.0;0.0,3.0,20.0]"),
+                fGResult.detail().changes().get(0).after());
+
+        // f/H and f/I: target/before/after=IBaseCreatorEnt
+        for (final String slug : List.of("jp-live2d-cubism-f-cap-h", "jp-live2d-cubism-f-cap-i")) {
+            final SwingUndoDecoderRegistry.SwingDecodeResult res = decodeLegacyWithSlots(
+                    loader, resolver, slug, Map.of("a", entTarget, "b", entBefore, "c", entAfter));
+            assertEquals(HistoryAction.DetailLevel.FULL, res.detail().detailLevel(), slug);
+            assertEquals(
+                    Optional.of("Deformer_Head"), res.detail().targets().get(0).id(), slug);
+            assertEquals(
+                    Optional.of("Deformer_Body"), res.detail().changes().get(0).after(), slug);
+            assertTrue(res.detail().degradationCode().isEmpty(), slug);
+        }
+
+        // f/h: target=Model, before/after=ParamDefSet
+        final SwingUndoDecoderRegistry.SwingDecodeResult fLowerHResult = decodeLegacyWithSlots(
+                loader,
+                resolver,
+                "jp-live2d-cubism-f-h",
+                Map.of("a", modelObj, "b", paramSetBefore, "c", paramSetAfter));
+        assertEquals(HistoryAction.DetailLevel.FULL, fLowerHResult.detail().detailLevel());
+        assertEquals(
+                Optional.of("HeroModel"),
+                fLowerHResult.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("params[1]"),
+                fLowerHResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("params[3]"),
+                fLowerHResult.detail().changes().get(0).after());
+
+        // f/l: before/after=SourceImage_PSD, target=SourceRegion_PSDLayer
+        final SwingUndoDecoderRegistry.SwingDecodeResult fLResult = decodeLegacyWithSlots(
+                loader, resolver, "jp-live2d-cubism-f-l", Map.of("a", srcImgBefore, "b", srcImgAfter, "c", psdRegion));
+        assertEquals(HistoryAction.DetailLevel.FULL, fLResult.detail().detailLevel());
+        assertEquals(
+                Optional.of("PSDLayer [Hair //12]"),
+                fLResult.detail().targets().get(0).id());
+        assertEquals(Optional.of("PSD_A"), fLResult.detail().changes().get(0).before());
+        assertEquals(Optional.of("PSD_B"), fLResult.detail().changes().get(0).after());
+
+        // f/m: reset-false=boolean, target=DDPointShapeFill
+        final SwingUndoDecoderRegistry.SwingDecodeResult fMResult =
+                decodeLegacyWithSlots(loader, resolver, "jp-live2d-cubism-f-m", Map.of("b", true, "c", fillInstance));
+        assertEquals(HistoryAction.DetailLevel.FULL, fMResult.detail().detailLevel());
+        assertEquals(
+                Optional.of("DdPointShapeFill :Draw_1"),
+                fMResult.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeBoolean(true)),
+                fMResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of(HistoryVocabulary.encodeBoolean(false)),
+                fMResult.detail().changes().get(0).after());
+
+        // ui/A/g$g: target/after/before=jp/live2d/type_editor/a
+        final SwingUndoDecoderRegistry.SwingDecodeResult uiAGResult = decodeLegacyWithSlots(
+                loader,
+                resolver,
+                "jp-live2d-cubism-ui-cap-a-g-g",
+                Map.of("a", affineBefore, "b", affineAfter, "c", affineBefore));
+        assertEquals(HistoryAction.DetailLevel.FULL, uiAGResult.detail().detailLevel());
+        assertEquals(
+                Optional.of("[1.0,0.0,0.0;0.0,1.0,0.0]"),
+                uiAGResult.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("[2.0,0.0,10.0;0.0,3.0,20.0]"),
+                uiAGResult.detail().changes().get(0).after());
+
+        // view/event/aj$a: target=DDPointShapeFill, before/after=DDPointShapeFill$a
+        final SwingUndoDecoderRegistry.SwingDecodeResult ajAResult = decodeLegacyWithSlots(
+                loader,
+                resolver,
+                "jp-live2d-cubism-view-event-aj-a",
+                Map.of("a", fillInstance, "b", ptBefore, "c", ptAfter));
+        assertEquals(HistoryAction.DetailLevel.FULL, ajAResult.detail().detailLevel());
+        assertEquals(
+                Optional.of("DdPointShapeFill :Draw_1"),
+                ajAResult.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("DdPointShapeFill :Draw_1 (w=1.5)"),
+                ajAResult.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("DdPointShapeFill :Draw_1 (w=2.5)"),
+                ajAResult.detail().changes().get(0).after());
+        assertTrue(ajAResult.detail().degradationCode().isEmpty());
+    }
+
+    @Test
+    void swingUiCoreDecodesNonScalarCellsCoreStateAndBoundedTableBatchGroups() throws Exception {
+        final DynamicClassLoader loader = new DynamicClassLoader();
+        final VerifiedMemberResolver resolver =
+                EditorSwingHistorySliceLoader.loadForVersion("5.3.05", loader).orElseThrow();
+
+        // 1) Non-scalar table cell (E$c) with File and LDColor host summary
+        final StaticSelector cellClassSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-c.class");
+        final StaticSelector cellRowSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-c.row");
+        final StaticSelector cellColSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-c.column");
+        final StaticSelector cellBeforeSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-c.before");
+        final StaticSelector cellAfterSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-c.after");
+        final Class<?> cellClass = defineUndoEditWithFields(
+                loader,
+                cellClassSel.ownerInternalName(),
+                "Table Cell",
+                List.of(cellRowSel, cellColSel, cellBeforeSel, cellAfterSel));
+
+        final StaticSelector redSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.red");
+        final StaticSelector greenSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.green");
+        final StaticSelector blueSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.blue");
+        final StaticSelector alphaSel = resolver.verifiedSelector("cubism.editor-swing-history.summary.ld-color.alpha");
+        final Class<?> colorType = defineFloatGettersBean(
+                loader,
+                redSel.ownerInternalName(),
+                List.of(redSel.memberName(), greenSel.memberName(), blueSel.memberName(), alphaSel.memberName()));
+        final Object colorVal = instantiateFloatBean(
+                colorType,
+                Map.of(
+                        redSel.memberName(), 0.25f,
+                        greenSel.memberName(), 0.5f,
+                        blueSel.memberName(), 1.0f,
+                        alphaSel.memberName(), 1.0f));
+
+        final Object nonScalarCell = cellClass.getDeclaredConstructor().newInstance();
+        setField(nonScalarCell, cellRowSel.memberName(), 2);
+        setField(nonScalarCell, cellColSel.memberName(), 4);
+        setField(nonScalarCell, cellBeforeSel.memberName(), new java.io.File("/tmp/before.png"));
+        setField(nonScalarCell, cellAfterSel.memberName(), colorVal);
+
+        final SwingUndoDecoderRegistry.SwingDecodeResult cellRes = registry.decode(resolver, nonScalarCell);
+        assertTrue(cellRes.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, cellRes.detail().detailLevel());
+        assertEquals(Optional.of("2:4"), cellRes.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("before.png"), cellRes.detail().changes().get(0).before());
+        assertEquals(
+                Optional.of("rgba(0.25,0.5,1.0,1.0)"),
+                cellRes.detail().changes().get(0).after());
+
+        // 2) Core state (jp/noids/ui/l/e) with jp/noids/ui/l/d host summary target and before/after values
+        final StaticSelector stateClassSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.swing-core.jp-noids-ui-l-e.class");
+        final StaticSelector stateTargetSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.swing-core.jp-noids-ui-l-e.target");
+        final StaticSelector stateBeforeSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.swing-core.jp-noids-ui-l-e.before");
+        final StaticSelector stateAfterSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.domain.swing-core.jp-noids-ui-l-e.after");
+        defineInterface(loader, internalFromDescriptor(stateTargetSel.descriptor()));
+        final Class<?> stateClass = defineUndoEditWithFields(
+                loader,
+                stateClassSel.ownerInternalName(),
+                "Core State",
+                List.of(stateTargetSel, stateBeforeSel, stateAfterSel));
+        final StaticSelector affineSel =
+                resolver.verifiedSelector("cubism.editor-swing-history.summary.affine-transform.create-inverse");
+        final Class<?> affineType = defineAffineTransformSubclass(
+                loader, affineSel.ownerInternalName(), internalFromDescriptor(stateTargetSel.descriptor()));
+        final Object stateTarget = affineType.getDeclaredConstructor().newInstance();
+        final Object stateBefore = affineType.getDeclaredConstructor().newInstance();
+        final Object stateAfter = affineType.getDeclaredConstructor().newInstance();
+        ((java.awt.geom.AffineTransform) stateAfter).setToTranslation(5.0, 6.0);
+
+        final Object coreStateEdit = stateClass.getDeclaredConstructor().newInstance();
+        setField(coreStateEdit, stateTargetSel.memberName(), stateTarget);
+        setField(coreStateEdit, stateBeforeSel.memberName(), stateBefore);
+        setField(coreStateEdit, stateAfterSel.memberName(), stateAfter);
+        final SwingUndoDecoderRegistry.SwingDecodeResult stateRes = registry.decode(resolver, coreStateEdit);
+        assertTrue(stateRes.tier2());
+        assertEquals(HistoryAction.DetailLevel.FULL, stateRes.detail().detailLevel());
+        assertEquals("SWING_STATE", stateRes.detail().targets().get(0).type());
+        assertEquals(
+                Optional.of("[1.0,0.0,0.0;0.0,1.0,0.0]"),
+                stateRes.detail().targets().get(0).id());
+        assertEquals(
+                Optional.of("[1.0,0.0,5.0;0.0,1.0,6.0]"),
+                stateRes.detail().changes().get(0).after());
+
+        // 3) Table batch (E$e): populated -> HistoryGroup; empty -> PARTIAL; oversized/cyclic -> truncated PARTIAL
+        final StaticSelector batchClassSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-e.class");
+        final StaticSelector batchEditsSel = resolver.verifiedSelector(
+                "cubism.editor-swing-history.domain.swing-ui.com-live2d-ui-swing-impl-cap-e-e.edits");
+        final Class<?> batchClass = defineUndoEditWithFields(
+                loader, batchClassSel.ownerInternalName(), "Table Batch", List.of(batchEditsSel));
+
+        final Object cellTwo = cellClass.getDeclaredConstructor().newInstance();
+        setField(cellTwo, cellRowSel.memberName(), 0);
+        setField(cellTwo, cellColSel.memberName(), 1);
+        setField(cellTwo, cellBeforeSel.memberName(), "x");
+        setField(cellTwo, cellAfterSel.memberName(), "y");
+
+        final Object populatedBatch = batchClass.getDeclaredConstructor().newInstance();
+        setField(populatedBatch, batchEditsSel.memberName(), new ArrayList<>(List.of(nonScalarCell, cellTwo)));
+        final SwingUndoDecoderRegistry.SwingDecodeResult batchRes = registry.decode(resolver, populatedBatch);
+        assertTrue(batchRes.tier2());
+        assertEquals("SWING.SWING_UI", batchRes.domain());
+        assertEquals(HistoryAction.DetailLevel.FULL, batchRes.detail().detailLevel());
+        assertTrue(batchRes.detail().group().isPresent());
+        final HistoryGroup batchGroup = batchRes.detail().group().orElseThrow();
+        assertEquals(2, batchGroup.observedChildCount());
+        assertEquals(2, batchGroup.children().size());
+        assertFalse(batchGroup.truncated());
+        assertEquals(
+                "SWING_TABLE_CELL",
+                batchGroup.children().get(0).targets().get(0).type());
+        assertEquals(
+                Optional.of("0:1"),
+                batchGroup.children().get(1).targets().get(0).id());
+
+        // Empty batch preserves PARTIAL degradation
+        final Object emptyBatch = batchClass.getDeclaredConstructor().newInstance();
+        setField(emptyBatch, batchEditsSel.memberName(), new ArrayList<>());
+        final SwingUndoDecoderRegistry.SwingDecodeResult emptyBatchRes = registry.decode(resolver, emptyBatch);
+        assertTrue(emptyBatchRes.tier2());
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, emptyBatchRes.detail().detailLevel());
+        assertEquals(
+                Optional.of("history.swing.swing-ui.batch-partial"),
+                emptyBatchRes.detail().degradationCode());
+
+        // Oversized batch (> MAX_CHILDREN) sets truncated=true and compound-partial
+        final List<Object> oversized = new ArrayList<>();
+        for (int i = 0; i < SwingUndoDecoderRegistry.MAX_CHILDREN + 5; i++) {
+            final Object c = cellClass.getDeclaredConstructor().newInstance();
+            setField(c, cellRowSel.memberName(), i);
+            setField(c, cellColSel.memberName(), 0);
+            setField(c, cellBeforeSel.memberName(), i);
+            setField(c, cellAfterSel.memberName(), i + 1);
+            oversized.add(c);
+        }
+        final Object oversizedBatch = batchClass.getDeclaredConstructor().newInstance();
+        setField(oversizedBatch, batchEditsSel.memberName(), oversized);
+        final SwingUndoDecoderRegistry.SwingDecodeResult oversizedRes = registry.decode(resolver, oversizedBatch);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, oversizedRes.detail().detailLevel());
+        assertEquals(
+                Optional.of("history.swing.compound-partial"),
+                oversizedRes.detail().degradationCode());
+        assertTrue(oversizedRes.detail().group().orElseThrow().truncated());
+        assertEquals(
+                SwingUndoDecoderRegistry.MAX_CHILDREN,
+                oversizedRes.detail().group().orElseThrow().children().size());
+
+        // Cyclic batch terminates with depth-or-node-limit and truncated=true
+        final Object cyclicBatch = batchClass.getDeclaredConstructor().newInstance();
+        final List<Object> cycle = new ArrayList<>();
+        cycle.add(cyclicBatch);
+        setField(cyclicBatch, batchEditsSel.memberName(), cycle);
+        final SwingUndoDecoderRegistry.SwingDecodeResult cyclicRes = registry.decode(resolver, cyclicBatch);
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, cyclicRes.detail().detailLevel());
+        assertTrue(cyclicRes.detail().group().orElseThrow().truncated());
+        assertEquals(
+                Optional.of("history.swing.depth-or-node-limit"),
+                cyclicRes.detail().group().orElseThrow().children().get(0).degradationCode());
+    }
+
+    private SwingUndoDecoderRegistry.SwingDecodeResult decodeLegacyWithSlots(
+            final DynamicClassLoader loader,
+            final VerifiedMemberResolver resolver,
+            final String slug,
+            final Map<String, Object> fieldValues)
+            throws Exception {
+        final String prefix = "cubism.editor-swing-history.domain.legacy-ui." + slug;
+        final StaticSelector classSel = resolver.verifiedSelector(prefix + ".class");
+        final List<StaticSelector> slots = legacySlots(resolver, slug);
+        final Class<?> editClass = defineUndoEditWithFields(loader, classSel.ownerInternalName(), slug, slots);
+        final Object edit = editClass.getDeclaredConstructor().newInstance();
+        for (final Map.Entry<String, Object> entry : fieldValues.entrySet()) {
+            setField(edit, entry.getKey(), entry.getValue());
+        }
+        return registry.decode(resolver, edit);
+    }
+
+    private static Class<?> defineAffineTransformSubclass(
+            final DynamicClassLoader loader, final String internalName, final String... interfaces) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/awt/geom/AffineTransform", interfaces);
+        emitDefaultCtor(cw, "java/awt/geom/AffineTransform");
+        final MethodVisitor mv =
+                cw.visitMethod(Opcodes.ACC_PUBLIC, "createInverse", "()Ljava/awt/geom/AffineTransform;", null, null);
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitInsn(Opcodes.ARETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    private static Class<?> definePaintXsClass(final DynamicClassLoader loader, final String internalName) {
+        ensureDescriptorTypeDefined(loader, "Ljp/noids/framework/range/b;");
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+        emitDefaultCtor(cw, "java/lang/Object");
+        cw.visitField(Opcodes.ACC_PUBLIC, "paintValue", "Ljava/awt/Paint;", null, null)
+                .visitEnd();
+        final MethodVisitor mv = cw.visitMethod(
+                Opcodes.ACC_PUBLIC, "getPaint", "(Ljp/noids/framework/range/b;)Ljava/awt/Paint;", null, null);
+        mv.visitCode();
+        mv.visitVarInsn(Opcodes.ALOAD, 0);
+        mv.visitFieldInsn(Opcodes.GETFIELD, internalName, "paintValue", "Ljava/awt/Paint;");
+        mv.visitInsn(Opcodes.ARETURN);
+        mv.visitMaxs(0, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    private static Class<?> defineBaseCreatorEntClass(
+            final DynamicClassLoader loader,
+            final String internalName,
+            final String baseIdDesc,
+            final String creatorDesc) {
+        ensureDescriptorTypeDefined(loader, baseIdDesc);
+        ensureDescriptorTypeDefined(loader, creatorDesc);
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+        emitDefaultCtor(cw, "java/lang/Object");
+        cw.visitField(Opcodes.ACC_PUBLIC, "baseId", baseIdDesc, null, null).visitEnd();
+        cw.visitField(Opcodes.ACC_PUBLIC, "creator", creatorDesc, null, null).visitEnd();
+        cw.visitField(Opcodes.ACC_PUBLIC, "opacity", "F", null, null).visitEnd();
+
+        final MethodVisitor mvId = cw.visitMethod(Opcodes.ACC_PUBLIC, "getBaseDataID", "()" + baseIdDesc, null, null);
+        mvId.visitCode();
+        mvId.visitVarInsn(Opcodes.ALOAD, 0);
+        mvId.visitFieldInsn(Opcodes.GETFIELD, internalName, "baseId", baseIdDesc);
+        mvId.visitInsn(Opcodes.ARETURN);
+        mvId.visitMaxs(0, 0);
+        mvId.visitEnd();
+
+        final MethodVisitor mvCreator =
+                cw.visitMethod(Opcodes.ACC_PUBLIC, "getBaseDataCreator", "()" + creatorDesc, null, null);
+        mvCreator.visitCode();
+        mvCreator.visitVarInsn(Opcodes.ALOAD, 0);
+        mvCreator.visitFieldInsn(Opcodes.GETFIELD, internalName, "creator", creatorDesc);
+        mvCreator.visitInsn(Opcodes.ARETURN);
+        mvCreator.visitMaxs(0, 0);
+        mvCreator.visitEnd();
+
+        final MethodVisitor mvOpacity = cw.visitMethod(Opcodes.ACC_PUBLIC, "getOpacity", "()F", null, null);
+        mvOpacity.visitCode();
+        mvOpacity.visitVarInsn(Opcodes.ALOAD, 0);
+        mvOpacity.visitFieldInsn(Opcodes.GETFIELD, internalName, "opacity", "F");
+        mvOpacity.visitInsn(Opcodes.FRETURN);
+        mvOpacity.visitMaxs(0, 0);
+        mvOpacity.visitEnd();
+
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    private static Object instantiateBaseCreatorEnt(final Class<?> type, final Object baseId, final float opacity)
+            throws Exception {
+        final Object instance = type.getDeclaredConstructor().newInstance();
+        setField(instance, "baseId", baseId);
+        setField(instance, "opacity", opacity);
+        return instance;
+    }
+
+    private static Class<?> defineInterface(final DynamicClassLoader loader, final String internalName) {
+        final String binaryName = internalName.replace('/', '.');
+        try {
+            return loader.loadClass(binaryName);
+        } catch (ClassNotFoundException ignored) {
+            final ClassWriter cw = new ClassWriter(0);
+            cw.visit(
+                    Opcodes.V17,
+                    Opcodes.ACC_PUBLIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_INTERFACE,
+                    internalName,
+                    null,
+                    "java/lang/Object",
+                    null);
+            cw.visitEnd();
+            return loader.define(binaryName, cw.toByteArray());
+        }
+    }
+
+    private static Class<?> definePointShapeFillClass(
+            final DynamicClassLoader loader,
+            final String internalName,
+            final String strokeOpacityGetter,
+            final String... interfaces) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", interfaces);
+        emitDefaultCtor(cw, "java/lang/Object");
+        cw.visitField(Opcodes.ACC_PUBLIC, "text", "Ljava/lang/String;", null, null)
+                .visitEnd();
+        cw.visitField(Opcodes.ACC_PUBLIC, "strokeOpacity", "F", null, null).visitEnd();
+
+        final MethodVisitor mvStr = cw.visitMethod(Opcodes.ACC_PUBLIC, "toString", "()Ljava/lang/String;", null, null);
+        mvStr.visitCode();
+        mvStr.visitVarInsn(Opcodes.ALOAD, 0);
+        mvStr.visitFieldInsn(Opcodes.GETFIELD, internalName, "text", "Ljava/lang/String;");
+        mvStr.visitInsn(Opcodes.ARETURN);
+        mvStr.visitMaxs(0, 0);
+        mvStr.visitEnd();
+
+        final MethodVisitor mvOp = cw.visitMethod(Opcodes.ACC_PUBLIC, strokeOpacityGetter, "()F", null, null);
+        mvOp.visitCode();
+        mvOp.visitVarInsn(Opcodes.ALOAD, 0);
+        mvOp.visitFieldInsn(Opcodes.GETFIELD, internalName, "strokeOpacity", "F");
+        mvOp.visitInsn(Opcodes.FRETURN);
+        mvOp.visitMaxs(0, 0);
+        mvOp.visitEnd();
+
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    private static Class<?> definePointShapeFillPointClass(
+            final DynamicClassLoader loader,
+            final String internalName,
+            final String parentDesc,
+            final String parentGetter,
+            final String weightGetter) {
+        ensureDescriptorTypeDefined(loader, parentDesc);
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+        emitDefaultCtor(cw, "java/lang/Object");
+        cw.visitField(Opcodes.ACC_PUBLIC, "parent", "Ljava/lang/Object;", null, null)
+                .visitEnd();
+        cw.visitField(Opcodes.ACC_PUBLIC, "weight", "D", null, null).visitEnd();
+
+        final MethodVisitor mvParent = cw.visitMethod(Opcodes.ACC_PUBLIC, parentGetter, "()" + parentDesc, null, null);
+        mvParent.visitCode();
+        mvParent.visitVarInsn(Opcodes.ALOAD, 0);
+        mvParent.visitFieldInsn(Opcodes.GETFIELD, internalName, "parent", "Ljava/lang/Object;");
+        mvParent.visitTypeInsn(Opcodes.CHECKCAST, internalFromDescriptor(parentDesc));
+        mvParent.visitInsn(Opcodes.ARETURN);
+        mvParent.visitMaxs(0, 0);
+        mvParent.visitEnd();
+
+        final MethodVisitor mvWeight = cw.visitMethod(Opcodes.ACC_PUBLIC, weightGetter, "()D", null, null);
+        mvWeight.visitCode();
+        mvWeight.visitVarInsn(Opcodes.ALOAD, 0);
+        mvWeight.visitFieldInsn(Opcodes.GETFIELD, internalName, "weight", "D");
+        mvWeight.visitInsn(Opcodes.DRETURN);
+        mvWeight.visitMaxs(0, 0);
+        mvWeight.visitEnd();
+
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    private static Class<?> defineSourceRegionPsdLayerClass(
+            final DynamicClassLoader loader,
+            final String internalName,
+            final String sourceImageDesc,
+            final String layerImageDesc) {
+        ensureDescriptorTypeDefined(loader, sourceImageDesc);
+        ensureDescriptorTypeDefined(loader, layerImageDesc);
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+        emitDefaultCtor(cw, "java/lang/Object");
+        cw.visitField(Opcodes.ACC_PUBLIC, "text", "Ljava/lang/String;", null, null)
+                .visitEnd();
+        cw.visitField(Opcodes.ACC_PUBLIC, "sourceImage", sourceImageDesc, null, null)
+                .visitEnd();
+        cw.visitField(Opcodes.ACC_PUBLIC, "layerImage", layerImageDesc, null, null)
+                .visitEnd();
+
+        final MethodVisitor mvStr = cw.visitMethod(Opcodes.ACC_PUBLIC, "toString", "()Ljava/lang/String;", null, null);
+        mvStr.visitCode();
+        mvStr.visitVarInsn(Opcodes.ALOAD, 0);
+        mvStr.visitFieldInsn(Opcodes.GETFIELD, internalName, "text", "Ljava/lang/String;");
+        mvStr.visitInsn(Opcodes.ARETURN);
+        mvStr.visitMaxs(0, 0);
+        mvStr.visitEnd();
+
+        final MethodVisitor mvSrc =
+                cw.visitMethod(Opcodes.ACC_PUBLIC, "getSourceImage", "()" + sourceImageDesc, null, null);
+        mvSrc.visitCode();
+        mvSrc.visitVarInsn(Opcodes.ALOAD, 0);
+        mvSrc.visitFieldInsn(Opcodes.GETFIELD, internalName, "sourceImage", sourceImageDesc);
+        mvSrc.visitInsn(Opcodes.ARETURN);
+        mvSrc.visitMaxs(0, 0);
+        mvSrc.visitEnd();
+
+        final MethodVisitor mvImg =
+                cw.visitMethod(Opcodes.ACC_PUBLIC, "getSourceRegionImage", "()" + layerImageDesc, null, null);
+        mvImg.visitCode();
+        mvImg.visitVarInsn(Opcodes.ALOAD, 0);
+        mvImg.visitFieldInsn(Opcodes.GETFIELD, internalName, "layerImage", layerImageDesc);
+        mvImg.visitInsn(Opcodes.ARETURN);
+        mvImg.visitMaxs(0, 0);
+        mvImg.visitEnd();
+
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
+    }
+
+    private static Class<?> defineSubclassBean(
+            final DynamicClassLoader loader, final String internalName, final String superInternalName) {
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, superInternalName, null);
+        emitDefaultCtor(cw, superInternalName);
+        cw.visitEnd();
+        return loader.define(internalName.replace('/', '.'), cw.toByteArray());
     }
 
     private static class DynamicClassLoader extends ClassLoader {

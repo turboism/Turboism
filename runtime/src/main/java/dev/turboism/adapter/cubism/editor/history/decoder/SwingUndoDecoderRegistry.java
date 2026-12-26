@@ -243,6 +243,16 @@ public final class SwingUndoDecoderRegistry {
                 }
             }
 
+            final Optional<List<?>> tableBatchEdits = uiCore.readTableBatchEdits(resolver, edit);
+            if (tableBatchEdits.isPresent()) {
+                final Optional<CompoundProjection> projected = projectChildGroup(
+                        resolver, tableBatchEdits.orElseThrow(), domain, label, budget, depth, false, false);
+                if (projected.isPresent()) {
+                    return new SwingDecodeResult(
+                            label, significant, domain, projected.orElseThrow().detail(), true);
+                }
+            }
+
             final Optional<Object> legacyDelegate = legacyUi.readDelegate(resolver, edit);
             if (legacyDelegate.isPresent()) {
                 return decodeInternal(resolver, legacyDelegate.orElseThrow(), budget, depth + 1);
@@ -474,7 +484,11 @@ public final class SwingUndoDecoderRegistry {
             if (childDetail.detailLevel() != HistoryAction.DetailLevel.FULL) {
                 allFull = false;
             }
-            if (childDetail.group().map(HistoryGroup::truncated).orElse(false)) {
+            if (childDetail.group().map(HistoryGroup::truncated).orElse(false)
+                    || childDetail
+                            .degradationCode()
+                            .filter("history.swing.depth-or-node-limit"::equals)
+                            .isPresent()) {
                 truncated = true;
             }
             projected.add(childDetail);
