@@ -383,6 +383,10 @@ public interface ParameterControllers {
      *     {@code LINE}, or empty for unbound/unchanged)
      * @param points optional inline control-point specs to create/register and bind (1 for
      *     {@code SINGLE}, 2 for {@code LINE}, or empty)
+     * @param pointColor optional marker display point color (may be {@code null} to keep existing
+     *     or default)
+     * @param selectLock optional marker selection-lock state (Cubism 5.3.00+; may be {@code null}
+     *     to keep existing or default)
      */
     @CubismEditor(from = "5.2.00")
     record ControllerSpec(
@@ -393,10 +397,12 @@ public interface ParameterControllers {
             List<ParameterId> controlParameterIds,
             ParameterControllerTargetTracking targetTracking,
             List<String> pointGuids,
-            List<PointSpec> points) {
+            List<PointSpec> points,
+            Color pointColor,
+            Boolean selectLock) {
 
         /**
-         * Backwards-compatible constructor without explicit point bindings.
+         * Backwards-compatible constructor without explicit point bindings or marker metadata.
          *
          * @param controllerGuid existing controller GUID when updating, or {@code null} to create new
          * @param name non-blank display name
@@ -412,7 +418,51 @@ public interface ParameterControllers {
                 final boolean standAlone,
                 final List<ParameterId> controlParameterIds,
                 final ParameterControllerTargetTracking targetTracking) {
-            this(controllerGuid, name, kind, standAlone, controlParameterIds, targetTracking, List.of(), List.of());
+            this(
+                    controllerGuid,
+                    name,
+                    kind,
+                    standAlone,
+                    controlParameterIds,
+                    targetTracking,
+                    List.of(),
+                    List.of(),
+                    null,
+                    null);
+        }
+
+        /**
+         * Backwards-compatible constructor without marker pointColor or selectLock metadata.
+         *
+         * @param controllerGuid existing controller GUID when updating, or {@code null} to create new
+         * @param name non-blank display name
+         * @param kind Single-point or Direction controller kind
+         * @param standAlone whether the controller is standalone
+         * @param controlParameterIds controlled parameter IDs
+         * @param targetTracking optional tracked target with weight {@code 0–100} (may be {@code null})
+         * @param pointGuids optional existing control-point GUIDs to bind
+         * @param points optional inline control-point specs to create and bind
+         */
+        public ControllerSpec(
+                final String controllerGuid,
+                final String name,
+                final ParameterControllerKind kind,
+                final boolean standAlone,
+                final List<ParameterId> controlParameterIds,
+                final ParameterControllerTargetTracking targetTracking,
+                final List<String> pointGuids,
+                final List<PointSpec> points) {
+            this(
+                    controllerGuid,
+                    name,
+                    kind,
+                    standAlone,
+                    controlParameterIds,
+                    targetTracking,
+                    pointGuids,
+                    points,
+                    null,
+                    null);
         }
 
         /**
@@ -426,6 +476,8 @@ public interface ParameterControllers {
          * @param targetTracking the targetTracking value
          * @param pointGuids optional existing control-point GUIDs to bind
          * @param points optional inline control-point specs to create and bind
+         * @param pointColor optional marker display point color
+         * @param selectLock optional marker selection-lock state (Cubism 5.3.00+)
          */
         public ControllerSpec {
             if (controllerGuid != null && controllerGuid.isBlank()) {

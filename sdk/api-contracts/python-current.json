@@ -50820,6 +50820,35 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "ParameterControllerAssessorMode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "AIM": {
+              "annotation": "ParameterControllerAssessorMode",
+              "has_default": false,
+              "order": 2
+            },
+            "AREA_POSITION": {
+              "annotation": "ParameterControllerAssessorMode",
+              "has_default": false,
+              "order": 3
+            },
+            "DIRECTION": {
+              "annotation": "ParameterControllerAssessorMode",
+              "has_default": false,
+              "order": 1
+            },
+            "SINGLE_POINT_POSITION": {
+              "annotation": "ParameterControllerAssessorMode",
+              "has_default": false,
+              "order": 0
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "ParameterControllerKind": {
           "bases": [
             "SdkEnum"
@@ -50878,12 +50907,28 @@
                 "return_annotation": "str"
               }
             ],
+            "point_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "Color | None"
+              }
+            ],
             "point_guids": [
               {
                 "is_async": false,
                 "kind": "method",
                 "params": [],
                 "return_annotation": "list[str]"
+              }
+            ],
+            "select_lock": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool | None"
               }
             ],
             "stand_alone": [
@@ -50972,10 +51017,30 @@
             "SdkRecord"
           ],
           "fields": {
+            "enable_post_end_contact": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4
+            },
+            "enable_pre_start_contact": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3
+            },
+            "mode": {
+              "annotation": "ParameterControllerAssessorMode",
+              "has_default": true,
+              "order": 2
+            },
             "target_controller_guid": {
               "annotation": "str",
               "has_default": true,
               "order": 0
+            },
+            "target_track_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 5
             },
             "weight": {
               "annotation": "float",
@@ -51309,6 +51374,11 @@
               "has_default": true,
               "order": 1
             },
+            "point_color": {
+              "annotation": "Color",
+              "has_default": true,
+              "order": 8
+            },
             "point_guids": {
               "annotation": "list[str]",
               "has_default": true,
@@ -51318,6 +51388,11 @@
               "annotation": "list[ParameterControllers.PointSpec]",
               "has_default": true,
               "order": 7
+            },
+            "select_lock": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 9
             },
             "stand_alone": {
               "annotation": "bool",
@@ -56968,6 +57043,7 @@
         "ParameterBindingTarget",
         "ParameterBindingTargetType",
         "ParameterBindingTransferPlan",
+        "ParameterControllerAssessorMode",
         "ParameterControllerKind",
         "ParameterControllerMarker",
         "ParameterControllerPoint",
