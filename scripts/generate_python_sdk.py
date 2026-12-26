@@ -103,7 +103,10 @@ class JvmType:
     def binary_name(self) -> str:
         if self.array_dims > 0:
             elem = JvmType(
-                self.descriptor[self.array_dims :], 0, self.base_kind, self.internal_name
+                self.descriptor[self.array_dims :],
+                0,
+                self.base_kind,
+                self.internal_name,
             )
             return elem.java_source_name + ("[]" * self.array_dims)
         return self.java_source_name
@@ -112,7 +115,10 @@ class JvmType:
     def java_source_name(self) -> str:
         if self.array_dims > 0:
             elem = JvmType(
-                self.descriptor[self.array_dims :], 0, self.base_kind, self.internal_name
+                self.descriptor[self.array_dims :],
+                0,
+                self.base_kind,
+                self.internal_name,
             )
             return elem.java_source_name + ("[]" * self.array_dims)
         primitives = {
@@ -988,7 +994,10 @@ def _sig_contains_forbidden_param_type(
         return False
     if isinstance(sig_type, SigArray):
         return _sig_contains_forbidden_param_type(
-            sig_type.component, by_name, visited, allow_optional_leaf=allow_optional_leaf
+            sig_type.component,
+            by_name,
+            visited,
+            allow_optional_leaf=allow_optional_leaf,
         )
     if isinstance(sig_type, SigWildcard) and sig_type.bound is not None:
         return _sig_contains_forbidden_param_type(
@@ -1304,12 +1313,21 @@ _READ_ONLY_OVERRIDES = frozenset(
 _MUTATING_OVERRIDES = frozenset(
     {
         ("dev/turboism/sdk/cubism/CubismFacade", "controlModelTab"),
-        ("dev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService", "previewExpression"),
+        (
+            "dev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService",
+            "previewExpression",
+        ),
         ("dev/turboism/sdk/cubism/model/Drawable", "autoConnectMesh"),
         ("dev/turboism/sdk/cubism/model/Drawable", "fitMeshContour"),
-        ("dev/turboism/sdk/cubism/model/ParameterControllers", "convertToLineController"),
+        (
+            "dev/turboism/sdk/cubism/model/ParameterControllers",
+            "convertToLineController",
+        ),
         ("dev/turboism/sdk/cubism/model/ParameterControllers", "previewBake"),
-        ("dev/turboism/sdk/cubism/model/ParameterControllers", "reverseLineControllerDirection"),
+        (
+            "dev/turboism/sdk/cubism/model/ParameterControllers",
+            "reverseLineControllerDirection",
+        ),
         ("dev/turboism/sdk/cubism/model/ParameterControllers", "upsertPoint"),
         ("dev/turboism/sdk/ui/UiHostCapabilityService", "choose"),
         ("dev/turboism/sdk/ui/UiHostCapabilityService", "confirmDialog"),
@@ -1400,7 +1418,10 @@ def collect_sdk_model(
     *,
     javadoc_catalog: dict[str, Any] | None = None,
 ) -> tuple[
-    list[ClassInfo], list[AdmittedMember], dict[str, list[AdmittedConstant]], dict[str, ClassInfo]
+    list[ClassInfo],
+    list[AdmittedMember],
+    dict[str, list[AdmittedConstant]],
+    dict[str, ClassInfo],
 ]:
     parsed_list, _sha, _size = load_parsed_classes(sdk_input, "dev.turboism.sdk")
     parsed_by_name = {p.info.name: p for p in parsed_list}
@@ -2368,7 +2389,9 @@ def sdk_module_alias(mod_key: str) -> str:
     return "_sdk_" + mod_key.replace("_", "__").replace(".", "_")
 
 
-def build_sdk_type_index(admitted_classes: list[ClassInfo]) -> dict[str, tuple[str, str]]:
+def build_sdk_type_index(
+    admitted_classes: list[ClassInfo],
+) -> dict[str, tuple[str, str]]:
     """Map admitted JVM internal names to ``(mod_key, python_qual_name)``."""
     admitted_by_name = {c.name: c for c in admitted_classes}
     index: dict[str, tuple[str, str]] = {}
@@ -2428,6 +2451,8 @@ def deduplicate_overloads(
     sdk_type_index: dict[str, tuple[str, str]] | None,
     current_mod_key: str,
     pyi_imports: dict[str, str] | None,
+    *,
+    preserved_type_vars: dict[str, str] | None = None,
 ) -> list[tuple[list[tuple[str, str]], str, list[AdmittedMember]]]:
     """Collapse Java overloads that erase to identical Python parameter type tuples.
 
@@ -2449,6 +2474,7 @@ def deduplicate_overloads(
                 pyi_imports,
                 generic_type=m.generic_params[idx] if m.generic_params is not None else None,
                 type_var_bounds=m.type_var_bounds,
+                preserved_type_vars=preserved_type_vars,
             )
             for idx, pt in enumerate(m.params)
         ]
@@ -2460,6 +2486,7 @@ def deduplicate_overloads(
             pyi_imports,
             generic_type=m.generic_return_type,
             type_var_bounds=m.type_var_bounds,
+            preserved_type_vars=preserved_type_vars,
             is_return=True,
         )
         if key not in by_param_types:
@@ -2518,6 +2545,30 @@ _NON_GENERIC_CLASS_HINTS: dict[str, str] = {
 }
 
 
+# SDK classes emitted as Generic[_T] in .pyi stubs: internal_name -> (java_tv, py_tv, bound_expr).
+_PYI_GENERIC_SDK_CLASSES: dict[str, tuple[str, str, str]] = {
+    "dev/turboism/sdk/event/EventSubscriberHandler": (
+        "T",
+        "_E",
+        "EventBus.TurboismEvent",
+    ),
+}
+
+# Methods that preserve PEP 484 TypeVar bindings in .pyi stubs:
+# (owner_internal_name, python_method_name) -> {java_tv_name: (py_tv_name, bound_expr)}.
+_PYI_GENERIC_METHOD_TYPE_VARS: dict[tuple[str, str], dict[str, tuple[str, str]]] = {
+    ("dev/turboism/sdk/event/EventBus", "subscribe"): {
+        "T": ("_E", "EventBus.TurboismEvent"),
+    },
+    ("dev/turboism/sdk/event/EventSubscriberRegistrar", "register"): {
+        "T": ("_E", "EventBus.TurboismEvent"),
+    },
+    ("dev/turboism/sdk/event/EventSubscriberHandler", "handle"): {
+        "T": ("_E", "EventBus.TurboismEvent"),
+    },
+}
+
+
 def _render_class_hint(
     internal: str,
     type_args: tuple[JvmTypeSig, ...],
@@ -2527,6 +2578,7 @@ def _render_class_hint(
     type_var_bounds: dict[str, tuple[JvmTypeSig, ...]] | None,
     resolving: frozenset[str],
     *,
+    preserved_type_vars: dict[str, str] | None = None,
     is_return: bool = False,
 ) -> str:
     def _arg(idx: int, *, arg_is_return: bool = False) -> str:
@@ -2538,6 +2590,7 @@ def _render_class_hint(
                 pyi_imports,
                 type_var_bounds,
                 resolving,
+                preserved_type_vars=preserved_type_vars,
                 is_return=arg_is_return,
             )
         return "Any"
@@ -2580,12 +2633,16 @@ def _render_class_hint(
     if sdk_type_index is not None and internal in sdk_type_index:
         target_mod_key, qual_name = sdk_type_index[internal]
         if target_mod_key == current_mod_key:
-            return qual_name
-        alias = sdk_module_alias(target_mod_key)
-        if pyi_imports is not None:
-            full_mod = f"turboism.{target_mod_key}" if target_mod_key else "turboism"
-            pyi_imports[alias] = full_mod
-        return f"{alias}.{qual_name}"
+            rendered = qual_name
+        else:
+            alias = sdk_module_alias(target_mod_key)
+            if pyi_imports is not None:
+                full_mod = f"turboism.{target_mod_key}" if target_mod_key else "turboism"
+                pyi_imports[alias] = full_mod
+            rendered = f"{alias}.{qual_name}"
+        if internal in _PYI_GENERIC_SDK_CLASSES and type_args:
+            return f"{rendered}[{_arg(0)}]"
+        return rendered
     return "Any"
 
 
@@ -2597,6 +2654,7 @@ def _render_generic_type_hint(
     type_var_bounds: dict[str, tuple[JvmTypeSig, ...]] | None,
     resolving: frozenset[str] = frozenset(),
     *,
+    preserved_type_vars: dict[str, str] | None = None,
     is_return: bool = False,
 ) -> str:
     if isinstance(sig, JvmPrimitiveSig):
@@ -2614,6 +2672,7 @@ def _render_generic_type_hint(
             pyi_imports,
             type_var_bounds,
             resolving,
+            preserved_type_vars=preserved_type_vars,
             is_return=is_return,
         )
         return f"list[{elem_hint}]"
@@ -2627,9 +2686,12 @@ def _render_generic_type_hint(
             pyi_imports,
             type_var_bounds,
             resolving,
+            preserved_type_vars=preserved_type_vars,
             is_return=is_return,
         )
     if isinstance(sig, JvmTypeVarSig):
+        if preserved_type_vars and sig.name in preserved_type_vars:
+            return preserved_type_vars[sig.name]
         if sig.name in resolving or not type_var_bounds:
             return "Any"
         bounds = type_var_bounds.get(sig.name)
@@ -2650,6 +2712,7 @@ def _render_generic_type_hint(
             pyi_imports,
             type_var_bounds,
             resolving | {sig.name},
+            preserved_type_vars=preserved_type_vars,
             is_return=is_return,
         )
     return _render_class_hint(
@@ -2660,6 +2723,7 @@ def _render_generic_type_hint(
         pyi_imports,
         type_var_bounds,
         resolving,
+        preserved_type_vars=preserved_type_vars,
         is_return=is_return,
     )
 
@@ -2672,6 +2736,7 @@ def python_type_hint(
     *,
     generic_type: JvmTypeSig | None = None,
     type_var_bounds: dict[str, tuple[JvmTypeSig, ...]] | None = None,
+    preserved_type_vars: dict[str, str] | None = None,
     is_return: bool = False,
 ) -> str:
     if generic_type is not None:
@@ -2681,6 +2746,7 @@ def python_type_hint(
             current_mod_key,
             pyi_imports,
             type_var_bounds,
+            preserved_type_vars=preserved_type_vars,
             is_return=is_return,
         )
     if t.array_dims > 0:
@@ -2770,19 +2836,17 @@ def compute_emitted_bases(
 ) -> dict[str, list[str]]:
     """Compute admitted Python base classes for every admitted SDK type.
 
-    Frozen record dataclasses stay separate from SdkObject handle inheritance;
-    enums inherit SdkEnum plus their admitted SDK interfaces in declaration order;
-    exceptions inherit only from admitted exception superclasses; SdkObject types inherit
-    from their admitted Java superclass and superinterfaces in declaration order.
+    Enums inherit SdkEnum plus their admitted SDK interfaces in declaration order;
+    frozen record dataclasses inherit SdkRecord plus their admitted SDK interfaces in
+    declaration order; exceptions inherit only from admitted exception superclasses;
+    SdkObject types inherit from their admitted Java superclass and superinterfaces
+    in declaration order.
     """
     emitted: dict[str, list[str]] = {}
     for cls in admitted_classes:
         kind = kinds[cls.name]
-        if kind == "rec":
-            emitted[cls.name] = []
-            continue
         bases: list[str] = []
-        if kind == "enum":
+        if kind in ("enum", "rec"):
             for iface in cls.interfaces:
                 if iface in admitted_by_name and kinds[iface] == "obj" and iface not in bases:
                     bases.append(iface)
@@ -2847,8 +2911,8 @@ def validate_c3_mro(
         if name in visiting:
             raise ValueError(f"Inheritance cycle detected involving {name}")
         visiting.add(name)
-        if kinds[name] == "enum":
-            bases = [root_for_kind["enum"], *emitted_bases.get(name, [])]
+        if kinds[name] in ("enum", "rec"):
+            bases = [root_for_kind[kinds[name]], *emitted_bases.get(name, [])]
         else:
             bases = emitted_bases.get(name) or [root_for_kind[kinds[name]]]
         seqs = [linearize(b) for b in bases] + [list(bases)]
@@ -3466,7 +3530,9 @@ _TURBOISM_EVENT_ROOTS: frozenset[str] = frozenset(
 )
 
 
-def _collect_turboism_event_types(admitted_by_name: dict[str, ClassInfo]) -> tuple[str, ...]:
+def _collect_turboism_event_types(
+    admitted_by_name: dict[str, ClassInfo],
+) -> tuple[str, ...]:
     """Return sorted JVM binary names of all admitted classes assignable to TurboismEvent."""
     memo: dict[str, bool] = {}
 
@@ -3523,6 +3589,31 @@ def _resolve_base_expr(
     return qual
 
 
+def _collect_record_inherited_method_names(
+    cls: ClassInfo,
+    admitted_by_name: dict[str, ClassInfo],
+    members_by_owner: dict[str, list[AdmittedMember]],
+) -> set[str]:
+    """Collect Python snake_case names of non-static methods declared on admitted ancestor interfaces."""
+    names: set[str] = set()
+    visited_ifaces: set[str] = set()
+    queue = [i for i in cls.interfaces if i in admitted_by_name]
+    while queue:
+        iface_name = queue.pop(0)
+        if iface_name in visited_ifaces:
+            continue
+        visited_ifaces.add(iface_name)
+        for m in members_by_owner.get(iface_name, []):
+            if m.is_constructor or m.is_field_getter:
+                continue
+            names.add(m.snake_name)
+        iface_cls = admitted_by_name[iface_name]
+        for parent_iface in iface_cls.interfaces:
+            if parent_iface in admitted_by_name and parent_iface not in visited_ifaces:
+                queue.append(parent_iface)
+    return names
+
+
 def render_class_def(
     cls: ClassInfo,
     indent: str,
@@ -3538,6 +3629,7 @@ def render_class_def(
     *,
     sdk_type_index: dict[str, tuple[str, str]] | None = None,
     pyi_imports: dict[str, str] | None = None,
+    pyi_type_vars: dict[str, str] | None = None,
     deferred_class_name: str | None = None,
     javadoc_catalog: dict[str, Any] | None = None,
 ) -> tuple[list[str], list[str], list[ClassInfo]]:
@@ -3635,7 +3727,7 @@ def render_class_def(
         py_lines.append(f'{indent}    __turboism_type__ = "{bname}"')
         pyi_lines.append(f"{indent}class {simple_name}({pyi_base_list}):")
         pyi_lines.extend(class_doc_lines)
-        pyi_lines.append(f"{indent}    __turboism_type__: str")
+        pyi_lines.append(f"{indent}    __turboism_type__: ClassVar[str]")
         enum_constants = [
             f.name for f in cls.fields if (f.access & ACC_ENUM) and (f.access & ACC_PUBLIC)
         ]
@@ -3651,14 +3743,55 @@ def render_class_def(
         if not enum_constants and not nested and not cls_members and not cls_constants:
             py_lines.append(f"{indent}    pass")
     elif is_rec:
+        raw_bases = emitted_bases.get(cls.name, [])
+        if raw_bases:
+            py_base_list = ", ".join(
+                [
+                    "SdkRecord",
+                    *(
+                        _resolve_base_expr(
+                            b,
+                            current_mod,
+                            enclosing_chain,
+                            deferred_to_module_scope,
+                            admitted_by_name,
+                            cross_mod_aliases,
+                        )
+                        for b in raw_bases
+                    ),
+                ]
+            )
+            pyi_base_list = ", ".join(
+                [
+                    "SdkRecord",
+                    *(
+                        _resolve_base_expr(
+                            b,
+                            current_mod,
+                            enclosing_chain,
+                            False,
+                            admitted_by_name,
+                            cross_mod_aliases,
+                        )
+                        for b in raw_bases
+                    ),
+                ]
+            )
+            inherited_iface_method_names = _collect_record_inherited_method_names(
+                cls, admitted_by_name, members_by_owner
+            )
+        else:
+            py_base_list = "SdkRecord"
+            pyi_base_list = "SdkRecord"
+            inherited_iface_method_names = set()
         comps = cls.attributes.record_components
         rec_type_params = parse_class_type_params(cls.attributes.signature) or None
         py_lines.append(f"{indent}@dataclass(frozen=True)")
-        py_lines.append(f"{indent}class {py_class_name}(SdkRecord):")
+        py_lines.append(f"{indent}class {py_class_name}({py_base_list}):")
         py_lines.extend(class_doc_lines)
         py_lines.append(f'{indent}    __turboism_type__: ClassVar[str] = "{bname}"')
         pyi_lines.append(f"{indent}@dataclass(frozen=True)")
-        pyi_lines.append(f"{indent}class {simple_name}(SdkRecord):")
+        pyi_lines.append(f"{indent}class {simple_name}({pyi_base_list}):")
         pyi_lines.extend(class_doc_lines)
         pyi_lines.append(f"{indent}    __turboism_type__: ClassVar[str]")
         for comp in comps:
@@ -3675,7 +3808,12 @@ def render_class_def(
                 type_var_bounds=rec_type_params,
             )
             py_lines.append(f"{indent}    {sc}: Any = None")
-            pyi_lines.append(f"{indent}    {sc}: {hint} = ...")
+            if sc in inherited_iface_method_names:
+                pyi_lines.append(
+                    f"{indent}    {sc}: {hint} = ...  # type: ignore[assignment]  # pyright: ignore[reportIncompatibleMethodOverride]"
+                )
+            else:
+                pyi_lines.append(f"{indent}    {sc}: {hint} = ...")
         if cls_deprecated:
             warn_call = _format_warn_deprecated_call(
                 cls_py_qual, cls_dep_since, cls_dep_note, cls_dep_for_removal
@@ -3700,19 +3838,30 @@ def render_class_def(
             )
             pyi_base_list = ", ".join(
                 _resolve_base_expr(
-                    b, current_mod, enclosing_chain, False, admitted_by_name, cross_mod_aliases
+                    b,
+                    current_mod,
+                    enclosing_chain,
+                    False,
+                    admitted_by_name,
+                    cross_mod_aliases,
                 )
                 for b in raw_bases
             )
         else:
             py_base_list = "SdkException" if is_exc else "SdkObject"
             pyi_base_list = py_base_list
+        generic_cls_spec = _PYI_GENERIC_SDK_CLASSES.get(cls.name)
+        if generic_cls_spec is not None:
+            _java_tv, py_tv, bound_expr = generic_cls_spec
+            if pyi_type_vars is not None:
+                pyi_type_vars[py_tv] = bound_expr
+            pyi_base_list = f"{pyi_base_list}, Generic[{py_tv}]"
         py_lines.append(f"{indent}class {py_class_name}({py_base_list}):")
         py_lines.extend(class_doc_lines)
         py_lines.append(f'{indent}    __turboism_type__ = "{bname}"')
         pyi_lines.append(f"{indent}class {simple_name}({pyi_base_list}):")
         pyi_lines.extend(class_doc_lines)
-        pyi_lines.append(f"{indent}    __turboism_type__: str")
+        pyi_lines.append(f"{indent}    __turboism_type__: ClassVar[str]")
 
     # Emit public static final constants (compile-time literals and runtime-initialized descriptors)
     for const in cls_constants:
@@ -3780,6 +3929,7 @@ def render_class_def(
                 cross_mod_aliases,
                 sdk_type_index=sdk_type_index,
                 pyi_imports=pyi_imports,
+                pyi_type_vars=pyi_type_vars,
                 javadoc_catalog=javadoc_catalog,
             )
             pyi_lines.extend(c_pyi)
@@ -3799,6 +3949,7 @@ def render_class_def(
                 cross_mod_aliases,
                 sdk_type_index=sdk_type_index,
                 pyi_imports=pyi_imports,
+                pyi_type_vars=pyi_type_vars,
                 javadoc_catalog=javadoc_catalog,
             )
             py_lines.extend(c_py)
@@ -3849,7 +4000,10 @@ def render_class_def(
         if member.deprecated:
             note = _clean_deprecation_note(doc.get("deprecated") if isinstance(doc, dict) else "")
             return _format_warn_deprecated_call(
-                emitted_symbol, member.deprecated_since, note, member.deprecated_for_removal
+                emitted_symbol,
+                member.deprecated_since,
+                note,
+                member.deprecated_for_removal,
             )
         if cls_deprecated:
             return _format_warn_deprecated_call(
@@ -3948,6 +4102,14 @@ def render_class_def(
             used_names.add(emitted_name)
 
         legacy_pyi_overloads = LEGACY_PYTHON_COMPAT_PYI_OVERLOADS.get((cls.name, emitted_name), ())
+        method_tvar_spec = _PYI_GENERIC_METHOD_TYPE_VARS.get((cls.name, emitted_name))
+        preserved_type_vars: dict[str, str] | None = None
+        if method_tvar_spec is not None:
+            preserved_type_vars = {}
+            for java_tv, (py_tv, bound_expr) in method_tvar_spec.items():
+                preserved_type_vars[java_tv] = py_tv
+                if pyi_type_vars is not None:
+                    pyi_type_vars[py_tv] = bound_expr
         if len(overloads) == 1:
             m = overloads[0]
             ret_hint = python_type_hint(
@@ -3957,6 +4119,7 @@ def render_class_def(
                 pyi_imports,
                 generic_type=m.generic_return_type,
                 type_var_bounds=m.type_var_bounds,
+                preserved_type_vars=preserved_type_vars,
                 is_return=True,
             )
             ret_bin = _return_type_binary(m.return_type)
@@ -3976,14 +4139,15 @@ def render_class_def(
                     f"{indent}        return _invoke_static({m.method_id}, ({arg_tuple}), read_only={m.is_read_only!r}{ret_kw})"
                 )
                 typed_params = ", ".join(
-                    f"{pn}: {python_type_hint(pt, sdk_type_index, current_mod_key, pyi_imports, generic_type=m.generic_params[idx] if m.generic_params is not None else None, type_var_bounds=m.type_var_bounds)}"
+                    f"{pn}: {python_type_hint(pt, sdk_type_index, current_mod_key, pyi_imports, generic_type=m.generic_params[idx] if m.generic_params is not None else None, type_var_bounds=m.type_var_bounds, preserved_type_vars=preserved_type_vars)}"
                     for idx, (pn, pt) in enumerate(zip(m.param_names, m.params))
                 )
                 if legacy_pyi_overloads:
                     pyi_lines.append(f"{indent}    @overload")
                 pyi_lines.append(f"{indent}    @staticmethod")
                 _append_pyi_def(
-                    f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}:", mdoc
+                    f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}:",
+                    mdoc,
                 )
                 for legacy_sig in legacy_pyi_overloads:
                     pyi_lines.append(f"{indent}    @overload")
@@ -4013,7 +4177,7 @@ def render_class_def(
                     [
                         "self",
                         *[
-                            f"{pn}: {python_type_hint(pt, sdk_type_index, current_mod_key, pyi_imports, generic_type=m.generic_params[idx] if m.generic_params is not None else None, type_var_bounds=m.type_var_bounds)}"
+                            f"{pn}: {python_type_hint(pt, sdk_type_index, current_mod_key, pyi_imports, generic_type=m.generic_params[idx] if m.generic_params is not None else None, type_var_bounds=m.type_var_bounds, preserved_type_vars=preserved_type_vars)}"
                             for idx, (pn, pt) in enumerate(zip(m.param_names, m.params))
                         ],
                     ]
@@ -4021,7 +4185,8 @@ def render_class_def(
                 if legacy_pyi_overloads:
                     pyi_lines.append(f"{indent}    @overload")
                 _append_pyi_def(
-                    f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}:", mdoc
+                    f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}:",
+                    mdoc,
                 )
                 for legacy_sig in legacy_pyi_overloads:
                     pyi_lines.append(f"{indent}    @overload")
@@ -4033,7 +4198,13 @@ def render_class_def(
             ret_bins = {_return_type_binary(m.return_type) for m in overloads}
             common_ret = next(iter(ret_bins)) if len(ret_bins) == 1 else ""
             ret_kw = f', return_type="{common_ret}"' if (not ov_read_only and common_ret) else ""
-            deduped = deduplicate_overloads(overloads, sdk_type_index, current_mod_key, pyi_imports)
+            deduped = deduplicate_overloads(
+                overloads,
+                sdk_type_index,
+                current_mod_key,
+                pyi_imports,
+                preserved_type_vars=preserved_type_vars,
+            )
             has_multi_pyi = len(deduped) + len(legacy_pyi_overloads) > 1
             ov_doc = _format_overloaded_method_docstring(
                 overloads, admitted_by_name, javadoc_catalog
@@ -4055,7 +4226,8 @@ def render_class_def(
                     pyi_lines.append(f"{indent}    @staticmethod")
                     stub_doc = _overload_doc_for_stub(source_members)
                     _append_pyi_def(
-                        f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}:", stub_doc
+                        f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}:",
+                        stub_doc,
                     )
                 for legacy_sig in legacy_pyi_overloads:
                     pyi_lines.append(f"{indent}    @overload")
@@ -4077,7 +4249,8 @@ def render_class_def(
                         pyi_lines.append(f"{indent}    @overload")
                     stub_doc = _overload_doc_for_stub(source_members)
                     _append_pyi_def(
-                        f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}:", stub_doc
+                        f"{indent}    def {emitted_name}({typed_params}) -> {ret_hint}:",
+                        stub_doc,
                     )
                 for legacy_sig in legacy_pyi_overloads:
                     pyi_lines.append(f"{indent}    @overload")
@@ -4233,6 +4406,7 @@ def render_module_files(
         return regs
 
     pyi_imports: dict[str, str] = {}
+    pyi_type_vars: dict[str, str] = {}
     body_py_lines: list[str] = []
     body_pyi_lines: list[str] = []
 
@@ -4257,6 +4431,7 @@ def render_module_files(
                 cross_mod_aliases,
                 sdk_type_index=sdk_type_index,
                 pyi_imports=pyi_imports,
+                pyi_type_vars=pyi_type_vars,
                 deferred_class_name=tmp_name,
                 javadoc_catalog=javadoc_catalog,
             )
@@ -4285,6 +4460,7 @@ def render_module_files(
             cross_mod_aliases,
             sdk_type_index=sdk_type_index,
             pyi_imports=pyi_imports,
+            pyi_type_vars=pyi_type_vars,
             javadoc_catalog=javadoc_catalog,
         )
         body_py_lines.extend(c_py)
@@ -4297,6 +4473,22 @@ def render_module_files(
 
     for alias, full_mod in sorted(pyi_imports.items()):
         pyi_lines.append(f"import {full_mod} as {alias}")
+
+    if pyi_type_vars:
+        typing_line_idx = pyi_lines.index(
+            "from typing import Any, Callable, ClassVar, Final, Sequence, overload"
+        )
+        extra_typing = ["TypeVar"]
+        if any("Generic[" in line for line in body_pyi_lines):
+            extra_typing.insert(0, "Generic")
+        pyi_lines[typing_line_idx] = (
+            "from typing import Any, Callable, ClassVar, Final, "
+            + ", ".join(extra_typing)
+            + ", Sequence, overload"
+        )
+        pyi_lines.append("")
+        for tv_name, bound_expr in sorted(pyi_type_vars.items()):
+            pyi_lines.append(f'{tv_name} = TypeVar("{tv_name}", bound="{bound_expr}")')
 
     if any("_warn_deprecated(" in line for line in body_py_lines):
         idx = py_lines.index("    register_generated_class,")
@@ -4595,7 +4787,10 @@ def main() -> int:
         "--sdk-input", type=Path, required=True, help="Compiled :sdk classes dir or JAR"
     )
     parser.add_argument(
-        "--java-output", type=Path, required=True, help="Output GeneratedSdkDispatcher.java"
+        "--java-output",
+        type=Path,
+        required=True,
+        help="Output GeneratedSdkDispatcher.java",
     )
     parser.add_argument(
         "--python-output-dir",
@@ -4610,7 +4805,10 @@ def main() -> int:
         help="Optional output directory for standalone PEP 621 PyPI package",
     )
     parser.add_argument(
-        "--version", type=str, default="0.70.17", help="SDK version string for pyproject.toml"
+        "--version",
+        type=str,
+        default="0.70.17",
+        help="SDK version string for pyproject.toml",
     )
     parser.add_argument(
         "--sdk-source-dir",

@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.export;
 import static org.objectweb.asm.Opcodes.*;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
@@ -22,6 +23,9 @@ import org.objectweb.asm.Type;
  * untracked so callers fail closed to full-list fingerprinting if a {@code SubList} view escapes.</p>
  */
 final class CArrayListMutationEpochPatcher {
+
+    private static final String CONTRACT_ID = "export-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final String TARGET = "com/live2d/type/CArrayList";
 

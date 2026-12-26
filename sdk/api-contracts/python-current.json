@@ -1293,6 +1293,9 @@
             "return_annotation": "Callable[[Callable[..., None]], Callable[..., None]]"
           }
         ]
+      },
+      "type_vars": {
+        "_T": "Any"
       }
     },
     "turboism.action": {
@@ -1435,7 +1438,8 @@
         },
         "ActionInvocationEvent": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "TurboismEvent"
           ],
           "fields": {
             "action_id": {
@@ -1469,7 +1473,8 @@
         },
         "ActionInvocationEvent.After": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "Family"
           ],
           "fields": {
             "duration_nanos": {
@@ -1498,7 +1503,8 @@
         },
         "ActionInvocationEvent.Before": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "Family"
           ],
           "fields": {
             "invocation": {
@@ -1623,7 +1629,8 @@
         },
         "ActionInvocationEvent.On": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "Family"
           ],
           "fields": {
             "invocation": {
@@ -1799,7 +1806,8 @@
         },
         "ActionRegistry.ShortcutAction": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "Action"
           ],
           "fields": {
             "handler": {
@@ -1837,7 +1845,8 @@
         },
         "ActionRegistry.SimpleAction": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "Action"
           ],
           "fields": {
             "handler": {
@@ -1953,7 +1962,8 @@
         },
         "UiActionEvent.SelectionValue": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "Value"
           ],
           "fields": {
             "value": {
@@ -1967,7 +1977,8 @@
         },
         "UiActionEvent.TextValue": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "Value"
           ],
           "fields": {
             "value": {
@@ -1981,7 +1992,8 @@
         },
         "UiActionEvent.ToggleValue": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "Value"
           ],
           "fields": {
             "value": {
@@ -2150,7 +2162,8 @@
         },
         "AppearanceChangedEvent": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "TurboismEvent"
           ],
           "fields": {
             "current": {
@@ -2174,7 +2187,8 @@
         },
         "AppearanceChangedEvent.After": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "Family"
           ],
           "fields": {
             "change": {
@@ -2193,7 +2207,8 @@
         },
         "AppearanceChangedEvent.Before": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "Family"
           ],
           "fields": {
             "previous": {
@@ -2220,7 +2235,8 @@
         },
         "AppearanceChangedEvent.On": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "Family"
           ],
           "fields": {
             "current": {
@@ -3118,7 +3134,8 @@
         },
         "ConfigSchemaEditor.Choice": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "Field"
           ],
           "fields": {
             "index": {
@@ -3199,7 +3216,8 @@
         },
         "ConfigSchemaEditor.Text": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "Field"
           ],
           "fields": {
             "columns": {
@@ -3228,7 +3246,8 @@
         },
         "ConfigSchemaEditor.Toggle": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "Field"
           ],
           "fields": {
             "index": {
@@ -3452,7 +3471,8 @@
         },
         "PluginConfigChangedEvent.After": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "PluginConfigChangedEvent"
           ],
           "fields": {
             "document_path": {
@@ -3625,7 +3645,8 @@
         },
         "PluginConfigChangedEvent.On": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "PluginConfigChangedEvent"
           ],
           "fields": {
             "document_path": {
@@ -4287,7 +4308,8 @@
         },
         "ArtMeshSnapshot": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "ModelObjectSnapshot"
           ],
           "fields": {
             "id": {
@@ -4900,7 +4922,8 @@
         },
         "DeformerSnapshot": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "ModelObjectSnapshot"
           ],
           "fields": {
             "child_ids": {
@@ -5188,7 +5211,8 @@
         },
         "ParameterSnapshot": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "ModelObjectSnapshot"
           ],
           "fields": {
             "default_value": {
@@ -5928,7 +5952,8 @@
         },
         "BackupCompletedEvent": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "TurboismEvent"
           ],
           "fields": {
             "artifacts": {
@@ -5989,7 +6014,8 @@
         },
         "BackupLifecycleEvent.After": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "BackupLifecycleEvent"
           ],
           "fields": {
             "completion": {
@@ -6003,7 +6029,8 @@
         },
         "BackupLifecycleEvent.Before": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "BackupLifecycleEvent"
           ],
           "fields": {
             "trigger": {
@@ -6121,7 +6148,8 @@
         },
         "BackupLifecycleEvent.On": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "BackupLifecycleEvent"
           ],
           "fields": {
             "discovered_artifacts": {
@@ -6670,7 +6698,8 @@
       "classes": {
         "EditorAddParameterForRotationDeformerRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "angle_range": {
@@ -6716,7 +6745,8 @@
         },
         "EditorAnimatedGifExportOptions": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorFileCommandOptions"
           ],
           "fields": {
             "end_frame": {
@@ -6789,7 +6819,8 @@
         },
         "EditorAutoBlend4CornerRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "blend_deformer": {
@@ -6835,7 +6866,8 @@
         },
         "EditorAutoCreateDeformersRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "include_hidden_objects": {
@@ -6927,7 +6959,8 @@
         },
         "EditorCanvasSettingsRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "height_pixels": {
@@ -6963,7 +6996,8 @@
         },
         "EditorChangeAllMeshDrawOrderRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "draw_order": {
@@ -6994,7 +7028,8 @@
         },
         "EditorChangeMeshDrawOrderRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "draw_order": {
@@ -7025,7 +7060,8 @@
         },
         "EditorCollectedAnimationExportOptions": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorFileCommandOptions"
           ],
           "fields": {
             "archive_as_zip": {
@@ -8400,7 +8436,8 @@
         },
         "EditorCreateSceneFromSoundsRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "sound_files": {
@@ -8436,7 +8473,8 @@
         },
         "EditorCreateYureRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "flip": {
@@ -8477,7 +8515,8 @@
         },
         "EditorDisplayMultiPasteShapeDialogRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "enabled": {
@@ -8508,7 +8547,8 @@
         },
         "EditorEditExtensionInterpolationRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "division_count": {
@@ -8573,7 +8613,8 @@
         },
         "EditorEditMultiKeyForArtPathRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "draw_order": {
@@ -8609,7 +8650,8 @@
         },
         "EditorEditMultiKeyRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "draw_order": {
@@ -8645,7 +8687,8 @@
         },
         "EditorEditReverseAllKeysRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "parameter_id": {
@@ -8676,7 +8719,8 @@
         },
         "EditorEmbeddedModelExportOptions": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorFileCommandOptions"
           ],
           "fields": {
             "settings": {
@@ -8706,7 +8750,8 @@
         },
         "EditorExportModelAsPngRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "MAX_DIMENSION_PIXELS": {
@@ -8762,7 +8807,8 @@
         },
         "EditorExportModelAsPsdRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "MAX_DIMENSION_PIXELS": {
@@ -8818,7 +8864,8 @@
         },
         "EditorExternalAppSettingsRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "allow_remote_connections": {
@@ -8854,7 +8901,8 @@
         },
         "EditorFadeSettingRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "fade_in_millis": {
@@ -9101,7 +9149,8 @@
         },
         "EditorGenerateMeshInMeshEditorModeRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "inner_density": {
@@ -9142,7 +9191,8 @@
         },
         "EditorGenerateMeshInModelingModeRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "inner_density": {
@@ -9183,7 +9233,8 @@
         },
         "EditorGridSettingsRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "color": {
@@ -9219,7 +9270,8 @@
         },
         "EditorInversionOfMovementRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "invert_horizontal": {
@@ -9260,7 +9312,8 @@
         },
         "EditorLipSyncRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "invert": {
@@ -9306,7 +9359,8 @@
         },
         "EditorModelTrackSelectionOptions": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorFileCommandOptions"
           ],
           "fields": {
             "target_track": {
@@ -9394,7 +9448,8 @@
         },
         "EditorModelingReflectionRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "axis": {
@@ -9449,7 +9504,8 @@
         },
         "EditorModelingStatisticsRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "auto_update": {
@@ -9480,7 +9536,8 @@
         },
         "EditorMorphTargetConstraintEditRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "action": {
@@ -9555,7 +9612,8 @@
         },
         "EditorMotionExportOptions": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorFileCommandOptions"
           ],
           "fields": {
             "bake_animation": {
@@ -9638,7 +9696,8 @@
         },
         "EditorMotionImportOptions": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorFileCommandOptions"
           ],
           "fields": {
             "DEFAULT_MTN_SIMPLIFICATION_THRESHOLD": {
@@ -9715,7 +9774,8 @@
         },
         "EditorNewAnimationRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "MAX_NAME_LENGTH": {
@@ -9775,7 +9835,8 @@
         },
         "EditorParamControllerDisplaySettingsRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "show_marker_name": {
@@ -9826,7 +9887,8 @@
         },
         "EditorParameterBookmarkSettingRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "default_lock_pin": {
@@ -9887,7 +9949,8 @@
         },
         "EditorParameterGroupSettingRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "description": {
@@ -9928,7 +9991,8 @@
         },
         "EditorParameterSettingRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "default_value": {
@@ -10404,7 +10468,8 @@
         },
         "EditorPasteBlendSettingRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "blend_weight": {
@@ -10440,7 +10505,8 @@
         },
         "EditorPngSequenceExportOptions": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorFileCommandOptions"
           ],
           "fields": {
             "end_frame": {
@@ -10513,7 +10579,8 @@
         },
         "EditorPsdReimportOptions": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorFileCommandOptions"
           ],
           "fields": {
             "mode": {
@@ -10590,7 +10657,8 @@
         },
         "EditorReflectFadeRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "apply_fade_in": {
@@ -10626,7 +10694,8 @@
         },
         "EditorResizeArtMeshWithScaleRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "scale_x": {
@@ -10662,7 +10731,8 @@
         },
         "EditorResizeModelRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "percent": {
@@ -10693,7 +10763,8 @@
         },
         "EditorShowViewerRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "reorganize_track_cursor_settings": {
@@ -10724,7 +10795,8 @@
         },
         "EditorTextureAtlasRequest": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorParameterizedRequest"
           ],
           "fields": {
             "MAX_DIMENSION": {
@@ -10887,7 +10959,8 @@
         },
         "EditorVideoExportOptions": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorFileCommandOptions"
           ],
           "fields": {
             "end_frame": {
@@ -11537,7 +11610,8 @@
         },
         "OwnedCanvasInfo": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "Canvas"
           ],
           "fields": {
             "height_pixels": {
@@ -11922,6 +11996,7 @@
       },
       "constants": {},
       "exports": [
+        "Canvas",
         "CoreCapabilities",
         "CoreRuntimeInfo",
         "CoreVersion",
@@ -13261,7 +13336,8 @@
         },
         "EditArtMeshData": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditObjectData"
           ],
           "fields": {
             "alpha_blend": {
@@ -13349,7 +13425,8 @@
         },
         "EditArtPathData": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditObjectData"
           ],
           "fields": {
             "blend_mode": {
@@ -13578,7 +13655,8 @@
         },
         "EditGlueData": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditObjectData"
           ],
           "fields": {
             "intensity": {
@@ -13824,7 +13902,8 @@
         },
         "EditParameterGroupNode": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditParameterStructureEntry"
           ],
           "fields": {
             "children": {
@@ -13894,7 +13973,8 @@
         },
         "EditParameterNode": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditParameterStructureEntry"
           ],
           "fields": {
             "blend_shape": {
@@ -13946,7 +14026,8 @@
         },
         "EditPartData": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditObjectData"
           ],
           "fields": {
             "alpha_blend": {
@@ -14063,7 +14144,8 @@
         },
         "EditRotationDeformerData": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditObjectData"
           ],
           "fields": {
             "angle": {
@@ -14790,7 +14872,8 @@
         },
         "EditWarpDeformerData": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditObjectData"
           ],
           "fields": {
             "bezier_div_h": {
@@ -16552,7 +16635,8 @@
       "classes": {
         "CubismActivityChangedEvent": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "TurboismEvent"
           ],
           "fields": {
             "current": {
@@ -17290,7 +17374,8 @@
         },
         "CubismOperationLifecycleEvent.After": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "CubismOperationLifecycleEvent"
           ],
           "fields": {
             "confirmed": {
@@ -17309,7 +17394,8 @@
         },
         "CubismOperationLifecycleEvent.Before": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "CubismOperationLifecycleEvent"
           ],
           "fields": {
             "operation": {
@@ -17323,7 +17409,8 @@
         },
         "CubismOperationLifecycleEvent.On": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "CubismOperationLifecycleEvent"
           ],
           "fields": {
             "operation": {
@@ -17393,7 +17480,8 @@
         },
         "DeformerLockEvent.After": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "DeformerLockEvent"
           ],
           "fields": {
             "deformer": {
@@ -17571,7 +17659,8 @@
         },
         "DeformerLockEvent.On": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "DeformerLockEvent"
           ],
           "fields": {
             "deformer": {
@@ -17612,7 +17701,8 @@
         },
         "DeformerOpacityEvent.After": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "DeformerOpacityEvent"
           ],
           "fields": {
             "deformer": {
@@ -17790,7 +17880,8 @@
         },
         "DeformerOpacityEvent.On": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "DeformerOpacityEvent"
           ],
           "fields": {
             "deformer": {
@@ -17831,7 +17922,8 @@
         },
         "DeformerVisibilityEvent.After": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "DeformerVisibilityEvent"
           ],
           "fields": {
             "deformer": {
@@ -18009,7 +18101,8 @@
         },
         "DeformerVisibilityEvent.On": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "DeformerVisibilityEvent"
           ],
           "fields": {
             "deformer": {
@@ -18050,7 +18143,8 @@
         },
         "DrawableGeometryEvent.After": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "DrawableGeometryEvent"
           ],
           "fields": {
             "drawable": {
@@ -18228,7 +18322,8 @@
         },
         "DrawableGeometryEvent.On": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "DrawableGeometryEvent"
           ],
           "fields": {
             "drawable": {
@@ -18269,7 +18364,8 @@
         },
         "DrawableLockEvent.After": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "DrawableLockEvent"
           ],
           "fields": {
             "drawable": {
@@ -18447,7 +18543,8 @@
         },
         "DrawableLockEvent.On": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "DrawableLockEvent"
           ],
           "fields": {
             "drawable": {
@@ -18488,7 +18585,8 @@
         },
         "DrawableOpacityEvent.After": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "DrawableOpacityEvent"
           ],
           "fields": {
             "drawable": {
@@ -18666,7 +18764,8 @@
         },
         "DrawableOpacityEvent.On": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "DrawableOpacityEvent"
           ],
           "fields": {
             "drawable": {
@@ -18707,7 +18806,8 @@
         },
         "DrawableVisibilityEvent.After": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "DrawableVisibilityEvent"
           ],
           "fields": {
             "drawable": {
@@ -18885,7 +18985,8 @@
         },
         "DrawableVisibilityEvent.On": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "DrawableVisibilityEvent"
           ],
           "fields": {
             "drawable": {
@@ -18926,7 +19027,8 @@
         },
         "EditorClipboardLifecycleEvent.After": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorClipboardLifecycleEvent"
           ],
           "fields": {
             "operation": {
@@ -18945,7 +19047,8 @@
         },
         "EditorClipboardLifecycleEvent.Before": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorClipboardLifecycleEvent"
           ],
           "fields": {
             "operation": {
@@ -19063,7 +19166,8 @@
         },
         "EditorClipboardLifecycleEvent.On": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorClipboardLifecycleEvent"
           ],
           "fields": {
             "operation": {
@@ -19118,7 +19222,8 @@
         },
         "EditorExitEvent.After": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorExitEvent"
           ],
           "fields": {
             "result": {
@@ -19141,7 +19246,8 @@
         },
         "EditorExitEvent.Before": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorExitEvent"
           ],
           "fields": {
             "editor": {
@@ -19259,7 +19365,8 @@
         },
         "EditorExitEvent.On": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorExitEvent"
           ],
           "fields": {
             "editor": {
@@ -19290,7 +19397,8 @@
         },
         "EditorStartupEvent.After": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorStartupEvent"
           ],
           "fields": {
             "editor": {
@@ -19304,7 +19412,8 @@
         },
         "EditorStartupEvent.Before": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorStartupEvent"
           ],
           "fields": {
             "editor": {
@@ -19318,7 +19427,8 @@
         },
         "EditorStartupEvent.On": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "EditorStartupEvent"
           ],
           "fields": {
             "editor": {
@@ -19349,7 +19459,8 @@
         },
         "HistoryLifecycleEvent.After": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "HistoryLifecycleEvent"
           ],
           "fields": {
             "entry_count": {
@@ -19378,7 +19489,8 @@
         },
         "HistoryLifecycleEvent.Before": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "HistoryLifecycleEvent"
           ],
           "fields": {
             "kind": {
@@ -19555,7 +19667,8 @@
         },
         "HistoryLifecycleEvent.On": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "HistoryLifecycleEvent"
           ],
           "fields": {
             "entry_count": {
@@ -19596,7 +19709,8 @@
         },
         "ModelUpdateEvent.After": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "ModelUpdateEvent"
           ],
           "fields": {
             "operation": {
@@ -19610,7 +19724,8 @@
         },
         "ModelUpdateEvent.Before": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "ModelUpdateEvent"
           ],
           "fields": {
             "operation": {
@@ -19624,7 +19739,8 @@
         },
         "ModelUpdateEvent.On": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "ModelUpdateEvent"
           ],
           "fields": {
             "operation": {
@@ -19655,7 +19771,8 @@
         },
         "ParameterValueEvent.After": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "ParameterValueEvent"
           ],
           "fields": {
             "final_value": {
@@ -19833,7 +19950,8 @@
         },
         "ParameterValueEvent.On": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "ParameterValueEvent"
           ],
           "fields": {
             "new_value": {
@@ -19874,7 +19992,8 @@
         },
         "PartNameEvent.After": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "PartNameEvent"
           ],
           "fields": {
             "final_name": {
@@ -20052,7 +20171,8 @@
         },
         "PartNameEvent.On": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "PartNameEvent"
           ],
           "fields": {
             "new_name": {
@@ -20093,7 +20213,8 @@
         },
         "PartOpacityEvent.After": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "PartOpacityEvent"
           ],
           "fields": {
             "final_opacity": {
@@ -20271,7 +20392,8 @@
         },
         "PartOpacityEvent.On": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "PartOpacityEvent"
           ],
           "fields": {
             "new_opacity": {
@@ -20312,7 +20434,8 @@
         },
         "ProjectDocumentLifecycleEvent.After": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "ProjectDocumentLifecycleEvent"
           ],
           "fields": {
             "document_id": {
@@ -20341,7 +20464,8 @@
         },
         "ProjectDocumentLifecycleEvent.Before": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "ProjectDocumentLifecycleEvent"
           ],
           "fields": {
             "document_id": {
@@ -20365,7 +20489,8 @@
         },
         "ProjectDocumentLifecycleEvent.On": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "ProjectDocumentLifecycleEvent"
           ],
           "fields": {
             "document_id": {
@@ -20440,7 +20565,8 @@
         },
         "ProjectFileLifecycleEvent.After": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "ProjectFileLifecycleEvent"
           ],
           "fields": {
             "result": {
@@ -20463,7 +20589,8 @@
         },
         "ProjectFileLifecycleEvent.Before": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "ProjectFileLifecycleEvent"
           ],
           "fields": {
             "operation": {
@@ -20581,7 +20708,8 @@
         },
         "ProjectFileLifecycleEvent.On": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "ProjectFileLifecycleEvent"
           ],
           "fields": {
             "content": {
@@ -20617,7 +20745,8 @@
         },
         "RotationDeformerBaseAngleEvent.After": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "RotationDeformerBaseAngleEvent"
           ],
           "fields": {
             "deformer": {
@@ -20795,7 +20924,8 @@
         },
         "RotationDeformerBaseAngleEvent.On": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "RotationDeformerBaseAngleEvent"
           ],
           "fields": {
             "deformer": {
@@ -20836,7 +20966,8 @@
         },
         "RotationDeformerFormEvent.After": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "RotationDeformerFormEvent"
           ],
           "fields": {
             "deformer": {
@@ -21014,7 +21145,8 @@
         },
         "RotationDeformerFormEvent.On": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "RotationDeformerFormEvent"
           ],
           "fields": {
             "deformer": {
@@ -21038,7 +21170,8 @@
         },
         "SelectionChangedEvent": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "TurboismEvent"
           ],
           "fields": {
             "current_selection": {
@@ -21074,7 +21207,8 @@
         },
         "TextureAtlasLifecycleEvent.After": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "TextureAtlasLifecycleEvent"
           ],
           "fields": {
             "algorithm_id": {
@@ -21098,7 +21232,8 @@
         },
         "TextureAtlasLifecycleEvent.Before": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "TextureAtlasLifecycleEvent"
           ],
           "fields": {
             "algorithm_id": {
@@ -21241,7 +21376,8 @@
         },
         "TextureAtlasLifecycleEvent.On": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "TextureAtlasLifecycleEvent"
           ],
           "fields": {
             "operation": {
@@ -21301,7 +21437,8 @@
         },
         "WarpDeformerGridEvent.After": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "WarpDeformerGridEvent"
           ],
           "fields": {
             "deformer": {
@@ -21479,7 +21616,8 @@
         },
         "WarpDeformerGridEvent.On": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "WarpDeformerGridEvent"
           ],
           "fields": {
             "deformer": {
@@ -21888,7 +22026,8 @@
         },
         "ProtectedExportPlanResult.Admitted": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "ProtectedExportPlanResult"
           ],
           "fields": {
             "plan": {
@@ -21902,7 +22041,8 @@
         },
         "ProtectedExportPlanResult.Rejected": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "ProtectedExportPlanResult"
           ],
           "fields": {
             "reason_key": {
@@ -22408,6 +22548,654 @@
               }
             ]
           }
+        },
+        "RuntimeExportPreflightDecision": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "BLOCKED": {
+              "annotation": "RuntimeExportPreflightDecision",
+              "has_default": false,
+              "order": 1
+            },
+            "READY": {
+              "annotation": "RuntimeExportPreflightDecision",
+              "has_default": false,
+              "order": 0
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "RuntimeExportPreflightEngine": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "evaluate": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism.CubismFacade",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "cubism"
+                  },
+                  {
+                    "annotation": "RuntimeExportPreflightOptions",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "options"
+                  }
+                ],
+                "return_annotation": "RuntimeExportPreflightReport"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism.CubismFacade",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "cubism"
+                  },
+                  {
+                    "annotation": "RuntimeExportPreflightOptions",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "options"
+                  },
+                  {
+                    "annotation": "Callable[[], bool]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "cancelled"
+                  }
+                ],
+                "return_annotation": "RuntimeExportPreflightReport"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.CubismModel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model"
+                  },
+                  {
+                    "annotation": "list[_sdk_cubism_model.AnimationScene]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scenes"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_core.CoreRuntimeInfo",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "core_runtime"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_physics.PhysicsSimulatorService",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "physics_simulator"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_expressionpose.NativeExpressionPoseService",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "expression_pose"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_owhitarea.OwHitAreaService",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "ow_hit_areas"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "host_version"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "source_snapshot_id"
+                  },
+                  {
+                    "annotation": "RuntimeExportPreflightOptions",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "options"
+                  },
+                  {
+                    "annotation": "Callable[[], bool]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "cancelled"
+                  }
+                ],
+                "return_annotation": "RuntimeExportPreflightReport"
+              }
+            ]
+          }
+        },
+        "RuntimeExportPreflightIssue": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "code": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 4
+            },
+            "message": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 6
+            },
+            "object_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "object_kind": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "object_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            },
+            "related_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 8
+            },
+            "severity": {
+              "annotation": "RuntimeExportPreflightSeverity",
+              "has_default": true,
+              "order": 5
+            },
+            "stage": {
+              "annotation": "RuntimeExportPreflightStage",
+              "has_default": true,
+              "order": 0
+            },
+            "suggestion": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 7
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "RuntimeExportPreflightOptions": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "DEFAULT_MAX_FINDINGS": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 15
+            },
+            "DEFAULT_MAX_TEXTURE_DIMENSION": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 17
+            },
+            "DEFAULT_MAX_TOTAL_TEXTURE_PIXELS": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 18
+            },
+            "MAX_FINDINGS_LIMIT": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 16
+            },
+            "animation_settings": {
+              "annotation": "RuntimeAnimationExportSettings | None",
+              "has_default": true,
+              "order": 7
+            },
+            "include_display_info": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 14
+            },
+            "include_expressions": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 10
+            },
+            "include_hit_areas": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 13
+            },
+            "include_physics": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 9
+            },
+            "include_pose": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 11
+            },
+            "include_user_data": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 12
+            },
+            "max_findings": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            },
+            "max_texture_dimension": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4
+            },
+            "max_total_texture_pixels": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "moc_export_settings": {
+              "annotation": "_sdk_cubism_model.CubismMocExportSettings | None",
+              "has_default": true,
+              "order": 6
+            },
+            "run_in_memory_moc_trial": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5
+            },
+            "scene_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 8
+            },
+            "stages": {
+              "annotation": "set[RuntimeExportPreflightStage] | list[RuntimeExportPreflightStage]",
+              "has_default": true,
+              "order": 1
+            },
+            "target_format": {
+              "annotation": "_sdk_cubism_model.CubismMocFormat | None",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "defaults": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "RuntimeExportPreflightOptions"
+              }
+            ],
+            "includes_stage": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "RuntimeExportPreflightStage",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "stage"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "with_max_findings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "limit"
+                  }
+                ],
+                "return_annotation": "RuntimeExportPreflightOptions"
+              }
+            ],
+            "with_run_in_memory_moc_trial": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "trial"
+                  }
+                ],
+                "return_annotation": "RuntimeExportPreflightOptions"
+              }
+            ],
+            "with_stages": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "set[RuntimeExportPreflightStage] | list[RuntimeExportPreflightStage]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "selected_stages"
+                  }
+                ],
+                "return_annotation": "RuntimeExportPreflightOptions"
+              }
+            ],
+            "with_target_format": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.CubismMocFormat | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "format"
+                  }
+                ],
+                "return_annotation": "RuntimeExportPreflightOptions"
+              }
+            ]
+          }
+        },
+        "RuntimeExportPreflightReport": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "decision": {
+              "annotation": "RuntimeExportPreflightDecision",
+              "has_default": true,
+              "order": 0
+            },
+            "error_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 6
+            },
+            "issues": {
+              "annotation": "list[RuntimeExportPreflightIssue]",
+              "has_default": true,
+              "order": 4
+            },
+            "max_findings": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 9
+            },
+            "source_snapshot_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "stages": {
+              "annotation": "list[RuntimeExportPreflightStageSummary]",
+              "has_default": true,
+              "order": 3
+            },
+            "target_format": {
+              "annotation": "_sdk_cubism_model.CubismMocFormat",
+              "has_default": true,
+              "order": 1
+            },
+            "total_issue_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5
+            },
+            "truncated": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 8
+            },
+            "warning_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 7
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "is_ready": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "RuntimeExportPreflightSeverity": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ERROR": {
+              "annotation": "RuntimeExportPreflightSeverity",
+              "has_default": false,
+              "order": 0
+            },
+            "INFO": {
+              "annotation": "RuntimeExportPreflightSeverity",
+              "has_default": false,
+              "order": 2
+            },
+            "WARNING": {
+              "annotation": "RuntimeExportPreflightSeverity",
+              "has_default": false,
+              "order": 1
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "RuntimeExportPreflightStage": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "CDI3": {
+              "annotation": "RuntimeExportPreflightStage",
+              "has_default": false,
+              "order": 7
+            },
+            "EXP3": {
+              "annotation": "RuntimeExportPreflightStage",
+              "has_default": false,
+              "order": 3
+            },
+            "FADE": {
+              "annotation": "RuntimeExportPreflightStage",
+              "has_default": false,
+              "order": 6
+            },
+            "MOC3": {
+              "annotation": "RuntimeExportPreflightStage",
+              "has_default": false,
+              "order": 0
+            },
+            "MODEL3": {
+              "annotation": "RuntimeExportPreflightStage",
+              "has_default": false,
+              "order": 8
+            },
+            "MOTION3": {
+              "annotation": "RuntimeExportPreflightStage",
+              "has_default": false,
+              "order": 2
+            },
+            "PHYSICS3": {
+              "annotation": "RuntimeExportPreflightStage",
+              "has_default": false,
+              "order": 9
+            },
+            "POSE3": {
+              "annotation": "RuntimeExportPreflightStage",
+              "has_default": false,
+              "order": 4
+            },
+            "TEXTURES": {
+              "annotation": "RuntimeExportPreflightStage",
+              "has_default": false,
+              "order": 1
+            },
+            "USERDATA3": {
+              "annotation": "RuntimeExportPreflightStage",
+              "has_default": false,
+              "order": 5
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "from_id": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "value"
+                  }
+                ],
+                "return_annotation": "RuntimeExportPreflightStage"
+              }
+            ],
+            "id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "RuntimeExportPreflightStageStatus": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "BLOCKED": {
+              "annotation": "RuntimeExportPreflightStageStatus",
+              "has_default": false,
+              "order": 1
+            },
+            "PASSED": {
+              "annotation": "RuntimeExportPreflightStageStatus",
+              "has_default": false,
+              "order": 0
+            },
+            "SKIPPED": {
+              "annotation": "RuntimeExportPreflightStageStatus",
+              "has_default": false,
+              "order": 2
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "RuntimeExportPreflightStageSummary": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "error_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            },
+            "info_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4
+            },
+            "stage": {
+              "annotation": "RuntimeExportPreflightStage",
+              "has_default": true,
+              "order": 0
+            },
+            "status": {
+              "annotation": "RuntimeExportPreflightStageStatus",
+              "has_default": true,
+              "order": 1
+            },
+            "summary": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 5
+            },
+            "warning_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
         }
       },
       "constants": {
@@ -22456,6 +23244,15 @@
         "RuntimeAnimationAssetKind",
         "RuntimeAnimationExportSettings",
         "RuntimeAnimationExporter",
+        "RuntimeExportPreflightDecision",
+        "RuntimeExportPreflightEngine",
+        "RuntimeExportPreflightIssue",
+        "RuntimeExportPreflightOptions",
+        "RuntimeExportPreflightReport",
+        "RuntimeExportPreflightSeverity",
+        "RuntimeExportPreflightStage",
+        "RuntimeExportPreflightStageStatus",
+        "RuntimeExportPreflightStageSummary",
         "SdkEnum",
         "SdkException",
         "SdkObject",
@@ -25080,6 +25877,11 @@
               "annotation": "Final[str]",
               "has_default": false,
               "order": 0
+            },
+            "VALUE_TOKEN_PREFIX": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 1
             }
           },
           "is_dataclass": false,
@@ -25105,6 +25907,57 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "dict[str, HistoryVocabulary.DegradationEntry]"
+              }
+            ],
+            "encode_boolean": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "value"
+                  }
+                ],
+                "return_annotation": "str"
+              }
+            ],
+            "encode_value_token": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "token_name"
+                  },
+                  {
+                    "annotation": "list[str]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arguments"
+                  }
+                ],
+                "return_annotation": "str"
+              }
+            ],
+            "parse_value_token": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "raw"
+                  }
+                ],
+                "return_annotation": "HistoryVocabulary.ParsedValueToken | None"
               }
             ],
             "properties": [
@@ -25146,6 +25999,44 @@
                 "return_annotation": "HistoryVocabulary"
               }
             ],
+            "sub_editor_domain": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "domain_or_target_type"
+                  }
+                ],
+                "return_annotation": "HistoryVocabulary.SubEditorDomainEntry | None"
+              }
+            ],
+            "sub_editor_domain_for_target": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_type"
+                  }
+                ],
+                "return_annotation": "HistoryVocabulary.SubEditorDomainEntry | None"
+              }
+            ],
+            "sub_editor_domains": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "dict[str, HistoryVocabulary.SubEditorDomainEntry]"
+              }
+            ],
             "target": [
               {
                 "is_async": false,
@@ -25167,6 +26058,29 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "dict[str, HistoryVocabulary.TargetEntry]"
+              }
+            ],
+            "value_token": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "token_name"
+                  }
+                ],
+                "return_annotation": "HistoryVocabulary.ValueTokenEntry | None"
+              }
+            ],
+            "value_tokens": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "dict[str, HistoryVocabulary.ValueTokenEntry]"
               }
             ]
           }
@@ -25229,6 +26143,25 @@
           "is_dataclass": false,
           "methods": {}
         },
+        "HistoryVocabulary.ParsedValueToken": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "arguments": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 1
+            },
+            "entry": {
+              "annotation": "HistoryVocabulary.ValueTokenEntry",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "HistoryVocabulary.PropertyEntry": {
           "bases": [
             "SdkRecord"
@@ -25251,6 +26184,30 @@
             },
             "operations": {
               "annotation": "set[HistoryChange.Operation] | list[HistoryChange.Operation]",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "HistoryVocabulary.SubEditorDomainEntry": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "domain": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "i18n_key": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "target_types": {
+              "annotation": "set[str] | list[str]",
               "has_default": true,
               "order": 2
             }
@@ -25286,6 +26243,30 @@
           },
           "is_dataclass": true,
           "methods": {}
+        },
+        "HistoryVocabulary.ValueTokenEntry": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "arity": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "i18n_key": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
         }
       },
       "constants": {
@@ -25310,13 +26291,22 @@
         "Outcome": {
           "annotation": null
         },
+        "ParsedValueToken": {
+          "annotation": null
+        },
         "PropertyEntry": {
           "annotation": null
         },
         "State": {
           "annotation": null
         },
+        "SubEditorDomainEntry": {
+          "annotation": null
+        },
         "TargetEntry": {
+          "annotation": null
+        },
+        "ValueTokenEntry": {
           "annotation": null
         }
       },
@@ -25343,13 +26333,16 @@
         "HistoryVocabulary",
         "Operation",
         "Outcome",
+        "ParsedValueToken",
         "PropertyEntry",
         "SdkEnum",
         "SdkException",
         "SdkObject",
         "SdkRecord",
         "State",
-        "TargetEntry"
+        "SubEditorDomainEntry",
+        "TargetEntry",
+        "ValueTokenEntry"
       ],
       "functions": {}
     },
@@ -28883,7 +29876,8 @@
         },
         "AlgorithmParameterDescriptor.ArrayParameter": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "AlgorithmParameterDescriptor"
           ],
           "fields": {
             "default_value": {
@@ -28951,7 +29945,8 @@
         },
         "AlgorithmParameterDescriptor.BoolParameter": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "AlgorithmParameterDescriptor"
           ],
           "fields": {
             "default_value": {
@@ -29004,7 +29999,8 @@
         },
         "AlgorithmParameterDescriptor.DoubleParameter": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "AlgorithmParameterDescriptor"
           ],
           "fields": {
             "decimals": {
@@ -29077,7 +30073,8 @@
         },
         "AlgorithmParameterDescriptor.EnumParameter": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "AlgorithmParameterDescriptor"
           ],
           "fields": {
             "default_option_value": {
@@ -29154,7 +30151,8 @@
         },
         "AlgorithmParameterDescriptor.IntParameter": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "AlgorithmParameterDescriptor"
           ],
           "fields": {
             "default_value": {
@@ -29222,7 +30220,8 @@
         },
         "AlgorithmParameterDescriptor.MapParameter": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "AlgorithmParameterDescriptor"
           ],
           "fields": {
             "default_value": {
@@ -29285,7 +30284,8 @@
         },
         "AlgorithmParameterDescriptor.ObjectParameter": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "AlgorithmParameterDescriptor"
           ],
           "fields": {
             "default_value": {
@@ -29343,7 +30343,8 @@
         },
         "AlgorithmParameterDescriptor.TextParameter": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "AlgorithmParameterDescriptor"
           ],
           "fields": {
             "default_value": {
@@ -30024,7 +31025,8 @@
         },
         "AutoMeshResult.Rejected": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "AutoMeshResult"
           ],
           "fields": {
             "MAX_REASON_LENGTH": {
@@ -30048,7 +31050,8 @@
         },
         "AutoMeshResult.Success": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "AutoMeshResult"
           ],
           "fields": {
             "MAX_DIAGNOSTIC_SUMMARY_LENGTH": {
@@ -30450,7 +31453,8 @@
         },
         "MirrorConflictEvent": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "TurboismEvent"
           ],
           "fields": {
             "left_name": {
@@ -30830,7 +31834,8 @@
         },
         "MirrorRelationHealthEvent": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "TurboismEvent"
           ],
           "fields": {
             "message": {
@@ -31954,6 +32959,7 @@
         "SdkObject",
         "SdkRecord",
         "TopologyCheckResult",
+        "TurboismEvent",
         "WarpMirrorBlocker",
         "WarpMirrorBlockerCode",
         "WarpMirrorDirection",
@@ -36275,7 +37281,8 @@
         },
         "AnimationTrackAssetBinding.FileAsset": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "AnimationTrackAssetBinding"
           ],
           "fields": {
             "file": {
@@ -36289,7 +37296,8 @@
         },
         "AnimationTrackAssetBinding.SceneReference": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "AnimationTrackAssetBinding"
           ],
           "fields": {
             "reset_effects": {
@@ -36308,7 +37316,8 @@
         },
         "AnimationTrackAssetBinding.TextAsset": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "AnimationTrackAssetBinding"
           ],
           "fields": {
             "style": {
@@ -39820,7 +40829,8 @@
         },
         "AutoYureConfig.Spec": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "AutoYureConfig"
           ],
           "fields": {
             "is_flip": {
@@ -45970,7 +46980,8 @@
         },
         "ModelObjectCreateRequest.ArtMesh": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "ModelObjectCreateRequest"
           ],
           "fields": {
             "geometry": {
@@ -46003,7 +47014,8 @@
         },
         "ModelObjectCreateRequest.ArtPath": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "ModelObjectCreateRequest"
           ],
           "fields": {
             "geometry": {
@@ -46036,7 +47048,8 @@
         },
         "ModelObjectCreateRequest.Glue": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "ModelObjectCreateRequest"
           ],
           "fields": {
             "drawable_a": {
@@ -46077,7 +47090,8 @@
         },
         "ModelObjectCreateRequest.Part": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "ModelObjectCreateRequest"
           ],
           "fields": {
             "name": {
@@ -46105,7 +47119,8 @@
         },
         "ModelObjectCreateRequest.RotationDeformer": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "ModelObjectCreateRequest"
           ],
           "fields": {
             "form": {
@@ -46138,7 +47153,8 @@
         },
         "ModelObjectCreateRequest.WarpDeformer": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "ModelObjectCreateRequest"
           ],
           "fields": {
             "grid": {
@@ -47576,7 +48592,8 @@
         },
         "MotionSyncSettings.InfluencyDetail": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "MappingDetail"
           ],
           "fields": {
             "audio_id": {
@@ -47757,7 +48774,8 @@
         },
         "MotionSyncSettings.ShapeDetail": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "MappingDetail"
           ],
           "fields": {
             "audio_id": {
@@ -52382,7 +53400,8 @@
         },
         "Rotate3DConfig.Spec": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "Rotate3DConfig"
           ],
           "fields": {
             "camera_x": {
@@ -54563,7 +55582,8 @@
         },
         "YureDeformConfig.Spec": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "YureDeformConfig"
           ],
           "fields": {
             "decay_level": {
@@ -59981,7 +61001,8 @@
       "classes": {
         "PreviewFocusEvent": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "TurboismEvent"
           ],
           "fields": {
             "kind": {
@@ -60269,7 +61290,8 @@
         "SdkEnum",
         "SdkException",
         "SdkObject",
-        "SdkRecord"
+        "SdkRecord",
+        "TurboismEvent"
       ],
       "functions": {}
     },
@@ -60898,7 +61920,8 @@
         },
         "RecentPreviewCapturedEvent": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "TurboismEvent"
           ],
           "fields": {
             "display_name": {
@@ -61045,7 +62068,8 @@
         },
         "RecentPreviewDeletedEvent": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "TurboismEvent"
           ],
           "fields": {
             "id": {
@@ -61102,7 +62126,8 @@
         "SdkEnum",
         "SdkException",
         "SdkObject",
-        "SdkRecord"
+        "SdkRecord",
+        "TurboismEvent"
       ],
       "functions": {}
     },
@@ -63687,7 +64712,8 @@
         },
         "TemporaryDeformOption.Choice": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "TemporaryDeformOption"
           ],
           "fields": {
             "id": {
@@ -63735,7 +64761,8 @@
         },
         "TemporaryDeformOption.Toggle": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "TemporaryDeformOption"
           ],
           "fields": {
             "id": {
@@ -67172,7 +68199,8 @@
         },
         "ProjectWorkTimeChangedEvent": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "TurboismEvent"
           ],
           "fields": {
             "snapshot": {
@@ -67380,7 +68408,8 @@
         "SdkEnum",
         "SdkException",
         "SdkObject",
-        "SdkRecord"
+        "SdkRecord",
+        "TurboismEvent"
       ],
       "functions": {}
     },
@@ -67587,7 +68616,7 @@
                 "kind": "method",
                 "params": [
                   {
-                    "annotation": "type[EventBus.TurboismEvent] | str",
+                    "annotation": "type[_E] | str",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "type"
@@ -67605,7 +68634,7 @@
                     "name": "thread_affinity"
                   },
                   {
-                    "annotation": "Callable[[EventBus.TurboismEvent], None]",
+                    "annotation": "Callable[[_E], None]",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "listener"
@@ -67618,7 +68647,7 @@
                 "kind": "method",
                 "params": [
                   {
-                    "annotation": "type[EventBus.TurboismEvent] | str",
+                    "annotation": "type[_E] | str",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "type"
@@ -67630,7 +68659,7 @@
                     "name": "priority"
                   },
                   {
-                    "annotation": "Callable[[EventBus.TurboismEvent], None]",
+                    "annotation": "Callable[[_E], None]",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "listener"
@@ -67643,7 +68672,7 @@
                 "kind": "method",
                 "params": [
                   {
-                    "annotation": "type[EventBus.TurboismEvent] | str",
+                    "annotation": "type[_E] | str",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "type"
@@ -67655,7 +68684,7 @@
                     "name": "thread_affinity"
                   },
                   {
-                    "annotation": "Callable[[EventBus.TurboismEvent], None]",
+                    "annotation": "Callable[[_E], None]",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "listener"
@@ -67668,13 +68697,13 @@
                 "kind": "method",
                 "params": [
                   {
-                    "annotation": "type[EventBus.TurboismEvent] | str",
+                    "annotation": "type[_E] | str",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "type"
                   },
                   {
-                    "annotation": "Callable[[EventBus.TurboismEvent], None]",
+                    "annotation": "Callable[[_E], None]",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "listener"
@@ -67855,7 +68884,8 @@
         },
         "EventSubscriberHandler": {
           "bases": [
-            "SdkObject"
+            "SdkObject",
+            "Generic[_E]"
           ],
           "fields": {},
           "is_dataclass": false,
@@ -67866,7 +68896,7 @@
                 "kind": "method",
                 "params": [
                   {
-                    "annotation": "EventBus.TurboismEvent",
+                    "annotation": "_E",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "event"
@@ -67890,7 +68920,7 @@
                 "kind": "method",
                 "params": [
                   {
-                    "annotation": "type[EventBus.TurboismEvent] | str",
+                    "annotation": "type[_E] | str",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "event_type"
@@ -67914,7 +68944,7 @@
                     "name": "canonical_signature"
                   },
                   {
-                    "annotation": "EventSubscriberHandler",
+                    "annotation": "EventSubscriberHandler[_E]",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "handler"
@@ -67927,7 +68957,7 @@
                 "kind": "method",
                 "params": [
                   {
-                    "annotation": "type[EventBus.TurboismEvent] | str",
+                    "annotation": "type[_E] | str",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "event_type"
@@ -67957,7 +68987,7 @@
                     "name": "canonical_signature"
                   },
                   {
-                    "annotation": "EventSubscriberHandler",
+                    "annotation": "EventSubscriberHandler[_E]",
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "handler"
@@ -68027,7 +69057,8 @@
         },
         "PluginCustomEvent": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "TurboismEvent"
           ],
           "fields": {
             "MAX_PAYLOAD_BYTES": {
@@ -68110,7 +69141,10 @@
         "SdkRecord",
         "TurboismEvent"
       ],
-      "functions": {}
+      "functions": {},
+      "type_vars": {
+        "_E": "EventBus.TurboismEvent"
+      }
     },
     "turboism.geometry": {
       "classes": {
@@ -68831,7 +69865,8 @@
         },
         "ProjectWorkspaceSnapshot": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "AsyncHostReadValue"
           ],
           "fields": {
             "project": {
@@ -69789,7 +70824,8 @@
         },
         "MenuRegistry.SimpleMenuContribution": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "MenuContribution"
           ],
           "fields": {
             "action_id": {
@@ -69942,7 +70978,8 @@
         },
         "PerformanceSampleEvent": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "TurboismEvent"
           ],
           "fields": {
             "coalesced_samples": {
@@ -70088,7 +71125,8 @@
         "SdkEnum",
         "SdkException",
         "SdkObject",
-        "SdkRecord"
+        "SdkRecord",
+        "TurboismEvent"
       ],
       "functions": {}
     },
@@ -72044,7 +73082,8 @@
       "classes": {
         "CubismLogBatchEvent": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "TurboismEvent"
           ],
           "fields": {
             "dropped_entries": {
@@ -72328,7 +73367,8 @@
         },
         "PluginLifecycleEvent": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "TurboismEvent"
           ],
           "fields": {
             "NO_ADMITTED_GENERATION": {
@@ -72362,7 +73402,8 @@
         },
         "PluginLifecycleEvent.After": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "Family"
           ],
           "fields": {
             "verdict": {
@@ -72376,7 +73417,8 @@
         },
         "PluginLifecycleEvent.Before": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "Family"
           ],
           "fields": {
             "admitted_generation": {
@@ -72408,7 +73450,8 @@
         },
         "PluginLifecycleEvent.On": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "Family"
           ],
           "fields": {
             "admitted_generation": {
@@ -77108,7 +78151,8 @@
         },
         "PanelView.Button": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "PanelView"
           ],
           "fields": {
             "action_id": {
@@ -77132,7 +78176,8 @@
         },
         "PanelView.Card": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "PanelView"
           ],
           "fields": {
             "action_id": {
@@ -77161,7 +78206,8 @@
         },
         "PanelView.Centered": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "PanelView"
           ],
           "fields": {
             "child": {
@@ -77185,7 +78231,8 @@
         },
         "PanelView.Chart": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "PanelView"
           ],
           "fields": {
             "id": {
@@ -77209,7 +78256,8 @@
         },
         "PanelView.CollapsibleSection": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "PanelView"
           ],
           "fields": {
             "children": {
@@ -77233,7 +78281,8 @@
         },
         "PanelView.ColorIconButton": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "PanelView"
           ],
           "fields": {
             "action_id": {
@@ -77267,7 +78316,8 @@
         },
         "PanelView.Column": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "PanelView"
           ],
           "fields": {
             "children": {
@@ -77281,7 +78331,8 @@
         },
         "PanelView.Grid": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "PanelView"
           ],
           "fields": {
             "children": {
@@ -77300,7 +78351,8 @@
         },
         "PanelView.HostImage": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "PanelView"
           ],
           "fields": {
             "alt_text": {
@@ -77348,7 +78400,8 @@
         },
         "PanelView.IconButton": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "PanelView"
           ],
           "fields": {
             "action_id": {
@@ -77377,7 +78430,8 @@
         },
         "PanelView.Image": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "PanelView"
           ],
           "fields": {
             "alt_text": {
@@ -77396,7 +78450,8 @@
         },
         "PanelView.LeftRow": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "PanelView"
           ],
           "fields": {
             "left": {
@@ -77415,7 +78470,8 @@
         },
         "PanelView.Link": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "PanelView"
           ],
           "fields": {
             "action_id": {
@@ -77458,7 +78514,8 @@
         },
         "PanelView.Padded": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "PanelView"
           ],
           "fields": {
             "bottom": {
@@ -77492,7 +78549,8 @@
         },
         "PanelView.Row": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "PanelView"
           ],
           "fields": {
             "children": {
@@ -77506,7 +78564,8 @@
         },
         "PanelView.ScaledImage": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "PanelView"
           ],
           "fields": {
             "alt_text": {
@@ -77535,7 +78594,8 @@
         },
         "PanelView.Scroll": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "PanelView"
           ],
           "fields": {
             "child": {
@@ -77549,7 +78609,8 @@
         },
         "PanelView.Select": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "PanelView"
           ],
           "fields": {
             "action_id": {
@@ -77660,7 +78721,8 @@
         },
         "PanelView.SpaceBetween": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "PanelView"
           ],
           "fields": {
             "left": {
@@ -77679,7 +78741,8 @@
         },
         "PanelView.Text": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "PanelView"
           ],
           "fields": {
             "centered": {
@@ -77713,7 +78776,8 @@
         },
         "PanelView.TextInput": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "PanelView"
           ],
           "fields": {
             "action_id": {
@@ -77742,7 +78806,8 @@
         },
         "PanelView.Toggle": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "PanelView"
           ],
           "fields": {
             "action_id": {
@@ -79209,7 +80274,8 @@
         },
         "UiInlineLabel.IconRun": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "Run"
           ],
           "fields": {
             "fallback_text": {
@@ -79236,7 +80302,8 @@
         },
         "UiInlineLabel.TextRun": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "Run"
           ],
           "fields": {
             "text": {
@@ -80619,7 +81686,8 @@
         },
         "NativeLabelColor.Custom": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "NativeLabelColor"
           ],
           "fields": {
             "color": {
@@ -80681,7 +81749,8 @@
         },
         "NativeLabelColor.Preset": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "NativeLabelColor"
           ],
           "fields": {
             "color": {
@@ -83988,7 +85057,8 @@
         },
         "SettingsControl.Action": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "SettingsControl"
           ],
           "fields": {
             "action": {
@@ -84012,7 +85082,8 @@
         },
         "SettingsControl.Choice": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "SettingsControl"
           ],
           "fields": {
             "binding": {
@@ -84046,7 +85117,8 @@
         },
         "SettingsControl.FilePath": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "SettingsControl"
           ],
           "fields": {
             "binding": {
@@ -84085,7 +85157,8 @@
         },
         "SettingsControl.Note": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "SettingsControl"
           ],
           "fields": {
             "id": {
@@ -84123,7 +85196,8 @@
         },
         "SettingsControl.Password": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "SettingsControl"
           ],
           "fields": {
             "binding": {
@@ -84162,7 +85236,8 @@
         },
         "SettingsControl.Text": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "SettingsControl"
           ],
           "fields": {
             "binding": {
@@ -84196,7 +85271,8 @@
         },
         "SettingsControl.Toggle": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "SettingsControl"
           ],
           "fields": {
             "binding": {
@@ -84493,7 +85569,8 @@
         },
         "HostPanelItem.NativeParameterRow": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "HostPanelItem"
           ],
           "fields": {
             "parameter_id": {
@@ -84507,7 +85584,8 @@
         },
         "HostPanelItem.Text": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "HostPanelItem"
           ],
           "fields": {
             "text": {
@@ -84653,7 +85731,8 @@
         },
         "HostPanelSurfaceEvent": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "TurboismEvent"
           ],
           "fields": {
             "kind": {
@@ -84900,7 +85979,8 @@
         "SdkRecord",
         "SectionTone",
         "SlotPosition",
-        "Text"
+        "Text",
+        "TurboismEvent"
       ],
       "functions": {}
     },
@@ -84937,7 +86017,8 @@
         },
         "HostTableEvent": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "TurboismEvent"
           ],
           "fields": {
             "kind": {
@@ -85202,7 +86283,8 @@
         },
         "SceneTableHeaderClickEvent": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "TurboismEvent"
           ],
           "fields": {
             "click": {
@@ -85216,7 +86298,8 @@
         },
         "SceneTableItemOrderEvent": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "TurboismEvent"
           ],
           "fields": {
             "change": {
@@ -85566,7 +86649,8 @@
         },
         "SceneTableSnapshotEvent": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "TurboismEvent"
           ],
           "fields": {
             "snapshot": {
@@ -85618,7 +86702,8 @@
         "SdkException",
         "SdkObject",
         "SdkRecord",
-        "TableSnapshot"
+        "TableSnapshot",
+        "TurboismEvent"
       ],
       "functions": {}
     },
@@ -86649,7 +87734,8 @@
         },
         "PaletteDock": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "DockComponent"
           ],
           "fields": {
             "tabs": {
@@ -86677,7 +87763,8 @@
         },
         "SplitDock": {
           "bases": [
-            "SdkRecord"
+            "SdkRecord",
+            "DockComponent"
           ],
           "fields": {
             "children": {

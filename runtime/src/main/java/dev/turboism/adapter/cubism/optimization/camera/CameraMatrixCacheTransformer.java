@@ -107,6 +107,20 @@ public final class CameraMatrixCacheTransformer implements ClassFileTransformer 
             final int[] returnSites = {0};
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                final int version,
+                                final int access,
+                                final String name,
+                                final String signature,
+                                final String superName,
+                                final String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, name, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 final int access,
@@ -120,7 +134,7 @@ public final class CameraMatrixCacheTransformer implements ClassFileTransformer 
                                     || !CameraMatrixCacheTarget.WORLD_TO_CAMERA_DESCRIPTOR.equals(descriptor)) {
                                 return mv;
                             }
-                            return wrapWorldToCameraMatrix(mv, returnSites);
+                            return wrapWorldToCameraMatrix(mv, classVersion, returnSites);
                         }
                     },
                     ClassReader.EXPAND_FRAMES);
@@ -138,12 +152,13 @@ public final class CameraMatrixCacheTransformer implements ClassFileTransformer 
         }
     }
 
-    private static MethodVisitor wrapWorldToCameraMatrix(final MethodVisitor downstream, final int[] returnSites) {
+    private static MethodVisitor wrapWorldToCameraMatrix(
+            final MethodVisitor downstream, final int classVersion, final int[] returnSites) {
         return new MethodVisitor(Opcodes.ASM9, downstream) {
             @Override
             public void visitCode() {
                 super.visitCode();
-                SlotBridgeEmitter.emitGetSlot(mv, CameraMatrixCacheBridge.GET_PROPERTY);
+                SlotBridgeEmitter.emitGetSlot(mv, classVersion, CameraMatrixCacheBridge.GET_PROPERTY);
                 super.visitInsn(Opcodes.DUP);
                 super.visitTypeInsn(Opcodes.INSTANCEOF, FUNCTION);
                 final Label noFunction = new Label();
@@ -171,7 +186,7 @@ public final class CameraMatrixCacheTransformer implements ClassFileTransformer 
             public void visitInsn(final int opcode) {
                 if (opcode == Opcodes.ARETURN) {
                     returnSites[0]++;
-                    SlotBridgeEmitter.emitGetSlot(mv, CameraMatrixCacheBridge.PUT_PROPERTY);
+                    SlotBridgeEmitter.emitGetSlot(mv, classVersion, CameraMatrixCacheBridge.PUT_PROPERTY);
                     super.visitInsn(Opcodes.DUP);
                     super.visitTypeInsn(Opcodes.INSTANCEOF, BIFUNCTION);
                     final Label skipPut = new Label();

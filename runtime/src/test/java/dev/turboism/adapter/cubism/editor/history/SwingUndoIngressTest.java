@@ -822,11 +822,12 @@ final class SwingUndoIngressTest {
 
             assertEquals(1, published.size());
             // Generic ACUndoable decodes to DOCUMENT fallback -> UPDATE_EDITOR_UI_STATE (never EXECUTE_EDITOR_COMMAND)
-            // while preserving the unwrapped host presentation name as label.
+            // while normalizing the bridge label to the declared SWING.BRIDGE domain token instead of leaking raw host
+            // text.
             assertEquals(
                     CubismOperation.UPDATE_EDITOR_UI_STATE, published.get(0).operation());
             assertEquals(Optional.of("SWING.BRIDGE"), published.get(0).subjectId());
-            assertEquals(Optional.of("Bridged Native Edit"), published.get(0).label());
+            assertEquals(Optional.of("SWING.BRIDGE"), published.get(0).label());
         }
     }
 

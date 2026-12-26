@@ -4,6 +4,7 @@ import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.TextureAtlasLoadingState;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -14,6 +15,9 @@ import org.objectweb.asm.Type;
 
 /** Exact native d weave using the shared operation lease and original rejection branch. */
 final class TriangulationAngleGuardPatcher implements Opcodes {
+
+    private static final String CONTRACT_ID = "triangulation-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final String P = "com/live2d/graphics3d/editableMesh/triangulation/";
     private static final String H = P + OptimizationHostNames.TRIANGULATION_ANGLE_GUARD_H,
             R = P + OptimizationHostNames.TRIANGULATION_ANGLE_GUARD_R;
