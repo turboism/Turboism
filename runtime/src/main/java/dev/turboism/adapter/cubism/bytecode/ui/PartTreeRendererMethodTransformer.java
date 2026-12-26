@@ -14,7 +14,6 @@ import org.objectweb.asm.Opcodes;
 
 /** Exact-selector transformer for native Part-tree renderer returns. */
 public final class PartTreeRendererMethodTransformer implements ClassFileTransformer {
-    @SuppressWarnings("unused")
     private static final BytecodeContractTable.BytecodeContract CONTRACT =
             BytecodeContractTable.load("part-tree-renderer");
     private static final String BRIDGE = "dev/turboism/ui/appearance/control/NativePartTreeAppearanceBridge";

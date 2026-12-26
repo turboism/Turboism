@@ -9,11 +9,7 @@
       "owner": "@targetTable:temporary-deform#managerInternalName",
       "method": "i",
       "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/aG;)V",
-      "forbiddenAccess": [
-        "static",
-        "abstract",
-        "native"
-      ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
@@ -23,11 +19,7 @@
       "owner": "@targetTable:temporary-deform#managerInternalName",
       "method": "a",
       "descriptor": "@targetTable:temporary-deform#switchDescriptor",
-      "forbiddenAccess": [
-        "static",
-        "abstract",
-        "native"
-      ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
@@ -37,15 +29,8 @@
       "owner": "@targetTable:temporary-deform#toolDetailInternalName",
       "method": "a",
       "descriptor": "@targetTable:temporary-deform#toolDetailInitDescriptor",
-      "requiredAccess": [
-        "public",
-        "final"
-      ],
-      "forbiddenAccess": [
-        "static",
-        "abstract",
-        "native"
-      ],
+      "requiredAccess": [ "public", "final" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
@@ -55,15 +40,8 @@
       "owner": "@targetTable:temporary-deform#toolDetailInternalName",
       "method": "a",
       "descriptor": "@targetTable:temporary-deform#toolDetailRefreshDescriptor",
-      "requiredAccess": [
-        "public",
-        "final"
-      ],
-      "forbiddenAccess": [
-        "static",
-        "abstract",
-        "native"
-      ],
+      "requiredAccess": [ "public", "final" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0

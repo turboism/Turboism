@@ -9,11 +9,7 @@
       "owner": "@targetTable:modeling-guide#guideOwner",
       "method": "a",
       "descriptor": "(Lcom/live2d/cubism/doc/modeling/CModelingDocument;Lcom/live2d/cubism/doc/model/CModel;Lcom/live2d/cubism/pack/CECompletePack;)V",
-      "forbiddenAccess": [
-        "static",
-        "abstract",
-        "native"
-      ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
@@ -23,11 +19,7 @@
       "owner": "@targetTable:modeling-guide#guideOwner",
       "method": "B",
       "descriptor": "()V",
-      "forbiddenAccess": [
-        "static",
-        "abstract",
-        "native"
-      ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
@@ -37,20 +29,13 @@
       "owner": "@targetTable:modeling-guide#guideOwner",
       "method": "a",
       "descriptor": "(Lcom/live2d/cubism/view/context/K;Lcom/live2d/graphics3d/a/d;Lcom/live2d/cubism/doc/modeling/ui/guide/CGuide_Modeling;Z)V",
-      "requiredAccess": [
-        "static"
-      ],
-      "forbiddenAccess": [
-        "abstract",
-        "native"
-      ],
-      "referencedCallees": [
-        {
-          "owner": "com/live2d/graphics3d/a/d",
-          "method": "a",
-          "descriptor": "(Lcom/live2d/graphics3d/a/d;Lcom/live2d/graphics3d/type/GVector2;Lcom/live2d/graphics3d/type/GVector2;Lcom/live2d/type/CColor;FFILjava/lang/Object;)V"
-        }
-      ],
+      "requiredAccess": [ "static" ],
+      "forbiddenAccess": [ "abstract", "native" ],
+      "referencedCallees": [ {
+        "owner": "com/live2d/graphics3d/a/d",
+        "method": "a",
+        "descriptor": "(Lcom/live2d/graphics3d/a/d;Lcom/live2d/graphics3d/type/GVector2;Lcom/live2d/graphics3d/type/GVector2;Lcom/live2d/type/CColor;FFILjava/lang/Object;)V"
+      } ],
       "overrides": {
         "5.0.00..5.0.06": {
           "descriptor": "(Lcom/live2d/cubism/view/context/J;Lcom/live2d/graphics3d/a/d;Lcom/live2d/cubism/doc/modeling/ui/guide/CGuide_Modeling;Z)V"
@@ -65,11 +50,7 @@
       "owner": "com/live2d/cubism/doc/modeling/ui/guide/a",
       "method": "s",
       "descriptor": "()V",
-      "forbiddenAccess": [
-        "static",
-        "abstract",
-        "native"
-      ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
@@ -79,11 +60,7 @@
       "owner": "@targetTable:modeling-guide#snapOwner",
       "method": "a",
       "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/N;Lcom/live2d/graphics3d/type/GVector2;Z)V",
-      "forbiddenAccess": [
-        "static",
-        "abstract",
-        "native"
-      ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
@@ -93,11 +70,7 @@
       "owner": "com/live2d/cubism/view/context/actionManager/N",
       "method": "@targetTable:modeling-guide#dragDeltaMethod",
       "descriptor": "()Lcom/live2d/graphics3d/type/GVector2;",
-      "forbiddenAccess": [
-        "static",
-        "abstract",
-        "native"
-      ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0

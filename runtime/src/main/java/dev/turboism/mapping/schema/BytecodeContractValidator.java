@@ -342,10 +342,10 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
             validateOptionalVersionBoundaries(node, path, errors, source);
         }
 
-        final Set<String> requiredAccess = validateAccessFlags(
-                node.get("requiredAccess"), path + ".requiredAccess", errors, source);
-        final Set<String> forbiddenAccess = validateAccessFlags(
-                node.get("forbiddenAccess"), path + ".forbiddenAccess", errors, source);
+        final Set<String> requiredAccess =
+                validateAccessFlags(node.get("requiredAccess"), path + ".requiredAccess", errors, source);
+        final Set<String> forbiddenAccess =
+                validateAccessFlags(node.get("forbiddenAccess"), path + ".forbiddenAccess", errors, source);
         for (final String flag : requiredAccess) {
             if (forbiddenAccess.contains(flag)) {
                 errors.add(error(
@@ -528,8 +528,7 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
             final List<SchemaValidationError> errors,
             final String source) {
         if (!node.isArray()) {
-            errors.add(error(
-                    "BYTECODE_CONTRACT_BAD_MEMBER_REF", path + " must be a JSON array", path, source));
+            errors.add(error("BYTECODE_CONTRACT_BAD_MEMBER_REF", path + " must be a JSON array", path, source));
             return;
         }
         for (int i = 0; i < node.size(); i++) {

@@ -9,14 +9,8 @@
       "owner": "com/live2d/cubism/view/palette/parameter/ui/SingleParameterRowWidget",
       "method": "<init>",
       "descriptor": "(Lcom/live2d/cubism/doc/model/param/CParameterSource;FLcom/live2d/cubism/view/palette/parameter/s;Z)V",
-      "requiredAccess": [
-        "public"
-      ],
-      "forbiddenAccess": [
-        "static",
-        "abstract",
-        "native"
-      ],
+      "requiredAccess": [ "public" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
       "overrides": {
         "5.0.00..5.0.02": {
           "descriptor": "(Lcom/live2d/cubism/doc/model/param/CParameterSource;FLcom/live2d/cubism/view/palette/parameter/k;Z)V"
@@ -34,14 +28,8 @@
       "owner": "com/live2d/cubism/view/palette/parameter/ui/SingleParameterRowWidget",
       "method": "updateSelection",
       "descriptor": "(Z)V",
-      "requiredAccess": [
-        "public"
-      ],
-      "forbiddenAccess": [
-        "static",
-        "abstract",
-        "native"
-      ],
+      "requiredAccess": [ "public" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
@@ -51,14 +39,8 @@
       "owner": "com/live2d/cubism/view/palette/parameter/ui/DoubleParameterRowWidget",
       "method": "<init>",
       "descriptor": "(Lcom/live2d/cubism/doc/model/param/CParameterSource;Lcom/live2d/cubism/doc/model/param/CParameterSource;FFLcom/live2d/cubism/view/palette/parameter/s;Z)V",
-      "requiredAccess": [
-        "public"
-      ],
-      "forbiddenAccess": [
-        "static",
-        "abstract",
-        "native"
-      ],
+      "requiredAccess": [ "public" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
       "overrides": {
         "5.0.00..5.0.02": {
           "descriptor": "(Lcom/live2d/cubism/doc/model/param/CParameterSource;Lcom/live2d/cubism/doc/model/param/CParameterSource;FFLcom/live2d/cubism/view/palette/parameter/k;Z)V"
@@ -76,14 +58,8 @@
       "owner": "com/live2d/cubism/view/palette/parameter/ui/DoubleParameterRowWidget",
       "method": "updateSelection",
       "descriptor": "(Z)V",
-      "requiredAccess": [
-        "public"
-      ],
-      "forbiddenAccess": [
-        "static",
-        "abstract",
-        "native"
-      ],
+      "requiredAccess": [ "public" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
@@ -93,14 +69,8 @@
       "owner": "com/live2d/cubism/view/palette/parameter/ui/ParameterGroupRowWidget",
       "method": "<init>",
       "descriptor": "(Lcom/live2d/cubism/doc/model/param/group/CParameterGroup;Ljava/util/List;ILcom/live2d/cubism/pack/CECompletePack;Lcom/live2d/cubism/view/palette/parameter/aM;)V",
-      "requiredAccess": [
-        "public"
-      ],
-      "forbiddenAccess": [
-        "static",
-        "abstract",
-        "native"
-      ],
+      "requiredAccess": [ "public" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
       "overrides": {
         "5.0.00..5.0.02": {
           "descriptor": "(Lcom/live2d/cubism/doc/model/param/group/CParameterGroup;Ljava/util/List;ILcom/live2d/cubism/pack/CECompletePack;Lcom/live2d/cubism/view/palette/parameter/am;)V"
@@ -127,14 +97,8 @@
       "owner": "com/live2d/cubism/view/palette/parameter/ui/ParameterGroupRowWidget",
       "method": "<init>",
       "descriptor": "(Lcom/live2d/cubism/doc/model/param/group/CParameterGroup;Lcom/live2d/cubism/view/palette/parameter/aM;Ljava/lang/String;Lcom/live2d/cubism/view/palette/parameter/s;)V",
-      "requiredAccess": [
-        "public"
-      ],
-      "forbiddenAccess": [
-        "static",
-        "abstract",
-        "native"
-      ],
+      "requiredAccess": [ "public" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
       "overrides": {
         "5.0.00..5.0.02": {
           "descriptor": "(Lcom/live2d/cubism/doc/model/param/group/CParameterGroup;Lcom/live2d/cubism/view/palette/parameter/am;Ljava/lang/String;Lcom/live2d/cubism/view/palette/parameter/k;)V"
@@ -161,14 +125,8 @@
       "owner": "com/live2d/cubism/view/palette/parameter/ui/ParameterGroupRowWidget",
       "method": "updateSelection",
       "descriptor": "(Z)V",
-      "requiredAccess": [
-        "public"
-      ],
-      "forbiddenAccess": [
-        "static",
-        "abstract",
-        "native"
-      ],
+      "requiredAccess": [ "public" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0

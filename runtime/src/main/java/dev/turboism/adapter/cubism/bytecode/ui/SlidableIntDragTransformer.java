@@ -29,7 +29,6 @@ import org.objectweb.asm.Opcodes;
  */
 public final class SlidableIntDragTransformer implements TargetedClassFileTransformer {
 
-    @SuppressWarnings("unused")
     private static final BytecodeContractTable.BytecodeContract CONTRACT =
             BytecodeContractTable.load("slidable-int-drag");
 

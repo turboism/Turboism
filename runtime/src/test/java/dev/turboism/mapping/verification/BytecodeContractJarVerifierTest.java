@@ -454,14 +454,14 @@ final class BytecodeContractJarVerifierTest {
         hostCw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "com/live2d/cubism/AccessHost", null, "java/lang/Object", null);
         hostCw.visitField(Opcodes.ACC_PRIVATE, "windowField", "Lcom/live2d/ui/window/V;", null, null)
                 .visitEnd();
-        final var privFinalMv = hostCw.visitMethod(
-                Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "dispatch", "()V", null, null);
+        final var privFinalMv =
+                hostCw.visitMethod(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "dispatch", "()V", null, null);
         privFinalMv.visitCode();
         privFinalMv.visitInsn(Opcodes.RETURN);
         privFinalMv.visitMaxs(0, 1);
         privFinalMv.visitEnd();
-        final var staticMv = hostCw.visitMethod(
-                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "drawStatic", "()V", null, null);
+        final var staticMv =
+                hostCw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "drawStatic", "()V", null, null);
         staticMv.visitCode();
         staticMv.visitInsn(Opcodes.RETURN);
         staticMv.visitMaxs(0, 0);
@@ -582,12 +582,8 @@ final class BytecodeContractJarVerifierTest {
         assertTrue(
                 failSummary.contains("referencedField com/live2d/cubism/AccessHost.windowField:Ljava/lang/String;"),
                 failSummary);
-        assertTrue(
-                failSummary.contains("referencedField com/live2d/cubism/AccessHost.missingField:I"),
-                failSummary);
-        assertTrue(
-                failSummary.contains("referencedCallee com/live2d/cubism/HelperCallee.drawLine(II)V"),
-                failSummary);
+        assertTrue(failSummary.contains("referencedField com/live2d/cubism/AccessHost.missingField:I"), failSummary);
+        assertTrue(failSummary.contains("referencedCallee com/live2d/cubism/HelperCallee.drawLine(II)V"), failSummary);
     }
 
     private static byte[] generateClassBytes(final String internalName, final Map<String, String> methods) {

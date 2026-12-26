@@ -9,43 +9,30 @@
       "owner": "com/live2d/ui/control/a/a/h",
       "method": "mouseDragged",
       "descriptor": "(Ljava/awt/event/MouseEvent;)V",
-      "requiredAccess": [
-        "public"
-      ],
-      "forbiddenAccess": [
-        "static",
-        "abstract",
-        "native"
-      ],
-      "referencedFields": [
-        {
-          "owner": "com/live2d/ui/control/a/a/h",
-          "name": "a",
-          "descriptor": "Lcom/live2d/ui/control/a/a/b;"
-        }
-      ],
-      "referencedCallees": [
-        {
-          "owner": "com/live2d/ui/control/a/a/b",
-          "method": "d",
-          "descriptor": "(F)F"
-        },
-        {
-          "owner": "com/live2d/ui/control/a/a/b",
-          "method": "a",
-          "descriptor": "(FZZ)V"
-        }
-      ],
+      "requiredAccess": [ "public" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "referencedFields": [ {
+        "owner": "com/live2d/ui/control/a/a/h",
+        "name": "a",
+        "descriptor": "Lcom/live2d/ui/control/a/a/b;"
+      } ],
+      "referencedCallees": [ {
+        "owner": "com/live2d/ui/control/a/a/b",
+        "method": "d",
+        "descriptor": "(F)F"
+      }, {
+        "owner": "com/live2d/ui/control/a/a/b",
+        "method": "a",
+        "descriptor": "(FZZ)V"
+      } ],
       "overrides": {
         "5.0.00..5.0.04": {
           "owner": "com/live2d/ui/control/a/a/g",
-          "referencedFields": [
-            {
-              "owner": "com/live2d/ui/control/a/a/g",
-              "name": "a",
-              "descriptor": "Lcom/live2d/ui/control/a/a/b;"
-            }
-          ]
+          "referencedFields": [ {
+            "owner": "com/live2d/ui/control/a/a/g",
+            "name": "a",
+            "descriptor": "Lcom/live2d/ui/control/a/a/b;"
+          } ]
         }
       },
       "scratchSlots": {

@@ -9,41 +9,29 @@
       "owner": "com/live2d/cubism/doc/model/exporter/e",
       "method": "b",
       "descriptor": "()V",
-      "forbiddenAccess": [
-        "static",
-        "abstract",
-        "native"
-      ],
-      "referencedFields": [
-        {
-          "owner": "com/live2d/cubism/doc/model/exporter/e",
-          "name": "c",
-          "descriptor": "Lcom/live2d/ui/window/y;"
-        }
-      ],
-      "referencedCallees": [
-        {
-          "owner": "com/live2d/ui/window/y",
-          "method": "e",
-          "descriptor": "()Ljavax/swing/JDialog;"
-        }
-      ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "referencedFields": [ {
+        "owner": "com/live2d/cubism/doc/model/exporter/e",
+        "name": "c",
+        "descriptor": "Lcom/live2d/ui/window/y;"
+      } ],
+      "referencedCallees": [ {
+        "owner": "com/live2d/ui/window/y",
+        "method": "e",
+        "descriptor": "()Ljavax/swing/JDialog;"
+      } ],
       "overrides": {
         "5.0.00..5.0.02": {
-          "referencedFields": [
-            {
-              "owner": "com/live2d/cubism/doc/model/exporter/e",
-              "name": "c",
-              "descriptor": "Lcom/live2d/ui/window/z;"
-            }
-          ],
-          "referencedCallees": [
-            {
-              "owner": "com/live2d/ui/window/z",
-              "method": "e",
-              "descriptor": "()Ljavax/swing/JDialog;"
-            }
-          ]
+          "referencedFields": [ {
+            "owner": "com/live2d/cubism/doc/model/exporter/e",
+            "name": "c",
+            "descriptor": "Lcom/live2d/ui/window/z;"
+          } ],
+          "referencedCallees": [ {
+            "owner": "com/live2d/ui/window/z",
+            "method": "e",
+            "descriptor": "()Ljavax/swing/JDialog;"
+          } ]
         }
       },
       "scratchSlots": {
@@ -55,14 +43,8 @@
       "owner": "com/live2d/cubism/doc/model/exporter/e",
       "method": "a",
       "descriptor": "(Lcom/live2d/ui/window/V;Lcom/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData;Lcom/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData;)Z",
-      "requiredAccess": [
-        "public"
-      ],
-      "forbiddenAccess": [
-        "static",
-        "abstract",
-        "native"
-      ],
+      "requiredAccess": [ "public" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
       "overrides": {
         "5.0.00..5.0.02": {
           "descriptor": "(Lcom/live2d/ui/window/Y;Lcom/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData;Lcom/live2d/cubism/doc/model/exporter/CModelExportSettingDialogData;)Z"

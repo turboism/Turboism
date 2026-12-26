@@ -46,7 +46,6 @@ import org.objectweb.asm.Opcodes;
  */
 public final class ExportSettingsNativeMethodTransformer implements ClassFileTransformer {
 
-    @SuppressWarnings("unused")
     private static final BytecodeContractTable.BytecodeContract CONTRACT =
             BytecodeContractTable.load("export-settings");
 

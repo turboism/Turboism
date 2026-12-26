@@ -1,11 +1,7 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [
-    "com/live2d/cubism/doc/model/deformer/warp/WarpDeformer_Draw",
-    "com/live2d/cubism/doc/model/deformer/rotation/RotationDeformer_DrawNormal",
-    "com/live2d/cubism/doc/model/deformer/rotation/RotationDeformer_DrawBone"
-  ],
+  "default": [ "com/live2d/cubism/doc/model/deformer/warp/WarpDeformer_Draw", "com/live2d/cubism/doc/model/deformer/rotation/RotationDeformer_DrawNormal", "com/live2d/cubism/doc/model/deformer/rotation/RotationDeformer_DrawBone" ],
   "values": {
     "default": {
       "warpOwner": "com/live2d/cubism/doc/model/deformer/warp/WarpDeformer_Draw",

@@ -50,13 +50,11 @@
       "method": "initGui",
       "descriptor": "()V",
       "forbiddenAccess": [ "static", "abstract", "native" ],
-      "referencedCallees": [
-        {
-          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/modelImageList/TAE_ModelImageList",
-          "method": "getTaeDataModel",
-          "descriptor": "()Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel;"
-        }
-      ],
+      "referencedCallees": [ {
+        "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/modelImageList/TAE_ModelImageList",
+        "method": "getTaeDataModel",
+        "descriptor": "()Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel;"
+      } ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0

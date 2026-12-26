@@ -22,9 +22,7 @@ import org.objectweb.asm.Type;
 /** Exact-selector transformer for native modeling-guide draw, snap and drag hooks. */
 public final class ModelingGuideNativeMethodTransformer implements ClassFileTransformer {
 
-    @SuppressWarnings("unused")
-    private static final BytecodeContractTable.BytecodeContract CONTRACT =
-            BytecodeContractTable.load("modeling-guide");
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load("modeling-guide");
 
     private static final String BRIDGE = "dev/turboism/adapter/cubism/guide/NativeModelingGuideBridge";
     private static final String SETTINGS_ANGLE_COLUMN = "dev/turboism/adapter/cubism/guide/GuideSettingsAngleColumn";

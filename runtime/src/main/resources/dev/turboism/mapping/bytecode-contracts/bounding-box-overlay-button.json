@@ -9,32 +9,21 @@
       "owner": "com/live2d/cubism/view/context/boundingBox/BoundingBoxDrawEntity",
       "method": "update",
       "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/N;Lcom/live2d/graphics3d/sceneGraph/GSceneGraph;)V",
-      "requiredAccess": [
-        "public",
-        "final"
-      ],
-      "forbiddenAccess": [
-        "static",
-        "abstract",
-        "native"
-      ],
-      "referencedCallees": [
-        {
-          "owner": "com/live2d/cubism/view/context/boundingBox/BoundingBoxDrawEntity",
-          "method": "update$setupButton",
-          "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/N;Lcom/live2d/cubism/view/context/boundingBox/ACBoundingBox;Ljava/util/List;Lcom/live2d/graphics3d/sceneGraph/GSceneGraph;Lcom/live2d/cubism/view/context/guiEntity/GIconButtonEntity;Lcom/live2d/graphics3d/type/GVector2;)V"
-        },
-        {
-          "owner": "com/live2d/graphics3d/type/GVector2",
-          "method": "times",
-          "descriptor": "(F)Lcom/live2d/graphics3d/type/GVector2;"
-        },
-        {
-          "owner": "com/live2d/graphics3d/type/GVector2",
-          "method": "plus",
-          "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;)Lcom/live2d/graphics3d/type/GVector2;"
-        }
-      ],
+      "requiredAccess": [ "public", "final" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "referencedCallees": [ {
+        "owner": "com/live2d/cubism/view/context/boundingBox/BoundingBoxDrawEntity",
+        "method": "update$setupButton",
+        "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/N;Lcom/live2d/cubism/view/context/boundingBox/ACBoundingBox;Ljava/util/List;Lcom/live2d/graphics3d/sceneGraph/GSceneGraph;Lcom/live2d/cubism/view/context/guiEntity/GIconButtonEntity;Lcom/live2d/graphics3d/type/GVector2;)V"
+      }, {
+        "owner": "com/live2d/graphics3d/type/GVector2",
+        "method": "times",
+        "descriptor": "(F)Lcom/live2d/graphics3d/type/GVector2;"
+      }, {
+        "owner": "com/live2d/graphics3d/type/GVector2",
+        "method": "plus",
+        "descriptor": "(Lcom/live2d/graphics3d/type/GVector2;)Lcom/live2d/graphics3d/type/GVector2;"
+      } ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
@@ -44,15 +33,8 @@
       "owner": "com/live2d/cubism/view/context/boundingBox/BoundingBoxDrawEntity",
       "method": "update$setupButton",
       "descriptor": "(Lcom/live2d/cubism/view/context/actionManager/N;Lcom/live2d/cubism/view/context/boundingBox/ACBoundingBox;Ljava/util/List;Lcom/live2d/graphics3d/sceneGraph/GSceneGraph;Lcom/live2d/cubism/view/context/guiEntity/GIconButtonEntity;Lcom/live2d/graphics3d/type/GVector2;)V",
-      "requiredAccess": [
-        "private",
-        "static",
-        "final"
-      ],
-      "forbiddenAccess": [
-        "abstract",
-        "native"
-      ],
+      "requiredAccess": [ "private", "static", "final" ],
+      "forbiddenAccess": [ "abstract", "native" ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0

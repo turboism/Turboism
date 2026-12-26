@@ -9,11 +9,7 @@
       "owner": "com/live2d/ui/window/n",
       "method": "c",
       "descriptor": "(Lcom/live2d/ui/window/V;)Ljava/io/File;",
-      "forbiddenAccess": [
-        "static",
-        "abstract",
-        "native"
-      ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
       "overrides": {
         "5.0.00..5.0.02": {
           "descriptor": "(Lcom/live2d/ui/window/Y;)Ljava/io/File;"
@@ -31,11 +27,7 @@
       "owner": "com/live2d/ui/window/n",
       "method": "a",
       "descriptor": "(Ljava/awt/Component;Z)Ljava/io/File;",
-      "forbiddenAccess": [
-        "static",
-        "abstract",
-        "native"
-      ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0

@@ -17,7 +17,6 @@ import org.objectweb.asm.Opcodes;
 
 /** Exact-owner lifecycle callbacks for mesh-editor start/end and native document mode switches. */
 public final class MeshEditorLifecycleTransformer implements ClassFileTransformer {
-    @SuppressWarnings("unused")
     private static final BytecodeContractTable.BytecodeContract CONTRACT =
             BytecodeContractTable.load("mesh-editor-lifecycle");
     private static final String BRIDGE = "dev/turboism/adapter/cubism/mesh/NativeMeshToolSessionBridge";

@@ -9,15 +9,8 @@
       "owner": "com/live2d/cubism/doc/modeling/CModelingEditMode_MeshEditor",
       "method": "startMode",
       "descriptor": "(Ljava/util/List;)V",
-      "requiredAccess": [
-        "public",
-        "final"
-      ],
-      "forbiddenAccess": [
-        "static",
-        "abstract",
-        "native"
-      ],
+      "requiredAccess": [ "public", "final" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
@@ -27,15 +20,8 @@
       "owner": "com/live2d/cubism/doc/modeling/CModelingEditMode_MeshEditor",
       "method": "endMode",
       "descriptor": "()V",
-      "requiredAccess": [
-        "public",
-        "final"
-      ],
-      "forbiddenAccess": [
-        "static",
-        "abstract",
-        "native"
-      ],
+      "requiredAccess": [ "public", "final" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
@@ -45,15 +31,8 @@
       "owner": "com/live2d/cubism/doc/modeling/CModelingDocument",
       "method": "internal_setEditMode",
       "descriptor": "(Lcom/live2d/cubism/doc/modeling/CModelingEditMode_Base;)V",
-      "requiredAccess": [
-        "public",
-        "final"
-      ],
-      "forbiddenAccess": [
-        "static",
-        "abstract",
-        "native"
-      ],
+      "requiredAccess": [ "public", "final" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0

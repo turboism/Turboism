@@ -55,14 +55,11 @@ final class HostTableJarVerifier {
 
     /** Declared field and method descriptors plus method access flags parsed from a class file via ASM. */
     record ClassMembers(
-            Map<String, Set<String>> fields,
-            Map<String, Set<String>> methods,
-            Map<MethodKey, Integer> methodAccess) {
+            Map<String, Set<String>> fields, Map<String, Set<String>> methods, Map<MethodKey, Integer> methodAccess) {
 
         ClassMembers {
-            methodAccess = methodAccess == null
-                    ? Map.of()
-                    : Collections.unmodifiableMap(new LinkedHashMap<>(methodAccess));
+            methodAccess =
+                    methodAccess == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(methodAccess));
         }
 
         ClassMembers(final Map<String, Set<String>> fields, final Map<String, Set<String>> methods) {

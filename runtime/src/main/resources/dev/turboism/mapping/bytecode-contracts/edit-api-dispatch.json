@@ -10,15 +10,8 @@
       "owner": "com/live2d/cubism/doc/webSocket/l",
       "method": "a",
       "descriptor": "(Ljava/lang/String;Lorg/java_websocket/WebSocket;)V",
-      "requiredAccess": [
-        "private",
-        "final"
-      ],
-      "forbiddenAccess": [
-        "static",
-        "abstract",
-        "native"
-      ],
+      "requiredAccess": [ "private", "final" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0

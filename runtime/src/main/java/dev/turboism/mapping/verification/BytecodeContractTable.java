@@ -54,7 +54,12 @@ public final class BytecodeContractTable {
             "abstract", 0x0400,
             "synthetic", 0x1000);
 
-    /** Returns the JVMS access-flag bit for a contract modifier token, or throws if unknown. */
+    /**
+     * Returns the JVMS access-flag bit for a contract modifier token, or throws if unknown.
+     *
+     * @param flagName lowercase JVM access-modifier token
+     * @return corresponding JVMS method access flag bit
+     */
     public static int accessFlagBit(final String flagName) {
         Objects.requireNonNull(flagName, "flagName");
         final Integer bit = ACCESS_FLAG_BITS.get(flagName);
@@ -64,7 +69,12 @@ public final class BytecodeContractTable {
         return bit;
     }
 
-    /** Computes the bitwise OR mask for a set of contract modifier tokens. */
+    /**
+     * Computes the bitwise OR mask for a set of contract modifier tokens.
+     *
+     * @param flagNames set of lowercase JVM access-modifier tokens
+     * @return bitwise OR of the corresponding JVMS access flag bits
+     */
     public static int accessMask(final Set<String> flagNames) {
         Objects.requireNonNull(flagNames, "flagNames");
         int mask = 0;
@@ -334,6 +344,13 @@ public final class BytecodeContractTable {
 
     /** One referenced host field verified alongside a bytecode method contract. */
     public record FieldReference(String owner, String name, String descriptor) {
+        /**
+         * Validates that owner, name, and descriptor are non-null.
+         *
+         * @param owner internal class name or reference token of the field owner
+         * @param name field name or reference token
+         * @param descriptor JVM field descriptor or reference token
+         */
         public FieldReference {
             Objects.requireNonNull(owner, "owner");
             Objects.requireNonNull(name, "name");
@@ -343,6 +360,13 @@ public final class BytecodeContractTable {
 
     /** One referenced host callee verified alongside a bytecode method contract. */
     public record CalleeReference(String owner, String method, String descriptor) {
+        /**
+         * Validates that owner, method, and descriptor are non-null.
+         *
+         * @param owner internal class name or reference token of the callee owner
+         * @param method callee method name or reference token
+         * @param descriptor JVM method descriptor or reference token
+         */
         public CalleeReference {
             Objects.requireNonNull(owner, "owner");
             Objects.requireNonNull(method, "method");
@@ -364,18 +388,26 @@ public final class BytecodeContractTable {
             List<String> expectedShape) {
 
         public MethodOverride {
-            requiredAccess = requiredAccess == null
-                    ? null
-                    : Collections.unmodifiableSet(new LinkedHashSet<>(requiredAccess));
-            forbiddenAccess = forbiddenAccess == null
-                    ? null
-                    : Collections.unmodifiableSet(new LinkedHashSet<>(forbiddenAccess));
+            requiredAccess =
+                    requiredAccess == null ? null : Collections.unmodifiableSet(new LinkedHashSet<>(requiredAccess));
+            forbiddenAccess =
+                    forbiddenAccess == null ? null : Collections.unmodifiableSet(new LinkedHashSet<>(forbiddenAccess));
             referencedFields = referencedFields == null ? null : List.copyOf(referencedFields);
             referencedCallees = referencedCallees == null ? null : List.copyOf(referencedCallees);
             hostSlots = hostSlots == null ? null : Collections.unmodifiableMap(new LinkedHashMap<>(hostSlots));
             expectedShape = expectedShape == null ? null : List.copyOf(expectedShape);
         }
 
+        /**
+         * Creates a partial method override without access-flag or referenced-member overrides.
+         *
+         * @param owner optional owner override
+         * @param method optional method-name override
+         * @param descriptor optional JVM descriptor override
+         * @param hostSlots optional host local-slot overrides
+         * @param scratchSlots optional scratch-slot override
+         * @param expectedShape optional expected-shape override
+         */
         public MethodOverride(
                 final String owner,
                 final String method,
@@ -425,6 +457,21 @@ public final class BytecodeContractTable {
                     new LinkedHashSet<>(Objects.requireNonNull(unsupportedVersions, "unsupportedVersions")));
         }
 
+        /**
+         * Creates a method contract without access-flag or referenced-member constraints.
+         *
+         * @param id contract-local method identifier
+         * @param owner owner class or reference token
+         * @param method method name or reference token
+         * @param descriptor JVM method descriptor or reference token
+         * @param supportedSince optional minimum supported Cubism version
+         * @param supportedRange optional inclusive supported Cubism version range
+         * @param hostSlots declared host local-variable slots
+         * @param scratchSlots declared scratch-slot allocation spec
+         * @param expectedShape declared expected bytecode shape assertions
+         * @param overrides per-version partial overrides
+         * @param unsupportedVersions explicitly unsupported Cubism versions or ranges
+         */
         public MethodContract(
                 final String id,
                 final String owner,
@@ -455,7 +502,13 @@ public final class BytecodeContractTable {
                     unsupportedVersions);
         }
 
-        /** Returns whether the given JVM method {@code access} bitmask satisfies {@code requiredAccess} and {@code forbiddenAccess}. */
+        /**
+         * Returns whether the given JVM method {@code access} bitmask satisfies {@code requiredAccess} and
+         * {@code forbiddenAccess}.
+         *
+         * @param access JVM method access flag bitmask
+         * @return {@code true} if all required flags are set and no forbidden flags are set
+         */
         public boolean matchesAccess(final int access) {
             final int requiredMask = accessMask(requiredAccess);
             final int forbiddenMask = accessMask(forbiddenAccess);
@@ -967,10 +1020,12 @@ public final class BytecodeContractTable {
         for (final Object item : raw) {
             final String flag = asNonBlankString(item, context, source);
             if (!ACCESS_FLAG_BITS.containsKey(flag)) {
-                throw new IllegalStateException("unsupported JVM access flag '" + flag + "' at " + context + " in " + source);
+                throw new IllegalStateException(
+                        "unsupported JVM access flag '" + flag + "' at " + context + " in " + source);
             }
             if (!flags.add(flag)) {
-                throw new IllegalStateException("duplicate JVM access flag '" + flag + "' at " + context + " in " + source);
+                throw new IllegalStateException(
+                        "duplicate JVM access flag '" + flag + "' at " + context + " in " + source);
             }
         }
         return flags;
@@ -983,8 +1038,8 @@ public final class BytecodeContractTable {
             final String source) {
         for (final String flag : requiredAccess) {
             if (forbiddenAccess.contains(flag)) {
-                throw new IllegalStateException(
-                        "access flag '" + flag + "' cannot be both required and forbidden at " + context + " in " + source);
+                throw new IllegalStateException("access flag '" + flag + "' cannot be both required and forbidden at "
+                        + context + " in " + source);
             }
         }
     }

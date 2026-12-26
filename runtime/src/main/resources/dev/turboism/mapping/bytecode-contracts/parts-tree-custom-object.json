@@ -9,15 +9,8 @@
       "owner": "@targetTable:parts-tree-custom-object#partsPanelOwner",
       "method": "@targetTable:parts-tree-custom-object#buildTreeMethod",
       "descriptor": "@targetTable:parts-tree-custom-object#buildTreeDesc",
-      "requiredAccess": [
-        "private",
-        "final"
-      ],
-      "forbiddenAccess": [
-        "static",
-        "abstract",
-        "native"
-      ],
+      "requiredAccess": [ "private", "final" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
@@ -27,15 +20,8 @@
       "owner": "@targetTable:parts-tree-custom-object#partsPanelOwner",
       "method": "@targetTable:parts-tree-custom-object#attachTableMethod",
       "descriptor": "@targetTable:parts-tree-custom-object#attachTableDesc",
-      "requiredAccess": [
-        "public",
-        "final"
-      ],
-      "forbiddenAccess": [
-        "static",
-        "abstract",
-        "native"
-      ],
+      "requiredAccess": [ "public", "final" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
@@ -46,14 +32,8 @@
       "owner": "@targetTable:parts-tree-custom-object#partsTableModelOwner",
       "method": "@targetTable:parts-tree-custom-object#tableValueMethod",
       "descriptor": "@targetTable:parts-tree-custom-object#tableValueDesc",
-      "requiredAccess": [
-        "public"
-      ],
-      "forbiddenAccess": [
-        "static",
-        "abstract",
-        "native"
-      ],
+      "requiredAccess": [ "public" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
@@ -63,15 +43,8 @@
       "owner": "@targetTable:parts-tree-custom-object#inspectorCtrlOwner",
       "method": "@targetTable:parts-tree-custom-object#inspectorSetSelectionMethod",
       "descriptor": "@targetTable:parts-tree-custom-object#inspectorSetSelectionDesc",
-      "requiredAccess": [
-        "public",
-        "final"
-      ],
-      "forbiddenAccess": [
-        "static",
-        "abstract",
-        "native"
-      ],
+      "requiredAccess": [ "public", "final" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
@@ -81,14 +54,8 @@
       "owner": "@targetTable:parts-tree-custom-object#treeCellRendererClass",
       "method": "getTreeCellRendererComponent",
       "descriptor": "(Ljavax/swing/JTree;Ljava/lang/Object;ZZZIZ)Ljava/awt/Component;",
-      "requiredAccess": [
-        "public"
-      ],
-      "forbiddenAccess": [
-        "static",
-        "abstract",
-        "native"
-      ],
+      "requiredAccess": [ "public" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0

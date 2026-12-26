@@ -34,7 +34,6 @@ import org.objectweb.asm.Type;
  */
 public class BoundingBoxOverlayButtonUpdateTransformer implements ClassFileTransformer {
 
-    @SuppressWarnings("unused")
     private static final BytecodeContractTable.BytecodeContract CONTRACT =
             BytecodeContractTable.load("bounding-box-overlay-button");
 

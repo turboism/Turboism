@@ -36,7 +36,6 @@ import org.objectweb.asm.Type;
  */
 public final class EditApiDispatchTransformer implements ModuleClassFileTransformer, TargetedClassFileTransformer {
 
-    @SuppressWarnings("unused")
     private static final BytecodeContractTable.BytecodeContract CONTRACT =
             BytecodeContractTable.load("edit-api-dispatch");
 

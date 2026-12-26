@@ -51,10 +51,11 @@ class HostClassCatalogSnapshotTest {
                     .toList();
         }
         assertEquals(
-                66,
+                68,
                 tableNames.size(),
-                "Expected 66 target-classes tables (59 prior + ow-hitarea + ow-motion + ow-userdata"
-                        + " + ow-model-settings + motion-import + ui-host-readiness + animation-parameter-bookmark)");
+                "Expected 68 target-classes tables (59 prior + ow-hitarea + ow-motion + ow-userdata"
+                        + " + ow-model-settings + motion-import + ui-host-readiness + animation-parameter-bookmark"
+                        + " + deformer-color + mirror-sync)");
         assertTrue(tableNames.contains("host-conflict-polygons"), "Expected host-conflict-polygons table");
         assertTrue(tableNames.contains("motionsync-presets-ow"), "Expected motionsync-presets-ow table");
         assertTrue(tableNames.contains("ow-hitarea"), "Expected ow-hitarea table");
@@ -64,6 +65,8 @@ class HostClassCatalogSnapshotTest {
         assertTrue(tableNames.contains("motion-import"), "Expected motion-import table");
         assertTrue(tableNames.contains("ui-host-readiness"), "Expected ui-host-readiness table");
         assertTrue(tableNames.contains("animation-parameter-bookmark"), "Expected animation-parameter-bookmark table");
+        assertTrue(tableNames.contains("deformer-color"), "Expected deformer-color table");
+        assertTrue(tableNames.contains("mirror-sync"), "Expected mirror-sync table");
 
         final Map<String, Map<String, List<String>>> resolved = new TreeMap<>();
         for (final String name : tableNames) {
@@ -76,7 +79,9 @@ class HostClassCatalogSnapshotTest {
                     && !"ow-userdata".equals(name)
                     && !"ow-model-settings".equals(name)
                     && !"motion-import".equals(name)
-                    && !"ui-host-readiness".equals(name)) {
+                    && !"ui-host-readiness".equals(name)
+                    && !"deformer-color".equals(name)
+                    && !"mirror-sync".equals(name)) {
                 final Map<String, List<String>> sortedVersions = new TreeMap<>(loaded);
                 resolved.put(name, sortedVersions);
             }

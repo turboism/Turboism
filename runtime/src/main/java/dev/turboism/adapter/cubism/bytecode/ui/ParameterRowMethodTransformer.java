@@ -15,7 +15,6 @@ import org.objectweb.asm.Opcodes;
 
 /** Hooks exact parameter-row constructor and selection normal returns. */
 public final class ParameterRowMethodTransformer implements ClassFileTransformer {
-    @SuppressWarnings("unused")
     private static final BytecodeContractTable.BytecodeContract CONTRACT =
             BytecodeContractTable.load("parameter-row-appearance");
     private static final String BRIDGE = "dev/turboism/ui/appearance/control/NativeParameterAppearanceBridge";

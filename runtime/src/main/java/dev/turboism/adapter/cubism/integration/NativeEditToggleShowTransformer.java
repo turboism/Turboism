@@ -39,7 +39,6 @@ import org.objectweb.asm.Opcodes;
  */
 public final class NativeEditToggleShowTransformer implements ModuleClassFileTransformer, TargetedClassFileTransformer {
 
-    @SuppressWarnings("unused")
     private static final BytecodeContractTable.BytecodeContract CONTRACT =
             BytecodeContractTable.load("native-edit-toggle-show");
 

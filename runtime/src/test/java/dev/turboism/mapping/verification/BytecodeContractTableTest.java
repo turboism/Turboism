@@ -452,7 +452,8 @@ class BytecodeContractTableTest {
             }
         };
 
-        final BytecodeContractTable.MethodContract resolved = contract.method("target").forVersion("5.3.05", resolver);
+        final BytecodeContractTable.MethodContract resolved =
+                contract.method("target").forVersion("5.3.05", resolver);
         assertEquals(Set.of("private", "final"), resolved.requiredAccess());
         assertEquals(Set.of("static", "native"), resolved.forbiddenAccess());
         assertTrue(resolved.matchesAccess(0x0002 | 0x0010));
