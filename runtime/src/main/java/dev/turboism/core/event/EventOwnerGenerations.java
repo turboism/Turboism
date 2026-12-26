@@ -472,6 +472,7 @@ final class EventOwnerGenerations {
         EnqueueResult enqueue(
                 final EventDelivery delivery,
                 final RuntimeEventContractCatalog.DeliveryLane lane,
+                final RetainedEventKey retentionKey,
                 final long sequence) {
             synchronized (monitor) {
                 if (!isDeliverableLifecycle()) {
@@ -483,13 +484,13 @@ final class EventOwnerGenerations {
                             droppedDeliveries++;
                             return EnqueueResult.SATURATED;
                         }
-                        if (isSupersededRetained(delivery, sequence)) {
+                        if (isSupersededRetained(delivery, retentionKey, sequence)) {
                             return EnqueueResult.SUPERSEDED;
                         }
                         criticalMailbox.addLast(delivery);
                     }
                     case COALESCED -> {
-                        if (isSupersededRetained(delivery, sequence)) {
+                        if (isSupersededRetained(delivery, retentionKey, sequence)) {
                             return EnqueueResult.SUPERSEDED;
                         }
                         coalescedMailbox.put(
@@ -503,7 +504,7 @@ final class EventOwnerGenerations {
                             droppedDeliveries++;
                             return EnqueueResult.SATURATED;
                         }
-                        if (isSupersededRetained(delivery, sequence)) {
+                        if (isSupersededRetained(delivery, retentionKey, sequence)) {
                             return EnqueueResult.SUPERSEDED;
                         }
                         normalMailbox.addLast(delivery);
@@ -518,10 +519,10 @@ final class EventOwnerGenerations {
             }
         }
 
-        private static boolean isSupersededRetained(final EventDelivery delivery, final long sequence) {
+        private static boolean isSupersededRetained(
+                final EventDelivery delivery, final RetainedEventKey retentionKey, final long sequence) {
             return sequence != EventDeliveryPipeline.UNRETAINED_SEQUENCE
-                    && !delivery.subscription()
-                            .claimRetainedSequence(delivery.event().getClass(), sequence);
+                    && !delivery.subscription().claimRetainedSequence(retentionKey, sequence);
         }
 
         /**

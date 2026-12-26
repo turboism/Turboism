@@ -37,7 +37,6 @@ public final class RuntimeEventBroker {
 
     private static final int DEFAULT_MAILBOX_CAPACITY = 64;
     private static final Duration DEFAULT_SLOW_DELIVERY = Duration.ofSeconds(5);
-    private static final long FIRST_RETAINED_SEQUENCE = 1L;
     private static final int MAX_SYNC_VETO_REENTRANCY_DEPTH = 16;
     private static final String PROGRAMMATIC_FAILURE_BOUNDARY = "event.subscribe";
 
@@ -51,7 +50,8 @@ public final class RuntimeEventBroker {
     private final ConcurrentMap<PluginEventOwnerKey, EventFailureInterceptor> failureInterceptors =
             new ConcurrentHashMap<>();
     private final ConcurrentMap<Class<?>, AtomicReference<?>> runtimeObservationBaselines = new ConcurrentHashMap<>();
-    private final ConcurrentMap<Class<?>, RetainedRuntimeEvent> retainedRuntimeEvents = new ConcurrentHashMap<>();
+    private final ConcurrentMap<RetainedEventKey, RetainedRuntimeEvent> retainedRuntimeEvents =
+            new ConcurrentHashMap<>();
     private final AtomicLong retainedPublicationOrder = new AtomicLong();
     private final CopyOnWriteArrayList<Consumer<Class<?>>> subscriptionDemandListeners = new CopyOnWriteArrayList<>();
     private final ThreadLocal<Integer> syncVetoDepth = ThreadLocal.withInitial(() -> 0);
@@ -341,6 +341,7 @@ public final class RuntimeEventBroker {
                 0,
                 true,
                 true,
+                true,
                 wrapProgrammaticListener(key, PROGRAMMATIC_FAILURE_BOUNDARY, listener));
     }
 
@@ -424,6 +425,7 @@ public final class RuntimeEventBroker {
                 0,
                 false,
                 false,
+                false,
                 listener);
     }
 
@@ -445,6 +447,7 @@ public final class RuntimeEventBroker {
                 methodOrdinal,
                 false,
                 false,
+                true,
                 listener);
     }
 
@@ -457,6 +460,7 @@ public final class RuntimeEventBroker {
             final int methodOrdinal,
             final boolean deliverWhileEnabling,
             final boolean permissionFiltered,
+            final boolean replayRetained,
             final Consumer<T> listener) {
         final PluginEventOwnerKey key = Objects.requireNonNull(owner, "owner");
         final EventSubscription<T> subscription;
@@ -473,9 +477,10 @@ public final class RuntimeEventBroker {
                     methodOrdinal,
                     deliverWhileEnabling,
                     permissionFiltered,
+                    replayRetained,
                     listener);
         }
-        if (generations.require(key).lifecycleSnapshot() == OwnerLifecycle.ACTIVE) {
+        if (replayRetained && generations.require(key).lifecycleSnapshot() == OwnerLifecycle.ACTIVE) {
             replayRetained(subscription);
         }
         notifySubscriptionDemand(type);
@@ -974,6 +979,7 @@ public final class RuntimeEventBroker {
                 descriptor.methodOrdinal(),
                 true,
                 true,
+                true,
                 event -> invokeSafely(owner, invoker, descriptor, event));
         return registration;
     }
@@ -1086,7 +1092,8 @@ public final class RuntimeEventBroker {
 
     /** Publishes a Runtime-owned event from a reviewed Runtime integration point. */
     public <T extends EventBus.TurboismEvent> void publishRuntime(final T event) {
-        publishRuntime(event, false);
+        final T value = Objects.requireNonNull(event, "event");
+        pipeline.publishRouted(value, null, EventDeliveryPipeline.UNRETAINED_SEQUENCE);
     }
 
     /**
@@ -1128,37 +1135,86 @@ public final class RuntimeEventBroker {
      */
     public <T extends EventBus.TurboismEvent> void publishRuntimeSyncRetained(final T event) {
         final T value = Objects.requireNonNull(event, "event");
-        retainRuntimeEvent(value);
+        retainRuntimeEvent(RetainedEventKey.singleSlot(value.getClass()), value);
         pipeline.publishSynchronous(value);
     }
 
     /** Publishes and retains the latest Runtime-owned observation for late subscriber replay. */
     public <T extends EventBus.TurboismEvent> void publishRuntimeRetained(final T event) {
-        publishRuntime(event, true);
-    }
-
-    private <T extends EventBus.TurboismEvent> void publishRuntime(final T event, final boolean retain) {
         final T value = Objects.requireNonNull(event, "event");
-        if (!retain) {
-            pipeline.publishRouted(value, EventDeliveryPipeline.UNRETAINED_SEQUENCE);
-            return;
-        }
-        final RetainedRuntimeEvent retained = retainRuntimeEvent(value);
-        pipeline.publishRouted(value, retained.sequence());
+        final RetainedEventKey key = RetainedEventKey.singleSlot(value.getClass());
+        final RetainedRuntimeEvent retained = retainRuntimeEvent(key, value);
+        pipeline.publishRouted(value, key, retained.sequence());
     }
 
-    private RetainedRuntimeEvent retainRuntimeEvent(final EventBus.TurboismEvent value) {
-        final Class<?> concreteType = value.getClass();
-        final long order = retainedPublicationOrder.incrementAndGet();
+    /**
+     * Publishes and retains a Runtime-owned observation under a caller-supplied per-instance key so
+     * multiple concurrent instances of the same concrete event type can replay in publication order
+     * without overwriting one another.
+     *
+     * <p>Callers should pass a lightweight key (not a heavy UI component or surface handle) so
+     * closed UI objects are never pinned after eviction.</p>
+     *
+     * @param <T> event type
+     * @param event Runtime-owned event to publish and retain, never {@code null}
+     * @param retentionKey non-null per-instance retention key using value equality
+     */
+    public <T extends EventBus.TurboismEvent> void publishRuntimeRetained(final T event, final Object retentionKey) {
+        final T value = Objects.requireNonNull(event, "event");
+        final RetainedEventKey key = RetainedEventKey.of(value.getClass(), retentionKey);
+        final RetainedRuntimeEvent retained = retainRuntimeEvent(key, value);
+        pipeline.publishRouted(value, key, retained.sequence());
+    }
+
+    /**
+     * Atomically evicts the retained observation for {@code (event.getClass(), retentionKey)} and
+     * publishes {@code event} without retention.
+     *
+     * <p>Active subscribers observe the live event, late subscribers receive no retained replay for
+     * the evicted key, and any concurrent replay of an older retained snapshot for the same type
+     * and instance key is suppressed as superseded.</p>
+     *
+     * @param <T> event type
+     * @param event Runtime-owned transition event to publish without retention, never {@code null}
+     * @param retentionKey non-null per-instance retention key to evict
+     */
+    public <T extends EventBus.TurboismEvent> void publishRuntimeEvictingRetained(
+            final T event, final Object retentionKey) {
+        final T value = Objects.requireNonNull(event, "event");
+        final RetainedEventKey key = RetainedEventKey.of(value.getClass(), retentionKey);
+        final long[] sequenceHolder = new long[1];
+        retainedRuntimeEvents.compute(key, (ignored, previous) -> {
+            sequenceHolder[0] = retainedPublicationOrder.incrementAndGet();
+            return null;
+        });
+        pipeline.publishRouted(value, key, sequenceHolder[0]);
+    }
+
+    /**
+     * Evicts a keyed retained observation without publishing a live event.
+     *
+     * @param eventType concrete event class of the retained entry, never {@code null}
+     * @param retentionKey non-null per-instance retention key to evict
+     */
+    public void evictRuntimeRetained(
+            final Class<? extends EventBus.TurboismEvent> eventType, final Object retentionKey) {
+        final RetainedEventKey key = RetainedEventKey.of(Objects.requireNonNull(eventType, "eventType"), retentionKey);
+        retainedRuntimeEvents.remove(key);
+    }
+
+    private RetainedRuntimeEvent retainRuntimeEvent(final RetainedEventKey key, final EventBus.TurboismEvent value) {
         return retainedRuntimeEvents.compute(
-                concreteType,
-                (ignored, previous) -> new RetainedRuntimeEvent(
-                        previous == null ? FIRST_RETAINED_SEQUENCE : previous.sequence() + 1L, order, value));
+                key,
+                (ignored, previous) ->
+                        new RetainedRuntimeEvent(key, retainedPublicationOrder.incrementAndGet(), value));
     }
 
     private void replayRetained(final EventSubscription<? extends EventBus.TurboismEvent> subscription) {
+        if (!subscription.replayRetained()) {
+            return;
+        }
         retainedRuntimeEvents.values().stream()
-                .sorted(Comparator.comparingLong(RetainedRuntimeEvent::order))
+                .sorted(Comparator.comparingLong(RetainedRuntimeEvent::sequence))
                 .forEach(retained -> {
                     final Class<?> concreteType = retained.event().getClass();
                     if (!subscription.active()
@@ -1166,7 +1222,7 @@ public final class RuntimeEventBroker {
                             || !publicRoutes.mayReceive(subscription.owner(), concreteType)) {
                         return;
                     }
-                    pipeline.enqueue(retained.event(), subscription, retained.sequence());
+                    pipeline.enqueue(retained.event(), subscription, retained.key(), retained.sequence());
                 });
     }
 
@@ -1364,7 +1420,7 @@ public final class RuntimeEventBroker {
         CLOSED
     }
 
-    private record RetainedRuntimeEvent(long sequence, long order, EventBus.TurboismEvent event) {}
+    private record RetainedRuntimeEvent(RetainedEventKey key, long sequence, EventBus.TurboismEvent event) {}
 
     /** Structured, contained failure raised while delivering one event subscriber. */
     public record SubscriberFailure(
