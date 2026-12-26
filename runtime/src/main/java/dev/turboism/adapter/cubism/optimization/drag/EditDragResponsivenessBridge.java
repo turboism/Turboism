@@ -116,6 +116,7 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
 
     private static final AtomicReference<EditDragResponsivenessBridge> ACTIVE_BRIDGE = new AtomicReference<>();
     private static volatile boolean configuredDefault;
+    private static volatile boolean preferenceEnabled = resolveEnabledByPreference();
 
     private final HostBindings host;
     private final DeformerSelectorAccelerator selectorAccelerator;
@@ -160,6 +161,7 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
     private long lastDragActivityNanos;
     private int insideReleaseDepth;
 
+    private volatile boolean hasPendingDeferred;
     private WeakReference<Object> pendingInspectorCtrl = EMPTY_OBJECT_REF;
     private WeakReference<Object> pendingInspectorPanel = EMPTY_OBJECT_REF;
     private WeakReference<Object> pendingDeformerSelector = EMPTY_OBJECT_REF;
@@ -244,10 +246,27 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
     /** Updates the persisted launcher preference default supplied by bootstrap admission. */
     public static void setConfiguredDefault(final boolean enabled) {
         configuredDefault = enabled;
+        refreshPreference();
+    }
+
+    /** Re-evaluates persisted preference and JVM overrides into the cached hot-path flag. */
+    public static boolean refreshPreference() {
+        final boolean enabled = resolveEnabledByPreference();
+        preferenceEnabled = enabled;
+        return enabled;
+    }
+
+    static void resetForTests() {
+        configuredDefault = false;
+        refreshPreference();
     }
 
     /** Returns whether persisted preference and JVM overrides enable drag responsiveness hooks. */
     public static boolean enabledByPreference() {
+        return preferenceEnabled;
+    }
+
+    private static boolean resolveEnabledByPreference() {
         try {
             final String explicit = System.getProperty(ENABLE_PROPERTY);
             if (explicit != null) {
@@ -276,6 +295,7 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
         if (active.get()) {
             throw new IllegalStateException(ALREADY_INSTALLED_MESSAGE);
         }
+        refreshPreference();
         final Properties properties = HostSlotRegistry.backingProperties();
         synchronized (properties) {
             for (final String key : propertyKeys()) {
@@ -595,13 +615,13 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
 
     boolean pumpLatestDragBeforeRender(final Object canvasWrapper) {
         preRenderDragCalls++;
-        if (closed
+        if (!canvasDragging
+                || preRenderPumpDepth > 0
+                || closed
                 || !active.get()
                 || !armed
                 || !enabledByPreference()
-                || !dispatchThreadCheck.getAsBoolean()
-                || !canvasDragging
-                || preRenderPumpDepth > 0) {
+                || !dispatchThreadCheck.getAsBoolean()) {
             return false;
         }
         try {
@@ -737,7 +757,7 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
     }
 
     boolean shouldElideCanvasRepaint(final Object widget) {
-        if (closed || !active.get() || !armed || !enabledByPreference() || widget == null || preRenderPumpDepth <= 0) {
+        if (preRenderPumpDepth <= 0 || widget == null || closed || !active.get() || !armed || !enabledByPreference()) {
             return false;
         }
         final Object suppressedCanvas;
@@ -893,7 +913,12 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
     }
 
     boolean shouldDeferInspector(final Object inspectorCtrl) {
-        if (closed || !active.get() || inspectorCtrl == null || !armed || !enabledByPreference()) {
+        if (closed
+                || !active.get()
+                || inspectorCtrl == null
+                || !armed
+                || !enabledByPreference()
+                || (!canvasDragging && !hasPendingDeferred)) {
             return false;
         }
         try {
@@ -905,11 +930,13 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
                     expired = dragState == DRAG_STATE_EXPIRED;
                     if (pendingInspectorCtrl.get() == inspectorCtrl) {
                         pendingInspectorCtrl = EMPTY_OBJECT_REF;
+                        hasPendingDeferred = hasPendingUpdatesLocked();
                     }
                     deferred = false;
                 } else {
                     expired = false;
                     pendingInspectorCtrl = retainWeak(pendingInspectorCtrl, inspectorCtrl);
+                    hasPendingDeferred = true;
                     inspectorDeferred++;
                     deferred = true;
                 }
@@ -926,7 +953,12 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
     }
 
     boolean shouldDeferInspectorApply(final Object inspectorPanel) {
-        if (closed || !active.get() || inspectorPanel == null || !armed || !enabledByPreference()) {
+        if (closed
+                || !active.get()
+                || inspectorPanel == null
+                || !armed
+                || !enabledByPreference()
+                || (!canvasDragging && !hasPendingDeferred)) {
             return false;
         }
         try {
@@ -938,11 +970,13 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
                     expired = dragState == DRAG_STATE_EXPIRED;
                     if (pendingInspectorPanel.get() == inspectorPanel) {
                         pendingInspectorPanel = EMPTY_OBJECT_REF;
+                        hasPendingDeferred = hasPendingUpdatesLocked();
                     }
                     deferred = false;
                 } else {
                     expired = false;
                     pendingInspectorPanel = retainWeak(pendingInspectorPanel, inspectorPanel);
+                    hasPendingDeferred = true;
                     inspectorApplyDeferred++;
                     deferred = true;
                 }
@@ -968,12 +1002,14 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
                 final int dragState = checkCanvasDraggingLocked(clockNanos.getAsLong());
                 if (dragState == DRAG_STATE_ACTIVE) {
                     pendingDeformerSelector = retainWeak(pendingDeformerSelector, selectorFactory);
+                    hasPendingDeferred = true;
                     deformerSelectorDeferred++;
                     return true;
                 }
                 expired = dragState == DRAG_STATE_EXPIRED;
                 if (pendingDeformerSelector.get() == selectorFactory) {
                     pendingDeformerSelector = EMPTY_OBJECT_REF;
+                    hasPendingDeferred = hasPendingUpdatesLocked();
                 }
             }
             if (expired) {
@@ -1013,10 +1049,13 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
                 || !enabledByPreference()) {
             return false;
         }
+        deformerPaletteEpoch.incrementAndGet();
+        if (!canvasDragging && !hasPendingDeferred) {
+            return false;
+        }
         final int bits = flags;
         final boolean syncChildren = (bits & DEFORMER_SYNC_BIT) != 0;
         final boolean skipExpand = (bits & DEFORMER_SKIP_EXPAND_BIT) != 0;
-        deformerPaletteEpoch.incrementAndGet();
         try {
             final boolean expired;
             final boolean deferred;
@@ -1029,6 +1068,7 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
                         hasPendingDeformerFlags = false;
                         pendingDeformerSyncChildren = false;
                         pendingDeformerSkipExpand = false;
+                        hasPendingDeferred = hasPendingUpdatesLocked();
                     }
                     deferred = false;
                 } else {
@@ -1045,6 +1085,7 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
                         pendingDeformerSyncChildren |= syncChildren;
                         pendingDeformerSkipExpand &= skipExpand;
                     }
+                    hasPendingDeferred = true;
                     deformerPaletteDeferred++;
                     deferred = true;
                 }
@@ -1183,6 +1224,7 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
             hasPendingDeformerFlags = false;
             pendingDeformerSyncChildren = false;
             pendingDeformerSkipExpand = false;
+            hasPendingDeferred = false;
         }
         if (inspectorCtrl == null && inspectorPanel == null && selectorFactory == null && deformerCtrl == null) {
             return;
@@ -1254,6 +1296,7 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
             hasPendingDeformerFlags = false;
             pendingDeformerSyncChildren = false;
             pendingDeformerSkipExpand = false;
+            hasPendingDeferred = false;
         }
         lastCursorComponent = EMPTY_COMPONENT_REF;
         lastCursorWindow = EMPTY_WINDOW_REF;
