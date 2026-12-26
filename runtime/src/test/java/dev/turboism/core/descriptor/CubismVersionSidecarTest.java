@@ -19,6 +19,7 @@ import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.jar.JarOutputStream;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -247,7 +248,7 @@ class CubismVersionSidecarTest {
     }
 
     @Test
-    void rejectsOversizedSymlinkEscapedAndDirectoryPythonSidecars() throws IOException {
+    void rejectsOversizedEscapedAndDirectoryPythonSidecars() throws IOException {
         final Path pluginsRoot = Files.createDirectories(temporary.resolve("confined-plugins"));
         final Path outsideDir = Files.createDirectories(temporary.resolve("outside-plugin"));
         final String validJson = """
@@ -275,10 +276,20 @@ class CubismVersionSidecarTest {
         final Read.Malformed dirEntry = assertInstanceOf(
                 Read.Malformed.class, CubismVersionSidecar.read(pluginsRoot, dirSidecarPlugin, PLUGIN_ID));
         assertEquals("CUBISM_SIDECAR_UNREADABLE", dirEntry.code());
+    }
+
+    @Test
+    void rejectsSymlinkedPythonSidecars() throws IOException {
+        final Path pluginsRoot = Files.createDirectories(temporary.resolve("confined-plugins"));
+        final Path outsideDir = Files.createDirectories(temporary.resolve("outside-plugin"));
+        final String validJson = """
+                {"format":"%s","plugin":"%s","supportedVersions":["5.3.05"]}
+                """.formatted(FORMAT, PLUGIN_ID);
+        Files.writeString(outsideDir.resolve(CubismVersionSidecar.PYTHON_ENTRY), validJson, StandardCharsets.UTF_8);
 
         // Symlinked sidecar file
         final Path symlinkFilePlugin = Files.createDirectories(pluginsRoot.resolve("symlink-file-py"));
-        Files.createSymbolicLink(
+        createSymbolicLinkOrSkip(
                 symlinkFilePlugin.resolve(CubismVersionSidecar.PYTHON_ENTRY),
                 outsideDir.resolve(CubismVersionSidecar.PYTHON_ENTRY));
         final Read.Malformed symlinkFile = assertInstanceOf(
@@ -287,10 +298,18 @@ class CubismVersionSidecarTest {
 
         // Symlinked plugin directory
         final Path symlinkDirPlugin = pluginsRoot.resolve("symlink-dir-py");
-        Files.createSymbolicLink(symlinkDirPlugin, outsideDir);
+        createSymbolicLinkOrSkip(symlinkDirPlugin, outsideDir);
         final Read.Malformed symlinkDir = assertInstanceOf(
                 Read.Malformed.class, CubismVersionSidecar.read(pluginsRoot, symlinkDirPlugin, PLUGIN_ID));
         assertEquals("CUBISM_SIDECAR_UNREADABLE", symlinkDir.code());
+    }
+
+    private static void createSymbolicLinkOrSkip(final Path link, final Path target) throws IOException {
+        try {
+            Files.createSymbolicLink(link, target);
+        } catch (UnsupportedOperationException | IOException | SecurityException unavailable) {
+            Assumptions.assumeTrue(false, "symbolic links are not creatable on this platform");
+        }
     }
 
     @ParameterizedTest(name = "dir:{0}")

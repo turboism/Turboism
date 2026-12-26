@@ -22,6 +22,7 @@ from pathlib import Path
 from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
+_WINDOWS_ERROR_PRIVILEGE_NOT_HELD = 1314
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT / "scripts" / "sdk-api"))
 
@@ -3519,7 +3520,12 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 external_sidecar = tmp_path / "external-sidecar.json"
                 external_sidecar.write_text(json.dumps(sidecar_doc), encoding="utf-8")
                 sidecar_path.unlink()
-                sidecar_path.symlink_to(external_sidecar)
+                try:
+                    sidecar_path.symlink_to(external_sidecar)
+                except OSError as exc:
+                    if getattr(exc, "winerror", None) != _WINDOWS_ERROR_PRIVILEGE_NOT_HELD:
+                        raise
+                    self.skipTest("symlinks are not creatable on this platform")
                 symlink_codes = {i.code for i in cli.validate_directory(cubism_dir)}
                 self.assertIn("ARCHIVE_SYMLINK", symlink_codes)
         finally:
