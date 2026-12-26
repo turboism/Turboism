@@ -142,7 +142,8 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
         try {
             if (request.command() == EditorFileCommand.OPEN)
                 permissions.require(WRITE_PERMISSION, "cubism.editor-command.open");
-            else if (request.command() == EditorFileCommand.REIMPORT_PSD)
+            else if (request.command() == EditorFileCommand.REIMPORT_PSD
+                    || request.command() == EditorFileCommand.IMPORT_MODEL_PART_PACKAGE)
                 permissions.require(WRITE_PERMISSION, "cubism.editor-command." + request.commandId());
             else if (request.command() == EditorFileCommand.EXPORT_VIDEO)
                 permissions.require(PermissionIds.TURBOISM_PROCESS, "cubism.editor-command." + request.commandId());
@@ -219,8 +220,11 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
         return switch (request.command()) {
             case SAVE_AS -> CubismOperation.SAVE_DOCUMENT_AS;
             case OPEN -> isPsdTarget(request, resolved) ? CubismOperation.IMPORT_PROJECT : null;
-            case IMPORT_SCENE_FROM_ANIMATION, IMPORT_MOTION, MODELING_TEMPLATE, REIMPORT_PSD ->
-                CubismOperation.IMPORT_PROJECT;
+            case IMPORT_SCENE_FROM_ANIMATION,
+                    IMPORT_MOTION,
+                    MODELING_TEMPLATE,
+                    REIMPORT_PSD,
+                    IMPORT_MODEL_PART_PACKAGE -> CubismOperation.IMPORT_PROJECT;
             case EXPORT_EMBEDDED_MODEL,
                     EXPORT_AS_TEMPLATE,
                     EXPORT_MOTION,
@@ -228,7 +232,8 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
                     EXPORT_VIDEO,
                     EXPORT_ANIMATED_GIF,
                     EXPORT_PNG_SEQUENCE,
-                    EXPORT_COLLECTED_ANIMATION -> CubismOperation.EXPORT_PROJECT;
+                    EXPORT_COLLECTED_ANIMATION,
+                    EXPORT_MODEL_PART_PACKAGE -> CubismOperation.EXPORT_PROJECT;
             case CSV_IMPORT_MODEL_IDS_PARAMETER -> CubismOperation.IMPORT_PARAMETER_VALUES;
             case CSV_EXPORT_MODEL_IDS_PARAMETER -> CubismOperation.EXPORT_PARAMETER_VALUES;
             case CSV_IMPORT_MODEL_IDS, CSV_EXPORT_MODEL_IDS, REPLACE_MODEL, REPLACE_MODEL_RESOURCE -> null;

@@ -1649,6 +1649,27 @@ final class PermissionCheckedModel implements CubismModel {
                     final String id, final dev.turboism.sdk.cubism.model.PartId parentId) {
                 return add(new dev.turboism.sdk.cubism.model.PartId(id), parentId);
             }
+
+            @Override
+            public dev.turboism.sdk.cubism.model.PartPackageSummary inspectPackage(
+                    final dev.turboism.sdk.ui.UserFileHandle sourceFile) {
+                return facade.partPackages().inspect(sourceFile);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.command.EditorCommandResult exportPackage(
+                    final dev.turboism.sdk.ui.UserFileHandle destination,
+                    final dev.turboism.sdk.cubism.command.EditorOverwritePolicy overwritePolicy,
+                    final dev.turboism.sdk.cubism.command.EditorModelPartPackageExportOptions options) {
+                return facade.partPackages().exportParts(destination, overwritePolicy, options);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.command.EditorCommandResult importPackage(
+                    final dev.turboism.sdk.ui.UserFileHandle sourceFile,
+                    final dev.turboism.sdk.cubism.command.EditorModelPartPackageImportOptions options) {
+                return facade.partPackages().importParts(sourceFile, options);
+            }
         };
     }
 

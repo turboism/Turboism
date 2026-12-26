@@ -280,6 +280,13 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
                 // scene pre-check and the native import on the EDT.
                 return operations.execute(command);
             }
+            if (command.command() == EditorFileCommand.EXPORT_MODEL_PART_PACKAGE
+                    || command.command() == EditorFileCommand.IMPORT_MODEL_PART_PACKAGE) {
+                // Part package export/import preflights file bounds, extension, and format build
+                // version off the EDT and brackets only host model reads, native serialization,
+                // GroupUndo mutation, and texture-input reset on the EDT.
+                return operations.execute(command);
+            }
             if (command.command() == EditorFileCommand.EXPORT_VIDEO) {
                 final VerifiedEditorFileCommandOperations.VideoRenderStaging staging =
                         onEdt(() -> operations.renderVideoFramesOnEdt(command));
@@ -293,6 +300,20 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
             reportFailure(command.commandId(), exception);
             return new EditorCommandResult(EditorCommandResult.Status.FAILED, command.commandId());
         }
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.model.PartPackageSummary inspectModelPartPackage(final Path sourceFile) {
+        Objects.requireNonNull(sourceFile, "sourceFile");
+        final VerifiedTypedEditorCommandOperations operations = typedFileCommands == null ? typed : typedFileCommands;
+        final VerifiedMemberResolver fileResolver = typedFileCommands == null ? resolver : fileCommandResolver;
+        if (operations == null || fileResolver == null) {
+            throw new UnsupportedOperationException("Part package inspection is not available");
+        }
+        if (!EditorFileCommand.IMPORT_MODEL_PART_PACKAGE.supports(fileResolver.cubismVersion())) {
+            throw new UnsupportedOperationException("Part package inspection is not supported on this Cubism version");
+        }
+        return operations.inspectModelPartPackage(sourceFile);
     }
 
     @Override

@@ -4,6 +4,9 @@ import dev.turboism.sdk.cubism.command.*;
 import dev.turboism.sdk.cubism.id.RawImageId;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
 import dev.turboism.sdk.cubism.model.CubismMocFormat;
+import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.cubism.model.PartPackageService;
+import dev.turboism.sdk.cubism.model.PartPackageSummary;
 import dev.turboism.sdk.ui.UserFileMode;
 import java.util.*;
 import java.util.concurrent.CancellationException;
@@ -30,6 +33,9 @@ final class McpDocumentFileDomain {
     static final String APPLY_MODELING_TEMPLATE = "turboism.documents.apply_modeling_template";
     static final String REPLACE_MODEL = "turboism.documents.replace_model";
     static final String REPLACE_MODEL_RESOURCE = "turboism.documents.replace_model_resource";
+    static final String EXPORT_PART_PACKAGE = "turboism.documents.export_part_package";
+    static final String IMPORT_PART_PACKAGE = "turboism.documents.import_part_package";
+    static final String INSPECT_PART_PACKAGE = "turboism.documents.inspect_part_package";
     static final int MAX_OPERATIONS = 128;
 
     private static final String PROVIDER_CAPABILITY = "cubism.editor-ui.top-menu";
@@ -39,6 +45,7 @@ final class McpDocumentFileDomain {
     private static final Set<String> CSV_EXTENSIONS = Set.of("csv");
     private static final Set<String> CAN3_EXTENSIONS = Set.of("can3");
     private static final Set<String> CMO3_EXTENSIONS = Set.of("cmo3");
+    private static final Set<String> CMP3_EXTENSIONS = Set.of("cmp3");
     private static final Set<String> MOC3_EXTENSIONS = Set.of("moc3");
     private static final Set<String> JSON_EXTENSIONS = Set.of("json");
     private static final Set<String> MOTION_IMPORT_EXTENSIONS = Set.of("json", "mtn");
@@ -48,6 +55,7 @@ final class McpDocumentFileDomain {
     private final McpExecutionBridge execution;
     private final Supplier<Map<String, Object>> state;
     private final McpDocumentLifecycleDomain documents;
+    private final Supplier<PartPackageService> partPackages;
     private final Map<Key, Job> jobs = new HashMap<>();
 
     McpDocumentFileDomain(
@@ -55,7 +63,7 @@ final class McpDocumentFileDomain {
             McpFileGrantDomain grants,
             McpExecutionBridge execution,
             Supplier<Map<String, Object>> state) {
-        this(commands, grants, execution, state, null);
+        this(commands, grants, execution, state, null, PartPackageService::unavailable);
     }
 
     McpDocumentFileDomain(
@@ -64,11 +72,22 @@ final class McpDocumentFileDomain {
             McpExecutionBridge execution,
             Supplier<Map<String, Object>> state,
             McpDocumentLifecycleDomain documents) {
+        this(commands, grants, execution, state, documents, PartPackageService::unavailable);
+    }
+
+    McpDocumentFileDomain(
+            EditorCommandService commands,
+            McpFileGrantDomain grants,
+            McpExecutionBridge execution,
+            Supplier<Map<String, Object>> state,
+            McpDocumentLifecycleDomain documents,
+            Supplier<PartPackageService> partPackages) {
         this.commands = Objects.requireNonNull(commands);
         this.grants = Objects.requireNonNull(grants);
         this.execution = Objects.requireNonNull(execution);
         this.state = Objects.requireNonNull(state);
         this.documents = documents;
+        this.partPackages = Objects.requireNonNull(partPackages);
     }
 
     McpToolCatalog tools() {
@@ -189,6 +208,31 @@ final class McpDocumentFileDomain {
                 CMO3_EXTENSIONS,
                 "authorized_replace_model_resource",
                 "Typed READ grant source model resource replacement on an animation track; no Undo.");
+        var exportPartPackage = fileTool(
+                EXPORT_PART_PACKAGE,
+                EditorFileCommand.EXPORT_MODEL_PART_PACKAGE,
+                CMP3_EXTENSIONS,
+                "authorized_export_part_package",
+                "Typed WRITE grant .cmp3 part package export from the active model; no disk persistence proof.");
+        var importPartPackage = fileTool(
+                IMPORT_PART_PACKAGE,
+                EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
+                CMP3_EXTENSIONS,
+                "authorized_import_part_package",
+                "Typed READ grant .cmp3 part package import into the active model under single native Undo without blocking modal dialogs.");
+        var inspectPartPackage = McpRegisteredTool.typed(
+                McpDocumentFileSchemas.definition(INSPECT_PART_PACKAGE),
+                McpOperationEffect.READ,
+                McpExecutionAffinity.DIRECT,
+                false,
+                McpVersionSupport.forFileCommand(
+                        PROVIDER_CAPABILITY,
+                        EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
+                        "inspect_part_package",
+                        McpOperationEffect.READ,
+                        "Typed READ grant .cmp3 part package preflight inspection without mutating the model."),
+                execution,
+                this::inspectPartPackage);
 
         return McpToolCatalog.of(List.of(
                 saveAs,
@@ -209,6 +253,9 @@ final class McpDocumentFileDomain {
                 applyModelingTemplate,
                 replaceModel,
                 replaceModelResource,
+                exportPartPackage,
+                importPartPackage,
+                inspectPartPackage,
                 result));
     }
 
@@ -218,9 +265,8 @@ final class McpDocumentFileDomain {
             Set<String> allowedExtensions,
             String operationName,
             String reason) {
-        McpExecutionAffinity affinity = command == EditorFileCommand.REIMPORT_PSD
-                ? McpExecutionAffinity.DIRECT
-                : McpExecutionAffinity.UI_THREAD;
+        McpExecutionAffinity affinity =
+                isOffEdtFileCommand(command) ? McpExecutionAffinity.DIRECT : McpExecutionAffinity.UI_THREAD;
         return McpRegisteredTool.typed(
                         McpDocumentFileSchemas.definition(toolName),
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
@@ -271,8 +317,8 @@ final class McpDocumentFileDomain {
             job.claimed = true;
         }
         try {
-            if (job.command == EditorFileCommand.REIMPORT_PSD) {
-                // Keep PSD staging and parsing off the Swing EDT; bracket only state admission and
+            if (isOffEdtFileCommand(job.command)) {
+                // Keep file staging and parsing off the Swing EDT; bracket only state admission and
                 // readback on the UI thread while VerifiedEditorCommandAdapter bounds native writes.
                 return execution.direct(() -> {
                     runOffEdtFileCommand(job);
@@ -364,6 +410,12 @@ final class McpDocumentFileDomain {
         };
     }
 
+    private static boolean isOffEdtFileCommand(EditorFileCommand command) {
+        return command == EditorFileCommand.REIMPORT_PSD
+                || command == EditorFileCommand.EXPORT_MODEL_PART_PACKAGE
+                || command == EditorFileCommand.IMPORT_MODEL_PART_PACKAGE;
+    }
+
     private static boolean expectsUnchangedModelState(EditorFileCommand command, boolean useDocumentSnapshot) {
         if (useDocumentSnapshot) return false;
         return switch (command) {
@@ -372,7 +424,8 @@ final class McpDocumentFileDomain {
                     CSV_EXPORT_MODEL_IDS_PARAMETER,
                     EXPORT_AS_TEMPLATE,
                     EXPORT_EMBEDDED_MODEL,
-                    EXPORT_PHYSICS_SETTINGS -> true;
+                    EXPORT_PHYSICS_SETTINGS,
+                    EXPORT_MODEL_PART_PACKAGE -> true;
             default -> false;
         };
     }
@@ -459,6 +512,27 @@ final class McpDocumentFileDomain {
                             .toList();
                 }
                 yield Optional.of(new EditorPsdReimportOptions(mode, rawImageIds));
+            }
+            case EXPORT_MODEL_PART_PACKAGE -> {
+                var rawList = (List<Object>) args.get("partIds");
+                if (rawList == null || rawList.isEmpty()) {
+                    throw new IllegalArgumentException("partIds must be non-empty");
+                }
+                List<PartId> partIds =
+                        rawList.stream().map(id -> new PartId((String) id)).toList();
+                boolean includeDescendants = booleanArg(args, "includeDescendants", true);
+                yield Optional.of(new EditorModelPartPackageExportOptions(partIds, includeDescendants));
+            }
+            case IMPORT_MODEL_PART_PACKAGE -> {
+                Optional<PartId> targetParentPartId =
+                        args.containsKey("targetParentPartId") && args.get("targetParentPartId") != null
+                                ? Optional.of(new PartId((String) args.get("targetParentPartId")))
+                                : Optional.empty();
+                var policy = args.containsKey("conflictPolicy") && args.get("conflictPolicy") != null
+                        ? EditorModelPartPackageImportOptions.ConflictPolicy.valueOf(
+                                (String) args.get("conflictPolicy"))
+                        : EditorModelPartPackageImportOptions.ConflictPolicy.MERGE_COMPATIBLE;
+                yield Optional.of(new EditorModelPartPackageImportOptions(targetParentPartId, policy));
             }
             default -> Optional.empty();
         };
@@ -785,6 +859,41 @@ final class McpDocumentFileDomain {
             job.code = code;
             job.nativeStatus = nativeStatus;
             job.after = after;
+        }
+    }
+
+    private Map<String, Object> inspectPartPackage(Map<String, Object> args) {
+        String session = McpRequestRegistry.currentSessionId();
+        if (session.isBlank()) {
+            return McpWriteResults.envelope(Map.of("ok", false, "error", "SESSION_REQUIRED"));
+        }
+        PartPackageService service = partPackages.get();
+        if (service == null || !service.isAvailable()) {
+            return McpWriteResults.envelope(Map.of("ok", false, "error", "UNAVAILABLE"));
+        }
+        try (var grant =
+                grants.consume(session, (String) args.get("grantId"), UserFileMode.READ, CMP3_EXTENSIONS, false)) {
+            PartPackageSummary summary = service.inspect(grant.handle());
+            var data = new LinkedHashMap<String, Object>();
+            data.put("ok", true);
+            data.put("formatBuildVersion", summary.formatBuildVersion());
+            data.put("hostFormatBuildVersion", summary.hostFormatBuildVersion());
+            data.put("compatibleWithHost", summary.compatibleWithHost());
+            data.put("objectCount", summary.objectCount());
+            data.put("partCount", summary.partCount());
+            data.put("deformerCount", summary.deformerCount());
+            data.put("parameterCount", summary.parameterCount());
+            data.put("modelImageCount", summary.modelImageCount());
+            data.put("rawImageCount", summary.rawImageCount());
+            data.put("textureAtlasCount", summary.textureAtlasCount());
+            data.put("brushCount", summary.brushCount());
+            data.put("partIds", summary.partIds().stream().map(PartId::value).toList());
+            data.put("parameterIds", summary.parameterIds());
+            return McpWriteResults.envelope(data);
+        } catch (IllegalArgumentException | UnsupportedOperationException failure) {
+            return McpWriteResults.envelope(Map.of("ok", false, "error", "ADMISSION_REJECTED"));
+        } catch (RuntimeException failure) {
+            return McpWriteResults.envelope(Map.of("ok", false, "error", "INSPECT_FAILED"));
         }
     }
 

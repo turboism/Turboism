@@ -320,6 +320,41 @@ public final class EditorFileCommandsVerificationManifest {
         throw new IllegalArgumentException("host artifact is not a reviewed Cubism editor-file-commands artifact");
     }
 
+    /** Verified selector aliases required for modal-free {@code .cmp3} part package inspection, export, and import. */
+    public static final Set<String> PART_PACKAGE_ALIASES = Set.of(
+            "cubism.editor-command.file.part-package.constants-instance",
+            "cubism.editor-command.file.part-package.file-extension",
+            "cubism.editor-command.file.part-package.format-version",
+            "cubism.editor-command.file.part-package.app-current-edit-mode",
+            "cubism.editor-command.file.part-package.app-reset-texture-input",
+            "cubism.editor-command.file.part-package.edit-mode-main",
+            "cubism.editor-command.file.part-package.edit-mode-selector",
+            "cubism.editor-command.file.part-package.selector-selected-objects",
+            "cubism.editor-command.file.part-package.selector-clear",
+            "cubism.editor-command.file.part-package.selector-add",
+            "cubism.editor-command.file.part-package.part-source",
+            "cubism.editor-command.file.part-package.part-all-descendants",
+            "cubism.editor-command.file.part-package.data-class",
+            "cubism.editor-command.file.part-package.data-companion",
+            "cubism.editor-command.file.part-package.data-copy-objects",
+            "cubism.editor-command.file.part-package.data-params-copied",
+            "cubism.editor-command.file.part-package.data-target-deformers",
+            "cubism.editor-command.file.part-package.data-params-deformers",
+            "cubism.editor-command.file.part-package.data-model-images",
+            "cubism.editor-command.file.part-package.data-raw-images",
+            "cubism.editor-command.file.part-package.data-texture-atlases",
+            "cubism.editor-command.file.part-package.data-brushes",
+            "cubism.editor-command.file.part-package.companion-export",
+            "cubism.editor-command.file.part-package.companion-import",
+            "cubism.editor-command.file.part-package.clipboard-context-create",
+            "cubism.editor-command.file.part-package.serializer-instance",
+            "cubism.editor-command.file.part-package.serializer-compress-fast",
+            "cubism.editor-command.file.part-package.serializer-write-file",
+            "cubism.editor-command.file.part-package.serializer-read-file",
+            "cubism.editor-command.file.part-package.serializer-read-xml",
+            "cubism.editor-command.file.part-package.serialize-def-instance",
+            "cubism.editor-command.file.part-package.serialize-def-version-key");
+
     private static PinnedVerifiedResolverWorkflow.Manifest manifest(
             String verificationId, String version, String profile, long size, String artifactSha256, String sliceId) {
         final java.util.HashSet<String> aliases = new java.util.HashSet<>(REQUIRED_ALIASES);
@@ -329,6 +364,7 @@ public final class EditorFileCommandsVerificationManifest {
         aliases.addAll(EXPORT_MEDIA_AUDIO_ALIASES);
         aliases.addAll(CREATE_SCENE_FROM_SOUNDS_ALIASES);
         aliases.addAll(EXPORT_COLLECTED_ANIMATION_ALIASES);
+        aliases.addAll(PART_PACKAGE_ALIASES);
         if (version.compareTo("5.0.03") >= 0) {
             aliases.addAll(IMPORT_SCENE_ALIASES);
         }

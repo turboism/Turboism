@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.id.RawImageId;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
+import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.cubism.model.PartPackageService;
+import dev.turboism.sdk.cubism.model.PartPackageSummary;
 import dev.turboism.sdk.ui.UserFileHandle;
 import dev.turboism.sdk.ui.UserFileHandleState;
 import dev.turboism.sdk.ui.UserFileLifetime;
@@ -290,6 +293,110 @@ class EditorFileCommandRequestTest {
                         read,
                         EditorOverwritePolicy.REJECT_EXISTING,
                         Optional.of(new EditorModelTrackSelectionOptions(EditorModelTrackTarget.first()))));
+    }
+
+    @Test
+    void partPackageCommandsValidateModesOptionsAndSummary() {
+        assertEquals(UserFileMode.WRITE, EditorFileCommand.EXPORT_MODEL_PART_PACKAGE.mode());
+        assertEquals("export.model.part.package", EditorFileCommand.EXPORT_MODEL_PART_PACKAGE.id());
+        assertTrue(EditorFileCommand.EXPORT_MODEL_PART_PACKAGE.supports("5.0.00"));
+        assertTrue(EditorFileCommand.EXPORT_MODEL_PART_PACKAGE.supports("5.3.05"));
+
+        assertEquals(UserFileMode.READ, EditorFileCommand.IMPORT_MODEL_PART_PACKAGE.mode());
+        assertEquals("import.model.part.package", EditorFileCommand.IMPORT_MODEL_PART_PACKAGE.id());
+        assertTrue(EditorFileCommand.IMPORT_MODEL_PART_PACKAGE.supports("5.0.00"));
+        assertTrue(EditorFileCommand.IMPORT_MODEL_PART_PACKAGE.supports("5.3.05"));
+
+        UserFileHandle read = handle(UserFileMode.READ, UserFileHandleState.ACTIVE, false);
+        UserFileHandle write = handle(UserFileMode.WRITE, UserFileHandleState.ACTIVE, false);
+        UserFileHandle bundleWrite = handle(UserFileMode.WRITE, UserFileHandleState.ACTIVE, true);
+
+        PartId partA = new PartId("PartA");
+        PartId partB = new PartId("PartB");
+        EditorModelPartPackageExportOptions exportOpts =
+                new EditorModelPartPackageExportOptions(List.of(partA, partB), true);
+        EditorModelPartPackageImportOptions importOpts = new EditorModelPartPackageImportOptions(
+                Optional.of(partA), EditorModelPartPackageImportOptions.ConflictPolicy.FAIL_ON_ID_CONFLICT);
+
+        assertTrue(exportOpts.supports(EditorFileCommand.EXPORT_MODEL_PART_PACKAGE));
+        assertTrue(importOpts.supports(EditorFileCommand.IMPORT_MODEL_PART_PACKAGE));
+
+        EditorFileCommandRequest exportReq = new EditorFileCommandRequest(
+                EditorFileCommand.EXPORT_MODEL_PART_PACKAGE,
+                write,
+                EditorOverwritePolicy.REPLACE_EXISTING,
+                Optional.of(exportOpts));
+        assertEquals(Optional.of(exportOpts), exportReq.options());
+
+        EditorFileCommandRequest importReq = new EditorFileCommandRequest(
+                EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
+                read,
+                EditorOverwritePolicy.REJECT_EXISTING,
+                Optional.of(importOpts));
+        assertEquals(Optional.of(importOpts), importReq.options());
+
+        // Reject invalid export/import options and mismatched commands/grants
+        assertThrows(IllegalArgumentException.class, () -> new EditorModelPartPackageExportOptions(List.of(), true));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorModelPartPackageExportOptions(List.of(partA, partA), true));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorFileCommandRequest(
+                        EditorFileCommand.EXPORT_MODEL_PART_PACKAGE,
+                        read,
+                        EditorOverwritePolicy.REJECT_EXISTING,
+                        Optional.of(exportOpts)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorFileCommandRequest(
+                        EditorFileCommand.EXPORT_MODEL_PART_PACKAGE,
+                        bundleWrite,
+                        EditorOverwritePolicy.REJECT_EXISTING,
+                        Optional.of(exportOpts)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorFileCommandRequest(
+                        EditorFileCommand.EXPORT_MODEL_PART_PACKAGE,
+                        write,
+                        EditorOverwritePolicy.REJECT_EXISTING,
+                        Optional.of(importOpts)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorFileCommandRequest(
+                        EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
+                        write,
+                        EditorOverwritePolicy.REJECT_EXISTING,
+                        Optional.of(importOpts)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new EditorFileCommandRequest(
+                        EditorFileCommand.IMPORT_MODEL_PART_PACKAGE,
+                        read,
+                        EditorOverwritePolicy.REJECT_EXISTING,
+                        Optional.of(exportOpts)));
+
+        // PartPackageSummary validation
+        PartPackageSummary summary =
+                new PartPackageSummary(50000L, 50300, true, 3, 1, 1, 2, 1, 0, 1, 0, List.of(partA), List.of("ParamX"));
+        assertTrue(summary.compatibleWithHost());
+        assertEquals(List.of(partA), summary.partIds());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new PartPackageSummary(50000L, 50300, true, -1, 0, 0, 0, 0, 0, 0, 0, List.of(), List.of()));
+
+        // PartPackageService.unavailable() sentinel
+        PartPackageService unavailable = PartPackageService.unavailable();
+        assertEquals(false, unavailable.isAvailable());
+        assertThrows(UnsupportedOperationException.class, () -> unavailable.inspect(read));
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                unavailable
+                        .exportParts(write, EditorOverwritePolicy.REJECT_EXISTING, exportOpts)
+                        .status());
+        assertEquals(
+                EditorCommandResult.Status.UNAVAILABLE,
+                unavailable.importParts(read, importOpts).status());
     }
 
     private static UserFileHandle handle(final UserFileMode mode, final UserFileHandleState state) {
