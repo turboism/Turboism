@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -102,7 +102,7 @@ public final class NativeUndoManagerTransformer implements TargetedClassFileTran
      * @param ownerInternalName JVM internal name of the verified {@code CUndoManager} class
      * @param targets exact method targets to instrument on {@code ownerInternalName}
      * @param expectedClassLoader defining loader to match, or {@code null} to match any loader
-     * @param callbackKey system-property key holding the loader-neutral {@link BiConsumer}
+     * @param callbackKey system-property key holding the loader-neutral {@link BiPredicate}
      */
     public NativeUndoManagerTransformer(
             final String ownerInternalName,

@@ -27,7 +27,7 @@ public final class TextureAtlasLifecycleEvents {
     public void attachEventBroker(final RuntimeEventBroker broker) {
         final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
         synchronized (this) {
-            if (eventBroker != null && eventBroker != value) {
+            if (eventBroker != null && eventBroker != value && !eventBroker.isSynchronousOnly()) {
                 throw new IllegalStateException("Texture-atlas lifecycle events already belong to another broker.");
             }
             eventBroker = value;

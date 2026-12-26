@@ -515,15 +515,6 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
         return coordinators.textureAtlasAutoLayoutDispatch();
     }
 
-    /**
-     * @return the synchronous lifecycle veto the verified native automatic-layout entry consults
-     *     before the host packs; a {@code true} decision skips the native layout entirely
-     */
-    @Override
-    public java.util.function.Predicate<Object> textureAtlasNativeLayoutVeto() {
-        return coordinators.textureAtlasNativeLayoutVeto();
-    }
-
     /** @return the runtime-owned texture-atlas automatic-layout selection state. */
     public dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutSelection textureAtlasSelection() {
         return coordinators.textureAtlasSelection();
@@ -606,7 +597,6 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
                 textureAtlasEditorSession(),
                 textureAtlasAlgorithms(),
                 textureAtlasAutoLayoutDispatch(),
-                textureAtlasNativeLayoutVeto(),
                 coordinators::attachEventBroker);
     }
 

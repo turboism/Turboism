@@ -287,13 +287,6 @@ public sealed interface RuntimeHostAdapterAccess permits HostSession, SessionRun
      *     {@code false} result defers to the host's own packing
      */
     java.util.function.BooleanSupplier textureAtlasAutoLayoutDispatch();
-
-    /**
-     * @return the synchronous lifecycle veto the verified native texture-atlas automatic-layout
-     *     entry consults before the host packs; a {@code true} decision skips the whole native
-     *     layout instead of only deferring to it
-     */
-    java.util.function.Predicate<Object> textureAtlasNativeLayoutVeto();
 }
 
 /** Non-closeable adapter view used when lifecycle ownership remains with bootstrap ingress. */
@@ -349,7 +342,6 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     private final dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutAlgorithmRegistry
             textureAtlasAlgorithms;
     private final java.util.function.BooleanSupplier textureAtlasAutoLayoutDispatch;
-    private final java.util.function.Predicate<Object> textureAtlasNativeLayoutVeto;
     private final java.util.function.Consumer<dev.turboism.core.event.RuntimeEventBroker> attachEventBroker;
 
     SessionRuntimeHostAdapterAccess(
@@ -403,7 +395,6 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
             final dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasLayoutAlgorithmRegistry
                     textureAtlasAlgorithms,
             final java.util.function.BooleanSupplier textureAtlasAutoLayoutDispatch,
-            final java.util.function.Predicate<Object> textureAtlasNativeLayoutVeto,
             final java.util.function.Consumer<dev.turboism.core.event.RuntimeEventBroker> attachEventBroker) {
         this.adapters = java.util.Objects.requireNonNull(adapters, "adapters");
         this.cubismEditorVersion = java.util.Objects.requireNonNull(cubismEditorVersion, "cubismEditorVersion");
@@ -468,8 +459,6 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
                 java.util.Objects.requireNonNull(textureAtlasAlgorithms, "textureAtlasAlgorithms");
         this.textureAtlasAutoLayoutDispatch =
                 java.util.Objects.requireNonNull(textureAtlasAutoLayoutDispatch, "textureAtlasAutoLayoutDispatch");
-        this.textureAtlasNativeLayoutVeto =
-                java.util.Objects.requireNonNull(textureAtlasNativeLayoutVeto, "textureAtlasNativeLayoutVeto");
         this.attachEventBroker = java.util.Objects.requireNonNull(attachEventBroker, "attachEventBroker");
     }
 
@@ -724,10 +713,5 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     @Override
     public java.util.function.BooleanSupplier textureAtlasAutoLayoutDispatch() {
         return textureAtlasAutoLayoutDispatch;
-    }
-
-    @Override
-    public java.util.function.Predicate<Object> textureAtlasNativeLayoutVeto() {
-        return textureAtlasNativeLayoutVeto;
     }
 }

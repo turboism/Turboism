@@ -21,6 +21,37 @@ public final class TextureAtlasLayoutCoordinator implements AutoCloseable {
     private String lastObservedAtlasId;
     private boolean closed;
 
+    /**
+     * Returns the lifecycle publisher this coordinator owns.
+     *
+     * <p>The native-entry dispatcher shares this instance, so one broker attachment serves the
+     * automatic-layout phases, the apply phases and the synchronous native-entry veto.</p>
+     *
+     * @return the session texture-atlas lifecycle publisher, never {@code null}
+     */
+    public TextureAtlasLifecycleEvents lifecycleEvents() {
+        return lifecycleEvents;
+    }
+
+    /**
+     * Returns the synchronous veto the verified native automatic-layout entry consults before the
+     * host packs the atlas.
+     *
+     * <p>The verified host hook publishes this predicate into its loader-neutral slot. A
+     * {@code TextureAtlasLifecycleEvent.BeforeVeto} subscriber that cancels keeps the current UV
+     * arrangement: the entry returns without laying out, so neither a plugin algorithm nor the
+     * host's own packing runs. The entry reports {@code AUTO_LAYOUT} without an algorithm because
+     * the host entry itself selects none; the layout dispatcher reports the selected algorithm
+     * when a plugin algorithm is in play.</p>
+     *
+     * @return the native-entry veto, never {@code null}
+     */
+    public java.util.function.Predicate<Object> nativeLayoutVeto() {
+        return ignored -> lifecycleEvents
+                .veto(TextureAtlasLifecycleEvent.Operation.AUTO_LAYOUT, Optional.empty())
+                .isPresent();
+    }
+
     /** Attaches the session broker used for runtime-owned texture-atlas observations. */
     public synchronized void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
         lifecycleEvents.attachEventBroker(broker);
