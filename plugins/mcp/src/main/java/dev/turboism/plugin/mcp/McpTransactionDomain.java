@@ -661,6 +661,7 @@ final class McpTransactionDomain {
         return false;
     }
 
+    // deepCopy preserves Map<String, Object> structure for map inputs.
     @SuppressWarnings("unchecked")
     private static Map<String, Object> immutableCopyMap(final Map<String, Object> map) {
         return (Map<String, Object>) deepCopy(map);
@@ -765,6 +766,7 @@ final class McpTransactionDomain {
         }
 
         @Override
+        // Registered MCP tool descriptor schema maps always have String keys.
         @SuppressWarnings("unchecked")
         public Optional<ToolDescriptor> descriptor(final String name) {
             final McpRegisteredTool registration;

@@ -636,6 +636,7 @@ final class PublicEventRouteCatalog {
             throw new IllegalArgumentException(
                     "Public event payload type must be a final shared SDK event record: " + eventType);
         }
+        // isAssignableFrom(type) verifies TurboismEvent subtype before narrowing.
         @SuppressWarnings("unchecked")
         final Class<? extends EventBus.TurboismEvent> eventClass = (Class<? extends EventBus.TurboismEvent>) type;
         return eventClass;

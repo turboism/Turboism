@@ -331,6 +331,7 @@ public final class RuntimeTextureAtlasEditorSession implements TextureAtlasEdito
                 safeInvoke(current.resolver(), "cubism.texture-atlas.texture-manager.atlases", managerOpt.get());
         if (!(rawAtlases instanceof List<?> list)) return -1;
         try {
+            // Verified host texture-atlas list is narrowed to mutable List<Object>.
             @SuppressWarnings("unchecked")
             final List<Object> mutable = (List<Object>) list;
             mutable.add(newAtlas);

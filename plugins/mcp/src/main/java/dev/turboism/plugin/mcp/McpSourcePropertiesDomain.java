@@ -139,6 +139,7 @@ final class McpSourcePropertiesDomain {
                 if (!(map.get("properties") instanceof Map<?, ?> rawProps) || rawProps.isEmpty()) {
                     throw new IllegalArgumentException("properties must be a non-empty object");
                 }
+                // Validated MCP source-properties JSON object always has String keys.
                 @SuppressWarnings("unchecked")
                 final Map<String, Object> props = (Map<String, Object>) rawProps;
                 if (KIND_WARP_DEFORMER.equals(kind) && props.containsKey(McpDeformerInspector.MODE)) {

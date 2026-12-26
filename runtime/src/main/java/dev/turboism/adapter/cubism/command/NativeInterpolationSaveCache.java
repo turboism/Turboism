@@ -86,6 +86,7 @@ final class NativeInterpolationSaveCache {
         }
     }
 
+    // instanceof List<?> verifies the native cache collection before narrowing to List<Object>.
     @SuppressWarnings("unchecked")
     private static List<Object> list(Object value) {
         if (!(value instanceof List<?> result)) throw new IllegalStateException("Expected native cache collection.");

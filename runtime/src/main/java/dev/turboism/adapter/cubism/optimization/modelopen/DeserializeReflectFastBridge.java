@@ -146,6 +146,7 @@ public final class DeserializeReflectFastBridge {
      * @return newly created instance
      * @throws Throwable any exception thrown by the constructor or {@link Class#newInstance()}
      */
+    // Fallback preserves exact Class.newInstance() exception semantics of the host deserializer.
     @SuppressWarnings("deprecation")
     public static Object newInstance(final Class<?> type) throws Throwable {
         if (type == null) {
