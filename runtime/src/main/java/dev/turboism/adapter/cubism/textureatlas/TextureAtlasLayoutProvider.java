@@ -23,6 +23,23 @@ public interface TextureAtlasLayoutProvider {
     ApplyOutcome apply(TextureAtlasAuthoringState expected, TextureAtlasLayoutPlan plan);
 
     /**
+     * Applies a validated layout plan after the coordinator has already verified {@code verifiedCurrent}
+     * against {@code expected}. Providers that retain a verified host projection may reuse it here
+     * instead of re-projecting the entire model.
+     *
+     * @param expected the authoring state the plan was validated against
+     * @param verifiedCurrent the freshly verified current authoring state observed by the coordinator
+     * @param plan the complete atlas plan to apply
+     * @return how the apply ended
+     */
+    default ApplyOutcome applyVerified(
+            final TextureAtlasAuthoringState expected,
+            final TextureAtlasAuthoringState verifiedCurrent,
+            final TextureAtlasLayoutPlan plan) {
+        return apply(verifiedCurrent, plan);
+    }
+
+    /**
      * Attaches the session broker used for runtime-owned texture-atlas observations.
      *
      * <p>A provider that captures host data models forwards the broker to its capture, so an

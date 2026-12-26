@@ -122,6 +122,368 @@ class TextureAtlasAuthoringOutlinesTest {
         assertNull(TextureAtlasAuthoringOutlines.read(resolver(), manager, image));
     }
 
+    @Test
+    void differentialSuiteMatchesAreaCsgBaselineAcrossTopologies() throws Exception {
+        final VerifiedMemberResolver resolver = resolver();
+        final int width = 200;
+        final int height = 200;
+
+        // 1. Single planar mesh completely inside image bounds
+        assertFastMatchesBaseline(
+                "single-inside",
+                resolver,
+                new AffineTransform(),
+                width,
+                height,
+                List.of(buildGridMesh(20, 20, 140, 140, 8, 8, false, false, false)));
+
+        // 2. Multiple disjoint ArtMeshes sharing the same image
+        assertFastMatchesBaseline(
+                "multi-disjoint",
+                resolver,
+                new AffineTransform(),
+                width,
+                height,
+                List.of(
+                        buildGridMesh(10, 10, 50, 50, 4, 4, false, false, false),
+                        buildGridMesh(120, 110, 60, 60, 4, 4, false, false, false)));
+
+        // 3. Multiple overlapping ArtMeshes sharing the same image
+        assertFastMatchesBaseline(
+                "multi-overlapping",
+                resolver,
+                new AffineTransform(),
+                width,
+                height,
+                List.of(
+                        buildGridMesh(20, 20, 100, 100, 5, 5, false, false, false),
+                        buildGridMesh(70, 60, 100, 100, 5, 5, false, false, false)));
+
+        // 4. Mesh with internal hole (conservatively filled)
+        assertFastMatchesBaseline(
+                "internal-hole",
+                resolver,
+                new AffineTransform(),
+                width,
+                height,
+                List.of(buildGridMesh(20, 20, 160, 160, 8, 8, true, false, false)));
+
+        // 5. Mesh with overhanging hole that opens into a notch at y=0
+        final FakeArtMeshSource openNotch = buildOpenNotchOverhangMesh();
+        assertFastMatchesBaseline(
+                "overhanging-hole-open-notch", resolver, new AffineTransform(), width, height, List.of(openNotch));
+
+        // 6. Concave overhanging ring that splits into two disjoint components along x=0
+        final FakeArtMeshSource splitConcave = buildConcaveSplitOverhangMesh();
+        assertFastMatchesBaseline(
+                "concave-split-overhang", resolver, new AffineTransform(), width, height, List.of(splitConcave));
+
+        // 7. Reversed-winding (all CW) and mixed CW/CCW winding triangles + zero-area degenerate triangles
+        assertFastMatchesBaseline(
+                "mixed-winding-and-degenerate",
+                resolver,
+                new AffineTransform(),
+                width,
+                height,
+                List.of(buildGridMesh(15, 15, 150, 150, 6, 6, false, true, true)));
+
+        // 8. Non-manifold pinch vertex (two quads touching at a single shared corner vertex)
+        final float[] pinchXy = {
+            20f,
+            20f,
+            60f,
+            20f,
+            60f,
+            60f,
+            20f,
+            60f, // quad 1
+            100f,
+            60f,
+            100f,
+            100f,
+            60f,
+            100f // quad 2 sharing vertex 2 (60, 60)
+        };
+        final int[] pinchIdx = {0, 1, 2, 0, 2, 3, 2, 4, 5, 2, 5, 6};
+        assertFastMatchesBaseline(
+                "non-manifold-pinch-vertex",
+                resolver,
+                new AffineTransform(),
+                width,
+                height,
+                List.of(new FakeArtMeshSource(pinchXy, pinchIdx)));
+
+        // 9. Folded / duplicate same-orientation overlapping triangles
+        final float[] foldedXy = {20f, 20f, 120f, 20f, 120f, 120f, 20f, 120f, 70f, 70f};
+        final int[] foldedIdx = {
+            0,
+            1,
+            2,
+            0,
+            2,
+            3, // base quad
+            0,
+            1,
+            4 // overlapping triangle sharing edge 0->1 in same orientation
+        };
+        assertFastMatchesBaseline(
+                "folded-same-orientation",
+                resolver,
+                new AffineTransform(),
+                width,
+                height,
+                List.of(new FakeArtMeshSource(foldedXy, foldedIdx)));
+
+        // 10. Self-intersecting ribbon (two crossing disconnected triangles in one ArtMesh)
+        final float[] crossXy = {
+            20f, 40f, 160f, 40f, 160f, 80f, 20f, 80f, // horizontal bar
+            70f, 10f, 110f, 10f, 110f, 150f, 70f, 150f // vertical bar crossing horizontal bar
+        };
+        final int[] crossIdx = {0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7};
+        assertFastMatchesBaseline(
+                "self-intersecting-crossing-bars",
+                resolver,
+                new AffineTransform(),
+                width,
+                height,
+                List.of(new FakeArtMeshSource(crossXy, crossIdx)));
+    }
+
+    @Test
+    void largeMeshColdBenchmarkOutperformsAreaCsgBaselineAndRegressionCatchesFallback() {
+        final VerifiedMemberResolver resolver = resolver();
+        final int width = 1024;
+        final int height = 1024;
+        // 100x100 quads with internal hole (>15,000 triangles)
+        final FakeArtMeshSource largeMesh = buildGridMesh(40, 40, 920, 920, 100, 100, true, false, false);
+        assertTrue(largeMesh.indices().length / 3 > 15_000);
+        final FakeImage image = new FakeImage("img-large", new AffineTransform(), width, height);
+        final Map<String, List<FakeArtMeshSource>> uses = Map.of("img-large", List.of(largeMesh));
+
+        // Brief JIT warmup on a small mesh
+        final FakeArtMeshSource warmupMesh = buildGridMesh(10, 10, 100, 100, 8, 8, false, false, false);
+        final FakeImage warmupImage = new FakeImage("img-warm", new AffineTransform(), 200, 200);
+        final Map<String, List<FakeArtMeshSource>> warmUses = Map.of("img-warm", List.of(warmupMesh));
+        for (int i = 0; i < 3; i++) {
+            TextureAtlasAuthoringOutlines.read(resolver, warmUses, warmupImage, 200, 200, true);
+            TextureAtlasAuthoringOutlines.read(resolver, warmUses, warmupImage, 200, 200, false);
+        }
+
+        // Take median of 3 trials so a single GC pause in a busy CI JVM cannot flake the assertion.
+        final int trials = 3;
+        final long[] fastTimes = new long[trials];
+        final long[] fastAllocs = new long[trials];
+        final long[] baseTimes = new long[trials];
+        final long[] baseAllocs = new long[trials];
+        TextureAtlasOutline fastOutline = null;
+        TextureAtlasOutline baseOutline = null;
+        for (int t = 0; t < trials; t++) {
+            final long fastAllocBefore = currentThreadAllocatedBytes();
+            final long fastStart = System.nanoTime();
+            fastOutline = TextureAtlasAuthoringOutlines.read(resolver, uses, image, width, height, true);
+            fastTimes[t] = System.nanoTime() - fastStart;
+            fastAllocs[t] = currentThreadAllocatedBytes() - fastAllocBefore;
+
+            final long baseAllocBefore = currentThreadAllocatedBytes();
+            final long baseStart = System.nanoTime();
+            baseOutline = TextureAtlasAuthoringOutlines.read(resolver, uses, image, width, height, false);
+            baseTimes[t] = System.nanoTime() - baseStart;
+            baseAllocs[t] = currentThreadAllocatedBytes() - baseAllocBefore;
+        }
+        java.util.Arrays.sort(fastTimes);
+        java.util.Arrays.sort(fastAllocs);
+        java.util.Arrays.sort(baseTimes);
+        java.util.Arrays.sort(baseAllocs);
+        final long fastElapsedNs = fastTimes[trials / 2];
+        final long fastAllocBytes = fastAllocs[trials / 2];
+        final long baseElapsedNs = baseTimes[trials / 2];
+        final long baseAllocBytes = baseAllocs[trials / 2];
+
+        assertNotNull(fastOutline);
+        assertNotNull(baseOutline);
+        assertOutlinesEquivalent("large-mesh", fastOutline, baseOutline);
+
+        // Fast half-edge path must be dramatically faster and allocate far less than Area CSG.
+        assertTrue(
+                fastElapsedNs * 4 < baseElapsedNs,
+                () -> String.format(
+                        "Expected fast path (%.2f ms) to be >4x faster than Area CSG baseline (%.2f ms)",
+                        fastElapsedNs / 1e6, baseElapsedNs / 1e6));
+        if (fastAllocBytes >= 0 && baseAllocBytes > 0) {
+            assertTrue(
+                    fastAllocBytes * 4 < baseAllocBytes,
+                    () -> String.format(
+                            "Expected fast path allocation (%d bytes) to be >4x lower than Area CSG (%d bytes)",
+                            fastAllocBytes, baseAllocBytes));
+        }
+
+        // Regression check: disabling the fast path (useFastPath = false) must fail a strict budget
+        // that the fast path comfortably satisfies.
+        final long fastBudgetNs = Math.max(fastElapsedNs * 2, 1L);
+        assertTrue(
+                baseElapsedNs > fastBudgetNs,
+                () -> String.format(
+                        "Regression check failed: Area CSG baseline (%.2f ms) did not exceed fast budget (%.2f ms)",
+                        baseElapsedNs / 1e6, fastBudgetNs / 1e6));
+    }
+
+    private static void assertFastMatchesBaseline(
+            final String label,
+            final VerifiedMemberResolver resolver,
+            final AffineTransform localToCanvas,
+            final int width,
+            final int height,
+            final List<FakeArtMeshSource> sources) {
+        final FakeImage image = new FakeImage("img-" + label, localToCanvas, width, height);
+        final Map<String, List<FakeArtMeshSource>> uses = Map.of(image.guid(), sources);
+        final TextureAtlasOutline fast = TextureAtlasAuthoringOutlines.read(resolver, uses, image, width, height, true);
+        final TextureAtlasOutline baseline =
+                TextureAtlasAuthoringOutlines.read(resolver, uses, image, width, height, false);
+        assertNotNull(fast, label + ": fast outline should not be null");
+        assertNotNull(baseline, label + ": baseline outline should not be null");
+        assertOutlinesEquivalent(label, fast, baseline);
+    }
+
+    private static void assertOutlinesEquivalent(
+            final String label, final TextureAtlasOutline actual, final TextureAtlasOutline expected) {
+        assertEquals(expected.rings().size(), actual.rings().size(), label + ": ring count");
+        final Rectangle2D actualBounds = TextureAtlasModelImageOutline.boundsOf(actual);
+        final Rectangle2D expectedBounds = TextureAtlasModelImageOutline.boundsOf(expected);
+        assertNotNull(actualBounds, label + ": actual bounds");
+        assertNotNull(expectedBounds, label + ": expected bounds");
+        assertEquals(expectedBounds.getX(), actualBounds.getX(), 1e-4, label + ": minX");
+        assertEquals(expectedBounds.getY(), actualBounds.getY(), 1e-4, label + ": minY");
+        assertEquals(expectedBounds.getWidth(), actualBounds.getWidth(), 1e-4, label + ": width");
+        assertEquals(expectedBounds.getHeight(), actualBounds.getHeight(), 1e-4, label + ": height");
+
+        final Area actualArea = TextureAtlasOutlineExtractor.unionAreas(TextureAtlasModelImageOutline.toShapes(actual));
+        final Area expectedArea =
+                TextureAtlasOutlineExtractor.unionAreas(TextureAtlasModelImageOutline.toShapes(expected));
+        assertNotNull(actualArea, label + ": actualArea");
+        assertNotNull(expectedArea, label + ": expectedArea");
+        final Area diff = new Area(actualArea);
+        diff.exclusiveOr(expectedArea);
+        final var diffExtraction = TextureAtlasOutlineExtractor.extractFromArea(diff);
+        assertTrue(
+                diff.isEmpty() || diffExtraction == null || totalArea(diffExtraction.outline()) < 1e-3,
+                () -> label + ": symmetric difference area too large: " + totalArea(diffExtraction.outline()));
+    }
+
+    private static FakeArtMeshSource buildGridMesh(
+            final double originX,
+            final double originY,
+            final double spanW,
+            final double spanH,
+            final int cols,
+            final int rows,
+            final boolean withHole,
+            final boolean mixedWinding,
+            final boolean includeDegenerates) {
+        final float[] xy = new float[(cols + 1) * (rows + 1) * 2];
+        for (int r = 0; r <= rows; r++) {
+            for (int c = 0; c <= cols; c++) {
+                final int idx = (r * (cols + 1) + c) * 2;
+                xy[idx] = (float) (originX + c * (spanW / cols));
+                xy[idx + 1] = (float) (originY + r * (spanH / rows));
+            }
+        }
+        final List<Integer> indices = new ArrayList<>(rows * cols * 6);
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                if (withHole && r >= rows / 3 && r < (2 * rows) / 3 && c >= cols / 3 && c < (2 * cols) / 3) {
+                    continue;
+                }
+                final int v00 = r * (cols + 1) + c;
+                final int v10 = v00 + 1;
+                final int v01 = v00 + (cols + 1);
+                final int v11 = v01 + 1;
+                if (mixedWinding && ((r + c) & 1) == 1) {
+                    indices.add(v00);
+                    indices.add(v11);
+                    indices.add(v10);
+                    indices.add(v00);
+                    indices.add(v01);
+                    indices.add(v11);
+                } else {
+                    indices.add(v00);
+                    indices.add(v10);
+                    indices.add(v11);
+                    indices.add(v00);
+                    indices.add(v11);
+                    indices.add(v01);
+                }
+            }
+        }
+        if (includeDegenerates) {
+            indices.add(0);
+            indices.add(0);
+            indices.add(1);
+            indices.add(0);
+            indices.add(1);
+            indices.add(2);
+        }
+        return new FakeArtMeshSource(
+                xy, indices.stream().mapToInt(Integer::intValue).toArray());
+    }
+
+    private static FakeArtMeshSource buildOpenNotchOverhangMesh() {
+        // 3x4 grid spanning y=[-60..140]; omitting cell (r=1, c=1) creates a closed hole straddling y=0
+        // which opens into a notch once clipped to [0, width] x [0, height].
+        final int cols = 3;
+        final int rows = 4;
+        final float[] xy = new float[(cols + 1) * (rows + 1) * 2];
+        for (int r = 0; r <= rows; r++) {
+            for (int c = 0; c <= cols; c++) {
+                final int idx = (r * (cols + 1) + c) * 2;
+                xy[idx] = (float) (20.0 + c * 50.0);
+                xy[idx + 1] = (float) (-60.0 + r * 50.0);
+            }
+        }
+        final List<Integer> indices = new ArrayList<>();
+        for (int r = 0; r < rows; r++) {
+            for (int c = 0; c < cols; c++) {
+                if (r == 1 && c == 1) continue;
+                final int v00 = r * (cols + 1) + c;
+                final int v10 = v00 + 1;
+                final int v01 = v00 + (cols + 1);
+                final int v11 = v01 + 1;
+                indices.add(v00);
+                indices.add(v10);
+                indices.add(v11);
+                indices.add(v00);
+                indices.add(v11);
+                indices.add(v01);
+            }
+        }
+        return new FakeArtMeshSource(
+                xy, indices.stream().mapToInt(Integer::intValue).toArray());
+    }
+
+    private static FakeArtMeshSource buildConcaveSplitOverhangMesh() {
+        final float[] cleanXy = {
+            -40f, 20f, -10f, 20f, 80f, 20f,
+            -40f, 50f, -10f, 50f, 80f, 50f,
+            -40f, 110f, -10f, 110f, 80f, 110f,
+            -40f, 140f, -10f, 140f, 80f, 140f
+        };
+        final int[] cleanIdx = {
+            0, 1, 4, 0, 4, 3,
+            1, 2, 5, 1, 5, 4,
+            3, 4, 7, 3, 7, 6,
+            6, 7, 10, 6, 10, 9,
+            7, 8, 11, 7, 11, 10
+        };
+        return new FakeArtMeshSource(cleanXy, cleanIdx);
+    }
+
+    private static long currentThreadAllocatedBytes() {
+        final var bean = java.lang.management.ManagementFactory.getThreadMXBean();
+        if (bean instanceof com.sun.management.ThreadMXBean sunBean && sunBean.isThreadAllocatedMemorySupported()) {
+            return sunBean.getCurrentThreadAllocatedBytes();
+        }
+        return -1L;
+    }
+
     private static TextureAtlasOutline referenceRead(
             AffineTransform localToCanvas, int width, int height, float[] xy, int[] triangles) throws Exception {
         final AffineTransform inverse = localToCanvas.createInverse();

@@ -10,9 +10,11 @@ import dev.turboism.mapping.verification.selector.EditorEditSessionSelectorContr
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutConstraints;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutItem;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutPlan;
+import dev.turboism.sdk.cubism.textureatlas.TextureAtlasOutline;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasPlacement;
 import java.awt.geom.AffineTransform;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.IdentityHashMap;
@@ -52,6 +54,14 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
     private Object directSource;
     private long directGeneration;
 
+    private boolean projectionReuseEnabled = true;
+    private long fullProjectionCount;
+    private long outlineExtractionCount;
+    private CachedProjection cachedProjection;
+    private Object outlineCacheModelSource;
+    private Object outlineCacheTextureManager;
+    private final Map<String, CachedImageOutline> outlineCache = new HashMap<>();
+
     VerifiedTextureAtlasLayoutProviderEngine(
             final VerifiedMemberResolver resolver,
             final String sessionIdentity,
@@ -77,10 +87,22 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
         if (!available()) return Optional.empty();
         final Binding binding = binding();
         if (binding == null) return Optional.empty();
-        return Optional.of(project(binding));
+        return Optional.of(currentFor(binding));
     }
 
     ApplyOutcome apply(final TextureAtlasAuthoringState expected, final TextureAtlasLayoutPlan plan) {
+        return applyInternal(expected, plan);
+    }
+
+    ApplyOutcome applyVerified(
+            final TextureAtlasAuthoringState expected,
+            final TextureAtlasAuthoringState verifiedCurrent,
+            final TextureAtlasLayoutPlan plan) {
+        Objects.requireNonNull(verifiedCurrent, "verifiedCurrent");
+        return applyInternal(expected, plan);
+    }
+
+    private ApplyOutcome applyInternal(final TextureAtlasAuthoringState expected, final TextureAtlasLayoutPlan plan) {
         Objects.requireNonNull(expected, "expected");
         Objects.requireNonNull(plan, "plan");
         // Fail closed before any native edit, staging, or image work when an ambient scope is open
@@ -91,7 +113,7 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
         if (!available()) return ApplyOutcome.REJECTED;
         final Binding binding = binding();
         if (binding == null || !sameBinding(expected, binding)) return ApplyOutcome.REJECTED;
-        final TextureAtlasAuthoringState current = project(binding);
+        final TextureAtlasAuthoringState current = currentFor(binding);
         if (!samePlanningState(expected, current)) return ApplyOutcome.REJECTED;
         if (plan.equals(current.currentPlan())) return ApplyOutcome.NO_CHANGE;
 
@@ -131,6 +153,7 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
                 return ApplyOutcome.REJECTED;
             }
             revisions.put(binding.dataModel(), current.revision() + 1);
+            cachedProjection = null;
             return ApplyOutcome.APPLIED;
         }
         final Object editMode = resolver.invoke("cubism.editor-model.modeling-document.edit-mode", binding.document());
@@ -154,7 +177,30 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
             resolver.invoke("cubism.editor-model.edit-mode.end", editMode, Boolean.valueOf(!completed), null);
         }
         revisions.put(binding.dataModel(), current.revision() + 1);
+        cachedProjection = null;
         return ApplyOutcome.APPLIED;
+    }
+
+    long fullProjectionCount() {
+        return fullProjectionCount;
+    }
+
+    long outlineExtractionCount() {
+        return outlineExtractionCount;
+    }
+
+    void setProjectionReuseEnabled(final boolean enabled) {
+        this.projectionReuseEnabled = enabled;
+        if (!enabled) {
+            invalidateCaches();
+        }
+    }
+
+    private void invalidateCaches() {
+        cachedProjection = null;
+        outlineCache.clear();
+        outlineCacheModelSource = null;
+        outlineCacheTextureManager = null;
     }
 
     private boolean canJoinAmbientScope() {
@@ -194,7 +240,10 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
     }
 
     private Binding binding() {
-        if (capture.isClosed()) return null;
+        if (capture.isClosed()) {
+            invalidateCaches();
+            return null;
+        }
         final Object dataModel = capture.current().orElse(null);
         // Atlas authoring before its editor window is opened uses the direct binding route.
         // Use the same verified model transaction; no native UI object is needed.
@@ -240,9 +289,49 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
                 document, source, source, manager, sessionIdentity + ":active-model:" + directGeneration, modelId);
     }
 
-    private TextureAtlasAuthoringState project(final Binding binding) {
+    private TextureAtlasAuthoringState currentFor(final Binding binding) {
+        if (binding.modelSource() != outlineCacheModelSource
+                || binding.textureManager() != outlineCacheTextureManager) {
+            cachedProjection = null;
+            outlineCache.clear();
+            outlineCacheModelSource = binding.modelSource();
+            outlineCacheTextureManager = binding.textureManager();
+        }
         final List<?> atlases = atlases(binding.textureManager());
         final Map<String, Object> images = imagesById(binding.textureManager());
+        final long revision = revisions.getOrDefault(binding.dataModel(), 0L);
+        final boolean contourAuthoring = VerifiedTextureAtlasSelectorContract.profileFor(exactVersion)
+                .map(profile -> !profile.nativeInvocationAliases().isEmpty())
+                .orElse(false);
+        final Map<?, ?> drawableUses = contourAuthoring
+                ? TextureAtlasAuthoringOutlines.resolveDrawableUses(resolver, binding.textureManager())
+                : null;
+
+        if (!projectionReuseEnabled) {
+            return project(binding, revision, contourAuthoring, atlases, images, drawableUses, null);
+        }
+
+        final Map<String, ImageOutlineFingerprint> imageFingerprints = new HashMap<>(images.size() * 2);
+        final HostFingerprint fingerprint =
+                computeHostFingerprint(atlases, images, contourAuthoring, drawableUses, imageFingerprints);
+        if (cachedProjection != null && cachedProjection.matches(binding, revision, contourAuthoring, fingerprint)) {
+            return cachedProjection.state();
+        }
+        final TextureAtlasAuthoringState state =
+                project(binding, revision, contourAuthoring, atlases, images, drawableUses, imageFingerprints);
+        cachedProjection = new CachedProjection(binding, revision, contourAuthoring, fingerprint, state);
+        return state;
+    }
+
+    private TextureAtlasAuthoringState project(
+            final Binding binding,
+            final long revision,
+            final boolean contourAuthoring,
+            final List<?> atlases,
+            final Map<String, Object> images,
+            final Map<?, ?> drawableUses,
+            final Map<String, ImageOutlineFingerprint> imageFingerprints) {
+        fullProjectionCount++;
         final List<String> atlasNames = atlases.stream()
                 .map(atlas -> text(resolver.invoke("cubism.texture-atlas.atlas.name", atlas)))
                 .map(name -> Objects.requireNonNull(name, "Verified texture atlas name is unavailable."))
@@ -260,21 +349,16 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
         final Map<Object, Integer> atlasIndexes = new IdentityHashMap<>();
         for (int index = 0; index < atlases.size(); index++) atlasIndexes.put(atlases.get(index), index);
 
-        final boolean contourAuthoring = VerifiedTextureAtlasSelectorContract.profileFor(exactVersion)
-                .map(profile -> !profile.nativeInvocationAliases().isEmpty())
-                .orElse(false);
         final Map<String, TextureAtlasLayoutItem> items = new HashMap<>();
         for (Map.Entry<String, Object> image : images.entrySet()) {
-            items.put(
-                    image.getKey(),
-                    new TextureAtlasLayoutItem(
-                            image.getKey(),
-                            integer(resolver.invoke("cubism.texture-atlas.image.width", image.getValue())),
-                            integer(resolver.invoke("cubism.texture-atlas.image.height", image.getValue())),
-                            contourAuthoring
-                                    ? TextureAtlasAuthoringOutlines.read(
-                                            resolver, binding.textureManager(), image.getValue())
-                                    : null));
+            final String id = image.getKey();
+            final Object imageObj = image.getValue();
+            final int width = integer(resolver.invoke("cubism.texture-atlas.image.width", imageObj));
+            final int height = integer(resolver.invoke("cubism.texture-atlas.image.height", imageObj));
+            final TextureAtlasOutline outline = contourAuthoring
+                    ? resolveImageOutline(id, imageObj, width, height, drawableUses, imageFingerprints)
+                    : null;
+            items.put(id, new TextureAtlasLayoutItem(id, width, height, outline));
         }
 
         final List<TextureAtlasPlacement> placements = new ArrayList<>();
@@ -327,19 +411,174 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
         }
 
         // Snapshot plans preserve the issued transforms even when raw image rectangles overlap.
-        placements.sort(java.util.Comparator.comparing(TextureAtlasPlacement::textureId));
+        placements.sort(Comparator.comparing(TextureAtlasPlacement::textureId));
         final TextureAtlasLayoutConstraints constraints =
                 new TextureAtlasLayoutConstraints(atlasWidth, atlasHeight, 0, 0, DEFAULT_MAX_ATLAS_COUNT, true, true);
         return new TextureAtlasAuthoringState(
                 binding.documentId(),
                 binding.modelId(),
                 atlasId,
-                revisions.getOrDefault(binding.dataModel(), 0L),
+                revision,
                 constraints,
                 List.copyOf(items.values()).stream()
-                        .sorted(java.util.Comparator.comparing(TextureAtlasLayoutItem::textureId))
+                        .sorted(Comparator.comparing(TextureAtlasLayoutItem::textureId))
                         .toList(),
                 snapshotPlan(atlasWidth, atlasHeight, atlasNames, placements, pageSizes, polygonPages));
+    }
+
+    private TextureAtlasOutline resolveImageOutline(
+            final String id,
+            final Object image,
+            final int width,
+            final int height,
+            final Map<?, ?> drawableUses,
+            final Map<String, ImageOutlineFingerprint> imageFingerprints) {
+        final ImageOutlineFingerprint fp = imageFingerprints == null ? null : imageFingerprints.get(id);
+        if (projectionReuseEnabled && fp != null) {
+            final CachedImageOutline cached = outlineCache.get(id);
+            if (cached != null
+                    && cached.image() == image
+                    && cached.fingerprint().equals(fp)) {
+                return cached.outline();
+            }
+        }
+        outlineExtractionCount++;
+        final TextureAtlasOutline outline =
+                TextureAtlasAuthoringOutlines.read(resolver, drawableUses, image, width, height);
+        if (projectionReuseEnabled && fp != null) {
+            outlineCache.put(id, new CachedImageOutline(image, fp, outline));
+        }
+        return outline;
+    }
+
+    private HostFingerprint computeHostFingerprint(
+            final List<?> atlases,
+            final Map<String, Object> images,
+            final boolean contourAuthoring,
+            final Map<?, ?> drawableUses,
+            final Map<String, ImageOutlineFingerprint> imageFingerprints) {
+        final Hasher h = new Hasher();
+        h.mixInt(atlases.size());
+        int totalEntries = 0;
+        final double[] matrix = new double[6];
+        for (Object atlas : atlases) {
+            h.mixInt(System.identityHashCode(atlas));
+            final String name = text(resolver.invoke("cubism.texture-atlas.atlas.name", atlas));
+            h.mixString(name);
+            h.mixInt(integer(resolver.invoke("cubism.texture-atlas.atlas.width", atlas)));
+            h.mixInt(integer(resolver.invoke("cubism.texture-atlas.atlas.height", atlas)));
+            final List<?> entries = list(resolver.invoke("cubism.texture-atlas.atlas.entries", atlas));
+            h.mixInt(entries.size());
+            for (Object entry : entries) {
+                if (!resolver.isInstance("cubism.texture-atlas.entry.class", entry)) continue;
+                totalEntries++;
+                final Object entryImage = resolver.invoke("cubism.texture-atlas.entry.image", entry);
+                h.mixInt(System.identityHashCode(entryImage));
+                h.mixString(imageId(entryImage));
+                final Object transform = resolver.invoke("cubism.texture-atlas.entry.transform", entry);
+                if (resolver.isInstance("cubism.texture-atlas.affine.class", transform)) {
+                    ((AffineTransform) transform).getMatrix(matrix);
+                    for (double m : matrix) {
+                        h.mixLong(Double.doubleToRawLongBits(m));
+                    }
+                } else {
+                    h.mixInt(System.identityHashCode(transform));
+                }
+            }
+        }
+
+        final List<String> sortedIds = new ArrayList<>(images.keySet());
+        sortedIds.sort(Comparator.naturalOrder());
+        h.mixInt(sortedIds.size());
+        for (String id : sortedIds) {
+            final Object image = images.get(id);
+            final int width = integer(resolver.invoke("cubism.texture-atlas.image.width", image));
+            final int height = integer(resolver.invoke("cubism.texture-atlas.image.height", image));
+            h.mixString(id);
+            h.mixInt(System.identityHashCode(image));
+            h.mixInt(width);
+            h.mixInt(height);
+            if (contourAuthoring) {
+                final ImageOutlineFingerprint imgFp =
+                        computeImageOutlineFingerprint(image, width, height, drawableUses, matrix);
+                imageFingerprints.put(id, imgFp);
+                h.mixLong(imgFp.hashA());
+                h.mixLong(imgFp.hashB());
+                h.mixInt(imgFp.sourceCount());
+            }
+        }
+        return new HostFingerprint(h.a, h.b, atlases.size(), totalEntries, sortedIds.size());
+    }
+
+    private ImageOutlineFingerprint computeImageOutlineFingerprint(
+            final Object image,
+            final int width,
+            final int height,
+            final Map<?, ?> drawableUses,
+            final double[] matrixScratch) {
+        final Hasher h = new Hasher();
+        h.mixInt(width);
+        h.mixInt(height);
+        if (drawableUses == null) {
+            h.mixInt(0);
+            return new ImageOutlineFingerprint(h.a, h.b, 0, width, height);
+        }
+        try {
+            final Object guid = resolver.invoke("cubism.texture-atlas.image.guid", image);
+            final Object rawTransform = resolver.invoke("cubism.texture-atlas.image.local-to-canvas", image);
+            if (rawTransform instanceof AffineTransform affine) {
+                affine.getMatrix(matrixScratch);
+                for (double m : matrixScratch) {
+                    h.mixLong(Double.doubleToRawLongBits(m));
+                }
+            } else {
+                h.mixInt(System.identityHashCode(rawTransform));
+            }
+            if (!(drawableUses.get(guid) instanceof Iterable<?> sources)) {
+                h.mixInt(-1);
+                return new ImageOutlineFingerprint(h.a, h.b, 0, width, height);
+            }
+            // Order-independent mix across sources because drawable-uses values are often Sets.
+            long sumA = 0L;
+            long xorB = 0L;
+            int sourceCount = 0;
+            for (Object source : sources) {
+                sourceCount++;
+                final Hasher sh = new Hasher();
+                sh.mixInt(System.identityHashCode(source));
+                final boolean isArtMesh = resolver.isInstance("cubism.editor-model.art-mesh-source.class", source);
+                sh.mixInt(isArtMesh ? 1 : 0);
+                if (isArtMesh) {
+                    final Object positions = resolver.invoke("cubism.editor-model.art-mesh-source.positions", source);
+                    final Object indices = resolver.invoke("cubism.editor-model.art-mesh-source.indices", source);
+                    if (positions instanceof float[] xy) {
+                        sh.mixInt(xy.length);
+                        for (float f : xy) {
+                            sh.mixInt(Float.floatToRawIntBits(f));
+                        }
+                    } else {
+                        sh.mixInt(-1);
+                    }
+                    if (indices instanceof int[] tris) {
+                        sh.mixInt(tris.length);
+                        for (int idx : tris) {
+                            sh.mixInt(idx);
+                        }
+                    } else {
+                        sh.mixInt(-1);
+                    }
+                }
+                sumA += sh.a;
+                xorB ^= sh.b;
+            }
+            h.mixInt(sourceCount);
+            h.mixLong(sumA);
+            h.mixLong(xorB);
+            return new ImageOutlineFingerprint(h.a, h.b, sourceCount, width, height);
+        } catch (RuntimeException unavailable) {
+            h.mixInt(0x7F1E2D3C);
+            return new ImageOutlineFingerprint(h.a, h.b, -1, width, height);
+        }
     }
 
     private static TextureAtlasLayoutPlan snapshotPlan(
@@ -606,5 +845,64 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
             Object dataModel,
             Object textureManager,
             String documentId,
-            String modelId) {}
+            String modelId) {
+        boolean sameHostObjects(final Binding other) {
+            return document == other.document
+                    && modelSource == other.modelSource
+                    && dataModel == other.dataModel
+                    && textureManager == other.textureManager
+                    && documentId.equals(other.documentId)
+                    && modelId.equals(other.modelId);
+        }
+    }
+
+    private record HostFingerprint(long hashA, long hashB, int atlasCount, int totalEntries, int imageCount) {}
+
+    private record ImageOutlineFingerprint(long hashA, long hashB, int sourceCount, int width, int height) {}
+
+    private record CachedImageOutline(Object image, ImageOutlineFingerprint fingerprint, TextureAtlasOutline outline) {}
+
+    private record CachedProjection(
+            Binding binding,
+            long revision,
+            boolean contourAuthoring,
+            HostFingerprint fingerprint,
+            TextureAtlasAuthoringState state) {
+        boolean matches(
+                final Binding currentBinding,
+                final long currentRevision,
+                final boolean currentContourAuthoring,
+                final HostFingerprint currentFingerprint) {
+            return revision == currentRevision
+                    && contourAuthoring == currentContourAuthoring
+                    && binding.sameHostObjects(currentBinding)
+                    && fingerprint.equals(currentFingerprint);
+        }
+    }
+
+    private static final class Hasher {
+        long a = 0x9E3779B97F4A7C15L;
+        long b = 0xBF58476D1CE4E5B9L;
+
+        void mixInt(final int value) {
+            a = (a ^ value) * 0x100000001B3L;
+            b = Long.rotateLeft(b ^ (value * 0x9E3779B185EBCA87L), 27) * 0x94D049BB133111EBL;
+        }
+
+        void mixLong(final long value) {
+            a = (a ^ value) * 0x100000001B3L;
+            b = Long.rotateLeft(b ^ (value * 0x9E3779B185EBCA87L), 31) * 0x94D049BB133111EBL;
+        }
+
+        void mixString(final String value) {
+            if (value == null) {
+                mixInt(-1);
+                return;
+            }
+            mixInt(value.length());
+            for (int i = 0; i < value.length(); i++) {
+                mixInt(value.charAt(i));
+            }
+        }
+    }
 }

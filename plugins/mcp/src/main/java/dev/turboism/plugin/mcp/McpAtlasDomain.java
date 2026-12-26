@@ -801,8 +801,10 @@ final class McpAtlasDomain implements AutoCloseable {
                 || !expected.atlasId().equals(actual.atlasId())
                 || !expected.constraints().equals(actual.constraints())
                 || !expected.items().equals(actual.items())
-                || !McpAtlasLayout.project(expected.currentPlan(), McpAtlasLayout.itemsById(expected))
-                        .equals(McpAtlasLayout.project(actual.currentPlan(), McpAtlasLayout.itemsById(actual))))
+                || (!expected.currentPlan().equals(actual.currentPlan())
+                        && !McpAtlasLayout.project(expected.currentPlan(), McpAtlasLayout.itemsById(expected))
+                                .equals(McpAtlasLayout.project(
+                                        actual.currentPlan(), McpAtlasLayout.itemsById(actual)))))
             throw new McpDomainSupport.Stale();
         if (!binding.equals(context.get().binding())) throw new McpDomainSupport.Stale();
     }

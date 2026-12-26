@@ -71,7 +71,30 @@ public final class VerifiedTextureAtlasLayoutProvider implements TextureAtlasLay
     }
 
     @Override
+    public ApplyOutcome applyVerified(
+            final TextureAtlasAuthoringState expected,
+            final TextureAtlasAuthoringState verifiedCurrent,
+            final TextureAtlasLayoutPlan plan) {
+        return engine.applyVerified(
+                Objects.requireNonNull(expected, "expected"),
+                Objects.requireNonNull(verifiedCurrent, "verifiedCurrent"),
+                Objects.requireNonNull(plan, "plan"));
+    }
+
+    @Override
     public void attachEventBroker(final dev.turboism.core.event.RuntimeEventBroker broker) {
         capture.attachEventBroker(broker);
+    }
+
+    long fullProjectionCount() {
+        return engine.fullProjectionCount();
+    }
+
+    long outlineExtractionCount() {
+        return engine.outlineExtractionCount();
+    }
+
+    void setProjectionReuseEnabled(final boolean enabled) {
+        engine.setProjectionReuseEnabled(enabled);
     }
 }

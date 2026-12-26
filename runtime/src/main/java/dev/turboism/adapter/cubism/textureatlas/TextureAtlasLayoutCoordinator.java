@@ -170,8 +170,8 @@ public final class TextureAtlasLayoutCoordinator implements AutoCloseable {
         }
         lifecycleEvents.before(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, Optional.empty());
         try {
-            final TextureAtlasLayoutProvider.ApplyOutcome outcome =
-                    Objects.requireNonNull(provider.apply(current.orElseThrow(), plan), "provider.apply()");
+            final TextureAtlasLayoutProvider.ApplyOutcome outcome = Objects.requireNonNull(
+                    provider.applyVerified(expected, current.orElseThrow(), plan), "provider.applyVerified()");
             final TextureAtlasLayoutApplyResult result =
                     switch (outcome) {
                         case APPLIED -> TextureAtlasLayoutApplyResult.applied();

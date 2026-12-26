@@ -24,6 +24,7 @@ final class TextureAtlasOutlineExtractor {
 
     private static final double FLATNESS = 0.5;
     private static final double MIN_AREA = 1e-6;
+    private static final int FAST_TRIANGLE_THRESHOLD = 4;
 
     private TextureAtlasOutlineExtractor() {}
 
@@ -73,14 +74,41 @@ final class TextureAtlasOutlineExtractor {
      * {@code null} so the caller can fall back to the item bounds.
      */
     static Extraction extract(final List<? extends Shape> shapes) {
-        return extractFromArea(union(shapes));
+        if (shapes == null || shapes.isEmpty()) {
+            return null;
+        }
+        final TriangleMeshBoundaryExtractor.MeshBoundary boundary = tryExtractTriangleMeshBoundary(shapes);
+        if (boundary != null) {
+            return boundary.outerRings().isEmpty() ? null : extractFromRings(boundary.allRings());
+        }
+        return extractFromArea(unionAreas(shapes));
     }
 
     /**
-     * Combines all non-empty shapes via balanced pairwise {@link Area} union so
-     * merging {@code N} polygons scales near-linearly instead of {@code O(N^2)}.
+     * Combines all non-empty shapes via linear-time boundary extraction when the
+     * input is a planar triangle mesh, falling back to balanced pairwise
+     * {@link Area} union for general shapes or non-manifold/overlapping meshes.
      */
     static Area union(final List<? extends Shape> shapes) {
+        if (shapes == null || shapes.isEmpty()) {
+            return null;
+        }
+        final TriangleMeshBoundaryExtractor.MeshBoundary boundary = tryExtractTriangleMeshBoundary(shapes);
+        if (boundary != null) {
+            if (boundary.outerRings().isEmpty()) {
+                return null;
+            }
+            final Area area = boundary.toArea();
+            return area.isEmpty() ? null : area;
+        }
+        return unionAreas(shapes);
+    }
+
+    /**
+     * Combines all non-empty shapes directly via balanced pairwise {@link Area}
+     * union without attempting the triangle-mesh fast path.
+     */
+    static Area unionAreas(final List<? extends Shape> shapes) {
         if (shapes == null || shapes.isEmpty()) {
             return null;
         }
@@ -119,9 +147,17 @@ final class TextureAtlasOutlineExtractor {
         if (union == null || union.isEmpty()) {
             return null;
         }
-        final List<RingInfo> ringInfos = new ArrayList<>();
-        for (final double[][] ring : flatten(union)) {
-            if (ring.length >= 3) {
+        return extractFromRings(flatten(union));
+    }
+
+    /** Filters rings by {@code MIN_AREA} and classifies outer rings vs holes. */
+    static Extraction extractFromRings(final List<double[][]> rings) {
+        if (rings == null || rings.isEmpty()) {
+            return null;
+        }
+        final List<RingInfo> ringInfos = new ArrayList<>(rings.size());
+        for (final double[][] ring : rings) {
+            if (ring != null && ring.length >= 3) {
                 final double absArea = Math.abs(signedArea(ring));
                 if (absArea >= MIN_AREA) {
                     ringInfos.add(new RingInfo(ring, absArea));
@@ -135,6 +171,76 @@ final class TextureAtlasOutlineExtractor {
             return new Extraction(new TextureAtlasOutline(List.<double[][]>of(ringInfos.get(0).vertices)), false, 1);
         }
         return classifyRings(ringInfos);
+    }
+
+    private static TriangleMeshBoundaryExtractor.MeshBoundary tryExtractTriangleMeshBoundary(
+            final List<? extends Shape> shapes) {
+        if (shapes.size() < FAST_TRIANGLE_THRESHOLD) {
+            return null;
+        }
+        final double[] coords = new double[shapes.size() * 6];
+        final double[] seg = new double[6];
+        int triangleCount = 0;
+        for (final Shape shape : shapes) {
+            if (shape == null) {
+                continue;
+            }
+            if (shape instanceof Area) {
+                return null;
+            }
+            final PathIterator it = shape.getPathIterator(null);
+            int vertexCount = 0;
+            boolean closed = false;
+            final int base = triangleCount * 6;
+            while (!it.isDone()) {
+                final int type = it.currentSegment(seg);
+                switch (type) {
+                    case PathIterator.SEG_MOVETO -> {
+                        if (vertexCount != 0 || closed) {
+                            return null;
+                        }
+                        if (!Double.isFinite(seg[0]) || !Double.isFinite(seg[1])) {
+                            return null;
+                        }
+                        coords[base] = seg[0];
+                        coords[base + 1] = seg[1];
+                        vertexCount = 1;
+                    }
+                    case PathIterator.SEG_LINETO -> {
+                        if (closed || vertexCount == 0 || !Double.isFinite(seg[0]) || !Double.isFinite(seg[1])) {
+                            return null;
+                        }
+                        if (vertexCount < 3) {
+                            coords[base + vertexCount * 2] = seg[0];
+                            coords[base + vertexCount * 2 + 1] = seg[1];
+                            vertexCount++;
+                        } else if (vertexCount == 3 && seg[0] == coords[base] && seg[1] == coords[base + 1]) {
+                            closed = true;
+                        } else {
+                            return null;
+                        }
+                    }
+                    case PathIterator.SEG_CLOSE -> {
+                        if (vertexCount != 3) {
+                            return null;
+                        }
+                        closed = true;
+                    }
+                    default -> {
+                        return null;
+                    }
+                }
+                it.next();
+            }
+            if (vertexCount != 3) {
+                return null;
+            }
+            triangleCount++;
+        }
+        if (triangleCount < FAST_TRIANGLE_THRESHOLD) {
+            return null;
+        }
+        return TriangleMeshBoundaryExtractor.extractFlatTriangles(coords, triangleCount);
     }
 
     /** Removes any ring strictly contained inside a larger ring (e.g. an island inside a filled hole). */
