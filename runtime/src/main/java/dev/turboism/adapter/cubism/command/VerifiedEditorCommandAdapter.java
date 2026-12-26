@@ -198,6 +198,56 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
             final VerifiedMemberResolver extendedCommandResolver,
             final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
             final java.util.function.Consumer<java.io.File> templateApplier) {
+        this(
+                resolver,
+                editorModelResolver,
+                fileCommandResolver,
+                externalAppResolver,
+                modelingCommandResolver,
+                animationCommandResolver,
+                exportCommandResolver,
+                extendedCommandResolver,
+                authoringWriter,
+                templateApplier,
+                null,
+                null);
+    }
+
+    /**
+     * Builds an adapter with independent domain-scoped verification slice resolvers and native
+     * deformer/Auto Sway bridge delegates.
+     *
+     * @param resolver the editor-command resolver; {@code null} leaves editor commands unavailable
+     * @param editorModelResolver the editor-model resolver; {@code null} leaves model-backed commands unavailable
+     * @param fileCommandResolver the file-command resolver; {@code null} leaves file commands unavailable
+     * @param externalAppResolver the external-application resolver; {@code null} leaves external-app commands unavailable
+     * @param modelingCommandResolver the modeling command slice resolver; {@code null} leaves modeling reflection unavailable
+     * @param animationCommandResolver the animation command slice resolver; {@code null} leaves animation creation unavailable
+     * @param exportCommandResolver the export command slice resolver; {@code null} leaves model PNG/PSD export unavailable
+     * @param extendedCommandResolver the extended Wave 2/3 command slice resolver; {@code null} leaves extended commands unavailable
+     * @param authoringWriter the authoring transaction writer for transactional CSV imports; may be {@code null}
+     * @param templateApplier the session-bound template file applier for modeling template commands; may be {@code null}
+     * @param autoDeformerCreator the native auto-create deformers bridge delegate; may be {@code null}
+     * @param autoYureApplier the native Auto Sway bridge delegate; may be {@code null}
+     */
+    public VerifiedEditorCommandAdapter(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final VerifiedMemberResolver fileCommandResolver,
+            final VerifiedMemberResolver externalAppResolver,
+            final VerifiedMemberResolver modelingCommandResolver,
+            final VerifiedMemberResolver animationCommandResolver,
+            final VerifiedMemberResolver exportCommandResolver,
+            final VerifiedMemberResolver extendedCommandResolver,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
+            final java.util.function.Consumer<java.io.File> templateApplier,
+            final java.util.function.Function<
+                            java.util.Map<
+                                    dev.turboism.sdk.cubism.id.ArtMeshId,
+                                    dev.turboism.sdk.cubism.model.AutoDeformerSlot>,
+                            dev.turboism.sdk.cubism.model.AutoCreateDeformersResult>
+                    autoDeformerCreator,
+            final java.util.function.Consumer<dev.turboism.sdk.cubism.model.AutoYure.BindingSpec> autoYureApplier) {
         this.resolver = resolver;
         this.fileCommandResolver = fileCommandResolver;
         this.typed = resolver == null
@@ -212,7 +262,9 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
                         exportCommandResolver,
                         extendedCommandResolver,
                         authoringWriter,
-                        templateApplier);
+                        templateApplier,
+                        autoDeformerCreator,
+                        autoYureApplier);
         this.typedFileCommands = fileCommandResolver == null
                 ? null
                 : new VerifiedTypedEditorCommandOperations(

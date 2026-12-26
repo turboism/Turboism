@@ -244,6 +244,24 @@ final class VerifiedTypedEditorCommandOperations {
                 "cubism.editor-command.modeling.model.get-rotation-deformer";
         static final String MODELING_DRAWABLE_SOURCE_CLASS = "cubism.editor-command.modeling.drawable-source.class";
         static final String MODELING_ART_PATH_SOURCE_CLASS = "cubism.editor-command.modeling.art-path-source.class";
+        static final String MODELING_PARAMETER_CONTROLLABLE_SOURCE_CLASS =
+                "cubism.editor-command.modeling.parameter-controllable-source.class";
+        static final String MODELING_ART_MESH_SOURCE_CLASS = "cubism.editor-command.modeling.art-mesh-source.class";
+        static final String MODELING_CONTROLLABLE_ID = "cubism.editor-command.modeling.controllable.id";
+        static final String MODELING_CONTROLLABLE_KEYFORM = "cubism.editor-command.modeling.controllable.keyform";
+        static final String MODELING_KEYFORM_GRID_KEYFORMS_ON_GRID =
+                "cubism.editor-command.modeling.keyform-grid.keyforms-on-grid";
+        static final String MODELING_KEYFORM_ON_GRID_ACCESS_KEY =
+                "cubism.editor-command.modeling.keyform-on-grid.access-key";
+        static final String MODELING_KEYFORM_ON_GRID_FORM_GUID =
+                "cubism.editor-command.modeling.keyform-on-grid.form-guid";
+        static final String MODELING_KEYFORM_GRID_ACCESS_KEY_KEYS =
+                "cubism.editor-command.modeling.keyform-grid-access-key.keys";
+        static final String MODELING_KEY_ON_PARAMETER_GUID = "cubism.editor-command.modeling.key-on-parameter.guid";
+        static final String MODELING_KEY_ON_PARAMETER_VALUE = "cubism.editor-command.modeling.key-on-parameter.value";
+        static final String MODELING_PARAMETER_MIN_VALUE = "cubism.editor-command.modeling.parameter.min-value";
+        static final String MODELING_PARAMETER_MAX_VALUE = "cubism.editor-command.modeling.parameter.max-value";
+        static final String MODELING_PARAMETER_DEFAULT_VALUE = "cubism.editor-command.modeling.parameter.default-value";
 
         static final String ANIMATION_COMPANION = "cubism.editor-command.animation.companion";
         static final String ANIMATION_CREATE = "cubism.editor-command.animation.create";
@@ -444,6 +462,7 @@ final class VerifiedTypedEditorCommandOperations {
                 "cubism.editor-command.extended.multi-paste-shape.get-enabled";
         static final String EXTENDED_MULTI_PASTE_SET_ENABLED =
                 "cubism.editor-command.extended.multi-paste-shape.set-enabled";
+        static final String EXTENDED_CONTROLLABLE_GET_ID = "cubism.editor-command.extended.controllable.get-id";
 
         private Aliases() {}
     }
@@ -553,6 +572,37 @@ final class VerifiedTypedEditorCommandOperations {
             final VerifiedMemberResolver extendedCommandResolver,
             final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
             final java.util.function.Consumer<File> templateApplier) {
+        this(
+                resolver,
+                editorModelResolver,
+                appInstanceAlias,
+                externalAppResolver,
+                modelingCommandResolver,
+                animationCommandResolver,
+                exportCommandResolver,
+                extendedCommandResolver,
+                authoringWriter,
+                templateApplier,
+                null,
+                null);
+    }
+
+    VerifiedTypedEditorCommandOperations(
+            final VerifiedMemberResolver resolver,
+            final VerifiedMemberResolver editorModelResolver,
+            final String appInstanceAlias,
+            final VerifiedMemberResolver externalAppResolver,
+            final VerifiedMemberResolver modelingCommandResolver,
+            final VerifiedMemberResolver animationCommandResolver,
+            final VerifiedMemberResolver exportCommandResolver,
+            final VerifiedMemberResolver extendedCommandResolver,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter,
+            final java.util.function.Consumer<File> templateApplier,
+            final java.util.function.Function<
+                            Map<dev.turboism.sdk.cubism.id.ArtMeshId, dev.turboism.sdk.cubism.model.AutoDeformerSlot>,
+                            dev.turboism.sdk.cubism.model.AutoCreateDeformersResult>
+                    autoDeformerCreator,
+            final java.util.function.Consumer<dev.turboism.sdk.cubism.model.AutoYure.BindingSpec> autoYureApplier) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.editorModelResolver = editorModelResolver;
         this.appInstanceAlias = Objects.requireNonNull(appInstanceAlias, "appInstanceAlias");
@@ -569,11 +619,12 @@ final class VerifiedTypedEditorCommandOperations {
                 new VerifiedParamControllerDisplaySettingsCommandExecutor(support),
                 new VerifiedModelingCommandExecutor(support, editorModelResolver, modelingCommandResolver),
                 new VerifiedModelingMeshCommandExecutor(support, modelingCommandResolver),
-                new VerifiedModelingKeyformCommandExecutor(support, modelingCommandResolver),
+                new VerifiedModelingKeyformCommandExecutor(support, modelingCommandResolver, autoDeformerCreator),
                 new VerifiedAnimationCommandExecutor(support, animationCommandResolver),
                 new VerifiedAnimationEffectCommandExecutor(support, animationCommandResolver),
                 new VerifiedExportCommandExecutor(support, exportCommandResolver),
-                new VerifiedWave2ModelingCommandExecutor(support, extendedCommandResolver, modelingCommandResolver),
+                new VerifiedWave2ModelingCommandExecutor(
+                        support, extendedCommandResolver, modelingCommandResolver, autoYureApplier),
                 new VerifiedParameterSettingsCommandExecutor(support, extendedCommandResolver, modelingCommandResolver),
                 new VerifiedValidationAndToolsCommandExecutor(support, extendedCommandResolver)));
     }

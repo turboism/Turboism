@@ -218,6 +218,12 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.controllable.get-id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.convert-id-model": [
       {
         "versions": "5.0.00-5.3.05",

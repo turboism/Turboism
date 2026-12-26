@@ -303,7 +303,20 @@ public final class EditorCommandModelingVerificationManifest {
             "cubism.editor-command.modeling.deformer-source.guid",
             "cubism.editor-command.modeling.model.get-rotation-deformer",
             "cubism.editor-command.modeling.drawable-source.class",
-            "cubism.editor-command.modeling.art-path-source.class");
+            "cubism.editor-command.modeling.art-path-source.class",
+            "cubism.editor-command.modeling.parameter-controllable-source.class",
+            "cubism.editor-command.modeling.art-mesh-source.class",
+            "cubism.editor-command.modeling.controllable.id",
+            "cubism.editor-command.modeling.controllable.keyform",
+            "cubism.editor-command.modeling.keyform-grid.keyforms-on-grid",
+            "cubism.editor-command.modeling.keyform-on-grid.access-key",
+            "cubism.editor-command.modeling.keyform-on-grid.form-guid",
+            "cubism.editor-command.modeling.keyform-grid-access-key.keys",
+            "cubism.editor-command.modeling.key-on-parameter.guid",
+            "cubism.editor-command.modeling.key-on-parameter.value",
+            "cubism.editor-command.modeling.parameter.min-value",
+            "cubism.editor-command.modeling.parameter.max-value",
+            "cubism.editor-command.modeling.parameter.default-value");
     /** Version-gated selector aliases for AutoCreateDeformers (Cubism 5.1.00+). */
     public static final Set<String> AUTO_CREATE_DEFORMERS_ALIASES = Set.of(
             "cubism.editor-command.modeling.warp-deformer.ctor",

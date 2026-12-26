@@ -157,6 +157,27 @@ final class VerifiedCommandSupport {
         requireResolvable(Aliases.CANVAS_BEGIN_EDIT, Aliases.CANVAS_MARK_DIRTY);
     }
 
+    /** Verifies that native {@code SimpleUndo} construction and {@code GroupUndo} admission resolve before mutation. */
+    void requireSimpleUndoSelectors() {
+        requireResolvable(Aliases.CANVAS_SIMPLE_UNDO, Aliases.CANVAS_GROUP_ADD);
+    }
+
+    /**
+     * Admits a native {@code SimpleUndo} snapshot of {@code copyableTarget} into {@code groupUndo}
+     * before mutating {@code copyableTarget}. Fails closed when {@code groupUndo} or
+     * {@code copyableTarget} is absent.
+     */
+    void admitSimpleUndo(final Object groupUndo, final String undoLabel, final Object copyableTarget) {
+        if (groupUndo == null) {
+            throw new IllegalStateException("Active GroupUndo is required before mutating " + undoLabel);
+        }
+        if (copyableTarget == null) {
+            throw new IllegalStateException("Undo target must not be null for " + undoLabel);
+        }
+        final Object undo = resolver.construct(Aliases.CANVAS_SIMPLE_UNDO, undoLabel, copyableTarget, null);
+        resolver.invoke(Aliases.CANVAS_GROUP_ADD, groupUndo, undo);
+    }
+
     void requireModelingRollbackSelectors() {
         requireResolvable(
                 Aliases.CANVAS_IS_EDITING,

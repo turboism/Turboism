@@ -50,6 +50,12 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.art-mesh-source.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.modeling.art-mesh.keyforms": [
       {
         "versions": "5.0.00-5.3.05",
@@ -188,9 +194,21 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.controllable.id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.controllable.is-visible": [
       {
         "versions": "5.1.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.controllable.keyform": [
+      {
+        "versions": "5.0.00-5.3.05",
         "template": 0
       }
     ],
@@ -302,13 +320,49 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.key-on-parameter.guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.key-on-parameter.value": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.keyform-grid-access-key.keys": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.keyform-grid.contains-parameter": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.keyform-grid.keyforms-on-grid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.keyform-grid.reverse-on-parameter": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.keyform-on-grid.access-key": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.keyform-on-grid.form-guid": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
@@ -386,6 +440,18 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.parameter-controllable-source.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.modeling.parameter.default-value": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.parameter.guid": [
       {
         "versions": "5.0.00-5.3.05",
@@ -399,6 +465,18 @@
       }
     ],
     "cubism.editor-command.modeling.parameter.is-repeat": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.parameter.max-value": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.parameter.min-value": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 0

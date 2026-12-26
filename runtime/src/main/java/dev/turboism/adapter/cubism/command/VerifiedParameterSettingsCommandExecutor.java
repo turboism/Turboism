@@ -291,6 +291,7 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         }
         support.requireModelingContextSelectors();
         support.requireCanvasEditSelectors();
+        support.requireSimpleUndoSelectors();
         final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
         if (support.isCanvasEditing(context.editMode())) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
@@ -303,7 +304,8 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         final String oldDescription = (String) extended.invoke(Aliases.EXTENDED_PARAMETER_GROUP_GET_DESCRIPTION, group);
         final int undoPosBefore = support.undoPosition(context.editMode());
         try {
-            support.beginCanvasEdit(context, PARAMETER_GROUP_UNDO_LABEL);
+            final Object groupUndo = support.beginCanvasEdit(context, PARAMETER_GROUP_UNDO_LABEL);
+            support.admitSimpleUndo(groupUndo, PARAMETER_GROUP_UNDO_LABEL, group);
             extended.invoke(Aliases.EXTENDED_PARAMETER_GROUP_SET_NAME, group, request.name());
             extended.invoke(Aliases.EXTENDED_PARAMETER_GROUP_SET_DESCRIPTION, group, request.description());
             final String actualName = (String) extended.invoke(Aliases.EXTENDED_PARAMETER_GROUP_GET_NAME, group);
@@ -346,6 +348,7 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         }
         support.requireModelingContextSelectors();
         support.requireCanvasEditSelectors();
+        support.requireSimpleUndoSelectors();
         final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
         if (support.isCanvasEditing(context.editMode())) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
@@ -361,7 +364,8 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         final boolean oldRepeat = (Boolean) extended.invoke(Aliases.EXTENDED_PARAMETER_IS_REPEAT, target);
         final int undoPosBefore = support.undoPosition(context.editMode());
         try {
-            support.beginCanvasEdit(context, PARAMETER_UNDO_LABEL);
+            final Object groupUndo = support.beginCanvasEdit(context, PARAMETER_UNDO_LABEL);
+            support.admitSimpleUndo(groupUndo, PARAMETER_UNDO_LABEL, target);
             extended.invoke(Aliases.EXTENDED_PARAMETER_SET_NAME, target, request.name());
             extended.invoke(Aliases.EXTENDED_PARAMETER_SET_MIN, target, request.minValue());
             extended.invoke(Aliases.EXTENDED_PARAMETER_SET_MAX, target, request.maxValue());
@@ -409,6 +413,7 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         }
         support.requireModelingContextSelectors();
         support.requireCanvasEditSelectors();
+        support.requireSimpleUndoSelectors();
         support.requireResolvable(modeling, Aliases.MODELING_SELECTOR, Aliases.MODELING_SELECTED_OBJECTS);
         final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
         if (support.isCanvasEditing(context.editMode())) {
@@ -441,7 +446,8 @@ final class VerifiedParameterSettingsCommandExecutor implements VerifiedParamete
         final Object resolvedConstraintGuid = constraintGuid;
         final int undoPosBefore = support.undoPosition(context.editMode());
         try {
-            support.beginCanvasEdit(context, MORPH_CONSTRAINT_UNDO_LABEL);
+            final Object groupUndo = support.beginCanvasEdit(context, MORPH_CONSTRAINT_UNDO_LABEL);
+            support.admitSimpleUndo(groupUndo, MORPH_CONSTRAINT_UNDO_LABEL, constraints);
             switch (request.action()) {
                 case CLEAR -> extended.invoke(Aliases.EXTENDED_MORPH_CONSTRAINT_CLEAR, constraints);
                 case ADD -> {

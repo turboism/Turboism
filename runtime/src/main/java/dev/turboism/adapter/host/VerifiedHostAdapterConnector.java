@@ -1106,13 +1106,32 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                             modelAccess instanceof EditorBackedCubismModelAccess backed
                                     ? backed.modelTemplateBridge()::applyFile
                                     : null;
+                    final java.util.function.Function<
+                                    java.util.Map<
+                                            dev.turboism.sdk.cubism.id.ArtMeshId,
+                                            dev.turboism.sdk.cubism.model.AutoDeformerSlot>,
+                                    dev.turboism.sdk.cubism.model.AutoCreateDeformersResult>
+                            autoDeformerCreator = modelAccess instanceof EditorBackedCubismModelAccess
+                                    ? assignments ->
+                                            modelAccess.active().deformers().autoCreate(assignments)
+                                    : null;
+                    final java.util.function.Consumer<dev.turboism.sdk.cubism.model.AutoYure.BindingSpec>
+                            autoYureApplier = modelAccess instanceof EditorBackedCubismModelAccess
+                                    ? binding -> modelAccess.active().autoYure().applyBinding(binding)
+                                    : null;
                     return new dev.turboism.adapter.cubism.command.VerifiedEditorCommandAdapter(
                             topMenu == null ? null : topMenu.resolver(),
                             resolver,
                             fileCommands,
                             externalApp,
+                            null,
+                            null,
+                            null,
+                            null,
                             writer,
-                            templateApplier);
+                            templateApplier,
+                            autoDeformerCreator,
+                            autoYureApplier);
                 }
 
                 @Override

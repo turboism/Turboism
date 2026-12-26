@@ -4,15 +4,19 @@ import dev.turboism.sdk.CubismEditor;
 import java.util.Objects;
 
 /**
- * Updates the active model's primary texture atlas configuration (name and pixel dimensions)
- * without opening the texture atlas dialog.
+ * Updates a texture atlas configuration (name and pixel dimensions) of the active model without
+ * opening the texture atlas dialog.
  *
  * @param width target texture atlas width in pixels ({@code 128..16384})
  * @param height target texture atlas height in pixels ({@code 128..16384})
- * @param atlasName non-blank texture atlas name
+ * @param atlasName non-blank new texture atlas name
+ * @param targetAtlasName optional existing atlas name to locate the target page (mutually exclusive with {@code targetAtlasIndex})
+ * @param targetAtlasIndex optional 0-based atlas index to locate the target page (mutually exclusive with {@code targetAtlasName}; defaults to {@code 0} when both are {@code null})
  */
 @CubismEditor
-public record EditorTextureAtlasRequest(int width, int height, String atlasName) implements EditorParameterizedRequest {
+public record EditorTextureAtlasRequest(
+        int width, int height, String atlasName, String targetAtlasName, Integer targetAtlasIndex)
+        implements EditorParameterizedRequest {
 
     /** Minimum allowed texture atlas dimension in pixels. */
     public static final int MIN_DIMENSION = 128;
@@ -25,7 +29,9 @@ public record EditorTextureAtlasRequest(int width, int height, String atlasName)
      *
      * @param width target texture atlas width in pixels ({@code 128..16384})
      * @param height target texture atlas height in pixels ({@code 128..16384})
-     * @param atlasName non-blank texture atlas name
+     * @param atlasName non-blank new texture atlas name
+     * @param targetAtlasName optional existing atlas name to locate the target page
+     * @param targetAtlasIndex optional 0-based atlas index to locate the target page
      */
     public EditorTextureAtlasRequest {
         if (width < MIN_DIMENSION || width > MAX_DIMENSION) {
@@ -40,6 +46,58 @@ public record EditorTextureAtlasRequest(int width, int height, String atlasName)
         if (atlasName.isBlank()) {
             throw new IllegalArgumentException("atlasName must not be blank");
         }
+        if (targetAtlasName != null && targetAtlasIndex != null) {
+            throw new IllegalArgumentException("specify at most one of targetAtlasName or targetAtlasIndex");
+        }
+        if (targetAtlasName != null) {
+            targetAtlasName = targetAtlasName.trim();
+            if (targetAtlasName.isEmpty()) {
+                throw new IllegalArgumentException("targetAtlasName must not be blank when provided");
+            }
+        }
+        if (targetAtlasIndex != null && targetAtlasIndex < 0) {
+            throw new IllegalArgumentException("targetAtlasIndex must be >= 0: " + targetAtlasIndex);
+        }
+    }
+
+    /**
+     * Creates a backward-compatible request targeting the primary (index 0) texture atlas.
+     *
+     * @param width target texture atlas width in pixels ({@code 128..16384})
+     * @param height target texture atlas height in pixels ({@code 128..16384})
+     * @param atlasName non-blank texture atlas name
+     */
+    public EditorTextureAtlasRequest(final int width, final int height, final String atlasName) {
+        this(width, height, atlasName, null, null);
+    }
+
+    /**
+     * Creates a request targeting an existing texture atlas by its current name.
+     *
+     * @param targetAtlasName current name of the texture atlas to update
+     * @param width target texture atlas width in pixels ({@code 128..16384})
+     * @param height target texture atlas height in pixels ({@code 128..16384})
+     * @param atlasName new non-blank texture atlas name
+     * @return validated texture atlas request
+     */
+    public static EditorTextureAtlasRequest byName(
+            final String targetAtlasName, final int width, final int height, final String atlasName) {
+        Objects.requireNonNull(targetAtlasName, "targetAtlasName");
+        return new EditorTextureAtlasRequest(width, height, atlasName, targetAtlasName, null);
+    }
+
+    /**
+     * Creates a request targeting an existing texture atlas by its 0-based index.
+     *
+     * @param targetAtlasIndex 0-based index of the texture atlas to update
+     * @param width target texture atlas width in pixels ({@code 128..16384})
+     * @param height target texture atlas height in pixels ({@code 128..16384})
+     * @param atlasName new non-blank texture atlas name
+     * @return validated texture atlas request
+     */
+    public static EditorTextureAtlasRequest byIndex(
+            final int targetAtlasIndex, final int width, final int height, final String atlasName) {
+        return new EditorTextureAtlasRequest(width, height, atlasName, null, Integer.valueOf(targetAtlasIndex));
     }
 
     @Override
