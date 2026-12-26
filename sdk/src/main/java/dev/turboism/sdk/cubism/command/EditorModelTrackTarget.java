@@ -20,8 +20,8 @@ import java.util.OptionalInt;
  *       tracks.</li>
  *   <li>Source-model commands ({@link EditorFileCommand#REPLACE_MODEL},
  *       {@link EditorFileCommand#REPLACE_MODEL_RESOURCE},
- *       {@link EditorFileCommand#CREATE_SCENE_FROM_SOUNDS}) match {@code LIVE2D_MODEL} tracks
- *       only.</li>
+ *       {@link EditorParameterizedCommand#CREATE_SCENE_FROM_SOUNDS}) match {@code LIVE2D_MODEL}
+ *       tracks only.</li>
  * </ul>
  *
  * @param trackIndex optional zero-based index among eligible model tracks in scene order
