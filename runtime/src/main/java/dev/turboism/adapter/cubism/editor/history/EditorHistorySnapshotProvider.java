@@ -1710,7 +1710,6 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
         this.primaryDirty = false;
     }
 
-    @SuppressWarnings("ReferenceEquality")
     private static boolean entriesEqual(final List<HistoryEntry> left, final List<HistoryEntry> right) {
         if (left == right) {
             return true;
@@ -1720,9 +1719,7 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
             return false;
         }
         for (int index = 0; index < size; index++) {
-            final HistoryEntry a = left.get(index);
-            final HistoryEntry b = right.get(index);
-            if (a != b && !a.equals(b)) {
+            if (!Objects.equals(left.get(index), right.get(index))) {
                 return false;
             }
         }

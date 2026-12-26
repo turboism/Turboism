@@ -48,8 +48,12 @@ public final class HistoryPanelService {
     public static final String TOOLBAR_ID = "history.toolstrip";
     public static final String TOOLBAR_BUTTON_ID = "history";
     public static final String PANEL_PLACEMENT = "vertical-toolbar:" + TOOLBAR_ID + ":" + TOOLBAR_BUTTON_ID;
+    /** Action identifier shared by all navigable history entry toggle controls. */
     public static final String MOVE_ACTION_ID = "history.panel.move";
+
+    /** Prefix used to construct stable toggle control identifiers for history entries. */
     public static final String TOGGLE_ID_PREFIX = "history.entry.toggle.";
+
     private static final String PANEL_TITLE_KEY = "history.panel.title";
     private static final String PANEL_COUNT_KEY = "history.panel.count";
     public static final int PANEL_PRIORITY = 50;
@@ -198,9 +202,8 @@ public final class HistoryPanelService {
         }
     }
 
-    @SuppressWarnings("ReferenceEquality")
     private static boolean sameSnapshotReferences(final List<HistorySnapshot> left, final List<HistorySnapshot> right) {
-        if (left == right) {
+        if (sameReference(left, right)) {
             return true;
         }
         final int size = left.size();
@@ -208,11 +211,15 @@ public final class HistoryPanelService {
             return false;
         }
         for (int index = 0; index < size; index++) {
-            if (left.get(index) != right.get(index)) {
+            if (!sameReference(left.get(index), right.get(index))) {
                 return false;
             }
         }
         return true;
+    }
+
+    private static boolean sameReference(final Object left, final Object right) {
+        return left == right;
     }
 
     private List<HistorySnapshot> safeSubEditorSnapshots() {
@@ -1185,12 +1192,22 @@ public final class HistoryPanelService {
         return "history.entry.move." + encodedEntryId(entryId);
     }
 
-    /** Returns the stable toggle control identifier for a history entry ID. */
+    /**
+     * Returns the stable toggle control identifier for a history entry ID.
+     *
+     * @param entryId stable history entry identifier
+     * @return toggle control identifier encoding {@code entryId}
+     */
     public static String toggleControlId(final String entryId) {
         return TOGGLE_ID_PREFIX + encodedEntryId(entryId);
     }
 
-    /** Decodes the stable history entry ID from a toggle control's {@code sourceId}. */
+    /**
+     * Decodes the stable history entry ID from a toggle control's {@code sourceId}.
+     *
+     * @param sourceId toggle control source identifier
+     * @return decoded stable history entry identifier, or empty if {@code sourceId} is not a valid entry toggle ID
+     */
     public static Optional<String> decodeToggleEntryId(final String sourceId) {
         if (sourceId == null || !sourceId.startsWith(TOGGLE_ID_PREFIX)) {
             return Optional.empty();

@@ -325,7 +325,6 @@ public final class VerifiedEditorAuthoringTransactionHost implements EditorAutho
     }
 
     /** A full native Undo window can lose only its oldest entry on a single append. */
-    @SuppressWarnings("ReferenceEquality")
     static boolean preservesHistory(
             final List<HistoryEntry> prior, final List<HistoryEntry> committed, final int retained) {
         if (committed.isEmpty() || retained < 0 || retained > prior.size()) return false;
@@ -337,9 +336,7 @@ public final class VerifiedEditorAuthoringTransactionHost implements EditorAutho
         }
         if (last == retained) {
             for (int index = 0; index < retained; index++) {
-                final HistoryEntry old = prior.get(index);
-                final HistoryEntry current = committed.get(index);
-                if (old != current && !old.equals(current)) {
+                if (!Objects.equals(prior.get(index), committed.get(index))) {
                     return false;
                 }
             }
@@ -355,7 +352,7 @@ public final class VerifiedEditorAuthoringTransactionHost implements EditorAutho
                     || old.significant() != current.significant()
                     || !old.action().equals(current.action())
                     || !old.transactionId().equals(current.transactionId())
-                    || (old.detail() != current.detail() && !old.detail().equals(current.detail()))) return false;
+                    || !Objects.equals(old.detail(), current.detail())) return false;
         }
         return true;
     }
