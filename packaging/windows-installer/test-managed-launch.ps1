@@ -1529,6 +1529,121 @@ public static class SyntheticCubismProbe {
     $directProbeProc.WaitForExit()
     Assert-ManagedLaunch ($directProbeProc.ExitCode -eq 0 -and $directProbeOutput -match [regex]::Escape((ConvertTo-CubismCanonicalRoot $root53))) "launcher direct-launch selects remembered Cubism version without prompting"
 
+    # Local project version pinning, file/directory priority, LRU eviction, upgrade guard, and missing-pin guard.
+    $projectFixtureDir = Join-Path $temp "project-pins-fixture"
+    $parentProjectDir = Join-Path $projectFixtureDir "client-a"
+    $childProjectDir = Join-Path $parentProjectDir "character-01"
+    New-Item -ItemType Directory -Path $childProjectDir -Force | Out-Null
+    $pinnedFileCmo3 = Join-Path $childProjectDir "hero.cmo3"
+    $siblingFileCan3 = Join-Path $childProjectDir "motion.can3"
+    $parentFileCmo3 = Join-Path $parentProjectDir "parent-model.cmo3"
+    $unrelatedTxt = Join-Path $childProjectDir "notes.txt"
+    [System.IO.File]::WriteAllText($pinnedFileCmo3, "synthetic-cmo3", (New-Object System.Text.UTF8Encoding($false)))
+    [System.IO.File]::WriteAllText($siblingFileCan3, "synthetic-can3", (New-Object System.Text.UTF8Encoding($false)))
+    [System.IO.File]::WriteAllText($parentFileCmo3, "synthetic-parent-cmo3", (New-Object System.Text.UTF8Encoding($false)))
+    [System.IO.File]::WriteAllText($unrelatedTxt, "notes", (New-Object System.Text.UTF8Encoding($false)))
+
+    $projectFilesBefore = @(Get-ChildItem -LiteralPath $projectFixtureDir -Recurse -Force | ForEach-Object { $_.FullName } | Sort-Object)
+
+    # Target project path extraction from -ProjectPath and trailing $CubismArguments.
+    Assert-ManagedLaunch ((Resolve-CubismTargetProjectPath -ProjectPath $pinnedFileCmo3) -eq (ConvertTo-CubismCanonicalPinPath -Path $pinnedFileCmo3 -Scope "file")) "target project path resolves explicit -ProjectPath .cmo3"
+    Assert-ManagedLaunch ((Resolve-CubismTargetProjectPath -CubismArguments @("--flag", $unrelatedTxt, "`"$siblingFileCan3`"")) -eq (ConvertTo-CubismCanonicalPinPath -Path $siblingFileCan3 -Scope "file")) "target project path extracts first valid .can3 from CubismArguments"
+    Assert-ManagedLaunch ($null -eq (Resolve-CubismTargetProjectPath -CubismArguments @("--flag", $unrelatedTxt))) "target project path ignores non-project arguments"
+
+    # Pin store default, round-trip, corrupt JSON safe degradation, and LRU eviction.
+    $emptyPins = Read-CubismProjectVersionPins -TurboismHome $autoSyncHome
+    Assert-ManagedLaunch ($emptyPins.Valid -and -not $emptyPins.Exists -and @($emptyPins.Entries).Count -eq 0) "missing project-version-pins.json defaults to valid empty store"
+
+    $pinsPath = Get-CubismProjectVersionPinsPath -TurboismHome $autoSyncHome
+    New-Item -ItemType Directory -Path (Split-Path -Parent $pinsPath) -Force | Out-Null
+    [System.IO.File]::WriteAllText($pinsPath, "{corrupt-json", (New-Object System.Text.UTF8Encoding($false)))
+    $corruptPins = Read-CubismProjectVersionPins -TurboismHome $autoSyncHome
+    Assert-ManagedLaunch ($corruptPins.Exists -and -not $corruptPins.Valid -and @($corruptPins.Entries).Count -eq 0) "corrupt project-version-pins.json degrades safely without throwing"
+    Remove-Item -LiteralPath $pinsPath -Force
+
+    # LRU eviction keeps newest entries when MaxEntries is exceeded.
+    $lruHome = Join-Path $temp "pins-lru-home"
+    New-Item -ItemType Directory -Path $lruHome -Force | Out-Null
+    Set-CubismProjectVersionPin -TurboismHome $lruHome -ProjectPath $parentFileCmo3 -Scope "file" -CubismRoot $root52 -CubismVersion "5.2.03" -LastUsedUtc "2026-01-01T00:00:00Z" -MaxEntries 2
+    Set-CubismProjectVersionPin -TurboismHome $lruHome -ProjectPath $siblingFileCan3 -Scope "file" -CubismRoot $root52 -CubismVersion "5.2.03" -LastUsedUtc "2026-01-02T00:00:00Z" -MaxEntries 2
+    Set-CubismProjectVersionPin -TurboismHome $lruHome -ProjectPath $pinnedFileCmo3 -Scope "file" -CubismRoot $root53 -CubismVersion "5.3.02" -LastUsedUtc "2026-01-03T00:00:00Z" -MaxEntries 2
+    $lruPins = Read-CubismProjectVersionPins -TurboismHome $lruHome
+    $lruPaths = @($lruPins.Entries | ForEach-Object { $_.Path })
+    Assert-ManagedLaunch ($lruPins.Valid -and $lruPins.Entries.Count -eq 2 -and ($lruPaths -notcontains (ConvertTo-CubismCanonicalPinPath -Path $parentFileCmo3 -Scope "file"))) "project-version-pins.json enforces max-entry LRU eviction"
+
+    # File-level vs directory-level priority resolution.
+    $cand52 = New-CubismInstallationCandidate -Root $root52 -Source "managed" -TurboismHome $autoSyncHome
+    $cand53 = New-CubismInstallationCandidate -Root $root53 -Source "managed" -TurboismHome $autoSyncHome
+    Set-CubismProjectVersionPin -TurboismHome $autoSyncHome -ProjectPath $parentProjectDir -Scope "directory" -CubismRoot $root53 -CubismVersion "5.3.02"
+    Set-CubismProjectVersionPin -TurboismHome $autoSyncHome -ProjectPath $childProjectDir -Scope "directory" -CubismRoot $root52 -CubismVersion "5.2.03"
+    Set-CubismProjectVersionPin -TurboismHome $autoSyncHome -ProjectPath $pinnedFileCmo3 -Scope "file" -CubismRoot $root53 -CubismVersion "5.3.02"
+    $loadedPins = Read-CubismProjectVersionPins -TurboismHome $autoSyncHome
+    $resFile = Resolve-CubismProjectVersionPin -ProjectPath $pinnedFileCmo3 -Pins $loadedPins -Candidates @($cand52, $cand53)
+    $resChildDir = Resolve-CubismProjectVersionPin -ProjectPath $siblingFileCan3 -Pins $loadedPins -Candidates @($cand52, $cand53)
+    $resParentDir = Resolve-CubismProjectVersionPin -ProjectPath $parentFileCmo3 -Pins $loadedPins -Candidates @($cand52, $cand53)
+    Assert-ManagedLaunch ($resFile.Matched -and $resFile.Scope -eq "file" -and $resFile.Candidate.Key -eq $cand53.Key) "exact file pin overrides directory pin"
+    Assert-ManagedLaunch ($resChildDir.Matched -and $resChildDir.Scope -eq "directory" -and $resChildDir.Candidate.Key -eq $cand52.Key) "nearest child directory pin overrides parent directory pin"
+    Assert-ManagedLaunch ($resParentDir.Matched -and $resParentDir.Scope -eq "directory" -and $resParentDir.Candidate.Key -eq $cand53.Key) "parent directory pin applies when no closer pin matches"
+
+    # Version upgrade detection and action routing (UsePinned, LaunchAndUpdatePin, LaunchOnce, Cancel, Abort).
+    Assert-ManagedLaunch (Test-CubismVersionUpgrade -TargetVersion "5.3.02" -PinnedVersion "5.2.03") "higher target version is detected as upgrade"
+    Assert-ManagedLaunch (-not (Test-CubismVersionUpgrade -TargetVersion "5.2.03" -PinnedVersion "5.2.03")) "equal target version is not an upgrade"
+    Assert-ManagedLaunch (-not (Test-CubismVersionUpgrade -TargetVersion "5.1.03" -PinnedVersion "5.2.03")) "lower target version is not an upgrade"
+    $actUsePinned = Resolve-CubismProjectUpgradeAction -TargetCandidate $cand53 -PinResolution $resChildDir -DecisionProvider { param($t, $p) "UsePinned" }
+    $actUpdatePin = Resolve-CubismProjectUpgradeAction -TargetCandidate $cand53 -PinResolution $resChildDir -DecisionProvider { param($t, $p) "LaunchAndUpdatePin" }
+    $actOnce = Resolve-CubismProjectUpgradeAction -TargetCandidate $cand53 -PinResolution $resChildDir -DecisionProvider { param($t, $p) "LaunchOnce" }
+    $actCancel = Resolve-CubismProjectUpgradeAction -TargetCandidate $cand53 -PinResolution $resChildDir -DecisionProvider { param($t, $p) "Cancel" }
+    $actAbort = Resolve-CubismProjectUpgradeAction -TargetCandidate $cand53 -PinResolution $resChildDir
+    Assert-ManagedLaunch ($actUsePinned.UpgradeDetected -and $actUsePinned.Action -eq "UsePinned" -and $actUsePinned.Candidate.Key -eq $cand52.Key -and -not $actUsePinned.UpdatePin) "upgrade guard UsePinned routes back to pinned candidate"
+    Assert-ManagedLaunch ($actUpdatePin.UpgradeDetected -and $actUpdatePin.Action -eq "LaunchAndUpdatePin" -and $actUpdatePin.Candidate.Key -eq $cand53.Key -and $actUpdatePin.UpdatePin) "upgrade guard LaunchAndUpdatePin marks pin for update"
+    Assert-ManagedLaunch ($actOnce.UpgradeDetected -and $actOnce.Action -eq "LaunchOnce" -and $actOnce.Candidate.Key -eq $cand53.Key -and -not $actOnce.UpdatePin) "upgrade guard LaunchOnce keeps existing pin"
+    Assert-ManagedLaunch ($actCancel.UpgradeDetected -and $actCancel.Action -eq "Cancel" -and $null -eq $actCancel.Candidate) "upgrade guard Cancel aborts launch cleanly"
+    Assert-ManagedLaunch ($actAbort.UpgradeDetected -and $actAbort.Action -eq "Abort" -and $null -eq $actAbort.Candidate) "upgrade guard defaults to Abort without interactive provider"
+
+    # End-to-end launcher tests with SkipUi=true and global remembered root53.
+    Set-CubismProjectVersionPin -TurboismHome $autoSyncHome -ProjectPath $pinnedFileCmo3 -Scope "file" -CubismRoot $root52 -CubismVersion "5.2.03"
+    Write-CubismLauncherPreferences -TurboismHome $autoSyncHome -SelectedRoot $root53 -RememberSelection $true -SkipUi $true
+
+    $invokeLauncherProbe = {
+        param([string]$ExtraArgs)
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $currentPowerShell
+        $psi.Arguments = ('-NoProfile -ExecutionPolicy Bypass -File "{0}" -Home "{1}" -ProbeOnly -NoGui {2}' -f (Join-Path $scriptDir "launch-cubism-turboism.ps1"), $autoSyncHome, $ExtraArgs)
+        $psi.UseShellExecute = $false
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardError = $true
+        $p = New-Object System.Diagnostics.Process
+        $p.StartInfo = $psi
+        [void]$p.Start()
+        $out = $p.StandardOutput.ReadToEnd() + $p.StandardError.ReadToEnd()
+        $p.WaitForExit()
+        return [pscustomobject]@{ ExitCode = $p.ExitCode; Output = $out }
+    }
+
+    # 1. Pinned .cmo3 with SkipUi routes directly to 5.2 without mutating global default 5.3.
+    $pinnedProbe = & $invokeLauncherProbe ('-ProjectPath "{0}"' -f $pinnedFileCmo3)
+    $prefsAfterPinned = Read-CubismLauncherPreferences -TurboismHome $autoSyncHome
+    Assert-ManagedLaunch ($pinnedProbe.ExitCode -eq 0 -and $pinnedProbe.Output -match [regex]::Escape((ConvertTo-CubismCanonicalRoot $root52))) "SkipUi direct-launch routes pinned .cmo3 project to pinned Cubism 5.2"
+    Assert-ManagedLaunch ($prefsAfterPinned.Valid -and $prefsAfterPinned.SelectedRoot -eq (ConvertTo-CubismCanonicalRoot $root53)) "project pin routing does not overwrite global launcher-preferences.json"
+
+    # 2. Delegated BAT / explicit -CubismRoot 5.3 with pinned 5.2 project triggers upgrade interception.
+    $upgradeProbe = & $invokeLauncherProbe ('-CubismRoot "{0}" "{1}"' -f $root53, $pinnedFileCmo3)
+    Assert-ManagedLaunch ($upgradeProbe.ExitCode -ne 0 -and $upgradeProbe.Output -match '5\.2\.03' -and $upgradeProbe.Output -match '5\.3\.02') "explicit higher -CubismRoot (delegated BAT path) intercepts upgrade of pinned project"
+
+    # 3. Explicit matching -CubismRoot 5.2 with pinned 5.2 project proceeds cleanly.
+    $sameVersionProbe = & $invokeLauncherProbe ('-CubismRoot "{0}" "{1}"' -f $root52, $pinnedFileCmo3)
+    Assert-ManagedLaunch ($sameVersionProbe.ExitCode -eq 0 -and $sameVersionProbe.Output -match [regex]::Escape((ConvertTo-CubismCanonicalRoot $root52))) "explicit matching -CubismRoot proceeds without upgrade warning"
+
+    # 4. Missing pinned installation refuses silent SkipUi fallback to higher default 5.3.
+    $missingPinRoot = Join-Path $temp "removed-cubism-5.0"
+    Set-CubismProjectVersionPin -TurboismHome $autoSyncHome -ProjectPath $pinnedFileCmo3 -Scope "file" -CubismRoot $missingPinRoot -CubismVersion "5.0.00"
+    $missingPinProbe = & $invokeLauncherProbe ('-ProjectPath "{0}"' -f $pinnedFileCmo3)
+    Assert-ManagedLaunch ($missingPinProbe.ExitCode -ne 0 -and $missingPinProbe.Output -match '5\.0\.00') "missing pinned version blocks silent SkipUi fallback to higher default version"
+
+    # 5. Zero files created or modified in the user's project directory.
+    $projectFilesAfter = @(Get-ChildItem -LiteralPath $projectFixtureDir -Recurse -Force | ForEach-Object { $_.FullName } | Sort-Object)
+    Assert-ManagedLaunch (($projectFilesBefore -join "|") -eq ($projectFilesAfter -join "|")) "project version pinning creates zero files in the user project directory"
+
     # Expected native child failures above are asserted explicitly; do not let
     # their retained process status fail the completed PowerShell test script.
     $global:LASTEXITCODE = 0

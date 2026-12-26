@@ -31,6 +31,13 @@ $script:CubismLauncherPreferencesFormat = "turboism.cubism.launcher-preferences"
 $script:CubismLauncherPreferencesSchemaVersion = 1
 $script:CubismLauncherPreferencesMaxBytes = 16384
 $script:CubismLauncherSupportedVariants = @("normal", "d3d")
+$script:CubismProjectPinsRelativePath = "state\runtime\project-version-pins.json"
+$script:CubismProjectPinsFormat = "turboism.cubism.project-version-pins"
+$script:CubismProjectPinsSchemaVersion = 1
+$script:CubismProjectPinsMaxBytes = 65536
+$script:CubismProjectPinsMaxEntries = 256
+$script:CubismProjectExtensions = @(".cmo3", ".can3")
+$script:CubismProjectPinScopes = @("file", "directory")
 $script:CubismConfiguratorScriptName = "configure_turboism.ps1"
 $script:CubismBatSyncTimeoutMilliseconds = 120000
 $script:CubismRejectedCacheRelativePath = "state\runtime\discovery-rejected-cache.json"
@@ -4117,6 +4124,552 @@ function Resolve-CubismRememberedCandidate {
         if ($null -ne $candidate -and $candidate.Key -eq $targetKey) { return $candidate }
     }
     return $null
+}
+
+function ConvertTo-CubismCanonicalPinPath {
+    param(
+        [string]$Path,
+        [ValidateSet("file", "directory")]
+        [string]$Scope = "file"
+    )
+    if ([string]::IsNullOrWhiteSpace($Path)) { return $null }
+    try {
+        $trimmed = $Path.Trim().Trim('"')
+        if ([string]::IsNullOrWhiteSpace($trimmed)) { return $null }
+        $full = [System.IO.Path]::GetFullPath($trimmed)
+        if ($Scope -eq "directory") {
+            if (Test-Path -LiteralPath $full -PathType Container) {
+                $full = (Get-Item -LiteralPath $full -Force -ErrorAction Stop).FullName
+            }
+            $root = [System.IO.Path]::GetPathRoot($full)
+            if ($full -ne $root) {
+                $full = $full.TrimEnd('\', '/')
+            }
+            return $full
+        }
+        if (Test-Path -LiteralPath $full -PathType Leaf) {
+            $full = (Get-Item -LiteralPath $full -Force -ErrorAction Stop).FullName
+        }
+        return $full
+    }
+    catch { return $null }
+}
+
+function Get-CubismPinPathKey {
+    param(
+        [string]$Path,
+        [ValidateSet("file", "directory")]
+        [string]$Scope = "file"
+    )
+    $canonical = ConvertTo-CubismCanonicalPinPath -Path $Path -Scope $Scope
+    if ($null -eq $canonical) { return $null }
+    return $canonical.ToUpperInvariant()
+}
+
+function Test-CubismProjectFileExtension {
+    param([string]$Path)
+    if ([string]::IsNullOrWhiteSpace($Path)) { return $false }
+    try {
+        $ext = [System.IO.Path]::GetExtension($Path.Trim().Trim('"'))
+        if ([string]::IsNullOrWhiteSpace($ext)) { return $false }
+        foreach ($supported in $script:CubismProjectExtensions) {
+            if ($ext -ieq $supported) { return $true }
+        }
+        return $false
+    }
+    catch { return $false }
+}
+
+function Resolve-CubismTargetProjectPath {
+    param(
+        [string]$ProjectPath = "",
+        [string[]]$CubismArguments = @()
+    )
+    # Identifies and normalizes the first valid existing .cmo3 or .can3 project file path.
+    $candidates = New-Object System.Collections.Generic.List[string]
+    if (-not [string]::IsNullOrWhiteSpace($ProjectPath)) {
+        [void]$candidates.Add($ProjectPath)
+    }
+    foreach ($arg in @($CubismArguments)) {
+        if (-not [string]::IsNullOrWhiteSpace([string]$arg)) {
+            [void]$candidates.Add([string]$arg)
+        }
+    }
+    foreach ($raw in $candidates) {
+        $trimmed = $raw.Trim().Trim('"')
+        if ([string]::IsNullOrWhiteSpace($trimmed)) { continue }
+        if (-not (Test-CubismProjectFileExtension -Path $trimmed)) { continue }
+        try {
+            $full = [System.IO.Path]::GetFullPath($trimmed)
+            if (Test-Path -LiteralPath $full -PathType Leaf) {
+                return (Get-Item -LiteralPath $full -Force -ErrorAction Stop).FullName
+            }
+        }
+        catch { continue }
+    }
+    return $null
+}
+
+function Compare-CubismVersions {
+    param(
+        [string]$LeftVersion,
+        [string]$RightVersion
+    )
+    if ([string]::IsNullOrWhiteSpace($LeftVersion) -or [string]::IsNullOrWhiteSpace($RightVersion)) { return $null }
+    $left = $null
+    $right = $null
+    if (-not [version]::TryParse($LeftVersion.Trim(), [ref]$left)) { return $null }
+    if (-not [version]::TryParse($RightVersion.Trim(), [ref]$right)) { return $null }
+    return $left.CompareTo($right)
+}
+
+function Test-CubismVersionUpgrade {
+    param(
+        [string]$TargetVersion,
+        [string]$PinnedVersion
+    )
+    $cmp = Compare-CubismVersions -LeftVersion $TargetVersion -RightVersion $PinnedVersion
+    return ($null -ne $cmp -and $cmp -gt 0)
+}
+
+function Get-CubismProjectVersionPinsPath {
+    param([Parameter(Mandatory = $true)][string]$TurboismHome)
+    $stateDir = Join-Path $TurboismHome "state"
+    $runtimeDir = Join-Path $stateDir "runtime"
+    return Join-Path $runtimeDir "project-version-pins.json"
+}
+
+function Read-CubismProjectVersionPins {
+    param([Parameter(Mandatory = $true)][string]$TurboismHome)
+    # Loads local project/directory Cubism version pins; invalid or corrupt files degrade safely.
+    $result = [pscustomobject]@{
+        Exists = $false
+        Valid = $true
+        Entries = @()
+        Error = ""
+    }
+    if (-not (Test-CubismNormalDirectory $TurboismHome)) {
+        $result.Valid = $false
+        $result.Error = "Turboism home is not a normal directory"
+        return $result
+    }
+    $stateDir = Join-Path $TurboismHome "state"
+    $runtimeDir = Join-Path $stateDir "runtime"
+    foreach ($dir in @($stateDir, $runtimeDir)) {
+        if (Test-Path -LiteralPath $dir) {
+            if (-not (Test-CubismNormalDirectory $dir)) {
+                $result.Exists = $true
+                $result.Valid = $false
+                $result.Error = "runtime state directory is not a normal directory"
+                return $result
+            }
+        }
+    }
+    $pinsPath = Get-CubismProjectVersionPinsPath -TurboismHome $TurboismHome
+    try { $item = Get-Item -LiteralPath $pinsPath -Force -ErrorAction Stop }
+    catch [System.Management.Automation.ItemNotFoundException] { return $result }
+    catch {
+        $result.Exists = $true; $result.Valid = $false; $result.Error = $_.Exception.Message; return $result
+    }
+    $result.Exists = $true
+    try {
+        if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) { throw "project pins file is a reparse point" }
+        if ($item.PSIsContainer -or -not [System.IO.File]::Exists($pinsPath)) { throw "project pins file is not regular" }
+        if ([int64]$item.Length -gt $script:CubismProjectPinsMaxBytes) { throw "project pins file exceeds size limit" }
+        $bytes = [System.IO.File]::ReadAllBytes($pinsPath)
+        if ($bytes.Length -gt $script:CubismProjectPinsMaxBytes) { throw "project pins file exceeds size limit" }
+        $doc = [System.Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json -ErrorAction Stop
+        if ($null -eq $doc -or $doc -isnot [pscustomobject]) { throw "project pins JSON is empty" }
+        $keys = @($doc.PSObject.Properties.Name)
+        $required = @("format", "schemaVersion", "entries")
+        if (@($required | Where-Object { $keys -notcontains $_ }).Count -gt 0 -or
+            @($keys | Where-Object { $required -notcontains $_ }).Count -gt 0) {
+            throw "unknown or missing project pins fields"
+        }
+        if ($doc.format -ne $script:CubismProjectPinsFormat) { throw "unsupported project pins format" }
+        if (($doc.schemaVersion -isnot [int]) -and ($doc.schemaVersion -isnot [long])) { throw "unsupported project pins schema" }
+        if ([int64]$doc.schemaVersion -ne $script:CubismProjectPinsSchemaVersion) { throw "unsupported project pins schema" }
+        if ($null -eq $doc.entries) { throw "project pins entries is null" }
+        $rawEntries = @($doc.entries)
+        if ($rawEntries.Count -gt $script:CubismProjectPinsMaxEntries) { throw "project pins exceed maximum entry count" }
+        $parsed = New-Object System.Collections.Generic.List[object]
+        $seen = New-Object System.Collections.Generic.HashSet[string]([System.StringComparer]::OrdinalIgnoreCase)
+        $entryRequired = @("path", "scope", "cubismRoot", "cubismVersion", "lastUsedUtc")
+        foreach ($entry in $rawEntries) {
+            if ($null -eq $entry -or $entry -isnot [pscustomobject]) { throw "invalid project pin entry" }
+            $entryKeys = @($entry.PSObject.Properties.Name)
+            if (@($entryRequired | Where-Object { $entryKeys -notcontains $_ }).Count -gt 0 -or
+                @($entryKeys | Where-Object { $entryRequired -notcontains $_ }).Count -gt 0) {
+                throw "unknown or missing project pin entry fields"
+            }
+            if ($entry.path -isnot [string] -or $entry.scope -isnot [string] -or
+                $entry.cubismRoot -isnot [string] -or $entry.cubismVersion -isnot [string]) {
+                throw "invalid project pin entry types"
+            }
+            if ($script:CubismProjectPinScopes -notcontains $entry.scope) { throw "unsupported project pin scope" }
+            if ($entry.path.Length -gt $script:CubismMaxStateFieldLength -or
+                $entry.cubismRoot.Length -gt $script:CubismMaxStateFieldLength) {
+                throw "project pin path exceeds length limit"
+            }
+            $canonicalPath = ConvertTo-CubismCanonicalPinPath -Path $entry.path -Scope $entry.scope
+            $canonicalRoot = ConvertTo-CubismCanonicalRoot $entry.cubismRoot
+            if ($null -eq $canonicalPath -or $null -eq $canonicalRoot) { throw "invalid project pin path or root" }
+            $cubismVersion = $entry.cubismVersion.Trim()
+            if (-not [string]::IsNullOrWhiteSpace($cubismVersion) -and $cubismVersion -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') {
+                throw "invalid project pin version"
+            }
+            $parsedTimestamp = [DateTimeOffset]::MinValue
+            if ($entry.lastUsedUtc -is [DateTime]) {
+                $parsedTimestamp = [DateTimeOffset]::new($entry.lastUsedUtc.ToUniversalTime())
+            }
+            elseif ($entry.lastUsedUtc -is [DateTimeOffset]) {
+                $parsedTimestamp = $entry.lastUsedUtc.ToUniversalTime()
+            }
+            elseif ($entry.lastUsedUtc -is [string]) {
+                if (-not [DateTimeOffset]::TryParse($entry.lastUsedUtc, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind, [ref]$parsedTimestamp)) {
+                    throw "invalid project pin timestamp"
+                }
+            }
+            else {
+                throw "invalid project pin entry types"
+            }
+            $dedupeKey = $entry.scope + "|" + $canonicalPath.ToUpperInvariant()
+            if (-not $seen.Add($dedupeKey)) { continue }
+            [void]$parsed.Add([pscustomobject]@{
+                Path = $canonicalPath
+                Key = $canonicalPath.ToUpperInvariant()
+                Scope = [string]$entry.scope
+                CubismRoot = $canonicalRoot
+                CubismRootKey = $canonicalRoot.ToUpperInvariant()
+                CubismVersion = $cubismVersion
+                LastUsedUtc = $parsedTimestamp.ToUniversalTime().ToString("o")
+                LastUsedTicks = $parsedTimestamp.UtcTicks
+            })
+        }
+        $result.Entries = $parsed.ToArray()
+        return $result
+    }
+    catch {
+        $result.Valid = $false
+        $result.Entries = @()
+        $result.Error = $_.Exception.Message
+        return $result
+    }
+}
+
+function Write-CubismProjectVersionPins {
+    param(
+        [Parameter(Mandatory = $true)][string]$TurboismHome,
+        [object[]]$Entries = @(),
+        [int]$MaxEntries = 0,
+        [int]$MaxBytes = 0
+    )
+    # Persists project/directory Cubism version pins atomically under state\runtime with LRU eviction.
+    if (-not (Test-CubismNormalDirectory $TurboismHome)) {
+        throw "Turboism home does not exist: $TurboismHome"
+    }
+    $effectiveMaxEntries = if ($MaxEntries -gt 0) { $MaxEntries } else { $script:CubismProjectPinsMaxEntries }
+    $effectiveMaxBytes = if ($MaxBytes -gt 0) { $MaxBytes } else { $script:CubismProjectPinsMaxBytes }
+
+    $stateDir = Join-Path $TurboismHome "state"
+    $runtimeDir = Join-Path $stateDir "runtime"
+    foreach ($dir in @($stateDir, $runtimeDir)) {
+        if (-not (Test-Path -LiteralPath $dir)) {
+            [void](New-Item -ItemType Directory -Path $dir -Force)
+        }
+        if (-not (Test-CubismNormalDirectory $dir)) {
+            throw "runtime state directory is not a normal directory: $dir"
+        }
+    }
+
+    $byKey = @{}
+    foreach ($entry in @($Entries)) {
+        if ($null -eq $entry) { continue }
+        $scope = [string]$entry.Scope
+        if ($script:CubismProjectPinScopes -notcontains $scope) { continue }
+        $canonicalPath = ConvertTo-CubismCanonicalPinPath -Path ([string]$entry.Path) -Scope $scope
+        $canonicalRoot = ConvertTo-CubismCanonicalRoot ([string]$entry.CubismRoot)
+        if ($null -eq $canonicalPath -or $null -eq $canonicalRoot) { continue }
+        if ($canonicalPath.Length -gt $script:CubismMaxStateFieldLength -or
+            $canonicalRoot.Length -gt $script:CubismMaxStateFieldLength) {
+            continue
+        }
+        $version = if ($null -ne $entry.PSObject.Properties['CubismVersion']) { ([string]$entry.CubismVersion).Trim() } else { "" }
+        if (-not [string]::IsNullOrWhiteSpace($version) -and $version -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') {
+            $version = ""
+        }
+        $ts = [DateTimeOffset]::UtcNow
+        if ($null -ne $entry.PSObject.Properties['LastUsedUtc'] -and -not [string]::IsNullOrWhiteSpace([string]$entry.LastUsedUtc)) {
+            $parsedTs = [DateTimeOffset]::MinValue
+            if ([DateTimeOffset]::TryParse([string]$entry.LastUsedUtc, [System.Globalization.CultureInfo]::InvariantCulture, [System.Globalization.DateTimeStyles]::RoundtripKind, [ref]$parsedTs)) {
+                $ts = $parsedTs.ToUniversalTime()
+            }
+        }
+        $dedupeKey = $scope + "|" + $canonicalPath.ToUpperInvariant()
+        $record = [pscustomobject]@{
+            Path = $canonicalPath
+            Scope = $scope
+            CubismRoot = $canonicalRoot
+            CubismVersion = $version
+            LastUsedUtc = $ts.ToString("o")
+            LastUsedTicks = $ts.UtcTicks
+        }
+        if (-not $byKey.ContainsKey($dedupeKey) -or $record.LastUsedTicks -ge $byKey[$dedupeKey].LastUsedTicks) {
+            $byKey[$dedupeKey] = $record
+        }
+    }
+
+    $ordered = @($byKey.Values | Sort-Object -Descending @{Expression={ $_.LastUsedTicks }}, @{Expression={ $_.Path.ToUpperInvariant() }})
+    if ($ordered.Count -gt $effectiveMaxEntries) {
+        $ordered = @($ordered | Select-Object -First $effectiveMaxEntries)
+    }
+
+    $encoding = New-Object System.Text.UTF8Encoding($false)
+    $text = ""
+    $keepCount = $ordered.Count
+    while ($true) {
+        $slice = if ($keepCount -gt 0) { @($ordered | Select-Object -First $keepCount) } else { @() }
+        $jsonEntries = New-Object System.Collections.Generic.List[object]
+        foreach ($item in $slice) {
+            [void]$jsonEntries.Add([ordered]@{
+                path = $item.Path
+                scope = $item.Scope
+                cubismRoot = $item.CubismRoot
+                cubismVersion = $item.CubismVersion
+                lastUsedUtc = $item.LastUsedUtc
+            })
+        }
+        $doc = [ordered]@{
+            format = $script:CubismProjectPinsFormat
+            schemaVersion = $script:CubismProjectPinsSchemaVersion
+            entries = $jsonEntries.ToArray()
+        }
+        $text = $doc | ConvertTo-Json -Depth 5 -Compress
+        if ($encoding.GetByteCount($text) -le $effectiveMaxBytes -or $keepCount -eq 0) {
+            break
+        }
+        $keepCount--
+    }
+    if ($encoding.GetByteCount($text) -gt $effectiveMaxBytes) {
+        throw "project pins JSON exceeds $effectiveMaxBytes bytes"
+    }
+
+    $pinsPath = Get-CubismProjectVersionPinsPath -TurboismHome $TurboismHome
+    $temporary = "$pinsPath.$PID.$([guid]::NewGuid().ToString('N')).tmp"
+    try {
+        [System.IO.File]::WriteAllText($temporary, $text, $encoding)
+        if (Test-Path -LiteralPath $pinsPath -PathType Leaf) {
+            $target = Get-Item -LiteralPath $pinsPath -Force -ErrorAction Stop
+            if (($target.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) {
+                throw "project pins file is a reparse point"
+            }
+            Invoke-CubismAtomicFileReplace -Source $temporary -Destination $pinsPath
+        }
+        else {
+            [System.IO.File]::Move($temporary, $pinsPath)
+        }
+    }
+    finally {
+        if (Test-Path -LiteralPath $temporary -PathType Leaf) {
+            Remove-Item -LiteralPath $temporary -Force -ErrorAction SilentlyContinue
+        }
+    }
+}
+
+function Set-CubismProjectVersionPin {
+    param(
+        [Parameter(Mandatory = $true)][string]$TurboismHome,
+        [Parameter(Mandatory = $true)][string]$ProjectPath,
+        [ValidateSet("file", "directory")]
+        [string]$Scope = "file",
+        [Parameter(Mandatory = $true)][string]$CubismRoot,
+        [string]$CubismVersion = "",
+        [string]$LastUsedUtc = "",
+        [int]$MaxEntries = 0,
+        [int]$MaxBytes = 0
+    )
+    $targetPath = if ($Scope -eq "directory") {
+        if (Test-Path -LiteralPath $ProjectPath -PathType Container) { $ProjectPath }
+        else { [System.IO.Path]::GetDirectoryName((ConvertTo-CubismCanonicalPinPath -Path $ProjectPath -Scope "file")) }
+    } else {
+        $ProjectPath
+    }
+    $canonicalPath = ConvertTo-CubismCanonicalPinPath -Path $targetPath -Scope $Scope
+    $canonicalRoot = ConvertTo-CubismCanonicalRoot $CubismRoot
+    if ($null -eq $canonicalPath -or $null -eq $canonicalRoot) {
+        throw "invalid project pin path or Cubism root"
+    }
+    $timestamp = if ([string]::IsNullOrWhiteSpace($LastUsedUtc)) { [DateTimeOffset]::UtcNow.ToString("o") } else { $LastUsedUtc }
+    $existing = Read-CubismProjectVersionPins -TurboismHome $TurboismHome
+    $entries = New-Object System.Collections.Generic.List[object]
+    $targetKey = $Scope + "|" + $canonicalPath.ToUpperInvariant()
+    if ($existing.Valid) {
+        foreach ($entry in @($existing.Entries)) {
+            $entryKey = $entry.Scope + "|" + $entry.Key
+            if ($entryKey -ne $targetKey) {
+                [void]$entries.Add($entry)
+            }
+        }
+    }
+    [void]$entries.Add([pscustomobject]@{
+        Path = $canonicalPath
+        Scope = $Scope
+        CubismRoot = $canonicalRoot
+        CubismVersion = $CubismVersion
+        LastUsedUtc = $timestamp
+    })
+    Write-CubismProjectVersionPins -TurboismHome $TurboismHome -Entries $entries.ToArray() -MaxEntries $MaxEntries -MaxBytes $MaxBytes
+}
+
+function Resolve-CubismProjectVersionPin {
+    param(
+        [string]$ProjectPath = "",
+        [object]$Pins = $null,
+        [object[]]$Candidates = @()
+    )
+    $empty = [pscustomobject]@{
+        Matched = $false
+        Scope = ""
+        Pin = $null
+        Candidate = $null
+        MissingInstalled = $false
+        PinnedVersion = ""
+    }
+    if ([string]::IsNullOrWhiteSpace($ProjectPath) -or $null -eq $Pins -or -not $Pins.Valid -or @($Pins.Entries).Count -eq 0) {
+        return $empty
+    }
+    $canonicalFile = ConvertTo-CubismCanonicalPinPath -Path $ProjectPath -Scope "file"
+    if ($null -eq $canonicalFile) { return $empty }
+
+    $filePins = @{}
+    $dirPins = @{}
+    foreach ($entry in @($Pins.Entries)) {
+        if ($null -eq $entry) { continue }
+        if ($entry.Scope -eq "file") { $filePins[$entry.Key] = $entry }
+        elseif ($entry.Scope -eq "directory") { $dirPins[$entry.Key] = $entry }
+    }
+
+    $matchedPin = $null
+    $fileKey = $canonicalFile.ToUpperInvariant()
+    if ($filePins.ContainsKey($fileKey)) {
+        $matchedPin = $filePins[$fileKey]
+    }
+    else {
+        $currentDir = [System.IO.Path]::GetDirectoryName($canonicalFile)
+        while (-not [string]::IsNullOrWhiteSpace($currentDir)) {
+            $dirKey = Get-CubismPinPathKey -Path $currentDir -Scope "directory"
+            if ($null -ne $dirKey -and $dirPins.ContainsKey($dirKey)) {
+                $matchedPin = $dirPins[$dirKey]
+                break
+            }
+            $parentDir = [System.IO.Path]::GetDirectoryName($currentDir)
+            if ([string]::IsNullOrWhiteSpace($parentDir) -or $parentDir -eq $currentDir) { break }
+            $currentDir = $parentDir
+        }
+    }
+
+    if ($null -eq $matchedPin) { return $empty }
+
+    $matchedCandidate = $null
+    foreach ($candidate in @($Candidates)) {
+        if ($null -ne $candidate -and $candidate.Key -eq $matchedPin.CubismRootKey) {
+            $matchedCandidate = $candidate
+            break
+        }
+    }
+    $pinnedVersion = if ($null -ne $matchedCandidate -and -not [string]::IsNullOrWhiteSpace($matchedCandidate.Version)) {
+        [string]$matchedCandidate.Version
+    } else {
+        [string]$matchedPin.CubismVersion
+    }
+    return [pscustomobject]@{
+        Matched = $true
+        Scope = [string]$matchedPin.Scope
+        Pin = $matchedPin
+        Candidate = $matchedCandidate
+        MissingInstalled = ($null -eq $matchedCandidate)
+        PinnedVersion = $pinnedVersion
+    }
+}
+
+function Resolve-CubismProjectUpgradeAction {
+    param(
+        [Parameter(Mandatory = $true)][object]$TargetCandidate,
+        [object]$PinResolution = $null,
+        [scriptblock]$DecisionProvider = $null
+    )
+    # Evaluates whether TargetCandidate upgrades a pinned project and routes the user's decision.
+    if ($null -eq $PinResolution -or -not $PinResolution.Matched) {
+        return [pscustomobject]@{
+            UpgradeDetected = $false
+            Action = "Proceed"
+            Candidate = $TargetCandidate
+            UpdatePin = $false
+        }
+    }
+    if (-not (Test-CubismVersionUpgrade -TargetVersion ([string]$TargetCandidate.Version) -PinnedVersion ([string]$PinResolution.PinnedVersion))) {
+        return [pscustomobject]@{
+            UpgradeDetected = $false
+            Action = "Proceed"
+            Candidate = $TargetCandidate
+            UpdatePin = $false
+        }
+    }
+    $decision = if ($null -ne $DecisionProvider) {
+        [string](& $DecisionProvider $TargetCandidate $PinResolution)
+    } else {
+        "Abort"
+    }
+    switch ($decision) {
+        "UsePinned" {
+            if ($null -ne $PinResolution.Candidate) {
+                return [pscustomobject]@{
+                    UpgradeDetected = $true
+                    Action = "UsePinned"
+                    Candidate = $PinResolution.Candidate
+                    UpdatePin = $false
+                }
+            }
+            return [pscustomobject]@{
+                UpgradeDetected = $true
+                Action = "Abort"
+                Candidate = $null
+                UpdatePin = $false
+            }
+        }
+        "LaunchAndUpdatePin" {
+            return [pscustomobject]@{
+                UpgradeDetected = $true
+                Action = "LaunchAndUpdatePin"
+                Candidate = $TargetCandidate
+                UpdatePin = $true
+            }
+        }
+        "LaunchOnce" {
+            return [pscustomobject]@{
+                UpgradeDetected = $true
+                Action = "LaunchOnce"
+                Candidate = $TargetCandidate
+                UpdatePin = $false
+            }
+        }
+        "Cancel" {
+            return [pscustomobject]@{
+                UpgradeDetected = $true
+                Action = "Cancel"
+                Candidate = $null
+                UpdatePin = $false
+            }
+        }
+        default {
+            return [pscustomobject]@{
+                UpgradeDetected = $true
+                Action = "Abort"
+                Candidate = $null
+                UpdatePin = $false
+            }
+        }
+    }
 }
 
 function Test-CubismBatPathsWritable {
