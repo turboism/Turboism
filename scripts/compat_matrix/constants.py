@@ -415,7 +415,7 @@ GROUP_LABELS: dict[str, dict[str, str]] = {
     },
     "warp-mirror": {
         "en": "Warp deformer mirror",
-        "zh": "曲面变形器镜像",
+        "zh": "弯曲变形器镜像",
         "ja": "ワープデフォーマミラー",
         "ko": "워프 디포머 미러",
     },
@@ -546,7 +546,7 @@ FEATURE_LABELS: dict[str, dict[str, str]] = {
     },
     "dev.turboism.sdk.cubism.mirror.WarpMirrorService": {
         "en": "Whole-object warp deformer mirror",
-        "zh": "整体曲面变形器镜像",
+        "zh": "整体弯曲变形器镜像",
         "ja": "オブジェクト全体のワープデフォーマミラー",
         "ko": "오브젝트 전체 워프 디포머 미러",
     },
@@ -882,7 +882,7 @@ FEATURE_LABELS: dict[str, dict[str, str]] = {
     },
     "cubism.editor-model.warp-mirror": {
         "en": "Warp mirror",
-        "zh": "曲面变形器镜像",
+        "zh": "弯曲变形器镜像",
         "ja": "ワープミラー",
         "ko": "워프 미러",
     },
@@ -918,7 +918,7 @@ FEATURE_LABELS: dict[str, dict[str, str]] = {
     },
     "cubism.deformer.alt-axis-mirror": {
         "en": "Alternate-axis warp mirror",
-        "zh": "备选轴曲面镜像",
+        "zh": "备选轴弯曲镜像",
         "ja": "代替軸ワープミラー",
         "ko": "대체축 워프 미러",
     },
@@ -978,7 +978,7 @@ FEATURE_LABELS: dict[str, dict[str, str]] = {
     },
     "dev.turboism.sdk.cubism.CubismFacade#warpMirror": {
         "en": "Whole-object warp deformer mirror",
-        "zh": "整体曲面变形器镜像",
+        "zh": "整体弯曲变形器镜像",
         "ja": "オブジェクト全体のワープデフォーマミラー",
         "ko": "오브젝트 전체 워프 디포머 미러",
     },

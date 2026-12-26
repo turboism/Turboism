@@ -395,7 +395,7 @@ class SwingPanelViewRendererTest {
     void missingInlineIconUsesLiteralFallbackTextAndKeepsAccessibleName() throws Exception {
         final UiInlineLabel label = UiInlineLabel.of(
                 UiInlineLabel.textRun("<Move> \"quoted\"\n"),
-                UiInlineLabel.iconRun(new UiIconRef(CubismIcon.WARP_DEFORMER), "曲面变形器"),
+                UiInlineLabel.iconRun(new UiIconRef(CubismIcon.WARP_DEFORMER), "弯曲变形器"),
                 UiInlineLabel.textRun(" <target>"));
 
         SwingUtilities.invokeAndWait(() -> {
@@ -406,7 +406,7 @@ class SwingPanelViewRendererTest {
             assertEquals("", box.getText(), "typed labels must not be encoded as plugin HTML");
             assertEquals(label.fallbackText(), box.renderedFallbackText());
             assertEquals(label.accessibleText(), box.getAccessibleContext().getAccessibleName());
-            assertTrue(box.renderedFallbackText().contains("曲面变形器"));
+            assertTrue(box.renderedFallbackText().contains("弯曲变形器"));
             assertTrue(box.renderedFallbackText().contains("<Move> \"quoted\""));
 
             box.setSize(180, 80);
