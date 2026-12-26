@@ -280,6 +280,12 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
                 // scene pre-check and the native import on the EDT.
                 return operations.execute(command);
             }
+            if (command.command() == EditorFileCommand.EXPORT_COLLECTED_ANIMATION) {
+                // EXPORT_COLLECTED_ANIMATION performs resource copying, ZIP packaging, directory
+                // publication, and staging cleanup on the calling worker thread; the exporter
+                // brackets only the live animation snapshot/clone and the .can3 save on the EDT.
+                return operations.execute(command);
+            }
             if (command.command() == EditorFileCommand.EXPORT_VIDEO) {
                 final VerifiedEditorFileCommandOperations.VideoRenderStaging staging =
                         onEdt(() -> operations.renderVideoFramesOnEdt(command));

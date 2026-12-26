@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.command.EditorCollectedAnimationExportOptions;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorFileCommand;
@@ -17,7 +18,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import javax.swing.JMenu;
@@ -124,6 +128,77 @@ class VerifiedEditorCommandAdapterTest {
                 1L,
                 dispatchedSince(baseline, VerifiedEditorFileCommandOperations.MOTION_IMPORT_HOST_LABEL),
                 "the native import phase must be a round trip from the calling thread");
+    }
+
+    @Test
+    void exportCollectedAnimationKeepsIoOffEdtAndBracketsHostSnapshotAndSaveOnEdt() throws Exception {
+        final Path workDir = tempDir.resolve("collected-adapter");
+        Files.createDirectories(workDir);
+        final Path cmo3 = workDir.resolve("hero.cmo3");
+        Files.writeString(cmo3, "CMO3-BYTES", StandardCharsets.UTF_8);
+
+        final AtomicBoolean edtResponsiveDuringCopy = new AtomicBoolean(false);
+        try {
+            CollectedAnimationExporterTest.FakeResourceFile.onGetSrcFile = () -> {
+                final CountDownLatch probe = new CountDownLatch(1);
+                SwingUtilities.invokeLater(probe::countDown);
+                try {
+                    edtResponsiveDuringCopy.set(probe.await(2, TimeUnit.SECONDS));
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                }
+            };
+            final CollectedAnimationExporterTest.FakeAnimation liveAnimation =
+                    new CollectedAnimationExporterTest.FakeAnimation(
+                            "AdapterCollected",
+                            workDir.resolve("AdapterCollected.can3").toFile(),
+                            List.of(new CollectedAnimationExporterTest.FakeResourceData(
+                                    new CollectedAnimationExporterTest.FakeResourceFile(cmo3.toFile()))));
+            CollectedAnimationExporterTest.FakeApp.current =
+                    new CollectedAnimationExporterTest.FakeApp(new CollectedAnimationExporterTest.FakeSceneDocument(
+                            new CollectedAnimationExporterTest.FakeSceneContent(liveAnimation)));
+
+            final VerifiedEditorCommandAdapter adapter = new VerifiedEditorCommandAdapter(
+                    null,
+                    null,
+                    CollectedAnimationExporterTest.buildResolver(
+                            VerifiedTypedEditorCommandOperations.Aliases.FILE_APP_INSTANCE));
+
+            final Map<String, long[]> baseline = EdtDispatch.labelSnapshot();
+            final Path zipOut = tempDir.resolve("adapter-collected.zip");
+            final EditorCommandResult result = adapter.execute(new ResolvedEditorFileCommand(
+                    EditorFileCommand.EXPORT_COLLECTED_ANIMATION,
+                    zipOut,
+                    EditorOverwritePolicy.REPLACE_EXISTING,
+                    false,
+                    Optional.of(new EditorCollectedAnimationExportOptions(true, true, true))));
+
+            assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
+            assertTrue(Files.isRegularFile(zipOut));
+            assertEquals(
+                    Boolean.TRUE,
+                    CollectedAnimationExporterTest.FakeAnimation.lastSaveAnimationOnEdt.get(),
+                    "saveAnimation must run on the EDT");
+            assertEquals(
+                    Boolean.FALSE,
+                    CollectedAnimationExporterTest.FakeResourceFile.lastSetSrcFileOnEdt.get(),
+                    "resource collection and path rewriting must run off the EDT");
+            assertTrue(edtResponsiveDuringCopy.get(), "Swing EDT must remain responsive during off-EDT copy");
+            assertEquals(
+                    1L,
+                    dispatchedSince(baseline, CollectedAnimationExporter.SNAPSHOT_EDT_LABEL),
+                    "snapshot phase must be a round trip from the calling thread, not an outer EDT wrapper");
+            assertEquals(
+                    1L,
+                    dispatchedSince(baseline, CollectedAnimationExporter.SAVE_EDT_LABEL),
+                    "save phase must be a round trip from the calling thread");
+        } finally {
+            CollectedAnimationExporterTest.FakeApp.reset();
+            CollectedAnimationExporterTest.FakeSerializer.reset();
+            CollectedAnimationExporterTest.FakeAnimation.reset();
+            CollectedAnimationExporterTest.FakeResourceManager.reset();
+            CollectedAnimationExporterTest.FakeResourceFile.reset();
+        }
     }
 
     private static long dispatchedSince(final Map<String, long[]> baseline, final String label) {
