@@ -96,13 +96,63 @@ class HistoryPanelPluginTest {
         plugin.init(context);
         plugin.enable();
 
-        plugin.onHistoryLifecycle(new dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.On(
-                dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.UNDO, 1, 0));
+        plugin.onHistoryLifecycle(new dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After(
+                dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.UNDO, true, 1, 0));
         plugin.onSelectionChanged(new dev.turboism.sdk.cubism.event.SelectionChangedEvent(
                 dev.turboism.sdk.cubism.service.query.SelectionSummary.empty(),
                 dev.turboism.sdk.cubism.service.query.SelectionSummary.empty()));
 
         assertEquals(0, context.uiHost().panels().size());
+    }
+
+    @Test
+    void panelSubscribesDynamicallyToAfterOnlyWhileOpenAndNeverSubscribesToBefore() {
+        final RecordingContext context = new RecordingContext();
+        final HistoryPanelPlugin plugin = new HistoryPanelPlugin();
+        plugin.init(context);
+        plugin.enable();
+
+        assertTrue(context.subscribedTypes.isEmpty(), "closed panel must hold zero EventBus subscriptions");
+
+        // Open panel: subscribes only to HistoryLifecycleEvent.After and SelectionChangedEvent
+        context.actions().execute(HistoryPanelPlugin.TOGGLE_ACTION_ID);
+        assertEquals(
+                List.of(
+                        dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After.class,
+                        dev.turboism.sdk.cubism.event.SelectionChangedEvent.class),
+                context.subscribedTypes);
+        assertTrue(
+                context.subscribedTypes.stream()
+                        .noneMatch(type -> type.isAssignableFrom(
+                                dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Before.class)),
+                "HistoryPanelPlugin must never subscribe to HistoryLifecycleEvent.Before or its parent interface");
+
+        // Publishing HistoryLifecycleEvent.After through the EventBus refreshes the open panel
+        final EmbeddedPanelContribution initial = context.uiHost().panels().get(0);
+        context.historySnapshot = new HistorySnapshot(
+                HistorySnapshot.Availability.AVAILABLE,
+                7,
+                12,
+                1,
+                List.of(new HistoryEntry(
+                        0,
+                        "First",
+                        true,
+                        Optional.empty(),
+                        Optional.of(new HistoryEntryId("entry-a")),
+                        Optional.empty())),
+                true,
+                false);
+        context.eventBus()
+                .publish(new dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After(
+                        dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Kind.RECORD, true, 1, 1));
+        assertTrue(
+                context.uiHost().panels().get(0).content() != initial.content(),
+                "open panel must refresh via dynamic HistoryLifecycleEvent.After subscription");
+
+        // Close panel: unsubscribes all dynamic refresh subscriptions
+        context.actions().execute(HistoryPanelPlugin.TOGGLE_ACTION_ID);
+        assertTrue(context.subscribedTypes.isEmpty(), "closing panel must release all EventBus subscriptions");
     }
 
     @Test
@@ -207,6 +257,8 @@ class HistoryPanelPluginTest {
         private final RecordingUiHost uiHost = new RecordingUiHost();
         private final DisposableScope scope = new DisposableScope();
         private final RecordingActionRegistry actionRegistry = new RecordingActionRegistry();
+        private final List<Class<?>> subscribedTypes = new ArrayList<>();
+        private final dev.turboism.sdk.event.EventBus trackingEventBus;
         private HistorySnapshot historySnapshot = HistorySnapshot.unavailable();
         private int historyReads;
         private final List<Integer> movePositions = new ArrayList<>();
@@ -214,6 +266,29 @@ class HistoryPanelPluginTest {
 
         RecordingContext() {
             super(FakePluginContext.builder().localization(passThroughLocalization()));
+            final dev.turboism.sdk.event.EventBus delegate = super.eventBus();
+            this.trackingEventBus = new dev.turboism.sdk.event.EventBus() {
+                @Override
+                public <T extends dev.turboism.sdk.event.EventBus.TurboismEvent> Registration subscribe(
+                        final Class<T> type, final java.util.function.Consumer<T> listener) {
+                    subscribedTypes.add(type);
+                    final Registration inner = delegate.subscribe(type, listener);
+                    return () -> {
+                        subscribedTypes.remove(type);
+                        inner.close();
+                    };
+                }
+
+                @Override
+                public <T extends dev.turboism.sdk.event.EventBus.TurboismEvent> void publish(final T event) {
+                    delegate.publish(event);
+                }
+            };
+        }
+
+        @Override
+        public dev.turboism.sdk.event.EventBus eventBus() {
+            return trackingEventBus;
         }
 
         @Override

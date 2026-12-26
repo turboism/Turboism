@@ -691,6 +691,7 @@ final class McpHttpServer implements AutoCloseable {
                 execution,
                 checked.editorCommands(),
                 eventBroker::publishJobCompleted);
+        final McpExportPreflightDomain exportPreflight = new McpExportPreflightDomain(checked.cubism(), execution);
         final McpParameterStructureDomain parameterStructure =
                 new McpParameterStructureDomain(execution, storedAuthoring::context);
         final McpArtMeshGeometryDomain meshGeometry = new McpArtMeshGeometryDomain(
@@ -786,6 +787,7 @@ final class McpHttpServer implements AutoCloseable {
                         properties.tools(),
                         atlas.tools(),
                         mocExport.tools(),
+                        exportPreflight.tools(),
                         animations.tools(),
                         animationExport.tools(),
                         fileGrants.tools(),

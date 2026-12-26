@@ -14,6 +14,7 @@ import static org.objectweb.asm.Opcodes.SWAP;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -28,6 +29,9 @@ import org.objectweb.asm.MethodVisitor;
  * with {@link DeserializeGcElisionPatcher}.</p>
  */
 final class StreamingXmlDeserializePatcher {
+
+    private static final String CONTRACT_ID = "modelopen-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final String TARGET_INTERNAL_NAME = "com/live2d/serialize/UUSerialize";
 

@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.mapping.verification.ArtifactJarSession;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.io.IOException;
@@ -26,6 +27,9 @@ import org.objectweb.asm.Type;
 /** Substitutes the backing collection of reviewed native triangle lists. */
 public final class TextureAtlasTriangleSetTransformer
         implements ModuleClassFileTransformer, TargetedClassFileTransformer {
+
+    private static final String CONTRACT_ID = "triangulation-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final String OWNER = TriangulationEdgeIndexPatcher.OWNER;
     private static final String SET_FIELD = TriangulationEdgeIndexPatcher.SET_FIELD;
     private static final String SET_TYPE = "Ljava/util/LinkedHashSet;";

@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.editor;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.invoke.MethodHandles;
@@ -17,6 +18,8 @@ import org.objectweb.asm.Opcodes;
 final class NonInteractiveSkinningCore {
 
     static final String CONTRACT_ID = "skinning-non-interactive";
+
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final String OWNER = hostSymbol("nonInteractiveSkinningCore.ownerClass");
 

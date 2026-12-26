@@ -44,6 +44,9 @@ from turboism_dev.alias_vocabulary import declaration as vocabulary_declaration
 from turboism_dev.json_io import read_json
 
 IMPLEMENTATION_ROOT = "runtime/src/main/java"
+IMPLEMENTATION_RESOURCE_CATALOGS = (
+    "runtime/src/main/resources/dev/turboism/adapter/cubism/editor-history-domains.json",
+)
 FAMILY_ROOT = "scripts/verification-sources/families"
 FAMILY_FORMAT = "turboism.verification-source-family/v1"
 NO_RECORD_PATH = "scripts/verification-sources/no-record-aliases.json"
@@ -485,6 +488,12 @@ def implementation_scan(
             unresolved.extend(
                 f"{reference} ({source.relative_to(root).as_posix()})" for reference in missing
             )
+    for relative_catalog in IMPLEMENTATION_RESOURCE_CATALOGS:
+        catalog = root / relative_catalog
+        if not catalog.exists():
+            continue
+        for alias in ALIAS_LITERAL.findall(catalog.read_text(encoding="utf-8")):
+            admit(alias, catalog)
     return aliases, unresolved
 
 

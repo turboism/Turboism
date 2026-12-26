@@ -176,10 +176,36 @@ final class Cubism5AndAnimationHistoryDecoderTest {
                 HistoryAction.DetailLevel.FULL,
                 yureResult.detail().orElseThrow().detailLevel());
         assertEquals(
-                Optional.of("enabled=false;sync=false;root=TOP;flip=false;entries=1;targets=1"),
+                Optional.of(dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "AUTO_YURE_ENABLED",
+                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(false)),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "AUTO_YURE_SYNC",
+                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(false)),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("AUTO_YURE_ROOT", "TOP"),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "AUTO_YURE_FLIP",
+                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(false)),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("AUTO_YURE_ENTRIES", "1"),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("AUTO_YURE_TARGETS", "1"))),
                 yureResult.detail().orElseThrow().changes().get(0).before());
         assertEquals(
-                Optional.of("enabled=true;sync=true;root=BOTTOM;flip=true;entries=2;targets=1"),
+                Optional.of(dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "AUTO_YURE_ENABLED",
+                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(true)),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "AUTO_YURE_SYNC",
+                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(true)),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("AUTO_YURE_ROOT", "BOTTOM"),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "AUTO_YURE_FLIP",
+                                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(true)),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("AUTO_YURE_ENTRIES", "2"),
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("AUTO_YURE_TARGETS", "1"))),
                 yureResult.detail().orElseThrow().changes().get(0).after());
     }
 
@@ -260,21 +286,33 @@ final class Cubism5AndAnimationHistoryDecoderTest {
                 HistoryAction.DetailLevel.FULL,
                 formResult.detail().orElseThrow().detailLevel());
         assertEquals(
-                Optional.of("local"),
+                Optional.empty(),
                 formResult.detail().orElseThrow().targets().get(0).displayName());
         assertEquals(
-                Optional.of("frame=12;scope=local;objects=1;keys=fa-1"),
+                Optional.of(dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                        "FORM_ANIMATION_SINGLE_FRAME_WITH_KEYS",
+                        "12",
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "FORM_ANIMATION_SCOPE_LOCAL"),
+                        "1",
+                        "fa-1")),
                 formResult.detail().orElseThrow().changes().get(0).before());
-        assertEquals(
-                true,
-                formResult
+        final var formAfterParsed = dev.turboism.sdk.cubism.history.HistoryVocabulary.standard()
+                .parseValueToken(formResult
                         .detail()
                         .orElseThrow()
                         .changes()
                         .get(0)
                         .after()
-                        .orElseThrow()
-                        .startsWith("frame=12;scope=local;objects=2;keys="));
+                        .orElseThrow())
+                .orElseThrow();
+        assertEquals(
+                "FORM_ANIMATION_SINGLE_FRAME_WITH_KEYS", formAfterParsed.entry().name());
+        assertEquals("12", formAfterParsed.arguments().get(0));
+        assertEquals(
+                dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken("FORM_ANIMATION_SCOPE_LOCAL"),
+                formAfterParsed.arguments().get(1));
+        assertEquals("2", formAfterParsed.arguments().get(2));
 
         final FormAnimationUndoAllDouble formAll = new FormAnimationUndoAllDouble(
                 java.util.Map.of("g1", List.of("f0")),
@@ -286,12 +324,14 @@ final class Cubism5AndAnimationHistoryDecoderTest {
         final HistoryEntryDetail formAllDetail = formAllResult.detail().orElseThrow();
         assertEquals(HistoryAction.DetailLevel.FULL, formAllDetail.detailLevel());
         assertEquals("FORM_ANIMATION", formAllDetail.targets().get(0).type());
-        assertEquals(Optional.of("allFrames"), formAllDetail.targets().get(0).displayName());
+        assertEquals(Optional.empty(), formAllDetail.targets().get(0).displayName());
         assertEquals(
-                Optional.of("globalObjects=1;globalFrames=1;localObjects=0;localFrames=0"),
+                Optional.of(dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                        "FORM_ANIMATION_ALL_FRAMES", "1", "1", "0", "0")),
                 formAllDetail.changes().get(0).before());
         assertEquals(
-                Optional.of("globalObjects=1;globalFrames=2;localObjects=1;localFrames=1"),
+                Optional.of(dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                        "FORM_ANIMATION_ALL_FRAMES", "1", "2", "1", "1")),
                 formAllDetail.changes().get(0).after());
         assertEquals(
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
