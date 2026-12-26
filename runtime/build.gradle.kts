@@ -384,7 +384,11 @@ tasks.named<ProcessResources>("processResources") {
     }
 }
 
-tasks.named("compileJava") {
+tasks.named<JavaCompile>("compileJava") {
+    // `:runtime:compileJava` compiles Error Prone across both handwritten runtime sources and large
+    // generated sources (such as `GeneratedSdkDispatcher.java`), which exceeds Gradle's default
+    // 512 MiB forked compiler worker heap.
+    options.forkOptions.memoryMaximumSize = "2g"
     dependsOn(
         generateCorePublicApiCatalog,
         generateCorePublicApiSelectorContract,

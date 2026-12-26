@@ -52,11 +52,11 @@ class HostClassCatalogSnapshotTest {
                     .toList();
         }
         assertEquals(
-                73,
+                74,
                 tableNames.size(),
-                "Expected 73 target-classes tables (59 prior + ow-hitarea + ow-motion + ow-userdata"
-                        + " + ow-model-settings + motion-import + ui-host-readiness + animation-parameter-bookmark"
-                        + " + 7 from splitting optimization-host-names into 8 domain tables)");
+                "Expected 74 target-classes tables (59 prior + ow-hitarea + ow-motion + ow-userdata"
+                        + " + ow-model-settings + motion-import + ui-host-readiness + ow-preview-diagnostics"
+                        + " + animation-parameter-bookmark + 7 from splitting optimization-host-names into 8 domain tables)");
         assertTrue(tableNames.contains("host-conflict-polygons"), "Expected host-conflict-polygons table");
         assertTrue(tableNames.contains("motionsync-presets-ow"), "Expected motionsync-presets-ow table");
         assertTrue(tableNames.contains("ow-hitarea"), "Expected ow-hitarea table");
@@ -65,6 +65,7 @@ class HostClassCatalogSnapshotTest {
         assertTrue(tableNames.contains("ow-model-settings"), "Expected ow-model-settings table");
         assertTrue(tableNames.contains("motion-import"), "Expected motion-import table");
         assertTrue(tableNames.contains("ui-host-readiness"), "Expected ui-host-readiness table");
+        assertTrue(tableNames.contains("ow-preview-diagnostics"), "Expected ow-preview-diagnostics table");
         assertTrue(tableNames.contains("animation-parameter-bookmark"), "Expected animation-parameter-bookmark table");
         assertTrue(
                 tableNames.contains("optimization-animation-host-names"),
@@ -95,7 +96,8 @@ class HostClassCatalogSnapshotTest {
                     && !"ow-userdata".equals(name)
                     && !"ow-model-settings".equals(name)
                     && !"motion-import".equals(name)
-                    && !"ui-host-readiness".equals(name)) {
+                    && !"ui-host-readiness".equals(name)
+                    && !"ow-preview-diagnostics".equals(name)) {
                 final Map<String, List<String>> sortedVersions = new TreeMap<>(loaded);
                 resolved.put(name, sortedVersions);
             }

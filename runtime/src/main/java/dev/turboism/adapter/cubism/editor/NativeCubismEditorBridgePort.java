@@ -3,9 +3,12 @@ package dev.turboism.adapter.cubism.editor;
 import dev.turboism.adapter.cubism.CubismEditorBridgePort;
 import dev.turboism.adapter.cubism.editor.ow.NativeExpressionPoseBridge;
 import dev.turboism.adapter.cubism.editor.ow.NativeMotionSyncServiceBridge;
+import dev.turboism.adapter.cubism.editor.ow.NativeOwDiagnosticsBridge;
 import dev.turboism.adapter.cubism.editor.ow.NativeOwHitAreaBridge;
 import dev.turboism.adapter.cubism.editor.ow.NativeOwModelSettingsBridge;
 import dev.turboism.adapter.cubism.editor.ow.NativeOwMotionBridge;
+import dev.turboism.adapter.cubism.editor.ow.NativeOwPreviewBridge;
+import dev.turboism.adapter.cubism.editor.ow.NativeOwProjectBridge;
 import dev.turboism.adapter.cubism.editor.ow.NativeOwUserDataBridge;
 import dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge;
 import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService;
@@ -13,9 +16,12 @@ import dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.PhysicsSettings;
 import dev.turboism.sdk.cubism.motionsync.MotionSyncService;
+import dev.turboism.sdk.cubism.owdiagnostics.OwDiagnosticsService;
 import dev.turboism.sdk.cubism.owhitarea.OwHitAreaService;
 import dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService;
 import dev.turboism.sdk.cubism.owmotion.OwMotionService;
+import dev.turboism.sdk.cubism.owpreview.OwPreviewService;
+import dev.turboism.sdk.cubism.owproject.OwProjectService;
 import dev.turboism.sdk.cubism.owuserdata.OwUserDataService;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
 import java.nio.file.Path;
@@ -75,6 +81,21 @@ public final class NativeCubismEditorBridgePort implements CubismEditorBridgePor
     @Override
     public OwModelSettingsService owModelSettings() {
         return NativeOwModelSettingsBridge.createLiveService();
+    }
+
+    @Override
+    public OwPreviewService owPreview() {
+        return NativeOwPreviewBridge.createLiveService();
+    }
+
+    @Override
+    public OwProjectService owProject() {
+        return NativeOwProjectBridge.createLiveService();
+    }
+
+    @Override
+    public OwDiagnosticsService owDiagnostics() {
+        return NativeOwDiagnosticsBridge.createLiveService();
     }
 
     @Override
