@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.command.EditorCommand;
+import dev.turboism.sdk.cubism.recentfile.RecentFileId;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
@@ -90,5 +91,39 @@ class CommandMatcherTest {
     void completionIsNullWithoutPrefix() {
         final List<CommandMatcher.Match> matches = CommandMatcher.match("nm", ENTRIES);
         assertNull(CommandMatcher.completion("nm", matches.get(0)));
+    }
+
+    @Test
+    void projectEntryMatchesDisplayNameAndPathFragments() {
+        final CommandMatcher.Entry model = CommandMatcher.Entry.project(
+                new RecentFileId("1"), "Haru.cmo3", "/workspace/models/Haru.cmo3", ".cmo3");
+        final CommandMatcher.Entry animation = CommandMatcher.Entry.project(
+                new RecentFileId("2"), "Intro.can3", "C:\\Projects\\Live2D\\Intro.can3", ".can3");
+        final List<CommandMatcher.Entry> entries = List.of(model, animation);
+
+        assertEquals(CommandMatcher.Kind.PROJECT, model.kind());
+        assertEquals("project:1", model.id());
+        assertEquals("/workspace/models/Haru.cmo3", model.secondaryText());
+        assertEquals(".cmo3", model.shortcut());
+
+        // Match by display name
+        final List<CommandMatcher.Match> byName = CommandMatcher.match("haru", entries);
+        assertEquals(1, byName.size());
+        assertEquals(model.id(), byName.get(0).entry().id());
+        assertArrayEquals(new int[] {0, 1, 2, 3}, byName.get(0).nameHits());
+
+        // Match by path fragment ignoring '/' and '\' separators
+        final List<CommandMatcher.Match> byUnixPath = CommandMatcher.match("models/haru", entries);
+        assertEquals(1, byUnixPath.size());
+        assertEquals(model.id(), byUnixPath.get(0).entry().id());
+        assertTrue(byUnixPath.get(0).idHits().length > 0);
+
+        final List<CommandMatcher.Match> byWinPath = CommandMatcher.match("live2dintro", entries);
+        assertEquals(1, byWinPath.size());
+        assertEquals(animation.id(), byWinPath.get(0).entry().id());
+        assertTrue(byWinPath.get(0).idHits().length > 0);
+
+        // Completion completes the project display name when prefix matches
+        assertEquals("Haru.cmo3", CommandMatcher.completion("har", byName.get(0)));
     }
 }

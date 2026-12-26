@@ -5,6 +5,7 @@ import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorC
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -75,21 +76,20 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
         final Object rawLocal = safeInvoke(resolver, FRAME_LOCAL, entry);
         final Optional<String> framePos =
                 rawPos instanceof Integer pos ? Optional.of(Integer.toString(pos)) : Optional.empty();
-        final Optional<String> displayName =
-                rawLocal instanceof Boolean local ? Optional.of(local ? "local" : "global") : Optional.empty();
+        final Optional<Boolean> isLocal = rawLocal instanceof Boolean local ? Optional.of(local) : Optional.empty();
         final Optional<String> targetId =
                 resolveSelectedObjectId(resolver, entry).or(() -> resolveSelectedGuid(resolver, entry));
-        final HistoryTarget target = new HistoryTarget(TYPE_FORM_ANIMATION, targetId, displayName);
+        final HistoryTarget target = new HistoryTarget(TYPE_FORM_ANIMATION, targetId, Optional.empty());
 
         final Map<?, ?> prevMap = asMap(safeInvoke(resolver, FRAME_PREV_FRAMES, entry));
         final Map<?, ?> postMap = asMap(safeInvoke(resolver, FRAME_POST_FRAMES, entry));
         final boolean bothEmpty = prevMap != null && postMap != null && prevMap.isEmpty() && postMap.isEmpty();
         final Optional<String> before = prevMap == null || bothEmpty
                 ? Optional.empty()
-                : Optional.of(formatSingleFrameSummary(resolver, framePos, displayName, prevMap));
+                : Optional.of(formatSingleFrameSummary(resolver, framePos, isLocal, prevMap));
         final Optional<String> after = postMap == null || bothEmpty
                 ? Optional.empty()
-                : Optional.of(formatSingleFrameSummary(resolver, framePos, displayName, postMap));
+                : Optional.of(formatSingleFrameSummary(resolver, framePos, isLocal, postMap));
 
         return NativeHistoryDecodeResult.decoded(SemanticHistoryDetailFactory.set(
                 boundedLabel,
@@ -103,7 +103,7 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
 
     private static NativeHistoryDecodeResult decodeAllFrames(
             final VerifiedMemberResolver resolver, final Object entry, final String boundedLabel) {
-        final HistoryTarget target = new HistoryTarget(TYPE_FORM_ANIMATION, Optional.empty(), Optional.of("allFrames"));
+        final HistoryTarget target = new HistoryTarget(TYPE_FORM_ANIMATION, Optional.empty(), Optional.empty());
         final Map<?, ?> prevGlobal = asMap(safeReadField(resolver, ALL_FRAMES_PREV, entry));
         final Map<?, ?> postGlobal = asMap(safeReadField(resolver, ALL_FRAMES_POST, entry));
         final Map<?, ?> prevLocal = asMap(safeReadField(resolver, ALL_FRAMES_PREV_LOCAL, entry));
@@ -136,20 +136,22 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
     private static String formatSingleFrameSummary(
             final VerifiedMemberResolver resolver,
             final Optional<String> framePos,
-            final Optional<String> scope,
+            final Optional<Boolean> isLocal,
             final Map<?, ?> snapshot) {
-        final StringBuilder sb = new StringBuilder(64);
-        sb.append("frame=").append(framePos.orElse("unknown"));
-        sb.append(";scope=").append(scope.orElse("unknown"));
-        sb.append(";objects=").append(snapshot.size());
+        final String frameToken = framePos.orElseGet(() -> HistoryVocabulary.encodeValueToken("UNKNOWN"));
+        final String scopeToken = isLocal.map(local -> HistoryVocabulary.encodeValueToken(
+                        local ? "FORM_ANIMATION_SCOPE_LOCAL" : "FORM_ANIMATION_SCOPE_GLOBAL"))
+                .orElseGet(() -> HistoryVocabulary.encodeValueToken("UNKNOWN"));
+        final String objectCount = Integer.toString(snapshot.size());
         final List<String> sampledKeys = sampleKeys(resolver, snapshot);
         if (!sampledKeys.isEmpty()) {
-            sb.append(";keys=").append(String.join(",", sampledKeys));
-            if (snapshot.size() > sampledKeys.size()) {
-                sb.append(",...");
-            }
+            final String keysText = snapshot.size() > sampledKeys.size()
+                    ? String.join(", ", sampledKeys) + ", ..."
+                    : String.join(", ", sampledKeys);
+            return HistoryVocabulary.encodeValueToken(
+                    "FORM_ANIMATION_SINGLE_FRAME_WITH_KEYS", frameToken, scopeToken, objectCount, keysText);
         }
-        return sb.toString();
+        return HistoryVocabulary.encodeValueToken("FORM_ANIMATION_SINGLE_FRAME", frameToken, scopeToken, objectCount);
     }
 
     private static String formatAllFramesSummary(final Map<?, ?> globalMap, final Map<?, ?> localMap) {
@@ -157,14 +159,12 @@ final class FormAnimationUndoDecoder implements NativeHistoryDecoder {
         final int localObjects = localMap == null ? 0 : localMap.size();
         final String globalFrames = countBoundedFrames(globalMap);
         final String localFrames = countBoundedFrames(localMap);
-        return "globalObjects="
-                + globalObjects
-                + ";globalFrames="
-                + globalFrames
-                + ";localObjects="
-                + localObjects
-                + ";localFrames="
-                + localFrames;
+        return HistoryVocabulary.encodeValueToken(
+                "FORM_ANIMATION_ALL_FRAMES",
+                Integer.toString(globalObjects),
+                globalFrames,
+                Integer.toString(localObjects),
+                localFrames);
     }
 
     private static String countBoundedFrames(final Map<?, ?> map) {

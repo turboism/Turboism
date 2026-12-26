@@ -121,6 +121,20 @@ public final class SkippedFrameMeshSetupElisionTransformer implements ClassFileT
             final SetupVisitor[] applied = {null};
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                final int version,
+                                final int access,
+                                final String name,
+                                final String signature,
+                                final String superName,
+                                final String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, name, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 final int access,
@@ -134,7 +148,7 @@ public final class SkippedFrameMeshSetupElisionTransformer implements ClassFileT
                                     || !SkippedFrameMeshSetupElisionTarget.DESCRIPTOR.equals(descriptor)) {
                                 return visitor;
                             }
-                            applied[0] = new SetupVisitor(visitor);
+                            applied[0] = new SetupVisitor(visitor, classVersion);
                             return applied[0];
                         }
                     },
@@ -162,6 +176,7 @@ public final class SkippedFrameMeshSetupElisionTransformer implements ClassFileT
      * exception handler; either change fails the transform closed.
      */
     private final class SetupVisitor extends MethodVisitor {
+        private final int classVersion;
         private final Label bodyStart = new Label();
         private final Label bodyEnd = new Label();
         private final Label failureHandler = new Label();
@@ -169,8 +184,9 @@ public final class SkippedFrameMeshSetupElisionTransformer implements ClassFileT
         private boolean bodyEndVisited, failureHandlerEmitted;
         private int guardCount, returnCount, maxVar = 1;
 
-        SetupVisitor(final MethodVisitor visitor) {
+        SetupVisitor(final MethodVisitor visitor, final int classVersion) {
             super(Opcodes.ASM9, visitor);
+            this.classVersion = classVersion;
         }
 
         @Override
@@ -242,7 +258,7 @@ public final class SkippedFrameMeshSetupElisionTransformer implements ClassFileT
             final Label discard = new Label(), nativePath = new Label();
             super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
             super.visitLabel(start);
-            SlotBridgeEmitter.emitGetSlot(this, SkippedFrameMeshSetupElisionBridge.PREDICATE_PROPERTY);
+            SlotBridgeEmitter.emitGetSlot(this, classVersion, SkippedFrameMeshSetupElisionBridge.PREDICATE_PROPERTY);
             this.visitInsn(Opcodes.DUP);
             this.visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/BiPredicate");
             super.visitJumpInsn(Opcodes.IFEQ, discard);
@@ -276,7 +292,7 @@ public final class SkippedFrameMeshSetupElisionTransformer implements ClassFileT
             final Label discard = new Label(), done = new Label();
             super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
             super.visitLabel(start);
-            SlotBridgeEmitter.emitGetSlot(this, property);
+            SlotBridgeEmitter.emitGetSlot(this, classVersion, property);
             this.visitInsn(Opcodes.DUP);
             this.visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/Consumer");
             super.visitJumpInsn(Opcodes.IFEQ, discard);

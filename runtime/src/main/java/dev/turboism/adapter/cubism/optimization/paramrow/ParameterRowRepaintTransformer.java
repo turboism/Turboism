@@ -190,6 +190,20 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
             final int[] localSites = {0};
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                final int version,
+                                final int access,
+                                final String className,
+                                final String signature,
+                                final String superName,
+                                final String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, className, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 final int access,
@@ -199,7 +213,7 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
                                 final String[] exceptions) {
                             final MethodVisitor mv =
                                     super.visitMethod(access, methodName, descriptor, signature, exceptions);
-                            return selectMethodVisitor(name, methodName, descriptor, mv, localSites);
+                            return selectMethodVisitor(name, methodName, descriptor, mv, classVersion, localSites);
                         }
                     },
                     ClassReader.EXPAND_FRAMES);
@@ -249,6 +263,7 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
             final String methodName,
             final String descriptor,
             final MethodVisitor delegate,
+            final int classVersion,
             final int[] localSites) {
         if (delegate == null) {
             return null;
@@ -256,45 +271,48 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
         if (target.controllerOwner().equals(owner)) {
             if (ParameterRowRepaintTarget.UPDATE_METHOD.equals(methodName)
                     && ParameterRowRepaintTarget.UPDATE_DESCRIPTOR.equals(descriptor)) {
-                return wrapUpdateMethod(delegate, localSites);
+                return wrapUpdateMethod(delegate, classVersion, localSites);
             }
             return delegate;
         }
         if (morphRowInfoOwner.equals(owner)) {
             if (ParameterRowRepaintTarget.MORPH_ROW_INFO_METHOD.equals(methodName)
                     && ParameterRowRepaintTarget.MORPH_ROW_INFO_DESCRIPTOR.equals(descriptor)) {
-                return wrapMorphRowInfoMethod(delegate, localSites);
+                return wrapMorphRowInfoMethod(delegate, classVersion, localSites);
             }
             return delegate;
         }
         final String key = methodName + descriptor;
         if (ParameterRowRepaintTarget.MORPH_TARGET_SET_IMPL_OWNER.equals(owner)) {
-            return MORPH_SET_MUTATORS.contains(key) ? wrapMorphInvalidateMethod(delegate, localSites) : delegate;
+            return MORPH_SET_MUTATORS.contains(key)
+                    ? wrapMorphInvalidateMethod(delegate, classVersion, localSites)
+                    : delegate;
         }
         if (ParameterRowRepaintTarget.MORPH_TARGET_IMPL_OWNER.equals(owner)) {
             final Set<String> mutators =
                     target.usesLegacyMorphTargetBind() ? MORPH_TARGET_LEGACY_MUTATORS : MORPH_TARGET_MODERN_MUTATORS;
-            return mutators.contains(key) ? wrapMorphInvalidateMethod(delegate, localSites) : delegate;
+            return mutators.contains(key) ? wrapMorphInvalidateMethod(delegate, classVersion, localSites) : delegate;
         }
         if (ParameterRowRepaintTarget.KEYFORM_GRID_SOURCE_OWNER.equals(owner)) {
             return descriptor.equals(ParameterRowRepaintTarget.KEYFORM_GRID_MUTATOR_DESCRIPTORS.get(methodName))
-                    ? wrapKeyformGridEpochMethod(delegate, localSites)
+                    ? wrapKeyformGridEpochMethod(delegate, classVersion, localSites)
                     : delegate;
         }
         if (ParameterRowRepaintTarget.KEYFORM_BINDING_SOURCE_OWNER.equals(owner)) {
             return descriptor.equals(ParameterRowRepaintTarget.KEYFORM_BINDING_MUTATOR_DESCRIPTORS.get(methodName))
-                    ? wrapKeyformGridEpochMethod(delegate, localSites)
+                    ? wrapKeyformGridEpochMethod(delegate, classVersion, localSites)
                     : delegate;
         }
         if (ParameterRowRepaintTarget.EXT_MORPH_TARGET_SET_IMPL_OWNER.equals(owner)) {
             return descriptor.equals(ParameterRowRepaintTarget.EXT_MORPH_TARGET_SET_MUTATOR_DESCRIPTORS.get(methodName))
-                    ? wrapKeyformGridEpochMethod(delegate, localSites)
+                    ? wrapKeyformGridEpochMethod(delegate, classVersion, localSites)
                     : delegate;
         }
         return delegate;
     }
 
-    private static MethodVisitor wrapKeyformGridEpochMethod(final MethodVisitor delegate, final int[] localSites) {
+    private static MethodVisitor wrapKeyformGridEpochMethod(
+            final MethodVisitor delegate, final int classVersion, final int[] localSites) {
         return new MethodVisitor(Opcodes.ASM9, delegate) {
             @Override
             public void visitCode() {
@@ -302,7 +320,11 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
                 final Label skipPop = new Label();
                 final Label done = new Label();
                 SlotBridgeEmitter.emitTypedConsult(
-                        mv, ParameterRowRepaintBridge.KEYFORM_GRID_EPOCH_PROPERTY, ATOMIC_LONG_OWNER, skipPop);
+                        mv,
+                        classVersion,
+                        ParameterRowRepaintBridge.KEYFORM_GRID_EPOCH_PROPERTY,
+                        ATOMIC_LONG_OWNER,
+                        skipPop);
                 mv.visitMethodInsn(
                         Opcodes.INVOKEVIRTUAL,
                         ATOMIC_LONG_OWNER,
@@ -319,14 +341,16 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
         };
     }
 
-    private static MethodVisitor wrapMorphRowInfoMethod(final MethodVisitor delegate, final int[] localSites) {
+    private static MethodVisitor wrapMorphRowInfoMethod(
+            final MethodVisitor delegate, final int classVersion, final int[] localSites) {
         return new MethodVisitor(Opcodes.ASM9, delegate) {
             @Override
             public void visitCode() {
                 super.visitCode();
                 final Label skipPop = new Label();
                 final Label originalBody = new Label();
-                SlotBridgeEmitter.emitMethodHandleConsult(mv, ParameterRowRepaintBridge.MORPH_KEYS_PROPERTY, skipPop);
+                SlotBridgeEmitter.emitMethodHandleConsult(
+                        mv, classVersion, ParameterRowRepaintBridge.MORPH_KEYS_PROPERTY, skipPop);
                 mv.visitVarInsn(Opcodes.ALOAD, CONTROLLER_LOCAL_SLOT);
                 mv.visitVarInsn(Opcodes.ALOAD, MORPH_MODEL_LOCAL_SLOT);
                 mv.visitVarInsn(Opcodes.ALOAD, MORPH_PARAM_LOCAL_SLOT);
@@ -342,7 +366,8 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
         };
     }
 
-    private static MethodVisitor wrapMorphInvalidateMethod(final MethodVisitor delegate, final int[] localSites) {
+    private static MethodVisitor wrapMorphInvalidateMethod(
+            final MethodVisitor delegate, final int classVersion, final int[] localSites) {
         return new MethodVisitor(Opcodes.ASM9, delegate) {
             private boolean recorded;
 
@@ -352,7 +377,7 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
                     final Label skipPop = new Label();
                     final Label returnDone = new Label();
                     SlotBridgeEmitter.emitMethodHandleConsult(
-                            mv, ParameterRowRepaintBridge.MORPH_INVALIDATE_PROPERTY, skipPop);
+                            mv, classVersion, ParameterRowRepaintBridge.MORPH_INVALIDATE_PROPERTY, skipPop);
                     mv.visitMethodInsn(
                             Opcodes.INVOKEVIRTUAL,
                             METHOD_HANDLE_OWNER,
@@ -373,7 +398,8 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
         };
     }
 
-    private MethodVisitor wrapUpdateMethod(final MethodVisitor delegate, final int[] localSites) {
+    private MethodVisitor wrapUpdateMethod(
+            final MethodVisitor delegate, final int classVersion, final int[] localSites) {
         return new MethodVisitor(Opcodes.ASM9, delegate) {
             private final Label selectionEnd = new Label();
             private String pendingMarker;
@@ -407,11 +433,11 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
                     final String marker = pendingMarker;
                     pendingMarker = null;
                     if (ParameterRowRepaintTarget.SELECTION_LOG_MARKER.equals(marker) && !selectionStartSeen) {
-                        emitSelectionGate(mv, selectionEnd);
+                        emitSelectionGate(mv, classVersion, selectionEnd);
                         selectionStartSeen = true;
                         localSites[0]++;
                     } else if (ParameterRowRepaintTarget.STRUCTURE_LOG_MARKER.equals(marker) && !invalidateSeen) {
-                        emitInvalidateCall(mv);
+                        emitInvalidateCall(mv, classVersion);
                         invalidateSeen = true;
                         localSites[0]++;
                     }
@@ -476,14 +502,19 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
     }
 
     private static void emitPropertyLookup(
-            final MethodVisitor mv, final String propertyKey, final String targetInterface, final Label skipLabel) {
-        SlotBridgeEmitter.emitTypedConsult(mv, propertyKey, targetInterface, skipLabel);
+            final MethodVisitor mv,
+            final int classVersion,
+            final String propertyKey,
+            final String targetInterface,
+            final Label skipLabel) {
+        SlotBridgeEmitter.emitTypedConsult(mv, classVersion, propertyKey, targetInterface, skipLabel);
     }
 
-    private static void emitSelectionGate(final MethodVisitor mv, final Label selectionEnd) {
+    private static void emitSelectionGate(final MethodVisitor mv, final int classVersion, final Label selectionEnd) {
         final Label skipBridge = new Label();
         final Label gateDone = new Label();
-        emitPropertyLookup(mv, ParameterRowRepaintBridge.SELECTION_UPDATE_PROPERTY, PREDICATE_OWNER, skipBridge);
+        emitPropertyLookup(
+                mv, classVersion, ParameterRowRepaintBridge.SELECTION_UPDATE_PROPERTY, PREDICATE_OWNER, skipBridge);
         mv.visitIntInsn(Opcodes.BIPUSH, UPDATE_ARG_COUNT);
         mv.visitTypeInsn(Opcodes.ANEWARRAY, OBJECT_OWNER);
         mv.visitInsn(Opcodes.DUP);
@@ -506,10 +537,11 @@ public final class ParameterRowRepaintTransformer implements ClassFileTransforme
         mv.visitLabel(gateDone);
     }
 
-    private static void emitInvalidateCall(final MethodVisitor mv) {
+    private static void emitInvalidateCall(final MethodVisitor mv, final int classVersion) {
         final Label skipInvalidate = new Label();
         final Label invalidateDone = new Label();
-        emitPropertyLookup(mv, ParameterRowRepaintBridge.INVALIDATE_PROPERTY, CONSUMER_OWNER, skipInvalidate);
+        emitPropertyLookup(
+                mv, classVersion, ParameterRowRepaintBridge.INVALIDATE_PROPERTY, CONSUMER_OWNER, skipInvalidate);
         mv.visitVarInsn(Opcodes.ALOAD, CONTROLLER_LOCAL_SLOT);
         mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, CONSUMER_OWNER, ACCEPT_METHOD, ACCEPT_DESCRIPTOR, true);
         mv.visitJumpInsn(Opcodes.GOTO, invalidateDone);

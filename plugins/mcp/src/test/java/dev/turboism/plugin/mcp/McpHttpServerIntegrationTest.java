@@ -227,6 +227,7 @@ final class McpHttpServerIntegrationTest {
             final List<String> owToolNames = toolDefinitions.stream()
                     .map(t -> String.valueOf(((Map<?, ?>) t).get("name")))
                     .toList();
+            assertTrue(owToolNames.contains("turboism.export.preflight"));
             assertTrue(owToolNames.contains(McpOwHitAreaTools.TOOL));
             assertTrue(owToolNames.contains(McpOwMotionTools.TOOL));
             assertTrue(owToolNames.contains(McpOwUserDataTools.TOOL));
