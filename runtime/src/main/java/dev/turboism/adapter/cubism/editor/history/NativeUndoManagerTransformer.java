@@ -125,6 +125,20 @@ public final class NativeUndoManagerTransformer implements TargetedClassFileTran
         final ClassWriter writer = AdapterBytecode.newFrameWriter(reader, loader);
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -150,7 +164,8 @@ public final class NativeUndoManagerTransformer implements TargetedClassFileTran
                                 final Label failure = new Label();
                                 visitTryCatchBlock(start, end, failure, "java/lang/Throwable");
                                 visitLabel(start);
-                                SlotBridgeEmitter.emitTypedConsult(mv, callbackKey, BI_CONSUMER_OWNER, fallback);
+                                SlotBridgeEmitter.emitTypedConsult(
+                                        mv, classVersion, callbackKey, BI_CONSUMER_OWNER, fallback);
                                 visitVarInsn(Opcodes.ALOAD, 0);
                                 if (target.passesFirstObjectArg()) {
                                     visitVarInsn(Opcodes.ALOAD, 1);

@@ -152,6 +152,20 @@ public final class ClipMaskProbeMethodTransformer implements ClassFileTransforme
             final int[] woven = {0};
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                final int version,
+                                final int access,
+                                final String className,
+                                final String signature,
+                                final String superName,
+                                final String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, className, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 final int access,
@@ -169,7 +183,8 @@ public final class ClipMaskProbeMethodTransformer implements ClassFileTransforme
                             if (slot == null) return delegate;
                             woven[0]++;
                             matches.get(slot).incrementAndGet();
-                            return new ProbeVisitor(delegate, slot, locals.getOrDefault(method + descriptor, 0));
+                            return new ProbeVisitor(
+                                    delegate, classVersion, slot, locals.getOrDefault(method + descriptor, 0));
                         }
                     },
                     ClassReader.EXPAND_FRAMES);
@@ -223,6 +238,7 @@ public final class ClipMaskProbeMethodTransformer implements ClassFileTransforme
      */
     private static final class ProbeVisitor extends MethodVisitor {
 
+        private final int classVersion;
         private final ClipMaskProbeTargets.Slot slot;
         private final int tokenLocal;
         private final Label bodyStart = new Label();
@@ -230,8 +246,13 @@ public final class ClipMaskProbeMethodTransformer implements ClassFileTransforme
         private final Label throwableHandler = new Label();
         private final boolean timed;
 
-        ProbeVisitor(final MethodVisitor delegate, final ClipMaskProbeTargets.Slot slot, final int locals) {
+        ProbeVisitor(
+                final MethodVisitor delegate,
+                final int classVersion,
+                final ClipMaskProbeTargets.Slot slot,
+                final int locals) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.slot = slot;
             this.tokenLocal = Math.max(locals, 1);
             this.timed = slot.kind() == ClipMaskProbeTargets.Kind.MASK_DISPATCH
@@ -341,7 +362,7 @@ public final class ClipMaskProbeMethodTransformer implements ClassFileTransforme
             final Label done = new Label();
             super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
             visitLabel(start);
-            SlotBridgeEmitter.emitGetSlot(mv, key);
+            SlotBridgeEmitter.emitGetSlot(mv, classVersion, key);
             visitInsn(Opcodes.DUP);
             visitTypeInsn(Opcodes.INSTANCEOF, iface);
             visitJumpInsn(Opcodes.IFEQ, discard);

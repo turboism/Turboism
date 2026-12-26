@@ -193,6 +193,20 @@ public class BoundingBoxOverlayButtonUpdateTransformer implements ClassFileTrans
         final int[] slots = analysis.slots();
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -232,7 +246,7 @@ public class BoundingBoxOverlayButtonUpdateTransformer implements ClassFileTrans
                                 }
                                 super.visitMethodInsn(opcode, methodOwner, methodName, methodDescriptor, isInterface);
                                 if (setupCall && helperCalls == 3) {
-                                    emitAugmentation(delegate, slots);
+                                    emitAugmentation(delegate, classVersion, slots);
                                 }
                             }
 
@@ -363,7 +377,7 @@ public class BoundingBoxOverlayButtonUpdateTransformer implements ClassFileTrans
     }
 
     /** Appended immediately after the third native setup call; all frames are computed. */
-    private void emitAugmentation(final MethodVisitor out, final int[] slots) {
+    private void emitAugmentation(final MethodVisitor out, final int classVersion, final int[] slots) {
         final int actionSlot = slots[ACTION];
         final int boxSlot = slots[BOX];
         final int pointsSlot = slots[POINTS];
@@ -400,7 +414,7 @@ public class BoundingBoxOverlayButtonUpdateTransformer implements ClassFileTrans
         out.visitLabel(tryStart);
 
         // Callback acquisition: BiFunction(overlay, sceneGraph) -> Object[].
-        SlotBridgeEmitter.emitGetSlot(out, SETUP_PROPERTY);
+        SlotBridgeEmitter.emitGetSlot(out, classVersion, SETUP_PROPERTY);
         out.visitTypeInsn(Opcodes.CHECKCAST, BIFUNCTION);
         out.visitInsn(Opcodes.DUP);
         out.visitJumpInsn(Opcodes.IFNULL, cbMissing);
@@ -516,7 +530,7 @@ public class BoundingBoxOverlayButtonUpdateTransformer implements ClassFileTrans
         out.visitLabel(handler);
         out.visitVarInsn(Opcodes.ASTORE, callbackSlot);
         out.visitLabel(diagStart);
-        SlotBridgeEmitter.emitGetSlot(out, FAILURE_PROPERTY);
+        SlotBridgeEmitter.emitGetSlot(out, classVersion, FAILURE_PROPERTY);
         out.visitTypeInsn(Opcodes.CHECKCAST, CONSUMER);
         out.visitInsn(Opcodes.DUP);
         out.visitJumpInsn(Opcodes.IFNULL, diagMissing);
