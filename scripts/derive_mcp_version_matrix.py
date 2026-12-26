@@ -36,9 +36,7 @@ VERSION_BOUNDARIES_RELATIVE = Path("compatibility/cubism/version-boundaries.json
 TARGET_CLASSES_RELATIVE = Path(
     "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes"
 )
-OUTPUT_RELATIVE = Path(
-    "plugins/mcp/src/main/resources/META-INF/turboism/mcp-version-matrix.json"
-)
+OUTPUT_RELATIVE = Path("plugins/mcp/src/main/resources/META-INF/turboism/mcp-version-matrix.json")
 
 
 def _matches_version_spec(version: str, spec: str, ordered_versions: list[str]) -> bool:
@@ -108,15 +106,11 @@ def _versions_where(
 
 def derive_matrix(root: Path) -> dict[str, object]:
     releases = load_releases(root / RELEASES_RELATIVE)
-    ordered_versions = sorted(
-        (r["version"] for r in releases), key=cubism_version_key
-    )
+    ordered_versions = sorted((r["version"] for r in releases), key=cubism_version_key)
     reviewed_set = set(ordered_versions)
 
     # 1. Load proven version boundaries for cross-check & boundary-backed capabilities.
-    boundaries_doc = json.loads(
-        (root / VERSION_BOUNDARIES_RELATIVE).read_text(encoding="utf-8")
-    )
+    boundaries_doc = json.loads((root / VERSION_BOUNDARIES_RELATIVE).read_text(encoding="utf-8"))
     absent_by_id: dict[str, set[str]] = {}
     for entry in boundaries_doc.get("boundaries") or ():
         if isinstance(entry, dict) and isinstance(entry.get("id"), str):
@@ -157,24 +151,14 @@ def derive_matrix(root: Path) -> dict[str, object]:
     ow_model_settings = _resolve_host_table_values(
         tc_dir / "ow-model-settings.json", ordered_versions
     )
-    physics_viewer = _resolve_host_table_values(
-        tc_dir / "physics-viewer.json", ordered_versions
-    )
-    ow_motion = _resolve_host_table_values(
-        tc_dir / "ow-motion.json", ordered_versions
-    )
-    ow_expr_pose = _resolve_host_table_values(
-        tc_dir / "ow-expression-pose.json", ordered_versions
-    )
-    ow_userdata = _resolve_host_table_values(
-        tc_dir / "ow-userdata.json", ordered_versions
-    )
+    physics_viewer = _resolve_host_table_values(tc_dir / "physics-viewer.json", ordered_versions)
+    ow_motion = _resolve_host_table_values(tc_dir / "ow-motion.json", ordered_versions)
+    ow_expr_pose = _resolve_host_table_values(tc_dir / "ow-expression-pose.json", ordered_versions)
+    ow_userdata = _resolve_host_table_values(tc_dir / "ow-userdata.json", ordered_versions)
     motionsync_ow = _resolve_host_table_values(
         tc_dir / "motionsync-presets-ow.json", ordered_versions
     )
-    host_symbols_path = (
-        root / "runtime/src/main/resources/dev/turboism/mapping/host-symbols.json"
-    )
+    host_symbols_path = root / "runtime/src/main/resources/dev/turboism/mapping/host-symbols.json"
     host_symbols = _resolve_host_table_values(host_symbols_path, ordered_versions)
     tab_since_values = {
         row.get("modelTabOperations.supportedSince", "").strip()
@@ -193,8 +177,10 @@ def derive_matrix(root: Path) -> dict[str, object]:
         "ow.preview.camera_scale_read": _versions_where(
             ow_preview,
             ordered_versions,
-            lambda r: _flag_true(r, "cameraScaleReadSupported")
-            and _present(r, "previewGetCameraScaleMethod"),
+            lambda r: (
+                _flag_true(r, "cameraScaleReadSupported")
+                and _present(r, "previewGetCameraScaleMethod")
+            ),
         ),
         "ow.preview.camera_scale_write": _versions_where(
             ow_preview,
@@ -209,8 +195,10 @@ def derive_matrix(root: Path) -> dict[str, object]:
         "ow.preview.show_full_model": _versions_where(
             ow_preview,
             ordered_versions,
-            lambda r: _flag_true(r, "showFullModelSupported")
-            and _present(r, "previewShowFullModelMethod"),
+            lambda r: (
+                _flag_true(r, "showFullModelSupported")
+                and _present(r, "previewShowFullModelMethod")
+            ),
         ),
         "ow.preview.center_camera": _versions_where(
             ow_preview,
@@ -240,34 +228,38 @@ def derive_matrix(root: Path) -> dict[str, object]:
         "ow.preview.set_fps": _versions_where(
             ow_preview,
             ordered_versions,
-            lambda r: _flag_true(r, "fpsSupported")
-            and _present(r, "previewSetFpsMethod"),
+            lambda r: _flag_true(r, "fpsSupported") and _present(r, "previewSetFpsMethod"),
         ),
         "ow.preview.camera_scale_listener": _versions_where(
             ow_preview,
             ordered_versions,
-            lambda r: _flag_true(r, "cameraScaleListenerSupported")
-            and _present(r, "previewSetOnCameraScaleChangedMethod"),
+            lambda r: (
+                _flag_true(r, "cameraScaleListenerSupported")
+                and _present(r, "previewSetOnCameraScaleChangedMethod")
+            ),
         ),
         "ow.diagnostics.statistics": _versions_where(
             ow_preview,
             ordered_versions,
-            lambda r: _flag_true(r, "statisticsSupported")
-            and _present(r, "statisticsWidgetClass"),
+            lambda r: _flag_true(r, "statisticsSupported") and _present(r, "statisticsWidgetClass"),
         ),
         "ow.diagnostics.offscreen_depth": _versions_where(
             ow_preview,
             ordered_versions,
-            lambda r: _flag_true(r, "offscreenDepthSupported")
-            and _present(r, "statisticsGetOffscreenDepthMethod")
-            and _present(r, "coreModelGetOffscreenViewsMethod"),
+            lambda r: (
+                _flag_true(r, "offscreenDepthSupported")
+                and _present(r, "statisticsGetOffscreenDepthMethod")
+                and _present(r, "coreModelGetOffscreenViewsMethod")
+            ),
         ),
         "ow.diagnostics.render_order": _versions_where(
             ow_preview,
             ordered_versions,
-            lambda r: _flag_true(r, "renderOrderSupported")
-            and _present(r, "renderOrderWidgetClass")
-            and _present(r, "coreModelGetRenderOrdersMethod"),
+            lambda r: (
+                _flag_true(r, "renderOrderSupported")
+                and _present(r, "renderOrderWidgetClass")
+                and _present(r, "coreModelGetRenderOrdersMethod")
+            ),
         ),
         # ow-model-settings.json
         "ow.model_settings.model": _versions_where(
@@ -278,14 +270,18 @@ def derive_matrix(root: Path) -> dict[str, object]:
         "ow.model_settings.physics": _versions_where(
             ow_model_settings,
             ordered_versions,
-            lambda r: _present(r, "v1ProjectPhysicsGetter")
-            or _present(r, "appProjectPhysicsHolderGetter"),
+            lambda r: (
+                _present(r, "v1ProjectPhysicsGetter")
+                or _present(r, "appProjectPhysicsHolderGetter")
+            ),
         ),
         "ow.model_settings.texture_settings": _versions_where(
             ow_model_settings,
             ordered_versions,
-            lambda r: _flag_true(r, "textureSettingsSupported")
-            and _present(r, "textureSettingWidgetClass"),
+            lambda r: (
+                _flag_true(r, "textureSettingsSupported")
+                and _present(r, "textureSettingWidgetClass")
+            ),
         ),
         # physics-viewer.json
         "physics.window.fps_apply": _versions_where(
@@ -297,28 +293,32 @@ def derive_matrix(root: Path) -> dict[str, object]:
         "ow.motion.core": _versions_where(
             ow_motion,
             ordered_versions,
-            lambda r: _present(r, "v1ProjectMotionsGetter")
-            or _present(r, "appProjectMotionStoreGetter"),
+            lambda r: (
+                _present(r, "v1ProjectMotionsGetter") or _present(r, "appProjectMotionStoreGetter")
+            ),
         ),
         "ow.motion.preview_play": _versions_where(
             ow_motion,
             ordered_versions,
-            lambda r: _present(r, "previewWidgetStartMotionMethod")
-            or _present(r, "previewControllerStartMotionMethod")
-            or _present(r, "motionManagerStopMethod"),
+            lambda r: (
+                _present(r, "previewWidgetStartMotionMethod")
+                or _present(r, "previewControllerStartMotionMethod")
+                or _present(r, "motionManagerStopMethod")
+            ),
         ),
         "ow.motion.events": _versions_where(
             ow_motion,
             ordered_versions,
-            lambda r: _present(r, "previewWidgetHintBoardGetter")
-            or _present(r, "motionEntryEventsGetter"),
+            lambda r: (
+                _present(r, "previewWidgetHintBoardGetter")
+                or _present(r, "motionEntryEventsGetter")
+            ),
         ),
         # ow-expression-pose.json
         "ow.expression_pose.core": _versions_where(
             ow_expr_pose,
             ordered_versions,
-            lambda r: _present(r, "exprInitMethod")
-            or _present(r, "exprCreateMethod"),
+            lambda r: _present(r, "exprInitMethod") or _present(r, "exprCreateMethod"),
         ),
         "ow.expression_pose.preview_controller_v2": _versions_where(
             ow_expr_pose,
@@ -329,15 +329,18 @@ def derive_matrix(root: Path) -> dict[str, object]:
         "ow.userdata.core": _versions_where(
             ow_userdata,
             ordered_versions,
-            lambda r: _present(r, "v1ProjectUserDataGetter")
-            or _present(r, "appProjectUserDataHolderGetter"),
+            lambda r: (
+                _present(r, "v1ProjectUserDataGetter")
+                or _present(r, "appProjectUserDataHolderGetter")
+            ),
         ),
         # motionsync-presets-ow.json
         "motionsync.ow_analyzed_result": _versions_where(
             motionsync_ow,
             ordered_versions,
-            lambda r: _flag_true(r, "analyzedResultSupported")
-            and _present(r, "owAnalyzedResultClass"),
+            lambda r: (
+                _flag_true(r, "analyzedResultSupported") and _present(r, "owAnalyzedResultClass")
+            ),
         ),
     }
 

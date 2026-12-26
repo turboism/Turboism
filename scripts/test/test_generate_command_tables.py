@@ -55,14 +55,32 @@ FILE_BODY = (
 )
 
 FILE_ALIASES = tuple(
-    sorted({alias for aliases in GEN.FILE_COMMAND_ALIASES.values() for alias in aliases})
+    sorted(
+        {
+            alias
+            for aliases in GEN.FILE_COMMAND_ALIASES.values()
+            for alias in aliases
+            if not alias.startswith("cubism.editor-model.template.")
+        }
+    )
+)
+
+TEMPLATE_ALIASES = tuple(
+    sorted(
+        {
+            alias
+            for aliases in GEN.FILE_COMMAND_ALIASES.values()
+            for alias in aliases
+            if alias.startswith("cubism.editor-model.template.")
+        }
+    )
 )
 
 
-def record(spans: dict[str, str]) -> dict:
+def record(spans: dict[str, str], family: str = "editor-file-commands") -> dict:
     return {
         "format": "turboism.verification-family/v1",
-        "family": "editor-file-commands",
+        "family": family,
         "selectors": [
             {"base": {"alias": alias}, "versions": spec} for alias, spec in spans.items()
         ],
@@ -106,6 +124,12 @@ class Fixture:
         self.write_table(table(list(VERSIONS)))
         self.write_boundaries(boundaries({}))
         self.write_record(record({alias: "5.0.00-" for alias in FILE_ALIASES}))
+        self.write_template_record(
+            record(
+                {alias: "5.1.00-" for alias in TEMPLATE_ALIASES},
+                family="editor-model-template",
+            )
+        )
 
     def write_table(self, text: str) -> None:
         (self.root / GEN.SOURCE_RELATIVE).write_text(text)
@@ -115,6 +139,9 @@ class Fixture:
 
     def write_record(self, document: dict) -> None:
         (self.root / GEN.FILE_COMMAND_RECORD).write_text(json.dumps(document))
+
+    def write_template_record(self, document: dict) -> None:
+        (self.root / GEN.MODEL_TEMPLATE_RECORD).write_text(json.dumps(document))
 
     def render(self) -> dict[str, str]:
         return GEN.render(self.root)
@@ -171,6 +198,9 @@ class GenerateCommandTablesTest(unittest.TestCase):
         ]
         self.assertIn('OPEN(UserFileMode.READ, ReviewedVersions.since("5.0.00"))', rendered)
         self.assertIn('SAVE_AS(UserFileMode.WRITE, ReviewedVersions.since("5.1.00"))', rendered)
+        self.assertIn(
+            'MODELING_TEMPLATE(UserFileMode.WRITE, ReviewedVersions.since("5.1.00"))', rendered
+        )
         self.assertIn("UNIMPLEMENTED_FILE_COMMAND(UserFileMode.WRITE, Set.of())", rendered)
 
     def test_export_collected_animation_narrows_when_any_required_selector_narrows(self) -> None:

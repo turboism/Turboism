@@ -65,7 +65,9 @@ VERIFICATION_SRC_RELATIVE = Path("compatibility/cubism/verification-src")
 VERSION_BOUNDARIES_RELATIVE = Path("compatibility/cubism/version-boundaries.json")
 COVERAGE_BOUNDARIES_RELATIVE = Path("scripts/cubism-version-coverage-boundaries.json")
 FAMILIES_RELATIVE = Path("scripts/verification-sources/families")
-MCP_SDK_COVERAGE_RELATIVE = Path("plugins/mcp/src/main/resources/META-INF/turboism/mcp-sdk-coverage.json")
+MCP_SDK_COVERAGE_RELATIVE = Path(
+    "plugins/mcp/src/main/resources/META-INF/turboism/mcp-sdk-coverage.json"
+)
 EDITOR_FILE_COMMAND_RELATIVE = Path(
     "sdk/src/main/java/dev/turboism/sdk/cubism/command/EditorFileCommand.java"
 )
@@ -248,7 +250,9 @@ def _check_mcp_four_way_consistency(
     else:
         raw_ledger = ledger_path.read_text(encoding="utf-8")
         if "com.live2d" in raw_ledger:
-            failures.append(f"{MCP_SDK_COVERAGE_RELATIVE.as_posix()}: must not contain 'com.live2d'")
+            failures.append(
+                f"{MCP_SDK_COVERAGE_RELATIVE.as_posix()}: must not contain 'com.live2d'"
+            )
         try:
             ledger = json.loads(raw_ledger)
         except json.JSONDecodeError as exc:
@@ -277,19 +281,37 @@ def _check_mcp_four_way_consistency(
                 "dev.turboism.sdk.cubism.command.EditorCommandService#execute(Ldev/turboism/sdk/cubism/command/EditorCommand;)Ldev/turboism/sdk/cubism/command/EditorCommandResult;": ordered_versions,
                 "dev.turboism.sdk.cubism.command.EditorCommandService#execute(Ldev/turboism/sdk/cubism/command/EditorParameterizedRequest;)Ldev/turboism/sdk/cubism/command/EditorCommandResult;": ordered_versions,
                 "dev.turboism.sdk.cubism.command.EditorCommandService#execute(Ldev/turboism/sdk/cubism/command/EditorFileCommandRequest;)Ldev/turboism/sdk/cubism/command/EditorCommandResult;": ordered_versions,
-                "dev.turboism.sdk.cubism.owpreview.OwPreviewService#getCameraScale()Ldev/turboism/sdk/cubism/owpreview/OwPreviewService$CameraScaleReadResult;": op_steps["ow.preview.camera_scale_read"],
-                "dev.turboism.sdk.cubism.owpreview.OwPreviewService#showFullModel()Ldev/turboism/sdk/cubism/owpreview/OwPreviewService$PreviewActionResult;": op_steps["ow.preview.show_full_model"],
-                "dev.turboism.sdk.cubism.owpreview.OwPreviewService#setFps(I)Ldev/turboism/sdk/cubism/owpreview/OwPreviewService$PreviewActionResult;": op_steps["ow.preview.set_fps"],
-                "dev.turboism.sdk.cubism.owdiagnostics.OwDiagnosticsService#readRenderOrder()Ldev/turboism/sdk/cubism/owdiagnostics/OwDiagnosticsService$RenderOrderSnapshot;": op_steps["ow.diagnostics.render_order"],
-                "dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService#readTextureSettings()Ldev/turboism/sdk/cubism/owmodelsettings/OwModelSettingsService$TextureSettingsSnapshot;": op_steps["ow.model_settings.texture_settings"],
-                "dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService#updateTextureSettings(Ldev/turboism/sdk/cubism/owmodelsettings/OwModelSettingsService$TextureSettingsUpdateRequest;)Ldev/turboism/sdk/cubism/owmodelsettings/OwModelSettingsService$TextureSettingsSnapshot;": op_steps["ow.model_settings.texture_settings"],
-                "dev.turboism.sdk.cubism.physics.PhysicsSimulatorService#resetCalculationFps()I": op_steps["physics.window.fps_apply"],
-                "dev.turboism.sdk.cubism.motionsync.MotionSyncService#owAnalyzedResult()Ljava/util/Optional;": op_steps["motionsync.ow_analyzed_result"],
+                "dev.turboism.sdk.cubism.owpreview.OwPreviewService#getCameraScale()Ldev/turboism/sdk/cubism/owpreview/OwPreviewService$CameraScaleReadResult;": op_steps[
+                    "ow.preview.camera_scale_read"
+                ],
+                "dev.turboism.sdk.cubism.owpreview.OwPreviewService#showFullModel()Ldev/turboism/sdk/cubism/owpreview/OwPreviewService$PreviewActionResult;": op_steps[
+                    "ow.preview.show_full_model"
+                ],
+                "dev.turboism.sdk.cubism.owpreview.OwPreviewService#setFps(I)Ldev/turboism/sdk/cubism/owpreview/OwPreviewService$PreviewActionResult;": op_steps[
+                    "ow.preview.set_fps"
+                ],
+                "dev.turboism.sdk.cubism.owdiagnostics.OwDiagnosticsService#readRenderOrder()Ldev/turboism/sdk/cubism/owdiagnostics/OwDiagnosticsService$RenderOrderSnapshot;": op_steps[
+                    "ow.diagnostics.render_order"
+                ],
+                "dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService#readTextureSettings()Ldev/turboism/sdk/cubism/owmodelsettings/OwModelSettingsService$TextureSettingsSnapshot;": op_steps[
+                    "ow.model_settings.texture_settings"
+                ],
+                "dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService#updateTextureSettings(Ldev/turboism/sdk/cubism/owmodelsettings/OwModelSettingsService$TextureSettingsUpdateRequest;)Ldev/turboism/sdk/cubism/owmodelsettings/OwModelSettingsService$TextureSettingsSnapshot;": op_steps[
+                    "ow.model_settings.texture_settings"
+                ],
+                "dev.turboism.sdk.cubism.physics.PhysicsSimulatorService#resetCalculationFps()I": op_steps[
+                    "physics.window.fps_apply"
+                ],
+                "dev.turboism.sdk.cubism.motionsync.MotionSyncService#owAnalyzedResult()Ljava/util/Optional;": op_steps[
+                    "motionsync.ow_analyzed_result"
+                ],
             }
             for sm, expected_vs in expected_method_versions.items():
                 row = by_method.get(sm)
                 if row is None:
-                    failures.append(f"{MCP_SDK_COVERAGE_RELATIVE.as_posix()}: missing tracked method {sm}")
+                    failures.append(
+                        f"{MCP_SDK_COVERAGE_RELATIVE.as_posix()}: missing tracked method {sm}"
+                    )
                 elif row.get("supportedVersions") != expected_vs:
                     failures.append(
                         f"{MCP_SDK_COVERAGE_RELATIVE.as_posix()}: {sm} supportedVersions mismatch "
@@ -331,7 +353,9 @@ def _check_mcp_four_way_consistency(
         failures.append(f"missing {MCP_REGISTERED_TOOL_RELATIVE.as_posix()}")
     else:
         reg_text = reg_path.read_text(encoding="utf-8")
-        for match in re.finditer(r"static\s+McpRegisteredTool\s+typed\s*\(([^)]*)\)", reg_text, re.DOTALL):
+        for match in re.finditer(
+            r"static\s+McpRegisteredTool\s+typed\s*\(([^)]*)\)", reg_text, re.DOTALL
+        ):
             params = match.group(1)
             if "McpVersionSupport" not in params:
                 failures.append(
