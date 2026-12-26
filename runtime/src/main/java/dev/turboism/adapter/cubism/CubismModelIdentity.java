@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.io.Sha256;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.io.File;
 import java.lang.invoke.MethodHandle;
@@ -37,19 +38,11 @@ public final class CubismModelIdentity {
     private static final MethodHandle MISSING_METHOD =
             MethodHandles.dropArguments(MethodHandles.constant(Object.class, null), 0, Object.class);
 
-    private static final ClassValue<MethodHandle> GET_FILE_HANDLES = new ClassValue<>() {
-        @Override
-        protected MethodHandle computeValue(final Class<?> type) {
-            return resolveNoArgHandle(type, GET_FILE_METHOD);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<MethodHandle> GET_FILE_HANDLES =
+            ReflectCaches.perClass(type -> resolveNoArgHandle(type, GET_FILE_METHOD));
 
-    private static final ClassValue<MethodHandle> GET_DOCUMENT_HANDLES = new ClassValue<>() {
-        @Override
-        protected MethodHandle computeValue(final Class<?> type) {
-            return resolveNoArgHandle(type, GET_DOCUMENT_METHOD);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<MethodHandle> GET_DOCUMENT_HANDLES =
+            ReflectCaches.perClass(type -> resolveNoArgHandle(type, GET_DOCUMENT_METHOD));
 
     private static final WeakIdentityMap<Object, CachedDocumentIdentity> DOCUMENT_IDENTITY_CACHE =
             new WeakIdentityMap<>();
