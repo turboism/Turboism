@@ -314,7 +314,7 @@
     "targetType": "DEFORM_PATH",
     "property": "controller",
     "valueKind": "TEXT",
-    "operation": "MANAGE_PARAMETERS"
+    "operation": "UPDATE_DEFORMER_PROPERTIES"
   }, {
     "targetType": "BLEND_SHAPE_BINDING",
     "property": "binding",
