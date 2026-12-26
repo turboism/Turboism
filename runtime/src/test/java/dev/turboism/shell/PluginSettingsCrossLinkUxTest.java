@@ -15,7 +15,9 @@ import dev.turboism.sdk.ui.settings.SettingsBinding;
 import dev.turboism.sdk.ui.settings.SettingsContribution;
 import dev.turboism.sdk.ui.settings.SettingsControl;
 import dev.turboism.sdk.ui.settings.SettingsTab;
+import dev.turboism.ui.panel.CollapsibleSection;
 import dev.turboism.ui.settings.SettingsContributionStore;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.GraphicsEnvironment;
@@ -28,6 +30,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.text.MessageFormat;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -38,6 +41,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -46,6 +50,7 @@ import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
+import javax.swing.border.Border;
 import javax.swing.table.TableColumnModel;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
@@ -440,6 +445,243 @@ class PluginSettingsCrossLinkUxTest {
     }
 
     @Test
+    void pluginSettingsSearchIndexesControlsNotesSectionsAndChoiceOptionsWithHighlightNavigation() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
+        final PluginLocalization i18n = loadLocalization("META-INF/turboism/i18n/messages.properties", Locale.ENGLISH);
+
+        final SettingsContributionStore store = new SettingsContributionStore();
+        // Single-tab plugin ("dev.turboism.alpha") with a collapsible section and a shared keyword ("shared-mode").
+        store.register(
+                "dev.turboism.alpha",
+                new SettingsContribution(
+                        "section.alpha.capture",
+                        new SettingsTab("alpha.general", "Alpha General"),
+                        OptionalInt.of(1),
+                        new SettingsControl.Note("section.alpha.capture", "Capture Pipeline")));
+        store.register(
+                "dev.turboism.alpha",
+                new SettingsContribution(
+                        "alpha.shared",
+                        new SettingsTab("alpha.general", "Alpha General"),
+                        OptionalInt.of(2),
+                        new SettingsControl.Toggle(
+                                "alpha.shared", "Shared Mode Toggle", SettingsBinding.of(() -> true, v -> {}))));
+
+        // Multi-tab plugin ("dev.turboism.beta") with 2 tabs, a Note, a collapsed section, and a Choice option.
+        store.register(
+                "dev.turboism.beta",
+                new SettingsContribution(
+                        "beta.first",
+                        new SettingsTab("beta.basic", "Beta Basic", OptionalInt.of(1)),
+                        OptionalInt.of(1),
+                        new SettingsControl.Toggle(
+                                "beta.first", "Basic Toggle", SettingsBinding.of(() -> true, v -> {}))));
+        store.register(
+                "dev.turboism.beta",
+                new SettingsContribution(
+                        "beta.note",
+                        new SettingsTab("beta.advanced", "Beta Advanced", OptionalInt.of(2)),
+                        OptionalInt.of(1),
+                        new SettingsControl.Note("beta.note", "Restart renderer after changing shader cache")));
+        store.register(
+                "dev.turboism.beta",
+                new SettingsContribution(
+                        "section.beta.network",
+                        new SettingsTab("beta.advanced", "Beta Advanced", OptionalInt.of(2)),
+                        OptionalInt.of(2),
+                        new SettingsControl.Note("section.beta.network", "Network Diagnostics")));
+        store.register(
+                "dev.turboism.beta",
+                new SettingsContribution(
+                        "beta.transport",
+                        new SettingsTab("beta.advanced", "Beta Advanced", OptionalInt.of(2)),
+                        OptionalInt.of(3),
+                        new SettingsControl.Choice(
+                                "beta.transport",
+                                "Transport Profile",
+                                List.of(
+                                        new SettingsControl.Option("balanced", "Balanced Mode"),
+                                        new SettingsControl.Option("low_latency", "Ultra Low Latency")),
+                                SettingsBinding.of(() -> "balanced", v -> {}))));
+        store.register(
+                "dev.turboism.beta",
+                new SettingsContribution(
+                        "beta.shared",
+                        new SettingsTab("beta.advanced", "Beta Advanced", OptionalInt.of(2)),
+                        OptionalInt.of(4),
+                        new SettingsControl.Text(
+                                "beta.shared", "Shared Mode Endpoint", 12, SettingsBinding.of(() -> "", v -> {}))));
+
+        final PluginSettingsWindow.ControlRenderer renderer = (owner, panel, row, control) -> {
+            final JLabel label = new JLabel(control.label());
+            label.setName("label." + control.id());
+            final JLabel value = new JLabel();
+            ShellWindowHost.addFormRow(panel, row, label, value);
+            return () -> true;
+        };
+
+        final List<CorePluginManagement.PluginInfo> pluginInfos = List.of(
+                new CorePluginManagement.PluginInfo(
+                        "dev.turboism.alpha",
+                        "Alpha Capture",
+                        "1.0.0",
+                        "",
+                        "ENABLED",
+                        "ENABLED",
+                        false,
+                        Optional.empty(),
+                        "modeling",
+                        List.of()),
+                new CorePluginManagement.PluginInfo(
+                        "dev.turboism.beta",
+                        "Beta Engine",
+                        "1.0.0",
+                        "",
+                        "ENABLED",
+                        "ENABLED",
+                        false,
+                        Optional.empty(),
+                        "modeling",
+                        List.of()));
+
+        final PluginSettingsWindow window =
+                new PluginSettingsWindow(i18n, store, stubManagement(pluginInfos), renderer, Runnable::run, null, null);
+        window.cachePluginDisplayNames(List.of(pluginInfos.get(0)));
+
+        SwingUtilities.invokeAndWait(() -> {
+            final JDialog dialog = (JDialog) invoke(window, "createDialog", Optional.class, Optional.empty());
+            try {
+                final JList<?> list = findComponent(dialog, JList.class);
+                final JTextField search = findTextFieldByName(dialog, PluginSettingsWindow.SEARCH_FIELD_NAME);
+                final JTabbedPane betaTabs = findComponent(dialog, JTabbedPane.class);
+                assertNotNull(list);
+                assertNotNull(search);
+                assertNotNull(betaTabs);
+
+                final JLabel alphaToggleLabel = findLabelByName(dialog, "label.alpha.shared");
+                final JLabel betaNoteLabel = findLabelByName(dialog, "label.beta.note");
+                final JLabel betaTransportLabel = findLabelByName(dialog, "label.beta.transport");
+                final JLabel betaSharedLabel = findLabelByName(dialog, "label.beta.shared");
+                assertNotNull(alphaToggleLabel);
+                assertNotNull(betaNoteLabel);
+                assertNotNull(betaTransportLabel);
+                assertNotNull(betaSharedLabel);
+
+                final boolean originalNoteOpaque = betaNoteLabel.isOpaque();
+                final Color originalNoteBg = betaNoteLabel.getBackground();
+                final Border originalNoteBorder = betaNoteLabel.getBorder();
+
+                final JPanel alphaSection = findCollapsibleSectionContaining(alphaToggleLabel);
+                final JPanel betaSection = findCollapsibleSectionContaining(betaTransportLabel);
+                assertNotNull(alphaSection);
+                assertNotNull(betaSection);
+
+                // 1. Search by Note text matches Beta, switches to tab 1, highlights the Note label.
+                betaTabs.setSelectedIndex(0);
+                search.setText("shader cache");
+                assertEquals(1, list.getModel().getSize());
+                assertTrue(list.getModel().getElementAt(0).toString().contains("Beta"));
+                assertEquals(1, betaTabs.getSelectedIndex(), "matching Note must switch to its tab");
+                assertEquals(
+                        Boolean.TRUE,
+                        betaNoteLabel.getClientProperty(PluginSettingsWindow.SEARCH_HIGHLIGHT_PROPERTY),
+                        "matching Note label must be highlighted");
+                assertEquals(
+                        ShellThemeTokens.segmentActiveBadge(ShellThemeTokens.isDark(betaNoteLabel))
+                                .background(),
+                        betaNoteLabel.getBackground());
+                assertNull(betaTransportLabel.getClientProperty(PluginSettingsWindow.SEARCH_HIGHLIGHT_PROPERTY));
+
+                // 2. Clearing search restores original background, border, opacity, and highlight marker.
+                search.setText("");
+                assertEquals(2, list.getModel().getSize());
+                assertNull(betaNoteLabel.getClientProperty(PluginSettingsWindow.SEARCH_HIGHLIGHT_PROPERTY));
+                assertEquals(originalNoteOpaque, betaNoteLabel.isOpaque());
+                assertEquals(originalNoteBg, betaNoteLabel.getBackground());
+                assertEquals(originalNoteBorder, betaNoteLabel.getBorder());
+
+                // 3. Collapsed section expands when searching by section title ("Diagnostics").
+                betaTabs.setSelectedIndex(0);
+                CollapsibleSection.setExpanded(betaSection, false);
+                assertFalse(betaSection.getComponent(0).isVisible());
+                search.setText("Diagnostics");
+                assertEquals(1, list.getModel().getSize());
+                assertEquals(1, betaTabs.getSelectedIndex());
+                assertTrue(betaSection.getComponent(0).isVisible(), "collapsed section must expand on title match");
+                assertEquals(
+                        Boolean.TRUE,
+                        betaTransportLabel.getClientProperty(PluginSettingsWindow.SEARCH_HIGHLIGHT_PROPERTY));
+                assertEquals(
+                        Boolean.TRUE,
+                        betaSharedLabel.getClientProperty(PluginSettingsWindow.SEARCH_HIGHLIGHT_PROPERTY));
+
+                // 4. Collapsed section expands when searching by Choice option label ("Ultra Low Latency").
+                search.setText("");
+                betaTabs.setSelectedIndex(0);
+                CollapsibleSection.setExpanded(betaSection, false);
+                assertFalse(betaSection.getComponent(0).isVisible());
+                search.setText("Ultra Low Latency");
+                assertEquals(1, list.getModel().getSize());
+                assertEquals(1, betaTabs.getSelectedIndex());
+                assertTrue(betaSection.getComponent(0).isVisible(), "collapsed section must expand on Choice option");
+                assertEquals(
+                        Boolean.TRUE,
+                        betaTransportLabel.getClientProperty(PluginSettingsWindow.SEARCH_HIGHLIGHT_PROPERTY));
+                assertNull(betaSharedLabel.getClientProperty(PluginSettingsWindow.SEARCH_HIGHLIGHT_PROPERTY));
+
+                // 5. Single-tab plugin expands collapsed section and highlights matched control.
+                search.setText("");
+                CollapsibleSection.setExpanded(alphaSection, false);
+                assertFalse(alphaSection.getComponent(0).isVisible());
+                search.setText("Capture Pipeline");
+                assertEquals(1, list.getModel().getSize());
+                assertTrue(list.getModel().getElementAt(0).toString().contains("Alpha Capture"));
+                assertTrue(alphaSection.getComponent(0).isVisible(), "single-tab plugin section must expand");
+                assertEquals(
+                        Boolean.TRUE,
+                        alphaToggleLabel.getClientProperty(PluginSettingsWindow.SEARCH_HIGHLIGHT_PROPERTY));
+
+                // 6. Switching plugins while a shared setting query is active transfers highlights & expands section.
+                search.setText("");
+                CollapsibleSection.setExpanded(alphaSection, false);
+                CollapsibleSection.setExpanded(betaSection, false);
+                betaTabs.setSelectedIndex(0);
+                search.setText("Shared Mode");
+                assertEquals(2, list.getModel().getSize());
+                assertEquals(0, list.getSelectedIndex());
+                assertTrue(alphaSection.getComponent(0).isVisible());
+                assertEquals(
+                        Boolean.TRUE,
+                        alphaToggleLabel.getClientProperty(PluginSettingsWindow.SEARCH_HIGHLIGHT_PROPERTY));
+                assertNull(betaSharedLabel.getClientProperty(PluginSettingsWindow.SEARCH_HIGHLIGHT_PROPERTY));
+
+                list.setSelectedIndex(1);
+                assertNull(
+                        alphaToggleLabel.getClientProperty(PluginSettingsWindow.SEARCH_HIGHLIGHT_PROPERTY),
+                        "switching plugin must clear previous plugin highlights");
+                assertEquals(1, betaTabs.getSelectedIndex(), "switching plugin must jump to matching tab");
+                assertTrue(betaSection.getComponent(0).isVisible(), "switching plugin must expand matching section");
+                assertEquals(
+                        Boolean.TRUE,
+                        betaSharedLabel.getClientProperty(PluginSettingsWindow.SEARCH_HIGHLIGHT_PROPERTY));
+
+                // 7. Plugin-name/ID-only match does not force tab switching or highlight controls.
+                search.setText("");
+                list.setSelectedIndex(1);
+                betaTabs.setSelectedIndex(1);
+                search.setText("dev.turboism.beta");
+                assertEquals(1, list.getModel().getSize());
+                assertEquals(1, betaTabs.getSelectedIndex(), "ID-only match must preserve current tab");
+                assertTrue(
+                        findHighlightedComponents(dialog).isEmpty(),
+                        "ID-only match must not highlight any setting controls");
+            } finally {
+                dialog.dispose();
+            }
+        });
+    }
+
+    @Test
     void allSixLocaleBundlesContainAllNewKeys() throws Exception {
         final List<String> requiredKeys = List.of(
                 "plugins.settings",
@@ -636,6 +878,53 @@ class PluginSettingsCrossLinkUxTest {
             }
         }
         return null;
+    }
+
+    private static JLabel findLabelByName(final Container root, final String name) {
+        for (Component child : root.getComponents()) {
+            if (child instanceof JLabel label && name.equals(label.getName())) {
+                return label;
+            }
+            if (child instanceof Container nested) {
+                final JLabel found = findLabelByName(nested, name);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static JPanel findCollapsibleSectionContaining(final Component target) {
+        Container current = target.getParent();
+        while (current != null) {
+            if (current instanceof JPanel panel
+                    && panel.getBorder() != null
+                    && panel.getBorder().getClass().getSimpleName().equals("CollapsibleTitledBorder")) {
+                return panel;
+            }
+            current = current.getParent();
+        }
+        return null;
+    }
+
+    private static List<JComponent> findHighlightedComponents(final Container root) {
+        final List<JComponent> found = new ArrayList<>();
+        collectHighlightedComponents(root, found);
+        return found;
+    }
+
+    private static void collectHighlightedComponents(final Container root, final List<JComponent> found) {
+        for (Component child : root.getComponents()) {
+            if (child instanceof JComponent component
+                    && Boolean.TRUE.equals(
+                            component.getClientProperty(PluginSettingsWindow.SEARCH_HIGHLIGHT_PROPERTY))) {
+                found.add(component);
+            }
+            if (child instanceof Container nested) {
+                collectHighlightedComponents(nested, found);
+            }
+        }
     }
 
     private static Object get(final Object target, final String name) {

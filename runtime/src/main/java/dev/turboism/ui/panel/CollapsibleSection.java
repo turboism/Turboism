@@ -197,13 +197,12 @@ public final class CollapsibleSection {
     }
 
     /**
-     * Package-private: expands or collapses a section panel produced by {@link #create}, reusing the
-     * internal toggle.
+     * Expands or collapses a section panel produced by {@link #create}, reusing the internal toggle.
      *
      * @param section  a panel produced by this class
      * @param expanded the target expanded state
      */
-    static void setExpanded(JPanel section, boolean expanded) {
+    public static void setExpanded(JPanel section, boolean expanded) {
         JPanel content = (JPanel) section.getComponent(0);
         CollapsibleTitledBorder border = (CollapsibleTitledBorder) section.getBorder();
         updateCollapsibleSection(section, content, border, expanded);
