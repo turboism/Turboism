@@ -52,7 +52,7 @@ class HostTableValidatorTest {
             }
         }
         allTables.put("host-symbols.json", MAPPER.readTree(Files.readString(HOST_SYMBOLS_PATH)));
-        assertEquals(67, allTables.size(), "Expected 66 target-classes tables + host-symbols.json");
+        assertEquals(68, allTables.size(), "Expected 67 target-classes tables + host-symbols.json");
 
         final List<SchemaValidationError> errors = validator.validateAll(allTables);
         assertTrue(errors.isEmpty(), "Host table validation errors: " + errors);
