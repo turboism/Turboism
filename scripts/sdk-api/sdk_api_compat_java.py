@@ -167,9 +167,7 @@ def parse_compat_policy(data: Any) -> CompatPolicy:
             raise CompatPolicyError(
                 f"compat policy extensible_sealed_types[{idx}] ({symbol!r}) 'rationale' must be a non-empty string"
             )
-        sealed_entries.append(
-            ExtensibleSealedTypeEntry(symbol=symbol, rationale=rationale.strip())
-        )
+        sealed_entries.append(ExtensibleSealedTypeEntry(symbol=symbol, rationale=rationale.strip()))
 
     raw_narrowing = data.get("cubism_narrowing_exceptions")
     if not isinstance(raw_narrowing, list):
@@ -300,9 +298,7 @@ def load_reviewed_cubism_versions(path: Path) -> tuple[str, ...]:
     try:
         data = json.loads(raw_text)
     except json.JSONDecodeError as exc:
-        raise CompatPolicyError(
-            f"failed to parse JSON in reviewed releases {path}: {exc}"
-        ) from exc
+        raise CompatPolicyError(f"failed to parse JSON in reviewed releases {path}: {exc}") from exc
     if not isinstance(data, dict):
         raise CompatPolicyError(f"reviewed releases {path} root must be a JSON object")
     fmt = data.get("format")
@@ -312,12 +308,16 @@ def load_reviewed_cubism_versions(path: Path) -> tuple[str, ...]:
         )
     raw_releases = data.get("releases")
     if not isinstance(raw_releases, list) or not raw_releases:
-        raise CompatPolicyError(f"reviewed releases {path} 'releases' must be a non-empty JSON array")
+        raise CompatPolicyError(
+            f"reviewed releases {path} 'releases' must be a non-empty JSON array"
+        )
     versions: list[str] = []
     seen: set[str] = set()
     for idx, item in enumerate(raw_releases):
         if not isinstance(item, dict):
-            raise CompatPolicyError(f"reviewed releases {path} releases[{idx}] must be a JSON object")
+            raise CompatPolicyError(
+                f"reviewed releases {path} releases[{idx}] must be a JSON object"
+            )
         version = item.get("version")
         if (
             not isinstance(version, str)
@@ -401,8 +401,7 @@ def validate_compat_policy(
             )
             continue
         if baseline_list and not any(
-            _surface_contains_symbol(surface, entry.symbol, entry.kind)
-            for surface in baseline_list
+            _surface_contains_symbol(surface, entry.symbol, entry.kind) for surface in baseline_list
         ):
             violations.append(
                 CompatibilityViolation(
@@ -1382,7 +1381,11 @@ def _compare_cubism_availability(
         for version in old.exact_versions:
             if not new.permits_version(version) and version not in old.supported_reviewed:
                 lost_exact_unreviewed.add(version)
-        return lost_reviewed, sorted(lost_exact_unreviewed, key=cubism_version_key), bound_narrowings
+        return (
+            lost_reviewed,
+            sorted(lost_exact_unreviewed, key=cubism_version_key),
+            bound_narrowings,
+        )
 
     # old is a range (possibly unbounded on one or both ends).
     if new.is_empty:
@@ -1390,7 +1393,9 @@ def _compare_cubism_availability(
         return lost_reviewed, [], bound_narrowings
 
     if new.is_exact:
-        bound_narrowings.append("range/unrestricted declaration was narrowed to an exact value list")
+        bound_narrowings.append(
+            "range/unrestricted declaration was narrowed to an exact value list"
+        )
         return lost_reviewed, [], bound_narrowings
 
     # Both old and new are non-empty ranges.
@@ -1417,11 +1422,7 @@ def _compare_cubism_availability(
         )
 
     added_unreviewed_excludes = sorted(
-        (
-            v
-            for v in new.excluded
-            if old.permits_version(v) and v not in old.supported_reviewed
-        ),
+        (v for v in new.excluded if old.permits_version(v) and v not in old.supported_reviewed),
         key=cubism_version_key,
     )
     return lost_reviewed, added_unreviewed_excludes, bound_narrowings
