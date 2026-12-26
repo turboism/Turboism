@@ -88,6 +88,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
     private final dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator modelingToolCoordinator;
     private final dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator projectFileLifecycle;
     private final MeshToolbarProviderFactory meshToolbarProviderFactory;
+    private final dev.turboism.ui.filter.PaletteFilterHostOperations paletteFilterHost;
 
     static CubismModelAccess productionEditorAccess(
             final VerifiedMemberResolver resolver, final String sessionId, final RuntimeCoreModelBackend coreBackend) {
@@ -130,6 +131,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
         this.modelingToolCoordinator = builder.modelingToolCoordinator;
         this.projectFileLifecycle = builder.projectFileLifecycle;
         this.meshToolbarProviderFactory = builder.meshToolbarProviderFactory;
+        this.paletteFilterHost = builder.paletteFilterHost;
     }
 
     static Builder builder() {
@@ -167,6 +169,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                 new dev.turboism.adapter.cubism.modeling.ModelingToolCoordinator();
         private dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator projectFileLifecycle;
         private MeshToolbarProviderFactory meshToolbarProviderFactory = MeshToolbarProviderFactory.empty();
+        private dev.turboism.ui.filter.PaletteFilterHostOperations paletteFilterHost;
 
         private Builder() {}
 
@@ -268,6 +271,11 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
         Builder meshToolbarProviderFactory(final MeshToolbarProviderFactory meshToolbarProviderFactory) {
             this.meshToolbarProviderFactory =
                     Objects.requireNonNull(meshToolbarProviderFactory, "meshToolbarProviderFactory");
+            return this;
+        }
+
+        Builder paletteFilterHost(final dev.turboism.ui.filter.PaletteFilterHostOperations paletteFilterHost) {
+            this.paletteFilterHost = paletteFilterHost;
             return this;
         }
 
@@ -996,6 +1004,9 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                             editorUiActionRouter,
                             effectiveLocale,
                             owner == null ? (reference, disabled) -> Optional.empty() : owner::resolve);
+            if (panelOperations != null && paletteFilterHost != null) {
+                panelOperations.bindViewStateAdapterFactory(paletteFilterHost::createViewStateAdapter);
+            }
             final RuntimeHostAdapters adaptersWithBoard =
                     boardHost(panel, editorUiActionRouter, effectiveLocale, installedAdapters);
             final RuntimeHostAdapters adaptersWithFlyout = panelOperations == null
