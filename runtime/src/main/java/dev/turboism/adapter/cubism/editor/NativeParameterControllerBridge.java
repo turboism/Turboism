@@ -5,7 +5,10 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransaction
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.selector.EditorParameterControllerSelectLockSelectorContract;
 import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.Color;
+import dev.turboism.sdk.cubism.model.ParameterControllerAssessorMode;
 import dev.turboism.sdk.cubism.model.ParameterControllerKind;
 import dev.turboism.sdk.cubism.model.ParameterControllerMarker;
 import dev.turboism.sdk.cubism.model.ParameterControllerPoint;
@@ -28,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -143,6 +147,19 @@ final class NativeParameterControllerBridge {
     private static final String ALIAS_PC_MARKER_ASSESSOR = "cubism.editor-model.param-ctrl-marker.target-assessor";
     private static final String ALIAS_PC_MARKER_SET_ASSESSOR =
             "cubism.editor-model.param-ctrl-marker.set-target-assessor";
+    private static final String ALIAS_PC_MARKER_POINT_COLOR = "cubism.editor-model.param-ctrl-marker.point-color";
+    private static final String ALIAS_PC_MARKER_SELECT_LOCK = "cubism.editor-model.param-ctrl-marker.select-lock";
+    private static final String ALIAS_PC_MARKER_SET_SELECT_LOCK =
+            "cubism.editor-model.param-ctrl-marker.set-select-lock";
+
+    private static final String ALIAS_FLOAT_COLOR_RED = "cubism.editor-model.float-color.red";
+    private static final String ALIAS_FLOAT_COLOR_GREEN = "cubism.editor-model.float-color.green";
+    private static final String ALIAS_FLOAT_COLOR_BLUE = "cubism.editor-model.float-color.blue";
+    private static final String ALIAS_FLOAT_COLOR_ALPHA = "cubism.editor-model.float-color.alpha";
+    private static final String ALIAS_FLOAT_COLOR_SET_RED = "cubism.editor-model.float-color.set-red";
+    private static final String ALIAS_FLOAT_COLOR_SET_GREEN = "cubism.editor-model.float-color.set-green";
+    private static final String ALIAS_FLOAT_COLOR_SET_BLUE = "cubism.editor-model.float-color.set-blue";
+    private static final String ALIAS_FLOAT_COLOR_SET_ALPHA = "cubism.editor-model.float-color.set-alpha";
 
     private static final String ALIAS_PC_SINGLE_CLASS = "cubism.editor-model.param-ctrl-single-marker.class";
     private static final String ALIAS_PC_SINGLE_CREATE = "cubism.editor-model.param-ctrl-single-marker.create";
@@ -150,10 +167,36 @@ final class NativeParameterControllerBridge {
     private static final String ALIAS_PC_LINE_CREATE = "cubism.editor-model.param-ctrl-line-marker.create";
     private static final String ALIAS_PC_ASSESSOR_TARGET_GUID =
             "cubism.editor-model.param-ctrl-target-assessor.target-marker-guid";
+    private static final String ALIAS_PC_ASSESSOR_TARGET_TRACK_GUID =
+            "cubism.editor-model.param-ctrl-target-assessor.target-track-guid";
+    private static final String ALIAS_PC_SINGLE_ASSESSOR_CLASS =
+            "cubism.editor-model.param-ctrl-single-assessor.class";
     private static final String ALIAS_PC_SINGLE_ASSESSOR_CREATE =
             "cubism.editor-model.param-ctrl-single-assessor.create";
+    private static final String ALIAS_PC_DIRECTION_ASSESSOR_CLASS =
+            "cubism.editor-model.param-ctrl-direction-assessor.class";
     private static final String ALIAS_PC_DIRECTION_ASSESSOR_CREATE =
             "cubism.editor-model.param-ctrl-direction-assessor.create";
+    private static final String ALIAS_PC_AIM_ASSESSOR_CLASS = "cubism.editor-model.param-ctrl-aim-assessor.class";
+    private static final String ALIAS_PC_AIM_ASSESSOR_CREATE = "cubism.editor-model.param-ctrl-aim-assessor.create";
+    private static final String ALIAS_PC_AIM_ASSESSOR_PRE_START =
+            "cubism.editor-model.param-ctrl-aim-assessor.enable-pre-start-contact";
+    private static final String ALIAS_PC_AIM_ASSESSOR_SET_PRE_START =
+            "cubism.editor-model.param-ctrl-aim-assessor.set-enable-pre-start-contact";
+    private static final String ALIAS_PC_AIM_ASSESSOR_POST_END =
+            "cubism.editor-model.param-ctrl-aim-assessor.enable-post-end-contact";
+    private static final String ALIAS_PC_AIM_ASSESSOR_SET_POST_END =
+            "cubism.editor-model.param-ctrl-aim-assessor.set-enable-post-end-contact";
+    private static final String ALIAS_PC_AREA_ASSESSOR_CLASS = "cubism.editor-model.param-ctrl-area-assessor.class";
+    private static final String ALIAS_PC_AREA_ASSESSOR_CREATE = "cubism.editor-model.param-ctrl-area-assessor.create";
+    private static final String ALIAS_PC_AREA_ASSESSOR_PRE_START =
+            "cubism.editor-model.param-ctrl-area-assessor.enable-pre-start-contact";
+    private static final String ALIAS_PC_AREA_ASSESSOR_SET_PRE_START =
+            "cubism.editor-model.param-ctrl-area-assessor.set-enable-pre-start-contact";
+    private static final String ALIAS_PC_AREA_ASSESSOR_POST_END =
+            "cubism.editor-model.param-ctrl-area-assessor.enable-post-end-contact";
+    private static final String ALIAS_PC_AREA_ASSESSOR_SET_POST_END =
+            "cubism.editor-model.param-ctrl-area-assessor.set-enable-post-end-contact";
 
     private static final String ALIAS_PC_JSON_CREATE = "cubism.editor-model.param-ctrl-json-serializer.create";
     private static final String ALIAS_PC_JSON_EXPORT = "cubism.editor-model.param-ctrl-json-serializer.export";
@@ -264,6 +307,7 @@ final class NativeParameterControllerBridge {
         if (!(rawMarkers instanceof List<?> markers)) {
             return List.of();
         }
+        final boolean canReadSelectLock = supportsSelectLock(resolver);
         final List<ParameterControllerMarker> out = new ArrayList<>();
         for (final Object marker : markers) {
             if (marker == null || !resolver.isInstance(ALIAS_PC_MARKER_CLASS, marker)) continue;
@@ -277,16 +321,22 @@ final class NativeParameterControllerBridge {
             final List<ParameterId> controlParams = readControlParamIds(resolver, marker);
             final List<String> pointIds = readPointGuids(resolver, marker);
             final Object assessor = resolver.invoke(ALIAS_PC_MARKER_ASSESSOR, marker);
-            final ParameterControllerTargetTracking tracking;
-            if (assessor != null) {
-                final String targetGuid = guidValue(resolver, resolver.invoke(ALIAS_PC_ASSESSOR_TARGET_GUID, assessor));
-                final float weight = resolveMarkerWeight(weights, guid);
-                tracking = targetGuid != null ? new ParameterControllerTargetTracking(targetGuid, weight) : null;
-            } else {
-                tracking = null;
-            }
+            final ParameterControllerTargetTracking tracking =
+                    readTargetTracking(resolver, assessor, resolveMarkerWeight(weights, guid));
+            final Optional<Color> pointColor = readPointColor(resolver, marker);
+            final Optional<Boolean> selectLock = canReadSelectLock
+                    ? Optional.of(Boolean.TRUE.equals(resolver.invoke(ALIAS_PC_MARKER_SELECT_LOCK, marker)))
+                    : Optional.empty();
             out.add(new MarkerRecord(
-                    guid, name, kind, standAlone, controlParams, pointIds, java.util.Optional.ofNullable(tracking)));
+                    guid,
+                    name,
+                    kind,
+                    standAlone,
+                    controlParams,
+                    pointIds,
+                    Optional.ofNullable(tracking),
+                    pointColor,
+                    selectLock));
         }
         return List.copyOf(out);
     }
@@ -562,6 +612,10 @@ final class NativeParameterControllerBridge {
             throw new UnsupportedOperationException(
                     "Parameter Controller authoring requires a verified authoring transaction runtime.");
         }
+        if (spec.selectLock() != null && !supportsSelectLock(resolver)) {
+            throw new UnsupportedOperationException(
+                    "Parameter Controller selectLock requires Cubism Editor 5.3+ verified selectors.");
+        }
         EditorHostThread.dispatch(UPSERT_WRITE_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
             final SceneAndTrack st = requireModelSceneAndTrack(resolver, modelSource);
@@ -574,10 +628,18 @@ final class NativeParameterControllerBridge {
             }
             final Object targetMarker = spec.targetTracking() == null
                     ? null
-                    : findMarkerByGuid(resolver, groupSet, spec.targetTracking().targetControllerGuid());
-            if (spec.targetTracking() != null && targetMarker == null) {
-                throw new NoSuchElementException("Target parameter controller marker not found: "
-                        + spec.targetTracking().targetControllerGuid());
+                    : resolveTargetMarkerInScene(
+                            resolver,
+                            st.scene(),
+                            track,
+                            spec.targetTracking().targetControllerGuid(),
+                            spec.targetTracking().targetTrackGuid());
+            if (targetMarker != null) {
+                final ParameterControllerKind ownerKind = existing != null
+                        ? markerKind(resolver, existing)
+                        : spec.kind();
+                final ParameterControllerKind targetKind = markerKind(resolver, targetMarker);
+                resolveAssessorMode(ownerKind, targetKind, spec.targetTracking().mode());
             }
             final List<Object> preResolvedPoints = new ArrayList<>();
             for (final String pointGuid : spec.pointGuids()) {
@@ -674,13 +736,27 @@ final class NativeParameterControllerBridge {
                                 reconcileControlParameters(
                                         resolver, edit, marker, spec.controlParameterIds(), transactionLabel);
 
-                                final Object assessor =
-                                        buildTargetAssessor(resolver, marker, targetMarker, spec.kind());
+                                final Object assessor = buildTargetAssessor(
+                                        resolver, marker, targetMarker, spec.targetTracking());
                                 admitUndoIfPresent(
                                         resolver,
                                         edit,
                                         resolver.invoke(ALIAS_PC_MARKER_SET_ASSESSOR, marker, assessor),
                                         transactionLabel);
+
+                                if (spec.pointColor() != null) {
+                                    applyPointColor(
+                                            resolver,
+                                            edit,
+                                            authoringRuntime,
+                                            marker,
+                                            spec.pointColor(),
+                                            existing != null,
+                                            transactionLabel);
+                                }
+                                if (spec.selectLock() != null) {
+                                    resolver.invoke(ALIAS_PC_MARKER_SET_SELECT_LOCK, marker, spec.selectLock());
+                                }
 
                                 if (spec.targetTracking() != null && resultGuid[0] != null) {
                                     applyWeightAttribute(
@@ -1070,11 +1146,23 @@ final class NativeParameterControllerBridge {
             final String name = stringOrEmpty(resolver.invoke(ALIAS_PC_MARKER_NAME, lineMarker));
             final boolean standAlone = Boolean.TRUE.equals(resolver.invoke(ALIAS_PC_MARKER_STAND_ALONE, lineMarker));
             final List<ParameterId> controlParams = readControlParamIds(resolver, lineMarker);
+            final Optional<Color> pointColor = readPointColor(resolver, lineMarker);
+            final boolean canSelectLock = supportsSelectLock(resolver);
+            final Boolean selectLock = canSelectLock
+                    ? Boolean.valueOf(Boolean.TRUE.equals(resolver.invoke(ALIAS_PC_MARKER_SELECT_LOCK, lineMarker)))
+                    : null;
+            final Map<String, Double> weights = readGroupWeights(resolver, st.track());
             final Object existingAssessor = resolver.invoke(ALIAS_PC_MARKER_ASSESSOR, lineMarker);
-            final String targetGuid = existingAssessor == null
+            final ParameterControllerTargetTracking existingTracking =
+                    readTargetTracking(resolver, existingAssessor, resolveMarkerWeight(weights, lineControllerGuid));
+            final Object targetMarker = existingTracking == null
                     ? null
-                    : guidValue(resolver, resolver.invoke(ALIAS_PC_ASSESSOR_TARGET_GUID, existingAssessor));
-            final Object targetMarker = targetGuid == null ? null : findMarkerByGuid(resolver, groupSet, targetGuid);
+                    : findTargetMarkerInSceneOrNull(
+                            resolver,
+                            st.scene(),
+                            st.track(),
+                            existingTracking.targetControllerGuid(),
+                            existingTracking.targetTrackGuid());
 
             final String[] reversedGuid = new String[1];
             final String subjectId = identity + ":parameter-controller:reverse-line:" + lineControllerGuid;
@@ -1096,17 +1184,41 @@ final class NativeParameterControllerBridge {
                                                 ALIAS_PC_MARKER_SET_STAND_ALONE, reversed, Boolean.valueOf(standAlone)),
                                         transactionLabel);
                                 reconcileControlParameters(resolver, edit, reversed, controlParams, transactionLabel);
-                                if (targetMarker != null && resolver.isInstance(ALIAS_PC_LINE_CLASS, targetMarker)) {
+                                if (pointColor.isPresent()) {
+                                    applyPointColor(
+                                            resolver,
+                                            edit,
+                                            authoringRuntime,
+                                            reversed,
+                                            pointColor.get(),
+                                            false,
+                                            transactionLabel);
+                                }
+                                if (selectLock != null) {
+                                    resolver.invoke(ALIAS_PC_MARKER_SET_SELECT_LOCK, reversed, selectLock);
+                                }
+                                final String newGuid =
+                                        guidValue(resolver, resolver.invoke(ALIAS_PC_MARKER_GUID, reversed));
+                                if (targetMarker != null && existingTracking != null) {
                                     final Object assessor = buildTargetAssessor(
-                                            resolver, reversed, targetMarker, ParameterControllerKind.DIRECTION);
+                                            resolver, reversed, targetMarker, existingTracking);
                                     admitUndoIfPresent(
                                             resolver,
                                             edit,
                                             resolver.invoke(ALIAS_PC_MARKER_SET_ASSESSOR, reversed, assessor),
                                             transactionLabel);
+                                    if (newGuid != null) {
+                                        applyWeightAttribute(
+                                                resolver,
+                                                edit,
+                                                st.track(),
+                                                newGuid,
+                                                existingTracking.weight(),
+                                                transactionLabel);
+                                    }
                                 }
                                 refreshCalcOrderAndAdmitUndo(resolver, edit, st.scene(), transactionLabel);
-                                reversedGuid[0] = guidValue(resolver, resolver.invoke(ALIAS_PC_MARKER_GUID, reversed));
+                                reversedGuid[0] = newGuid;
                             })
                             .mutate(() -> {})
                             .verifyApplied(() -> reversedGuid[0] != null
@@ -1409,28 +1521,273 @@ final class NativeParameterControllerBridge {
         return resolver.invoke(ALIAS_PC_JSON_IMPORT, companion, groupSet, json);
     }
 
+    private static boolean supportsSelectLock(final VerifiedMemberResolver resolver) {
+        return resolver.authorizesFeature(
+                EditorParameterControllerSelectLockSelectorContract.ADAPTER_SLICE_ID,
+                EditorParameterControllerSelectLockSelectorContract.CAPABILITY_ID,
+                EditorParameterControllerSelectLockSelectorContract.REQUIRED_ALIASES);
+    }
+
+    private static ParameterControllerKind markerKind(final VerifiedMemberResolver resolver, final Object marker) {
+        if (resolver.isInstance(ALIAS_PC_LINE_CLASS, marker)) {
+            return ParameterControllerKind.DIRECTION;
+        }
+        if (resolver.isInstance(ALIAS_PC_SINGLE_CLASS, marker)) {
+            return ParameterControllerKind.SINGLE_POINT;
+        }
+        throw new IllegalArgumentException("Unsupported Parameter Controller marker subtype.");
+    }
+
+    private static ParameterControllerAssessorMode resolveAssessorMode(
+            final ParameterControllerKind ownerKind,
+            final ParameterControllerKind targetKind,
+            final ParameterControllerAssessorMode explicitMode) {
+        final ParameterControllerAssessorMode inferred =
+                switch (ownerKind) {
+                    case SINGLE_POINT ->
+                        targetKind == ParameterControllerKind.SINGLE_POINT
+                                ? ParameterControllerAssessorMode.SINGLE_POINT_POSITION
+                                : ParameterControllerAssessorMode.AREA_POSITION;
+                    case DIRECTION ->
+                        targetKind == ParameterControllerKind.DIRECTION
+                                ? ParameterControllerAssessorMode.DIRECTION
+                                : ParameterControllerAssessorMode.AIM;
+                };
+        if (explicitMode != null && explicitMode != inferred) {
+            throw new IllegalArgumentException("Requested assessor mode "
+                    + explicitMode
+                    + " conflicts with owner kind "
+                    + ownerKind
+                    + " and target kind "
+                    + targetKind
+                    + " (expected "
+                    + inferred
+                    + ").");
+        }
+        return inferred;
+    }
+
+    private static ParameterControllerTargetTracking readTargetTracking(
+            final VerifiedMemberResolver resolver, final Object assessor, final float weight) {
+        if (assessor == null) {
+            return null;
+        }
+        final String targetGuid = guidValue(resolver, resolver.invoke(ALIAS_PC_ASSESSOR_TARGET_GUID, assessor));
+        if (targetGuid == null) {
+            return null;
+        }
+        final String targetTrackGuid =
+                guidValue(resolver, resolver.invoke(ALIAS_PC_ASSESSOR_TARGET_TRACK_GUID, assessor));
+        final ParameterControllerAssessorMode mode;
+        final boolean enablePreStartContact;
+        final boolean enablePostEndContact;
+        if (resolver.isInstance(ALIAS_PC_SINGLE_ASSESSOR_CLASS, assessor)) {
+            mode = ParameterControllerAssessorMode.SINGLE_POINT_POSITION;
+            enablePreStartContact = false;
+            enablePostEndContact = false;
+        } else if (resolver.isInstance(ALIAS_PC_DIRECTION_ASSESSOR_CLASS, assessor)) {
+            mode = ParameterControllerAssessorMode.DIRECTION;
+            enablePreStartContact = false;
+            enablePostEndContact = false;
+        } else if (resolver.isInstance(ALIAS_PC_AIM_ASSESSOR_CLASS, assessor)) {
+            mode = ParameterControllerAssessorMode.AIM;
+            enablePreStartContact = Boolean.TRUE.equals(resolver.invoke(ALIAS_PC_AIM_ASSESSOR_PRE_START, assessor));
+            enablePostEndContact = Boolean.TRUE.equals(resolver.invoke(ALIAS_PC_AIM_ASSESSOR_POST_END, assessor));
+        } else if (resolver.isInstance(ALIAS_PC_AREA_ASSESSOR_CLASS, assessor)) {
+            mode = ParameterControllerAssessorMode.AREA_POSITION;
+            enablePreStartContact = Boolean.TRUE.equals(resolver.invoke(ALIAS_PC_AREA_ASSESSOR_PRE_START, assessor));
+            enablePostEndContact = Boolean.TRUE.equals(resolver.invoke(ALIAS_PC_AREA_ASSESSOR_POST_END, assessor));
+        } else {
+            mode = null;
+            enablePreStartContact = false;
+            enablePostEndContact = false;
+        }
+        return new ParameterControllerTargetTracking(
+                targetGuid, weight, mode, enablePreStartContact, enablePostEndContact, targetTrackGuid);
+    }
+
+    private static Optional<Color> readPointColor(final VerifiedMemberResolver resolver, final Object marker) {
+        final Object rawColor = resolver.invoke(ALIAS_PC_MARKER_POINT_COLOR, marker);
+        if (rawColor == null) {
+            return Optional.empty();
+        }
+        final float red = ((Number) resolver.invoke(ALIAS_FLOAT_COLOR_RED, rawColor)).floatValue();
+        final float green = ((Number) resolver.invoke(ALIAS_FLOAT_COLOR_GREEN, rawColor)).floatValue();
+        final float blue = ((Number) resolver.invoke(ALIAS_FLOAT_COLOR_BLUE, rawColor)).floatValue();
+        final float alpha = ((Number) resolver.invoke(ALIAS_FLOAT_COLOR_ALPHA, rawColor)).floatValue();
+        return Optional.of(new Color(red, green, blue, alpha));
+    }
+
+    private static void applyPointColor(
+            final VerifiedMemberResolver resolver,
+            final Object edit,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final Object marker,
+            final Color color,
+            final boolean admitUndo,
+            final String transactionLabel) {
+        final Object hostColor = resolver.invoke(ALIAS_PC_MARKER_POINT_COLOR, marker);
+        if (hostColor == null) {
+            return;
+        }
+        if (admitUndo) {
+            authoringRuntime.admitSimpleUndo(edit, transactionLabel, hostColor, () -> {});
+        }
+        resolver.invoke(ALIAS_FLOAT_COLOR_SET_RED, hostColor, Float.valueOf(color.red()));
+        resolver.invoke(ALIAS_FLOAT_COLOR_SET_GREEN, hostColor, Float.valueOf(color.green()));
+        resolver.invoke(ALIAS_FLOAT_COLOR_SET_BLUE, hostColor, Float.valueOf(color.blue()));
+        resolver.invoke(ALIAS_FLOAT_COLOR_SET_ALPHA, hostColor, Float.valueOf(color.alpha()));
+    }
+
     private static Object buildTargetAssessor(
             final VerifiedMemberResolver resolver,
             final Object ownerMarker,
             final Object targetMarker,
-            final ParameterControllerKind kind) {
-        if (targetMarker == null) {
+            final ParameterControllerTargetTracking tracking) {
+        if (targetMarker == null || tracking == null) {
             return null;
         }
-        if (kind == ParameterControllerKind.DIRECTION) {
-            if (!resolver.isInstance(ALIAS_PC_LINE_CLASS, ownerMarker)
-                    || !resolver.isInstance(ALIAS_PC_LINE_CLASS, targetMarker)) {
-                throw new IllegalArgumentException(
-                        "Direction target tracking requires both owner and target markers to be DIRECTION controllers.");
+        final ParameterControllerKind ownerKind = markerKind(resolver, ownerMarker);
+        final ParameterControllerKind targetKind = markerKind(resolver, targetMarker);
+        final ParameterControllerAssessorMode mode = resolveAssessorMode(ownerKind, targetKind, tracking.mode());
+        return switch (mode) {
+            case SINGLE_POINT_POSITION ->
+                resolver.construct(ALIAS_PC_SINGLE_ASSESSOR_CREATE, ownerMarker, targetMarker);
+            case DIRECTION -> resolver.construct(ALIAS_PC_DIRECTION_ASSESSOR_CREATE, ownerMarker, targetMarker);
+            case AIM -> {
+                final Object assessor = resolver.construct(ALIAS_PC_AIM_ASSESSOR_CREATE, ownerMarker, targetMarker);
+                resolver.invoke(
+                        ALIAS_PC_AIM_ASSESSOR_SET_PRE_START,
+                        assessor,
+                        Boolean.valueOf(tracking.enablePreStartContact()));
+                resolver.invoke(
+                        ALIAS_PC_AIM_ASSESSOR_SET_POST_END,
+                        assessor,
+                        Boolean.valueOf(tracking.enablePostEndContact()));
+                yield assessor;
             }
-            return resolver.construct(ALIAS_PC_DIRECTION_ASSESSOR_CREATE, ownerMarker, targetMarker);
+            case AREA_POSITION -> {
+                final Object assessor = resolver.construct(ALIAS_PC_AREA_ASSESSOR_CREATE, ownerMarker, targetMarker);
+                resolver.invoke(
+                        ALIAS_PC_AREA_ASSESSOR_SET_PRE_START,
+                        assessor,
+                        Boolean.valueOf(tracking.enablePreStartContact()));
+                resolver.invoke(
+                        ALIAS_PC_AREA_ASSESSOR_SET_POST_END,
+                        assessor,
+                        Boolean.valueOf(tracking.enablePostEndContact()));
+                yield assessor;
+            }
+        };
+    }
+
+    private static List<Object> collectParamCtrlTracksInScene(
+            final VerifiedMemberResolver resolver, final Object scene, final Object currentTrack) {
+        final List<Object> tracks = new ArrayList<>();
+        if (currentTrack != null) {
+            tracks.add(currentTrack);
         }
-        if (!resolver.isInstance(ALIAS_PC_SINGLE_CLASS, ownerMarker)
-                || !resolver.isInstance(ALIAS_PC_SINGLE_CLASS, targetMarker)) {
-            throw new IllegalArgumentException(
-                    "Single-point target tracking requires both owner and target markers to be SINGLE_POINT controllers.");
+        final Object rootTrack = scene == null ? null : resolver.invoke(ALIAS_SCENE_ROOT_TRACK, scene);
+        collectParamCtrlTracksRecursive(resolver, rootTrack, tracks);
+        return tracks;
+    }
+
+    private static void collectParamCtrlTracksRecursive(
+            final VerifiedMemberResolver resolver, final Object node, final List<Object> out) {
+        if (node == null) {
+            return;
         }
-        return resolver.construct(ALIAS_PC_SINGLE_ASSESSOR_CREATE, ownerMarker, targetMarker);
+        if (resolver.isInstance(ALIAS_PC_TRACK_CLASS, node) && !containsByIdentity(out, node)) {
+            out.add(node);
+        }
+        if (resolver.isInstance(ALIAS_TRACK_GROUP_CLASS, node)) {
+            final Object rawChildren = resolver.invoke(ALIAS_TRACK_GROUP_CHILDREN, node);
+            if (rawChildren instanceof List<?> children) {
+                for (final Object child : children) {
+                    collectParamCtrlTracksRecursive(resolver, child, out);
+                }
+            }
+        }
+    }
+
+    private static boolean containsByIdentity(final List<Object> list, final Object candidate) {
+        for (final Object existing : list) {
+            if (existing == candidate) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Object resolveTargetMarkerInScene(
+            final VerifiedMemberResolver resolver,
+            final Object scene,
+            final Object currentTrack,
+            final String targetMarkerGuid,
+            final String explicitTargetTrackGuid) {
+        final List<Object> tracks = collectParamCtrlTracksInScene(resolver, scene, currentTrack);
+        if (explicitTargetTrackGuid != null) {
+            Object matchedTrack = null;
+            for (final Object candidateTrack : tracks) {
+                final String candidateTrackGuid =
+                        guidValue(resolver, resolver.invoke(ALIAS_TRACK_SOURCE_GUID, candidateTrack));
+                if (explicitTargetTrackGuid.equals(candidateTrackGuid)) {
+                    matchedTrack = candidateTrack;
+                    break;
+                }
+            }
+            if (matchedTrack == null) {
+                throw new NoSuchElementException(
+                        "Target parameter controller track not found in scene: " + explicitTargetTrackGuid);
+            }
+            final Object candidateGroupSet = resolver.invoke(ALIAS_PC_TRACK_GROUP_SET, matchedTrack);
+            final Object found =
+                    candidateGroupSet == null || !resolver.isInstance(ALIAS_PC_GROUP_SET_CLASS, candidateGroupSet)
+                            ? null
+                            : findMarkerByGuid(resolver, candidateGroupSet, targetMarkerGuid);
+            if (found == null) {
+                throw new NoSuchElementException("Target parameter controller marker not found on track '"
+                        + explicitTargetTrackGuid
+                        + "': "
+                        + targetMarkerGuid);
+            }
+            return found;
+        }
+
+        final List<Object> matches = new ArrayList<>();
+        for (final Object candidateTrack : tracks) {
+            final Object candidateGroupSet = resolver.invoke(ALIAS_PC_TRACK_GROUP_SET, candidateTrack);
+            if (candidateGroupSet == null || !resolver.isInstance(ALIAS_PC_GROUP_SET_CLASS, candidateGroupSet)) {
+                continue;
+            }
+            final Object found = findMarkerByGuid(resolver, candidateGroupSet, targetMarkerGuid);
+            if (found != null) {
+                matches.add(found);
+            }
+        }
+        if (matches.isEmpty()) {
+            throw new NoSuchElementException("Target parameter controller marker not found: " + targetMarkerGuid);
+        }
+        if (matches.size() > 1) {
+            throw new IllegalArgumentException("Target parameter controller marker '"
+                    + targetMarkerGuid
+                    + "' exists on multiple tracks in the scene; specify targetTrackGuid explicitly.");
+        }
+        return matches.get(0);
+    }
+
+    private static Object findTargetMarkerInSceneOrNull(
+            final VerifiedMemberResolver resolver,
+            final Object scene,
+            final Object currentTrack,
+            final String targetMarkerGuid,
+            final String explicitTargetTrackGuid) {
+        try {
+            return resolveTargetMarkerInScene(
+                    resolver, scene, currentTrack, targetMarkerGuid, explicitTargetTrackGuid);
+        } catch (final NoSuchElementException | IllegalArgumentException ignored) {
+            return null;
+        }
     }
 
     private static void reconcileControlParameters(
@@ -1897,6 +2254,8 @@ final class NativeParameterControllerBridge {
             boolean standAlone,
             List<ParameterId> controlParameterIds,
             List<String> pointGuids,
-            java.util.Optional<ParameterControllerTargetTracking> targetTracking)
+            Optional<ParameterControllerTargetTracking> targetTracking,
+            Optional<Color> pointColor,
+            Optional<Boolean> selectLock)
             implements ParameterControllerMarker {}
 }
