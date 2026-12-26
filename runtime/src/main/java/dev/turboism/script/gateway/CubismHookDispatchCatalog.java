@@ -46,6 +46,12 @@ public final class CubismHookDispatchCatalog {
      * @param methodName the Java method name
      */
     public record HookMethodKey(Class<?> declaringInterface, String methodName) {
+        /**
+         * Validates that both the declaring hook interface and method name are non-null.
+         *
+         * @param declaringInterface the {@code *Hooks} interface declaring the method
+         * @param methodName the Java method name
+         */
         public HookMethodKey {
             Objects.requireNonNull(declaringInterface, "declaringInterface");
             Objects.requireNonNull(methodName, "methodName");
