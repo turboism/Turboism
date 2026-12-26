@@ -210,7 +210,7 @@ final class NativeMeshMirrorGeometryOps {
                     "com.live2d.cubism.view.palette.tool.toolMode.meshEditor.ToolMode_MeshEdit_Manual", false, loader);
             java.lang.reflect.Field subToolField = null;
             try {
-                subToolField = toolModeClass.getDeclaredField("currentMeshEditSubTool");
+                subToolField = ReflectAccess.declaredField(toolModeClass, "currentMeshEditSubTool");
             } catch (NoSuchFieldException ignored) {
                 for (java.lang.reflect.Field candidate : toolModeClass.getDeclaredFields()) {
                     if (Modifier.isStatic(candidate.getModifiers())

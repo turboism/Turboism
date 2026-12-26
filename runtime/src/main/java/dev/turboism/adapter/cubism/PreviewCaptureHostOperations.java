@@ -1012,7 +1012,7 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
 
     private static int constant(final Class<?> glType, final String name, final int fallback) {
         try {
-            return glType.getField(name).getInt(null);
+            return ReflectAccess.publicField(glType, name).getInt(null);
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             return fallback;

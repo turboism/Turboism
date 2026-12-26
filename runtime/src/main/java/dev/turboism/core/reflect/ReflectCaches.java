@@ -1,0 +1,215 @@
+package dev.turboism.core.reflect;
+
+import java.lang.ref.SoftReference;
+import java.util.Objects;
+import java.util.WeakHashMap;
+import java.util.function.Function;
+
+/**
+ * Shared, GC-friendly reflection metadata caches backed by {@link ClassValue} and weak
+ * {@link ClassLoader} maps.
+ *
+ * <p>Adapters and optimization bridges use these helpers to cache composite host-member binding
+ * records per {@link Class} or per {@link ClassLoader} without hand-rolling {@link ClassValue}
+ * subclasses or synchronized {@link WeakHashMap} boilerplate. All entries are reclaimed
+ * automatically when their owning class or class loader is unloaded, with no polling threads or
+ * timers.</p>
+ */
+public final class ReflectCaches {
+
+    private ReflectCaches() {}
+
+    /**
+     * Creates a {@link ClassValue}-backed per-class cache.
+     *
+     * @param resolver computes the cached value once per {@link Class}
+     * @param <T> the cached value type
+     * @return a thread-safe per-class cache
+     */
+    public static <T> PerClassCache<T> perClass(final Function<Class<?>, T> resolver) {
+        Objects.requireNonNull(resolver, "resolver");
+        return new PerClassCache<>(resolver);
+    }
+
+    /**
+     * Creates a weak {@link ClassLoader}-scoped cache holding values through {@link SoftReference}s
+     * so cached values that strongly reference classes from the loader never pin the loader against
+     * garbage collection.
+     *
+     * @param resolver computes the cached value for a given {@link ClassLoader}
+     * @param <T> the cached value type
+     * @return a thread-safe per-class-loader cache
+     */
+    public static <T> PerClassLoaderCache<T> perClassLoader(final Function<ClassLoader, T> resolver) {
+        Objects.requireNonNull(resolver, "resolver");
+        return new PerClassLoaderCache<>(resolver);
+    }
+
+    /**
+     * Functional interface for cache loaders that may throw a checked exception.
+     *
+     * @param <K> key type
+     * @param <V> value type
+     * @param <X> checked exception type
+     */
+    @FunctionalInterface
+    public interface ThrowingFunction<K, V, X extends Throwable> {
+        /**
+         * Computes the value for {@code key}.
+         *
+         * @param key the lookup key
+         * @return the computed value
+         * @throws X if computation fails
+         */
+        V apply(K key) throws X;
+    }
+
+    /**
+     * Creates a weak {@link ClassLoader}-scoped cache without a default resolver, for callers that
+     * supply a per-call loader via {@link PerClassLoaderCache#getOrCompute(ClassLoader, ThrowingFunction)}.
+     *
+     * @param <T> the cached value type
+     * @return a thread-safe per-class-loader cache
+     */
+    public static <T> PerClassLoaderCache<T> perClassLoader() {
+        return new PerClassLoaderCache<>(null);
+    }
+
+    /**
+     * Thread-safe cache keyed by {@link Class}, backed by {@link ClassValue}.
+     *
+     * @param <T> the cached value type
+     */
+    public static final class PerClassCache<T> {
+
+        private final ClassValue<T> values;
+
+        private PerClassCache(final Function<Class<?>, T> resolver) {
+            this.values = new ClassValue<>() {
+                @Override
+                protected T computeValue(final Class<?> type) {
+                    return resolver.apply(type);
+                }
+            };
+        }
+
+        /**
+         * Returns the cached value for {@code type}, computing it on first access.
+         *
+         * @param type the target class
+         * @return the cached value (may be {@code null} if the resolver returned {@code null})
+         */
+        public T get(final Class<?> type) {
+            return values.get(Objects.requireNonNull(type, "type"));
+        }
+
+        /**
+         * Removes the cached value for {@code type}, allowing recomputation on next access.
+         *
+         * @param type the target class
+         */
+        public void remove(final Class<?> type) {
+            values.remove(Objects.requireNonNull(type, "type"));
+        }
+    }
+
+    /**
+     * Thread-safe cache keyed by {@link ClassLoader}, backed by a {@link WeakHashMap} of
+     * {@link SoftReference} values.
+     *
+     * <p>A {@code null} {@link ClassLoader} (bootstrap loader) is supported.</p>
+     *
+     * @param <T> the cached value type
+     */
+    public static final class PerClassLoaderCache<T> {
+
+        private final Function<ClassLoader, T> resolver;
+        private final WeakHashMap<ClassLoader, SoftReference<T>> entries = new WeakHashMap<>();
+
+        private PerClassLoaderCache(final Function<ClassLoader, T> resolver) {
+            this.resolver = resolver;
+        }
+
+        /**
+         * Returns the cached value for {@code loader}, computing it via the configured resolver
+         * when absent or cleared.
+         *
+         * @param loader the class loader key (may be {@code null} for the bootstrap loader)
+         * @return the cached value, or {@code null} if the resolver returned {@code null}
+         */
+        public T get(final ClassLoader loader) {
+            if (resolver == null) {
+                return getOrNull(loader);
+            }
+            return getOrCompute(loader, resolver::apply);
+        }
+
+        /**
+         * Returns the cached value for {@code loader} without computing a new entry if absent.
+         *
+         * @param loader the class loader key (may be {@code null} for the bootstrap loader)
+         * @return the cached value, or {@code null} when absent or cleared
+         */
+        public T getOrNull(final ClassLoader loader) {
+            synchronized (entries) {
+                final SoftReference<T> ref = entries.get(loader);
+                return ref == null ? null : ref.get();
+            }
+        }
+
+        /**
+         * Returns the cached value for {@code loader}, computing it with {@code supplier} when
+         * absent or cleared.
+         *
+         * @param loader the class loader key (may be {@code null} for the bootstrap loader)
+         * @param supplier computes the value if not yet cached
+         * @param <X> checked exception type thrown by {@code supplier}
+         * @return the cached or newly computed value, or {@code null} if {@code supplier} returned {@code null}
+         * @throws X if {@code supplier} fails
+         */
+        public <X extends Throwable> T getOrCompute(
+                final ClassLoader loader, final ThrowingFunction<ClassLoader, T, X> supplier) throws X {
+            Objects.requireNonNull(supplier, "supplier");
+            final T existing = getOrNull(loader);
+            if (existing != null) {
+                return existing;
+            }
+            final T computed = supplier.apply(loader);
+            if (computed == null) {
+                return null;
+            }
+            return putIfAbsent(loader, computed);
+        }
+
+        /**
+         * Stores {@code value} for {@code loader} if no live entry is currently present.
+         *
+         * @param loader the class loader key (may be {@code null} for the bootstrap loader)
+         * @param value the non-null value to store
+         * @return the existing live value if already present, or {@code value} if newly inserted
+         */
+        public T putIfAbsent(final ClassLoader loader, final T value) {
+            Objects.requireNonNull(value, "value");
+            synchronized (entries) {
+                final SoftReference<T> existingRef = entries.get(loader);
+                final T existing = existingRef == null ? null : existingRef.get();
+                if (existing != null) {
+                    return existing;
+                }
+                entries.put(loader, new SoftReference<>(value));
+                return value;
+            }
+        }
+
+        /**
+         * Removes any cached entry associated with {@code loader}.
+         *
+         * @param loader the class loader key to evict
+         */
+        public void invalidate(final ClassLoader loader) {
+            synchronized (entries) {
+                entries.remove(loader);
+            }
+        }
+    }
+}

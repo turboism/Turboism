@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
@@ -18,28 +19,27 @@ public final class NativeMeshEdgeLookup {
     private static final String LIST = "com.live2d.type.CArrayList";
     private static final String EDGE = "com.live2d.graphics3d.editableMesh.MEdge";
     private static final ThreadLocal<Scope> CURRENT = new ThreadLocal<>();
-    private static final ClassValue<Access> ACCESS = new ClassValue<>() {
-        @Override
-        protected Access computeValue(Class<?> type) {
-            try {
-                ClassLoader loader = type.getClassLoader();
-                Class<?> list = Class.forName(LIST, false, loader), edge = Class.forName(EDGE, false, loader);
-                if (!MESH.equals(type.getName()) || list.getClassLoader() != loader || edge.getClassLoader() != loader)
-                    throw new IllegalArgumentException("native loader identity");
-                Field edges = type.getDeclaredField("_edges"), indices = type.getDeclaredField("cached_indices");
-                if (edges.getType() != list || indices.getType() != int[].class)
-                    throw new IllegalArgumentException("native field identity");
-                ReflectAccess.open(edges);
-                ReflectAccess.open(indices);
-                Method first = edge.getDeclaredMethod("getIndex1"), second = edge.getDeclaredMethod("getIndex2");
-                if (first.getReturnType() != int.class || second.getReturnType() != int.class)
-                    throw new IllegalArgumentException("native endpoint identity");
-                return new Access(list, edge, edges, indices, first, second);
-            } catch (ReflectiveOperationException failure) {
-                throw new IllegalArgumentException("native access unavailable", failure);
-            }
+    private static final ReflectCaches.PerClassCache<Access> ACCESS = ReflectCaches.perClass(type -> {
+        try {
+            ClassLoader loader = type.getClassLoader();
+            Class<?> list = Class.forName(LIST, false, loader), edge = Class.forName(EDGE, false, loader);
+            if (!MESH.equals(type.getName()) || list.getClassLoader() != loader || edge.getClassLoader() != loader)
+                throw new IllegalArgumentException("native loader identity");
+            Field edges = ReflectAccess.declaredField(type, "_edges"),
+                    indices = ReflectAccess.declaredField(type, "cached_indices");
+            if (edges.getType() != list || indices.getType() != int[].class)
+                throw new IllegalArgumentException("native field identity");
+            ReflectAccess.open(edges);
+            ReflectAccess.open(indices);
+            Method first = ReflectAccess.declaredMethod(edge, "getIndex1"),
+                    second = ReflectAccess.declaredMethod(edge, "getIndex2");
+            if (first.getReturnType() != int.class || second.getReturnType() != int.class)
+                throw new IllegalArgumentException("native endpoint identity");
+            return new Access(list, edge, edges, indices, first, second);
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalArgumentException("native access unavailable", failure);
         }
-    };
+    });
 
     private NativeMeshEdgeLookup() {}
 

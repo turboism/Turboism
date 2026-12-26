@@ -30,5 +30,6 @@ User and plugin developer guides publish at [docs.turboism.dev](https://docs.tur
 
 - [Product Roadmap](ROADMAP.md)
 - [Release Process](RELEASING.md)
+- [Reusable Commit Hygiene Sync](COMMIT_HYGIENE_SYNC.md)
 - [Contributing Guidelines](../.github/CONTRIBUTING.md)
 - [Security Policy](../.github/SECURITY.md)

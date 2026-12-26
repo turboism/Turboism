@@ -225,7 +225,16 @@ final class McpSdkCoverageGuardTest {
                         Map.entry(McpAnimationDomain.BOOKMARK_WRITE, Set.of("animation_bookmark_write")),
                         Map.entry(McpShapeCopyPasteTools.TOOL_BLEND_PASTE, Set.of("blend_paste")),
                         Map.entry(McpShapeCopyPasteTools.TOOL_MAPPED_PASTE, Set.of("mapped_paste")),
-                        Map.entry(McpShapeCopyPasteTools.TOOL_CONSTRAINT_PASTE, Set.of("constraint_paste")));
+                        Map.entry(McpShapeCopyPasteTools.TOOL_CONSTRAINT_PASTE, Set.of("constraint_paste")),
+                        Map.entry(McpKeyformWriteDomain.WRITE, Set.of("ordinary_stored_batch")),
+                        Map.entry(McpMaskDomain.WRITE, Set.of("clip_mask_batch")),
+                        Map.entry(McpSourcePropertiesDomain.WRITE, Set.of("source_properties_batch")),
+                        Map.entry(McpImageBindingDomain.BIND, Set.of("existing_model_image_binding")),
+                        Map.entry(McpMeshCreationDomain.CREATE, Set.of("source_mesh_creation_batch")),
+                        Map.entry(McpBindingInitializationDomain.APPLY, Set.of("initialize_ordinary_grid")),
+                        Map.entry(McpBlendShapeDomain.APPLY, Set.of("blend_shape_operations")),
+                        Map.entry(McpParameterInterpolationDomain.APPLY, Set.of("parameter_interpolation_operations")),
+                        Map.entry(McpArtMeshGeometryDomain.AUTO_MESH, Set.of("auto_mesh_batch")));
                 final Set<String> ops = allowedUndoable.get(row.get("endpoint"));
                 assertNotNull(ops, "Unexpected MCP_WRITE_UNDOABLE endpoint: " + row.get("endpoint"));
                 assertTrue(
@@ -256,19 +265,7 @@ final class McpSdkCoverageGuardTest {
                 assertFalse(transactionEligible);
                 assertEquals("RUNTIME_VERIFIED", undoVerification);
                 assertEquals(
-                        Map.ofEntries(
-                                        Map.entry(McpKeyformWriteDomain.WRITE, "ordinary_stored_batch"),
-                                        Map.entry(McpMaskDomain.WRITE, "clip_mask_batch"),
-                                        Map.entry(McpSourcePropertiesDomain.WRITE, "source_properties_batch"),
-                                        Map.entry(McpImageBindingDomain.BIND, "existing_model_image_binding"),
-                                        Map.entry(McpParameterStructureDomain.APPLY, "parameter_structure_batch"),
-                                        Map.entry(McpMeshCreationDomain.CREATE, "source_mesh_creation_batch"),
-                                        Map.entry(McpBindingInitializationDomain.APPLY, "initialize_ordinary_grid"),
-                                        Map.entry(McpBlendShapeDomain.APPLY, "blend_shape_operations"),
-                                        Map.entry(
-                                                McpParameterInterpolationDomain.APPLY,
-                                                "parameter_interpolation_operations"),
-                                        Map.entry(McpArtMeshGeometryDomain.AUTO_MESH, "auto_mesh_batch"))
+                        Map.ofEntries(Map.entry(McpParameterStructureDomain.APPLY, "parameter_structure_batch"))
                                 .get(row.get("endpoint")),
                         row.get("operation"));
                 assertNotNull(row.get("operation"));
@@ -367,7 +364,7 @@ final class McpSdkCoverageGuardTest {
                 "dev.turboism.sdk.cubism.model.Drawable#setAlphaComposition(Ldev/turboism/sdk/cubism/model/AlphaComposition;)V")) {
             final Map<String, Object> row = byMethod.get(method);
             assertNotNull(row, "missing direct SDK method entry: " + method);
-            assertEquals("MCP_TRANSACTION_CONTROL", row.get("classification"));
+            assertEquals("MCP_WRITE_UNDOABLE", row.get("classification"));
             assertEquals(McpSourcePropertiesDomain.WRITE, row.get("endpoint"));
             assertEquals("source_properties_batch", row.get("operation"));
             assertEquals(cubism53Versions, strings(row.get("supportedVersions")));
@@ -377,7 +374,7 @@ final class McpSdkCoverageGuardTest {
         assertNotNull(
                 drawOrderGroupWriteRow,
                 "missing direct SDK method entry: dev.turboism.sdk.cubism.model.Part#setEnableDrawOrderGroup(Z)V");
-        assertEquals("MCP_TRANSACTION_CONTROL", drawOrderGroupWriteRow.get("classification"));
+        assertEquals("MCP_WRITE_UNDOABLE", drawOrderGroupWriteRow.get("classification"));
         assertEquals(McpSourcePropertiesDomain.WRITE, drawOrderGroupWriteRow.get("endpoint"));
         assertEquals("source_properties_batch", drawOrderGroupWriteRow.get("operation"));
         assertEquals(

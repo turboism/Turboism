@@ -3,6 +3,8 @@ package dev.turboism.adapter.cubism.optimization.clipmask;
 import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.reflect.HostSlotRegistry;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -321,7 +323,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
     private static MethodHandle accessor(
             final Class<?> owner, final String name, final MethodType shape, final Class<?>... parameters)
             throws ReflectiveOperationException {
-        return HostHandles.virtual(owner.getMethod(name, parameters), shape);
+        return HostHandles.virtual(ReflectAccess.publicMethod(owner, name, parameters), shape);
     }
 
     /**
@@ -341,7 +343,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
         try {
             return accessor(owner, name, signature, withUnit);
         } catch (NoSuchMethodException withoutRenderUnit) {
-            final MethodHandle plain = HostHandles.unreflect(owner.getMethod(name, parameters));
+            final MethodHandle plain = HostHandles.unreflect(ReflectAccess.publicMethod(owner, name, parameters));
             // The render unit is appended after every declared parameter, so the older family's
             // call shape stays (receiver, name, value, ignored).
             return MethodHandles.dropArguments(plain, plain.type().parameterCount(), Object.class)
@@ -382,7 +384,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
         if (!active.compareAndSet(false, true)) {
             throw new IllegalStateException("clip mask deduplication bridge already active");
         }
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         synchronized (properties) {
             if (properties.containsKey(DEDUPE_PROPERTY)
                     || properties.containsKey(RECORD_PROPERTY)
@@ -672,7 +674,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
 
     private static MethodHandle resolveComponentListHandle(final Class<?> componentsType) {
         try {
-            final Method getter = componentsType.getMethod(OptimizationHostNames.GETTER);
+            final Method getter = ReflectAccess.publicMethod(componentsType, OptimizationHostNames.GETTER);
             if (List.class.isAssignableFrom(getter.getReturnType())) {
                 return HostHandles.virtual(getter, MethodType.methodType(Object.class, Object.class));
             }
