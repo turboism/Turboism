@@ -252,6 +252,7 @@ final class PythonEventAffinityAndGovernanceIntegrationTest {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
         final RuntimeFailureCollector failureCollector = new RuntimeFailureCollector();
         final List<RuntimeEventBroker.DeliveryDiagnostic> diagnostics = new CopyOnWriteArrayList<>();
+        final CountDownLatch slowLatch = new CountDownLatch(1);
         final CountDownLatch quarantinedLatch = new CountDownLatch(1);
         final CountDownLatch failedLatch = new CountDownLatch(1);
 
@@ -260,7 +261,9 @@ final class PythonEventAffinityAndGovernanceIntegrationTest {
                 64,
                 diag -> {
                     diagnostics.add(diag);
-                    if (diag.code() == RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_QUARANTINED) {
+                    if (diag.code() == RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_SLOW) {
+                        slowLatch.countDown();
+                    } else if (diag.code() == RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_QUARANTINED) {
                         failureCollector.record(
                                 RuntimeFailureDomain.EVENT,
                                 new RuntimeFailure(
@@ -293,7 +296,7 @@ final class PythonEventAffinityAndGovernanceIntegrationTest {
                                     1L));
                     failedLatch.countDown();
                 },
-                Duration.ofMillis(60));
+                Duration.ofMillis(300));
 
         final RuntimeEventBroker.Owner owner = broker.admit("test.async.governance");
         final PluginEventOwnerKey ownerKey = owner.key();
@@ -336,14 +339,14 @@ final class PythonEventAffinityAndGovernanceIntegrationTest {
                     seq = event.operation.sequence
                     # Sequences 100..199 simulate slow callbacks; 200+ are fast.
                     if 100 <= seq < 200:
-                        time.sleep(0.09)
+                        time.sleep(0.40)
                     with LOG.open("a", encoding="utf-8") as fh:
                         fh.write("op:" + str(seq) + "\\n")
 
                 @subscribe_event(PluginLifecycleEvent.Before)
                 def on_critical_lifecycle(event):
                     if event.plugin_id.startswith("slow"):
-                        time.sleep(0.09)
+                        time.sleep(0.40)
                     with LOG.open("a", encoding="utf-8") as fh:
                         fh.write("lifecycle:" + event.plugin_id + "\\n")
 
@@ -368,7 +371,7 @@ final class PythonEventAffinityAndGovernanceIntegrationTest {
 
             // 1. Failing async Python subscriber records EVENT_SUBSCRIBER_FAILED with Python ValueError type.
             broker.publishRuntime(new BackupLifecycleEvent.Before("fail-1"));
-            assertTrue(failedLatch.await(5, TimeUnit.SECONDS), "Expected EVENT_SUBSCRIBER_FAILED record");
+            assertTrue(failedLatch.await(10, TimeUnit.SECONDS), "Expected EVENT_SUBSCRIBER_FAILED record");
             final List<RuntimeFailure> failureSnapshot =
                     failureCollector.snapshot().eventFailures();
             assertTrue(
@@ -379,17 +382,27 @@ final class PythonEventAffinityAndGovernanceIntegrationTest {
                                     && f.message().contains("exception=ValueError")),
                     () -> "Expected EVENT_SUBSCRIBER_FAILED with ValueError in " + failureSnapshot);
 
-            // 2. Two slow deliveries followed by a fast delivery must reset the slow streak (no quarantine).
+            // 2. Two slow deliveries followed by fast deliveries must reset the slow streak (no quarantine).
             publishOp(broker, 101L);
             waitForLine(logFile, "op:101");
+            assertTrue(
+                    slowLatch.await(10, TimeUnit.SECONDS),
+                    () -> "Expected SUBSCRIBER_SLOW diagnostic after op:101, got: " + diagnostics);
             publishOp(broker, 102L);
             waitForLine(logFile, "op:102");
+            // Allow op:102's CB_DIAG(status="slow") frame to flush over IPC before dispatching fast deliveries.
+            Thread.sleep(150L);
             publishOp(broker, 201L);
             waitForLine(logFile, "op:201");
-            // Give CB_DIAG(status="ok") a brief moment to arrive before sending another slow delivery.
-            Thread.sleep(100L);
+            // Allow CB_DIAG(status="ok") to arrive and follow with a second fast delivery so even under
+            // CI scheduling jitter the broker has processed the streak reset before op:103.
+            Thread.sleep(250L);
+            publishOp(broker, 211L);
+            waitForLine(logFile, "op:211");
+            Thread.sleep(250L);
             publishOp(broker, 103L);
             waitForLine(logFile, "op:103");
+            Thread.sleep(150L);
             assertEquals(1, quarantinedLatch.getCount(), "Fast delivery must have reset the slow streak");
 
             // 3. Two more consecutive slow deliveries reach threshold 3 -> non-critical route is quarantined.
@@ -398,7 +411,7 @@ final class PythonEventAffinityAndGovernanceIntegrationTest {
             publishOp(broker, 105L);
             waitForLine(logFile, "op:105");
             assertTrue(
-                    quarantinedLatch.await(5, TimeUnit.SECONDS),
+                    quarantinedLatch.await(10, TimeUnit.SECONDS),
                     () -> "Expected SUBSCRIBER_QUARANTINED diagnostic, got: " + diagnostics);
 
             // Verify SUBSCRIBER_QUARANTINED was recorded in RuntimeFailureCollector.
@@ -454,7 +467,7 @@ final class PythonEventAffinityAndGovernanceIntegrationTest {
     }
 
     private static void waitForLine(final Path file, final String expectedLine) throws Exception {
-        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
         while (System.nanoTime() < deadline) {
             if (Files.exists(file) && Files.readAllLines(file).contains(expectedLine)) {
                 return;
