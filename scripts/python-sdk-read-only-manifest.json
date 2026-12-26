@@ -3747,7 +3747,15 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ParameterControllerMarker",
+    "method": "pointColor",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ParameterControllerMarker",
     "method": "pointGuids",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/ParameterControllerMarker",
+    "method": "selectLock",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/ParameterControllerMarker",
