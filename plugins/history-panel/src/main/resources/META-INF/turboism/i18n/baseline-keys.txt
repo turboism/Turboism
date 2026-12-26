@@ -37,8 +37,11 @@ history.entry.fallback.group
 history.entry.fallback.group-no-change
 history.entry.fallback.group-truncated
 history.entry.fallback.keyform-coordinates-incomplete
+history.entry.fallback.lambda-closure-classified
+history.entry.fallback.lambda-target-projected
 history.entry.fallback.limit
 history.entry.fallback.local-action
+history.entry.fallback.local-simple-closure-classified
 history.entry.fallback.morph-target-partial
 history.entry.fallback.move-delta-unavailable
 history.entry.fallback.opaque-action
@@ -190,6 +193,7 @@ history.property.keyform-positions-batch
 history.property.keyforms
 history.property.label-color
 history.property.layer-index
+history.property.layer-input
 history.property.layer-order
 history.property.layer-state
 history.property.legacy-ui-state
@@ -385,7 +389,3 @@ history.value.texture-count
 history.value.unknown
 plugin.description
 plugin.name
-history.entry.fallback.lambda-target-projected
-history.entry.fallback.lambda-closure-classified
-history.entry.fallback.local-simple-closure-classified
-history.property.layer-input

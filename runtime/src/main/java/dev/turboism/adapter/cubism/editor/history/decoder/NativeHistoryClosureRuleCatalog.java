@@ -34,17 +34,29 @@ public final class NativeHistoryClosureRuleCatalog {
         this.rules = List.copyOf(rules);
     }
 
-    /** Returns the singleton catalog loaded from the bundled JSON resource. */
+    /**
+     * Returns the singleton catalog loaded from the bundled JSON resource.
+     *
+     * @return the immutable closure rule catalog instance
+     */
     public static NativeHistoryClosureRuleCatalog instance() {
         return INSTANCE;
     }
 
-    /** Reports whether the bundled declarative JSON catalog loaded cleanly. */
+    /**
+     * Reports whether the bundled declarative JSON catalog loaded cleanly.
+     *
+     * @return {@code true} if the bundled catalog parsed without errors
+     */
     public boolean isLoaded() {
         return loaded;
     }
 
-    /** Returns all declared closure classification rules. */
+    /**
+     * Returns all declared closure classification rules.
+     *
+     * @return immutable list of declared closure rules
+     */
     public List<ClosureRule> rules() {
         return rules;
     }
@@ -161,7 +173,9 @@ public final class NativeHistoryClosureRuleCatalog {
 
     /** Host undo entry kind matched by a closure classification rule. */
     public enum EntryKind {
+        /** {@code com.live2d.cubism.doc.model.undo.LambdaUndo} closure-backed undo entry. */
         LAMBDA_UNDO,
+        /** {@code com.live2d.util.UUUndo$LocalSimpleUndoImpl} closure-backed undo entry. */
         LOCAL_SIMPLE_UNDO
     }
 

@@ -584,7 +584,10 @@ public final class EditorModelVerificationManifest {
             EditorHistorySemanticSelectorContract.SCENE_BASIC_DATA_REQUIRED_ALIASES,
             EditorHistorySemanticSelectorContract.SCENE_SELECTION_INFO_REQUIRED_ALIASES,
             EditorHistorySemanticSelectorContract.TRACK_BASIC_DATA_REQUIRED_ALIASES,
-            EditorHistorySemanticSelectorContract.TRACK_FORM_ANIMATION_REQUIRED_ALIASES);
+            EditorHistorySemanticSelectorContract.TRACK_FORM_ANIMATION_REQUIRED_ALIASES,
+            EditorHistorySemanticSelectorContract.TEXTURE_PSD_DOMAIN_REQUIRED_ALIASES,
+            EditorHistorySemanticSelectorContract.LAMBDA_UNDO_CLOSURE_REQUIRED_ALIASES,
+            EditorHistorySemanticSelectorContract.LOCAL_SIMPLE_UNDO_CLOSURE_REQUIRED_ALIASES);
 
     public static final Set<String> REQUIRED_ALIASES = union(
             union(SIMPLE_UNDO_50_ALIASES, EditorArtMeshExtensionsSelectorContract.REQUIRED_ALIASES),
