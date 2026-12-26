@@ -49,9 +49,23 @@ public final class RuntimeAuthoringTransactionService implements AuthoringTransa
     @Override
     public <T> AuthoringTransactionResult<T> execute(
             final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
+        return dispatchRoot("Cubism authoring transaction", options, work, false);
+    }
+
+    @Override
+    public <T> AuthoringTransactionResult<T> executeDryRun(
+            final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
+        return dispatchRoot("Cubism authoring dry-run transaction", options, work, true);
+    }
+
+    private <T> AuthoringTransactionResult<T> dispatchRoot(
+            final String dispatchLabel,
+            final AuthoringTransactionOptions options,
+            final AuthoringTransactionWork<T> work,
+            final boolean dryRun) {
         final AuthoringTransactionOptions checkedOptions = Objects.requireNonNull(options, "options");
         final AuthoringTransactionWork<T> checkedWork = Objects.requireNonNull(work, "work");
-        return EditorHostThread.dispatch("Cubism authoring transaction", () -> {
+        return EditorHostThread.dispatch(dispatchLabel, () -> {
             final Optional<EditorAuthoringTransactionCoordinator.Binding> current;
             try {
                 current = Objects.requireNonNull(binding.get(), "binding supplier result");
@@ -61,7 +75,9 @@ public final class RuntimeAuthoringTransactionService implements AuthoringTransa
             if (current.isEmpty()) {
                 return AuthoringTransactionResult.unavailable(BINDING_UNAVAILABLE);
             }
-            return coordinator.execute(current.orElseThrow(), checkedOptions, checkedWork);
+            return dryRun
+                    ? coordinator.executeDryRun(current.orElseThrow(), checkedOptions, checkedWork)
+                    : coordinator.execute(current.orElseThrow(), checkedOptions, checkedWork);
         });
     }
 }

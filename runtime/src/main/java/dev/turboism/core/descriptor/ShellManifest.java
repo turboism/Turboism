@@ -1,7 +1,6 @@
-package dev.turboism.kernel;
+package dev.turboism.core.descriptor;
 
 import dev.turboism.core.FrameworkBuildInfo;
-import dev.turboism.core.descriptor.CorePluginDescriptor;
 import dev.turboism.core.descriptor.CorePluginDescriptor.CoreAuthor;
 import dev.turboism.core.descriptor.CorePluginDescriptor.CoreEnvironment;
 import dev.turboism.core.descriptor.CorePluginDescriptor.CoreI18n;

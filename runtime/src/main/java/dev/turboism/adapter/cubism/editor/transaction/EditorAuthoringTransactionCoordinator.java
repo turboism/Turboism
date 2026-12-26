@@ -121,6 +121,32 @@ public final class EditorAuthoringTransactionCoordinator {
      */
     public <T> AuthoringTransactionResult<T> execute(
             final Binding binding, final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
+        return runRoot(binding, options, work, false);
+    }
+
+    /**
+     * Executes one root authoring callback synchronously and unconditionally rolls back all
+     * mutations before returning, asserting that native Undo history matches the pre-call
+     * {@link HistorySnapshot}.
+     *
+     * @param binding plugin, document, model, generation, and thread binding
+     * @param options immutable authoring options
+     * @param work synchronous callback
+     * @param <T> callback value type
+     * @return {@code NO_CHANGE} carrying the callback value when rollback and history equality are
+     *     proven, {@code ROLLED_BACK} when the callback failed and rolled back cleanly, or
+     *     {@code RECOVERY_FAILED} / {@code REJECTED_SCOPE} / {@code UNAVAILABLE}
+     */
+    public <T> AuthoringTransactionResult<T> executeDryRun(
+            final Binding binding, final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
+        return runRoot(binding, options, work, true);
+    }
+
+    private <T> AuthoringTransactionResult<T> runRoot(
+            final Binding binding,
+            final AuthoringTransactionOptions options,
+            final AuthoringTransactionWork<T> work,
+            final boolean forceRollback) {
         final Binding checkedBinding = Objects.requireNonNull(binding, "binding");
         final AuthoringTransactionOptions checkedOptions = Objects.requireNonNull(options, "options");
         final AuthoringTransactionWork<T> checkedWork = Objects.requireNonNull(work, "work");
@@ -174,6 +200,9 @@ public final class EditorAuthoringTransactionCoordinator {
                 }
                 if (!scope.changed()) {
                     return noChange(scope, value);
+                }
+                if (forceRollback) {
+                    return recoverDryRun(scope, value);
                 }
                 return commit(scope, value);
             } finally {
@@ -518,8 +547,58 @@ public final class EditorAuthoringTransactionCoordinator {
         scope.captureActual(contribution);
     }
 
+    private <T> AuthoringTransactionResult<T> recoverDryRun(final EditorAuthoringScope scope, final T value) {
+        final RecoveryOutcome outcome = rollbackAndVerify(scope);
+        if (outcome.recoveryFailure() instanceof Error fatal) {
+            throw fatal;
+        }
+        final AuthoringTransactionReceipt receipt = receipt(scope, outcome.historyAfter(), Optional.empty());
+        if (outcome.recoveryFailure() != null) {
+            return AuthoringTransactionResult.recoveryFailed(
+                    receipt, diagnostic("authoring.recovery-failed", outcome.recoveryFailure()));
+        }
+        return AuthoringTransactionResult.noChange(value, receipt);
+    }
+
     private <T> AuthoringTransactionResult<T> recover(
             final EditorAuthoringScope scope, final Throwable failure, final boolean scopeRejected) {
+        final RecoveryOutcome outcome = rollbackAndVerify(scope);
+        final Throwable recoveryFailure = outcome.recoveryFailure();
+
+        // Cleanup is best-effort across all contributions, but a fatal failure is never converted
+        // to a successful rollback or replaced by a later cleanup failure.
+        final boolean recoveryFatal = dev.turboism.core.runtime.work.FatalErrors.isFatal(recoveryFailure);
+        final boolean originalFatal = dev.turboism.core.runtime.work.FatalErrors.isFatal(failure);
+        if (recoveryFatal && !originalFatal) {
+            final Error fatal = (Error) recoveryFailure;
+            if (fatal != failure) fatal.addSuppressed(failure);
+            throw fatal;
+        }
+        if (failure instanceof Error original) {
+            if (recoveryFailure != null && recoveryFailure != original) {
+                original.addSuppressed(recoveryFailure);
+            }
+            throw original;
+        }
+        if (recoveryFailure instanceof Error fatal) {
+            if (fatal != failure) fatal.addSuppressed(failure);
+            throw fatal;
+        }
+
+        final AuthoringTransactionReceipt receipt = receipt(scope, outcome.historyAfter(), Optional.empty());
+        if (recoveryFailure != null) {
+            return AuthoringTransactionResult.recoveryFailed(
+                    receipt, diagnostic("authoring.recovery-failed", recoveryFailure));
+        }
+        final String diagnostic =
+                diagnostic(scopeRejected ? "authoring.scope-rejected" : "authoring.callback-failed", failure);
+        if (scopeRejected && !scope.changed()) {
+            return AuthoringTransactionResult.rejectedScope(Optional.of(receipt), diagnostic);
+        }
+        return AuthoringTransactionResult.rolledBack(receipt, diagnostic);
+    }
+
+    private RecoveryOutcome rollbackAndVerify(final EditorAuthoringScope scope) {
         scope.beginRecovery();
         HostReadEpoch.noteHostWrite();
         Throwable recoveryFailure = null;
@@ -586,39 +665,10 @@ public final class EditorAuthoringTransactionCoordinator {
             // fatal/Error
             recoveryFailure = append(recoveryFailure, historyFailure);
         }
-
-        // Cleanup is best-effort across all contributions, but a fatal failure is never converted
-        // to a successful rollback or replaced by a later cleanup failure.
-        final boolean recoveryFatal = dev.turboism.core.runtime.work.FatalErrors.isFatal(recoveryFailure);
-        final boolean originalFatal = dev.turboism.core.runtime.work.FatalErrors.isFatal(failure);
-        if (recoveryFatal && !originalFatal) {
-            final Error fatal = (Error) recoveryFailure;
-            if (fatal != failure) fatal.addSuppressed(failure);
-            throw fatal;
-        }
-        if (failure instanceof Error original) {
-            if (recoveryFailure != null && recoveryFailure != original) {
-                original.addSuppressed(recoveryFailure);
-            }
-            throw original;
-        }
-        if (recoveryFailure instanceof Error fatal) {
-            if (fatal != failure) fatal.addSuppressed(failure);
-            throw fatal;
-        }
-
-        final AuthoringTransactionReceipt receipt = receipt(scope, after, Optional.empty());
-        if (recoveryFailure != null) {
-            return AuthoringTransactionResult.recoveryFailed(
-                    receipt, diagnostic("authoring.recovery-failed", recoveryFailure));
-        }
-        final String diagnostic =
-                diagnostic(scopeRejected ? "authoring.scope-rejected" : "authoring.callback-failed", failure);
-        if (scopeRejected && !scope.changed()) {
-            return AuthoringTransactionResult.rejectedScope(Optional.of(receipt), diagnostic);
-        }
-        return AuthoringTransactionResult.rolledBack(receipt, diagnostic);
+        return new RecoveryOutcome(after, recoveryFailure);
     }
+
+    private record RecoveryOutcome(HistorySnapshot historyAfter, Throwable recoveryFailure) {}
 
     private AuthoringTransactionReceipt receipt(
             final EditorAuthoringScope scope, final HistorySnapshot after, final Optional<String> historyEntryId) {

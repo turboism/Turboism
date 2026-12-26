@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor.transaction;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -219,7 +220,7 @@ public final class VerifiedEditorAuthoringTransactionHost implements EditorAutho
         }
         try {
             final java.lang.reflect.Method updateInspector =
-                    completePack.getClass().getMethod("updateInspector", int.class);
+                    ReflectAccess.publicMethod(completePack.getClass(), "updateInspector", int.class);
             updateInspector.invoke(completePack, 0);
         } catch (NoSuchMethodException ignored) {
             // Fixtures or hosts without updateInspector(int) skip the optional inspector refresh.

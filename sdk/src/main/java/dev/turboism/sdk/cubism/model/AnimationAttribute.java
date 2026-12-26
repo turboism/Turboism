@@ -458,6 +458,30 @@ public interface AnimationAttribute {
         setFadeMillis(fadeInMillis(), fadeOutMillis);
     }
 
+    /**
+     * Queries pre-write editing capabilities for this attribute's curve intervals based on its
+     * {@link #kind()}, {@link #active()}, {@link #editable()}, and host sequence mutability.
+     *
+     * @return pre-write interval capability descriptor for this attribute
+     */
+    default AnimationIntervalCapabilities intervalCapabilities() {
+        return AnimationIntervalCapabilities.evaluate(
+                kind(), active(), editable(), kind() == AnimationAttributeKind.FLOAT);
+    }
+
+    /**
+     * Queries pre-write editing capabilities for the specific interval {@code [startFrame, endFrame]}
+     * on this attribute.
+     *
+     * @param startFrame interval start frame
+     * @param endFrame interval end frame
+     * @return pre-write interval capability descriptor for {@code [startFrame, endFrame]}
+     */
+    default AnimationIntervalCapabilities intervalCapabilities(final int startFrame, final int endFrame) {
+        return AnimationIntervalCapabilities.evaluateInterval(
+                kind(), active(), editable(), kind() == AnimationAttributeKind.FLOAT, startFrame, endFrame);
+    }
+
     private static UnsupportedOperationException unavailable(final String feature) {
         return new UnsupportedOperationException(feature + " is unavailable without exact verified host evidence.");
     }

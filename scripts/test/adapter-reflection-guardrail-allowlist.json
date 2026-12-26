@@ -1,0 +1,4 @@
+{
+  "description": "Explicitly audited legacy files under runtime/src/main/java/dev/turboism/adapter/cubism/ temporarily permitted to bypass dev.turboism.core.reflect (direct native reflection, hand-rolled ClassValue/WeakHashMap reflection caches, direct System.getProperties() slot access, or private extends ClassLoader subclasses). All cubism adapter files have been migrated, so this baseline is held at zero. Any temporary entry must shrink or be removed once migrated; stale or underutilized entries fail closed in checkCodeQuality.",
+  "entries": { }
+}

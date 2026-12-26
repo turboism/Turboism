@@ -14,9 +14,11 @@ a proposal to split `:runtime`, and it does not replace the authoritative bounda
 | What do the directions look like today? | this inventory |
 | Is this Java AST pattern acceptable? | `checkArchitectureRules` (ast-grep) |
 
-The inventory reads package declarations and imports. Fully qualified references
-without imports, reflected names, service wiring and classloader sharing are
-**not** visible here; those stay with the bytecode and module-boundary gates.
+The inventory reads package declarations, imports, and inline `dev.turboism.*`
+fully qualified references in code (after stripping Java comments, char/string
+literals, and text blocks). Reflected names, service wiring, and classloader
+sharing are **not** visible here; those stay with the bytecode and
+module-boundary gates.
 The module half is authoritative because Gradle reports it, including edges that
 convention plugins add and that no `build.gradle.kts` scan can see.
 
@@ -54,9 +56,10 @@ commit. `--report` prints the fan-in/fan-out analysis without writing.
   so its cycle surface is the module edge itself. `:bootstrap` declares
   `:compatibility-policy` only as a `testImplementation` for the repacked-host
   admission test.
-- `:runtime`: 36 top-level `dev.turboism.*` packages, 160 top-level package
-  edges, **0 top-level cycles**, **0 leaf-package cycles** (6 before the `#70`
-  step 3a pilot; see below for how each was removed). `dev.turboism.core` imports
+- `:runtime`: 36 top-level `dev.turboism.*` packages, 177 top-level package
+  edges (including inline `dev.turboism.*` FQN references), **0 top-level cycles**,
+  **0 leaf-package cycles** (6 before the `#70` step 3a pilot; see below for how
+  each was removed). `dev.turboism.core` imports
   no feature, adapter, UI, or composition package: plugin service wiring lives in
   `dev.turboism.kernel.context`, PSD services live in `dev.turboism.psd`, and
   `RuntimeConfigValidator` lives in `dev.turboism.config`.
@@ -85,6 +88,9 @@ and `checkModuleBoundaries` enforce this invariant continuously.
 | `core.plugin.context` → `adapter` / `ui` (the `core` exemption) | the plugin service wiring moved to `kernel.context`, inside the kernel composition seam, so `dev.turboism.core` imports neither `adapter` nor `ui` and the `core` layering rule needs no exemption | `docs/architecture/MODULE_CONTRACTS.md` |
 | `core.descriptor` ↔ `core.schema` | `PluginMetaValidator` and `PluginMetaValidationCli` moved from `core.schema.plugin` to `core.descriptor.validation`, so `core.descriptor -> core.schema` is one-way | `docs/architecture/MODULE_CONTRACTS.md` |
 | Top-level 9-package SCC (`adapter`, `automesh`, `config`, `core`, `home`, `hostread`, `mapping`, `task`, `ui`) | Moved `RuntimeConfigValidator` to `config`, `core.runtime.psd` to `psd`, `ConfigTextureAtlasSelectionStore` to `adapter.cubism.textureatlas`, host profiles to `mapping.profile`, `SafeModeDiagnostic` to `diagnostics`, UI surface contracts and `BoundedKeyedStore` to `ui.surface`, and `RuntimeModelAppearanceAccess`/`Composition` to `adapter.host`; inverted `config -> ui`, `ui.mesh -> adapter`, and `ui.resource -> adapter` via narrow functional/port interfaces | `docs/architecture/MODULE_CONTRACTS.md` |
+| `adapter.cubism.mesh` ↔ `adapter.cubism.modeling` (inline FQN) | Removed the inline FQN call from `NativeMeshToolSessionBridge` to `NativeModelingToolBridge`; added an owner-leased `EditModeChangeListener` callback on `NativeMeshToolSessionBridge` wired by `ModelingToolHookContributor` in `:bootstrap` | `docs/architecture/MODULE_CONTRACTS.md` |
+| `adapter.cubism` ↔ `adapter.cubism.editor` (inline FQN) | Introduced `CubismEditorBridgePort` in `adapter.cubism`, implemented by `NativeCubismEditorBridgePort` in `adapter.cubism.editor`, and injected it into `CubismFacadeImpl` from `DefaultCubismServicesFactory` | `docs/architecture/MODULE_CONTRACTS.md` |
+| `bootstrap` ↔ `kernel` ↔ `pluginmanagement` ↔ `shell` (inline FQN) | Moved `RecentPreviewDiagnostics` to `diagnostics`, wired `CoreShell` via `ServiceLoader<ShellAdmission>` (`CoreShellAdmission`), extracted `PluginHotReloadPort` into `core.plugin`, moved `ShellManifest` to `core.descriptor`, and moved `PythonPluginSpec`/`PythonInterpreterPreflight`/`PythonPluginManifestReader` to `script.host` | `docs/architecture/MODULE_CONTRACTS.md` |
 
 Both top-level and leaf-package `:runtime` graphs are now strictly acyclic (`0` cycles at both granularities), and `gradle/module-boundaries.gradle.kts` enforces `core ↛ feature`, `config ↛ adapter/ui/automesh`, `automesh ↛ adapter`, and `ui ↛ adapter` directly.
 

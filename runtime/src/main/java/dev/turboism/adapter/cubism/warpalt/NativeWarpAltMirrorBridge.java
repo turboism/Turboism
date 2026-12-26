@@ -5,6 +5,7 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.lang.reflect.Constructor;
@@ -104,14 +105,11 @@ public final class NativeWarpAltMirrorBridge {
     private static final String CANVAS_WRAPPER_METHOD = hostSymbol("canvasWrapperMethod");
     private static final StackWalker STACK_WALKER = StackWalker.getInstance();
 
-    private static final ClassValue<Boolean> DEFORM_BRUSH_ACTION = new ClassValue<>() {
-        @Override
-        protected Boolean computeValue(final Class<?> type) {
-            return Arrays.stream(type.getDeclaredFields())
-                    .anyMatch(field -> !Modifier.isStatic(field.getModifiers())
-                            && DEFORM_BRUSH_SETTINGS.equals(field.getType().getName()));
-        }
-    };
+    private static final ReflectCaches.PerClassCache<Boolean> DEFORM_BRUSH_ACTION = ReflectCaches.perClass(type -> {
+        return Arrays.stream(type.getDeclaredFields())
+                .anyMatch(field -> !Modifier.isStatic(field.getModifiers())
+                        && DEFORM_BRUSH_SETTINGS.equals(field.getType().getName()));
+    });
 
     private static final AtomicReference<Binding> INSTALLED = new AtomicReference<>();
     /** Armed mirror axis published by the plugin: 0=off, 1=vertical, 2=horizontal. */
@@ -737,7 +735,7 @@ public final class NativeWarpAltMirrorBridge {
     private static Object invoke(
             final Object target, final String name, final Class<?>[] parameterTypes, final Object... args)
             throws ReflectiveOperationException {
-        Method method = target.getClass().getMethod(name, parameterTypes);
+        Method method = ReflectAccess.publicMethod(target.getClass(), name, parameterTypes);
         try {
             return method.invoke(target, args);
         } catch (IllegalAccessException accessFailure) {
@@ -961,7 +959,7 @@ public final class NativeWarpAltMirrorBridge {
                 return;
             }
             final boolean vertical = axis == 1;
-            final Field selectionField = action.getClass().getDeclaredField(HOST_SELECTION_FIELD);
+            final Field selectionField = ReflectAccess.declaredField(action.getClass(), HOST_SELECTION_FIELD);
             ReflectAccess.open(selectionField);
             final Object selection = selectionField.get(action);
             if (selection == null) {
@@ -1019,11 +1017,11 @@ public final class NativeWarpAltMirrorBridge {
                     return;
                 }
             }
-            final Method deltaGetter = event.getClass().getMethod(binding.greenDeltaMethod());
+            final Method deltaGetter = ReflectAccess.publicMethod(event.getClass(), binding.greenDeltaMethod());
             final Class<?> deltaType = deltaGetter.getReturnType();
             if (deltaType.isPrimitive()
-                    || deltaType.getMethod("getX").getReturnType() != float.class
-                    || deltaType.getMethod("getY").getReturnType() != float.class) {
+                    || ReflectAccess.publicMethod(deltaType, "getX").getReturnType() != float.class
+                    || ReflectAccess.publicMethod(deltaType, "getY").getReturnType() != float.class) {
                 greenSkip("BAD_DELTA_TYPE");
                 return;
             }
@@ -1110,8 +1108,7 @@ public final class NativeWarpAltMirrorBridge {
             final float mirroredDy = vertical ? -dy : dy;
             final float weight = invokeFloat(action, HOST_MIRROR_GREEN_TICK_WEIGHT);
             final Class<?> vectorType = pos.getClass();
-            final Object target = vectorType
-                    .getConstructor(float.class, float.class)
+            final Object target = ReflectAccess.publicConstructor(vectorType, float.class, float.class)
                     .newInstance(invokeFloat(pos, "getX") + mirroredDx, invokeFloat(pos, "getY") + mirroredDy);
             invoke(compat, "moveToOnLocal", new Class<?>[] {vectorType, float.class}, target, weight);
             if (GREEN_APPLIED_REPORTED.compareAndSet(false, true)) {
@@ -1149,7 +1146,7 @@ public final class NativeWarpAltMirrorBridge {
         // Host enum class is obtained from live enum instance for Enum.valueOf lookup.
         @SuppressWarnings({"unchecked", "rawtypes"})
         final Object kindConstant = java.lang.Enum.valueOf((Class) kindType, counterType);
-        final Field flagField = refClass.getDeclaredField(HOST_FLAG_FIELD);
+        final Field flagField = ReflectAccess.declaredField(refClass, HOST_FLAG_FIELD);
         ReflectAccess.open(flagField);
         final boolean flag = flagField.getBoolean(ref);
         for (final Constructor<?> ctor : refClass.getConstructors()) {
@@ -1181,13 +1178,14 @@ public final class NativeWarpAltMirrorBridge {
      */
     private static Object bezierLocalSpace(final ClassLoader loader) throws ReflectiveOperationException {
         final Class<?> spaceType = Class.forName(HOST_SPACE_TYPE, false, loader);
-        final Field companionField = spaceType.getDeclaredField(HOST_COMPANION_FIELD);
+        final Field companionField = ReflectAccess.declaredField(spaceType, HOST_COMPANION_FIELD);
         ReflectAccess.open(companionField);
         final Object companion = companionField.get(null);
         if (companion == null) {
             return null;
         }
-        return companion.getClass().getMethod(HOST_COMPANION_INSTANCE_GETTER).invoke(companion);
+        return ReflectAccess.publicMethod(companion.getClass(), HOST_COMPANION_INSTANCE_GETTER)
+                .invoke(companion);
     }
 
     /**
@@ -1215,7 +1213,7 @@ public final class NativeWarpAltMirrorBridge {
             throws ReflectiveOperationException {
         final ClassLoader loader = grid.getClass().getClassLoader();
         final Class<?> engineType = Class.forName(HOST_ENGINE_TYPE, false, loader);
-        final Field engineField = engineType.getDeclaredField(HOST_ENGINE_FIELD);
+        final Field engineField = ReflectAccess.declaredField(engineType, HOST_ENGINE_FIELD);
         ReflectAccess.open(engineField);
         final Object engine = engineField.get(null);
         if (engine == null) {
@@ -1321,7 +1319,7 @@ public final class NativeWarpAltMirrorBridge {
     /** Locates the shared Inspector preference owner for the active host loader. */
     public static Object warpSettings(final ClassLoader loader) throws ReflectiveOperationException {
         final Class<?> settingsType = Class.forName("com.live2d.cubism.setting.AppSetting", false, loader);
-        final Field instanceField = settingsType.getDeclaredField("INSTANCE");
+        final Field instanceField = ReflectAccess.declaredField(settingsType, "INSTANCE");
         ReflectAccess.open(instanceField);
         final Object settings = instanceField.get(null);
         final Object deformer = settings == null ? null : invoke(settings, "getDeformer", new Class<?>[0]);
@@ -1335,12 +1333,13 @@ public final class NativeWarpAltMirrorBridge {
     private static Object localCanvasTransform(final ClassLoader loader) throws ReflectiveOperationException {
         final Class<?> transformType =
                 Class.forName("com.live2d.doc.selection.ITransformBetweenLocalAndCanvas", false, loader);
-        final Field companionField = transformType.getDeclaredField("Companion");
+        final Field companionField = ReflectAccess.declaredField(transformType, "Companion");
         ReflectAccess.open(companionField);
         final Object companion = companionField.get(null);
         return companion == null
                 ? null
-                : companion.getClass().getMethod(HOST_COMPANION_INSTANCE_GETTER).invoke(companion);
+                : ReflectAccess.publicMethod(companion.getClass(), HOST_COMPANION_INSTANCE_GETTER)
+                        .invoke(companion);
     }
 
     /** Maps a dragged handle type to the axis-mirrored counterpart handle type. */

@@ -1,0 +1,852 @@
+package dev.turboism.adapter.cubism.editor;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.TestVerifiedResolvers;
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.selector.EditorAnimationTimelineEditSelectorContract;
+import dev.turboism.sdk.cubism.model.AnimationAttribute;
+import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
+import dev.turboism.sdk.cubism.model.AnimationCurveType;
+import dev.turboism.sdk.cubism.model.AnimationEasingPreset;
+import dev.turboism.sdk.cubism.model.AnimationIntervalCapabilities;
+import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchOperation;
+import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchResult;
+import dev.turboism.sdk.cubism.model.AnimationTrack;
+import dev.turboism.sdk.cubism.model.AnimationTrackKind;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeMap;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Verifies {@link EditorTimelineProjections.ProjectedScene#applyKeyframeBatch(List)} atomic multi-track
+ * execution, single-Undo grouping, fail-fast preflight validation, rollback on postcondition mismatch,
+ * and {@link EditorTimelineProjections.ProjectedAttribute#intervalCapabilities()}.
+ */
+class EditorTimelineKeyframeBatchTest {
+
+    @Test
+    void applyKeyframeBatchCommitsAcrossMultipleTracksInSingleUndoTransaction() {
+        final FakeHost host = new FakeHost();
+        final EditorTimelineAccessCore core = core(host);
+
+        final FakeAttr floatAttr1 = host.createAttr("attr-f1", host.track1, true, true);
+        final FakeAttr floatAttr2 = host.createAttr("attr-f2", host.track2, true, true);
+        final FakeAttr pointAttr = host.createAttr("attr-pt", host.track2, true, false);
+        // Pre-seed frame 50 on attr-f1 to verify removal in the same batch
+        floatAttr1.setValueAuto(50, 9.0);
+
+        final EditorTimelineProjections.ProjectedScene scene = scene(
+                core,
+                host,
+                List.of(
+                        stubTrack(
+                                "track-1",
+                                List.of(projectedAttr(
+                                        core,
+                                        host,
+                                        floatAttr1,
+                                        host.track1,
+                                        AnimationAttributeKind.FLOAT,
+                                        true,
+                                        true))),
+                        stubTrack(
+                                "track-2",
+                                List.of(
+                                        projectedAttr(
+                                                core,
+                                                host,
+                                                floatAttr2,
+                                                host.track2,
+                                                AnimationAttributeKind.FLOAT,
+                                                true,
+                                                true),
+                                        projectedAttr(
+                                                core,
+                                                host,
+                                                pointAttr,
+                                                host.track2,
+                                                AnimationAttributeKind.POINT,
+                                                true,
+                                                true)))));
+
+        final List<AnimationKeyframeBatchOperation> ops = List.of(
+                new AnimationKeyframeBatchOperation.SetScalar(
+                        "attr-f1", 0, 0.0, Optional.of(AnimationCurveType.LINEAR)),
+                new AnimationKeyframeBatchOperation.SetScalar(
+                        "attr-f1", 30, 1.0, Optional.of(AnimationCurveType.LINEAR)),
+                new AnimationKeyframeBatchOperation.ApplyEasingPreset(
+                        "attr-f1", 0, 30, AnimationEasingPreset.CUBIC_IN_OUT),
+                new AnimationKeyframeBatchOperation.RemoveKeyframe("attr-f1", 50),
+                new AnimationKeyframeBatchOperation.SetScalar(
+                        "attr-f2", 0, 0.0, Optional.of(AnimationCurveType.LINEAR)),
+                new AnimationKeyframeBatchOperation.SetScalar(
+                        "attr-f2", 9, 9.0, Optional.of(AnimationCurveType.LINEAR)),
+                new AnimationKeyframeBatchOperation.ApplyFrameStep("attr-f2", 0, 9, 3),
+                new AnimationKeyframeBatchOperation.SetPoint("attr-pt", 12, 1.5f, -2.5f));
+
+        final AnimationKeyframeBatchResult result = scene.applyKeyframeBatch(ops);
+        assertEquals(8, result.appliedOperations());
+        assertEquals(3, result.affectedAttributes());
+        assertEquals(10, result.materializedKeyframes()); // 7 single ops + 3 step samples (0, 3, 6)
+
+        // Single ACEditMode begin/end(false) and 3 deduplicated SimpleUndo snapshots (1 per attribute)
+        assertEquals(1, host.events.stream().filter(e -> e.startsWith("begin:")).count());
+        assertEquals(1, host.events.stream().filter("end:false"::equals).count());
+        assertEquals(
+                3, host.events.stream().filter(e -> e.startsWith("simpleUndo:")).count());
+        assertFalse(host.events.contains("groupUndo.undo"));
+
+        // Verify attr-f1: frame 50 removed, 0..30 has CUBIC_IN_OUT BEZIER handles
+        assertFalse(floatAttr1.scalarValues.containsKey(50));
+        assertEquals(FakeCurveType.BEZIER, floatAttr1.sequence.curveTypes.get(0));
+        assertEquals(0.65f * 30.0f, floatAttr1.sequence.points.get(0).next.pos, 1e-4f);
+        assertEquals(0.35f * 30.0f, floatAttr1.sequence.points.get(30).prev.pos, 1e-4f);
+
+        // Verify attr-f2: frames 0, 3, 6 materialized as STEP
+        assertEquals(FakeCurveType.STEP, floatAttr2.sequence.curveTypes.get(0));
+        assertEquals(FakeCurveType.STEP, floatAttr2.sequence.curveTypes.get(3));
+        assertEquals(FakeCurveType.STEP, floatAttr2.sequence.curveTypes.get(6));
+        assertEquals(3.0, floatAttr2.scalarValues.get(3), 1e-6);
+        assertEquals(6.0, floatAttr2.scalarValues.get(6), 1e-6);
+
+        // Verify attr-pt: point value written
+        assertEquals(1.5f, pointAttr.pointValues.get(12).x);
+        assertEquals(-2.5f, pointAttr.pointValues.get(12).y);
+    }
+
+    @Test
+    void applyKeyframeBatchFailsFastBeforeEditModeOnReadOnlyOrInvalidRequest() {
+        final FakeHost host = new FakeHost();
+        final EditorTimelineAccessCore core = core(host);
+
+        final FakeAttr readOnlyAttr = host.createAttr("attr-ro", host.track1, false, true);
+        final FakeAttr floatAttr = host.createAttr("attr-ok", host.track1, true, true);
+
+        final EditorTimelineProjections.ProjectedScene scene = scene(
+                core,
+                host,
+                List.of(stubTrack(
+                        "track-1",
+                        List.of(
+                                projectedAttr(
+                                        core,
+                                        host,
+                                        readOnlyAttr,
+                                        host.track1,
+                                        AnimationAttributeKind.FLOAT,
+                                        true,
+                                        false),
+                                projectedAttr(
+                                        core,
+                                        host,
+                                        floatAttr,
+                                        host.track1,
+                                        AnimationAttributeKind.FLOAT,
+                                        true,
+                                        true)))));
+
+        // Read-only attribute fails before opening ACEditMode
+        assertThrows(
+                IllegalStateException.class,
+                () -> scene.applyKeyframeBatch(List.of(
+                        new AnimationKeyframeBatchOperation.SetScalar("attr-ok", 0, 1.0, Optional.empty()),
+                        new AnimationKeyframeBatchOperation.SetScalar("attr-ro", 0, 1.0, Optional.empty()))));
+        assertTrue(host.events.isEmpty(), "ACEditMode must not begin on read-only attribute: " + host.events);
+        assertTrue(floatAttr.scalarValues.isEmpty(), "No partial writes may occur");
+
+        // Missing attribute fails with NoSuchElementException before ACEditMode
+        assertThrows(
+                NoSuchElementException.class,
+                () -> scene.applyKeyframeBatch(List.of(
+                        new AnimationKeyframeBatchOperation.SetScalar("missing-attr", 0, 1.0, Optional.empty()))));
+        assertTrue(host.events.isEmpty());
+
+        // Missing endpoint frame for easing preset fails before ACEditMode
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> scene.applyKeyframeBatch(List.of(new AnimationKeyframeBatchOperation.ApplyEasingPreset(
+                        "attr-ok", 0, 10, AnimationEasingPreset.EASE))));
+        assertTrue(host.events.isEmpty());
+    }
+
+    @Test
+    void applyKeyframeBatchRollsBackViaGroupUndoWhenPostconditionFails() {
+        final FakeHost host = new FakeHost();
+        final EditorTimelineAccessCore core = core(host);
+
+        final FakeAttr attr = host.createAttr("attr-drop", host.track1, true, true);
+        attr.dropWrites = true;
+
+        final EditorTimelineProjections.ProjectedScene scene = scene(
+                core,
+                host,
+                List.of(stubTrack(
+                        "track-1",
+                        List.of(projectedAttr(
+                                core, host, attr, host.track1, AnimationAttributeKind.FLOAT, true, true)))));
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> scene.applyKeyframeBatch(
+                        List.of(new AnimationKeyframeBatchOperation.SetScalar("attr-drop", 5, 1.0, Optional.empty()))));
+
+        final int groupUndoIdx = host.events.indexOf("groupUndo.undo");
+        final int endAbortIdx = host.events.indexOf("end:true");
+        assertTrue(
+                groupUndoIdx >= 0 && endAbortIdx > groupUndoIdx,
+                "Expected groupUndo.undo before end:true, got: " + host.events);
+        assertFalse(host.events.contains("updateProject"));
+    }
+
+    @Test
+    void projectedAttributeIntervalCapabilitiesInspectsMutableSequenceAndKinds() {
+        final FakeHost host = new FakeHost();
+        final EditorTimelineAccessCore core = core(host);
+
+        final FakeAttr mutableFloat = host.createAttr("f-mut", host.track1, true, true);
+        final FakeAttr immutableFloat = host.createAttr("f-immut", host.track1, true, false);
+        final FakeAttr intAttr = host.createAttr("i-1", host.track1, true, false);
+        final FakeAttr lockedFloat = host.createAttr("f-lock", host.track1, false, true);
+
+        final AnimationIntervalCapabilities cMut = projectedAttr(
+                        core, host, mutableFloat, host.track1, AnimationAttributeKind.FLOAT, true, true)
+                .intervalCapabilities();
+        assertTrue(cMut.supportsInterpolation());
+        assertTrue(cMut.supportsEasingPreset());
+        assertTrue(cMut.supportsFrameStep());
+        assertTrue(cMut.supportsHandleTools());
+        assertTrue(cMut.readOnlyReason().isEmpty());
+
+        final AnimationIntervalCapabilities cImmut = projectedAttr(
+                        core, host, immutableFloat, host.track1, AnimationAttributeKind.FLOAT, true, true)
+                .intervalCapabilities();
+        assertFalse(cImmut.supportsInterpolation());
+        assertTrue(cImmut.readOnlyReason().isPresent());
+
+        final AnimationIntervalCapabilities cInt = projectedAttr(
+                        core, host, intAttr, host.track1, AnimationAttributeKind.INTEGER, true, true)
+                .intervalCapabilities();
+        assertFalse(cInt.supportsEasingPreset());
+        assertTrue(cInt.readOnlyReason().isPresent());
+
+        final AnimationIntervalCapabilities cLocked = projectedAttr(
+                        core, host, lockedFloat, host.track1, AnimationAttributeKind.FLOAT, true, false)
+                .intervalCapabilities();
+        assertFalse(cLocked.supportsHandleTools());
+        assertTrue(cLocked.readOnlyReason().isPresent());
+    }
+
+    private static EditorTimelineProjections.ProjectedScene scene(
+            final EditorTimelineAccessCore core, final FakeHost host, final List<AnimationTrack> tracks) {
+        return new EditorTimelineProjections.ProjectedScene(
+                core,
+                null,
+                host.sceneSource,
+                host.fileContent,
+                "Scene1",
+                "scene-1",
+                Optional.empty(),
+                Map.of(),
+                0,
+                120,
+                30.0,
+                1920,
+                1080,
+                false,
+                0,
+                120,
+                tracks);
+    }
+
+    private static EditorTimelineProjections.ProjectedAttribute projectedAttr(
+            final EditorTimelineAccessCore core,
+            final FakeHost host,
+            final FakeAttr nativeAttr,
+            final Object trackSource,
+            final AnimationAttributeKind kind,
+            final boolean active,
+            final boolean editable) {
+        return new EditorTimelineProjections.ProjectedAttribute(
+                core,
+                nativeAttr,
+                trackSource,
+                host.sceneSource,
+                host.fileContent,
+                nativeAttr.guid,
+                nativeAttr.guid,
+                nativeAttr.guid,
+                "effect-1",
+                Optional.empty(),
+                Optional.empty(),
+                kind,
+                active,
+                editable,
+                List.of(),
+                false);
+    }
+
+    private static AnimationTrack stubTrack(final String guid, final List<AnimationAttribute> attrs) {
+        return new AnimationTrack() {
+            @Override
+            public String guid() {
+                return guid;
+            }
+
+            @Override
+            public String name() {
+                return guid;
+            }
+
+            @Override
+            public AnimationTrackKind kind() {
+                return AnimationTrackKind.LIVE2D_MODEL;
+            }
+
+            @Override
+            public int startFrame() {
+                return 0;
+            }
+
+            @Override
+            public int durationFrames() {
+                return 120;
+            }
+
+            @Override
+            public List<Integer> keyframeFrames() {
+                return List.of();
+            }
+
+            @Override
+            public boolean visible() {
+                return true;
+            }
+
+            @Override
+            public boolean editable() {
+                return true;
+            }
+
+            @Override
+            public boolean muted() {
+                return false;
+            }
+
+            @Override
+            public boolean repeat() {
+                return false;
+            }
+
+            @Override
+            public List<AnimationTrack> children() {
+                return List.of();
+            }
+
+            @Override
+            public List<AnimationAttribute> attributes() {
+                return attrs;
+            }
+
+            @Override
+            public Optional<String> linkedModelGuid() {
+                return Optional.empty();
+            }
+
+            @Override
+            public Optional<String> linkedSceneGuid() {
+                return Optional.empty();
+            }
+        };
+    }
+
+    private static EditorTimelineAccessCore core(final FakeHost host) {
+        FakeHost.current = host;
+        final List<StaticSelector> selectors = new ArrayList<>();
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-model.scene-document.class", EditorTestFixtures.internal(FakeSceneDocument.class)));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.file-content.scene-document",
+                FakeFileContent.class,
+                "sceneDocument",
+                "(" + EditorTestFixtures.type(FakeSceneSource.class) + ")"
+                        + EditorTestFixtures.type(FakeSceneDocument.class)));
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-model.animation-file-content.class",
+                EditorTestFixtures.internal(FakeFileContent.class)));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.animation-file-content.scene-docs",
+                FakeFileContent.class,
+                "sceneDocs",
+                "()Ljava/util/List;"));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.scene-document.scene-source",
+                FakeSceneDocument.class,
+                "sceneSource",
+                "()" + EditorTestFixtures.type(FakeSceneSource.class)));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.scene-document.current-edit-mode",
+                FakeSceneDocument.class,
+                "editMode",
+                "()" + EditorTestFixtures.type(FakeEditMode.class)));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.scene-document.complete-pack",
+                FakeSceneDocument.class,
+                "completePack",
+                "()" + EditorTestFixtures.type(FakeCompletePack.class)));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.scene-document.update-modified",
+                FakeSceneDocument.class,
+                "updateModified",
+                "()V"));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.edit-mode-base.begin",
+                FakeEditMode.class,
+                "begin",
+                "(Ljava/lang/String;)" + EditorTestFixtures.type(FakeGroupUndo.class)));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.edit-mode-base.end", FakeEditMode.class, "end", "(ZLjava/lang/Object;)Z"));
+        selectors.add(StaticSelector.constructor(
+                "cubism.editor-model.simple-undo.create",
+                EditorTestFixtures.internal(FakeSimpleUndo.class),
+                "(Ljava/lang/String;Ljava/lang/Object;Ljava/lang/Object;)V",
+                StaticSelector.ACCESS_PUBLIC));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.undo.add",
+                FakeGroupUndo.class,
+                "add",
+                "(" + EditorTestFixtures.type(FakeUndo.class) + "Z)Z"));
+        selectors.add(
+                EditorTestFixtures.method("cubism.editor-model.undo.group-undo", FakeGroupUndo.class, "undo", "()V"));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.undo.add-listener",
+                FakeUndo.class,
+                "addListener",
+                "(" + EditorTestFixtures.type(FakeUndoListener.class) + ")Z"));
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-model.undo-listener.class", EditorTestFixtures.internal(FakeUndoListener.class)));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.complete-pack.update-project", FakeCompletePack.class, "updateProject", "()V"));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.complete-pack.repaint-canvas", FakeCompletePack.class, "repaint", "(Z)V"));
+
+        // Attribute & sequence selectors
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-model.attr.class", EditorTestFixtures.internal(FakeAttr.class)));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.attr.track", FakeAttr.class, "track", "()Ljava/lang/Object;"));
+        selectors.add(
+                EditorTestFixtures.method("cubism.editor-model.attr.editable", FakeAttr.class, "editable", "()Z"));
+        selectors.add(
+                EditorTestFixtures.method("cubism.editor-model.attr.key-frames", FakeAttr.class, "keyFrames", "()[I"));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.attr.value-at", FakeAttr.class, "valueAt", "(I)Ljava/lang/Object;"));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.attr.value", FakeAttr.class, "valueAt", "(I)Ljava/lang/Object;"));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.attr.set-value-auto", FakeAttr.class, "setValueAuto", "(ID)V"));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.attr-i.set-value-auto", FakeAttr.class, "setValueAuto", "(ID)V"));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.attr-pt.set-value-auto", FakeAttr.class, "setPointAuto", "(IFF)V"));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.attr.remove-value-auto", FakeAttr.class, "removeValueAuto", "(I)V"));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.attr-f.value-data", FakeAttr.class, "valueData", "()Ljava/lang/Object;"));
+        selectors.add(
+                EditorTestFixtures.method("cubism.editor-model.attr-f.read-only", FakeAttr.class, "readOnly", "()Z"));
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-model.mutable-sequence.class", EditorTestFixtures.internal(FakeMutableSequence.class)));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.mutable-sequence.set-curve-type",
+                FakeMutableSequence.class,
+                "setCurveType",
+                "(I" + EditorTestFixtures.type(FakeCurveType.class) + ")V"));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.mutable-sequence.curve-type",
+                FakeMutableSequence.class,
+                "curveType",
+                "(I)" + EditorTestFixtures.type(FakeCurveType.class)));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.mutable-sequence.point",
+                FakeMutableSequence.class,
+                "point",
+                "(I)" + EditorTestFixtures.type(FakeBezierPoint.class)));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.mutable-sequence.force-update", FakeMutableSequence.class, "forceUpdate", "()V"));
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-model.bezier-point.class", EditorTestFixtures.internal(FakeBezierPoint.class)));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.bezier-point.prev",
+                FakeBezierPoint.class,
+                "prev",
+                "()" + EditorTestFixtures.type(FakeCtrlPoint.class)));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.bezier-point.next",
+                FakeBezierPoint.class,
+                "next",
+                "()" + EditorTestFixtures.type(FakeCtrlPoint.class)));
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-model.bezier-ctrl-point.class", EditorTestFixtures.internal(FakeCtrlPoint.class)));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.bezier-ctrl-point.pos", FakeCtrlPoint.class, "pos", "()F"));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.bezier-ctrl-point.value", FakeCtrlPoint.class, "value", "()D"));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.bezier-ctrl-point.corner", FakeCtrlPoint.class, "corner", "()Z"));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.bezier-ctrl-point.set-pos", FakeCtrlPoint.class, "setPos", "(F)V"));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.bezier-ctrl-point.set-value", FakeCtrlPoint.class, "setValue", "(D)V"));
+        selectors.add(EditorTestFixtures.method(
+                "cubism.editor-model.bezier-ctrl-point.set-corner", FakeCtrlPoint.class, "setCorner", "(Z)V"));
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-model.curve-type.class", EditorTestFixtures.internal(FakeCurveType.class)));
+        final String curveTypeOwner = EditorTestFixtures.internal(FakeCurveType.class);
+        final String curveTypeDesc = EditorTestFixtures.type(FakeCurveType.class);
+        final int enumFieldFlags = StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC;
+        selectors.add(StaticSelector.field(
+                "cubism.editor-model.curve-type.linear", curveTypeOwner, "LINEAR", curveTypeDesc, enumFieldFlags));
+        selectors.add(StaticSelector.field(
+                "cubism.editor-model.curve-type.bezier", curveTypeOwner, "BEZIER", curveTypeDesc, enumFieldFlags));
+        selectors.add(StaticSelector.field(
+                "cubism.editor-model.curve-type.smooth", curveTypeOwner, "SMOOTH", curveTypeDesc, enumFieldFlags));
+        selectors.add(StaticSelector.field(
+                "cubism.editor-model.curve-type.step", curveTypeOwner, "STEP", curveTypeDesc, enumFieldFlags));
+        selectors.add(StaticSelector.field(
+                "cubism.editor-model.curve-type.inverse-step",
+                curveTypeOwner,
+                "INVERSE_STEP",
+                curveTypeDesc,
+                enumFieldFlags));
+        selectors.add(StaticSelector.classSelector(
+                "cubism.editor-model.vector2.class", EditorTestFixtures.internal(FakeVector2.class)));
+        selectors.add(EditorTestFixtures.method("cubism.editor-model.vector2.x", FakeVector2.class, "x", "()F"));
+        selectors.add(EditorTestFixtures.method("cubism.editor-model.vector2.y", FakeVector2.class, "y", "()F"));
+
+        for (final String alias : EditorAnimationTimelineEditSelectorContract.WRITE_REQUIRED_ALIASES) {
+            if (selectors.stream().noneMatch(s -> s.alias().equals(alias))) {
+                selectors.add(StaticSelector.classSelector(alias, EditorTestFixtures.internal(Object.class)));
+            }
+        }
+
+        final VerifiedMemberResolver resolver = TestVerifiedResolvers.create(
+                "5.3.05",
+                EditorAnimationTimelineEditSelectorContract.ADAPTER_SLICE_ID,
+                Set.of(EditorAnimationTimelineEditSelectorContract.WRITE_CAPABILITY_ID),
+                selectors,
+                EditorTimelineKeyframeBatchTest.class.getClassLoader());
+        return new EditorTimelineAccessCore(resolver, (id, m) -> {}, "model-1", new Object(), null);
+    }
+
+    public enum FakeCurveType {
+        LINEAR,
+        BEZIER,
+        SMOOTH,
+        STEP,
+        INVERSE_STEP
+    }
+
+    public static final class FakeVector2 {
+        final float x;
+        final float y;
+
+        public FakeVector2(final float x, final float y) {
+            this.x = x;
+            this.y = y;
+        }
+
+        public float x() {
+            return x;
+        }
+
+        public float y() {
+            return y;
+        }
+    }
+
+    public static final class FakeCtrlPoint {
+        float pos;
+        double value;
+        boolean corner;
+
+        public float pos() {
+            return pos;
+        }
+
+        public double value() {
+            return value;
+        }
+
+        public boolean corner() {
+            return corner;
+        }
+
+        public void setPos(final float pos) {
+            this.pos = pos;
+        }
+
+        public void setValue(final double value) {
+            this.value = value;
+        }
+
+        public void setCorner(final boolean corner) {
+            this.corner = corner;
+        }
+    }
+
+    public static final class FakeBezierPoint {
+        final FakeCtrlPoint prev = new FakeCtrlPoint();
+        final FakeCtrlPoint next = new FakeCtrlPoint();
+
+        public FakeCtrlPoint prev() {
+            return prev;
+        }
+
+        public FakeCtrlPoint next() {
+            return next;
+        }
+    }
+
+    public static final class FakeMutableSequence {
+        final Map<Integer, FakeCurveType> curveTypes = new TreeMap<>();
+        final Map<Integer, FakeBezierPoint> points = new TreeMap<>();
+        int forceUpdateCalls = 0;
+
+        public void setCurveType(final int frame, final FakeCurveType type) {
+            curveTypes.put(frame, type);
+        }
+
+        public FakeCurveType curveType(final int frame) {
+            return curveTypes.getOrDefault(frame, FakeCurveType.LINEAR);
+        }
+
+        public FakeBezierPoint point(final int frame) {
+            return points.get(frame);
+        }
+
+        public void forceUpdate() {
+            forceUpdateCalls++;
+        }
+    }
+
+    public static final class FakeAttr {
+        final String guid;
+        final Object track;
+        final boolean editable;
+        final FakeMutableSequence sequence;
+        final Map<Integer, Double> scalarValues = new TreeMap<>();
+        final Map<Integer, FakeVector2> pointValues = new TreeMap<>();
+        boolean dropWrites;
+
+        FakeAttr(final String guid, final Object track, final boolean editable, final boolean mutableSequence) {
+            this.guid = guid;
+            this.track = track;
+            this.editable = editable;
+            this.sequence = mutableSequence ? new FakeMutableSequence() : null;
+        }
+
+        public Object track() {
+            return track;
+        }
+
+        public boolean editable() {
+            return editable;
+        }
+
+        public boolean readOnly() {
+            return !editable;
+        }
+
+        public Object valueData() {
+            return sequence;
+        }
+
+        public int[] keyFrames() {
+            final Set<Integer> all = new java.util.TreeSet<>();
+            all.addAll(scalarValues.keySet());
+            all.addAll(pointValues.keySet());
+            return all.stream().mapToInt(Integer::intValue).toArray();
+        }
+
+        public Object valueAt(final int frame) {
+            if (pointValues.containsKey(frame)) {
+                return pointValues.get(frame);
+            }
+            return scalarValues.get(frame);
+        }
+
+        public void setValueAuto(final int frame, final double value) {
+            if (dropWrites) {
+                return;
+            }
+            scalarValues.put(frame, value);
+            if (sequence != null) {
+                sequence.points.computeIfAbsent(frame, ignored -> new FakeBezierPoint());
+                sequence.curveTypes.putIfAbsent(frame, FakeCurveType.LINEAR);
+            }
+        }
+
+        public void setPointAuto(final int frame, final float x, final float y) {
+            if (dropWrites) {
+                return;
+            }
+            pointValues.put(frame, new FakeVector2(x, y));
+        }
+
+        public void removeValueAuto(final int frame) {
+            if (dropWrites) {
+                return;
+            }
+            scalarValues.remove(frame);
+            pointValues.remove(frame);
+            if (sequence != null) {
+                sequence.points.remove(frame);
+                sequence.curveTypes.remove(frame);
+            }
+        }
+    }
+
+    static final class FakeHost {
+        static FakeHost current;
+        final List<String> events = new ArrayList<>();
+        final FakeSceneSource sceneSource = new FakeSceneSource();
+        final FakeSceneDocument sceneDoc = new FakeSceneDocument(events, sceneSource);
+        final FakeFileContent fileContent = new FakeFileContent(sceneDoc);
+        final Object track1 = new Object();
+        final Object track2 = new Object();
+
+        FakeAttr createAttr(
+                final String guid, final Object track, final boolean editable, final boolean mutableSequence) {
+            return new FakeAttr(guid, track, editable, mutableSequence);
+        }
+    }
+
+    public static final class FakeFileContent {
+        private final FakeSceneDocument doc;
+
+        FakeFileContent(final FakeSceneDocument doc) {
+            this.doc = doc;
+        }
+
+        public FakeSceneDocument sceneDocument(final FakeSceneSource src) {
+            return doc;
+        }
+
+        public List<FakeSceneDocument> sceneDocs() {
+            return List.of(doc);
+        }
+    }
+
+    public static final class FakeSceneSource {}
+
+    public interface FakeUndoListener {
+        void onUndo();
+    }
+
+    public static class FakeUndo {
+        public boolean addListener(final FakeUndoListener listener) {
+            FakeHost.current.events.add("undo.addListener");
+            return true;
+        }
+
+        public void undo() {}
+    }
+
+    public static final class FakeSimpleUndo extends FakeUndo {
+        public FakeSimpleUndo(final String label, final Object target, final Object copier) {
+            FakeHost.current.events.add("simpleUndo:" + label);
+        }
+    }
+
+    public static final class FakeGroupUndo extends FakeUndo {
+        private final List<String> events;
+
+        FakeGroupUndo(final List<String> events) {
+            this.events = events;
+        }
+
+        public boolean add(final FakeUndo entry, final boolean flag) {
+            events.add("undo.add");
+            return true;
+        }
+
+        @Override
+        public void undo() {
+            events.add("groupUndo.undo");
+        }
+    }
+
+    public static final class FakeEditMode {
+        private final List<String> events;
+
+        FakeEditMode(final List<String> events) {
+            this.events = events;
+        }
+
+        public FakeGroupUndo begin(final String label) {
+            events.add("begin:" + label);
+            return new FakeGroupUndo(events);
+        }
+
+        public boolean end(final boolean abort, final Object ignored) {
+            events.add("end:" + abort);
+            return true;
+        }
+    }
+
+    public static final class FakeCompletePack {
+        private final List<String> events;
+
+        FakeCompletePack(final List<String> events) {
+            this.events = events;
+        }
+
+        public void updateProject() {
+            events.add("updateProject");
+        }
+
+        public void repaint(final boolean force) {
+            events.add("repaint:" + force);
+        }
+    }
+
+    public static final class FakeSceneDocument {
+        private final List<String> events;
+        private final FakeSceneSource sceneSource;
+        private final FakeEditMode editMode;
+        private final FakeCompletePack completePack;
+
+        FakeSceneDocument(final List<String> events, final FakeSceneSource sceneSource) {
+            this.events = events;
+            this.sceneSource = sceneSource;
+            this.editMode = new FakeEditMode(events);
+            this.completePack = new FakeCompletePack(events);
+        }
+
+        public FakeSceneSource sceneSource() {
+            return sceneSource;
+        }
+
+        public FakeEditMode editMode() {
+            return editMode;
+        }
+
+        public FakeCompletePack completePack() {
+            return completePack;
+        }
+
+        public void updateModified() {
+            events.add("updateModified");
+        }
+    }
+}

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -25,12 +26,9 @@ public final class ImageCacheListFastBridge {
     private static final MethodType SET_SLOT_TYPE = MethodType.methodType(void.class, Object.class, int.class);
     private static final MethodType ENTRY_REF_TYPE = MethodType.methodType(SoftReference.class, Object.class);
 
-    private static final ClassValue<HostOps> HOST_OPS_CACHE = new ClassValue<>() {
-        @Override
-        protected HostOps computeValue(final Class<?> type) {
-            return resolveHostOps(type);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<HostOps> HOST_OPS_CACHE = ReflectCaches.perClass(type -> {
+        return resolveHostOps(type);
+    });
 
     private ImageCacheListFastBridge() {}
 

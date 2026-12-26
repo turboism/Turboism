@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.shader;
 
 import dev.turboism.adapter.cubism.optimization.GlFrameLifecycleHooks;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.reflect.ReflectHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -1269,33 +1270,24 @@ public final class NativeShaderUniformBridge {
         }
     }
 
-    private static final ClassValue<GlAccess> GL = new ClassValue<>() {
-        @Override
-        protected GlAccess computeValue(final Class<?> type) {
-            return new GlAccess(
-                    unreflectHandle(type, METHOD_GL_GET_UNIFORM_LOCATION, GL_QUERY_TYPE, int.class, String.class),
-                    unreflectHandle(type, METHOD_GET_CONTEXT, OBJ_UNARY_TYPE));
-        }
-    };
+    private static final ReflectCaches.PerClassCache<GlAccess> GL = ReflectCaches.perClass(type -> {
+        return new GlAccess(
+                unreflectHandle(type, METHOD_GL_GET_UNIFORM_LOCATION, GL_QUERY_TYPE, int.class, String.class),
+                unreflectHandle(type, METHOD_GET_CONTEXT, OBJ_UNARY_TYPE));
+    });
 
-    private static final ClassValue<ContextAccess> CONTEXT = new ClassValue<>() {
-        @Override
-        protected ContextAccess computeValue(final Class<?> type) {
-            return new ContextAccess(
-                    unreflectHandle(type, METHOD_GET_HANDLE, LONG_UNARY_TYPE),
-                    unreflectHandle(type, METHOD_IS_CREATED, BOOL_UNARY_TYPE),
-                    unreflectHandle(type, METHOD_GET_CURRENT, OBJ_ZERO_TYPE));
-        }
-    };
+    private static final ReflectCaches.PerClassCache<ContextAccess> CONTEXT = ReflectCaches.perClass(type -> {
+        return new ContextAccess(
+                unreflectHandle(type, METHOD_GET_HANDLE, LONG_UNARY_TYPE),
+                unreflectHandle(type, METHOD_IS_CREATED, BOOL_UNARY_TYPE),
+                unreflectHandle(type, METHOD_GET_CURRENT, OBJ_ZERO_TYPE));
+    });
 
-    private static final ClassValue<ShaderAccess> SHADER = new ClassValue<>() {
-        @Override
-        protected ShaderAccess computeValue(final Class<?> type) {
-            return new ShaderAccess(
-                    unreflectHandle(type, METHOD_GET_GL_PROGRAM_ID, INT_UNARY_TYPE),
-                    unreflectHandle(type, METHOD_GET_UNIFORM_MAP, OBJ_UNARY_TYPE));
-        }
-    };
+    private static final ReflectCaches.PerClassCache<ShaderAccess> SHADER = ReflectCaches.perClass(type -> {
+        return new ShaderAccess(
+                unreflectHandle(type, METHOD_GET_GL_PROGRAM_ID, INT_UNARY_TYPE),
+                unreflectHandle(type, METHOD_GET_UNIFORM_MAP, OBJ_UNARY_TYPE));
+    });
 
     private static RuntimeException wrapOrRethrow(final Throwable failure) {
         if (failure instanceof RuntimeException runtime) {
