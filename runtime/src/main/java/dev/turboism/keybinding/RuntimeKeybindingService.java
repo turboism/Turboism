@@ -349,106 +349,27 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
     }
 
     @Override
-    public void importProfileJson(final String json) {
-        if (json == null || json.isBlank()) {
-            throw new IllegalArgumentException("keybinding profile JSON must not be blank");
-        }
-        if (json.getBytes(StandardCharsets.UTF_8).length > KeybindingService.MAX_PROFILE_BYTES) {
-            throw new IllegalArgumentException(
-                    "keybinding profile exceeds " + KeybindingService.MAX_PROFILE_BYTES + " bytes");
-        }
-        final ProfileDocument document;
-        try {
-            document = PROFILE_READER.readValue(json, ProfileDocument.class);
-        } catch (JsonProcessingException failure) {
-            throw new IllegalArgumentException(
-                    "invalid keybinding profile JSON: " + failure.getOriginalMessage(), failure);
-        }
-        if (document == null) {
-            throw new IllegalArgumentException("keybinding profile JSON must be an object");
-        }
-        if (document.version() == null || document.version() != PROFILE_VERSION) {
-            throw new IllegalArgumentException("unsupported keybinding profile version: " + document.version());
-        }
-
-        final Map<String, String> validatedPluginStates = new TreeMap<>();
-        if (document.pluginStates() != null) {
-            for (final Map.Entry<String, String> entry : document.pluginStates().entrySet()) {
-                final String rawKey = entry.getKey();
-                final String rawValue = entry.getValue();
-                if (rawKey == null || rawKey.isBlank() || rawValue == null || rawValue.isBlank()) {
-                    throw new IllegalArgumentException("invalid plugin binding entry: " + rawKey);
-                }
-                final String decodedKey = KeybindingStore.decodePluginKey(rawKey);
-                final KeybindingTable.Binding binding = KeybindingTable.decodeBinding(rawValue.trim());
-                if (binding.state() != KeybindingTable.State.UNSET) {
-                    validatedPluginStates.put(decodedKey, encodeState(binding.state(), binding.stroke()));
-                }
-            }
-        }
-
-        final Map<String, KeybindingTable.Binding> validatedNativeStates = new TreeMap<>();
-        if (document.nativeStates() != null) {
-            for (final Map.Entry<String, String> entry : document.nativeStates().entrySet()) {
-                final String id = entry.getKey();
-                final String rawValue = entry.getValue();
-                if (id == null || id.isBlank() || rawValue == null || rawValue.isBlank()) {
-                    throw new IllegalArgumentException("invalid native binding entry: " + id);
-                }
-                final KeybindingTable.Binding binding = KeybindingTable.decodeBinding(rawValue.trim());
-                if (binding.state() != KeybindingTable.State.UNSET) {
-                    validatedNativeStates.put(id, binding);
-                }
-            }
-        }
-
-        final Map<String, String> validatedNativeOverrides = new TreeMap<>();
-        if (document.nativeKeyOverrides() != null) {
-            for (final Map.Entry<String, String> entry :
-                    document.nativeKeyOverrides().entrySet()) {
-                final String id = entry.getKey();
-                final String rawStroke = entry.getValue();
-                if (id == null || id.isBlank() || rawStroke == null || rawStroke.isBlank()) {
-                    throw new IllegalArgumentException("invalid native key override entry: " + id);
-                }
-                validatedNativeOverrides.put(id, KeyStrokeCodec.display(rawStroke));
-            }
-        }
-
-        final List<KeybindingStore.CustomNative> validatedCustoms = new ArrayList<>();
-        final Set<String> customIds = new LinkedHashSet<>();
-        if (document.customs() != null) {
-            for (final ProfileCustomNative custom : document.customs()) {
-                if (custom == null) {
-                    throw new IllegalArgumentException("custom native entry must not be null");
-                }
-                if (custom.id() == null || custom.id().isBlank()) {
-                    throw new IllegalArgumentException("custom native entry id must not be blank");
-                }
-                if (custom.label() == null || custom.label().isBlank()) {
-                    throw new IllegalArgumentException("custom native entry label must not be blank: " + custom.id());
-                }
-                if (!customIds.add(custom.id())) {
-                    throw new IllegalArgumentException("duplicate custom native entry id: " + custom.id());
-                }
-                final String normalizedStroke = KeyStrokeCodec.display(custom.nativeStroke());
-                validatedCustoms.add(new KeybindingStore.CustomNative(
-                        custom.id(), custom.label().trim(), normalizedStroke, custom.order()));
-            }
-            validatedCustoms.sort(Comparator.comparingInt(KeybindingStore.CustomNative::order)
-                    .thenComparing(KeybindingStore.CustomNative::id));
-        }
-
+    public ProfileImportPreview previewImportProfileJson(final String json) {
+        final ValidatedProfile validated = parseAndValidateProfile(json);
         synchronized (lock) {
-            for (final KeybindingStore.CustomNative custom : validatedCustoms) {
-                if (catalogStrokes.containsKey(custom.id())) {
-                    throw new IllegalArgumentException(
-                            "custom native entry id collides with built-in row: " + custom.id());
-                }
-            }
+            validateNoBuiltinCollisionLocked(validated.customs());
+            final KeybindingStore.Snapshot current = currentSnapshot();
+            final List<BindingChange> pluginChanges = computePluginChangesLocked(current, validated);
+            final List<BindingChange> nativeChanges = computeNativeChangesLocked(current, validated);
+            final List<BindingChange> customNativeChanges = computeCustomNativeChangesLocked(current, validated);
+            final int predictedConflicts = simulateConflictsLocked(validated);
+            return new ProfileImportPreview(pluginChanges, nativeChanges, customNativeChanges, predictedConflicts);
+        }
+    }
+
+    @Override
+    public void importProfileJson(final String json) {
+        final ValidatedProfile validated = parseAndValidateProfile(json);
+        synchronized (lock) {
+            validateNoBuiltinCollisionLocked(validated.customs());
             resetAllLocked();
             int order = 0;
-            for (final KeybindingStore.CustomNative custom : validatedCustoms) {
+            for (final KeybindingStore.CustomNative custom : validated.customs()) {
                 table.putNativeRow(new KeybindingTable.NativeRow(
                         custom.id(),
                         custom.label(),
@@ -458,7 +379,7 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
                         true,
                         order++));
             }
-            validatedNativeOverrides.forEach((id, stroke) -> {
+            validated.nativeKeyOverrides().forEach((id, stroke) -> {
                 if (!table.nativeRows().containsKey(id)) {
                     diagnostic.accept("keybindings: imported native key override for unknown row " + id);
                     return;
@@ -470,16 +391,365 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
                     nativeOverrides.add(id);
                 }
             });
-            validatedNativeStates.forEach((id, binding) -> {
+            validated.nativeStates().forEach((id, binding) -> {
                 if (!table.nativeRows().containsKey(id)) {
                     diagnostic.accept("keybindings: imported native binding for unknown row " + id);
                     return;
                 }
                 table.setNativeBinding(id, binding.state(), binding.stroke());
             });
-            table.restorePluginBindings(validatedPluginStates);
+            table.restorePluginBindings(validated.pluginStates());
         }
         persist();
+    }
+
+    private ValidatedProfile parseAndValidateProfile(final String json) {
+        if (json == null || json.isBlank()) {
+            throw new ProfileValidationException(
+                    ProfileValidationError.BLANK_CONTENT, "keybinding profile JSON must not be blank");
+        }
+        if (json.getBytes(StandardCharsets.UTF_8).length > KeybindingService.MAX_PROFILE_BYTES) {
+            throw new ProfileValidationException(
+                    ProfileValidationError.TOO_LARGE,
+                    "keybinding profile exceeds " + KeybindingService.MAX_PROFILE_BYTES + " bytes");
+        }
+        final ProfileDocument document;
+        try {
+            document = PROFILE_READER.readValue(json, ProfileDocument.class);
+        } catch (JsonProcessingException failure) {
+            throw new ProfileValidationException(
+                    ProfileValidationError.INVALID_JSON,
+                    "invalid keybinding profile JSON: " + failure.getOriginalMessage(),
+                    failure);
+        }
+        if (document == null) {
+            throw new ProfileValidationException(
+                    ProfileValidationError.INVALID_JSON, "keybinding profile JSON must be an object");
+        }
+        if (document.version() == null || document.version() != PROFILE_VERSION) {
+            throw new ProfileValidationException(
+                    ProfileValidationError.UNSUPPORTED_VERSION,
+                    "unsupported keybinding profile version: " + document.version());
+        }
+
+        final Map<String, String> validatedPluginStates = new TreeMap<>();
+        if (document.pluginStates() != null) {
+            for (final Map.Entry<String, String> entry : document.pluginStates().entrySet()) {
+                final String rawKey = entry.getKey();
+                final String rawValue = entry.getValue();
+                if (rawKey == null || rawKey.isBlank() || rawValue == null || rawValue.isBlank()) {
+                    throw new ProfileValidationException(
+                            ProfileValidationError.INVALID_ENTRY, "invalid plugin binding entry: " + rawKey);
+                }
+                try {
+                    final String decodedKey = KeybindingStore.decodePluginKey(rawKey);
+                    final KeybindingTable.Binding binding = KeybindingTable.decodeBinding(rawValue.trim());
+                    if (binding.state() != KeybindingTable.State.UNSET) {
+                        validatedPluginStates.put(decodedKey, encodeState(binding.state(), binding.stroke()));
+                    }
+                } catch (IllegalArgumentException invalid) {
+                    throw new ProfileValidationException(
+                            ProfileValidationError.INVALID_ENTRY, "invalid plugin binding entry: " + rawKey, invalid);
+                }
+            }
+        }
+
+        final Map<String, KeybindingTable.Binding> validatedNativeStates = new TreeMap<>();
+        if (document.nativeStates() != null) {
+            for (final Map.Entry<String, String> entry : document.nativeStates().entrySet()) {
+                final String id = entry.getKey();
+                final String rawValue = entry.getValue();
+                if (id == null || id.isBlank() || rawValue == null || rawValue.isBlank()) {
+                    throw new ProfileValidationException(
+                            ProfileValidationError.INVALID_ENTRY, "invalid native binding entry: " + id);
+                }
+                try {
+                    final KeybindingTable.Binding binding = KeybindingTable.decodeBinding(rawValue.trim());
+                    if (binding.state() != KeybindingTable.State.UNSET) {
+                        validatedNativeStates.put(id, binding);
+                    }
+                } catch (IllegalArgumentException invalid) {
+                    throw new ProfileValidationException(
+                            ProfileValidationError.INVALID_ENTRY, "invalid native binding entry: " + id, invalid);
+                }
+            }
+        }
+
+        final Map<String, String> validatedNativeOverrides = new TreeMap<>();
+        if (document.nativeKeyOverrides() != null) {
+            for (final Map.Entry<String, String> entry :
+                    document.nativeKeyOverrides().entrySet()) {
+                final String id = entry.getKey();
+                final String rawStroke = entry.getValue();
+                if (id == null || id.isBlank() || rawStroke == null || rawStroke.isBlank()) {
+                    throw new ProfileValidationException(
+                            ProfileValidationError.INVALID_ENTRY, "invalid native key override entry: " + id);
+                }
+                try {
+                    validatedNativeOverrides.put(id, KeyStrokeCodec.display(rawStroke));
+                } catch (IllegalArgumentException invalid) {
+                    throw new ProfileValidationException(
+                            ProfileValidationError.INVALID_ENTRY, "invalid native key override entry: " + id, invalid);
+                }
+            }
+        }
+
+        final List<KeybindingStore.CustomNative> validatedCustoms = new ArrayList<>();
+        final Set<String> customIds = new LinkedHashSet<>();
+        if (document.customs() != null) {
+            for (final ProfileCustomNative custom : document.customs()) {
+                if (custom == null) {
+                    throw new ProfileValidationException(
+                            ProfileValidationError.INVALID_ENTRY, "custom native entry must not be null");
+                }
+                if (custom.id() == null || custom.id().isBlank()) {
+                    throw new ProfileValidationException(
+                            ProfileValidationError.INVALID_ENTRY, "custom native entry id must not be blank");
+                }
+                if (custom.label() == null || custom.label().isBlank()) {
+                    throw new ProfileValidationException(
+                            ProfileValidationError.INVALID_ENTRY,
+                            "custom native entry label must not be blank: " + custom.id());
+                }
+                if (!customIds.add(custom.id())) {
+                    throw new ProfileValidationException(
+                            ProfileValidationError.INVALID_ENTRY, "duplicate custom native entry id: " + custom.id());
+                }
+                final String normalizedStroke;
+                try {
+                    normalizedStroke = KeyStrokeCodec.display(custom.nativeStroke());
+                } catch (IllegalArgumentException invalid) {
+                    throw new ProfileValidationException(
+                            ProfileValidationError.INVALID_ENTRY,
+                            "invalid custom native stroke for " + custom.id(),
+                            invalid);
+                }
+                validatedCustoms.add(new KeybindingStore.CustomNative(
+                        custom.id(), custom.label().trim(), normalizedStroke, custom.order()));
+            }
+            validatedCustoms.sort(Comparator.comparingInt(KeybindingStore.CustomNative::order)
+                    .thenComparing(KeybindingStore.CustomNative::id));
+        }
+
+        return new ValidatedProfile(
+                Map.copyOf(validatedPluginStates),
+                Map.copyOf(validatedNativeStates),
+                Map.copyOf(validatedNativeOverrides),
+                List.copyOf(validatedCustoms));
+    }
+
+    private void validateNoBuiltinCollisionLocked(final List<KeybindingStore.CustomNative> customs) {
+        for (final KeybindingStore.CustomNative custom : customs) {
+            if (catalogStrokes.containsKey(custom.id())) {
+                throw new ProfileValidationException(
+                        ProfileValidationError.BUILTIN_ROW_ID_CONFLICT,
+                        "custom native entry id collides with built-in row: " + custom.id());
+            }
+        }
+    }
+
+    private List<BindingChange> computePluginChangesLocked(
+            final KeybindingStore.Snapshot current, final ValidatedProfile validated) {
+        final Set<String> keys = new java.util.TreeSet<>();
+        keys.addAll(current.pluginStates().keySet());
+        keys.addAll(validated.pluginStates().keySet());
+        final List<BindingChange> changes = new ArrayList<>();
+        for (final String key : keys) {
+            final String cur = current.pluginStates().getOrDefault(key, "");
+            final String inc = validated.pluginStates().getOrDefault(key, "");
+            if (cur.equals(inc)) {
+                continue;
+            }
+            final ChangeKind kind =
+                    cur.isEmpty() ? ChangeKind.ADDED : (inc.isEmpty() ? ChangeKind.REMOVED : ChangeKind.MODIFIED);
+            changes.add(new BindingChange(
+                    Scope.PLUGIN,
+                    KeybindingStore.encodePluginKey(key),
+                    pluginDisplayLabelLocked(key),
+                    kind,
+                    displayEncodedState(cur),
+                    displayEncodedState(inc)));
+        }
+        return changes;
+    }
+
+    private List<BindingChange> computeNativeChangesLocked(
+            final KeybindingStore.Snapshot current, final ValidatedProfile validated) {
+        final Set<String> customIds = new java.util.HashSet<>();
+        for (final KeybindingStore.CustomNative custom : current.customs()) {
+            customIds.add(custom.id());
+        }
+        for (final KeybindingStore.CustomNative custom : validated.customs()) {
+            customIds.add(custom.id());
+        }
+        final Set<String> ids = new java.util.TreeSet<>();
+        ids.addAll(current.nativeStates().keySet());
+        ids.addAll(current.nativeKeyOverrides().keySet());
+        ids.addAll(validated.nativeStates().keySet());
+        ids.addAll(validated.nativeKeyOverrides().keySet());
+        ids.removeAll(customIds);
+
+        final List<BindingChange> changes = new ArrayList<>();
+        for (final String id : ids) {
+            final KeybindingTable.NativeRow existing = table.nativeRows().get(id);
+            if (existing == null || existing.custom()) {
+                continue;
+            }
+            final String curState = current.nativeStates().getOrDefault(id, "");
+            final KeybindingTable.Binding incBinding = validated.nativeStates().get(id);
+            final String incState = incBinding == null ? "" : encodeState(incBinding.state(), incBinding.stroke());
+            final String curOverride = current.nativeKeyOverrides().getOrDefault(id, "");
+            final String incOverride = validated.nativeKeyOverrides().getOrDefault(id, "");
+            if (curState.equals(incState) && curOverride.equals(incOverride)) {
+                continue;
+            }
+            final boolean curEmpty = curState.isEmpty() && curOverride.isEmpty();
+            final boolean incEmpty = incState.isEmpty() && incOverride.isEmpty();
+            final ChangeKind kind = curEmpty ? ChangeKind.ADDED : (incEmpty ? ChangeKind.REMOVED : ChangeKind.MODIFIED);
+            final String label = existing.label().isBlank() ? id : existing.label();
+            changes.add(new BindingChange(
+                    Scope.NATIVE,
+                    id,
+                    label,
+                    kind,
+                    formatNativeChangeValue(curState, curOverride),
+                    formatNativeChangeValue(incState, incOverride)));
+        }
+        return changes;
+    }
+
+    private List<BindingChange> computeCustomNativeChangesLocked(
+            final KeybindingStore.Snapshot current, final ValidatedProfile validated) {
+        final Map<String, KeybindingStore.CustomNative> curMap = new java.util.LinkedHashMap<>();
+        for (final KeybindingStore.CustomNative custom : current.customs()) {
+            curMap.put(custom.id(), custom);
+        }
+        final Map<String, KeybindingStore.CustomNative> incMap = new java.util.LinkedHashMap<>();
+        for (final KeybindingStore.CustomNative custom : validated.customs()) {
+            incMap.put(custom.id(), custom);
+        }
+        final Set<String> ids = new LinkedHashSet<>();
+        ids.addAll(curMap.keySet());
+        ids.addAll(incMap.keySet());
+
+        final List<BindingChange> changes = new ArrayList<>();
+        for (final String id : ids) {
+            final KeybindingStore.CustomNative curCustom = curMap.get(id);
+            final KeybindingStore.CustomNative incCustom = incMap.get(id);
+            final String curState = current.nativeStates().getOrDefault(id, "");
+            final KeybindingTable.Binding incBinding = validated.nativeStates().get(id);
+            final String incState = incBinding == null ? "" : encodeState(incBinding.state(), incBinding.stroke());
+            final String incStroke =
+                    incCustom == null ? "" : validated.nativeKeyOverrides().getOrDefault(id, incCustom.nativeStroke());
+
+            if (curCustom == null && incCustom != null) {
+                changes.add(new BindingChange(
+                        Scope.NATIVE,
+                        id,
+                        incCustom.label(),
+                        ChangeKind.ADDED,
+                        "",
+                        formatCustomNativeValue(incStroke, incState)));
+            } else if (curCustom != null && incCustom == null) {
+                changes.add(new BindingChange(
+                        Scope.NATIVE,
+                        id,
+                        curCustom.label(),
+                        ChangeKind.REMOVED,
+                        formatCustomNativeValue(curCustom.nativeStroke(), curState),
+                        ""));
+            } else if (curCustom != null) {
+                final boolean changed = !curCustom.label().equals(incCustom.label())
+                        || !curCustom.nativeStroke().equals(incStroke)
+                        || !curState.equals(incState);
+                if (changed) {
+                    changes.add(new BindingChange(
+                            Scope.NATIVE,
+                            id,
+                            incCustom.label(),
+                            ChangeKind.MODIFIED,
+                            formatCustomNativeValue(curCustom.nativeStroke(), curState),
+                            formatCustomNativeValue(incStroke, incState)));
+                }
+            }
+        }
+        return changes;
+    }
+
+    private int simulateConflictsLocked(final ValidatedProfile validated) {
+        final KeybindingTable simulation = new KeybindingTable();
+        simulation.setPluginRows(table.pluginRows());
+        for (final KeybindingTable.NativeRow row : table.nativeRows().values()) {
+            if (!row.custom()) {
+                final String baseStroke = catalogStrokes.getOrDefault(row.id(), row.nativeStroke());
+                simulation.putNativeRow(new KeybindingTable.NativeRow(
+                        row.id(), row.label(), baseStroke, KeybindingTable.State.UNSET, "", false, row.order()));
+            }
+        }
+        int order = 0;
+        for (final KeybindingStore.CustomNative custom : validated.customs()) {
+            simulation.putNativeRow(new KeybindingTable.NativeRow(
+                    custom.id(),
+                    custom.label(),
+                    custom.nativeStroke(),
+                    KeybindingTable.State.UNSET,
+                    "",
+                    true,
+                    order++));
+        }
+        validated.nativeKeyOverrides().forEach((id, stroke) -> {
+            if (simulation.nativeRows().containsKey(id)) {
+                simulation.setNativeStroke(id, stroke);
+            }
+        });
+        validated.nativeStates().forEach((id, binding) -> {
+            if (simulation.nativeRows().containsKey(id)) {
+                simulation.setNativeBinding(id, binding.state(), binding.stroke());
+            }
+        });
+        simulation.restorePluginBindings(validated.pluginStates());
+        return simulation.view().conflicted().size();
+    }
+
+    private String pluginDisplayLabelLocked(final String key) {
+        final KeybindingTable.PluginRow row = table.pluginRows().get(key);
+        if (row != null) {
+            final String label = row.label().isBlank() ? row.actionId() : row.label();
+            if (!row.owner().isBlank() && !row.owner().equals(label)) {
+                return row.owner() + ": " + label;
+            }
+            return label;
+        }
+        return KeybindingStore.encodePluginKey(key);
+    }
+
+    private static String displayEncodedState(final String encoded) {
+        if (encoded == null || encoded.isBlank()) {
+            return "";
+        }
+        if (encoded.startsWith("BOUND:")) {
+            return encoded.substring("BOUND:".length());
+        }
+        return encoded;
+    }
+
+    private static String formatNativeChangeValue(final String encodedState, final String strokeOverride) {
+        final String stateText = displayEncodedState(encodedState);
+        if (strokeOverride == null || strokeOverride.isBlank()) {
+            return stateText;
+        }
+        if (stateText.isEmpty()) {
+            return strokeOverride;
+        }
+        return stateText + " (" + strokeOverride + ")";
+    }
+
+    private static String formatCustomNativeValue(final String nativeStroke, final String encodedState) {
+        final String stateText = displayEncodedState(encodedState);
+        if (stateText.isEmpty()) {
+            return nativeStroke;
+        }
+        return stateText + " -> " + nativeStroke;
     }
 
     private void resetAllLocked() {
@@ -833,6 +1103,12 @@ public final class RuntimeKeybindingService implements KeybindingService, AutoCl
     private static boolean isPluginRow(final String rowId) {
         return rowId.startsWith("plugin:");
     }
+
+    private record ValidatedProfile(
+            Map<String, String> pluginStates,
+            Map<String, KeybindingTable.Binding> nativeStates,
+            Map<String, String> nativeKeyOverrides,
+            List<KeybindingStore.CustomNative> customs) {}
 
     private record ProfileDocument(
             Integer version,

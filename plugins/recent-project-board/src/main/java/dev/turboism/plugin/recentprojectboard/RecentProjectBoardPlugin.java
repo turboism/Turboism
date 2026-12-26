@@ -2,12 +2,10 @@ package dev.turboism.plugin.recentprojectboard;
 
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.action.UiActionEvent;
-import dev.turboism.sdk.cubism.ProjectFileOperationResult;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
-import dev.turboism.sdk.cubism.hook.ModelFileHooks;
 import dev.turboism.sdk.cubism.recentfile.RecentFileId;
 import dev.turboism.sdk.cubism.recentfile.RecentFileService;
 import dev.turboism.sdk.cubism.recentfile.RecentFileSummary;
@@ -60,8 +58,7 @@ import java.util.function.Consumer;
  * contract; the provider replays a bounded disk-cache snapshot shortly after startup, which
  * arrives after this subscriber is installed.</p>
  */
-@SuppressWarnings("deprecation") // Retains legacy ModelFileHooks compatibility until migrated to EventBus
-public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFileHooks {
+public final class RecentProjectBoardPlugin implements TurboismPlugin {
 
     static final String PANEL_ID = "recent-project-board.viewport";
     static final String OPEN_ACTION_ID = "recent-project-board.open";
@@ -282,21 +279,6 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
         editorCommands = null;
         uiHost = null;
         uiScheduler = null;
-    }
-
-    @Override
-    public void afterOpenModel(final ProjectFileOperationResult result) {
-        dispatchRefresh();
-    }
-
-    @Override
-    public void afterCreateModel(final ProjectFileOperationResult result) {
-        dispatchRefresh();
-    }
-
-    @Override
-    public void afterCloseModel(final ProjectFileOperationResult result) {
-        dispatchRefresh();
     }
 
     /** Refreshes the board after document-level lifecycle changes, including animation projects. */

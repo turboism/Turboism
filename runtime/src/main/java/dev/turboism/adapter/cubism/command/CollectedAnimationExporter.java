@@ -66,35 +66,93 @@ final class CollectedAnimationExporter {
         this.appInstanceAlias = Objects.requireNonNull(appInstanceAlias, "appInstanceAlias");
     }
 
+    record CollectedAnimationStaging(
+            EditorCommandResult immediateResult,
+            Object clonedAnimation,
+            Object resourceManager,
+            Path target,
+            String can3FileName,
+            EditorCollectedAnimationExportOptions options) {
+        static CollectedAnimationStaging immediate(final EditorCommandResult result) {
+            return new CollectedAnimationStaging(result, null, null, null, null, null);
+        }
+    }
+
     EditorCommandResult export(final ResolvedEditorFileCommand command) {
+        final CollectedAnimationStaging staging = prepareOnEdt(command);
+        if (staging.immediateResult() != null) {
+            return staging.immediateResult();
+        }
+        return executeOffEdt(command, staging);
+    }
+
+    /**
+     * Captures an isolated in-memory clone of the active animation on the Swing EDT so that
+     * all subsequent file copying, {@code .can3} saving, ZIP archiving, and cleanup can run
+     * off the UI thread.
+     */
+    CollectedAnimationStaging prepareOnEdt(final ResolvedEditorFileCommand command) {
         if (!EditorFileUsePointGuard.admit(command).allowed()) {
-            return result(command, EditorCommandResult.Status.REJECTED);
+            return CollectedAnimationStaging.immediate(result(command, EditorCommandResult.Status.REJECTED));
         }
         final EditorCollectedAnimationExportOptions options;
         if (command.options().isPresent()) {
             if (!(command.options().get() instanceof EditorCollectedAnimationExportOptions typed)) {
-                return result(command, EditorCommandResult.Status.REJECTED);
+                return CollectedAnimationStaging.immediate(result(command, EditorCommandResult.Status.REJECTED));
             }
             options = typed;
         } else {
             options = new EditorCollectedAnimationExportOptions(!command.bundleScoped(), true, true);
         }
         if (options.archiveAsZip() && command.bundleScoped()) {
-            return result(command, EditorCommandResult.Status.REJECTED);
+            return CollectedAnimationStaging.immediate(result(command, EditorCommandResult.Status.REJECTED));
         }
         if (!options.archiveAsZip() && !command.bundleScoped()) {
-            return result(command, EditorCommandResult.Status.REJECTED);
+            return CollectedAnimationStaging.immediate(result(command, EditorCommandResult.Status.REJECTED));
         }
         if (!hasRequiredAliases()) {
-            return result(command, EditorCommandResult.Status.UNAVAILABLE);
+            return CollectedAnimationStaging.immediate(result(command, EditorCommandResult.Status.UNAVAILABLE));
         }
 
         final Object liveAnimation = activeAnimation();
         if (liveAnimation == null) {
-            return result(command, EditorCommandResult.Status.INVALID_STATE);
+            return CollectedAnimationStaging.immediate(result(command, EditorCommandResult.Status.INVALID_STATE));
         }
 
         final Path target = command.file().toAbsolutePath().normalize();
+        try {
+            final Object clonedAnimation = cloneAnimationIsolated(liveAnimation);
+            if (clonedAnimation == null || clonedAnimation == liveAnimation) {
+                return CollectedAnimationStaging.immediate(result(command, EditorCommandResult.Status.FAILED));
+            }
+
+            final Object resourceManager = resolver.invoke(ANIMATION_RESOURCE_MANAGER, clonedAnimation);
+            if (resourceManager == null) {
+                return CollectedAnimationStaging.immediate(result(command, EditorCommandResult.Status.FAILED));
+            }
+
+            final String can3FileName = deriveCan3FileName(liveAnimation, target, options.archiveAsZip());
+            return new CollectedAnimationStaging(null, clonedAnimation, resourceManager, target, can3FileName, options);
+        } catch (RejectedExportException rejected) {
+            return CollectedAnimationStaging.immediate(result(command, EditorCommandResult.Status.REJECTED));
+        } catch (RuntimeException failure) {
+            return CollectedAnimationStaging.immediate(result(command, EditorCommandResult.Status.FAILED));
+        }
+    }
+
+    /**
+     * Performs target overwrite pre-checks, temporary staging, resource collection on the isolated
+     * clone, {@code CAnimation#saveAnimation}, directory/ZIP publication, and cleanup off the EDT.
+     */
+    EditorCommandResult executeOffEdt(
+            final ResolvedEditorFileCommand command, final CollectedAnimationStaging staging) {
+        Objects.requireNonNull(command, "command");
+        Objects.requireNonNull(staging, "staging");
+        if (staging.immediateResult() != null) {
+            return staging.immediateResult();
+        }
+        final Path target = staging.target();
+        final EditorCollectedAnimationExportOptions options = staging.options();
         if (options.archiveAsZip()
                 && Files.exists(target)
                 && command.overwritePolicy() == EditorOverwritePolicy.REJECT_EXISTING) {
@@ -103,34 +161,24 @@ final class CollectedAnimationExporter {
 
         Path stagingDir = null;
         try {
-            final Object clonedAnimation = cloneAnimationIsolated(liveAnimation);
-            if (clonedAnimation == null || clonedAnimation == liveAnimation) {
-                return result(command, EditorCommandResult.Status.FAILED);
-            }
-
             stagingDir = Files.createTempDirectory("turboism-collected-anim-")
                     .toAbsolutePath()
                     .normalize();
             final Path srcDir = stagingDir.resolve("src").normalize();
             Files.createDirectories(srcDir);
 
-            final Object resourceManager = resolver.invoke(ANIMATION_RESOURCE_MANAGER, clonedAnimation);
-            if (resourceManager == null) {
-                return result(command, EditorCommandResult.Status.FAILED);
-            }
-
-            final String can3FileName = deriveCan3FileName(liveAnimation, target, options.archiveAsZip());
+            final String can3FileName = staging.can3FileName();
             final Path stagedCan3 = stagingDir.resolve(can3FileName).normalize();
             if (!stagedCan3.startsWith(stagingDir)) {
                 return result(command, EditorCommandResult.Status.REJECTED);
             }
 
-            if (!collectResourcesOnClone(resourceManager, srcDir, options)) {
+            if (!collectResourcesOnClone(staging.resourceManager(), srcDir, options)) {
                 return result(command, EditorCommandResult.Status.FAILED);
             }
 
-            final Object saveResult =
-                    resolver.invoke(ANIMATION_SAVE_ANIMATION, clonedAnimation, stagedCan3.toFile(), Boolean.FALSE);
+            final Object saveResult = resolver.invoke(
+                    ANIMATION_SAVE_ANIMATION, staging.clonedAnimation(), stagedCan3.toFile(), Boolean.FALSE);
             if (!Boolean.TRUE.equals(saveResult) || !Files.isRegularFile(stagedCan3)) {
                 return result(command, EditorCommandResult.Status.FAILED);
             }
