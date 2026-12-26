@@ -89,7 +89,11 @@ public final class RuntimeModelingGuideState {
         return current.modelId();
     }
 
-    /** Reports whether any model currently has at least one angle override. */
+    /**
+     * Reports whether any model currently has at least one angle override.
+     *
+     * @return whether any model has at least one angle override
+     */
     public boolean hasAngleOverrides() {
         return hasAngleOverrides;
     }
@@ -108,7 +112,11 @@ public final class RuntimeModelingGuideState {
         return modelAngles != null && !modelAngles.isEmpty();
     }
 
-    /** Reports whether at least one guide snapshot listener is registered. */
+    /**
+     * Reports whether at least one guide snapshot listener is registered.
+     *
+     * @return whether at least one guide snapshot listener is registered
+     */
     public boolean hasListeners() {
         return !listeners.isEmpty();
     }

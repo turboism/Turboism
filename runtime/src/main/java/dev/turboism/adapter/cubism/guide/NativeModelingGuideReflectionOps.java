@@ -5,6 +5,7 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.reflect.Constructor;
@@ -87,6 +88,7 @@ final class NativeModelingGuideReflectionOps {
             } catch (Error error) {
                 throw error;
             } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
                 throw new InvocationTargetException(failure);
             }
         }
@@ -126,6 +128,7 @@ final class NativeModelingGuideReflectionOps {
             } catch (Error error) {
                 throw error;
             } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
                 throw new InvocationTargetException(failure);
             }
         }
@@ -222,6 +225,7 @@ final class NativeModelingGuideReflectionOps {
         } catch (Error error) {
             throw error;
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw new InvocationTargetException(failure);
         }
     }

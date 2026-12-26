@@ -96,7 +96,11 @@ public final class NativeModelingGuideBridge {
         return installed;
     }
 
-    /** Reports whether any model currently has an active guide angle override. */
+    /**
+     * Reports whether any model currently has an active guide angle override.
+     *
+     * @return whether at least one guide angle override is active
+     */
     public static boolean hasAngleOverrides() {
         final RuntimeModelingGuideState currentState = state;
         return installed && currentState != null && currentState.hasAngleOverrides();
