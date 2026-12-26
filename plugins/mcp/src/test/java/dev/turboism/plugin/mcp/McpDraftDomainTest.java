@@ -580,6 +580,317 @@ final class McpDraftDomainTest {
         return (List<Object>) value;
     }
 
+    @Test
+    void resetFromBaselineAndExpectedDraftSequenceCasAcrossAllDraftOperations() {
+        final FakeCubismFacade cubism = new FakeCubismFacade("doc-1", "model-1", 1, 4);
+        final FakeToolSource tools = new FakeToolSource();
+        registerStandardTools(tools);
+        final FakeTransactionService transactions = new FakeTransactionService(cubism);
+        final McpDraftStore store = new McpDraftStore();
+        final McpDraftDomain domain =
+                new McpDraftDomain(tools, transactions, cubism, store, new McpAuthoringSnapshotStore());
+
+        final Map<String, Object> created = McpRequestRegistry.inSession(
+                "session-a", () -> output(domain.call(McpDraftDomain.DRAFT_CREATE, Map.of("label", "CAS Rig"))));
+        final String draftId = (String) created.get("draftId");
+        final long seq0 = ((Number) created.get("draftSequence")).longValue();
+
+        // Stage with matching expectedDraftSequence -> increments draftSequence by 1
+        final Map<String, Object> staged1 = McpRequestRegistry.inSession(
+                "session-a",
+                () -> output(domain.call(
+                        McpDraftDomain.DRAFT_STAGE,
+                        Map.of(
+                                "draftId",
+                                draftId,
+                                "expectedDraftSequence",
+                                seq0,
+                                "steps",
+                                List.of(Map.of(
+                                        "id",
+                                        "s1",
+                                        "tool",
+                                        McpParameterDomain.PARAMETERS_WRITE,
+                                        "arguments",
+                                        Map.of(
+                                                "operations",
+                                                List.of(Map.of(
+                                                        "operation",
+                                                        "set_value",
+                                                        "parameterId",
+                                                        "ParamAngleX",
+                                                        "value",
+                                                        10.0)))))))));
+        assertEquals(true, staged1.get("ok"), staged1.toString());
+        assertEquals(seq0 + 1, ((Number) staged1.get("draftSequence")).longValue());
+
+        // Stage with stale expectedDraftSequence -> STALE_DRAFT_SEQUENCE with latest draftSequence
+        final Map<String, Object> staleStage = McpRequestRegistry.inSession(
+                "session-a",
+                () -> output(domain.call(
+                        McpDraftDomain.DRAFT_STAGE,
+                        Map.of(
+                                "draftId",
+                                draftId,
+                                "expectedDraftSequence",
+                                seq0,
+                                "steps",
+                                List.of(Map.of("id", "s2", "tool", "turboism.fixture.read", "arguments", Map.of()))))));
+        assertEquals(false, staleStage.get("ok"));
+        assertEquals("STALE_DRAFT_SEQUENCE", staleStage.get("code"));
+        assertEquals(seq0 + 1, ((Number) staleStage.get("draftSequence")).longValue());
+
+        // Reset with stale expectedDraftSequence -> STALE_DRAFT_SEQUENCE
+        final Map<String, Object> staleReset = McpRequestRegistry.inSession(
+                "session-a",
+                () -> output(domain.call(
+                        McpDraftDomain.DRAFT_RESET_FROM_BASELINE,
+                        Map.of("draftId", draftId, "expectedDraftSequence", seq0))));
+        assertEquals(false, staleReset.get("ok"));
+        assertEquals("STALE_DRAFT_SEQUENCE", staleReset.get("code"));
+        assertEquals(seq0 + 1, ((Number) staleReset.get("draftSequence")).longValue());
+
+        // Reset with matching expectedDraftSequence and replacement steps -> replaces atomically and increments seq
+        final Map<String, Object> resetReplaced = McpRequestRegistry.inSession(
+                "session-a",
+                () -> output(domain.call(
+                        McpDraftDomain.DRAFT_RESET_FROM_BASELINE,
+                        Map.of(
+                                "draftId",
+                                draftId,
+                                "expectedDraftSequence",
+                                seq0 + 1,
+                                "steps",
+                                List.of(Map.of(
+                                        "id",
+                                        "r1",
+                                        "tool",
+                                        McpParameterDomain.PARAMETERS_WRITE,
+                                        "arguments",
+                                        Map.of(
+                                                "operations",
+                                                List.of(Map.of(
+                                                        "operation",
+                                                        "set_value",
+                                                        "parameterId",
+                                                        "ParamAngleX",
+                                                        "value",
+                                                        20.0)))))))));
+        assertEquals(true, resetReplaced.get("ok"), resetReplaced.toString());
+        assertEquals(seq0 + 2, ((Number) resetReplaced.get("draftSequence")).longValue());
+        assertEquals(true, resetReplaced.get("reset"));
+        assertEquals(List.of("r1"), resetReplaced.get("stepIds"));
+        assertEquals(1, resetReplaced.get("totalSteps"));
+
+        // Preview with stale expectedDraftSequence -> STALE_DRAFT_SEQUENCE
+        final Map<String, Object> stalePreview = McpRequestRegistry.inSession(
+                "session-a",
+                () -> output(domain.call(
+                        McpDraftDomain.DRAFT_PREVIEW, Map.of("draftId", draftId, "expectedDraftSequence", seq0 + 1))));
+        assertEquals(false, stalePreview.get("ok"));
+        assertEquals("STALE_DRAFT_SEQUENCE", stalePreview.get("code"));
+        assertEquals(seq0 + 2, ((Number) stalePreview.get("draftSequence")).longValue());
+
+        // Publish with stale expectedDraftSequence -> STALE_DRAFT_SEQUENCE
+        final Map<String, Object> stalePublish = McpRequestRegistry.inSession(
+                "session-a",
+                () -> output(domain.call(
+                        McpDraftDomain.DRAFT_PUBLISH, Map.of("draftId", draftId, "expectedDraftSequence", seq0 + 1))));
+        assertEquals(false, stalePublish.get("ok"));
+        assertEquals("STALE_DRAFT_SEQUENCE", stalePublish.get("code"));
+        assertEquals(seq0 + 2, ((Number) stalePublish.get("draftSequence")).longValue());
+
+        // Publish with matching expectedDraftSequence -> COMMITTED
+        final Map<String, Object> published = McpRequestRegistry.inSession(
+                "session-a",
+                () -> output(domain.call(
+                        McpDraftDomain.DRAFT_PUBLISH, Map.of("draftId", draftId, "expectedDraftSequence", seq0 + 2))));
+        assertEquals(true, published.get("ok"), published.toString());
+        assertEquals("COMMITTED", published.get("outcome"));
+    }
+
+    @Test
+    void evaluatedDryRunPreviewEvaluatesReadValidationAndRenderStepsAndRollsBackCleanly() {
+        final FakeCubismFacade cubism = new FakeCubismFacade("doc-1", "model-1", 1, 4);
+        final FakeToolSource tools = new FakeToolSource();
+        registerStandardTools(tools);
+        final AtomicReference<Double> modelAngle = new AtomicReference<>(0.0);
+        tools.register(
+                McpParameterDomain.PARAMETERS_WRITE,
+                McpOperationEffect.UNDOABLE_WRITE,
+                true,
+                McpVersionSupport.unscoped(),
+                args -> {
+                    modelAngle.set(18.5);
+                    return McpWriteResults.envelope(Map.of("ok", true, "value", 18.5));
+                });
+        tools.register(
+                "turboism.validation.check",
+                McpOperationEffect.READ,
+                true,
+                McpVersionSupport.unscoped(),
+                args -> McpWriteResults.envelope(
+                        Map.of("ok", true, "observedAngle", modelAngle.get(), "warnings", List.of())));
+        tools.register(
+                "turboism.render.capture",
+                McpOperationEffect.READ,
+                true,
+                McpVersionSupport.unscoped(),
+                args -> Map.of(
+                        "content",
+                        List.of(
+                                Map.of("type", "text", "text", "{\"ok\":true}"),
+                                Map.of("type", "image", "data", "iVBORw0KGgo=", "mimeType", "image/png")),
+                        "structuredContent",
+                        Map.of("ok", true, "width", 64, "height", 64, "observedAngle", modelAngle.get()),
+                        "isError",
+                        false));
+
+        final McpDraftStore store = new McpDraftStore();
+        final FakeTransactionService transactions = new FakeTransactionService(cubism);
+        transactions.onDryRunRollback = () -> {
+            modelAngle.set(0.0);
+            // Emit transient rollback history events to verify preview isolation does not falsely mark stale.
+            store.onHistoryLifecycle(new HistoryLifecycleEvent.On(HistoryLifecycleEvent.Kind.TRANSACTION, 5, 5));
+            store.onHistoryLifecycle(new HistoryLifecycleEvent.After(HistoryLifecycleEvent.Kind.UNDO, true, 5, 4));
+        };
+        final McpDraftDomain domain =
+                new McpDraftDomain(tools, transactions, cubism, store, new McpAuthoringSnapshotStore());
+
+        final Map<String, Object> created = McpRequestRegistry.inSession(
+                "session-a", () -> output(domain.call(McpDraftDomain.DRAFT_CREATE, Map.of("label", "DryRun Rig"))));
+        final String draftId = (String) created.get("draftId");
+        final long seq0 = ((Number) created.get("draftSequence")).longValue();
+
+        McpRequestRegistry.inSession(
+                "session-a",
+                () -> output(domain.call(
+                        McpDraftDomain.DRAFT_STAGE,
+                        Map.of(
+                                "draftId",
+                                draftId,
+                                "steps",
+                                List.of(Map.of(
+                                        "id",
+                                        "set_angle",
+                                        "tool",
+                                        McpParameterDomain.PARAMETERS_WRITE,
+                                        "arguments",
+                                        Map.of(
+                                                "operations",
+                                                List.of(Map.of(
+                                                        "operation",
+                                                        "set_value",
+                                                        "parameterId",
+                                                        "ParamAngleX",
+                                                        "value",
+                                                        18.5)))))))));
+
+        final Map<String, Object> rawPreview = McpRequestRegistry.inSession(
+                "session-a",
+                () -> domain.call(
+                        McpDraftDomain.DRAFT_PREVIEW,
+                        Map.of(
+                                "draftId",
+                                draftId,
+                                "expectedDraftSequence",
+                                seq0 + 1,
+                                "mode",
+                                "EVALUATED_DRY_RUN",
+                                "readSteps",
+                                List.of(
+                                        Map.of(
+                                                "id",
+                                                "validate",
+                                                "tool",
+                                                "turboism.validation.check",
+                                                "arguments",
+                                                Map.of()),
+                                        Map.of(
+                                                "id",
+                                                "render",
+                                                "tool",
+                                                "turboism.render.capture",
+                                                "arguments",
+                                                Map.of())))));
+
+        final Map<String, Object> preview = output(rawPreview);
+        assertEquals(true, preview.get("ok"), preview.toString());
+        assertEquals(false, preview.get("stale"));
+        assertEquals(true, preview.get("rolledBack"));
+        assertEquals(seq0 + 1, ((Number) preview.get("draftSequence")).longValue());
+        assertEquals("EVALUATED_DRY_RUN", object(preview.get("summary")).get("previewMode"));
+        assertEquals(1, transactions.dryRuns.get());
+        assertEquals(0, transactions.executions.get());
+        assertEquals(0.0, modelAngle.get(), "dry-run preview must roll back model state");
+        assertEquals(4L, cubism.revision.get(), "dry-run preview must leave history revision unchanged");
+
+        final List<Object> readResults = array(preview.get("readSteps"));
+        assertEquals(2, readResults.size());
+        assertEquals(18.5, object(object(readResults.get(0)).get("output")).get("observedAngle"));
+        assertEquals(18.5, object(object(readResults.get(1)).get("output")).get("observedAngle"));
+
+        // Image content blocks from render.capture must be forwarded in the outer MCP content list.
+        final List<Object> contentBlocks = array(rawPreview.get("content"));
+        assertTrue(
+                contentBlocks.stream().anyMatch(b -> "image".equals(object(b).get("type"))),
+                "render.capture image block must be forwarded in preview response content");
+
+        // Draft must remain fresh (not falsely marked stale by transient rollback events) and publishable.
+        assertFalse(store.get(draftId, "session-a").stale());
+        final Map<String, Object> published = McpRequestRegistry.inSession(
+                "session-a", () -> output(domain.call(McpDraftDomain.DRAFT_PUBLISH, Map.of("draftId", draftId))));
+        assertEquals(true, published.get("ok"), published.toString());
+        assertEquals("COMMITTED", published.get("outcome"));
+    }
+
+    @Test
+    void evaluatedDryRunRejectsNonReadToolsAndMarksDraftUnusableOnRecoveryFailure() {
+        final FakeCubismFacade cubism = new FakeCubismFacade("doc-1", "model-1", 1, 4);
+        final FakeToolSource tools = new FakeToolSource();
+        registerStandardTools(tools);
+        final McpDraftStore store = new McpDraftStore();
+        final FakeTransactionService transactions = new FakeTransactionService(cubism);
+        final McpDraftDomain domain =
+                new McpDraftDomain(tools, transactions, cubism, store, new McpAuthoringSnapshotStore());
+
+        final Map<String, Object> created = McpRequestRegistry.inSession(
+                "session-a", () -> output(domain.call(McpDraftDomain.DRAFT_CREATE, Map.of("label", "Guard Rig"))));
+        final String draftId = (String) created.get("draftId");
+
+        // Reject non-READ tool in readSteps
+        final Map<String, Object> badReadStep = McpRequestRegistry.inSession(
+                "session-a",
+                () -> output(domain.call(
+                        McpDraftDomain.DRAFT_PREVIEW,
+                        Map.of(
+                                "draftId",
+                                draftId,
+                                "mode",
+                                "EVALUATED_DRY_RUN",
+                                "readSteps",
+                                List.of(Map.of(
+                                        "id",
+                                        "mut",
+                                        "tool",
+                                        McpParameterDomain.PARAMETERS_WRITE,
+                                        "arguments",
+                                        Map.of()))))));
+        assertEquals(false, badReadStep.get("ok"));
+        assertEquals("TOOL_NOT_ELIGIBLE", badReadStep.get("code"));
+        assertFalse(store.get(draftId, "session-a").stale());
+
+        // Simulate RECOVERY_FAILED -> fatal error and draft marked stale/unusable
+        transactions.failRecoveryOnDryRun = true;
+        final Map<String, Object> failedRecovery = McpRequestRegistry.inSession(
+                "session-a",
+                () -> output(domain.call(
+                        McpDraftDomain.DRAFT_PREVIEW, Map.of("draftId", draftId, "mode", "EVALUATED_DRY_RUN"))));
+        assertEquals(false, failedRecovery.get("ok"));
+        assertEquals("RECOVERY_FAILED", failedRecovery.get("code"));
+        assertTrue(store.get(draftId, "session-a").stale());
+    }
+
     private static final class FakeToolSource implements McpTransactionDomain.ToolSource {
         private final Map<String, McpTransactionDomain.ToolDescriptor> descriptors = new LinkedHashMap<>();
         private final Map<String, Function<Map<String, Object>, Map<String, Object>>> handlers = new LinkedHashMap<>();
@@ -612,11 +923,45 @@ final class McpDraftDomainTest {
     private static final class FakeTransactionService implements AuthoringTransactionService {
         private final FakeCubismFacade cubism;
         private final AtomicInteger executions = new AtomicInteger();
+        private final AtomicInteger dryRuns = new AtomicInteger();
         private final AtomicInteger rollbacks = new AtomicInteger();
         private final AtomicReference<String> lastLabel = new AtomicReference<>();
+        private Runnable onDryRunRollback;
+        private boolean failRecoveryOnDryRun;
 
         private FakeTransactionService(final FakeCubismFacade cubism) {
             this.cubism = cubism;
+        }
+
+        @Override
+        public <T> AuthoringTransactionResult<T> executeDryRun(
+                final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
+            dryRuns.incrementAndGet();
+            lastLabel.set(options.label());
+            final HistorySnapshot before = cubism.history().snapshot();
+            try {
+                final T value = work.run();
+                if (onDryRunRollback != null) {
+                    onDryRunRollback.run();
+                }
+                final AuthoringTransactionReceipt receipt = new AuthoringTransactionReceipt(
+                        "dry-run-" + dryRuns.get(), options.label(), before, before, Optional.empty());
+                if (failRecoveryOnDryRun) {
+                    return AuthoringTransactionResult.recoveryFailed(receipt, "dry_run.recovery_failed");
+                }
+                return AuthoringTransactionResult.noChange(value, receipt);
+            } catch (Exception failure) {
+                rollbacks.incrementAndGet();
+                if (onDryRunRollback != null) {
+                    onDryRunRollback.run();
+                }
+                final AuthoringTransactionReceipt receipt = new AuthoringTransactionReceipt(
+                        "dry-run-" + dryRuns.get(), options.label(), before, before, Optional.empty());
+                if (failRecoveryOnDryRun) {
+                    return AuthoringTransactionResult.recoveryFailed(receipt, "dry_run.recovery_failed");
+                }
+                return AuthoringTransactionResult.rolledBack(receipt, "mcp.transaction.step_failed");
+            }
         }
 
         @Override

@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.editor;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.core.reflect.MethodHandleCache;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.PhysicsSettings;
@@ -696,7 +697,7 @@ final class NativePhysicsBridge {
 
     private static Object newInstance(final Class<?> type, final Class<?>[] parameterTypes, final Object... arguments) {
         try {
-            final Constructor<?> ctor = type.getDeclaredConstructor(parameterTypes);
+            final Constructor<?> ctor = ReflectAccess.declaredConstructor(type, parameterTypes);
             ctor.setAccessible(true);
             return ctor.newInstance(arguments);
         } catch (ReflectiveOperationException failure) {

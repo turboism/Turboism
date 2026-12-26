@@ -113,7 +113,7 @@ public final class AtlasRebuildParallelizer {
     }
 
     private static Field openField(final Class<?> owner, final String name) throws NoSuchFieldException {
-        final Field field = owner.getDeclaredField(name);
+        final Field field = ReflectAccess.declaredField(owner, name);
         ReflectAccess.open(field);
         return field;
     }
@@ -124,7 +124,7 @@ public final class AtlasRebuildParallelizer {
 
         TextureManagerHandles(final Class<?> managerClass) throws NoSuchMethodException {
             this.managerClass = managerClass;
-            this.getTextureAtlases = managerClass.getMethod(METHOD_GET_TEXTURE_ATLASES);
+            this.getTextureAtlases = ReflectAccess.publicMethod(managerClass, METHOD_GET_TEXTURE_ATLASES);
         }
     }
 

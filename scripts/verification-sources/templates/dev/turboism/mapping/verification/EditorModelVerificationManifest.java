@@ -62,6 +62,7 @@ import dev.turboism.mapping.verification.selector.EditorParameterBindingReadSele
 import dev.turboism.mapping.verification.selector.EditorParameterBindingWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterCombinedWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract;
+import dev.turboism.mapping.verification.selector.EditorParameterControllerSelectLockSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterDefinitionWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterGroupsReadSelectorContract;
@@ -1595,7 +1596,8 @@ public final class EditorModelVerificationManifest {
                         "cubism.editor-model.part-inspector.write",
                         "cubism.editor-model.part-opacity.write",
                         EditorPartKeyformSelectorContract.CAPABILITY_ID,
-                        EditorAliasSelectorContract.CAPABILITY_ID));
+                        EditorAliasSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerSelectLockSelectorContract.CAPABILITY_ID));
     }
 
     private static Set<String> cubism5_3_01Capabilities() {
@@ -3454,7 +3456,23 @@ public final class EditorModelVerificationManifest {
                         "cubism.editor-model.param-ctrl-calc-order-set.refresh",
                         "cubism.editor-model.param-ctrl-calc-order-set.set-list",
                         "cubism.editor-model.param-ctrl-calc-order-set.undo",
+                        "cubism.editor-model.param-ctrl-direction-assessor.class",
                         "cubism.editor-model.param-ctrl-direction-assessor.create",
+                        "cubism.editor-model.param-ctrl-aim-assessor.class",
+                        "cubism.editor-model.param-ctrl-aim-assessor.create",
+                        "cubism.editor-model.param-ctrl-aim-assessor.enable-pre-start-contact",
+                        "cubism.editor-model.param-ctrl-aim-assessor.set-enable-pre-start-contact",
+                        "cubism.editor-model.param-ctrl-aim-assessor.enable-post-end-contact",
+                        "cubism.editor-model.param-ctrl-aim-assessor.set-enable-post-end-contact",
+                        "cubism.editor-model.param-ctrl-area-assessor.class",
+                        "cubism.editor-model.param-ctrl-area-assessor.create",
+                        "cubism.editor-model.param-ctrl-area-assessor.enable-pre-start-contact",
+                        "cubism.editor-model.param-ctrl-area-assessor.set-enable-pre-start-contact",
+                        "cubism.editor-model.param-ctrl-area-assessor.enable-post-end-contact",
+                        "cubism.editor-model.param-ctrl-area-assessor.set-enable-post-end-contact",
+                        "cubism.editor-model.param-ctrl-marker.point-color",
+                        "cubism.editor-model.param-ctrl-single-assessor.class",
+                        "cubism.editor-model.param-ctrl-target-assessor.target-track-guid",
                         "cubism.editor-model.param-ctrl-group-effect.add-marker-attrs",
                         "cubism.editor-model.param-ctrl-group-effect.remove-marker-attrs",
                         "cubism.editor-model.param-ctrl-group-set.add-marker",
@@ -3531,6 +3549,7 @@ public final class EditorModelVerificationManifest {
                 EditorHistorySemanticSelectorContract.GESTURE_ACTIONS_REQUIRED_ALIASES,
                 EditorPartKeyformSelectorContract.REQUIRED_ALIASES,
                 EditorAliasSelectorContract.REQUIRED_ALIASES,
+                EditorParameterControllerSelectLockSelectorContract.REQUIRED_ALIASES,
                 Set.of(
                         "cubism.editor-model.alpha-composition.atop",
                         "cubism.editor-model.alpha-composition.class",
@@ -3699,7 +3718,8 @@ public final class EditorModelVerificationManifest {
                         EditorMocExportSelectorContract.DISPLAY_INFO_CAPABILITY_ID,
                         EditorTextureSelectorContract.REGISTER_BIND_CAPABILITY_ID,
                         EditorPartKeyformSelectorContract.CAPABILITY_ID,
-                        EditorAliasSelectorContract.CAPABILITY_ID));
+                        EditorAliasSelectorContract.CAPABILITY_ID,
+                        EditorParameterControllerSelectLockSelectorContract.CAPABILITY_ID));
     }
 
     private static final Set<String> CUBISM_5303_ONLY_ALIASES = Set.of(
@@ -3772,6 +3792,7 @@ public final class EditorModelVerificationManifest {
         values.addAll(EditorHistorySemanticSelectorContract.ALIAS_FORM_REQUIRED_ALIASES);
         values.addAll(EditorPartKeyformSelectorContract.REQUIRED_ALIASES);
         values.addAll(EditorAliasSelectorContract.REQUIRED_ALIASES);
+        values.addAll(EditorParameterControllerSelectLockSelectorContract.REQUIRED_ALIASES);
         return Set.copyOf(values);
     }
 
@@ -3829,6 +3850,7 @@ public final class EditorModelVerificationManifest {
         values.addAll(EditorHistorySemanticSelectorContract.GESTURE_ACTIONS_REQUIRED_ALIASES);
         values.addAll(EditorPartKeyformSelectorContract.REQUIRED_ALIASES);
         values.addAll(EditorAliasSelectorContract.REQUIRED_ALIASES);
+        values.addAll(EditorParameterControllerSelectLockSelectorContract.REQUIRED_ALIASES);
         return Set.copyOf(values);
     }
 

@@ -1130,7 +1130,7 @@ public class CoordinatedPluginUpdateService {
                 final Path normalized = installedPath.toAbsolutePath().normalize();
                 final Path parent = normalized.getParent();
                 if (parent == null) return null;
-                return dev.turboism.kernel.PythonPluginManifestReader.read(parent, normalized)
+                return dev.turboism.script.host.PythonPluginManifestReader.read(parent, normalized)
                         .descriptor();
             } catch (Exception e) {
                 return null;

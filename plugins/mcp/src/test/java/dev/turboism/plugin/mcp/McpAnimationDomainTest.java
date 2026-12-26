@@ -1109,6 +1109,133 @@ class McpAnimationDomainTest {
 
     @Test
     @SuppressWarnings("unchecked")
+    void batchWritesKeyframesWithEasingCurveToolsAndReadsIntervalCapabilities() {
+        final var fixture = new Fixture();
+
+        final var readWithCaps = fixture.call(McpAnimationDomain.READ, Map.of("includeCapabilities", true));
+        assertEquals(true, readWithCaps.get("ok"));
+        final var scenes = (List<Map<String, Object>>) readWithCaps.get("scenes");
+        final var tracks = (List<Map<String, Object>>) scenes.get(0).get("tracks");
+        final var attrs = (List<Map<String, Object>>) tracks.get(0).get("attributes");
+        final var caps = (Map<String, Object>) attrs.get(0).get("intervalCapabilities");
+        assertNotNull(caps);
+        assertEquals(true, caps.get("supportsInterpolation"));
+        assertEquals(true, caps.get("supportsEasingPreset"));
+        assertEquals(true, caps.get("supportsFrameStep"));
+        assertEquals(true, caps.get("supportsHandleTools"));
+
+        final List<Map<String, Object>> ops = List.of(
+                Map.of(
+                        "action",
+                        "setScalar",
+                        "attributeGuid",
+                        "attr-1",
+                        "frame",
+                        0,
+                        "value",
+                        0.0,
+                        "curveType",
+                        "BEZIER"),
+                Map.of("action", "setScalar", "attributeGuid", "attr-1", "frame", 30, "value", 10.0),
+                Map.of(
+                        "action",
+                        "applyEasingPreset",
+                        "attributeGuid",
+                        "attr-1",
+                        "startFrame",
+                        0,
+                        "endFrame",
+                        30,
+                        "preset",
+                        "CUBIC_IN_OUT"),
+                Map.of("action", "tidyHandles", "attributeGuid", "attr-1", "startFrame", 0, "endFrame", 30),
+                Map.of(
+                        "action",
+                        "applyFrameStep",
+                        "attributeGuid",
+                        "attr-1",
+                        "startFrame",
+                        0,
+                        "endFrame",
+                        30,
+                        "stepFrames",
+                        3),
+                Map.of("action", "setCurveType", "attributeGuid", "attr-1", "frame", 0, "curveType", "STEP"),
+                Map.of(
+                        "action",
+                        "setBezierHandles",
+                        "attributeGuid",
+                        "attr-1",
+                        "frame",
+                        0,
+                        "outHandle",
+                        Map.of("frame", 5.0, "value", 1.0, "corner", false)),
+                Map.of("action", "setPoint", "attributeGuid", "attr-1", "frame", 10, "x", 1.5, "y", -2.5),
+                Map.of("action", "remove", "attributeGuid", "attr-1", "frame", 10));
+
+        final Map<String, Object> batchReq = Map.of("operationId", "op-batch-1", "operations", ops);
+        final var batchRes = fixture.call(McpAnimationDomain.KEYFRAME_BATCH_WRITE, batchReq);
+        assertEquals(true, batchRes.get("ok"));
+        assertEquals(ops.size(), batchRes.get("appliedOperations"));
+        assertEquals(ops.size(), batchRes.get("affectedCount"));
+        assertEquals(ops.size(), batchRes.get("affectedAttributes"));
+        assertEquals(1, batchRes.get("materializedKeyframes"));
+        assertEquals(ops.size(), fixture.lastBatchOperations.size());
+        assertInstanceOf(AnimationKeyframeBatchOperation.ApplyEasingPreset.class, fixture.lastBatchOperations.get(2));
+        assertInstanceOf(AnimationKeyframeBatchOperation.TidyHandles.class, fixture.lastBatchOperations.get(3));
+        assertInstanceOf(AnimationKeyframeBatchOperation.ApplyFrameStep.class, fixture.lastBatchOperations.get(4));
+
+        // Idempotent replay with same operationId + payload returns cached response without re-invoking scene
+        final int callCountBeforeReplay = fixture.calls.size();
+        final var replayed = fixture.call(McpAnimationDomain.KEYFRAME_BATCH_WRITE, batchReq);
+        assertEquals(true, replayed.get("ok"));
+        assertEquals(callCountBeforeReplay, fixture.calls.size());
+
+        // Same operationId with different payload returns CONFLICT
+        final var conflict = fixture.call(
+                McpAnimationDomain.KEYFRAME_BATCH_WRITE,
+                Map.of(
+                        "operationId",
+                        "op-batch-1",
+                        "operations",
+                        List.of(Map.of("action", "remove", "attributeGuid", "attr-1", "frame", 0))));
+        assertEquals(false, conflict.get("ok"));
+        assertEquals("OPERATION_ID_CONFLICT", conflict.get("error"));
+
+        // Invalid preset rejected by schema validation before execution
+        assertThrows(
+                McpToolCatalog.SchemaMismatch.class,
+                () -> fixture.call(
+                        McpAnimationDomain.KEYFRAME_BATCH_WRITE,
+                        Map.of(
+                                "operationId",
+                                "op-batch-bad-preset",
+                                "operations",
+                                List.of(Map.of(
+                                        "action",
+                                        "applyEasingPreset",
+                                        "attributeGuid",
+                                        "attr-1",
+                                        "startFrame",
+                                        0,
+                                        "endFrame",
+                                        10,
+                                        "preset",
+                                        "NO_SUCH_PRESET")))));
+
+        // Schema registered
+        final var batchDef = fixture.catalog.definitions().stream()
+                .filter(entry -> McpAnimationDomain.KEYFRAME_BATCH_WRITE.equals(entry.get("name")))
+                .findFirst()
+                .orElseThrow();
+        final var batchProps =
+                (Map<String, Object>) ((Map<String, Object>) batchDef.get("inputSchema")).get("properties");
+        assertTrue(batchProps.containsKey("operations"));
+        assertTrue(batchProps.containsKey("operationId"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
     void projectsAndWritesAnimationTextStyleViaMcp() {
         final var fixture = new Fixture();
 
@@ -1483,6 +1610,7 @@ class McpAnimationDomainTest {
     private static final class Fixture {
         final List<String> calls = new ArrayList<>();
         final List<PhysicsSettings.PhysicsBakeRequest> physicsBakeRequests = new ArrayList<>();
+        List<AnimationKeyframeBatchOperation> lastBatchOperations = List.of();
         int playhead = 0;
         boolean loopMotionEditAssistSupported = true;
         AnimationBezierHandle lastInHandle;
@@ -2424,6 +2552,14 @@ class McpAnimationDomainTest {
                             "scene.applyTemplate:" + targetTrackGuid + ":" + targetStartFrame + ":" + replaceExisting);
                     return new AnimationTemplateApplyResult(
                             template.rows().size(), template.rows().size(), List.of());
+                }
+
+                @Override
+                public AnimationKeyframeBatchResult applyKeyframeBatch(
+                        final List<AnimationKeyframeBatchOperation> operations) {
+                    calls.add("scene.applyKeyframeBatch:" + operations.size());
+                    lastBatchOperations = List.copyOf(operations);
+                    return new AnimationKeyframeBatchResult(operations.size(), operations.size(), 1);
                 }
             };
             final AnimationDocument doc = new AnimationDocument() {

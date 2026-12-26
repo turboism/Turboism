@@ -7,6 +7,8 @@ import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
 import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
+import dev.turboism.sdk.cubism.model.AnimationBezierHandlePair;
+import dev.turboism.sdk.cubism.model.AnimationCurveTools;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationEyeBlinkEffect;
 import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
@@ -15,7 +17,10 @@ import dev.turboism.sdk.cubism.model.AnimationFormKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationFormObjectTrack;
 import dev.turboism.sdk.cubism.model.AnimationFormPoint;
 import dev.turboism.sdk.cubism.model.AnimationFormScope;
+import dev.turboism.sdk.cubism.model.AnimationIntervalCapabilities;
 import dev.turboism.sdk.cubism.model.AnimationKeyframe;
+import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchOperation;
+import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchResult;
 import dev.turboism.sdk.cubism.model.AnimationLipSyncEffect;
 import dev.turboism.sdk.cubism.model.AnimationScene;
 import dev.turboism.sdk.cubism.model.AnimationSceneTrackSettings;
@@ -35,14 +40,18 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
 
@@ -1244,6 +1253,449 @@ final class EditorTimelineProjections {
                         });
                 return new AnimationTemplateApplyResult(matched.size(), written[0], unmatched);
             });
+        }
+
+        @Override
+        public AnimationKeyframeBatchResult applyKeyframeBatch(final List<AnimationKeyframeBatchOperation> operations) {
+            Objects.requireNonNull(operations, "operations");
+            if (operations.size() > AnimationScene.MAX_KEYFRAME_BATCH_OPERATIONS) {
+                throw new IllegalArgumentException("batch operation count (" + operations.size()
+                        + ") exceeds maximum of " + AnimationScene.MAX_KEYFRAME_BATCH_OPERATIONS);
+            }
+            for (final AnimationKeyframeBatchOperation operation : operations) {
+                Objects.requireNonNull(operation, "operation");
+            }
+            if (operations.isEmpty()) {
+                return new AnimationKeyframeBatchResult(0, 0, 0);
+            }
+            return EditorHostThread.dispatch(
+                    "Cubism animation keyframe batch write", () -> applyKeyframeBatchOnEdt(operations));
+        }
+
+        private AnimationKeyframeBatchResult applyKeyframeBatchOnEdt(
+                final List<AnimationKeyframeBatchOperation> operations) {
+            core.requireWriteAuthorization();
+            core.requireCurrent();
+            final Map<String, ProjectedAttribute> byGuid = new LinkedHashMap<>();
+            collectProjectedAttributes(tracks, byGuid);
+
+            final Map<String, ProjectedAttribute> targetAttrs = new LinkedHashMap<>();
+            final Map<String, Object> mutableSequences = new HashMap<>();
+            final Map<String, Set<Integer>> simulatedFrames = new HashMap<>();
+            int projectedBudget = 0;
+
+            for (final AnimationKeyframeBatchOperation op : operations) {
+                final ProjectedAttribute pa = byGuid.get(op.attributeGuid());
+                if (pa == null) {
+                    throw new NoSuchElementException("Animation attribute not found in scene: " + op.attributeGuid());
+                }
+                if (!targetAttrs.containsKey(pa.guid())) {
+                    pa.requireWritableAttribute();
+                    targetAttrs.put(pa.guid(), pa);
+                    simulatedFrames.put(pa.guid(), new HashSet<>(core.keyframeFrames(pa.nativeAttribute())));
+                }
+                final Set<Integer> frames = simulatedFrames.get(pa.guid());
+                if (op instanceof AnimationKeyframeBatchOperation.SetScalar setScalar) {
+                    if (pa.kind() != AnimationAttributeKind.FLOAT && pa.kind() != AnimationAttributeKind.INTEGER) {
+                        throw new IllegalArgumentException(
+                                "scalar keyframes only apply to float or integer attributes: " + pa.guid());
+                    }
+                    if (setScalar.curveType().isPresent()) {
+                        requireMutableFloatSequence(pa, mutableSequences);
+                    }
+                    frames.add(setScalar.frame());
+                    projectedBudget += 1;
+                } else if (op instanceof AnimationKeyframeBatchOperation.SetPoint setPoint) {
+                    if (pa.kind() != AnimationAttributeKind.POINT) {
+                        throw new IllegalArgumentException(
+                                "x/y keyframes only apply to point attributes: " + pa.guid());
+                    }
+                    frames.add(setPoint.frame());
+                    projectedBudget += 1;
+                } else if (op instanceof AnimationKeyframeBatchOperation.RemoveKeyframe remove) {
+                    if (pa.kind() == AnimationAttributeKind.OTHER) {
+                        throw new IllegalArgumentException("unsupported attribute kind OTHER: " + pa.guid());
+                    }
+                    frames.remove(remove.frame());
+                    projectedBudget += 1;
+                } else if (op instanceof AnimationKeyframeBatchOperation.SetCurveType setCurveType) {
+                    requireMutableFloatSequence(pa, mutableSequences);
+                    if (!frames.contains(setCurveType.frame())) {
+                        throw new IllegalArgumentException(
+                                "No keyframe exists at frame " + setCurveType.frame() + " on attribute " + pa.guid());
+                    }
+                    projectedBudget += 1;
+                } else if (op instanceof AnimationKeyframeBatchOperation.SetBezierHandles setHandles) {
+                    requireMutableFloatSequence(pa, mutableSequences);
+                    if (!frames.contains(setHandles.frame())) {
+                        throw new IllegalArgumentException(
+                                "No keyframe exists at frame " + setHandles.frame() + " on attribute " + pa.guid());
+                    }
+                    projectedBudget += 1;
+                } else if (op instanceof AnimationKeyframeBatchOperation.ApplyEasingPreset applyEasing) {
+                    requireMutableFloatSequence(pa, mutableSequences);
+                    requireIntervalEndpoints(pa.guid(), frames, applyEasing.startFrame(), applyEasing.endFrame());
+                    projectedBudget += 1;
+                } else if (op instanceof AnimationKeyframeBatchOperation.TidyHandles tidy) {
+                    requireMutableFloatSequence(pa, mutableSequences);
+                    requireIntervalEndpoints(pa.guid(), frames, tidy.startFrame(), tidy.endFrame());
+                    projectedBudget += 1;
+                } else if (op instanceof AnimationKeyframeBatchOperation.ApplyFrameStep frameStep) {
+                    requireMutableFloatSequence(pa, mutableSequences);
+                    requireIntervalEndpoints(pa.guid(), frames, frameStep.startFrame(), frameStep.endFrame());
+                    final int stepCount = AnimationCurveTools.frameStepSampleCount(
+                            frameStep.startFrame(), frameStep.endFrame(), frameStep.stepFrames());
+                    projectedBudget += stepCount;
+                    for (long f = frameStep.startFrame(); f < frameStep.endFrame(); f += frameStep.stepFrames()) {
+                        frames.add((int) f);
+                    }
+                }
+                if (projectedBudget > AnimationScene.MAX_KEYFRAME_BATCH_OPERATIONS) {
+                    throw new IllegalArgumentException("batch materialized operation budget (" + projectedBudget
+                            + ") exceeds maximum of " + AnimationScene.MAX_KEYFRAME_BATCH_OPERATIONS);
+                }
+            }
+
+            final List<Object> undoTargets = targetAttrs.values().stream()
+                    .map(ProjectedAttribute::nativeAttribute)
+                    .toList();
+            final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+            final Map<String, BatchAttributeExpectation> expectations = new LinkedHashMap<>();
+            final int[] materialized = {0};
+
+            core.writeBatch(
+                    sceneDocument,
+                    undoTargets,
+                    "Turboism: Apply Animation Keyframe Batch",
+                    () -> {
+                        final Set<Object> sequencesToForceUpdate = new LinkedHashSet<>();
+                        final Set<Object> formTracksToInvalidate = new LinkedHashSet<>();
+                        for (final AnimationKeyframeBatchOperation op : operations) {
+                            final ProjectedAttribute pa = targetAttrs.get(op.attributeGuid());
+                            final Object nativeAttr = pa.nativeAttribute();
+                            final BatchAttributeExpectation exp = expectations.computeIfAbsent(
+                                    pa.guid(), ignored -> new BatchAttributeExpectation(pa));
+                            if (pa.invalidatesFormAnimation()) {
+                                formTracksToInvalidate.add(pa.trackSource());
+                            }
+                            if (op instanceof AnimationKeyframeBatchOperation.SetScalar setScalar) {
+                                final int frame = setScalar.frame();
+                                final double value = setScalar.value();
+                                if (pa.kind() == AnimationAttributeKind.INTEGER) {
+                                    core.resolver.invoke(
+                                            "cubism.editor-model.attr-i.set-value-auto", nativeAttr, frame, value);
+                                } else if (setScalar.curveType().isPresent()) {
+                                    core.setFloatKeyframeWithCurveType(
+                                            nativeAttr,
+                                            frame,
+                                            value,
+                                            core.curveTypeConstant(
+                                                    setScalar.curveType().get()));
+                                    sequencesToForceUpdate.add(mutableSequences.get(pa.guid()));
+                                } else {
+                                    core.resolver.invoke(
+                                            "cubism.editor-model.attr.set-value-auto", nativeAttr, frame, value);
+                                }
+                                exp.recordScalar(
+                                        frame, value, setScalar.curveType().orElse(null));
+                                materialized[0]++;
+                            } else if (op instanceof AnimationKeyframeBatchOperation.SetPoint setPoint) {
+                                core.resolver.invoke(
+                                        "cubism.editor-model.attr-pt.set-value-auto",
+                                        nativeAttr,
+                                        setPoint.frame(),
+                                        setPoint.x(),
+                                        setPoint.y());
+                                exp.recordPoint(setPoint.frame(), new Point2(setPoint.x(), setPoint.y()));
+                                materialized[0]++;
+                            } else if (op instanceof AnimationKeyframeBatchOperation.RemoveKeyframe remove) {
+                                if (core.keyframeFrames(nativeAttr).contains(remove.frame())) {
+                                    core.resolver.invoke(
+                                            "cubism.editor-model.attr.remove-value-auto", nativeAttr, remove.frame());
+                                }
+                                exp.recordRemoval(remove.frame());
+                                materialized[0]++;
+                            } else if (op instanceof AnimationKeyframeBatchOperation.SetCurveType setCurveType) {
+                                final Object sequence = mutableSequences.get(pa.guid());
+                                core.resolver.invoke(
+                                        "cubism.editor-model.mutable-sequence.set-curve-type",
+                                        sequence,
+                                        setCurveType.frame(),
+                                        core.curveTypeConstant(setCurveType.curveType()));
+                                sequencesToForceUpdate.add(sequence);
+                                exp.recordCurveType(setCurveType.frame(), setCurveType.curveType());
+                                materialized[0]++;
+                            } else if (op instanceof AnimationKeyframeBatchOperation.SetBezierHandles setHandles) {
+                                final Object sequence = mutableSequences.get(pa.guid());
+                                writeBezierHandlesOnSequence(
+                                        pa,
+                                        sequence,
+                                        setHandles.frame(),
+                                        setHandles.inHandle().orElse(null),
+                                        setHandles.outHandle().orElse(null));
+                                sequencesToForceUpdate.add(sequence);
+                                exp.recordHandles(
+                                        setHandles.frame(),
+                                        setHandles.inHandle().orElse(null),
+                                        setHandles.outHandle().orElse(null));
+                                materialized[0]++;
+                            } else if (op instanceof AnimationKeyframeBatchOperation.ApplyEasingPreset applyEasing) {
+                                final Object sequence = mutableSequences.get(pa.guid());
+                                final double startVal = core.scalarValue(nativeAttr, applyEasing.startFrame());
+                                final double endVal = core.scalarValue(nativeAttr, applyEasing.endFrame());
+                                final AnimationBezierHandlePair pair = applyEasing
+                                        .preset()
+                                        .mapHandles(applyEasing.startFrame(), startVal, applyEasing.endFrame(), endVal);
+                                core.resolver.invoke(
+                                        "cubism.editor-model.mutable-sequence.set-curve-type",
+                                        sequence,
+                                        applyEasing.startFrame(),
+                                        core.curveTypeConstant(AnimationCurveType.BEZIER));
+                                writeBezierHandlesOnSequence(
+                                        pa, sequence, applyEasing.startFrame(), null, pair.outHandle());
+                                writeBezierHandlesOnSequence(
+                                        pa, sequence, applyEasing.endFrame(), pair.inHandle(), null);
+                                sequencesToForceUpdate.add(sequence);
+                                exp.recordCurveType(applyEasing.startFrame(), AnimationCurveType.BEZIER);
+                                exp.recordHandles(applyEasing.startFrame(), null, pair.outHandle());
+                                exp.recordHandles(applyEasing.endFrame(), pair.inHandle(), null);
+                                materialized[0]++;
+                            } else if (op instanceof AnimationKeyframeBatchOperation.TidyHandles tidy) {
+                                final Object sequence = mutableSequences.get(pa.guid());
+                                final double startVal = core.scalarValue(nativeAttr, tidy.startFrame());
+                                final double endVal = core.scalarValue(nativeAttr, tidy.endFrame());
+                                final AnimationBezierHandle currentOut =
+                                        readHandleOnSequence(sequence, tidy.startFrame(), false);
+                                final AnimationBezierHandle currentIn =
+                                        readHandleOnSequence(sequence, tidy.endFrame(), true);
+                                final AnimationBezierHandlePair tidied = AnimationCurveTools.tidyHandles(
+                                        tidy.startFrame(), startVal, tidy.endFrame(), endVal, currentOut, currentIn);
+                                writeBezierHandlesOnSequence(pa, sequence, tidy.startFrame(), null, tidied.outHandle());
+                                writeBezierHandlesOnSequence(pa, sequence, tidy.endFrame(), tidied.inHandle(), null);
+                                sequencesToForceUpdate.add(sequence);
+                                exp.recordHandles(tidy.startFrame(), null, tidied.outHandle());
+                                exp.recordHandles(tidy.endFrame(), tidied.inHandle(), null);
+                                materialized[0]++;
+                            } else if (op instanceof AnimationKeyframeBatchOperation.ApplyFrameStep frameStep) {
+                                final Object sequence = mutableSequences.get(pa.guid());
+                                final double startVal = core.scalarValue(nativeAttr, frameStep.startFrame());
+                                final double endVal = core.scalarValue(nativeAttr, frameStep.endFrame());
+                                final AnimationCurveType baseCurve = core.curveType(core.resolver.invoke(
+                                        "cubism.editor-model.mutable-sequence.curve-type",
+                                        sequence,
+                                        frameStep.startFrame()));
+                                final AnimationBezierHandle outHandle =
+                                        readHandleOnSequence(sequence, frameStep.startFrame(), false);
+                                final AnimationBezierHandle inHandle =
+                                        readHandleOnSequence(sequence, frameStep.endFrame(), true);
+                                final List<AnimationKeyframe> samples = AnimationCurveTools.sampleFrameStep(
+                                        frameStep.startFrame(),
+                                        startVal,
+                                        frameStep.endFrame(),
+                                        endVal,
+                                        baseCurve,
+                                        outHandle,
+                                        inHandle,
+                                        frameStep.stepFrames());
+                                final Object stepConstant = core.curveTypeConstant(AnimationCurveType.STEP);
+                                for (final AnimationKeyframe sample : samples) {
+                                    final double sampleVal = sample.value().orElseThrow();
+                                    core.setFloatKeyframeWithCurveType(
+                                            nativeAttr, sample.frame(), sampleVal, stepConstant);
+                                    exp.recordScalar(sample.frame(), sampleVal, AnimationCurveType.STEP);
+                                    materialized[0]++;
+                                }
+                                sequencesToForceUpdate.add(sequence);
+                            }
+                        }
+                        for (final Object sequence : sequencesToForceUpdate) {
+                            if (sequence != null) {
+                                core.resolver.invoke("cubism.editor-model.mutable-sequence.force-update", sequence);
+                            }
+                        }
+                        for (final Object trackSrc : formTracksToInvalidate) {
+                            AnimationBakingBridge.invalidateForFormAnimationMutation(trackSrc);
+                        }
+                    },
+                    () -> verifyBatchExpectations(expectations, mutableSequences));
+            return new AnimationKeyframeBatchResult(operations.size(), targetAttrs.size(), materialized[0]);
+        }
+
+        private Object requireMutableFloatSequence(final ProjectedAttribute pa, final Map<String, Object> cache) {
+            if (pa.kind() != AnimationAttributeKind.FLOAT) {
+                throw new IllegalArgumentException(
+                        "curve/handle/easing/frame-step operations only apply to float attributes: " + pa.guid());
+            }
+            Object sequence = cache.get(pa.guid());
+            if (sequence == null) {
+                sequence = core.mutableSequence(pa.nativeAttribute());
+                if (sequence == null) {
+                    throw new IllegalStateException("Editor animation attribute sequence is not mutable: " + pa.guid());
+                }
+                cache.put(pa.guid(), sequence);
+            }
+            return sequence;
+        }
+
+        private static void requireIntervalEndpoints(
+                final String attrGuid, final Set<Integer> frames, final int startFrame, final int endFrame) {
+            if (!frames.contains(startFrame)) {
+                throw new IllegalArgumentException(
+                        "No keyframe exists at startFrame " + startFrame + " on attribute " + attrGuid);
+            }
+            if (!frames.contains(endFrame)) {
+                throw new IllegalArgumentException(
+                        "No keyframe exists at endFrame " + endFrame + " on attribute " + attrGuid);
+            }
+        }
+
+        private void writeBezierHandlesOnSequence(
+                final ProjectedAttribute pa,
+                final Object sequence,
+                final int frame,
+                final AnimationBezierHandle inHandle,
+                final AnimationBezierHandle outHandle) {
+            final Object point = core.resolver.invoke("cubism.editor-model.mutable-sequence.point", sequence, frame);
+            if (point == null) {
+                throw new IllegalStateException("Keyframe disappeared before bezier handle write at frame " + frame);
+            }
+            core.requireInstance(
+                    "cubism.editor-model.bezier-point.class", point, "Editor animation bezier point is invalid.");
+            if (inHandle != null) {
+                pa.restoreHandle(
+                        core.resolver.invoke("cubism.editor-model.bezier-point.prev", point),
+                        new HandleData(inHandle.frame(), inHandle.value(), inHandle.corner()));
+            }
+            if (outHandle != null) {
+                pa.restoreHandle(
+                        core.resolver.invoke("cubism.editor-model.bezier-point.next", point),
+                        new HandleData(outHandle.frame(), outHandle.value(), outHandle.corner()));
+            }
+        }
+
+        private AnimationBezierHandle readHandleOnSequence(
+                final Object sequence, final int frame, final boolean incoming) {
+            final Object point = core.resolver.invoke("cubism.editor-model.mutable-sequence.point", sequence, frame);
+            if (point == null) {
+                return null;
+            }
+            core.requireInstance(
+                    "cubism.editor-model.bezier-point.class", point, "Editor animation bezier point is invalid.");
+            final HandleData hd = handleData(
+                    core,
+                    core.resolver.invoke(
+                            incoming
+                                    ? "cubism.editor-model.bezier-point.prev"
+                                    : "cubism.editor-model.bezier-point.next",
+                            point));
+            return hd == null ? null : new AnimationBezierHandle(hd.frame(), hd.value(), hd.corner());
+        }
+
+        private boolean verifyBatchExpectations(
+                final Map<String, BatchAttributeExpectation> expectations, final Map<String, Object> mutableSequences) {
+            for (final BatchAttributeExpectation exp : expectations.values()) {
+                final ProjectedAttribute pa = exp.attribute;
+                final List<Integer> actualFrames = core.keyframeFrames(pa.nativeAttribute());
+                for (final int absent : exp.absentFrames) {
+                    if (actualFrames.contains(absent)) {
+                        return false;
+                    }
+                }
+                for (final Map.Entry<Integer, Double> entry : exp.scalarValues.entrySet()) {
+                    if (!pa.matchesScalarKeyframe(entry.getKey(), entry.getValue())) {
+                        return false;
+                    }
+                }
+                for (final Map.Entry<Integer, Point2> entry : exp.pointValues.entrySet()) {
+                    final Point2 pt = entry.getValue();
+                    if (!pa.matchesPointKeyframe(entry.getKey(), pt.x(), pt.y())) {
+                        return false;
+                    }
+                }
+                for (final Map.Entry<Integer, AnimationCurveType> entry : exp.curveTypes.entrySet()) {
+                    if (!pa.matchesCurveType(entry.getKey(), core.curveTypeConstant(entry.getValue()))) {
+                        return false;
+                    }
+                }
+                final Object sequence = mutableSequences.get(pa.guid());
+                if (sequence != null) {
+                    for (final Map.Entry<Integer, AnimationBezierHandle> entry : exp.inHandles.entrySet()) {
+                        if (!pa.matchesBezierHandles(sequence, entry.getKey(), entry.getValue(), null)) {
+                            return false;
+                        }
+                    }
+                    for (final Map.Entry<Integer, AnimationBezierHandle> entry : exp.outHandles.entrySet()) {
+                        if (!pa.matchesBezierHandles(sequence, entry.getKey(), null, entry.getValue())) {
+                            return false;
+                        }
+                    }
+                }
+            }
+            return true;
+        }
+
+        private static void collectProjectedAttributes(
+                final List<AnimationTrack> candidates, final Map<String, ProjectedAttribute> byGuid) {
+            for (final AnimationTrack track : candidates) {
+                for (final AnimationAttribute attr : track.attributes()) {
+                    if (attr instanceof ProjectedAttribute pa) {
+                        byGuid.put(pa.guid(), pa);
+                    }
+                }
+                collectProjectedAttributes(track.children(), byGuid);
+            }
+        }
+
+        private static final class BatchAttributeExpectation {
+            final ProjectedAttribute attribute;
+            final Set<Integer> absentFrames = new HashSet<>();
+            final Map<Integer, Double> scalarValues = new HashMap<>();
+            final Map<Integer, Point2> pointValues = new HashMap<>();
+            final Map<Integer, AnimationCurveType> curveTypes = new HashMap<>();
+            final Map<Integer, AnimationBezierHandle> inHandles = new HashMap<>();
+            final Map<Integer, AnimationBezierHandle> outHandles = new HashMap<>();
+
+            BatchAttributeExpectation(final ProjectedAttribute attribute) {
+                this.attribute = attribute;
+            }
+
+            void recordScalar(final int frame, final double value, final AnimationCurveType curveType) {
+                absentFrames.remove(frame);
+                scalarValues.put(frame, value);
+                if (curveType != null) {
+                    curveTypes.put(frame, curveType);
+                }
+            }
+
+            void recordPoint(final int frame, final Point2 point) {
+                absentFrames.remove(frame);
+                pointValues.put(frame, point);
+            }
+
+            void recordRemoval(final int frame) {
+                absentFrames.add(frame);
+                scalarValues.remove(frame);
+                pointValues.remove(frame);
+                curveTypes.remove(frame);
+                inHandles.remove(frame);
+                outHandles.remove(frame);
+            }
+
+            void recordCurveType(final int frame, final AnimationCurveType curveType) {
+                absentFrames.remove(frame);
+                curveTypes.put(frame, curveType);
+            }
+
+            void recordHandles(
+                    final int frame, final AnimationBezierHandle inHandle, final AnimationBezierHandle outHandle) {
+                absentFrames.remove(frame);
+                if (inHandle != null) {
+                    inHandles.put(frame, inHandle);
+                }
+                if (outHandle != null) {
+                    outHandles.put(frame, outHandle);
+                }
+            }
         }
 
         private static ProjectedTrack findProjectedTrack(
@@ -3686,6 +4138,33 @@ final class EditorTimelineProjections {
 
         Object nativeAttribute() {
             return attribute;
+        }
+
+        Object trackSource() {
+            return trackSource;
+        }
+
+        boolean invalidatesFormAnimation() {
+            return invalidateFormAnimationOnMutation;
+        }
+
+        @Override
+        public AnimationIntervalCapabilities intervalCapabilities() {
+            final boolean mutable = kind == AnimationAttributeKind.FLOAT
+                    && EditorHostThread.dispatch(
+                            "Cubism animation attribute capability read",
+                            () -> core.mutableSequence(attribute) != null);
+            return AnimationIntervalCapabilities.evaluate(kind, active, editable, mutable);
+        }
+
+        @Override
+        public AnimationIntervalCapabilities intervalCapabilities(final int startFrame, final int endFrame) {
+            final boolean mutable = kind == AnimationAttributeKind.FLOAT
+                    && EditorHostThread.dispatch(
+                            "Cubism animation attribute capability read",
+                            () -> core.mutableSequence(attribute) != null);
+            return AnimationIntervalCapabilities.evaluateInterval(
+                    kind, active, editable, mutable, startFrame, endFrame);
         }
 
         void validateScalarWritable() {

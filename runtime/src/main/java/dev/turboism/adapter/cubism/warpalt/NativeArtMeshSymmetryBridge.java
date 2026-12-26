@@ -8,6 +8,7 @@ import dev.turboism.adapter.cubism.mesh.MirrorAxisImage;
 import dev.turboism.adapter.cubism.mesh.MirrorAxisLockBadge;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.AlphaComposite;
 import java.awt.Color;
@@ -976,12 +977,9 @@ public final class NativeArtMeshSymmetryBridge {
         OTHER
     }
 
-    private static final ClassValue<CallerKind> CALLER_KINDS = new ClassValue<>() {
-        @Override
-        protected CallerKind computeValue(Class<?> type) {
-            return classifyCallerName(type.getName());
-        }
-    };
+    private static final ReflectCaches.PerClassCache<CallerKind> CALLER_KINDS = ReflectCaches.perClass(type -> {
+        return classifyCallerName(type.getName());
+    });
 
     private static CallerKind classifyCallerName(String name) {
         if (name.startsWith(HOST_ADAPTER_PACKAGE) || name.equals(THREAD_CLASS) || name.equals(EX)) {
@@ -1115,12 +1113,10 @@ public final class NativeArtMeshSymmetryBridge {
      * local-to-canvas field once per class loader. A drag tick then executes through exact
      * {@link MethodHandle} invocations with zero reflective lookups or method-array allocations.</p>
      */
-    private static final ClassValue<CounterpartHandles> COUNTERPARTS = new ClassValue<>() {
-        @Override
-        protected CounterpartHandles computeValue(Class<?> refType) {
-            return CounterpartHandles.resolve(refType);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<CounterpartHandles> COUNTERPARTS =
+            ReflectCaches.perClass(refType -> {
+                return CounterpartHandles.resolve(refType);
+            });
 
     private static final class CounterpartHandles {
         /** Marks a ref class that no reviewed host loader backs. */
@@ -1202,7 +1198,7 @@ public final class NativeArtMeshSymmetryBridge {
                     ? null
                     : lookup.unreflectGetter(transformField).asType(OBJECT_GETTER_TYPE);
             this.formSetUpdated = tryUnreflect(lookup, formType, "setUpdated", VOID_OBJECT_TYPE);
-            Constructor<?> vCtor = vectorType.getConstructor(float.class, float.class);
+            Constructor<?> vCtor = ReflectAccess.publicConstructor(vectorType, float.class, float.class);
             ReflectAccess.open(vCtor);
             this.vectorCtor = lookup.unreflectConstructor(vCtor)
                     .asType(MethodType.methodType(Object.class, float.class, float.class));
@@ -1235,7 +1231,8 @@ public final class NativeArtMeshSymmetryBridge {
                 Class<?> form = Class.forName(ART_MESH_FORM_CLASS, false, loader);
                 Class<?> transformType = Class.forName(TRANSFORM_CLASS, false, loader);
                 Class<?> vectorType = Class.forName(GVECTOR2_CLASS, false, loader);
-                Constructor<?> ex = Class.forName(EX, false, loader).getConstructor(base, transformType, form);
+                Constructor<?> ex =
+                        ReflectAccess.publicConstructor(Class.forName(EX, false, loader), base, transformType, form);
                 return new CounterpartHandles(refType, base, form, vectorType, transformField(refType), ex);
             } catch (ReflectiveOperationException unavailable) {
                 return UNAVAILABLE;
@@ -1269,8 +1266,8 @@ public final class NativeArtMeshSymmetryBridge {
                 return cached.handle;
             }
             if (baseType == null) throw new NoSuchMethodException(REF);
-            Constructor<?> resolved =
-                    baseType.getConstructor(sourceType, int.class, float[].class, int.class, coordinateType, formType);
+            Constructor<?> resolved = ReflectAccess.publicConstructor(
+                    baseType, sourceType, int.class, float[].class, int.class, coordinateType, formType);
             ReflectAccess.open(resolved);
             MethodHandle handle;
             try {
@@ -1294,16 +1291,14 @@ public final class NativeArtMeshSymmetryBridge {
         private record BaseConstructor(Class<?> sourceType, Class<?> coordinateType, MethodHandle handle) {}
     }
 
-    private static final ClassValue<TransformHandles> TRANSFORMS = new ClassValue<>() {
-        @Override
-        protected TransformHandles computeValue(Class<?> transformType) {
-            try {
-                return new TransformHandles(transformType);
-            } catch (ReflectiveOperationException failure) {
-                throw new IllegalStateException(failure);
-            }
-        }
-    };
+    private static final ReflectCaches.PerClassCache<TransformHandles> TRANSFORMS =
+            ReflectCaches.perClass(transformType -> {
+                try {
+                    return new TransformHandles(transformType);
+                } catch (ReflectiveOperationException failure) {
+                    throw new IllegalStateException(failure);
+                }
+            });
 
     private static final class TransformHandles {
         private static final MethodType TRANSFORM_METHOD_TYPE =
@@ -1338,35 +1333,27 @@ public final class NativeArtMeshSymmetryBridge {
         }
     }
 
-    private static final ClassValue<Boolean> ART_MESH_SOURCE_TYPES = new ClassValue<>() {
-        @Override
-        protected Boolean computeValue(Class<?> type) {
-            return type.getName().equals(ARTMESH_SOURCE_CLASS);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<Boolean> ART_MESH_SOURCE_TYPES = ReflectCaches.perClass(type -> {
+        return type.getName().equals(ARTMESH_SOURCE_CLASS);
+    });
 
-    private static final ClassValue<MethodHandle> FORM_POSITIONS = new ClassValue<>() {
-        @Override
-        protected MethodHandle computeValue(Class<?> formType) {
-            try {
-                return ViewUiHandles.unreflect(MethodHandles.lookup(), formType, "getPositions", 0)
-                        .asType(MethodType.methodType(float[].class, Object.class));
-            } catch (ReflectiveOperationException failure) {
-                throw new IllegalStateException(failure);
-            }
+    private static final ReflectCaches.PerClassCache<MethodHandle> FORM_POSITIONS = ReflectCaches.perClass(formType -> {
+        try {
+            return ViewUiHandles.unreflect(MethodHandles.lookup(), formType, "getPositions", 0)
+                    .asType(MethodType.methodType(float[].class, Object.class));
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException(failure);
         }
-    };
+    });
 
-    private static final ClassValue<WeightHandles> WEIGHT_HANDLES = new ClassValue<>() {
-        @Override
-        protected WeightHandles computeValue(Class<?> sourceType) {
-            try {
-                return new WeightHandles(sourceType);
-            } catch (ReflectiveOperationException failure) {
-                throw new IllegalStateException(failure);
-            }
-        }
-    };
+    private static final ReflectCaches.PerClassCache<WeightHandles> WEIGHT_HANDLES =
+            ReflectCaches.perClass(sourceType -> {
+                try {
+                    return new WeightHandles(sourceType);
+                } catch (ReflectiveOperationException failure) {
+                    throw new IllegalStateException(failure);
+                }
+            });
 
     private static final class WeightHandles {
         final MethodHandle sourceGetId;
@@ -1377,16 +1364,14 @@ public final class NativeArtMeshSymmetryBridge {
         }
     }
 
-    private static final ClassValue<WeightMeshHandles> WEIGHT_MESH_HANDLES = new ClassValue<>() {
-        @Override
-        protected WeightMeshHandles computeValue(Class<?> meshType) {
-            try {
-                return new WeightMeshHandles(meshType);
-            } catch (ReflectiveOperationException failure) {
-                throw new IllegalStateException(failure);
-            }
-        }
-    };
+    private static final ReflectCaches.PerClassCache<WeightMeshHandles> WEIGHT_MESH_HANDLES =
+            ReflectCaches.perClass(meshType -> {
+                try {
+                    return new WeightMeshHandles(meshType);
+                } catch (ReflectiveOperationException failure) {
+                    throw new IllegalStateException(failure);
+                }
+            });
 
     private static final class WeightMeshHandles {
         final MethodHandle getSource;
@@ -1401,12 +1386,10 @@ public final class NativeArtMeshSymmetryBridge {
         }
     }
 
-    private static final ClassValue<WeightModelHandles> WEIGHT_MODEL_HANDLES = new ClassValue<>() {
-        @Override
-        protected WeightModelHandles computeValue(Class<?> modelType) {
-            return new WeightModelHandles(modelType);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<WeightModelHandles> WEIGHT_MODEL_HANDLES =
+            ReflectCaches.perClass(modelType -> {
+                return new WeightModelHandles(modelType);
+            });
 
     private static final class WeightModelHandles {
         final MethodHandle getDeformerTransform;
@@ -1423,16 +1406,14 @@ public final class NativeArtMeshSymmetryBridge {
         }
     }
 
-    private static final ClassValue<WeightFormHandles> WEIGHT_FORM_HANDLES = new ClassValue<>() {
-        @Override
-        protected WeightFormHandles computeValue(Class<?> formType) {
-            try {
-                return new WeightFormHandles(formType);
-            } catch (ReflectiveOperationException failure) {
-                throw new IllegalStateException(failure);
-            }
-        }
-    };
+    private static final ReflectCaches.PerClassCache<WeightFormHandles> WEIGHT_FORM_HANDLES =
+            ReflectCaches.perClass(formType -> {
+                try {
+                    return new WeightFormHandles(formType);
+                } catch (ReflectiveOperationException failure) {
+                    throw new IllegalStateException(failure);
+                }
+            });
 
     private static final class WeightFormHandles {
         final MethodHandle getCompatiblePointRefEx;
@@ -1446,16 +1427,14 @@ public final class NativeArtMeshSymmetryBridge {
         }
     }
 
-    private static final ClassValue<SelectorHandles> SELECTOR_HANDLES = new ClassValue<>() {
-        @Override
-        protected SelectorHandles computeValue(Class<?> selectorType) {
-            try {
-                return new SelectorHandles(selectorType);
-            } catch (ReflectiveOperationException failure) {
-                throw new IllegalStateException(failure);
-            }
-        }
-    };
+    private static final ReflectCaches.PerClassCache<SelectorHandles> SELECTOR_HANDLES =
+            ReflectCaches.perClass(selectorType -> {
+                try {
+                    return new SelectorHandles(selectorType);
+                } catch (ReflectiveOperationException failure) {
+                    throw new IllegalStateException(failure);
+                }
+            });
 
     private static final class SelectorHandles {
         final MethodHandle getCompatible;
@@ -1528,16 +1507,13 @@ public final class NativeArtMeshSymmetryBridge {
                 projection.center().y() + projection.direction().y() * offsetPx);
     }
 
-    private static final ClassValue<DrawingResources> DRAWING = new ClassValue<>() {
-        @Override
-        protected DrawingResources computeValue(Class<?> type) {
-            try {
-                return new DrawingResources(type.getClassLoader());
-            } catch (ReflectiveOperationException failure) {
-                throw new IllegalStateException(failure);
-            }
+    private static final ReflectCaches.PerClassCache<DrawingResources> DRAWING = ReflectCaches.perClass(type -> {
+        try {
+            return new DrawingResources(type.getClassLoader());
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException(failure);
         }
-    };
+    });
 
     private static final class DrawingResources {
         final Object dark, light, axis, mutedDark, mutedAxis, font, layer;
@@ -1545,7 +1521,8 @@ public final class NativeArtMeshSymmetryBridge {
         final MirrorAxisImage.Host images;
 
         DrawingResources(ClassLoader loader) throws ReflectiveOperationException {
-            var color = Class.forName(CCOLOR_CLASS, false, loader).getConstructor(int.class, int.class, int.class);
+            var color = ReflectAccess.publicConstructor(
+                    Class.forName(CCOLOR_CLASS, false, loader), int.class, int.class, int.class);
             dark = color.newInstance(
                     MirrorAxisColors.OUTLINE_DARK_RED,
                     MirrorAxisColors.OUTLINE_DARK_GREEN,
@@ -1562,8 +1539,7 @@ public final class NativeArtMeshSymmetryBridge {
                     MirrorAxisColors.MUTED_AXIS_RED,
                     MirrorAxisColors.MUTED_AXIS_GREEN,
                     MirrorAxisColors.MUTED_AXIS_BLUE);
-            font = Class.forName(CFONT_CLASS, false, loader)
-                    .getConstructor(int.class)
+            font = ReflectAccess.publicConstructor(Class.forName(CFONT_CLASS, false, loader), int.class)
                     .newInstance(LABEL_FONT_CTOR_SIZE);
             awtFont = resolveAwtFont(font);
             layer = MirrorAxisImage.sortingLayer(loader);
@@ -1572,7 +1548,7 @@ public final class NativeArtMeshSymmetryBridge {
 
         private static Font resolveAwtFont(Object cfont) {
             try {
-                Method getJFont = cfont.getClass().getMethod("getJFont");
+                Method getJFont = ReflectAccess.publicMethod(cfont.getClass(), "getJFont");
                 if (getJFont.invoke(cfont) instanceof Font jfont) {
                     return jfont.deriveFont(LABEL_FONT_SIZE_PT);
                 }
@@ -1782,33 +1758,26 @@ public final class NativeArtMeshSymmetryBridge {
                 (float) handles.vectorX.invokeExact(vector), (float) handles.vectorY.invokeExact(vector));
     }
 
-    private static final ClassValue<StateHandles> STATE_HANDLES = new ClassValue<>() {
-        @Override
-        protected StateHandles computeValue(Class<?> viewType) {
-            if (!viewType.getName().equals(MODELING_VIEW_CLASS)) {
-                return StateHandles.UNAVAILABLE;
-            }
-            try {
-                return new StateHandles(viewType);
-            } catch (ReflectiveOperationException failure) {
-                throw new IllegalStateException(failure);
-            }
+    private static final ReflectCaches.PerClassCache<StateHandles> STATE_HANDLES = ReflectCaches.perClass(viewType -> {
+        if (!viewType.getName().equals(MODELING_VIEW_CLASS)) {
+            return StateHandles.UNAVAILABLE;
         }
-    };
+        try {
+            return new StateHandles(viewType);
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException(failure);
+        }
+    });
 
-    private static final ClassValue<Optional<MethodHandle>> MODEL_SOURCE_GUID = new ClassValue<>() {
-        @Override
-        protected Optional<MethodHandle> computeValue(Class<?> sourceType) {
-            return Optional.ofNullable(tryUnreflectObjectGetter(sourceType, "getGuid"));
-        }
-    };
+    private static final ReflectCaches.PerClassCache<Optional<MethodHandle>> MODEL_SOURCE_GUID =
+            ReflectCaches.perClass(sourceType -> {
+                return Optional.ofNullable(tryUnreflectObjectGetter(sourceType, "getGuid"));
+            });
 
-    private static final ClassValue<Optional<MethodHandle>> GUID_UUID_STRING = new ClassValue<>() {
-        @Override
-        protected Optional<MethodHandle> computeValue(Class<?> guidType) {
-            return Optional.ofNullable(tryUnreflectObjectGetter(guidType, "getUuidString"));
-        }
-    };
+    private static final ReflectCaches.PerClassCache<Optional<MethodHandle>> GUID_UUID_STRING =
+            ReflectCaches.perClass(guidType -> {
+                return Optional.ofNullable(tryUnreflectObjectGetter(guidType, "getUuidString"));
+            });
 
     private static MethodHandle tryUnreflectObjectGetter(Class<?> type, String name) {
         try {
@@ -1863,17 +1832,14 @@ public final class NativeArtMeshSymmetryBridge {
         return stripped.isEmpty() ? null : stripped;
     }
 
-    private static final ClassValue<MethodHandle> MODEL_SOURCES = new ClassValue<>() {
-        @Override
-        protected MethodHandle computeValue(Class<?> modelType) {
-            try {
-                return ViewUiHandles.unreflect(MethodHandles.lookup(), modelType, "getSource", 0)
-                        .asType(OBJECT_GETTER_TYPE);
-            } catch (ReflectiveOperationException failure) {
-                throw new IllegalStateException(failure);
-            }
+    private static final ReflectCaches.PerClassCache<MethodHandle> MODEL_SOURCES = ReflectCaches.perClass(modelType -> {
+        try {
+            return ViewUiHandles.unreflect(MethodHandles.lookup(), modelType, "getSource", 0)
+                    .asType(OBJECT_GETTER_TYPE);
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException(failure);
         }
-    };
+    });
 
     private static final class StateHandles {
         private static final StateHandles UNAVAILABLE = new StateHandles();
@@ -1906,12 +1872,9 @@ public final class NativeArtMeshSymmetryBridge {
         }
     }
 
-    private static final ClassValue<EventHandles> EVENT_HANDLES = new ClassValue<>() {
-        @Override
-        protected EventHandles computeValue(Class<?> eventType) {
-            return new EventHandles(eventType);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<EventHandles> EVENT_HANDLES = ReflectCaches.perClass(eventType -> {
+        return new EventHandles(eventType);
+    });
 
     private static final class EventHandles {
         final MethodHandle awt;
@@ -1932,12 +1895,10 @@ public final class NativeArtMeshSymmetryBridge {
         }
     }
 
-    private static final ClassValue<SelectionHandles> SELECTION_HANDLES = new ClassValue<>() {
-        @Override
-        protected SelectionHandles computeValue(Class<?> selectionType) {
-            return new SelectionHandles(selectionType);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<SelectionHandles> SELECTION_HANDLES =
+            ReflectCaches.perClass(selectionType -> {
+                return new SelectionHandles(selectionType);
+            });
 
     private static final class SelectionHandles {
         final MethodHandle getSource;
@@ -1958,16 +1919,14 @@ public final class NativeArtMeshSymmetryBridge {
         }
     }
 
-    private static final ClassValue<ViewUiHandles> VIEW_UI_HANDLES = new ClassValue<>() {
-        @Override
-        protected ViewUiHandles computeValue(Class<?> viewType) {
-            try {
-                return new ViewUiHandles(viewType);
-            } catch (ReflectiveOperationException failure) {
-                throw new IllegalStateException(failure);
-            }
-        }
-    };
+    private static final ReflectCaches.PerClassCache<ViewUiHandles> VIEW_UI_HANDLES =
+            ReflectCaches.perClass(viewType -> {
+                try {
+                    return new ViewUiHandles(viewType);
+                } catch (ReflectiveOperationException failure) {
+                    throw new IllegalStateException(failure);
+                }
+            });
 
     private static final class ViewUiHandles {
         final MethodHandle getCurrentEditMode;
@@ -2059,7 +2018,7 @@ public final class NativeArtMeshSymmetryBridge {
             rectWidth = unreflect(lookup, rectType, "getWidth", 0).asType(FLOAT_GETTER_TYPE);
             rectHeight = unreflect(lookup, rectType, "getHeight", 0).asType(FLOAT_GETTER_TYPE);
 
-            Constructor<?> vCtor = vectorType.getConstructor(float.class, float.class);
+            Constructor<?> vCtor = ReflectAccess.publicConstructor(vectorType, float.class, float.class);
             ReflectAccess.open(vCtor);
             vectorCtor = lookup.unreflectConstructor(vCtor)
                     .asType(MethodType.methodType(Object.class, float.class, float.class));
@@ -2153,7 +2112,7 @@ public final class NativeArtMeshSymmetryBridge {
         private static MethodHandle unreflectExact(
                 MethodHandles.Lookup lookup, Class<?> owner, String name, Class<?>... params)
                 throws ReflectiveOperationException {
-            Method method = owner.getMethod(name, params);
+            Method method = ReflectAccess.publicMethod(owner, name, params);
             ReflectAccess.open(method);
             return lookup.unreflect(method);
         }

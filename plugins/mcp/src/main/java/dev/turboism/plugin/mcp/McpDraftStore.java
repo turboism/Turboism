@@ -35,6 +35,7 @@ final class McpDraftStore {
     private final LinkedHashMap<String, Draft> drafts = new LinkedHashMap<>();
     private int totalBytes;
     private String activePublishingDraftId;
+    private String activePreviewingDraftId;
 
     McpDraftStore() {
         this(System::nanoTime);
@@ -73,6 +74,7 @@ final class McpDraftStore {
                 checkedBase,
                 List.of(),
                 baseBytes,
+                baseBytes,
                 clock.getAsLong(),
                 false,
                 null);
@@ -82,8 +84,14 @@ final class McpDraftStore {
     }
 
     synchronized Draft get(final String draftId, final String sessionId) {
+        return get(draftId, sessionId, null);
+    }
+
+    synchronized Draft get(final String draftId, final String sessionId, final Long expectedDraftSequence) {
         pruneExpired();
-        return requireOwned(draftId, sessionId);
+        final Draft draft = requireOwned(draftId, sessionId);
+        verifySequence(draft, expectedDraftSequence);
+        return draft;
     }
 
     synchronized Draft stage(
@@ -91,6 +99,15 @@ final class McpDraftStore {
             final String sessionId,
             final List<McpTransactionDomain.StepPlan> additionalSteps,
             final int addedBytes) {
+        return stage(draftId, sessionId, additionalSteps, addedBytes, null);
+    }
+
+    synchronized Draft stage(
+            final String draftId,
+            final String sessionId,
+            final List<McpTransactionDomain.StepPlan> additionalSteps,
+            final int addedBytes,
+            final Long expectedDraftSequence) {
         Objects.requireNonNull(additionalSteps, "additionalSteps");
         if (addedBytes < 0) {
             throw new IllegalArgumentException("addedBytes must not be negative");
@@ -100,6 +117,7 @@ final class McpDraftStore {
         if (current.stale()) {
             throw new StaleDraftException(current.staleReason() == null ? "Draft is stale" : current.staleReason());
         }
+        verifySequence(current, expectedDraftSequence);
         final int nextStepCount = current.steps().size() + additionalSteps.size();
         if (nextStepCount > MAX_STEPS_PER_DRAFT) {
             throw new BudgetExceededException(
@@ -117,17 +135,63 @@ final class McpDraftStore {
         combined.addAll(additionalSteps);
         final Draft updated = new Draft(
                 current.draftId(),
-                current.draftSequence(),
+                current.draftSequence() + 1L,
                 current.sessionId(),
                 current.label(),
                 current.baseState(),
                 List.copyOf(combined),
+                current.baseBytes(),
                 nextDraftBytes,
                 current.createdNanos(),
                 false,
                 null);
         drafts.put(updated.draftId(), updated);
         totalBytes += addedBytes;
+        return updated;
+    }
+
+    synchronized Draft resetFromBaseline(
+            final String draftId,
+            final String sessionId,
+            final List<McpTransactionDomain.StepPlan> replacementSteps,
+            final int replacementBytes,
+            final Long expectedDraftSequence) {
+        Objects.requireNonNull(replacementSteps, "replacementSteps");
+        if (replacementBytes < 0) {
+            throw new IllegalArgumentException("replacementBytes must not be negative");
+        }
+        pruneExpired();
+        final Draft current = requireOwned(draftId, sessionId);
+        if (current.stale()) {
+            throw new StaleDraftException(current.staleReason() == null ? "Draft is stale" : current.staleReason());
+        }
+        verifySequence(current, expectedDraftSequence);
+        if (replacementSteps.size() > MAX_STEPS_PER_DRAFT) {
+            throw new BudgetExceededException(
+                    "Draft step limit exceeded (max " + MAX_STEPS_PER_DRAFT + " steps per draft)");
+        }
+        final int nextDraftBytes = current.baseBytes() + replacementBytes;
+        if (nextDraftBytes > MAX_DRAFT_BYTES) {
+            throw new BudgetExceededException("Draft byte budget exceeded");
+        }
+        final int nextTotalBytes = Math.max(0, totalBytes - current.encodedBytes()) + nextDraftBytes;
+        if (nextTotalBytes > MAX_TOTAL_BYTES) {
+            throw new BudgetExceededException("Server draft byte budget exceeded");
+        }
+        final Draft updated = new Draft(
+                current.draftId(),
+                current.draftSequence() + 1L,
+                current.sessionId(),
+                current.label(),
+                current.baseState(),
+                List.copyOf(replacementSteps),
+                current.baseBytes(),
+                nextDraftBytes,
+                current.createdNanos(),
+                false,
+                null);
+        drafts.put(updated.draftId(), updated);
+        totalBytes = nextTotalBytes;
         return updated;
     }
 
@@ -160,6 +224,16 @@ final class McpDraftStore {
         }
     }
 
+    synchronized void beginPreview(final String draftId) {
+        activePreviewingDraftId = Objects.requireNonNull(draftId, "draftId");
+    }
+
+    synchronized void endPreview(final String draftId) {
+        if (Objects.equals(activePreviewingDraftId, draftId)) {
+            activePreviewingDraftId = null;
+        }
+    }
+
     synchronized void markStale(final String draftId, final String sessionId, final String reason) {
         pruneExpired();
         final Draft current = drafts.get(draftId);
@@ -169,9 +243,9 @@ final class McpDraftStore {
         drafts.put(draftId, current.asStale(reason));
     }
 
-    /** Marks open drafts stale when native Undo history moves outside this draft's own publish. */
+    /** Marks open drafts stale when native Undo history moves outside this draft's own publish or dry-run preview. */
     synchronized void onHistoryLifecycle(final HistoryLifecycleEvent event) {
-        if (event == null) {
+        if (event == null || activePreviewingDraftId != null) {
             return;
         }
         final boolean moved;
@@ -265,6 +339,12 @@ final class McpDraftStore {
         return totalBytes;
     }
 
+    private static void verifySequence(final Draft draft, final Long expectedDraftSequence) {
+        if (expectedDraftSequence != null && draft.draftSequence() != expectedDraftSequence) {
+            throw new StaleDraftSequenceException(expectedDraftSequence, draft.draftSequence());
+        }
+    }
+
     private Draft requireOwned(final String draftId, final String sessionId) {
         final Draft draft = draftId == null ? null : drafts.get(draftId);
         // Cross-session lookups fail closed identically to unknown or expired drafts.
@@ -302,6 +382,7 @@ final class McpDraftStore {
             String label,
             McpExpectedState.Snapshot baseState,
             List<McpTransactionDomain.StepPlan> steps,
+            int baseBytes,
             int encodedBytes,
             long createdNanos,
             boolean stale,
@@ -321,6 +402,7 @@ final class McpDraftStore {
                     label,
                     baseState,
                     steps,
+                    baseBytes,
                     encodedBytes,
                     createdNanos,
                     true,
@@ -337,6 +419,26 @@ final class McpDraftStore {
     static final class StaleDraftException extends RuntimeException {
         StaleDraftException(final String message) {
             super(message);
+        }
+    }
+
+    static final class StaleDraftSequenceException extends RuntimeException {
+        private final long expectedSequence;
+        private final long actualSequence;
+
+        StaleDraftSequenceException(final long expectedSequence, final long actualSequence) {
+            super("Draft sequence mismatch: expected " + expectedSequence + " but current draftSequence is "
+                    + actualSequence);
+            this.expectedSequence = expectedSequence;
+            this.actualSequence = actualSequence;
+        }
+
+        long expectedSequence() {
+            return expectedSequence;
+        }
+
+        long actualSequence() {
+            return actualSequence;
         }
     }
 }

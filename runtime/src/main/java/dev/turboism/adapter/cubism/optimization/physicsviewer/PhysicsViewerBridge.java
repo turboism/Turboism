@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.physicsviewer;
 
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.util.Collections;
 import java.util.Properties;
@@ -152,7 +153,7 @@ public final class PhysicsViewerBridge implements AutoCloseable {
      * Publishes the gate predicate and the effective render-rate cap before weaving.
      */
     public synchronized void install() {
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         if (installedProperties != null) {
             return;
         }

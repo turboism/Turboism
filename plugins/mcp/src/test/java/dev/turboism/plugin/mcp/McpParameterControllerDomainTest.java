@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.ParameterControllerKind;
 import dev.turboism.sdk.cubism.model.ParameterControllerMarker;
@@ -676,6 +677,181 @@ final class McpParameterControllerDomainTest {
         assertEquals("ArtMeshFace", pts.get(0).get("drawableId"));
         assertEquals("INSTANT_DRAG", pts.get(1).get("kind"));
         assertEquals(Boolean.FALSE, pts.get(1).get("canUseEffector"));
+    }
+
+    @Test
+    void assessorModeContactFlagsCrossTrackPointColorAndSelectLockRoundTrip() {
+        final Map<String, ParameterControllerMarker> store = new LinkedHashMap<>();
+        final AtomicLong revision = new AtomicLong(1L);
+        final AtomicInteger idSeq = new AtomicInteger(1);
+        final java.util.concurrent.atomic.AtomicBoolean allowSelectLock =
+                new java.util.concurrent.atomic.AtomicBoolean(true);
+
+        final ParameterControllers handle = new ParameterControllers() {
+            @Override
+            public List<ParameterControllerMarker> controllers() {
+                return List.copyOf(store.values());
+            }
+
+            @Override
+            public List<ParameterControllerPoint> points() {
+                return List.of();
+            }
+
+            @Override
+            public void upsertController(final ControllerSpec spec) {
+                if (spec.selectLock() != null && !allowSelectLock.get()) {
+                    throw new UnsupportedOperationException("selectLock requires 5.3+");
+                }
+                final String guid =
+                        spec.controllerGuid() != null ? spec.controllerGuid() : "guid-" + idSeq.getAndIncrement();
+                store.put(guid, new ParameterControllerMarker() {
+                    @Override
+                    public String guid() {
+                        return guid;
+                    }
+
+                    @Override
+                    public String name() {
+                        return spec.name();
+                    }
+
+                    @Override
+                    public ParameterControllerKind kind() {
+                        return spec.kind();
+                    }
+
+                    @Override
+                    public boolean standAlone() {
+                        return spec.standAlone();
+                    }
+
+                    @Override
+                    public List<ParameterId> controlParameterIds() {
+                        return spec.controlParameterIds();
+                    }
+
+                    @Override
+                    public List<String> pointGuids() {
+                        return List.of();
+                    }
+
+                    @Override
+                    public Optional<ParameterControllerTargetTracking> targetTracking() {
+                        return Optional.ofNullable(spec.targetTracking());
+                    }
+
+                    @Override
+                    public Optional<Color> pointColor() {
+                        return Optional.ofNullable(spec.pointColor());
+                    }
+
+                    @Override
+                    public Optional<Boolean> selectLock() {
+                        return allowSelectLock.get() ? Optional.ofNullable(spec.selectLock()) : Optional.empty();
+                    }
+                });
+                revision.incrementAndGet();
+            }
+        };
+
+        final McpParameterControllerDomain domain =
+                new McpParameterControllerDomain(DIRECT, () -> context(modelWithControllers(handle), revision.get()));
+        final McpToolCatalog catalog = domain.tools();
+
+        final Map<String, Object> read0 = unwrap(catalog.call(McpParameterControllerDomain.READ, Map.of()));
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> s0 = (Map<String, Object>) read0.get("state");
+
+        // 1. Upsert with full extended targetTracking, pointColor, and selectLock
+        final Map<String, Object> applyArgs1 = new LinkedHashMap<>();
+        applyArgs1.put("expectedState", s0);
+        applyArgs1.put("operation", McpParameterControllerDomain.OP_UPSERT_CONTROLLER);
+        applyArgs1.put("name", "AimCrossTrack");
+        applyArgs1.put("kind", "DIRECTION");
+        applyArgs1.put(
+                "targetTracking",
+                Map.of(
+                        "targetControllerGuid",
+                        "remote-target-1",
+                        "weight",
+                        75.0,
+                        "mode",
+                        "AIM",
+                        "enablePreStartContact",
+                        true,
+                        "enablePostEndContact",
+                        false,
+                        "targetTrackGuid",
+                        "track-guid-2"));
+        applyArgs1.put("pointColor", Map.of("red", 0.25, "green", 0.5, "blue", 0.75, "alpha", 1.0));
+        applyArgs1.put("selectLock", true);
+
+        final Map<String, Object> resp1 = unwrap(catalog.call(McpParameterControllerDomain.APPLY, applyArgs1));
+        assertEquals(Boolean.TRUE, resp1.get("ok"));
+        @SuppressWarnings("unchecked")
+        final List<Map<String, Object>> ctrls1 = (List<Map<String, Object>>) resp1.get("controllers");
+        assertEquals(1, ctrls1.size());
+        final Map<String, Object> c1 = ctrls1.get(0);
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> tt1 = (Map<String, Object>) c1.get("targetTracking");
+        assertEquals("remote-target-1", tt1.get("targetControllerGuid"));
+        assertEquals(75.0, ((Number) tt1.get("weight")).doubleValue());
+        assertEquals("AIM", tt1.get("mode"));
+        assertEquals(Boolean.TRUE, tt1.get("enablePreStartContact"));
+        assertEquals(Boolean.FALSE, tt1.get("enablePostEndContact"));
+        assertEquals("track-guid-2", tt1.get("targetTrackGuid"));
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> pc1 = (Map<String, Object>) c1.get("pointColor");
+        assertEquals(0.25, ((Number) pc1.get("red")).doubleValue(), 1e-5);
+        assertEquals(0.5, ((Number) pc1.get("green")).doubleValue(), 1e-5);
+        assertEquals(0.75, ((Number) pc1.get("blue")).doubleValue(), 1e-5);
+        assertEquals(1.0, ((Number) pc1.get("alpha")).doubleValue(), 1e-5);
+        assertEquals(Boolean.TRUE, c1.get("selectLock"));
+
+        // 2. Legacy 2-field targetTracking input still works
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> s1 = (Map<String, Object>) resp1.get("state");
+        final Map<String, Object> resp2 = unwrap(catalog.call(
+                McpParameterControllerDomain.APPLY,
+                Map.of(
+                        "expectedState",
+                        s1,
+                        "operation",
+                        McpParameterControllerDomain.OP_UPSERT_CONTROLLER,
+                        "name",
+                        "LegacyFollower",
+                        "kind",
+                        "SINGLE_POINT",
+                        "targetTracking",
+                        Map.of("targetControllerGuid", "target-legacy", "weight", 40.0))));
+        assertEquals(Boolean.TRUE, resp2.get("ok"));
+        final ParameterControllerTargetTracking storedLegacy =
+                store.get("guid-2").targetTracking().orElseThrow();
+        assertEquals("target-legacy", storedLegacy.targetControllerGuid());
+        assertEquals(40.0f, storedLegacy.weight());
+        assertEquals(null, storedLegacy.mode());
+        assertFalse(storedLegacy.enablePreStartContact());
+        assertFalse(storedLegacy.enablePostEndContact());
+
+        // 3. 5.2.x selectLock write maps UnsupportedOperationException cleanly to UNAVAILABLE
+        allowSelectLock.set(false);
+        @SuppressWarnings("unchecked")
+        final Map<String, Object> s2 = (Map<String, Object>) resp2.get("state");
+        final Map<String, Object> resp3 = unwrap(catalog.call(
+                McpParameterControllerDomain.APPLY,
+                Map.of(
+                        "expectedState",
+                        s2,
+                        "operation",
+                        McpParameterControllerDomain.OP_UPSERT_CONTROLLER,
+                        "name",
+                        "LockOn52",
+                        "kind",
+                        "SINGLE_POINT",
+                        "selectLock",
+                        true)));
+        assertEquals("UNAVAILABLE", errorCode(resp3));
     }
 
     private static CubismModel modelWithControllers(final ParameterControllers controllers) {

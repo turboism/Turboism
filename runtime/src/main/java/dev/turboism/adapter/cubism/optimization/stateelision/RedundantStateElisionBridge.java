@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.stateelision;
 
+import dev.turboism.core.reflect.HostSlotRegistry;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -52,7 +53,7 @@ public final class RedundantStateElisionBridge {
 
     /** Publishes all slots; the transformer consults them via exact invoke. */
     public void install() {
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         properties.put(CONSULT_PROPERTY, consult);
         properties.put(INVALIDATE_PROPERTY, invalidate);
         properties.put(EXCEPTION_PROPERTY, exception);
@@ -63,7 +64,7 @@ public final class RedundantStateElisionBridge {
     /** Disarms elision and removes every published slot. */
     public void uninstall() {
         tracker.setArmed(false);
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         properties.remove(CONSULT_PROPERTY);
         properties.remove(INVALIDATE_PROPERTY);
         properties.remove(EXCEPTION_PROPERTY);
