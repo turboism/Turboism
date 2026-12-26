@@ -249,6 +249,32 @@ final class EditorPartOpacityAccess {
                 EditorPartBasicSettingsSelectorContract.WRITE_REQUIRED_ALIASES);
     }
 
+    private EditorObjectReadCore.ReadSnapshotState activeReadSnapshot(
+            final String identity, final Object source, final Object model) {
+        return bindingReads == null ? null : bindingReads.activeReadSnapshot(identity, source, model);
+    }
+
+    private List<PartBinding> bindings(final String identity, final Object source, final Object model) {
+        final EditorObjectReadCore.ReadSnapshotState scope = activeReadSnapshot(identity, source, model);
+        if (scope != null) {
+            return scope.partBindings(() -> bindings(source, model));
+        }
+        return bindings(source, model);
+    }
+
+    private PartBinding binding(final String identity, final Object source, final Object model, final PartId id) {
+        final EditorObjectReadCore.ReadSnapshotState scope = activeReadSnapshot(identity, source, model);
+        if (scope != null) {
+            final PartBinding found =
+                    scope.partBindingById(() -> bindings(source, model)).get(id);
+            if (found == null) {
+                throw new NoSuchElementException("Cubism Part is absent: " + id.value());
+            }
+            return found;
+        }
+        return binding(source, model, id);
+    }
+
     private List<PartBinding> bindings(final Object source, final Object model) {
         final Object rawSources = resolver.invoke("cubism.editor-model.model-source.parts", source);
         final Object rawParts = resolver.invoke("cubism.editor-model.model.parts", model);
@@ -741,10 +767,31 @@ final class EditorPartOpacityAccess {
         if (!(clipList instanceof List<?> list)) {
             throw unavailable("Editor Part clip-guid list is unavailable.");
         }
+        if (list.isEmpty()) {
+            return List.of();
+        }
+        final java.util.Map<Object, ArtMeshId> idsByGuid = artMeshIdsByGuid(identity, source, model);
+        final ArrayList<ArtMeshId> ids = new ArrayList<>(list.size());
+        for (Object guid : list) {
+            final ArtMeshId id = idsByGuid.get(guid);
+            ids.add(id == null ? new ArtMeshId(String.valueOf(guid)) : id);
+        }
+        return List.copyOf(ids);
+    }
+
+    private IdentityHashMap<Object, ArtMeshId> artMeshIdsByGuid(
+            final String identity, final Object source, final Object model) {
+        if (bindingReads != null) {
+            return bindingReads.artMeshIdsByGuidObject(identity, source, model, () -> buildArtMeshIdsByGuid(source));
+        }
+        return buildArtMeshIdsByGuid(source);
+    }
+
+    private IdentityHashMap<Object, ArtMeshId> buildArtMeshIdsByGuid(final Object source) {
         final List<?> artMeshSources = list(
                 resolver.invoke("cubism.editor-model.model-source.all-art-meshes", source),
                 "Editor ArtMesh source collection");
-        final java.util.Map<Object, String> idsByGuid = new IdentityHashMap<>();
+        final IdentityHashMap<Object, ArtMeshId> idsByGuid = new IdentityHashMap<>(Math.max(16, artMeshSources.size()));
         for (Object artMeshSource : artMeshSources) {
             if (!resolver.isInstance("cubism.editor-model.art-mesh-source.class", artMeshSource)) {
                 throw unavailable("Editor ArtMesh source type is invalid.");
@@ -752,14 +799,12 @@ final class EditorPartOpacityAccess {
             final Object guid = resolver.invoke("cubism.editor-model.art-mesh-source.guid", artMeshSource);
             final Object idObject =
                     resolver.invoke("cubism.editor-model.parameter-controllable-source.id", artMeshSource);
-            idsByGuid.put(guid, text(resolver.invoke("cubism.editor-model.id.value", idObject), "Editor ArtMesh ID"));
+            idsByGuid.put(
+                    guid,
+                    new ArtMeshId(
+                            text(resolver.invoke("cubism.editor-model.id.value", idObject), "Editor ArtMesh ID")));
         }
-        final ArrayList<ArtMeshId> ids = new ArrayList<>(list.size());
-        for (Object guid : list) {
-            final String idText = idsByGuid.get(guid);
-            ids.add(new ArtMeshId(idText == null ? String.valueOf(guid) : idText));
-        }
-        return List.copyOf(ids);
+        return idsByGuid;
     }
 
     AlphaComposition alphaComposition(final PartBinding binding) {
@@ -1079,7 +1124,7 @@ final class EditorPartOpacityAccess {
             final Object expectedSource,
             final Object expectedPart) {
         modelGuard.requireCurrent(identity, model);
-        final PartBinding current = binding(source, model, id);
+        final PartBinding current = binding(identity, source, model, id);
         if (current.source() != expectedSource || current.part() != expectedPart) {
             throw unavailable("Cubism Part reference is stale for the active Editor model generation.");
         }
@@ -1171,7 +1216,7 @@ final class EditorPartOpacityAccess {
         @Override
         public List<Part> all() {
             modelGuard.requireCurrent(identity, model);
-            return bindings(source, model).stream()
+            return bindings(identity, source, model).stream()
                     .map(value ->
                             (Part) new EditorPart(identity, source, model, value.id(), value.source(), value.part()))
                     .toList();
@@ -1180,7 +1225,7 @@ final class EditorPartOpacityAccess {
         @Override
         public Part find(final PartId id) {
             modelGuard.requireCurrent(identity, model);
-            final PartBinding value = binding(source, model, Objects.requireNonNull(id, "id"));
+            final PartBinding value = binding(identity, source, model, Objects.requireNonNull(id, "id"));
             return new EditorPart(identity, source, model, value.id(), value.source(), value.part());
         }
 
@@ -1320,14 +1365,14 @@ final class EditorPartOpacityAccess {
         public int index() {
             final PartBinding value = current();
             requireTreeAuthorization();
-            return partIndex(bindings(source, model), value.source());
+            return partIndex(bindings(identity, source, model), value.source());
         }
 
         @Override
         public Optional<PartId> parentId() {
             final PartBinding value = current();
             requireTreeAuthorization();
-            final List<PartBinding> parts = bindings(source, model);
+            final List<PartBinding> parts = bindings(identity, source, model);
             final int parent = EditorPartOpacityAccess.this.parentIndex(parts, value.source());
             return parent < 0 ? Optional.empty() : Optional.of(parts.get(parent).id());
         }
@@ -1336,7 +1381,7 @@ final class EditorPartOpacityAccess {
         public List<PartId> childIds() {
             final PartBinding value = current();
             requireTreeAuthorization();
-            final List<PartBinding> parts = bindings(source, model);
+            final List<PartBinding> parts = bindings(identity, source, model);
             final int index = partIndex(parts, value.source());
             return parts.stream()
                     .filter(candidate -> EditorPartOpacityAccess.this.parentIndex(parts, candidate.source()) == index)
@@ -1992,5 +2037,5 @@ final class EditorPartOpacityAccess {
         };
     }
 
-    private record PartBinding(PartId id, Object source, Object part) {}
+    record PartBinding(PartId id, Object source, Object part) {}
 }
