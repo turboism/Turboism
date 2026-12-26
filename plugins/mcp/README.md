@@ -22,7 +22,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 |---|---|
 | Version | `0.68.39` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
-| Public catalog | 141 tools · 23 resources · 2 templates · 11 prompts |
+| Public catalog | 207 tools · 24 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
 | Interface | `swing` |
 
@@ -294,6 +294,91 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.export.media.execute` | Executes a planned scene media export asynchronously (`PNG_SEQUENCE` requires `bundleScoped: true` WRITE grant; `VIDEO` encodes off-EDT via `ffmpeg`, mixing active unmuted audio tracks when `includeAudio: true`). |
 | `turboism.export.media.result` | Reads retained scene media export outcomes without host reads. |
 | `turboism.export.media.cancel` | Requests cooperative cancellation of a scene media export before write admission. |
+| `turboism.export.collected.plan` | Plans a collected runtime export bundle (`.moc3`, textures, motions, expressions, pose, physics, and `model3.json`) without writing files. |
+| `turboism.export.collected.execute` | Executes a planned collected runtime export bundle asynchronously to an authorized bundle-scoped WRITE grant. |
+| `turboism.export.collected.result` | Reads retained collected runtime export outcomes and artifact hashes without host reads. |
+| `turboism.export.collected.cancel` | Requests cooperative cancellation of a collected runtime export before file-write admission. |
+| `turboism.export.preflight` | Runs zero-side-effect multi-stage Cubism runtime export preflight across `moc3`, textures, `motion3`, `exp3`, `pose3`, `userdata3`, `fade`, `cdi3`, `model3`, and `physics3`. |
+| `turboism.templates.list` | Lists local and official Cubism Model Templates available in the host library (Cubism `5.1.00+`). |
+| `turboism.templates.create` | Saves the active modeling document into Cubism's local model template library without dialogs (Cubism `5.1.00+`). |
+| `turboism.templates.import` | Imports a user-authorized `.cmo3` file grant into Cubism's local model template library (Cubism `5.1.00+`). |
+| `turboism.templates.delete` | Deletes a local user model template by `templateId`; official templates are read-only (Cubism `5.1.00+`). |
+| `turboism.templates.preview` | Inspects a template's ArtMeshes, deformers, and parameters and computes native auto-pairings against the active model without mutating it (Cubism `5.1.00+`). |
+| `turboism.templates.apply` | Applies a native Cubism Model Template to the active modeling document in one standalone Undo group (Cubism `5.1.00+`). |
+| `turboism.external_app.read` | Reads Cubism `5.1.00+` external-application WebSocket server status, active client sessions, authorized client entries (tokens masked), or per-token authorization state. |
+| `turboism.external_app.write` | Starts, stops, or restarts the Cubism `5.1.00+` external-application WebSocket server and manages client authorization entries (`set_auth`, `revoke_auth`, `save_auth`, `clear_old_auth`, `reset_auth`). |
+| `turboism.ow.hit_areas` | Lists, inspects, creates, renames, rebinds, and deletes native Cubism Original Workflow (OWViewer) HitArea entries bound to model Drawable IDs. |
+| `turboism.ow.motions` | Lists, inspects, imports (via file grant), groups, configures fade/loop/audio settings, deletes, and previews native `.motion3.json` assets and motion UserData events in OWViewer. |
+| `turboism.ow.user_data` | Lists loaded `.userdata3.json` entries, imports a `.userdata3.json` file via authorized grant, or unloads UserData in OWViewer. |
+| `turboism.ow.model_settings` | Queries capabilities, reads and updates model/part settings, evaluates live physics steps, and reads or updates texture settings in OWViewer. |
+| `turboism.ow.preview` | Queries preview capabilities and controls camera scale, framing, centering, mouse motion reset, background colors, translucent mode, and target FPS in OWViewer. |
+| `turboism.ow.project` | Queries `OWData_Project` state (`projectLoaded`, `projectPath`, `model3JsonName`, `dirty`), updates dirty state, and performs headless `save_project` or grant-backed `save_project_as`. |
+| `turboism.ow.diagnostics` | Queries diagnostics capabilities and reads on-demand model statistics and Cubism `5.3.00+` render-order snapshots from OWViewer. |
+| `turboism.expression_pose.expressions` | Lists, reads, creates, imports, updates, saves, saves-to (via grant), and deletes native `.exp3.json` expressions in the active Cubism Original Workflow project. |
+| `turboism.expression_pose.pose` | Reads, creates, imports, updates, saves, saves-to (via grant), and deletes the native `.pose3.json` configuration in the active Cubism Original Workflow project. |
+| `turboism.expression_pose.window` | Reads, opens, and closes OWViewer, opens or saves `.model3.json` projects through authorized file grants, and triggers live expression/pose previews. |
+| `turboism.animation.keyframe.batch_write` | Applies batched animation keyframe writes, curve updates, and attribute edits across tracks in one native Undo step. |
+| `turboism.animation.effects.read` | Reads active animation track effects (Eye Blink, Lip Sync, and MotionSync playback bindings) on a `.can3` scene. |
+| `turboism.animation.effects.write` | Updates animation track effect settings on a `.can3` scene with native Undo. |
+| `turboism.animation.bookmark.read` | Reads timeline bookmarks and markers on the active `.can3` animation scene. |
+| `turboism.animation.bookmark.write` | Creates, updates, or deletes timeline bookmarks on the active `.can3` animation scene with native Undo. |
+| `turboism.animation.template.read` | Reads available animation templates and track-mapping metadata for the active `.can3` scene. |
+| `turboism.animation.template.apply` | Applies an animation template to the active `.can3` scene with native Undo. |
+| `turboism.animation.resource.read` | Reads animation resource tree entries (models, audio, images, and references) in the active `.can3` document. |
+| `turboism.animation.resource.write` | Updates or organizes animation resource entries in the active `.can3` document with native Undo. |
+| `turboism.physics.read` | Reads active Cubism physics settings, pendulum vertices, inputs, and output scales. |
+| `turboism.physics.apply` | Maintains Cubism physics groups in one native write (`upsert`, `replace`, `delete`, `duplicate`, `reorder`, `set_enabled`, `separate_groups`, `clean_invalid`, `reset_fps`, `reset_parameters`). |
+| `turboism.motion_sync.presets` | Lists, reads, applies, and manages native Cubism MotionSync presets. |
+| `turboism.motion_sync.io` | Imports and exports `.motionsync3.json` configurations through user-authorized file grants. |
+| `turboism.motion_sync.ow_preview` | Controls live MotionSync preview playback and diagnostics in OWViewer. |
+| `turboism.auto_yure.read` | Reads native Cubism Auto Sway (`AutoYure`) bindings and deformation configurations (Cubism `5.1.00+`). |
+| `turboism.auto_yure.apply` | Applies or removes native Cubism Auto Sway (`AutoYure`) bindings with `expectedState` CAS validation and standalone native Undo (Cubism `5.1.00+`). |
+| `turboism.deformer.auto_create` | Creates Warp or Rotation deformers sized around selected or specified child objects in one native Undo step. |
+| `turboism.deformer.smart_expand` | Expands a Warp Deformer's bounds to enclose its child ArtMeshes and deformers with native Undo. |
+| `turboism.deformer.reshape` | Reshapes a Warp Deformer's Bezier/conversion division grid while preserving child deformation with native Undo. |
+| `turboism.deformer.original_shape` | Resets or restores a deformer's original un-deformed shape with native Undo. |
+| `turboism.deformer.add_rotation_parameter` | Creates and binds a rotation parameter to a Rotation Deformer with native Undo. |
+| `turboism.deformer.validate_containment` | Checks whether child ArtMeshes and deformers lie within their parent Warp Deformer bounds. |
+| `turboism.deformer.delete_and_reflect` | Deletes a deformer while reflecting its current deformation onto its child objects in one native Undo step. |
+| `turboism.draft.reset_from_baseline` | Clears or atomically replaces all staged steps of an open session-owned draft back to its pinned `baseState` without mutating Cubism state or Undo history. |
+| `turboism.authoring.aliases.read` | Reads stored ArtMesh/deformer alias entries from an authoring snapshot. |
+| `turboism.authoring.art_paths.read` | Reads stored ArtPath geometry and keyforms from an authoring snapshot. |
+| `turboism.authoring.glues.read` | Reads stored Glue entries and vertex bindings from an authoring snapshot. |
+| `turboism.authoring.parts.read` | Reads stored Part hierarchy and properties from an authoring snapshot. |
+| `turboism.authoring.spatial_summary.read` | Returns bounded active model spatial bounds and object counts with optional `partIds` and `nameContains` filtering. |
+| `turboism.authoring.blend_shapes.read` | Reads Blend Shape parameter definitions, weights, and stored forms from an authoring snapshot. |
+| `turboism.authoring.blend_shapes.apply` | Applies typed Blend Shape parameter weight and form updates with `expectedState` CAS validation and native Undo. |
+| `turboism.authoring.head3d.load` | Loads a user-authorized `.glb` or `.obj` 3D head reference mesh from a one-use READ grant into the current MCP session. |
+| `turboism.authoring.keyforms.manage` | Adds, removes, copies, reflects, or normalizes ordinary keyform entries on ArtMeshes, Warp Deformers, and Rotation Deformers with native Undo. |
+| `turboism.authoring.masks.import_psd` | Previews (`dryRun: true`) or imports clipping-mask relationships from an authorized PSD into the active model with native Undo. |
+| `turboism.authoring.meshes.inspect_texture` | Returns an ArtMesh's cropped PNG texture (optional wireframe overlay), coordinate affines, and alpha contours. |
+| `turboism.authoring.meshes.inspect_silhouette` | Inspects one or more ArtMesh silhouettes and intrinsic geometry for declarative meshing. |
+| `turboism.authoring.meshes.apply_declarative` | Applies declarative semantic ArtMesh topology to a single mesh, selection, batch, or all meshes in one native Undo step. |
+| `turboism.authoring.meshes.replace_geometry` | Replaces an existing ArtMesh's vertex positions, UVs, and triangle topology in one native Undo step. |
+| `turboism.authoring.meshes.auto_mesh` | Runs Cubism's native texture-contour Auto-Mesh generator or a registered AutoMesh algorithm in batch. |
+| `turboism.authoring.meshes.resize_with_scale` | Scales an ArtMesh's source geometry and all stored keyforms around an anchor point in one native Undo step. |
+| `turboism.authoring.meshes.shift_draw_orders` | Batch-shifts ArtMesh draw orders (relative delta or absolute, clamped to `[0, 1000]`) across explicit meshes, parts, or all ArtMeshes. |
+| `turboism.authoring.meshes.topology_op` | Runs target-addressed ArtMesh topology operations (`fit_contour`, `auto_connect`, or `reset`) without requiring UI selection. |
+| `turboism.authoring.meshes.get_extensions` | Reads ArtMesh extensions (smoothing subdivision settings, mesh-topology lock state, and persisted Auto-Mesh options). |
+| `turboism.authoring.meshes.set_smoothing` | Updates `CSubdivisionExtension` smoothing settings (`enabled`, `divisions`, `useEdgeRefine`) on an ArtMesh in one native Undo step. |
+| `turboism.authoring.meshes.set_mesh_lock` | Updates `CEditableMeshExtension` mesh-topology lock state independently from object-level lock in one native Undo step. |
+| `turboism.authoring.meshes.set_auto_mesh_options` | Persists `MeshGenerateSetting` Auto-Mesh options on an ArtMesh without invoking `updateMesh` in one native Undo step. |
+| `turboism.authoring.meshes.list_auto_mesh_presets` | Lists built-in default and user-saved native Cubism `MeshGeneratePreset` entries. |
+| `turboism.authoring.meshes.apply_auto_mesh_preset` | Applies a named native `MeshGeneratePreset` to an ArtMesh's persisted `MeshGenerateSetting` in one native Undo step. |
+| `turboism.authoring.meshes.algorithms_inspect` | Lists registered AutoMesh algorithms from `AutoMeshAlgorithmRegistry` along with their parameters, presets, and active selection. |
+| `turboism.authoring.meshes.algorithms_configure` | Selects a registered AutoMesh algorithm, selects a preset, or updates algorithm parameter values in session. |
+| `turboism.authoring.meshes.edit_snapshot` | Reads point and edge topology for an explicit `artMeshId` or the active `MeshEditService` session. |
+| `turboism.authoring.meshes.edit_points_edges` | Applies `add_points`, `move_points`, `delete_points`, `add_edges`, or `delete_edges` to an ArtMesh or active mesh-edit session with native Undo. |
+| `turboism.authoring.skinning.inspect` | Lists ArtMesh identities, parent-first connected rotation-chain candidates, and existing Glue identities for Skinning workflows. |
+| `turboism.authoring.skinning.apply` | Applies native Skinning to a single ArtMesh along a connected Rotation Deformer chain with native Undo. |
+| `turboism.authoring.skinning.apply_from_deform_path` | Generates a Rotation Deformer chain and applies native Skinning from an ArtMesh Deform Path with native Undo. |
+| `turboism.authoring.skinning.apply_multi` | Applies native Skinning across multiple ArtMeshes sharing a connected Rotation Deformer chain in one native Undo step. |
+| `turboism.render.art_mesh` | Renders an isolated read-only visual inspection PNG of an ArtMesh (with optional wireframe and UV/bounds overlays). |
+| `turboism.render.texture_atlas` | Renders a read-only visual inspection PNG of a Texture Atlas page with mesh UV outlines and labels. |
+| `turboism.render.deformer` | Renders a read-only visual inspection PNG of a deformer subtree and its grid/pivot overlay at the current pose. |
+| `turboism.render.inspect` | Renders a read-only diagnostic composite PNG of the active model with optional bounding boxes, pivots, and labels. |
+| `turboism.render.pick` | Hit-tests visible ArtMeshes and deformers at explicit canvas coordinates without mutating selection or state. |
+| `turboism.validation.check` | Runs direct warp Jacobian fold checks, ArtMesh topology/overlap checks, and keyform slope continuity checks across up to 64 active model objects without prior snapshot tokens. |
 
 The complete batch is checked against its input schema before the first write. A malformed later entry rejects the request without applying earlier entries. Valid-shaped batches can still partially succeed when a runtime operation fails; completed results are preserved and `stopOnError` controls subsequent execution. A native atomic sub-operation does not make the whole MCP batch a transaction.
 
@@ -452,6 +537,7 @@ Single property and BlendShape reads return fields directly. Use `targets` for a
 | `turboism://environment/diagnostics` | Bounded, path-redacted Turboism startup diagnostic problems. |
 | `turboism://environment/runtime-diagnostics` | Recent bounded and sanitized MCP runtime outcomes. |
 | `turboism://host/editor-commands` | Currently available supported Editor commands and typed request schemas. |
+| `turboism://external-app/status` | Live Cubism 5.1.00+ external-application WebSocket server status, active sessions, and authorized client summary (tokens masked). |
 | `turboism://guides/modeling-reference` | Bundled Live2D Cubism rigging hierarchy, naming standard, facial/head/body workflow, physics rules, and MCP execution guide (`text/markdown`). |
 | `turboism://guides/advanced-rigging-reference` | Bundled advanced Live2D rigging guide for deformer planning, Reversed Masks, head refinement, chest and garment physics, Glue helpers, facial micro-motion, and verification (`text/markdown`). |
 | `turboism://guides/face-head-refinement-reference` | Bundled face and head refinement guide for artwork layers, chin-line Reversed Masks, pose-driven shadow handoff, nose-bridge alignment, corner correction, closed-eye QA, dense mouth grids, and eye symmetry (`text/markdown`). |
@@ -490,7 +576,7 @@ Prompts accept no arguments. The two diagnostic prompts explicitly prohibit muta
 | Capability | User effect |
 |---|---|
 | `mcp.streamable-http` | Serves token-gated MCP Streamable HTTP on numeric loopback (bearer required for mutating operations). |
-| `mcp.tools` | Publishes 136 typed tool workflows. |
+| `mcp.tools` | Publishes 207 typed tool workflows. |
 | `mcp.resources` | Publishes static and templated JSON resources. |
 | `mcp.prompts` | Publishes user-controlled workflow prompts. |
 | `cubism.workspace.read` | Reads typed workspace status and dock-layout snapshots. |
