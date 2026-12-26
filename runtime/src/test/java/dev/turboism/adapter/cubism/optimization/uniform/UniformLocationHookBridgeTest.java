@@ -257,6 +257,7 @@ class UniformLocationHookBridgeTest {
             assertEquals(Integer.MIN_VALUE, bridge.lookup(gl, 7, "color"));
             bridge.end(scope);
             System.setProperty(UniformLocationHookBridge.ENABLE_PROPERTY, "true");
+            UniformLocationHookBridge.refreshEnabled();
             scope = bridge.begin(frame);
             bridge.record(gl, 7, "color", 21);
             assertEquals(Integer.MIN_VALUE, bridge.lookup(gl, 7, "color"));
@@ -282,6 +283,7 @@ class UniformLocationHookBridgeTest {
             assertEquals(8, bridge.lookup(gl, 7, "x"));
             bridge.end(scope);
             System.setProperty(UniformLocationHookBridge.ENABLE_PROPERTY, "false");
+            UniformLocationHookBridge.refreshEnabled();
             scope = bridge.begin(new Frame(gl));
             bridge.record(gl, 7, "x", 9);
             bridge.error(gl, 0);
@@ -1017,11 +1019,15 @@ class UniformLocationHookBridgeTest {
         current = context;
         try (UniformLocationHookBridge bridge = deferredBridge()) {
             bridge.install();
-            var reportsField = UniformLocationHookBridge.class.getDeclaredField("deferredReports");
+            var stateField = UniformLocationHookBridge.class.getDeclaredField("frameState");
+            stateField.setAccessible(true);
+            var frameState = (dev.turboism.adapter.cubism.optimization.DeferredGlFrameState) stateField.get(bridge);
+            var reportsField = dev.turboism.adapter.cubism.optimization.DeferredGlFrameState.class.getDeclaredField(
+                    "deferredReports");
             reportsField.setAccessible(true);
-            var reportsMap = (java.util.Map<?, ?>) reportsField.get(bridge);
+            var reportsSlot = (ThreadLocal<?>) reportsField.get(frameState);
 
-            // Normal-return consumeReport() clears deferredReports.
+            // Normal-return consumeReport() clears deferredReports ThreadLocal.
             long scope = bridge.begin(new Frame(gl));
             assertEquals(0, bridge.deferQuery(gl, "shader-draw", true));
             gl.error = 1282;
@@ -1029,9 +1035,10 @@ class UniformLocationHookBridgeTest {
             Throwable armed = (Throwable) bridge.consumeReport();
             assertInstanceOf(GLException.class, armed);
             assertNull(bridge.consumeReport());
-            assertTrue(reportsMap.isEmpty(), "deferredReports must be empty after consumeReport()");
+            assertNull(reportsSlot.get(), "deferredReports ThreadLocal must be cleared after consumeReport()");
+            reportsSlot.remove();
 
-            // An unconsumed report left by a terminated thread must not strongly retain the Thread key.
+            // An unconsumed report left by a terminated thread must not strongly retain the Thread instance.
             var workerRef = new java.util.concurrent.atomic.AtomicReference<java.lang.ref.WeakReference<Thread>>();
             Thread worker = new Thread(() -> {
                 long workerScope = bridge.begin(new Frame(gl));
@@ -1049,7 +1056,246 @@ class UniformLocationHookBridgeTest {
             }
             assertNull(workerRef.get().get(), "terminated thread must not be strongly retained by deferredReports");
             assertNull(bridge.consumeReport());
-            assertTrue(reportsMap.isEmpty(), "expired weak thread entry must be cleared");
+        }
+    }
+
+    @Test
+    void mutationCoverageCachesIsSharedAcrossSteadyStateFramesAndRejectsWithoutCoverage() throws Exception {
+        System.setProperty(UniformLocationHookBridge.ENABLE_PROPERTY, "true");
+        Context ctx1 = new Context();
+        ctx1.shared = true;
+        Context ctx2 = new Context();
+        ctx2.shared = false;
+        GL gl1 = new GL(ctx1);
+        GL gl2 = new GL(ctx2);
+        Frame frame1 = new Frame(gl1);
+        Frame frame2 = new Frame(gl2);
+
+        try (UniformLocationHookBridge bridge = deferredBridge()) {
+            bridge.confirmMutationCoverage();
+            bridge.install();
+            current = ctx1;
+            for (int i = 0; i < 20; i++) {
+                long scope = bridge.begin(frame1);
+                assertTrue(scope != 0L);
+                assertEquals(0, bridge.deferQuery(gl1, "draw", true));
+                bridge.end(scope);
+                assertNull(bridge.consumeReport());
+            }
+            assertEquals(
+                    1,
+                    ctx1.sharedReads,
+                    "mutationCoverage must cache isShared() per GLContext identity across steady-state frames");
+            assertEquals(20L, bridge.statistics().get("sharedFrames"));
+
+            // Switching to a distinct GLContext queries isShared() once for the new context.
+            current = ctx2;
+            for (int i = 0; i < 5; i++) {
+                long scope = bridge.begin(frame2);
+                assertTrue(scope != 0L);
+                bridge.end(scope);
+            }
+            assertEquals(1, ctx2.sharedReads);
+            assertEquals(20L, bridge.statistics().get("sharedFrames"));
+        }
+
+        // Without mutationCoverage, shared contexts are strictly re-checked and rejected.
+        Context uncovered = new Context();
+        uncovered.shared = false;
+        GL uncoveredGl = new GL(uncovered);
+        Frame uncoveredFrame = new Frame(uncoveredGl);
+        current = uncovered;
+        try (UniformLocationHookBridge bridge = deferredBridge(false)) {
+            bridge.install();
+            long scope = bridge.begin(uncoveredFrame);
+            assertEquals(0, bridge.deferQuery(uncoveredGl, "ok", true));
+            bridge.end(scope);
+            uncovered.shared = true;
+            scope = bridge.begin(uncoveredFrame);
+            assertEquals(
+                    UniformLocationHookBridge.DEFERRED_FALLBACK,
+                    bridge.deferQuery(uncoveredGl, "now-shared", true),
+                    "without mutationCoverage, newly shared context must be rejected");
+            bridge.end(scope);
+            assertEquals(2, uncovered.sharedReads);
+        }
+    }
+
+    @Test
+    void steadyStateFramesReuseSnapshotsZeroAllocAndCacheShadowPreference() throws Exception {
+        System.setProperty(UniformLocationHookBridge.ENABLE_PROPERTY, "true");
+        System.setProperty(UniformLocationHookBridge.SHADOW_PROPERTY, "false");
+        Context context = new Context();
+        GL gl = new GL(context);
+        Frame frame = new Frame(gl);
+        current = context;
+        try (UniformLocationHookBridge bridge = deferredBridge()) {
+            bridge.confirmMutationCoverage();
+            bridge.install();
+            var activeSlot = (java.util.concurrent.atomic.AtomicReference<?>)
+                    System.getProperties().get(UniformLocationHookBridge.DEFER_ACTIVE_PROPERTY);
+
+            long scope = bridge.begin(frame);
+            assertEquals(0, bridge.deferQuery(gl, "draw-a", false));
+            Object[] nonThrowSnap = (Object[]) activeSlot.get();
+            assertEquals(0, bridge.deferQuery(gl, "draw-b", true));
+            Object[] throwSnap = (Object[]) activeSlot.get();
+            bridge.end(scope);
+            assertNull(bridge.consumeReport());
+
+            // Verify snapshot reuse on subsequent frame.
+            scope = bridge.begin(frame);
+            assertEquals(0, bridge.deferQuery(gl, "draw-a", false));
+            assertSame(nonThrowSnap, activeSlot.get());
+            assertEquals(0, bridge.deferQuery(gl, "draw-b", true));
+            assertSame(throwSnap, activeSlot.get());
+            bridge.end(scope);
+            assertNull(bridge.consumeReport());
+
+            // Verify SHADOW_PROPERTY is cached and refreshed via refreshEnabled().
+            scope = bridge.begin(frame);
+            bridge.record(gl, 7, "u", 11);
+            assertEquals(0, bridge.deferQuery(gl, "draw", true));
+            bridge.end(scope);
+            System.setProperty(UniformLocationHookBridge.SHADOW_PROPERTY, "true");
+            scope = bridge.begin(frame);
+            assertEquals(11, bridge.lookup(gl, 7, "u"), "shadow change without refreshEnabled() must not be polled");
+            assertEquals(0, bridge.deferQuery(gl, "draw", true));
+            bridge.end(scope);
+            UniformLocationHookBridge.refreshEnabled();
+            scope = bridge.begin(frame);
+            assertEquals(
+                    Integer.MIN_VALUE,
+                    bridge.lookup(gl, 7, "u"),
+                    "refreshEnabled() must propagate SHADOW_PROPERTY immediately");
+            bridge.record(gl, 7, "u", 11);
+            assertEquals(1L, bridge.statistics().get("shadowQueries"));
+            bridge.end(scope);
+            System.setProperty(UniformLocationHookBridge.SHADOW_PROPERTY, "false");
+            UniformLocationHookBridge.refreshEnabled();
+
+            // Warm up and verify zero steady-state allocations on begin/deferQuery/end/consumeReport.
+            for (int i = 0; i < 4096; i++) {
+                long warm = bridge.begin(frame);
+                assertEquals(0, bridge.deferQuery(gl, "warm", false));
+                assertEquals(0, bridge.deferQuery(gl, "warm-throw", true));
+                bridge.end(warm);
+                assertNull(bridge.consumeReport());
+            }
+            var mx = java.lang.management.ManagementFactory.getThreadMXBean();
+            if (mx instanceof com.sun.management.ThreadMXBean counters && counters.isThreadAllocatedMemorySupported()) {
+                boolean wasEnabled = counters.isThreadAllocatedMemoryEnabled();
+                if (!wasEnabled) counters.setThreadAllocatedMemoryEnabled(true);
+                try {
+                    // Warm up the ThreadMXBean counter itself before measuring steady-state frames.
+                    counters.getCurrentThreadAllocatedBytes();
+                    long minAllocated = Long.MAX_VALUE;
+                    for (int pass = 0; pass < 3; pass++) {
+                        long before = counters.getCurrentThreadAllocatedBytes();
+                        for (int i = 0; i < 1000; i++) {
+                            long s = bridge.begin(frame);
+                            int r1 = bridge.deferQuery(gl, "steady", false);
+                            int r2 = bridge.deferQuery(gl, "steady", true);
+                            bridge.end(s);
+                            Object rep = bridge.consumeReport();
+                            if (s == 0L || r1 != 0 || r2 != 0 || rep != null) {
+                                throw new AssertionError("unexpected steady-state frame outcome");
+                            }
+                        }
+                        long allocated = counters.getCurrentThreadAllocatedBytes() - before;
+                        if (allocated < minAllocated) {
+                            minAllocated = allocated;
+                        }
+                    }
+                    assertEquals(0L, minAllocated, "steady-state frames must allocate zero heap bytes");
+                } finally {
+                    if (!wasEnabled) counters.setThreadAllocatedMemoryEnabled(false);
+                }
+            }
+        }
+    }
+
+    @Test
+    void concurrentBeginEndMutationRetireAndCloseInterleaveSafely() throws Exception {
+        System.setProperty(UniformLocationHookBridge.ENABLE_PROPERTY, "true");
+        Context context = new Context();
+        GL gl = new GL(context);
+        Frame frame = new Frame(gl);
+        current = context;
+
+        // Part 1: concurrent beginMutation/endMutation interleaved with active render frames.
+        try (UniformLocationHookBridge bridge = deferredBridge()) {
+            bridge.confirmMutationCoverage();
+            bridge.install();
+            var activeSlot = (java.util.concurrent.atomic.AtomicReference<?>)
+                    System.getProperties().get(UniformLocationHookBridge.DEFER_ACTIVE_PROPERTY);
+            var stop = new java.util.concurrent.atomic.AtomicBoolean(false);
+            var failure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+            Thread mutator = new Thread(() -> {
+                try {
+                    while (!stop.get()) {
+                        long m = bridge.beginMutation();
+                        if (m != 0L) {
+                            Thread.yield();
+                            bridge.endMutation(m);
+                        }
+                    }
+                } catch (Throwable t) {
+                    failure.compareAndSet(null, t);
+                }
+            });
+            mutator.start();
+            try {
+                for (int i = 0; i < 200; i++) {
+                    long scope = bridge.begin(frame);
+                    int r = bridge.deferQuery(gl, "race", true);
+                    assertTrue(r == 0 || r == UniformLocationHookBridge.DEFERRED_FALLBACK);
+                    bridge.end(scope);
+                    bridge.consumeReport();
+                }
+            } finally {
+                stop.set(true);
+                mutator.join(5_000L);
+            }
+            assertNull(failure.get(), "concurrent mutation interleaving must not throw");
+            assertNull(activeSlot.get(), "deferredActive must be null after frame end");
+            assertEquals(0L, bridge.statistics().get("mutationsInFlight"));
+        }
+
+        // Part 2: concurrent retire() and close() interleaved with active render frames.
+        for (int round = 0; round < 24; round++) {
+            UniformLocationHookBridge bridge = deferredBridge();
+            bridge.confirmMutationCoverage();
+            bridge.install();
+            var activeSlot = (java.util.concurrent.atomic.AtomicReference<?>)
+                    System.getProperties().get(UniformLocationHookBridge.DEFER_ACTIVE_PROPERTY);
+            var gate = new java.util.concurrent.CountDownLatch(1);
+            var failure = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+            boolean doClose = (round & 1) == 0;
+            Thread disabler = new Thread(() -> {
+                try {
+                    gate.await();
+                    Thread.yield();
+                    if (doClose) bridge.close();
+                    else bridge.retire();
+                } catch (Throwable t) {
+                    failure.compareAndSet(null, t);
+                }
+            });
+            disabler.start();
+            gate.countDown();
+            for (int i = 0; i < 64; i++) {
+                long scope = bridge.begin(frame);
+                bridge.deferQuery(gl, "race", true);
+                bridge.end(scope);
+                bridge.consumeReport();
+            }
+            disabler.join(5_000L);
+            if (!doClose) bridge.close();
+            assertNull(failure.get(), "concurrent retire/close must not throw");
+            assertNull(activeSlot.get(), "deferredActive must be null after retire/close");
+            assertEquals(UniformLocationHookBridge.DEFERRED_FALLBACK, bridge.deferQuery(gl, "post", true));
+            assertNull(activeSlot.get());
         }
     }
 }

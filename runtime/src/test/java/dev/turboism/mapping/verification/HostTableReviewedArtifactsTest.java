@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -12,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.objectweb.asm.Opcodes;
 
 /**
  * Verifies every resolved class entry in {@code host-class-catalog.json}, {@code host-symbols.json},
@@ -84,6 +87,81 @@ final class HostTableReviewedArtifactsTest {
             final BytecodeContractJarVerifier.BaselineCheckResult baselineResult =
                     BytecodeContractJarVerifier.verifyBaseline(contractResult, baselinePath);
             assertTrue(baselineResult.isSuccess(), baselineResult.formatFailureSummary());
+        } finally {
+            closeAll(inventoriesByVersion);
+        }
+    }
+
+    @Test
+    void everyEditorHistoryDomainTargetMatchesAbstractnessAcrossAllReviewedCubismJars() throws Exception {
+        final Map<String, HostTableJarVerifier.JarInventory> inventoriesByVersion = loadReviewedInventories();
+        try {
+            final ObjectMapper mapper = new ObjectMapper();
+            final Path projectRoot = EditorSelectorContractTestPaths.projectRoot();
+            final Path domainsPath = projectRoot.resolve(
+                    "runtime/src/main/resources/dev/turboism/adapter/cubism/editor-history-domains.json");
+            assertTrue(Files.isRegularFile(domainsPath), "Missing editor-history-domains.json: " + domainsPath);
+
+            final Map<String, Map<String, String>> classOwnersByVersion = new LinkedHashMap<>();
+            for (final String version : inventoriesByVersion.keySet()) {
+                final Path recordPath =
+                        projectRoot.resolve("build/generated/verification/cubism-" + version + "-editor-model.json");
+                assertTrue(Files.isRegularFile(recordPath), "Missing verification record: " + recordPath);
+                final JsonNode recordRoot = mapper.readTree(Files.readString(recordPath));
+                final Map<String, String> owners = new LinkedHashMap<>();
+                for (final JsonNode selector : recordRoot.path("selectors")) {
+                    if ("class".equals(selector.path("kind").asText(""))) {
+                        final String alias = selector.path("alias").asText("");
+                        final String owner = selector.path("ownerInternalName").asText("");
+                        if (!alias.isEmpty() && !owner.isEmpty()) {
+                            owners.put(alias, owner);
+                        }
+                    }
+                }
+                classOwnersByVersion.put(version, owners);
+            }
+
+            final JsonNode domainsRoot = mapper.readTree(Files.readString(domainsPath));
+            final JsonNode targets = domainsRoot.path("targets");
+            assertTrue(
+                    targets.isArray() && !targets.isEmpty(), "Expected targets array in editor-history-domains.json");
+
+            for (final JsonNode target : targets) {
+                final String targetType = target.path("targetType").asText();
+                final String classAlias = target.path("classAlias").asText();
+                final boolean declaredMatchSubtypes =
+                        target.path("matchSubtypes").asBoolean(false);
+                int versionsFound = 0;
+                boolean abstractInAnyVersion = false;
+                for (final Map.Entry<String, HostTableJarVerifier.JarInventory> entry :
+                        inventoriesByVersion.entrySet()) {
+                    final String version = entry.getKey();
+                    final String owner = classOwnersByVersion.get(version).get(classAlias);
+                    if (owner == null) {
+                        continue;
+                    }
+                    versionsFound++;
+                    final Integer access = entry.getValue().readClassAccess(owner);
+                    assertTrue(
+                            access != null,
+                            "Class " + owner + " for alias " + classAlias + " missing from Cubism " + version + " JAR");
+                    if ((access & Opcodes.ACC_ABSTRACT) != 0) {
+                        abstractInAnyVersion = true;
+                    }
+                }
+                assertTrue(
+                        versionsFound > 0,
+                        "Domain target " + targetType + " alias " + classAlias
+                                + " not present in any reviewed version");
+                assertEquals(
+                        abstractInAnyVersion,
+                        declaredMatchSubtypes,
+                        "Domain target "
+                                + targetType
+                                + " ("
+                                + classAlias
+                                + ") matchSubtypes must equal ACC_ABSTRACT across reviewed Cubism JARs");
+            }
         } finally {
             closeAll(inventoriesByVersion);
         }
