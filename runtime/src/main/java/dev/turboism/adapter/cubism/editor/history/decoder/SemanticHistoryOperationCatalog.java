@@ -235,6 +235,10 @@ public final class SemanticHistoryOperationCatalog {
                 NativeHistoryDomainCatalog.instance().targets()) {
             types.add(rule.targetType());
         }
+        for (final NativeHistoryDomainCatalog.ListTargetRule rule :
+                NativeHistoryDomainCatalog.instance().listTargets()) {
+            types.add(rule.targetType());
+        }
         return Collections.unmodifiableSet(types);
     }
 

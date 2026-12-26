@@ -157,6 +157,66 @@
     "operations": [ "SET" ],
     "i18nKey": "history.target.animation-attribute"
   }, {
+    "type": "EDITABLE_MESH",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.editable-mesh"
+  }, {
+    "type": "MODELING_GUIDES",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.modeling-guides"
+  }, {
+    "type": "MODELING_GUIDE",
+    "category": "DOMAIN",
+    "operations": [ "SET", "ADD", "REMOVE" ],
+    "i18nKey": "history.target.modeling-guide"
+  }, {
+    "type": "PARAMETER_CONTROLLER_MARKER",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.parameter-controller-marker"
+  }, {
+    "type": "PARAMETER_CONTROLLER_ORDER",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.parameter-controller-order"
+  }, {
+    "type": "PARAMETER_CONTROLLER_ASSESSOR",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.parameter-controller-assessor"
+  }, {
+    "type": "EXTENDED_INTERPOLATION",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.extended-interpolation"
+  }, {
+    "type": "CANVAS",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.canvas"
+  }, {
+    "type": "BLEND_SHAPE_CONSTRAINT",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.blend-shape-constraint"
+  }, {
+    "type": "ART_PATH_BINDING",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.art-path-binding"
+  }, {
+    "type": "MODEL_VIEWER_SETTINGS",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.model-viewer-settings"
+  }, {
+    "type": "MOTION_SYNC_TEMPORARY_SETTING",
+    "category": "DOMAIN",
+    "operations": [ "SET", "ADD", "REMOVE" ],
+    "i18nKey": "history.target.motion-sync-temporary-setting"
+  }, {
     "type": "MODEL_IMAGE",
     "category": "ADD_REMOVE",
     "operations": [ "ADD", "REMOVE", "SET" ],
@@ -857,6 +917,76 @@
     "category": "DOMAIN",
     "operations": [ "SET" ],
     "i18nKey": "history.property.track"
+  }, {
+    "name": "artPathBinding",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.art-path-binding"
+  }, {
+    "name": "blendWeightConstraint",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.blend-weight-constraint"
+  }, {
+    "name": "calculationOrder",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.calculation-order"
+  }, {
+    "name": "canvasSize",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.canvas-size"
+  }, {
+    "name": "extendedInterpolation",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.extended-interpolation"
+  }, {
+    "name": "guides",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.guides"
+  }, {
+    "name": "marker",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.marker"
+  }, {
+    "name": "meshGeometry",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.mesh-geometry"
+  }, {
+    "name": "motionSyncBake",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.motion-sync-bake"
+  }, {
+    "name": "motionSyncPostProc",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.motion-sync-post-proc"
+  }, {
+    "name": "motionSyncPresets",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.motion-sync-presets"
+  }, {
+    "name": "targetAssessor",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.target-assessor"
+  }, {
+    "name": "temporarySetting",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.temporary-setting"
+  }, {
+    "name": "viewerSettings",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.viewer-settings"
   }, {
     "name": "affineMatrix",
     "category": "SWING_TIER2",
@@ -1838,6 +1968,26 @@
     "arity": 1,
     "i18nKey": "history.value.domain.active"
   }, {
+    "name": "DOMAIN_ADJUST_TRACKS_LEN",
+    "arity": 1,
+    "i18nKey": "history.value.domain.adjust-tracks-len"
+  }, {
+    "name": "DOMAIN_AUDIO_LEVEL_EFFECT_RATIO",
+    "arity": 1,
+    "i18nKey": "history.value.domain.audio-level-effect-ratio"
+  }, {
+    "name": "DOMAIN_AUDIO_LEVEL_LIMIT",
+    "arity": 1,
+    "i18nKey": "history.value.domain.audio-level-limit"
+  }, {
+    "name": "DOMAIN_BINDINGS",
+    "arity": 1,
+    "i18nKey": "history.value.domain.bindings"
+  }, {
+    "name": "DOMAIN_BLEND_PERCENTAGE",
+    "arity": 1,
+    "i18nKey": "history.value.domain.blend-percentage"
+  }, {
     "name": "DOMAIN_CAMERA_X",
     "arity": 1,
     "i18nKey": "history.value.domain.camera-x"
@@ -1858,9 +2008,17 @@
     "arity": 1,
     "i18nKey": "history.value.domain.configs"
   }, {
+    "name": "DOMAIN_CONTROL_PARAMS",
+    "arity": 1,
+    "i18nKey": "history.value.domain.control-params"
+  }, {
     "name": "DOMAIN_CURVES",
     "arity": 1,
     "i18nKey": "history.value.domain.curves"
+  }, {
+    "name": "DOMAIN_CUSTOMIZED",
+    "arity": 1,
+    "i18nKey": "history.value.domain.customized"
   }, {
     "name": "DOMAIN_DEPTH_ESTIMATION",
     "arity": 1,
@@ -1870,17 +2028,21 @@
     "arity": 1,
     "i18nKey": "history.value.domain.duration"
   }, {
-    "name": "DOMAIN_EDIT_LEVEL",
-    "arity": 1,
-    "i18nKey": "history.value.domain.edit-level"
-  }, {
     "name": "DOMAIN_EDITABLE",
     "arity": 1,
     "i18nKey": "history.value.domain.editable"
   }, {
+    "name": "DOMAIN_EDIT_LEVEL",
+    "arity": 1,
+    "i18nKey": "history.value.domain.edit-level"
+  }, {
     "name": "DOMAIN_ENABLED",
     "arity": 1,
     "i18nKey": "history.value.domain.enabled"
+  }, {
+    "name": "DOMAIN_ENTRIES",
+    "arity": 1,
+    "i18nKey": "history.value.domain.entries"
   }, {
     "name": "DOMAIN_EXPORT_MOTION",
     "arity": 1,
@@ -1889,6 +2051,10 @@
     "name": "DOMAIN_FIX_ASPECT",
     "arity": 1,
     "i18nKey": "history.value.domain.fix-aspect"
+  }, {
+    "name": "DOMAIN_FORMS",
+    "arity": 1,
+    "i18nKey": "history.value.domain.forms"
   }, {
     "name": "DOMAIN_FPS",
     "arity": 1,
@@ -1906,9 +2072,17 @@
     "arity": 1,
     "i18nKey": "history.value.domain.groups"
   }, {
+    "name": "DOMAIN_GUIDES",
+    "arity": 1,
+    "i18nKey": "history.value.domain.guides"
+  }, {
     "name": "DOMAIN_HAS_LAYER_INPUT",
     "arity": 1,
     "i18nKey": "history.value.domain.has-layer-input"
+  }, {
+    "name": "DOMAIN_HEIGHT",
+    "arity": 1,
+    "i18nKey": "history.value.domain.height"
   }, {
     "name": "DOMAIN_INPUTS",
     "arity": 1,
@@ -1929,6 +2103,22 @@
     "name": "DOMAIN_LOCKED",
     "arity": 1,
     "i18nKey": "history.value.domain.locked"
+  }, {
+    "name": "DOMAIN_MAKING_CURVE",
+    "arity": 1,
+    "i18nKey": "history.value.domain.making-curve"
+  }, {
+    "name": "DOMAIN_MEMO",
+    "arity": 1,
+    "i18nKey": "history.value.domain.memo"
+  }, {
+    "name": "DOMAIN_MIC_INPUT",
+    "arity": 1,
+    "i18nKey": "history.value.domain.mic-input"
+  }, {
+    "name": "DOMAIN_MORPH_FORMS",
+    "arity": 1,
+    "i18nKey": "history.value.domain.morph-forms"
   }, {
     "name": "DOMAIN_MORPH_TARGETS",
     "arity": 1,
@@ -1954,6 +2144,14 @@
     "arity": 1,
     "i18nKey": "history.value.domain.points"
   }, {
+    "name": "DOMAIN_POSITION",
+    "arity": 1,
+    "i18nKey": "history.value.domain.position"
+  }, {
+    "name": "DOMAIN_PRESETS",
+    "arity": 1,
+    "i18nKey": "history.value.domain.presets"
+  }, {
     "name": "DOMAIN_RANGE_X",
     "arity": 1,
     "i18nKey": "history.value.domain.range-x"
@@ -1974,13 +2172,29 @@
     "arity": 1,
     "i18nKey": "history.value.domain.replaced"
   }, {
+    "name": "DOMAIN_SAMPLE_RATE",
+    "arity": 1,
+    "i18nKey": "history.value.domain.sample-rate"
+  }, {
     "name": "DOMAIN_SCENES",
     "arity": 1,
     "i18nKey": "history.value.domain.scenes"
   }, {
+    "name": "DOMAIN_SETTING_ID",
+    "arity": 1,
+    "i18nKey": "history.value.domain.setting-id"
+  }, {
+    "name": "DOMAIN_SMOOTH_AMOUNT",
+    "arity": 1,
+    "i18nKey": "history.value.domain.smooth-amount"
+  }, {
     "name": "DOMAIN_SOURCES",
     "arity": 1,
     "i18nKey": "history.value.domain.sources"
+  }, {
+    "name": "DOMAIN_STAND_ALONE",
+    "arity": 1,
+    "i18nKey": "history.value.domain.stand-alone"
   }, {
     "name": "DOMAIN_START",
     "arity": 1,
@@ -1998,9 +2212,25 @@
     "arity": 1,
     "i18nKey": "history.value.domain.tag"
   }, {
+    "name": "DOMAIN_TARGET_MARKER",
+    "arity": 1,
+    "i18nKey": "history.value.domain.target-marker"
+  }, {
+    "name": "DOMAIN_TARGET_TRACK",
+    "arity": 1,
+    "i18nKey": "history.value.domain.target-track"
+  }, {
+    "name": "DOMAIN_TEMPORARY",
+    "arity": 1,
+    "i18nKey": "history.value.domain.temporary"
+  }, {
     "name": "DOMAIN_TOTAL_ANGLE",
     "arity": 1,
     "i18nKey": "history.value.domain.total-angle"
+  }, {
+    "name": "DOMAIN_TRACK_CURSOR_SETTINGS",
+    "arity": 1,
+    "i18nKey": "history.value.domain.track-cursor-settings"
   }, {
     "name": "DOMAIN_VERTICES",
     "arity": 1,
@@ -2009,6 +2239,10 @@
     "name": "DOMAIN_VISIBLE",
     "arity": 1,
     "i18nKey": "history.value.domain.visible"
+  }, {
+    "name": "DOMAIN_WIDTH",
+    "arity": 1,
+    "i18nKey": "history.value.domain.width"
   }, {
     "name": "DOMAIN_Z_OFFSET",
     "arity": 1,
