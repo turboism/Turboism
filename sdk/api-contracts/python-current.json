@@ -67919,6 +67919,27 @@
                 "return_annotation": "AuthoringTransactionResult"
               }
             ],
+            "execute_dry_run": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AuthoringTransactionOptions",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "options"
+                  },
+                  {
+                    "annotation": "AuthoringTransactionWork",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "work"
+                  }
+                ],
+                "return_annotation": "AuthoringTransactionResult"
+              }
+            ],
             "unavailable": [
               {
                 "is_async": false,
@@ -67959,6 +67980,27 @@
               }
             ],
             "execute": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AuthoringTransactionOptions",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "options"
+                  },
+                  {
+                    "annotation": "AuthoringTransactionWork",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "work"
+                  }
+                ],
+                "return_annotation": "AuthoringTransactionResult"
+              }
+            ],
+            "execute_dry_run": [
               {
                 "is_async": false,
                 "kind": "method",
