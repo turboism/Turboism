@@ -2977,6 +2977,11 @@
               "annotation": "str",
               "has_default": true,
               "order": 1
+            },
+            "portable": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4
             }
           },
           "is_dataclass": true,
