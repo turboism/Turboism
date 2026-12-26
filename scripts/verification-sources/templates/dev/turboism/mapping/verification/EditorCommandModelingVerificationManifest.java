@@ -271,12 +271,54 @@ public final class EditorCommandModelingVerificationManifest {
             "cubism.editor-command.modeling.parameter.guid",
             "cubism.editor-command.modeling.parameter.id",
             "cubism.editor-command.modeling.parameter.is-repeat",
-            "cubism.editor-command.modeling.art-mesh-form.all-point-ref");
+            "cubism.editor-command.modeling.art-mesh-form.all-point-ref",
+            "cubism.editor-command.modeling.model-source.all-parameters",
+            "cubism.editor-command.modeling.id.string",
+            "cubism.editor-command.modeling.auto-blend.setting.ctor",
+            "cubism.editor-command.modeling.auto-blend.setting.param-group",
+            "cubism.editor-command.modeling.auto-blend.param-group.param1",
+            "cubism.editor-command.modeling.auto-blend.param-group.param2",
+            "cubism.editor-command.modeling.auto-blend.param-selection.set",
+            "cubism.editor-command.modeling.auto-blend.setting.option-group",
+            "cubism.editor-command.modeling.auto-blend.option-group.set-target-type",
+            "cubism.editor-command.modeling.auto-blend.target-type.all-drawable",
+            "cubism.editor-command.modeling.auto-blend.target-type.all-deformer",
+            "cubism.editor-command.modeling.auto-blend.target-type.selected-object",
+            "cubism.editor-command.modeling.auto-blend.setting.target-key-group",
+            "cubism.editor-command.modeling.auto-blend.target-key-group.set-top-left",
+            "cubism.editor-command.modeling.auto-blend.target-key-group.set-top-right",
+            "cubism.editor-command.modeling.auto-blend.target-key-group.set-bottom-left",
+            "cubism.editor-command.modeling.auto-blend.target-key-group.set-bottom-right",
+            "cubism.editor-command.modeling.reflection.instance",
+            "cubism.editor-command.modeling.reflection.reflect-data.ctor",
+            "cubism.editor-command.modeling.reflection.setting.ctor",
+            "cubism.editor-command.modeling.reflection.setting.main-setting",
+            "cubism.editor-command.modeling.reflection.main-setting.set-reflect-h",
+            "cubism.editor-command.modeling.reflection.main-setting.set-reflect-v",
+            "cubism.editor-command.modeling.reflection.main-setting.params",
+            "cubism.editor-command.modeling.reflection.param-selector.selected",
+            "cubism.editor-command.modeling.reflection.apply",
+            "cubism.editor-command.modeling.controllable.guid");
+    /** Version-gated selector aliases for AutoCreateDeformers (Cubism 5.1.00+). */
+    public static final Set<String> AUTO_CREATE_DEFORMERS_ALIASES = Set.of(
+            "cubism.editor-command.modeling.warp-deformer.ctor",
+            "cubism.editor-command.modeling.controllable.set-local-name",
+            "cubism.editor-command.modeling.controllable.get-local-name",
+            "cubism.editor-command.modeling.controllable.is-visible",
+            "cubism.editor-command.modeling.controllable.set-target-deformer-guid",
+            "cubism.editor-command.modeling.controllable.get-target-deformer-guid",
+            "cubism.editor-command.modeling.model-source.add-controllable",
+            "cubism.editor-command.modeling.model-source.all-deformers",
+            "cubism.editor-command.modeling.model-source.update-instances");
 
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
         final ReviewedSliceRecord record =
                 ReviewedSliceRecord.requireReviewed(RECORDS, artifact, "editor-command-modeling");
-        return record.toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, REQUIRED_ALIASES);
+        final java.util.LinkedHashSet<String> aliases = new java.util.LinkedHashSet<>(REQUIRED_ALIASES);
+        if (record.cubismVersion().compareTo("5.1.00") >= 0) {
+            aliases.addAll(AUTO_CREATE_DEFORMERS_ALIASES);
+        }
+        return record.toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, Set.copyOf(aliases));
     }
 
     private EditorCommandModelingVerificationManifest() {}

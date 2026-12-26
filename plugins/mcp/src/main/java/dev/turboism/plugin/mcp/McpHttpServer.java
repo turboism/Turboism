@@ -724,6 +724,7 @@ final class McpHttpServer implements AutoCloseable {
                 checked.cubism(), execution, authoringSnapshots, storedAuthoring::context, head3d);
         final McpHistoryCommandDomain historyCommands =
                 new McpHistoryCommandDomain(checked.history(), checked.editorCommands(), execution);
+        final McpExternalAppLinkDomain externalAppLink = new McpExternalAppLinkDomain(checked.cubism(), execution);
         final McpRuntimeDiagnostics runtimeDiagnostics = new McpRuntimeDiagnostics();
         final McpDiagnosticsDomain diagnostics = new McpDiagnosticsDomain(
                 checked.cubism(),
@@ -750,6 +751,7 @@ final class McpHttpServer implements AutoCloseable {
                         parameterStructure.tools(),
                         documents.tools(),
                         historyCommands.tools(),
+                        externalAppLink.tools(),
                         glues.tools(),
                         artPaths.tools(),
                         textures.tools(execution),
@@ -810,6 +812,7 @@ final class McpHttpServer implements AutoCloseable {
                 diagnostics.resourceCatalog(),
                 parameterResources,
                 historyCommands.resources(),
+                externalAppLink.resources(),
                 McpGuideResources.catalog()));
         final McpConnectionHistory history = new McpConnectionHistory();
         final List<Consumer<String>> sessionCleanups = List.of(
