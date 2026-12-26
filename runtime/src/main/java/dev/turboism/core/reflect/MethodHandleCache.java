@@ -73,8 +73,8 @@ public final class MethodHandleCache {
         private final ConcurrentHashMap<String, SignatureBucket> declaredUpBySignature = new ConcurrentHashMap<>();
 
         private final ConcurrentHashMap<String, ArityBucket> declaredByArity = new ConcurrentHashMap<>();
-        private final ConcurrentHashMap<String, ArityBucket> publicOverloads = new ConcurrentHashMap<>();
-        private final ConcurrentHashMap<String, ArityBucket> declaredOverloads = new ConcurrentHashMap<>();
+        private final ConcurrentHashMap<String, OverloadBucket> publicOverloads = new ConcurrentHashMap<>();
+        private final ConcurrentHashMap<String, OverloadBucket> declaredOverloads = new ConcurrentHashMap<>();
 
         private final ConcurrentHashMap<String, Object> declaredFields = new ConcurrentHashMap<>();
         private final ConcurrentHashMap<String, Object> declaredFieldsUp = new ConcurrentHashMap<>();
@@ -250,6 +250,50 @@ public final class MethodHandleCache {
         private ArityEntry(final int arity, final Object value) {
             this.arity = arity;
             this.value = value;
+        }
+    }
+
+    /**
+     * Compact copy-on-write bucket keyed by {@code int} parameter arity for immutable overload
+     * lists, avoiding {@link Integer} boxing and unchecked casts.
+     */
+    private static final class OverloadBucket {
+        private static final OverloadEntry[] EMPTY = new OverloadEntry[0];
+        private volatile OverloadEntry[] entries = EMPTY;
+
+        List<Method> get(final int arity) {
+            final OverloadEntry[] snapshot = entries;
+            for (int i = 0; i < snapshot.length; i++) {
+                final OverloadEntry entry = snapshot[i];
+                if (entry.arity == arity) {
+                    return entry.methods;
+                }
+            }
+            return null;
+        }
+
+        synchronized List<Method> putIfAbsent(final int arity, final List<Method> methods) {
+            final OverloadEntry[] current = entries;
+            for (int i = 0; i < current.length; i++) {
+                final OverloadEntry entry = current[i];
+                if (entry.arity == arity) {
+                    return entry.methods;
+                }
+            }
+            final OverloadEntry[] next = Arrays.copyOf(current, current.length + 1);
+            next[current.length] = new OverloadEntry(arity, methods);
+            entries = next;
+            return methods;
+        }
+    }
+
+    private static final class OverloadEntry {
+        private final int arity;
+        private final List<Method> methods;
+
+        private OverloadEntry(final int arity, final List<Method> methods) {
+            this.arity = arity;
+            this.methods = methods;
         }
     }
 
@@ -540,14 +584,13 @@ public final class MethodHandleCache {
      * @param arity the required parameter count
      * @return immutable list of matching public methods
      */
-    @SuppressWarnings("unchecked")
     public static List<Method> overloads(final Class<?> type, final String name, final int arity) {
-        final ConcurrentHashMap<String, ArityBucket> table = CACHE.get(type).publicOverloads;
-        final ArityBucket existingBucket = table.get(name);
+        final ConcurrentHashMap<String, OverloadBucket> table = CACHE.get(type).publicOverloads;
+        final OverloadBucket existingBucket = table.get(name);
         if (existingBucket != null) {
-            final Object cached = existingBucket.get(arity);
+            final List<Method> cached = existingBucket.get(arity);
             if (cached != null) {
-                return (List<Method>) cached;
+                return cached;
             }
         }
         final List<Method> resolved = new ArrayList<>();
@@ -557,8 +600,8 @@ public final class MethodHandleCache {
             }
         }
         final List<Method> stored = List.copyOf(resolved);
-        final ArityBucket bucket = table.computeIfAbsent(name, ignored -> new ArityBucket());
-        return (List<Method>) bucket.putIfAbsent(arity, stored);
+        final OverloadBucket bucket = table.computeIfAbsent(name, ignored -> new OverloadBucket());
+        return bucket.putIfAbsent(arity, stored);
     }
 
     /**
@@ -574,14 +617,13 @@ public final class MethodHandleCache {
      * @param arity the required parameter count
      * @return immutable list of matching declared methods
      */
-    @SuppressWarnings("unchecked")
     public static List<Method> declaredOverloads(final Class<?> type, final String name, final int arity) {
-        final ConcurrentHashMap<String, ArityBucket> table = CACHE.get(type).declaredOverloads;
-        final ArityBucket existingBucket = table.get(name);
+        final ConcurrentHashMap<String, OverloadBucket> table = CACHE.get(type).declaredOverloads;
+        final OverloadBucket existingBucket = table.get(name);
         if (existingBucket != null) {
-            final Object cached = existingBucket.get(arity);
+            final List<Method> cached = existingBucket.get(arity);
             if (cached != null) {
-                return (List<Method>) cached;
+                return cached;
             }
         }
         final List<Method> resolved = new ArrayList<>();
@@ -593,8 +635,8 @@ public final class MethodHandleCache {
             }
         }
         final List<Method> stored = List.copyOf(resolved);
-        final ArityBucket bucket = table.computeIfAbsent(name, ignored -> new ArityBucket());
-        return (List<Method>) bucket.putIfAbsent(arity, stored);
+        final OverloadBucket bucket = table.computeIfAbsent(name, ignored -> new OverloadBucket());
+        return bucket.putIfAbsent(arity, stored);
     }
 
     /**

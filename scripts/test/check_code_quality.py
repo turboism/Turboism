@@ -450,7 +450,7 @@ JAVADOC_RUNTIME_MEMBER_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
 JAVADOC_RUNTIME_TAG_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
     "adapter": 2684,
     "ui": 450,
-    "core": 320,
+    "core": 290,
     "exportsettings": 473,
     "pluginmanagement": 228,
     "update": 182,
