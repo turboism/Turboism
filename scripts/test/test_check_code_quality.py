@@ -2042,6 +2042,92 @@ public abstract class ProtectedGaps {
     assert clean.returncode == 0, f"fully documented protected API must pass, got:\n{clean.stdout}"
 
 
+def case_no_timers_scans_nested_shared_plugin_sources(root: Path) -> None:
+    clean_main = "plugins/shared/settings-binding/src/main/java/dev/turboism/plugin/settingsbinding/CleanShared.java"
+    test_only = "plugins/shared/settings-binding/src/test/java/dev/turboism/plugin/settingsbinding/SharedTimerTest.java"
+    write(
+        root,
+        clean_main,
+        "package dev.turboism.plugin.settingsbinding;\n"
+        "public final class CleanShared {\n"
+        "    int compute(int x) { return x + 1; }\n"
+        "}\n",
+    )
+    write(
+        root,
+        test_only,
+        "package dev.turboism.plugin.settingsbinding;\n"
+        "public final class SharedTimerTest {\n"
+        "    void test() throws InterruptedException { Thread.sleep(1); }\n"
+        "}\n",
+    )
+    clean_result = run(root, "no-timers")
+    assert clean_result.returncode == 0, (
+        f"clean nested shared plugin source and test must pass no-timers, got:\n{clean_result.stdout}"
+    )
+
+    bad_main = "plugins/shared/declarative-mesh/src/main/java/dev/turboism/plugin/declarativemesh/PollingSharedBad.java"
+    write(
+        root,
+        bad_main,
+        "package dev.turboism.plugin.declarativemesh;\n"
+        "import javax.swing.Timer;\n"
+        "public final class PollingSharedBad {\n"
+        "    Timer create() { return new Timer(16, e -> {}); }\n"
+        "}\n",
+    )
+    bad_result = run(root, "no-timers")
+    assert bad_result.returncode == 1, (
+        f"forbidden timer in plugins/shared/<lib>/src/main/java must fail no-timers, got:\n{bad_result.stdout}"
+    )
+    assert bad_main in bad_result.stdout, f"expected {bad_main} in output:\n{bad_result.stdout}"
+
+
+def case_host_mapping_scans_nested_shared_plugin_sources(root: Path) -> None:
+    clean_main = "plugins/shared/psd/src/main/java/dev/turboism/plugin/psd/CleanPsdShared.java"
+    test_only = (
+        "plugins/shared/psd/src/test/java/dev/turboism/plugin/psd/PsdSharedHostFixtureTest.java"
+    )
+    write(
+        root,
+        clean_main,
+        "package dev.turboism.plugin.psd;\n"
+        "public final class CleanPsdShared {\n"
+        '    static final String EXTENSION = "psd";\n'
+        "}\n",
+    )
+    write(
+        root,
+        test_only,
+        "package dev.turboism.plugin.psd;\n"
+        "public final class PsdSharedHostFixtureTest {\n"
+        '    static final String FIXTURE = "com/live2d/cubism/h";\n'
+        "}\n",
+    )
+    clean_result = run(root, "host-mapping-externalization")
+    assert clean_result.returncode == 0, (
+        f"clean nested shared plugin source and test must pass host-mapping-externalization, got:\n{clean_result.stdout}"
+    )
+
+    bad_main = (
+        "plugins/shared/psd/src/main/java/dev/turboism/plugin/psd/HardcodedHostSharedBad.java"
+    )
+    write(
+        root,
+        bad_main,
+        "package dev.turboism.plugin.psd;\n"
+        "public final class HardcodedHostSharedBad {\n"
+        '    static final String OBFUSCATED = "com/live2d/cubism/h";\n'
+        "}\n",
+    )
+    bad_result = run(root, "host-mapping-externalization")
+    assert bad_result.returncode == 1, (
+        "hardcoded host mapping in plugins/shared/<lib>/src/main/java must fail "
+        f"host-mapping-externalization, got:\n{bad_result.stdout}"
+    )
+    assert bad_main in bad_result.stdout, f"expected {bad_main} in output:\n{bad_result.stdout}"
+
+
 CASES = (
     case_clean_baseline,
     case_undocumented_type,
@@ -2097,11 +2183,13 @@ CASES = (
     case_no_timers_rejects_forbidden_primitives,
     case_no_timers_ignores_comments_strings_and_tests,
     case_no_timers_allowlist_and_stale_entry_rejection,
+    case_no_timers_scans_nested_shared_plugin_sources,
     case_host_mapping_rejects_hardcoded_obfuscated_mappings,
     case_host_mapping_allows_json_backed_non_obfuscated_and_comments,
     case_host_mapping_rejects_constants_jp_live2d_and_short_classes,
     case_host_mapping_allows_descriptors_gc_anchors_and_display_strings,
     case_host_mapping_allowlist_ceilings_and_stale_rejection,
+    case_host_mapping_scans_nested_shared_plugin_sources,
     case_validation_catalog_passes_and_fails_closed_on_parity_drift,
 )
 
