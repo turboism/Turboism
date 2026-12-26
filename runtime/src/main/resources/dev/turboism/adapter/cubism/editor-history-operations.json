@@ -701,6 +701,31 @@
     "changeOperation": "SET",
     "property": "screenColor",
     "operation": "UPDATE_PART_PROPERTIES"
+  }, {
+    "targetType": "MODEL_IMAGE",
+    "changeOperation": "SET",
+    "property": "textureImage",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "RAW_IMAGE_WRAPPER",
+    "changeOperation": "SET",
+    "property": "rawImage",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "MODEL_IMAGE_INPUT",
+    "changeOperation": "SET",
+    "property": "textureInput",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "MODEL_IMAGE_INPUT",
+    "changeOperation": "SET",
+    "property": "textureInputBinding",
+    "operation": "REBIND_ARTMESH_TEXTURE_INPUT"
+  }, {
+    "targetType": "EDITOR_OBJECT",
+    "changeOperation": "SET",
+    "property": "labelColor",
+    "operation": "UPDATE_DRAWABLE_PROPERTIES"
   } ],
   "targetOperations": [ {
     "targetType": "ART_PATH",

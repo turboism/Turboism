@@ -704,6 +704,23 @@ class SemanticHistoryContractParityTest {
                 "BLEND_SHAPE_BINDING operations must match editor-history-operations.json");
     }
 
+    @Test
+    void closureRuleCatalogMatchesSharedHistoryVocabularyAndOperations() {
+        final HistoryVocabulary vocabulary = HistoryVocabulary.standard();
+        final NativeHistoryClosureRuleCatalog catalog = NativeHistoryClosureRuleCatalog.instance();
+        assertTrue(catalog.isLoaded(), "Declarative editor-history-closure-rules.json catalog must load cleanly");
+        assertFalse(catalog.rules().isEmpty(), "Closure rule catalog must declare rules");
+        for (final NativeHistoryClosureRuleCatalog.ClosureRule rule : catalog.rules()) {
+            assertTrue(
+                    vocabulary.target(rule.targetType()).isPresent(),
+                    "Closure rule target missing from HistoryVocabulary: " + rule.id() + " -> " + rule.targetType());
+            assertTrue(
+                    vocabulary.property(rule.property()).isPresent(),
+                    "Closure rule property missing from HistoryVocabulary: " + rule.id() + " -> " + rule.property());
+            assertMapped(rule.targetType(), rule.property(), HistoryChange.Operation.SET, rule.operation());
+        }
+    }
+
     private static void assertMapped(
             final String targetType,
             final String property,
