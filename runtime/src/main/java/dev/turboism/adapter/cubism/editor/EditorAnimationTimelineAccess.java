@@ -12,6 +12,7 @@ import dev.turboism.sdk.cubism.model.AnimationResourceEntry;
 import dev.turboism.sdk.cubism.model.AnimationResourceGroup;
 import dev.turboism.sdk.cubism.model.AnimationResourceTree;
 import dev.turboism.sdk.cubism.model.AnimationScene;
+import dev.turboism.sdk.cubism.model.AnimationSceneTrackSettings;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
 import dev.turboism.sdk.cubism.model.PartId;
@@ -542,6 +543,79 @@ final class EditorAnimationTimelineAccess {
                 linkedSceneGuid,
                 textContent,
                 userDataEvents);
+    }
+
+    /**
+     * Projects the nested scene track configuration of one {@code CMvTrack_Scene_Source}.
+     *
+     * <p>The time remapping curve is an ordinary effect attribute, so {@link #attributes} already
+     * feeds it to the standard {@code CMvAttrF} keyframe path; this projection additionally names
+     * that attribute so callers can address it without hardcoding a host attribute id.</p>
+     */
+    Optional<AnimationSceneTrackSettings> sceneTrackSettings(final Object trackSource) {
+        if (!core.resolver.isInstance("cubism.editor-model.track-scene.class", trackSource)) {
+            return Optional.empty();
+        }
+        final boolean workAreaReferenced = core.flag(
+                core.resolver.invoke("cubism.editor-model.track-scene.work-area-referenced", trackSource),
+                "Editor animation scene track work-area reference flag");
+        final boolean timeRemapped = core.flag(
+                core.resolver.invoke("cubism.editor-model.track-scene.time-remapped", trackSource),
+                "Editor animation scene track time remapping flag");
+        final int resourceSceneStartFrame = core.intValue(
+                core.resolver.invoke("cubism.editor-model.track-scene.resource-scene-start-frame", trackSource),
+                "Editor animation scene track resource scene start frame");
+        final int resourceSceneEndFrame = core.intValue(
+                core.resolver.invoke("cubism.editor-model.track-scene.resource-scene-end-frame", trackSource),
+                "Editor animation scene track resource scene end frame");
+        final int resourceSceneDuration = core.intValue(
+                core.resolver.invoke("cubism.editor-model.track-scene.resource-scene-duration", trackSource),
+                "Editor animation scene track resource scene duration");
+        final double timeRemapRangeMin = core.doubleValue(
+                core.resolver.invoke("cubism.editor-model.track-scene.time-remap-range-min", trackSource),
+                "Editor animation scene track time remapping range minimum");
+        final double timeRemapRangeMax = core.doubleValue(
+                core.resolver.invoke("cubism.editor-model.track-scene.time-remap-range-max", trackSource),
+                "Editor animation scene track time remapping range maximum");
+        final Object rawSize = core.resolver.invoke("cubism.editor-model.track-scene.resource-scene-size", trackSource);
+        final AnimationSceneTrackSettings.SceneSize resourceSceneSize = rawSize == null
+                ? new AnimationSceneTrackSettings.SceneSize(0, 0)
+                : new AnimationSceneTrackSettings.SceneSize(
+                        core.intValue(
+                                core.resolver.invoke("cubism.editor-model.csize.width", rawSize),
+                                "Editor animation scene track resource scene width"),
+                        core.intValue(
+                                core.resolver.invoke("cubism.editor-model.csize.height", rawSize),
+                                "Editor animation scene track resource scene height"));
+        return Optional.of(new AnimationSceneTrackSettings(
+                workAreaReferenced,
+                timeRemapped,
+                resourceSceneStartFrame,
+                resourceSceneEndFrame,
+                resourceSceneDuration,
+                timeRemapRangeMin,
+                timeRemapRangeMax,
+                resourceSceneSize,
+                timeRemapAttributeId(trackSource)));
+    }
+
+    private Optional<String> timeRemapAttributeId(final Object trackSource) {
+        final Object effect = core.resolver.invoke("cubism.editor-model.track-scene.scene-track-effect", trackSource);
+        if (effect == null) {
+            return Optional.empty();
+        }
+        core.requireInstance(
+                "cubism.editor-model.effect-scene-track.class",
+                effect,
+                "Editor animation scene track time remapping effect is invalid.");
+        final Object attribute = core.resolver.invoke("cubism.editor-model.effect-scene-track.attr-frame-no", effect);
+        if (attribute == null) {
+            return Optional.empty();
+        }
+        return Optional.of(core.text(
+                core.resolver.invoke(
+                        "cubism.editor-model.id.value", core.resolver.invoke("cubism.editor-model.attr.id", attribute)),
+                "Editor animation scene track time remapping attribute id"));
     }
 
     private Optional<String> textContent(final Object trackSource) {

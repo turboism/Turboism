@@ -21,6 +21,27 @@ final class McpClippingMaskBuffer {
     private static final int ALPHA_SHIFT = 24;
     private static final int CHANNEL_MASK = 0xFF;
 
+    /**
+     * Absolute rejection tolerance in model units, mirroring
+     * {@code McpMeshRasterizer.MIN_EXTENT_EPSILON}: a point on a shared triangle edge must be
+     * accepted by the pick search and by this sampler alike, so both reject with the same slack.
+     */
+    private static final double POINT_TOLERANCE = 1.0e-5;
+
+    /**
+     * Count of mask-mesh geometry walks performed by point coverage sampling. One plain field write
+     * per mask (never per triangle) keeps the hot loop untouched; only tests read it, so a
+     * concurrent pick losing an increment is acceptable.
+     */
+    private static long maskGeometryWalkCount;
+
+    /**
+     * Count of triangle area tests that survived both bounding-box rejections. Written only for
+     * triangles that reach the barycentric math, so a rejected mask still costs nothing extra; only
+     * tests read it.
+     */
+    private static long triangleAreaTestCount;
+
     private final int width;
     private final int height;
     private final double scale;
@@ -191,6 +212,13 @@ final class McpClippingMaskBuffer {
     /**
      * Evaluates clipping-mask coverage in {@code [0, 1]} at one model-space point {@code (mx, my)}
      * for CPU hit-picking, applying Porter-Duff union across {@code maskIds} and optional inversion.
+     *
+     * @param mx the model-space x of the query point
+     * @param my the model-space y of the query point
+     * @param maskIds the mask ArtMesh ids to union
+     * @param invertedMask whether the clipped mesh inverts the combined mask
+     * @param meshesById the candidate mask meshes by ArtMesh id
+     * @return the coverage the clipped mesh keeps at {@code (mx, my)}
      */
     static double evaluateModelPointCoverage(
             final double mx,
@@ -201,6 +229,29 @@ final class McpClippingMaskBuffer {
         if (maskIds == null || maskIds.isEmpty()) {
             return 1.0;
         }
+        final double coverage = evaluateModelPointRawCoverage(mx, my, maskIds, meshesById);
+        return invertedMask ? invertCoverage(coverage) : coverage;
+    }
+
+    /**
+     * Evaluates the un-inverted Porter-Duff union coverage in {@code [0, 1]} of {@code maskIds} at
+     * one model-space point, so a single query point can reuse one result for every mesh clipped by
+     * the same mask group regardless of each mesh's own inversion flag.
+     *
+     * @param mx the model-space x of the query point
+     * @param my the model-space y of the query point
+     * @param maskIds the mask ArtMesh ids to union
+     * @param meshesById the candidate mask meshes by ArtMesh id
+     * @return the union coverage before inversion, {@code 0.0} for an empty mask list
+     */
+    static double evaluateModelPointRawCoverage(
+            final double mx,
+            final double my,
+            final List<String> maskIds,
+            final Map<String, McpMeshRasterizer.PickMesh> meshesById) {
+        if (maskIds == null || maskIds.isEmpty()) {
+            return 0.0;
+        }
         double coverage = 0.0;
         final double[] texCoord = new double[2];
         for (String maskId : maskIds) {
@@ -208,6 +259,12 @@ final class McpClippingMaskBuffer {
             if (maskMesh == null) {
                 continue;
             }
+            // Mesh-level rejection: a point outside the mask's position bounds cannot be covered
+            // by any of its triangles, so the whole geometry walk is skippable.
+            if (aabbExcludesPoint(maskMesh.aabb(), mx, my)) {
+                continue;
+            }
+            maskGeometryWalkCount++;
             final double a = sampleMeshAlphaAtModelPoint(mx, my, maskMesh, texCoord);
             if (a > 0.0) {
                 coverage = coverage + a * (1.0 - coverage);
@@ -217,7 +274,57 @@ final class McpClippingMaskBuffer {
                 }
             }
         }
-        return invertedMask ? Math.max(0.0, Math.min(1.0, 1.0 - coverage)) : coverage;
+        return coverage;
+    }
+
+    /**
+     * Applies clipping-mask inversion, clamping so the result stays a {@code [0, 1]} coverage.
+     *
+     * @param rawCoverage the un-inverted union coverage
+     * @return the inverted coverage
+     */
+    static double invertCoverage(final double rawCoverage) {
+        return Math.max(0.0, Math.min(1.0, 1.0 - rawCoverage));
+    }
+
+    /**
+     * Reports whether a precomputed position bounds can be rejected for {@code (mx, my)}. The
+     * margin matches the pick search so a point on the bounds edge, or one the barycentric test
+     * would still accept through its tolerance, is never rejected here.
+     */
+    private static boolean aabbExcludesPoint(final double[] aabb, final double mx, final double my) {
+        if (aabb == null || aabb.length < 4) {
+            return false;
+        }
+        final double marginX = POINT_TOLERANCE + (aabb[2] - aabb[0]) * (2.0 * MIN_AREA_EPSILON);
+        final double marginY = POINT_TOLERANCE + (aabb[3] - aabb[1]) * (2.0 * MIN_AREA_EPSILON);
+        return mx < aabb[0] - marginX || mx > aabb[2] + marginX || my < aabb[1] - marginY || my > aabb[3] + marginY;
+    }
+
+    /**
+     * Returns how many mask-mesh geometry walks point coverage sampling has performed since the
+     * last {@link #resetSamplingCounts()}; tests use it to prove the mesh-level rejection.
+     *
+     * @return the number of walks
+     */
+    static long maskGeometryWalkCount() {
+        return maskGeometryWalkCount;
+    }
+
+    /**
+     * Returns how many triangle area tests survived both bounding-box rejections since the last
+     * {@link #resetSamplingCounts()}; tests use it to prove the triangle-level rejection.
+     *
+     * @return the number of area tests
+     */
+    static long triangleAreaTestCount() {
+        return triangleAreaTestCount;
+    }
+
+    /** Resets the sampling counters so one test can measure a single sampling round. */
+    static void resetSamplingCounts() {
+        maskGeometryWalkCount = 0L;
+        triangleAreaTestCount = 0L;
     }
 
     private static double sampleMeshAlphaAtModelPoint(
@@ -245,6 +352,18 @@ final class McpClippingMaskBuffer {
             final double y1 = pos[i1 * 2 + 1];
             final double x2 = pos[i2 * 2];
             final double y2 = pos[i2 * 2 + 1];
+            // Triangle-level rejection before any edge-function area math, using the same margins
+            // the pick search uses for its own triangle bounds.
+            final double triMinX = Math.min(x0, Math.min(x1, x2));
+            final double triMaxX = Math.max(x0, Math.max(x1, x2));
+            final double triMinY = Math.min(y0, Math.min(y1, y2));
+            final double triMaxY = Math.max(y0, Math.max(y1, y2));
+            final double marginX = POINT_TOLERANCE + (triMaxX - triMinX) * (2.0 * MIN_AREA_EPSILON);
+            final double marginY = POINT_TOLERANCE + (triMaxY - triMinY) * (2.0 * MIN_AREA_EPSILON);
+            if (mx < triMinX - marginX || mx > triMaxX + marginX || my < triMinY - marginY || my > triMaxY + marginY) {
+                continue;
+            }
+            triangleAreaTestCount++;
             final double area = edgeFunction(x0, y0, x1, y1, x2, y2);
             if (!Double.isFinite(area) || Math.abs(area) < MIN_AREA_EPSILON) {
                 continue;

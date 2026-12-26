@@ -15,6 +15,7 @@ import dev.turboism.sdk.cubism.model.RotationDeformer;
 import dev.turboism.sdk.cubism.model.RotationDeformerForm;
 import dev.turboism.sdk.cubism.model.WarpDeformer;
 import dev.turboism.sdk.cubism.model.WarpGrid;
+import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginLogger;
 import java.util.List;
@@ -118,7 +119,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
         runGuarded(OPACITY_OPERATION_ID, () -> {
             float effective = requested;
             final RuntimeEventBroker broker = registrations.eventBroker();
-            if (broker != null) {
+            if (observed(broker, DeformerOpacityEvent.Before.class)) {
                 final Deformer detached = DetachedDeformer.capture(deformer, deformer.getOpacity());
                 final RuntimeEventBroker.TransformResult<Float> result = broker.publishRuntimeCancellableTransform(
                         DeformerOpacityEvent.Before.class,
@@ -143,7 +144,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                     return;
                 }
                 effective = result.value();
-            } else {
+            } else if (broker == null) {
                 for (LifecycleRegistrationSupport.Registration<PluginHooks> registration :
                         registrations.registrations()) {
                     final PluginHooks plugin = registration.plugin();
@@ -164,15 +165,27 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                 }
             }
             if (!Float.isFinite(effective)) throw new IllegalArgumentException("Deformer opacity must be finite.");
-            final float oldValue = deformer.getOpacity();
+            final boolean legacy = broker == null;
+            final boolean hasOn = observed(broker, DeformerOpacityEvent.On.class);
+            final boolean hasAfter = observed(broker, DeformerOpacityEvent.After.class);
+            final float oldValue = legacy || hasOn ? deformer.getOpacity() : 0.0F;
             nativeOperation.accept(effective);
+            if (!legacy && !hasOn && !hasAfter) {
+                return;
+            }
             final float newValue = deformer.getOpacity();
             if (broker != null) {
+                final boolean emitOn = hasOn && Float.compare(oldValue, newValue) != 0;
+                if (!emitOn && !hasAfter) {
+                    return;
+                }
                 final Deformer detached = DetachedDeformer.capture(deformer, newValue);
-                if (Float.compare(oldValue, newValue) != 0) {
+                if (emitOn) {
                     broker.publishRuntime(new DeformerOpacityEvent.On(detached, oldValue, newValue));
                 }
-                broker.publishRuntime(new DeformerOpacityEvent.After(detached, newValue));
+                if (hasAfter) {
+                    broker.publishRuntime(new DeformerOpacityEvent.After(detached, newValue));
+                }
                 return;
             }
             publish(OPACITY_OPERATION_ID, hook -> {
@@ -197,7 +210,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
         runGuarded(VISIBILITY_OPERATION_ID, () -> {
             boolean effective = requested;
             final RuntimeEventBroker broker = registrations.eventBroker();
-            if (broker != null) {
+            if (observed(broker, DeformerVisibilityEvent.Before.class)) {
                 final Deformer detached = DetachedDeformer.capture(deformer, deformer.getOpacity());
                 final RuntimeEventBroker.TransformResult<Boolean> result = broker.publishRuntimeCancellableTransform(
                         DeformerVisibilityEvent.Before.class,
@@ -223,7 +236,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                     return;
                 }
                 effective = result.value();
-            } else {
+            } else if (broker == null) {
                 for (LifecycleRegistrationSupport.Registration<PluginHooks> registration :
                         registrations.registrations()) {
                     final PluginHooks plugin = registration.plugin();
@@ -238,15 +251,27 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                         }
                 }
             }
-            final boolean oldValue = deformer.visible();
+            final boolean legacy = broker == null;
+            final boolean hasOn = observed(broker, DeformerVisibilityEvent.On.class);
+            final boolean hasAfter = observed(broker, DeformerVisibilityEvent.After.class);
+            final boolean oldValue = legacy || hasOn ? deformer.visible() : false;
             nativeOperation.accept(effective);
+            if (!legacy && !hasOn && !hasAfter) {
+                return;
+            }
             final boolean newValue = deformer.visible();
             if (broker != null) {
+                final boolean emitOn = hasOn && oldValue != newValue;
+                if (!emitOn && !hasAfter) {
+                    return;
+                }
                 final Deformer detached = DetachedDeformer.capture(deformer, deformer.getOpacity());
-                if (oldValue != newValue) {
+                if (emitOn) {
                     broker.publishRuntime(new DeformerVisibilityEvent.On(detached, oldValue, newValue));
                 }
-                broker.publishRuntime(new DeformerVisibilityEvent.After(detached, newValue));
+                if (hasAfter) {
+                    broker.publishRuntime(new DeformerVisibilityEvent.After(detached, newValue));
+                }
                 return;
             }
             publish(VISIBILITY_OPERATION_ID, hook -> {
@@ -271,7 +296,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
         runGuarded(LOCK_OPERATION_ID, () -> {
             boolean effective = requested;
             final RuntimeEventBroker broker = registrations.eventBroker();
-            if (broker != null) {
+            if (observed(broker, DeformerLockEvent.Before.class)) {
                 final Deformer detached = DetachedDeformer.capture(deformer, deformer.getOpacity());
                 final RuntimeEventBroker.TransformResult<Boolean> result = broker.publishRuntimeCancellableTransform(
                         DeformerLockEvent.Before.class,
@@ -297,7 +322,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                     return;
                 }
                 effective = result.value();
-            } else {
+            } else if (broker == null) {
                 for (LifecycleRegistrationSupport.Registration<PluginHooks> registration :
                         registrations.registrations()) {
                     final PluginHooks plugin = registration.plugin();
@@ -312,15 +337,27 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                         }
                 }
             }
-            final boolean oldValue = deformer.locked();
+            final boolean legacy = broker == null;
+            final boolean hasOn = observed(broker, DeformerLockEvent.On.class);
+            final boolean hasAfter = observed(broker, DeformerLockEvent.After.class);
+            final boolean oldValue = legacy || hasOn ? deformer.locked() : false;
             nativeOperation.accept(effective);
+            if (!legacy && !hasOn && !hasAfter) {
+                return;
+            }
             final boolean newValue = deformer.locked();
             if (broker != null) {
+                final boolean emitOn = hasOn && oldValue != newValue;
+                if (!emitOn && !hasAfter) {
+                    return;
+                }
                 final Deformer detached = DetachedDeformer.capture(deformer, deformer.getOpacity());
-                if (oldValue != newValue) {
+                if (emitOn) {
                     broker.publishRuntime(new DeformerLockEvent.On(detached, oldValue, newValue));
                 }
-                broker.publishRuntime(new DeformerLockEvent.After(detached, newValue));
+                if (hasAfter) {
+                    broker.publishRuntime(new DeformerLockEvent.After(detached, newValue));
+                }
                 return;
             }
             publish(LOCK_OPERATION_ID, hook -> {
@@ -347,7 +384,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
         runGuarded(WARP_GRID_OPERATION_ID, () -> {
             WarpGrid effective = Objects.requireNonNull(requested, "grid");
             final RuntimeEventBroker broker = registrations.eventBroker();
-            if (broker != null) {
+            if (observed(broker, WarpDeformerGridEvent.Before.class)) {
                 final WarpDeformer detached =
                         DetachedWarpDeformer.capture(deformer, deformer.getOpacity(), deformer.grid());
                 final RuntimeEventBroker.TransformResult<WarpGrid> result = broker.publishRuntimeCancellableTransform(
@@ -374,7 +411,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                     return;
                 }
                 effective = result.value();
-            } else {
+            } else if (broker == null) {
                 for (LifecycleRegistrationSupport.Registration<PluginHooks> registration :
                         registrations.registrations()) {
                     final PluginHooks plugin = registration.plugin();
@@ -391,15 +428,27 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                         }
                 }
             }
-            final WarpGrid oldValue = deformer.grid();
+            final boolean legacy = broker == null;
+            final boolean hasOn = observed(broker, WarpDeformerGridEvent.On.class);
+            final boolean hasAfter = observed(broker, WarpDeformerGridEvent.After.class);
+            final WarpGrid oldValue = legacy || hasOn ? deformer.grid() : null;
             nativeOperation.accept(effective);
+            if (!legacy && !hasOn && !hasAfter) {
+                return;
+            }
             final WarpGrid newValue = deformer.grid();
             if (broker != null) {
+                final boolean emitOn = hasOn && !oldValue.equals(newValue);
+                if (!emitOn && !hasAfter) {
+                    return;
+                }
                 final WarpDeformer detached = DetachedWarpDeformer.capture(deformer, deformer.getOpacity(), newValue);
-                if (!oldValue.equals(newValue)) {
+                if (emitOn) {
                     broker.publishRuntime(new WarpDeformerGridEvent.On(detached, oldValue, newValue));
                 }
-                broker.publishRuntime(new WarpDeformerGridEvent.After(detached, newValue));
+                if (hasAfter) {
+                    broker.publishRuntime(new WarpDeformerGridEvent.After(detached, newValue));
+                }
                 return;
             }
             publish(WARP_GRID_OPERATION_ID, hook -> {
@@ -425,7 +474,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
         runGuarded(ROTATION_ANGLE_OPERATION_ID, () -> {
             float effective = requested;
             final RuntimeEventBroker broker = registrations.eventBroker();
-            if (broker != null) {
+            if (observed(broker, RotationDeformerBaseAngleEvent.Before.class)) {
                 final RotationDeformer detached = DetachedRotationDeformer.capture(
                         deformer, deformer.getOpacity(), deformer.baseAngle(), deformer.form());
                 final RuntimeEventBroker.TransformResult<Float> result = broker.publishRuntimeCancellableTransform(
@@ -451,7 +500,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                     return;
                 }
                 effective = result.value();
-            } else {
+            } else if (broker == null) {
                 for (LifecycleRegistrationSupport.Registration<PluginHooks> registration :
                         registrations.registrations()) {
                     final PluginHooks plugin = registration.plugin();
@@ -473,16 +522,28 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
             }
             if (!Float.isFinite(effective))
                 throw new IllegalArgumentException("Rotation Deformer base angle must be finite.");
-            final float oldValue = deformer.baseAngle();
+            final boolean legacy = broker == null;
+            final boolean hasOn = observed(broker, RotationDeformerBaseAngleEvent.On.class);
+            final boolean hasAfter = observed(broker, RotationDeformerBaseAngleEvent.After.class);
+            final float oldValue = legacy || hasOn ? deformer.baseAngle() : 0.0F;
             nativeOperation.accept(effective);
+            if (!legacy && !hasOn && !hasAfter) {
+                return;
+            }
             final float newValue = deformer.baseAngle();
             if (broker != null) {
+                final boolean emitOn = hasOn && Float.compare(oldValue, newValue) != 0;
+                if (!emitOn && !hasAfter) {
+                    return;
+                }
                 final RotationDeformer detached =
                         DetachedRotationDeformer.capture(deformer, deformer.getOpacity(), newValue, deformer.form());
-                if (Float.compare(oldValue, newValue) != 0) {
+                if (emitOn) {
                     broker.publishRuntime(new RotationDeformerBaseAngleEvent.On(detached, oldValue, newValue));
                 }
-                broker.publishRuntime(new RotationDeformerBaseAngleEvent.After(detached, newValue));
+                if (hasAfter) {
+                    broker.publishRuntime(new RotationDeformerBaseAngleEvent.After(detached, newValue));
+                }
                 return;
             }
             publish(ROTATION_ANGLE_OPERATION_ID, hook -> {
@@ -512,7 +573,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
         runGuarded(ROTATION_FORM_OPERATION_ID, () -> {
             RotationDeformerForm effective = Objects.requireNonNull(requested, "form");
             final RuntimeEventBroker broker = registrations.eventBroker();
-            if (broker != null) {
+            if (observed(broker, RotationDeformerFormEvent.Before.class)) {
                 final RotationDeformer detached = DetachedRotationDeformer.capture(
                         deformer, deformer.getOpacity(), deformer.baseAngle(), deformer.form());
                 final RuntimeEventBroker.TransformResult<RotationDeformerForm> result =
@@ -541,7 +602,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                     return;
                 }
                 effective = result.value();
-            } else {
+            } else if (broker == null) {
                 for (LifecycleRegistrationSupport.Registration<PluginHooks> registration :
                         registrations.registrations()) {
                     final PluginHooks plugin = registration.plugin();
@@ -558,16 +619,28 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                         }
                 }
             }
-            final RotationDeformerForm oldValue = deformer.form();
+            final boolean legacy = broker == null;
+            final boolean hasOn = observed(broker, RotationDeformerFormEvent.On.class);
+            final boolean hasAfter = observed(broker, RotationDeformerFormEvent.After.class);
+            final RotationDeformerForm oldValue = legacy || hasOn ? deformer.form() : null;
             nativeOperation.accept(effective);
+            if (!legacy && !hasOn && !hasAfter) {
+                return;
+            }
             final RotationDeformerForm newValue = deformer.form();
             if (broker != null) {
+                final boolean emitOn = hasOn && !oldValue.equals(newValue);
+                if (!emitOn && !hasAfter) {
+                    return;
+                }
                 final RotationDeformer detached = DetachedRotationDeformer.capture(
                         deformer, deformer.getOpacity(), deformer.baseAngle(), newValue);
-                if (!oldValue.equals(newValue)) {
+                if (emitOn) {
                     broker.publishRuntime(new RotationDeformerFormEvent.On(detached, oldValue, newValue));
                 }
-                broker.publishRuntime(new RotationDeformerFormEvent.After(detached, newValue));
+                if (hasAfter) {
+                    broker.publishRuntime(new RotationDeformerFormEvent.After(detached, newValue));
+                }
                 return;
             }
             publish(ROTATION_FORM_OPERATION_ID, hook -> {
@@ -587,6 +660,16 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
         } finally {
             lifecycleActive.remove();
         }
+    }
+
+    /**
+     * True when the attached broker holds at least one active subscriber for one lifecycle event.
+     * The probe reads the registry's cached dispatch plan, so a coordinator can gate snapshot
+     * capture and event publication on it without paying for either when nobody is listening.
+     */
+    private static boolean observed(
+            final RuntimeEventBroker broker, final Class<? extends EventBus.TurboismEvent> eventType) {
+        return broker != null && broker.hasObserversFor(eventType);
     }
 
     @SuppressWarnings("deprecation") // Dispatches legacy DeformerHooks in standalone mode
@@ -613,10 +696,14 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
         if (!Float.isFinite(oldValue) || !Float.isFinite(newValue)) return;
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
-            if (Float.compare(oldValue, newValue) != 0) {
+            final boolean hasOn =
+                    Float.compare(oldValue, newValue) != 0 && observed(broker, DeformerOpacityEvent.On.class);
+            if (hasOn) {
                 broker.publishRuntime(new DeformerOpacityEvent.On(detached, oldValue, newValue));
             }
-            broker.publishRuntime(new DeformerOpacityEvent.After(detached, newValue));
+            if (observed(broker, DeformerOpacityEvent.After.class)) {
+                broker.publishRuntime(new DeformerOpacityEvent.After(detached, newValue));
+            }
             return;
         }
         publish(OPACITY_OPERATION_ID, hook -> {
@@ -629,10 +716,13 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
     void publishObservedVisible(final Deformer detached, final boolean oldValue, final boolean newValue) {
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
-            if (oldValue != newValue) {
+            final boolean hasOn = oldValue != newValue && observed(broker, DeformerVisibilityEvent.On.class);
+            if (hasOn) {
                 broker.publishRuntime(new DeformerVisibilityEvent.On(detached, oldValue, newValue));
             }
-            broker.publishRuntime(new DeformerVisibilityEvent.After(detached, newValue));
+            if (observed(broker, DeformerVisibilityEvent.After.class)) {
+                broker.publishRuntime(new DeformerVisibilityEvent.After(detached, newValue));
+            }
             return;
         }
         publish(VISIBILITY_OPERATION_ID, hook -> {
@@ -645,10 +735,13 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
     void publishObservedLocked(final Deformer detached, final boolean oldValue, final boolean newValue) {
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
-            if (oldValue != newValue) {
+            final boolean hasOn = oldValue != newValue && observed(broker, DeformerLockEvent.On.class);
+            if (hasOn) {
                 broker.publishRuntime(new DeformerLockEvent.On(detached, oldValue, newValue));
             }
-            broker.publishRuntime(new DeformerLockEvent.After(detached, newValue));
+            if (observed(broker, DeformerLockEvent.After.class)) {
+                broker.publishRuntime(new DeformerLockEvent.After(detached, newValue));
+            }
             return;
         }
         publish(LOCK_OPERATION_ID, hook -> {
@@ -662,10 +755,14 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
         if (!Float.isFinite(oldValue) || !Float.isFinite(newValue)) return;
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
-            if (Float.compare(oldValue, newValue) != 0) {
+            final boolean hasOn =
+                    Float.compare(oldValue, newValue) != 0 && observed(broker, RotationDeformerBaseAngleEvent.On.class);
+            if (hasOn) {
                 broker.publishRuntime(new RotationDeformerBaseAngleEvent.On(detached, oldValue, newValue));
             }
-            broker.publishRuntime(new RotationDeformerBaseAngleEvent.After(detached, newValue));
+            if (observed(broker, RotationDeformerBaseAngleEvent.After.class)) {
+                broker.publishRuntime(new RotationDeformerBaseAngleEvent.After(detached, newValue));
+            }
             return;
         }
         publish(ROTATION_ANGLE_OPERATION_ID, hook -> {

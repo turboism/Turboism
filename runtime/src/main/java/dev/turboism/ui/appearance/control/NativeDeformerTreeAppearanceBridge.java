@@ -1,6 +1,5 @@
 package dev.turboism.ui.appearance.control;
 
-import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
 import java.awt.Component;
@@ -50,6 +49,10 @@ public final class NativeDeformerTreeAppearanceBridge {
      * <p>Exactly one installation may be live at a time. A row whose deformer id cannot be resolved
      * restores the provider's styling rather than leaving a stale colour behind.
      *
+     * <p>The selectors' host coordinates are compiled into one {@link NativeBridgeReflection.HostTypes}
+     * for this installation, so the hook never converts a name or loads a class per painted cell, and a
+     * provider with nothing to style or restore is consulted without any host reflection at all.
+     *
      * @param hostGeneration the host generation styling is applied under
      * @param selectors reflective coordinates of the host row and deformer accessors; must not be
      *     {@code null}
@@ -64,12 +67,18 @@ public final class NativeDeformerTreeAppearanceBridge {
             final DeformerTreeControlAppearanceProvider provider) {
         Objects.requireNonNull(selectors, "selectors");
         Objects.requireNonNull(provider, "provider");
+        final NativeBridgeReflection.HostTypes types = new NativeBridgeReflection.HostTypes(
+                selectors.hostClassLoader(),
+                selectors.rowSourceOwner(),
+                selectors.deformerSourceOwner(),
+                selectors.artMeshSourceOwner());
         PROVIDER.set(provider);
         install((component, value, selected, focused) -> {
+            if (!provider.hasWork(hostGeneration)) return component;
             final Component label = label(component);
             if (label == null) return component;
             try {
-                final String deformerId = selectors.deformerId(value);
+                final String deformerId = selectors.deformerId(types, value);
                 if (deformerId != null) provider.apply(hostGeneration, deformerId, label, selected, focused);
                 else provider.restoreRenderer(label);
             } catch (ReflectiveOperationException ignored) {
@@ -154,31 +163,27 @@ public final class NativeDeformerTreeAppearanceBridge {
             Objects.requireNonNull(hostClassLoader, "hostClassLoader");
         }
 
-        String deformerId(final Object row) throws ReflectiveOperationException {
-            if (row == null
-                    || row.getClass().getClassLoader() != hostClassLoader
-                    || !row.getClass().getName().equals(rowSourceOwner.replace('/', '.'))) return null;
-            final java.lang.reflect.Method rowSource = MethodHandleCache.declared(row.getClass(), rowSourceMethod);
-            if (!rowSource.canAccess(row) && !rowSource.trySetAccessible()) return null;
-            final Object source = rowSource.invoke(row);
-            if (source == null || source.getClass().getClassLoader() != hostClassLoader) return null;
-            if (NativeBridgeReflection.isTypeOrSuper(source.getClass(), deformerSourceOwner.replace('/', '.'))) {
-                return idString(source, deformerIdMethod, idStringMethod);
+        /**
+         * Reads the deformer or art-mesh id the row displays, resolving every host member through
+         * {@code types} instead of per-cell reflection.
+         *
+         * @param types this installation's compiled host coordinates
+         * @param row the host row value
+         * @return the id, or {@code null} when the row is not a readable deformer or art-mesh row
+         * @throws ReflectiveOperationException when a resolved host member itself fails
+         */
+        String deformerId(final NativeBridgeReflection.HostTypes types, final Object row)
+                throws ReflectiveOperationException {
+            if (!types.exact(row, rowSourceOwner)) return null;
+            final Object source = types.declaredZeroArg(row, rowSourceMethod);
+            if (source == null) return null;
+            if (types.isTypeOrSuper(source, deformerSourceOwner)) {
+                return types.idString(source, deformerIdMethod, idStringMethod);
             }
-            if (NativeBridgeReflection.isTypeOrSuper(source.getClass(), artMeshSourceOwner.replace('/', '.'))) {
-                return idString(source, artMeshIdMethod, idStringMethod);
+            if (types.isTypeOrSuper(source, artMeshSourceOwner)) {
+                return types.idString(source, artMeshIdMethod, idStringMethod);
             }
             return null;
-        }
-
-        private static String idString(final Object source, final String idMethod, final String idStringMethod)
-                throws ReflectiveOperationException {
-            final Object id =
-                    MethodHandleCache.method(source.getClass(), idMethod).invoke(source);
-            final Object value = id == null
-                    ? null
-                    : MethodHandleCache.method(id.getClass(), idStringMethod).invoke(id);
-            return value instanceof String text && !text.isBlank() ? text : null;
         }
     }
 }

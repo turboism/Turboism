@@ -2181,6 +2181,11 @@
               "annotation": "AppearanceChangedEvent",
               "has_default": true,
               "order": 0
+            },
+            "succeeded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
             }
           },
           "is_dataclass": true,
@@ -35223,6 +35228,79 @@
             ]
           }
         },
+        "AnimationSceneTrackSettings": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "resource_scene_duration": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4
+            },
+            "resource_scene_end_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "resource_scene_size": {
+              "annotation": "AnimationSceneTrackSettings.SceneSize",
+              "has_default": true,
+              "order": 7
+            },
+            "resource_scene_start_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            },
+            "time_remap_attribute_id": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 8
+            },
+            "time_remap_range_max": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 6
+            },
+            "time_remap_range_min": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 5
+            },
+            "time_remapped": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "work_area_referenced": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationSceneTrackSettings.SceneSize": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "height": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "width": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "AnimationTemplate": {
           "bases": [
             "SdkRecord"
@@ -35583,6 +35661,14 @@
                 "return_annotation": "bool"
               }
             ],
+            "scene_track_settings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationSceneTrackSettings | None"
+              }
+            ],
             "set_duration_frames": [
               {
                 "is_async": false,
@@ -35784,6 +35870,21 @@
                 "return_annotation": "None"
               }
             ],
+            "set_time_remapped": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "enabled"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_user_data_event": [
               {
                 "is_async": false,
@@ -35815,6 +35916,21 @@
                     "has_default": false,
                     "kind": "pos_or_kw",
                     "name": "visible"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "set_work_area_referenced": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "referenced"
                   }
                 ],
                 "return_annotation": "None"
@@ -35905,6 +36021,25 @@
                   }
                 ],
                 "return_annotation": "AnimationTrackAssetBinding.SceneReference"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scene_guid"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reset_effects"
+                  }
+                ],
+                "return_annotation": "AnimationTrackAssetBinding.SceneReference"
               }
             ],
             "of_text": [
@@ -35943,6 +36078,11 @@
             "SdkRecord"
           ],
           "fields": {
+            "reset_effects": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
             "scene_guid": {
               "annotation": "str",
               "has_default": true,
@@ -54418,6 +54558,9 @@
         "SceneReference": {
           "annotation": null
         },
+        "SceneSize": {
+          "annotation": null
+        },
         "Setting": {
           "annotation": null
         },
@@ -54486,6 +54629,7 @@
         "AnimationResourceTrackRef",
         "AnimationResourceTree",
         "AnimationScene",
+        "AnimationSceneTrackSettings",
         "AnimationTemplate",
         "AnimationTemplateApplyResult",
         "AnimationTemplateRow",
@@ -54704,6 +54848,7 @@
         "RotationKeyformValues",
         "RotationMorphSnapshot",
         "SceneReference",
+        "SceneSize",
         "SdkEnum",
         "SdkException",
         "SdkObject",

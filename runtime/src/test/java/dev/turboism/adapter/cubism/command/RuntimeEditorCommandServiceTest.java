@@ -787,9 +787,11 @@ class RuntimeEditorCommandServiceTest {
             fileCoordinator.attachEventBroker(broker);
             final RuntimeEventBroker.Owner owner = broker.admit("command.save.as.dedup");
             final List<CubismOperation> operations = new CopyOnWriteArrayList<>();
-            final CountDownLatch delivered = new CountDownLatch(5);
+            final CountDownLatch saveAsDelivered = new CountDownLatch(3);
+            final CountDownLatch delivered = new CountDownLatch(6);
             broker.subscribe(owner.key(), CubismOperationLifecycleEvent.class, event -> {
                 operations.add(event.operation().operation());
+                saveAsDelivered.countDown();
                 delivered.countDown();
             });
             owner.activate();
@@ -843,7 +845,11 @@ class RuntimeEditorCommandServiceTest {
                                     EditorOverwritePolicy.REPLACE_EXISTING))
                             .status());
 
-            // A standalone save outside SAVE_AS still emits SAVE_DOCUMENT (On + After).
+            // Drain asynchronous SAVE_DOCUMENT_AS phases before the standalone save emits its
+            // synchronous semantic Before.
+            assertTrue(saveAsDelivered.await(5, TimeUnit.SECONDS));
+
+            // A standalone save outside SAVE_AS still emits SAVE_DOCUMENT (Before + On + After).
             final ProjectFileLifecycleCoordinator.Invocation standalone = fileCoordinator.begin(saveOp);
             fileCoordinator.complete(standalone, content, true, null);
 
@@ -853,6 +859,7 @@ class RuntimeEditorCommandServiceTest {
                             CubismOperation.SAVE_DOCUMENT_AS,
                             CubismOperation.SAVE_DOCUMENT_AS,
                             CubismOperation.SAVE_DOCUMENT_AS,
+                            CubismOperation.SAVE_DOCUMENT,
                             CubismOperation.SAVE_DOCUMENT,
                             CubismOperation.SAVE_DOCUMENT),
                     operations);

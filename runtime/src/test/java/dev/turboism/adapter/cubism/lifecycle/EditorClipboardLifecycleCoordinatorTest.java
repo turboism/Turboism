@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.lifecycle;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.core.event.PluginEventBus;
@@ -130,6 +131,77 @@ class EditorClipboardLifecycleCoordinatorTest {
                             new EditorClipboardLifecycleEvent.On(EditorClipboardLifecycleEvent.Operation.PASTE),
                             new EditorClipboardLifecycleEvent.After(
                                     EditorClipboardLifecycleEvent.Operation.PASTE, true)),
+                    List.copyOf(events));
+        }
+    }
+
+    @Test
+    void nonExecutedCommandSkipsOnAndPublishesAPairedFailureAfter() {
+        final List<EditorClipboardLifecycleEvent> events = new CopyOnWriteArrayList<>();
+        final RuntimeEventBroker broker = createBroker(events);
+
+        try (var coordinator = new EditorClipboardLifecycleCoordinator()) {
+            coordinator.attachEventBroker(broker);
+            coordinator.connect(Set.of(EditorCommand.COPY, EditorCommand.CUT, EditorCommand.PASTE));
+
+            final EditorCommandResult failed =
+                    new EditorCommandResult(EditorCommandResult.Status.FAILED, EditorCommand.PASTE.name());
+            assertEquals(failed, coordinator.observeCommand(EditorCommand.PASTE, () -> failed));
+
+            awaitCount(events, 2);
+            assertEquals(
+                    List.of(
+                            new EditorClipboardLifecycleEvent.Before(EditorClipboardLifecycleEvent.Operation.PASTE),
+                            new EditorClipboardLifecycleEvent.After(
+                                    EditorClipboardLifecycleEvent.Operation.PASTE, false)),
+                    List.copyOf(events));
+        }
+    }
+
+    @Test
+    void missingCommandResultSkipsOnAndPublishesAPairedFailureAfter() {
+        final List<EditorClipboardLifecycleEvent> events = new CopyOnWriteArrayList<>();
+        final RuntimeEventBroker broker = createBroker(events);
+
+        try (var coordinator = new EditorClipboardLifecycleCoordinator()) {
+            coordinator.attachEventBroker(broker);
+            coordinator.connect(Set.of(EditorCommand.COPY, EditorCommand.CUT, EditorCommand.PASTE));
+
+            assertNull(coordinator.observeCommand(EditorCommand.COPY, () -> null));
+
+            awaitCount(events, 2);
+            assertEquals(
+                    List.of(
+                            new EditorClipboardLifecycleEvent.Before(EditorClipboardLifecycleEvent.Operation.COPY),
+                            new EditorClipboardLifecycleEvent.After(
+                                    EditorClipboardLifecycleEvent.Operation.COPY, false)),
+                    List.copyOf(events));
+        }
+    }
+
+    @Test
+    void throwingCommandSettlesWithAPairedFailureAfterAndRethrows() {
+        final List<EditorClipboardLifecycleEvent> events = new CopyOnWriteArrayList<>();
+        final RuntimeEventBroker broker = createBroker(events);
+
+        try (var coordinator = new EditorClipboardLifecycleCoordinator()) {
+            coordinator.attachEventBroker(broker);
+            coordinator.connect(Set.of(EditorCommand.COPY, EditorCommand.CUT, EditorCommand.PASTE));
+
+            final IllegalStateException failure = new IllegalStateException("clipboard dispatch failed");
+            final IllegalStateException thrown = org.junit.jupiter.api.Assertions.assertThrows(
+                    IllegalStateException.class,
+                    () -> coordinator.observeCommand(EditorCommand.CUT, () -> {
+                        throw failure;
+                    }));
+            assertEquals(failure, thrown);
+
+            awaitCount(events, 2);
+            assertEquals(
+                    List.of(
+                            new EditorClipboardLifecycleEvent.Before(EditorClipboardLifecycleEvent.Operation.CUT),
+                            new EditorClipboardLifecycleEvent.After(
+                                    EditorClipboardLifecycleEvent.Operation.CUT, false)),
                     List.copyOf(events));
         }
     }

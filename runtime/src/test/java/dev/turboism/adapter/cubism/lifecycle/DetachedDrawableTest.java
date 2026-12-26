@@ -8,6 +8,7 @@ import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
+import dev.turboism.sdk.cubism.event.DrawableLockEvent;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.BlendMode;
 import dev.turboism.sdk.cubism.model.Color;
@@ -50,7 +51,8 @@ class DetachedDrawableTest {
     void lifecycleWriteProceedsWhenEvaluatedFieldsAreUnavailable() throws Exception {
         // DrawableLifecycleCoordinator captures a detached snapshot for event
         // publication; deferred evaluated fields must not block the native write
-        // itself. A stale drawable (identity unreadable) still aborts the write.
+        // itself. A stale drawable (identity unreadable) still aborts the write while
+        // an observer exists, because only then is a snapshot built at all.
         final RuntimeScheduler scheduler = new RuntimeScheduler(
                 new DefaultWorkBudgetPolicy(),
                 new PluginWorkExecutorRegistry(1, 8, ignored -> {}, Clock.systemUTC()),
@@ -59,6 +61,9 @@ class DetachedDrawableTest {
             final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
             final DrawableLifecycleCoordinator coordinator = new DrawableLifecycleCoordinator();
             coordinator.attachEventBroker(broker);
+            final RuntimeEventBroker.Owner owner = broker.admit("detached.drawable");
+            broker.subscribe(owner.key(), DrawableLockEvent.class, ignored -> {});
+            owner.activate();
             final LockablePartialDrawable drawable = new LockablePartialDrawable();
             final java.util.concurrent.atomic.AtomicBoolean applied = new java.util.concurrent.atomic.AtomicBoolean();
             coordinator.setLocked(drawable, true, value -> {

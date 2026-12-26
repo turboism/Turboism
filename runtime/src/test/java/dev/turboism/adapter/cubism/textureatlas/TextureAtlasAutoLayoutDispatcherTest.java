@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.diagnostics.CubismFacadeAuditEvent;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
@@ -30,6 +31,7 @@ import dev.turboism.sdk.permission.PluginPermission;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.test.Stubs;
 import dev.turboism.test.concurrent.Await;
+import dev.turboism.testkit.RuntimeTestKit;
 import java.awt.geom.AffineTransform;
 import java.time.Clock;
 import java.time.Duration;
@@ -319,6 +321,93 @@ final class TextureAtlasAutoLayoutDispatcherTest {
         selection.select(new TextureAtlasLayoutSelection("empty", false));
         assertFalse(dispatcher.dispatch());
         assertEquals(0, layouts.applied);
+    }
+
+    @Test
+    void appliedAutoLayoutPublishesTheCompleteBeforeOnAfterTrio() {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final List<String> phases = new java.util.concurrent.CopyOnWriteArrayList<>();
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("dev.example.auto-layout-trio");
+            broker.subscribe(
+                    owner.key(),
+                    dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.Before.class,
+                    event -> phases.add("before:" + event.operation() + ":"
+                            + event.algorithmId().orElse("none")));
+            broker.subscribe(
+                    owner.key(),
+                    dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.On.class,
+                    event -> phases.add("on:" + event.operation()));
+            broker.subscribe(
+                    owner.key(),
+                    dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.After.class,
+                    event -> phases.add("after:" + event.operation() + ":" + event.succeeded()));
+            owner.activate();
+            final TextureAtlasLifecycleEvents lifecycleEvents = new TextureAtlasLifecycleEvents();
+            lifecycleEvents.attachEventBroker(broker);
+            final RecordingLayouts layouts = new RecordingLayouts();
+            final RuntimeTextureAtlasLayoutAlgorithmRegistry registry =
+                    new RuntimeTextureAtlasLayoutAlgorithmRegistry();
+            final TextureAtlasAutoLayoutSelection selection = new TextureAtlasAutoLayoutSelection();
+            registry.bindSelection(selection);
+            registry.register(new TextureAtlasLayoutAlgorithm(
+                    "algo", "Algo", false, (items, constraints) -> layouts.snapshotPlan));
+            selection.select(new TextureAtlasLayoutSelection("algo", false));
+            final TextureAtlasAutoLayoutDispatcher dispatcher =
+                    new TextureAtlasAutoLayoutDispatcher(registry, selection, layouts, lifecycleEvents);
+
+            assertTrue(dispatcher.dispatch());
+            broker.awaitPendingDeliveries(Duration.ofSeconds(2));
+
+            assertEquals(
+                    List.of("before:AUTO_LAYOUT:algo", "on:AUTO_LAYOUT", "after:AUTO_LAYOUT:true"),
+                    List.copyOf(phases));
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void deferredAutoLayoutSettlesWithoutAnOnPhase() {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final List<String> phases = new java.util.concurrent.CopyOnWriteArrayList<>();
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("dev.example.auto-layout-declined");
+            broker.subscribe(
+                    owner.key(),
+                    dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.Before.class,
+                    event -> phases.add("before:" + event.operation()));
+            broker.subscribe(
+                    owner.key(),
+                    dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.On.class,
+                    event -> phases.add("on:" + event.operation()));
+            broker.subscribe(
+                    owner.key(),
+                    dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.After.class,
+                    event -> phases.add("after:" + event.operation() + ":" + event.succeeded()));
+            owner.activate();
+            final TextureAtlasLifecycleEvents lifecycleEvents = new TextureAtlasLifecycleEvents();
+            lifecycleEvents.attachEventBroker(broker);
+            final RecordingLayouts layouts = new RecordingLayouts();
+            final RuntimeTextureAtlasLayoutAlgorithmRegistry registry =
+                    new RuntimeTextureAtlasLayoutAlgorithmRegistry();
+            final TextureAtlasAutoLayoutSelection selection = new TextureAtlasAutoLayoutSelection();
+            registry.bindSelection(selection);
+            registry.register(new TextureAtlasLayoutAlgorithm("empty", "Empty", false, (items, constraints) -> null));
+            selection.select(new TextureAtlasLayoutSelection("empty", false));
+            final TextureAtlasAutoLayoutDispatcher dispatcher =
+                    new TextureAtlasAutoLayoutDispatcher(registry, selection, layouts, lifecycleEvents);
+
+            // A null plan defers to native packing: the announced operation still settles, paired.
+            assertFalse(dispatcher.dispatch());
+            broker.awaitPendingDeliveries(Duration.ofSeconds(2));
+
+            assertEquals(List.of("before:AUTO_LAYOUT", "after:AUTO_LAYOUT:false"), List.copyOf(phases));
+        } finally {
+            scheduler.shutdown();
+        }
     }
 
     @Test

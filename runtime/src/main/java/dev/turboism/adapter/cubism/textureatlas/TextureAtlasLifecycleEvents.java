@@ -100,6 +100,26 @@ public final class TextureAtlasLifecycleEvents {
     }
 
     /**
+     * Claims the single {@link TextureAtlasLifecycleEvent.Operation#OPEN_EDITOR} announcement of
+     * the attached session.
+     *
+     * <p>The data-model capture and the editor view bind can both witness the atlas editor becoming
+     * observable, and the host may report either one first. The claim lets exactly one of them
+     * announce the complete trio, so one editor opening never publishes a duplicate or orphaned
+     * {@code OPEN_EDITOR} phase. The claim is session-scoped observation state, so a producer
+     * attached to no broker claims nothing and publishes nothing.</p>
+     *
+     * @return {@code true} only for the first producer that claims the announcement in this session
+     */
+    public boolean claimOpenEditorAnnouncement() {
+        final RuntimeEventBroker broker = eventBroker;
+        if (broker == null) {
+            return false;
+        }
+        return broker.observationBaseline(TextureAtlasLifecycleEvents.class).compareAndSet(null, this);
+    }
+
+    /**
      * Announces a host-observed texture-atlas reinitialization transition.
      *
      * @param atlasId optional identifier of the reinitialized texture atlas

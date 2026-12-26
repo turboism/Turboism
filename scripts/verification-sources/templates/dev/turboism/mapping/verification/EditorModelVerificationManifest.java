@@ -3213,7 +3213,10 @@ public final class EditorModelVerificationManifest {
                                 union(
                                         EditorArtPathBrushCatalogSelectorContract.WRITE_REQUIRED_ALIASES,
                                         union(
-                                                EditorAnimationResourceSelectorContract.WRITE_REQUIRED_ALIASES,
+                                                union(
+                                                        EditorAnimationResourceSelectorContract.WRITE_REQUIRED_ALIASES,
+                                                        EditorAnimationTimelineEditSelectorContract
+                                                                .WRITE_REQUIRED_ALIASES),
                                                 union(
                                                         EditorArtMeshExtensionsSelectorContract.REQUIRED_ALIASES,
                                                         union(

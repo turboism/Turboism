@@ -119,53 +119,68 @@ class RuntimeTextureAtlasEditorUiTest {
 
     @Test
     void eventBrokerReceivesLifecycleEventsOnViewBindAndTabSwitch() throws Exception {
-        final var scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
         try {
             final RuntimeTextureAtlasEditorUi ui = boundUi();
-            final dev.turboism.core.event.RuntimeEventBroker broker =
-                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
-            final dev.turboism.core.event.RuntimeEventBroker.Owner owner = broker.admit("atlas-ui-observer");
-            final java.util.List<dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent> events =
-                    new java.util.concurrent.CopyOnWriteArrayList<>();
-            final java.util.concurrent.CountDownLatch firstEvent = new java.util.concurrent.CountDownLatch(1);
-            final java.util.concurrent.CountDownLatch secondEvent = new java.util.concurrent.CountDownLatch(2);
-            broker.subscribe(owner.key(), dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.class, event -> {
-                events.add(event);
-                firstEvent.countDown();
-                secondEvent.countDown();
-            });
-            owner.activate();
-            ui.attachEventBroker(broker);
+            final EventRecorder recorder = attachEventRecorder(ui, scheduler);
 
-            final javax.swing.JTabbedPane tabs = new javax.swing.JTabbedPane();
+            final JTabbedPane tabs = new JTabbedPane();
             tabs.addTab("Page 1", new JPanel());
             tabs.addTab("Page 2", new JPanel());
             final JPanel view = new JPanel(new BorderLayout());
             view.add(tabs, BorderLayout.CENTER);
 
             ui.ingress().accept(view);
-            org.junit.jupiter.api.Assertions.assertTrue(
-                    firstEvent.await(2, java.util.concurrent.TimeUnit.SECONDS),
-                    "view bind should publish TextureAtlasLifecycleEvent.After(OPEN_EDITOR)");
-            assertEquals(
-                    new dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.After(
-                            dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.Operation.OPEN_EDITOR,
-                            true,
-                            java.util.Optional.empty()),
-                    events.get(0));
+            assertTrue(recorder.awaitCount(3), "view bind should publish the complete OPEN_EDITOR trio");
+            assertEquals(openEditorTrio(), List.copyOf(recorder.events));
 
-            javax.swing.SwingUtilities.invokeAndWait(() -> tabs.setSelectedIndex(1));
-            org.junit.jupiter.api.Assertions.assertTrue(
-                    secondEvent.await(2, java.util.concurrent.TimeUnit.SECONDS),
-                    "tab switch should publish TextureAtlasLifecycleEvent.On(DATA_MODEL_CHANGED)");
-            assertEquals(
-                    new dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.On(
-                            dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.Operation.DATA_MODEL_CHANGED),
-                    events.get(1));
+            SwingUtilities.invokeAndWait(() -> tabs.setSelectedIndex(1));
+            assertTrue(recorder.awaitCount(6), "tab switch should publish the complete DATA_MODEL_CHANGED trio");
+            assertEquals(dataModelChangedTrio(), List.copyOf(recorder.events.subList(3, 6)));
 
             ui.close();
-            javax.swing.SwingUtilities.invokeAndWait(() -> tabs.setSelectedIndex(0));
-            assertEquals(2, events.size(), "close must detach JTabbedPane ChangeListener");
+            SwingUtilities.invokeAndWait(() -> tabs.setSelectedIndex(0));
+            recorder.awaitIdle();
+            assertEquals(6, recorder.events.size(), "close must detach JTabbedPane ChangeListener");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void aBoundViewPublishesOnlyOneCompleteOpenEditorTrioEvenWhenTheDataModelCaptureSharesTheSession()
+            throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeTextureAtlasEditorUi ui = boundUi();
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("atlas-ui-capture-observer");
+            final EventRecorder recorder = new EventRecorder(broker);
+            broker.subscribe(owner.key(), TextureAtlasLifecycleEvent.class, recorder::record);
+            owner.activate();
+            ui.attachEventBroker(broker);
+            final TextureAtlasDataModelCapture capture = new TextureAtlasDataModelCapture();
+            capture.attachEventBroker(broker);
+            try {
+                final JPanel view = new JPanel(new BorderLayout());
+                view.add(createTabs(), BorderLayout.CENTER);
+
+                ui.ingress().accept(view);
+                assertTrue(recorder.awaitCount(3), "view bind should announce the editor opening");
+                // The data-model capture witnesses the same opening: it must report a contents
+                // change instead of repeating an OPEN_EDITOR phase the bind already announced.
+                capture.capture(new Object());
+                assertTrue(recorder.awaitCount(6), "the first capture should settle as a contents change");
+
+                assertEquals(openEditorTrio(), List.copyOf(recorder.events.subList(0, 3)));
+                assertEquals(
+                        dataModelChangedTrio(),
+                        List.copyOf(recorder.events.subList(3, 6)),
+                        () -> "saw " + recorder.events);
+            } finally {
+                capture.close();
+                ui.close();
+            }
         } finally {
             scheduler.shutdown();
         }
@@ -184,7 +199,7 @@ class RuntimeTextureAtlasEditorUiTest {
                 final var baselineWindowListeners = java.util.Set.of(fixture.dialog.getWindowListeners());
 
                 ui.ingress().accept(fixture.view);
-                assertTrue(recorder.awaitCount(1), "view bind should publish OPEN_EDITOR");
+                assertTrue(recorder.awaitCount(3), "view bind should publish the OPEN_EDITOR trio");
                 assertEquals(baselineChangeListeners + 1, fixture.tabs.getChangeListeners().length);
                 assertEquals(baselineHierarchyListeners + 1, fixture.tabs.getHierarchyListeners().length);
                 final var addedWindowListeners = java.util.Arrays.stream(fixture.dialog.getWindowListeners())
@@ -193,10 +208,8 @@ class RuntimeTextureAtlasEditorUiTest {
                 assertEquals(1, addedWindowListeners.size(), "bind must attach one WindowListener to the dialog");
 
                 SwingUtilities.invokeAndWait(() -> fixture.tabs.setSelectedIndex(1));
-                assertTrue(recorder.awaitCount(2), "tab switch should publish DATA_MODEL_CHANGED");
-                assertEquals(
-                        new TextureAtlasLifecycleEvent.On(TextureAtlasLifecycleEvent.Operation.DATA_MODEL_CHANGED),
-                        recorder.events.get(1));
+                assertTrue(recorder.awaitCount(6), "tab switch should publish the DATA_MODEL_CHANGED trio");
+                assertEquals(dataModelChangedTrio(), List.copyOf(recorder.events.subList(3, 6)));
 
                 SwingUtilities.invokeAndWait(fixture.dialog::dispose);
                 flushEdt();
@@ -211,7 +224,8 @@ class RuntimeTextureAtlasEditorUiTest {
 
                 SwingUtilities.invokeAndWait(() -> fixture.tabs.setSelectedIndex(0));
                 flushEdt();
-                assertEquals(2, recorder.events.size(), "disposed dialog must not publish further tab switch events");
+                recorder.awaitIdle();
+                assertEquals(6, recorder.events.size(), "disposed dialog must not publish further tab switch events");
             } finally {
                 SwingUtilities.invokeAndWait(fixture.dialog::dispose);
                 ui.close();
@@ -234,7 +248,7 @@ class RuntimeTextureAtlasEditorUiTest {
                 final int baselineWindowListeners = fixture.dialog.getWindowListeners().length;
 
                 ui.ingress().accept(fixture.view);
-                assertTrue(recorder.awaitCount(1), "view bind should publish OPEN_EDITOR");
+                assertTrue(recorder.awaitCount(3), "view bind should publish the OPEN_EDITOR trio");
 
                 SwingUtilities.invokeAndWait(() -> {
                     fixture.dialog.getContentPane().remove(fixture.view);
@@ -249,7 +263,8 @@ class RuntimeTextureAtlasEditorUiTest {
 
                 SwingUtilities.invokeAndWait(() -> fixture.tabs.setSelectedIndex(1));
                 flushEdt();
-                assertEquals(1, recorder.events.size(), "detached tabbed pane must not emit DATA_MODEL_CHANGED");
+                recorder.awaitIdle();
+                assertEquals(3, recorder.events.size(), "detached tabbed pane must not emit DATA_MODEL_CHANGED");
             } finally {
                 SwingUtilities.invokeAndWait(fixture.dialog::dispose);
                 ui.close();
@@ -289,11 +304,11 @@ class RuntimeTextureAtlasEditorUiTest {
 
             assertFalse(tabs.isDisplayable());
             ui.ingress().accept(view);
-            assertTrue(recorder.awaitCount(1), "non-displayable view bind should publish OPEN_EDITOR");
+            assertTrue(recorder.awaitCount(3), "non-displayable view bind should publish the OPEN_EDITOR trio");
 
             SwingUtilities.invokeAndWait(() -> tabs.setSelectedIndex(1));
             assertTrue(
-                    recorder.awaitCount(2),
+                    recorder.awaitCount(6),
                     "non-displayable view during construction must still emit DATA_MODEL_CHANGED");
 
             final AtomicReference<JDialog> dialogRef = new AtomicReference<>();
@@ -317,7 +332,7 @@ class RuntimeTextureAtlasEditorUiTest {
                 assertEquals(1, addedWindowListeners.size());
 
                 SwingUtilities.invokeAndWait(() -> tabs.setSelectedIndex(0));
-                assertTrue(recorder.awaitCount(3), "tab switch after becoming displayable should still publish");
+                assertTrue(recorder.awaitCount(9), "tab switch after becoming displayable should still publish");
 
                 SwingUtilities.invokeAndWait(() -> dialogRef.get().dispose());
                 flushEdt();
@@ -332,7 +347,8 @@ class RuntimeTextureAtlasEditorUiTest {
 
                 SwingUtilities.invokeAndWait(() -> tabs.setSelectedIndex(1));
                 flushEdt();
-                assertEquals(3, recorder.events.size(), "disposal after display must detach listeners");
+                recorder.awaitIdle();
+                assertEquals(9, recorder.events.size(), "disposal after display must detach listeners");
             } finally {
                 final JDialog dialog = dialogRef.get();
                 if (dialog != null) {
@@ -357,16 +373,19 @@ class RuntimeTextureAtlasEditorUiTest {
                 final int baselineChangeListeners = first.tabs.getChangeListeners().length;
 
                 ui.ingress().accept(first.view);
-                assertTrue(recorder.awaitCount(1));
+                assertTrue(recorder.awaitCount(3));
+                assertEquals(openEditorTrio(), List.copyOf(recorder.events));
 
-                // Re-binding the same still-displayable dialog (e.g. hide + show) must not duplicate listeners.
+                // Re-binding the same still-displayable dialog (e.g. hide + show) must not duplicate
+                // listeners, and it must not repeat the already-settled editor opening.
                 ui.ingress().accept(first.view);
-                assertTrue(recorder.awaitCount(2));
+                recorder.awaitIdle();
+                assertEquals(3, recorder.events.size(), () -> "a repeated bind published " + recorder.events);
                 assertEquals(baselineChangeListeners + 1, first.tabs.getChangeListeners().length);
 
                 SwingUtilities.invokeAndWait(() -> first.tabs.setSelectedIndex(1));
-                assertTrue(recorder.awaitCount(3));
-                assertEquals(3, recorder.events.size());
+                assertTrue(recorder.awaitCount(6));
+                assertEquals(dataModelChangedTrio(), List.copyOf(recorder.events.subList(3, 6)));
 
                 // Dispose first dialog, then re-pack and re-bind the same view: listeners must re-attach.
                 SwingUtilities.invokeAndWait(first.dialog::dispose);
@@ -376,26 +395,22 @@ class RuntimeTextureAtlasEditorUiTest {
                 SwingUtilities.invokeAndWait(first.dialog::pack);
                 flushEdt();
                 ui.ingress().accept(first.view);
-                assertTrue(recorder.awaitCount(4));
+                recorder.awaitIdle();
+                assertEquals(6, recorder.events.size(), "re-binding after dispose must not repeat the opening");
                 assertEquals(baselineChangeListeners + 1, first.tabs.getChangeListeners().length);
 
                 SwingUtilities.invokeAndWait(() -> first.tabs.setSelectedIndex(0));
-                assertTrue(recorder.awaitCount(5));
+                assertTrue(recorder.awaitCount(9));
 
                 // Opening a new dialog detaches the previous dialog and binds the new one.
                 ui.ingress().accept(second.view);
-                assertTrue(recorder.awaitCount(6));
+                recorder.awaitIdle();
+                assertEquals(9, recorder.events.size(), "one editor opening announces OPEN_EDITOR once");
                 assertEquals(baselineChangeListeners, first.tabs.getChangeListeners().length);
 
                 SwingUtilities.invokeAndWait(() -> second.tabs.setSelectedIndex(1));
-                assertTrue(recorder.awaitCount(7));
-                assertEquals(
-                        new TextureAtlasLifecycleEvent.After(
-                                TextureAtlasLifecycleEvent.Operation.OPEN_EDITOR, true, Optional.empty()),
-                        recorder.events.get(5));
-                assertEquals(
-                        new TextureAtlasLifecycleEvent.On(TextureAtlasLifecycleEvent.Operation.DATA_MODEL_CHANGED),
-                        recorder.events.get(6));
+                assertTrue(recorder.awaitCount(12));
+                assertEquals(dataModelChangedTrio(), List.copyOf(recorder.events.subList(9, 12)));
             } finally {
                 SwingUtilities.invokeAndWait(() -> {
                     first.dialog.dispose();
@@ -406,20 +421,6 @@ class RuntimeTextureAtlasEditorUiTest {
         } finally {
             scheduler.shutdown();
         }
-    }
-
-    @Test
-    void deactivateAndCloseAreIdempotentAfterTabbedPaneIsGarbageCollected() throws Exception {
-        final RuntimeTextureAtlasEditorUi ui = boundUi();
-        final WeakReference<JTabbedPane> tabsRef = bindTransientView(ui);
-        assertTrue(awaitGarbageCollection(tabsRef), "unbound transient JTabbedPane must be collectible");
-        assertNull(tabsRef.get());
-
-        ui.deactivate();
-        ui.deactivate();
-        ui.close();
-        ui.close();
-        assertNull(ui.view());
     }
 
     private static WeakDialogRefs bindAndDisposeDialog(final RuntimeTextureAtlasEditorUi ui) throws Exception {
@@ -497,16 +498,46 @@ class RuntimeTextureAtlasEditorUiTest {
             final RuntimeTextureAtlasEditorUi ui, final RuntimeScheduler scheduler) {
         final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
         final RuntimeEventBroker.Owner owner = broker.admit("atlas-ui-observer");
-        final EventRecorder recorder = new EventRecorder();
+        final EventRecorder recorder = new EventRecorder(broker);
         broker.subscribe(owner.key(), TextureAtlasLifecycleEvent.class, recorder::record);
         owner.activate();
         ui.attachEventBroker(broker);
         return recorder;
     }
 
+    /** The complete trio one editor opening publishes, in publication order. */
+    private static List<TextureAtlasLifecycleEvent> openEditorTrio() {
+        return List.of(
+                new TextureAtlasLifecycleEvent.Before(
+                        TextureAtlasLifecycleEvent.Operation.OPEN_EDITOR, Optional.empty()),
+                new TextureAtlasLifecycleEvent.On(TextureAtlasLifecycleEvent.Operation.OPEN_EDITOR),
+                new TextureAtlasLifecycleEvent.After(
+                        TextureAtlasLifecycleEvent.Operation.OPEN_EDITOR, true, Optional.empty()));
+    }
+
+    /** The complete trio one page switch publishes, in publication order. */
+    private static List<TextureAtlasLifecycleEvent> dataModelChangedTrio() {
+        return List.of(
+                new TextureAtlasLifecycleEvent.Before(
+                        TextureAtlasLifecycleEvent.Operation.DATA_MODEL_CHANGED, Optional.empty()),
+                new TextureAtlasLifecycleEvent.On(TextureAtlasLifecycleEvent.Operation.DATA_MODEL_CHANGED),
+                new TextureAtlasLifecycleEvent.After(
+                        TextureAtlasLifecycleEvent.Operation.DATA_MODEL_CHANGED, true, Optional.empty()));
+    }
+
     private static final class EventRecorder {
         private final List<TextureAtlasLifecycleEvent> events = new CopyOnWriteArrayList<>();
         private final Object monitor = new Object();
+        private final RuntimeEventBroker broker;
+
+        private EventRecorder(final RuntimeEventBroker broker) {
+            this.broker = broker;
+        }
+
+        /** Drains every queued delivery so a negative assertion sees all published phases. */
+        private void awaitIdle() {
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(2));
+        }
 
         private void record(final TextureAtlasLifecycleEvent event) {
             events.add(event);

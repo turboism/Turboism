@@ -159,6 +159,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     private final ThreadLocal<HandleCapabilityScope> activeCapabilityScope = new ThreadLocal<>();
     private final AtomicInteger activeEdtCallbacks = new AtomicInteger(0);
     private final CopyOnWriteArrayList<SyncCallbackTurn> activeSyncTurns = new CopyOnWriteArrayList<>();
+    private final SessionRegistrationTracker trackedRegistrations = new SessionRegistrationTracker();
     private final Map<Long, ManagedStream> openStreams = new ConcurrentHashMap<>();
     private final Map<Long, StreamCloseReason> closedStreams = new ConcurrentHashMap<>();
     private final Object pathTokensLock = new Object();
@@ -532,15 +533,78 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     }
 
     /**
-     * Closes session-local state such as issued host {@link Path} tokens.
+     * Closes session-local state such as issued host {@link Path} tokens and every {@link
+     * Registration} handle this session exported to the Python worker.
+     *
+     * <p>Tracked registrations are released in reverse creation order so a later registration never
+     * outlives the earlier one it was derived from, and a single failing {@code close()} never
+     * blocks the remaining handles. A registration may outlive the Python-side handle that created
+     * it (scripts routinely discard the returned handle before CPython collects it), so this drain
+     * is the only deterministic release path for programmatic subscriptions and registrations.</p>
      *
      * <p>This method is idempotent and is also triggered automatically when the bound
      * {@link ObjectHandleRegistry} owner bucket is released.</p>
      */
     public void close() {
+        closeTrackedRegistrations(trackedRegistrations.drainAll());
         synchronized (pathTokensLock) {
             pathTokensClosed = true;
             issuedHostPaths.clear();
+        }
+    }
+
+    /**
+     * Marks the start of a Python plugin's {@code enable()} phase so that {@link
+     * #closeEnablePhaseRegistrations()} releases exactly the registrations created while the plugin
+     * was enabled, leaving {@code init()} registrations for the full session close.
+     */
+    public void beginEnablePhase() {
+        trackedRegistrations.beginEnablePhase();
+    }
+
+    /**
+     * Closes every {@link Registration} handle created since the last {@link #beginEnablePhase()}.
+     *
+     * <p>Called when a Python plugin starts disabling, so a disabled plugin stops receiving events
+     * and stops holding host registrations before it is enabled again.</p>
+     */
+    public void closeEnablePhaseRegistrations() {
+        closeTrackedRegistrations(trackedRegistrations.drainEnablePhase());
+    }
+
+    /**
+     * Returns the number of exported {@link Registration} handles still owned by this session.
+     *
+     * @return live tracked registration count
+     */
+    public int liveRegistrationCount() {
+        return trackedRegistrations.size();
+    }
+
+    private void closeTrackedRegistrations(final List<Registration> drained) {
+        for (Registration registration : drained) {
+            closeRegistrationDeterministically(registration);
+        }
+    }
+
+    private void closeRegistrationDeterministically(final Registration registration) {
+        if (registration == null) {
+            return;
+        }
+        if (requiresUiThreadForClose(registration) && !SwingUtilities.isEventDispatchThread()) {
+            EdtDispatch.runEventually(
+                    "python sdk gateway registration close", uiTimeout, () -> closeRegistrationQuietly(registration));
+            return;
+        }
+        closeRegistrationQuietly(registration);
+    }
+
+    private static void closeRegistrationQuietly(final Registration registration) {
+        try {
+            registration.close();
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            // Best-effort deterministic cleanup: one failed handle never blocks the rest.
         }
     }
 
@@ -678,6 +742,11 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             }
         } else {
             raw = call.call();
+        }
+        if (CLOSE_MEMBER_NAME.equals(member) && receiver instanceof Registration registration) {
+            // Explicit guest-side close: stop tracking a released handle so long-lived sessions do not
+            // accumulate references to closed registrations.
+            trackedRegistrations.untrack(registration);
         }
         return withCapabilityScope(callScope, () -> toWire(raw));
     }
@@ -943,11 +1012,17 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 closeable.close();
                 return null;
             };
+            final Object closed;
             if (requiresUiThreadForClose(receiver) && !Boolean.TRUE.equals(activeUiTurn.get())) {
                 rejectIfEdtCallbackActive(memberName);
-                return runOnUiThread(receiver, closeCall);
+                closed = runOnUiThread(receiver, closeCall);
+            } else {
+                closed = closeCall.call();
             }
-            return closeCall.call();
+            if (receiver instanceof Registration registration) {
+                trackedRegistrations.untrack(registration);
+            }
+            return closed;
         }
         throw new IllegalArgumentException(
                 "No matching SDK overload for " + ownerBinaryName + "#" + memberName + "/" + args.length);
@@ -2003,7 +2078,24 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         final String sdkType = typeMeta.primarySdkTypeName();
         final HandleCapabilityScope propagatedScope =
                 typeMeta.canReceivePropagatedScope() ? activeCapabilityScope.get() : null;
-        final long handleId = handles.register(ownerId, javaValue, sdkType, propagatedScope);
+        final Registration registration = javaValue instanceof Registration reg ? reg : null;
+        boolean tracked = false;
+        if (registration != null) {
+            tracked = trackedRegistrations.track(registration);
+            if (!tracked) {
+                // Close immediately when the session has already drained to prevent orphaned registrations.
+                closeRegistrationDeterministically(registration);
+            }
+        }
+        final long handleId;
+        try {
+            handleId = handles.register(ownerId, javaValue, sdkType, propagatedScope);
+        } catch (RuntimeException failure) {
+            if (tracked && trackedRegistrations.untrack(registration)) {
+                closeRegistrationDeterministically(registration);
+            }
+            throw failure;
+        }
         return Map.of("$h", handleId, "$t", sdkType);
     }
 

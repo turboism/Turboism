@@ -11,6 +11,7 @@ import importlib.util
 import inspect
 import io
 import pkgutil
+import re
 import struct
 import subprocess
 import sys
@@ -18,6 +19,7 @@ import tempfile
 import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -2051,23 +2053,14 @@ class GeneratePythonSdkTest(unittest.TestCase):
             gen.render_python_sdk_package([cls], members, {}, pkg_out)
 
             java_src = java_out.read_text(encoding="utf-8")
-            # Member names and canonical signature keys live in bounded sibling part classes, so
-            # no single generated class approaches the JVM class-file constant-pool limit.
-            literals_src = "\n".join(
-                part.read_text(encoding="utf-8")
-                for part in sorted(tmp_path.glob("GeneratedSdkDispatchLiterals*.java"))
-            )
             self.assertIn(f'public static final String TABLE_HASH = "{h1}";', java_src)
             self.assertIn("public String tableHash()", java_src)
             self.assertIn("public int resolveMethodIdByKey(final String memberKey)", java_src)
-            self.assertIn("GeneratedSdkDispatchLiterals0.populateMemberNames0(names);", java_src)
-            self.assertIn("GeneratedSdkDispatchLiterals0.populateSignatureChunk0(map);", java_src)
-            self.assertIn('map.put("dev.turboism.sdk.Sample#<init>:()V:M", 0);', literals_src)
-            self.assertIn('map.put("dev.turboism.sdk.Sample#getValue:()I:M", 1);', literals_src)
+            self.assertIn('map.put("dev.turboism.sdk.Sample#<init>:()V:M", 0);', java_src)
+            self.assertIn('map.put("dev.turboism.sdk.Sample#getValue:()I:M", 1);', java_src)
             self.assertIn(
-                'map.put("dev.turboism.sdk.Sample#ITEMS:Ljava/util/List;:F", 2);', literals_src
+                'map.put("dev.turboism.sdk.Sample#ITEMS:Ljava/util/List;:F", 2);', java_src
             )
-            self.assertIn('names[0] = "<init>";', literals_src)
 
             dispatch_mod_path = pkg_out / "turboism" / "_dispatch_table.py"
             self.assertTrue(dispatch_mod_path.is_file())
@@ -3057,6 +3050,41 @@ public interface ParamService {
                 self.assertFalse(
                     m.forbids_ui_thread, f"{m.name}{m.descriptor} must not forbid UI thread"
                 )
+
+
+class GeneratedDispatcherCompanionSplitTest(unittest.TestCase):
+    """The generated dispatch surface must stay spread over bounded constant-pool companions."""
+
+    def test_helper_families_move_into_bounded_companions(self) -> None:
+        owner = "dev/turboism/sdk/cubism/model/CubismModel"
+        members = [
+            _make_member(
+                method_id=index,
+                owner_internal=owner,
+                name=f"member{index}",
+                descriptor="()V",
+            )
+            for index in range(250)
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            java_out = Path(tmp) / "GeneratedSdkDispatcher.java"
+            with mock.patch.object(gen, "JAVA_COMPANION_LINE_BUDGET", 120):
+                gen.render_java_dispatcher([], members, java_out)
+            java_src = java_out.read_text(encoding="utf-8")
+
+        self.assertIn("record Candidate(int methodId, Class<?>[] paramTypes) {}", java_src)
+        self.assertIn("public final class GeneratedSdkDispatcher", java_src)
+        companions = re.findall(r"final class (GeneratedSdkDispatcherCompanion\d+) \{", java_src)
+        # Two 200-member chunks under a 120-line budget cannot share one companion class.
+        self.assertGreaterEqual(len(companions), 2)
+        self.assertEqual(len(companions), len(set(companions)))
+
+        primary = java_src.split(f"final class {companions[0]} {{", 1)[0]
+        self.assertNotIn("private static Object invokeChunk", primary)
+        self.assertRegex(primary, r"GeneratedSdkDispatcherCompanion\d+\.invokeChunk0\(")
+        # Companion helpers are package-private so the primary dispatcher can reach them.
+        self.assertIn("    static Object invokeChunk0(", java_src)
+        self.assertIn("    static void populateMemberNames0(", java_src)
 
 
 class PluginCliAndWheelTests(unittest.TestCase):

@@ -33,7 +33,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import javax.swing.SwingUtilities;
 
 /**
- * Reads, replaces, and programmatically bakes Cubism 5.1+ MotionSync settings
+ * Reads, replaces, and programmatically bakes Cubism 5.0.00+ MotionSync settings
  * ({@code CMotionSyncSettingSourceSet}) using verified selector contracts, native {@code SimpleUndo}
  * admission, and {@link AnimationBakingBridge} acceleration hooks without opening modal UI dialogs.
  */

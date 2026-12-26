@@ -1719,6 +1719,15 @@ public final class EditorDocumentTestFixtures {
 
     public static final class SceneTrack extends TrackSource {
         Id resourceGuid;
+        boolean lastResetEffects;
+        boolean workAreaReferenced;
+        SceneTrackEffect sceneTrackEffect;
+        int resourceSceneStartFrame;
+        int resourceSceneEndFrame;
+        int resourceSceneDuration;
+        double timeRemapRangeMin;
+        double timeRemapRangeMax;
+        CSize resourceSceneSize = new CSize(0, 0);
 
         public SceneTrack() {
             super("scene-track", "", new int[0], new EffectManager());
@@ -1734,8 +1743,148 @@ public final class EditorDocumentTestFixtures {
             return resourceGuid;
         }
 
-        public void replaceScene(final Id guid, final boolean sync) {
+        public void replaceScene(final Id guid, final boolean resetEffects) {
             this.resourceGuid = guid;
+            this.lastResetEffects = resetEffects;
+            if (resetEffects) {
+                removeTimeRemapEffect();
+            }
+        }
+
+        public boolean isWorkAreaReferenced() {
+            return workAreaReferenced;
+        }
+
+        public void setWorkAreaReferenced(final boolean referenced) {
+            this.workAreaReferenced = referenced;
+        }
+
+        public boolean isTimeRemapped() {
+            return sceneTrackEffect != null;
+        }
+
+        public int getResourceSceneStartFrame() {
+            return resourceSceneStartFrame;
+        }
+
+        public int getResourceSceneEndFrame() {
+            return resourceSceneEndFrame;
+        }
+
+        public int getResourceSceneDuration() {
+            return resourceSceneDuration;
+        }
+
+        public double getTimeRemapRangeMin() {
+            return timeRemapRangeMin;
+        }
+
+        public double getTimeRemapRangeMax() {
+            return timeRemapRangeMax;
+        }
+
+        public CSize getResourceSceneSize() {
+            return resourceSceneSize;
+        }
+
+        public void addTimeRemapEffect(final boolean updateDuration) {
+            final SceneTrackEffect effect = new SceneTrackEffect();
+            effect.attrFrameNo.track = this;
+            this.sceneTrackEffect = effect;
+            effectManager.addEffect(effect);
+            if (updateDuration) {
+                this.duration = resourceSceneEndFrame - start + 1;
+            }
+        }
+
+        public void removeTimeRemapEffect() {
+            if (sceneTrackEffect != null) {
+                effectManager.removeEffect(sceneTrackEffect);
+            }
+            this.sceneTrackEffect = null;
+        }
+
+        public SceneTrackEffect sceneTrackEffect() {
+            return sceneTrackEffect;
+        }
+
+        @Override
+        Object snapshot() {
+            return new Object[] {
+                super.snapshot(),
+                workAreaReferenced,
+                sceneTrackEffect,
+                resourceSceneStartFrame,
+                resourceSceneEndFrame,
+                resourceSceneDuration,
+                timeRemapRangeMin,
+                timeRemapRangeMax,
+                resourceSceneSize
+            };
+        }
+
+        @Override
+        void restore(final Object snap) {
+            final Object[] values = (Object[]) snap;
+            super.restore(values[0]);
+            workAreaReferenced = (Boolean) values[1];
+            sceneTrackEffect = (SceneTrackEffect) values[2];
+            resourceSceneStartFrame = (Integer) values[3];
+            resourceSceneEndFrame = (Integer) values[4];
+            resourceSceneDuration = (Integer) values[5];
+            timeRemapRangeMin = (Double) values[6];
+            timeRemapRangeMax = (Double) values[7];
+            resourceSceneSize = (CSize) values[8];
+            if (sceneTrackEffect == null) {
+                effects().removeIf(effect -> effect instanceof SceneTrackEffect);
+            } else if (!effects().contains(sceneTrackEffect)) {
+                effectManager.addEffect(sceneTrackEffect);
+            }
+        }
+
+        private List<Effect> effects() {
+            return effectManager.effects;
+        }
+    }
+
+    public static final class SceneTrackEffect extends Effect {
+        final AttrF attrFrameNo;
+
+        SceneTrackEffect() {
+            this(new AttrF(
+                    "sceneFrameNo",
+                    "Scene Frame No",
+                    "attr-guid-scene-remap",
+                    new int[] {0},
+                    Map.of(0, 0.0),
+                    new MutableSequence(Map.of(0, CurveType.LINEAR), Map.of())));
+        }
+
+        private SceneTrackEffect(final AttrF attrFrameNo) {
+            super("effect-scene-track", "Scene Track", attrFrameNo);
+            this.attrFrameNo = attrFrameNo;
+        }
+
+        public AttrF attrFrameNo() {
+            return attrFrameNo;
+        }
+    }
+
+    public static final class CSize {
+        int width;
+        int height;
+
+        public CSize(final int width, final int height) {
+            this.width = width;
+            this.height = height;
+        }
+
+        public int getWidth() {
+            return width;
+        }
+
+        public int getHeight() {
+            return height;
         }
     }
 
@@ -1828,14 +1977,22 @@ public final class EditorDocumentTestFixtures {
     }
 
     public static final class EffectManager {
-        final Effect[] effectList;
+        final List<Effect> effects = new ArrayList<>();
 
         EffectManager(final Effect... effects) {
-            this.effectList = effects;
+            this.effects.addAll(List.of(effects));
         }
 
         public Effect[] effectList() {
-            return effectList;
+            return effects.toArray(new Effect[0]);
+        }
+
+        void addEffect(final Effect effect) {
+            effects.add(effect);
+        }
+
+        void removeEffect(final Effect effect) {
+            effects.remove(effect);
         }
     }
 
