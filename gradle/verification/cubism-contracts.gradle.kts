@@ -321,7 +321,7 @@ val checkCompatibilityMatrix by
             "scripts/version-monotonicity-exceptions.json",
             "compatibility/cubism/reviewed-releases.json",
             "runtime/src/main/java/dev/turboism/mapping/verification/ReviewedHostArtifacts.java",
-            "runtime/src/main/java/dev/turboism/kernel/context/CubismEditorApiAvailabilityInterceptor.java",
+            "runtime/src/main/resources/dev/turboism/kernel/context/sdk-boundary-capabilities.json",
             "validation/cubism-version-matrix/campaign-jobs.json",
             "compatibility/cubism/version-boundaries.json",
             "compatibility/cubism/official-feature-timeline.json",
