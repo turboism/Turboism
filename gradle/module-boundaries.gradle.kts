@@ -335,7 +335,8 @@ private val runtimeCubismSubPackageAllowedTargets: Map<String, Set<String>> =
         "bytecode/automesh" to setOf("optimization"),
         "bytecode/export" to setOf("optimization", "profile"),
         "bytecode/ui" to setOf("optimization"),
-        "command" to setOf("editor", "editor/transaction", "lifecycle", "optimization/interpolation"),
+        "command" to
+            setOf("editor", "editor/transaction", "lifecycle", "optimization/interpolation"),
         "core" to emptySet(),
         "deformer" to setOf("optimization"),
         "edit" to setOf("editor/history", "editor/transaction"),
@@ -365,8 +366,16 @@ private val runtimeCubismSubPackageAllowedTargets: Map<String, Set<String>> =
         "editor/history/decoder" to emptySet(),
         "editor/host" to emptySet(),
         "editor/model" to setOf("editor/transaction"),
-        "editor/ow" to setOf("editor", "editor/host", "editor/physics", "editor/transaction", "optimization/baking"),
-        "editor/physics" to setOf("editor", "editor/host", "editor/transaction", "optimization/baking"),
+        "editor/ow" to
+            setOf(
+                "editor",
+                "editor/host",
+                "editor/physics",
+                "editor/transaction",
+                "optimization/baking",
+            ),
+        "editor/physics" to
+            setOf("editor", "editor/host", "editor/transaction", "optimization/baking"),
         "editor/transaction" to setOf("editor/host"),
         "filechooser" to setOf("optimization"),
         "guide" to setOf("optimization"),
@@ -394,53 +403,49 @@ private val runtimeCubismSubPackageAllowedTargets: Map<String, Set<String>> =
 private val runtimeClassifiedCubismSubPackages: Set<String> =
     runtimeCubismSubPackageAllowedTargets.keys
 
-private val runtimeCubismSubPackageRules: List<RuntimeSubPackageRule> =
-    run {
-        val allCubismSubPrefixes =
-            (runtimeClassifiedCubismSubPackages + setOf("optimization"))
-                .map { "adapter/cubism/$it/" }
-                .toSet()
-        runtimeCubismSubPackageAllowedTargets
-            .entries
-            .sortedBy { it.key }
-            .map { (pkg, allowed) ->
-                val sourcePrefix = "adapter/cubism/$pkg/"
-                val descendants =
-                    runtimeClassifiedCubismSubPackages
-                        .filter { it != pkg && it.startsWith("$pkg/") }
-                        .map { "adapter/cubism/$it/" }
-                        .toSet()
-                val allowedPrefixes =
-                    (allowed.map { "adapter/cubism/$it/" } + sourcePrefix).toSet()
-                RuntimeSubPackageRule(
-                    sourcePrefix = sourcePrefix,
-                    forbiddenPrefixes = allCubismSubPrefixes - sourcePrefix,
-                    message =
-                        "adapter.cubism.$pkg must respect its declared sub-package dependency boundaries",
-                    excludedSourcePrefixes = descendants,
-                    allowedTargetPrefixes = allowedPrefixes,
-                )
-            }
-    }
-
-private val runtimeLeafSubPackageRules: List<RuntimeSubPackageRule> =
-    run {
-        val forbiddenForLeaf =
-            (setOf("adapter", "ui", "hook", "mapping", "core", "bootstrap") +
-                    runtimeCompositionLayers +
-                    runtimeFeatureImpls +
-                    (runtimeInfra - runtimeLeafPackages))
-                .map { "$it/" }
-                .toSet() + setOf("runtime/ingress/")
-        runtimeLeafSubPackages.sorted().map { leaf ->
+private val runtimeCubismSubPackageRules: List<RuntimeSubPackageRule> = run {
+    val allCubismSubPrefixes =
+        (runtimeClassifiedCubismSubPackages + setOf("optimization"))
+            .map { "adapter/cubism/$it/" }
+            .toSet()
+    runtimeCubismSubPackageAllowedTargets.entries
+        .sortedBy { it.key }
+        .map { (pkg, allowed) ->
+            val sourcePrefix = "adapter/cubism/$pkg/"
+            val descendants =
+                runtimeClassifiedCubismSubPackages
+                    .filter { it != pkg && it.startsWith("$pkg/") }
+                    .map { "adapter/cubism/$it/" }
+                    .toSet()
+            val allowedPrefixes = (allowed.map { "adapter/cubism/$it/" } + sourcePrefix).toSet()
             RuntimeSubPackageRule(
-                sourcePrefix = "runtime/$leaf/",
-                forbiddenPrefixes = forbiddenForLeaf,
+                sourcePrefix = sourcePrefix,
+                forbiddenPrefixes = allCubismSubPrefixes - sourcePrefix,
                 message =
-                    "leaf runtime.$leaf package must not reach into core, feature, surface, or ingress composition layers",
+                    "adapter.cubism.$pkg must respect its declared sub-package dependency boundaries",
+                excludedSourcePrefixes = descendants,
+                allowedTargetPrefixes = allowedPrefixes,
             )
         }
+}
+
+private val runtimeLeafSubPackageRules: List<RuntimeSubPackageRule> = run {
+    val forbiddenForLeaf =
+        (setOf("adapter", "ui", "hook", "mapping", "core", "bootstrap") +
+                runtimeCompositionLayers +
+                runtimeFeatureImpls +
+                (runtimeInfra - runtimeLeafPackages))
+            .map { "$it/" }
+            .toSet() + setOf("runtime/ingress/")
+    runtimeLeafSubPackages.sorted().map { leaf ->
+        RuntimeSubPackageRule(
+            sourcePrefix = "runtime/$leaf/",
+            forbiddenPrefixes = forbiddenForLeaf,
+            message =
+                "leaf runtime.$leaf package must not reach into core, feature, surface, or ingress composition layers",
+        )
     }
+}
 
 private val runtimeIngressBoundaryRules: List<RuntimeSubPackageRule> =
     listOf(
@@ -1166,7 +1171,8 @@ private fun checkBootstrapSubPackageBoundaries(root: Project, state: BoundarySta
                     "classify it in gradle/module-boundaries.gradle.kts"
             )
         }
-    val importRegex = Regex("""^\s*import\s+(?:static\s+)?dev\.turboism\.bootstrap\.([A-Za-z0-9_$.]+)\s*;""")
+    val importRegex =
+        Regex("""^\s*import\s+(?:static\s+)?dev\.turboism\.bootstrap\.([A-Za-z0-9_$.]+)\s*;""")
     bootstrapRoot
         .walkTopDown()
         .filter { it.isFile && it.extension == "java" }
@@ -1177,7 +1183,10 @@ private fun checkBootstrapSubPackageBoundaries(root: Project, state: BoundarySta
                 val match = importRegex.find(line) ?: return@forEachIndexed
                 val imported = match.groupValues[1]
                 val targetSubPkg =
-                    if ('.' in imported && imported.substringBefore('.') in bootstrapClassifiedSubPackages) {
+                    if (
+                        '.' in imported &&
+                            imported.substringBefore('.') in bootstrapClassifiedSubPackages
+                    ) {
                         imported.substringBefore('.')
                     } else {
                         null
@@ -1211,7 +1220,9 @@ private fun checkBootstrapSubPackageBoundaries(root: Project, state: BoundarySta
                         else -> null
                     }
                 if (violation != null) {
-                    state.reject("bootstrap/src/main/java/dev/turboism/bootstrap/$rel:${idx + 1}: $violation")
+                    state.reject(
+                        "bootstrap/src/main/java/dev/turboism/bootstrap/$rel:${idx + 1}: $violation"
+                    )
                 }
             }
         }

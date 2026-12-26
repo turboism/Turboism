@@ -2,32 +2,9 @@
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
   "supportedSince": "5.0.00",
-  "default": [
-    "com/live2d/cubism/doc/model/drawable/artMesh/e",
-    "com/live2d/graphics3d/component/a/b",
-    "com/live2d/graphics3d/rendering/a",
-    "com/live2d/graphics3d/rendering/b",
-    "com/live2d/graphics3d/rendering/b$a",
-    "com/live2d/graphics3d/rendering/d",
-    "com/live2d/graphics3d/rendering/e",
-    "com/live2d/graphics3d/shader/A",
-    "com/live2d/graphics3d/shader/w",
-    "com/live2d/graphics3d/shader/y",
-    "com/live2d/ui/tree/a"
-  ],
+  "default": [ "com/live2d/cubism/doc/model/drawable/artMesh/e", "com/live2d/graphics3d/component/a/b", "com/live2d/graphics3d/rendering/a", "com/live2d/graphics3d/rendering/b", "com/live2d/graphics3d/rendering/b$a", "com/live2d/graphics3d/rendering/d", "com/live2d/graphics3d/rendering/e", "com/live2d/graphics3d/shader/A", "com/live2d/graphics3d/shader/w", "com/live2d/graphics3d/shader/y", "com/live2d/ui/tree/a" ],
   "overrides": {
-    "5.0.00..5.2.03": [
-      "com/live2d/cubism/doc/model/drawable/artMesh/e",
-      "com/live2d/graphics3d/component/a/b",
-      "com/live2d/graphics3d/rendering/a",
-      "com/live2d/graphics3d/rendering/b",
-      "com/live2d/graphics3d/rendering/d",
-      "com/live2d/graphics3d/rendering/e",
-      "com/live2d/graphics3d/shader/A",
-      "com/live2d/graphics3d/shader/w",
-      "com/live2d/graphics3d/shader/y",
-      "com/live2d/ui/tree/a"
-    ]
+    "5.0.00..5.2.03": [ "com/live2d/cubism/doc/model/drawable/artMesh/e", "com/live2d/graphics3d/component/a/b", "com/live2d/graphics3d/rendering/a", "com/live2d/graphics3d/rendering/b", "com/live2d/graphics3d/rendering/d", "com/live2d/graphics3d/rendering/e", "com/live2d/graphics3d/shader/A", "com/live2d/graphics3d/shader/w", "com/live2d/graphics3d/shader/y", "com/live2d/ui/tree/a" ]
   },
   "values": {
     "default": {

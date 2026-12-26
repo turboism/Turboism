@@ -80,6 +80,10 @@ public abstract class AbstractAccelerationHookContributor implements ReportedHoo
         };
     }
 
-    /** Creates the hook's {@link ClassFileTransformer} for premain registration. */
+    /**
+     * Creates the hook's {@link ClassFileTransformer} for premain registration.
+     *
+     * @return the transformer to register with instrumentation
+     */
     protected abstract ClassFileTransformer createTransformer();
 }

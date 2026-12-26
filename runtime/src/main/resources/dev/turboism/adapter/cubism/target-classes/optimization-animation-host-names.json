@@ -2,55 +2,10 @@
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
   "supportedSince": "5.0.00",
-  "default": [
-    "com/live2d/cubism/doc/animation/movie/core/a",
-    "com/live2d/cubism/doc/animation/movie/track/E",
-    "com/live2d/cubism/doc/animation/movie/track/F",
-    "com/live2d/cubism/doc/gameData/physics/CPhysicsController$a",
-    "com/live2d/cubism/doc/gameData/physics/b",
-    "com/live2d/cubism/doc/gameData/physics/d",
-    "com/live2d/cubism/doc/modeling/ui/viewer/c",
-    "com/live2d/cubism/view/palette/timeline/Utils/s",
-    "com/live2d/cubism/view/palette/timeline/Utils/v",
-    "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$e",
-    "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$m",
-    "com/live2d/ui/g",
-    "com/live2d/util/K",
-    "com/live2d/util/L"
-  ],
+  "default": [ "com/live2d/cubism/doc/animation/movie/core/a", "com/live2d/cubism/doc/animation/movie/track/E", "com/live2d/cubism/doc/animation/movie/track/F", "com/live2d/cubism/doc/gameData/physics/CPhysicsController$a", "com/live2d/cubism/doc/gameData/physics/b", "com/live2d/cubism/doc/gameData/physics/d", "com/live2d/cubism/doc/modeling/ui/viewer/c", "com/live2d/cubism/view/palette/timeline/Utils/s", "com/live2d/cubism/view/palette/timeline/Utils/v", "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$e", "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$m", "com/live2d/ui/g", "com/live2d/util/K", "com/live2d/util/L" ],
   "overrides": {
-    "5.0.00..5.1.03": [
-      "com/live2d/cubism/doc/animation/movie/core/a",
-      "com/live2d/cubism/doc/animation/movie/track/E",
-      "com/live2d/cubism/doc/gameData/physics/CPhysicsController$a",
-      "com/live2d/cubism/doc/gameData/physics/b",
-      "com/live2d/cubism/doc/gameData/physics/d",
-      "com/live2d/cubism/doc/modeling/ui/viewer/c",
-      "com/live2d/cubism/view/palette/timeline/Utils/s",
-      "com/live2d/cubism/view/palette/timeline/Utils/v",
-      "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$e",
-      "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$m",
-      "com/live2d/ui/g",
-      "com/live2d/util/K",
-      "com/live2d/util/L"
-    ],
-    "5.2.03": [
-      "com/live2d/cubism/doc/animation/movie/core/a",
-      "com/live2d/cubism/doc/animation/movie/track/E",
-      "com/live2d/cubism/doc/animation/movie/track/F",
-      "com/live2d/cubism/doc/animation/movie/track/H",
-      "com/live2d/cubism/doc/gameData/physics/CPhysicsController$a",
-      "com/live2d/cubism/doc/gameData/physics/b",
-      "com/live2d/cubism/doc/gameData/physics/d",
-      "com/live2d/cubism/doc/modeling/ui/viewer/c",
-      "com/live2d/cubism/view/palette/timeline/Utils/s",
-      "com/live2d/cubism/view/palette/timeline/Utils/v",
-      "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$e",
-      "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$m",
-      "com/live2d/ui/g",
-      "com/live2d/util/K",
-      "com/live2d/util/L"
-    ]
+    "5.0.00..5.1.03": [ "com/live2d/cubism/doc/animation/movie/core/a", "com/live2d/cubism/doc/animation/movie/track/E", "com/live2d/cubism/doc/gameData/physics/CPhysicsController$a", "com/live2d/cubism/doc/gameData/physics/b", "com/live2d/cubism/doc/gameData/physics/d", "com/live2d/cubism/doc/modeling/ui/viewer/c", "com/live2d/cubism/view/palette/timeline/Utils/s", "com/live2d/cubism/view/palette/timeline/Utils/v", "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$e", "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$m", "com/live2d/ui/g", "com/live2d/util/K", "com/live2d/util/L" ],
+    "5.2.03": [ "com/live2d/cubism/doc/animation/movie/core/a", "com/live2d/cubism/doc/animation/movie/track/E", "com/live2d/cubism/doc/animation/movie/track/F", "com/live2d/cubism/doc/animation/movie/track/H", "com/live2d/cubism/doc/gameData/physics/CPhysicsController$a", "com/live2d/cubism/doc/gameData/physics/b", "com/live2d/cubism/doc/gameData/physics/d", "com/live2d/cubism/doc/modeling/ui/viewer/c", "com/live2d/cubism/view/palette/timeline/Utils/s", "com/live2d/cubism/view/palette/timeline/Utils/v", "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$e", "com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor$m", "com/live2d/ui/g", "com/live2d/util/K", "com/live2d/util/L" ]
   },
   "values": {
     "default": {

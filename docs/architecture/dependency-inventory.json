@@ -636,8 +636,29 @@
     }
   },
   "runtime": {
-    "packageCycles": [],
-    "topPackageCycles": [],
+    "packageCycles": [
+      [
+        "dev.turboism.adapter.cubism.editor",
+        "dev.turboism.adapter.cubism.editor.ow",
+        "dev.turboism.adapter.cubism.editor.physics"
+      ]
+    ],
+    "topPackageCycles": [
+      [
+        "dev.turboism.adapter",
+        "dev.turboism.automesh",
+        "dev.turboism.config",
+        "dev.turboism.core",
+        "dev.turboism.home",
+        "dev.turboism.hostread",
+        "dev.turboism.i18n",
+        "dev.turboism.mapping",
+        "dev.turboism.psd",
+        "dev.turboism.runtime",
+        "dev.turboism.task",
+        "dev.turboism.ui"
+      ]
+    ],
     "topPackageEdges": [
       [
         "dev.turboism.adapter",
@@ -710,10 +731,6 @@
       [
         "dev.turboism.automesh",
         "dev.turboism.ui"
-      ],
-      [
-        "dev.turboism.bootstrap",
-        "dev.turboism.adapter"
       ],
       [
         "dev.turboism.config",
@@ -846,10 +863,6 @@
       [
         "dev.turboism.kernel",
         "dev.turboism.automesh"
-      ],
-      [
-        "dev.turboism.kernel",
-        "dev.turboism.bootstrap"
       ],
       [
         "dev.turboism.kernel",
@@ -1085,6 +1098,10 @@
       ],
       [
         "dev.turboism.runtime",
+        "dev.turboism.adapter"
+      ],
+      [
+        "dev.turboism.runtime",
         "dev.turboism.internal"
       ],
       [
@@ -1307,7 +1324,6 @@
     "topPackages": [
       "dev.turboism.adapter",
       "dev.turboism.automesh",
-      "dev.turboism.bootstrap",
       "dev.turboism.cleanup",
       "dev.turboism.config",
       "dev.turboism.core",
