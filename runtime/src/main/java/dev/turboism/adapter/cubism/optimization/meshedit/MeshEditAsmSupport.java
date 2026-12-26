@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.meshedit;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -11,6 +12,9 @@ import org.objectweb.asm.Opcodes;
 
 /** Shared ASM framing, validation, and prefix-emission helpers for mesh-edit patchers. */
 final class MeshEditAsmSupport {
+
+    private static final String CONTRACT_ID = "meshedit-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final int ASM_API = Opcodes.ASM9;
     static final int STATUS_TRUE = 1;

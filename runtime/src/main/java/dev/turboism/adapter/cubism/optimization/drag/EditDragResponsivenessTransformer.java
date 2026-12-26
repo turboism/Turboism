@@ -250,6 +250,20 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
             final boolean[] applied = {false};
             reader.accept(
                     HostClassWriters.preservingClassVersion(reference, new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                final int version,
+                                final int access,
+                                final String name,
+                                final String signature,
+                                final String superName,
+                                final String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, name, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 final int access,
@@ -261,7 +275,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
                                     super.visitMethod(access, method, descriptor, signature, exceptions);
                             if (EditDragResponsivenessTarget.DISPLAY_METHOD.equals(method)
                                     && EditDragResponsivenessTarget.DISPLAY_DESCRIPTOR.equals(descriptor)) {
-                                return new CanvasDisplayEntryVisitor(delegate, applied);
+                                return new CanvasDisplayEntryVisitor(delegate, classVersion, applied);
                             }
                             return delegate;
                         }
@@ -380,6 +394,20 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
         final boolean[] applied = {false, false, false};
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -394,14 +422,14 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
                         }
                         if (EditDragResponsivenessTarget.MOUSE_PRESSED_METHOD.equals(method)) {
                             return new VoidBiEntryVisitor(
-                                    delegate, applied, 0, EditDragResponsivenessBridge.PRESS_PROPERTY);
+                                    delegate, classVersion, applied, 0, EditDragResponsivenessBridge.PRESS_PROPERTY);
                         }
                         if (EditDragResponsivenessTarget.MOUSE_DRAGGED_METHOD.equals(method)) {
                             return new EarlyReturnBiEntryVisitor(
-                                    delegate, applied, 1, EditDragResponsivenessBridge.DRAG_PROPERTY);
+                                    delegate, classVersion, applied, 1, EditDragResponsivenessBridge.DRAG_PROPERTY);
                         }
                         if (EditDragResponsivenessTarget.MOUSE_RELEASED_METHOD.equals(method)) {
-                            return new ReleaseLifecycleVisitor(delegate, applied, 2);
+                            return new ReleaseLifecycleVisitor(delegate, classVersion, applied, 2);
                         }
                         return delegate;
                     }
@@ -442,6 +470,20 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
         final boolean[] applied = {false, false};
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -454,12 +496,16 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
                         if (EditDragResponsivenessTarget.SET_CURSOR_METHOD.equals(method)
                                 && EditDragResponsivenessTarget.SET_CURSOR_DESCRIPTOR.equals(descriptor)) {
                             return new EarlyReturnBiEntryVisitor(
-                                    delegate, applied, 0, EditDragResponsivenessBridge.CURSOR_PROPERTY);
+                                    delegate, classVersion, applied, 0, EditDragResponsivenessBridge.CURSOR_PROPERTY);
                         }
                         if (EditDragResponsivenessTarget.REPAINT_METHOD.equals(method)
                                 && EditDragResponsivenessTarget.VOID_DESCRIPTOR.equals(descriptor)) {
                             return new EarlyReturnPredicateEntryVisitor(
-                                    delegate, applied, 1, EditDragResponsivenessBridge.REPAINT_ELIDE_PROPERTY);
+                                    delegate,
+                                    classVersion,
+                                    applied,
+                                    1,
+                                    EditDragResponsivenessBridge.REPAINT_ELIDE_PROPERTY);
                         }
                         return delegate;
                     }
@@ -490,6 +536,20 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
         final boolean[] applied = {false};
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -501,7 +561,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
                                 super.visitMethod(access, method, descriptor, signature, exceptions);
                         if (EditDragResponsivenessTarget.DISPLAY_METHOD.equals(method)
                                 && EditDragResponsivenessTarget.DISPLAY_DESCRIPTOR.equals(descriptor)) {
-                            return new CanvasDisplayEntryVisitor(delegate, applied);
+                            return new CanvasDisplayEntryVisitor(delegate, classVersion, applied);
                         }
                         return delegate;
                     }
@@ -515,7 +575,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
         return writer.toByteArray();
     }
 
-    private static void emitDisplayFieldPredicateConsult(final MethodVisitor mv) {
+    private static void emitDisplayFieldPredicateConsult(final MethodVisitor mv, final int classVersion) {
         final Label start = new Label();
         final Label end = new Label();
         final Label handler = new Label();
@@ -524,7 +584,8 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
 
         mv.visitTryCatchBlock(start, end, handler, THROWABLE_OWNER);
         mv.visitLabel(start);
-        SlotBridgeEmitter.emitPredicateConsult(mv, EditDragResponsivenessBridge.PRE_RENDER_DRAG_PROPERTY, fallback);
+        SlotBridgeEmitter.emitPredicateConsult(
+                mv, classVersion, EditDragResponsivenessBridge.PRE_RENDER_DRAG_PROPERTY, fallback);
         mv.visitVarInsn(Opcodes.ALOAD, 0);
         mv.visitFieldInsn(
                 Opcodes.GETFIELD,
@@ -545,17 +606,19 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
 
     private static final class CanvasDisplayEntryVisitor extends MethodVisitor {
 
+        private final int classVersion;
         private final boolean[] applied;
 
-        CanvasDisplayEntryVisitor(final MethodVisitor delegate, final boolean[] applied) {
+        CanvasDisplayEntryVisitor(final MethodVisitor delegate, final int classVersion, final boolean[] applied) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.applied = applied;
         }
 
         @Override
         public void visitCode() {
             super.visitCode();
-            emitDisplayFieldPredicateConsult(mv);
+            emitDisplayFieldPredicateConsult(mv, classVersion);
             applied[0] = true;
         }
     }
@@ -577,6 +640,20 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
         final boolean[] applied = {false};
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -587,7 +664,8 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
                         final MethodVisitor delegate =
                                 super.visitMethod(access, method, descriptor, signature, exceptions);
                         if (targetMethod.equals(method) && targetDescriptor.equals(descriptor)) {
-                            return new EarlyReturnPredicateEntryVisitor(delegate, applied, 0, propertyKey);
+                            return new EarlyReturnPredicateEntryVisitor(
+                                    delegate, classVersion, applied, 0, propertyKey);
                         }
                         return delegate;
                     }
@@ -618,6 +696,20 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
         final boolean[] applied = {false};
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -629,7 +721,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
                                 super.visitMethod(access, method, descriptor, signature, exceptions);
                         if (EditDragResponsivenessTarget.UPDATE_METHOD.equals(method)
                                 && EditDragResponsivenessTarget.UPDATE_DEFORMER_DESCRIPTOR.equals(descriptor)) {
-                            return new DeformerPaletteEntryVisitor(delegate, applied);
+                            return new DeformerPaletteEntryVisitor(delegate, classVersion, applied);
                         }
                         return delegate;
                     }
@@ -683,7 +775,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
     }
 
     private static void emitPredicateConsult(
-            final MethodVisitor mv, final String property, final boolean returnOnTrue) {
+            final MethodVisitor mv, final int classVersion, final String property, final boolean returnOnTrue) {
         final Label start = new Label();
         final Label end = new Label();
         final Label handler = new Label();
@@ -692,7 +784,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
 
         mv.visitTryCatchBlock(start, end, handler, THROWABLE_OWNER);
         mv.visitLabel(start);
-        SlotBridgeEmitter.emitPredicateConsult(mv, property, fallback);
+        SlotBridgeEmitter.emitPredicateConsult(mv, classVersion, property, fallback);
         mv.visitVarInsn(Opcodes.ALOAD, 0);
         SlotBridgeEmitter.emitTest(mv);
         if (returnOnTrue) {
@@ -712,7 +804,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
     }
 
     private static void emitBiPredicateConsult(
-            final MethodVisitor mv, final String property, final boolean returnOnTrue) {
+            final MethodVisitor mv, final int classVersion, final String property, final boolean returnOnTrue) {
         final Label start = new Label();
         final Label end = new Label();
         final Label handler = new Label();
@@ -721,7 +813,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
 
         mv.visitTryCatchBlock(start, end, handler, THROWABLE_OWNER);
         mv.visitLabel(start);
-        SlotBridgeEmitter.emitGetSlot(mv, property);
+        SlotBridgeEmitter.emitGetSlot(mv, classVersion, property);
         mv.visitInsn(Opcodes.DUP);
         mv.visitTypeInsn(Opcodes.INSTANCEOF, BIPREDICATE_OWNER);
         mv.visitJumpInsn(Opcodes.IFEQ, discard);
@@ -748,13 +840,19 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
 
     private static final class EarlyReturnPredicateEntryVisitor extends MethodVisitor {
 
+        private final int classVersion;
         private final boolean[] applied;
         private final int index;
         private final String property;
 
         EarlyReturnPredicateEntryVisitor(
-                final MethodVisitor delegate, final boolean[] applied, final int index, final String property) {
+                final MethodVisitor delegate,
+                final int classVersion,
+                final boolean[] applied,
+                final int index,
+                final String property) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.applied = applied;
             this.index = index;
             this.property = property;
@@ -763,20 +861,26 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
         @Override
         public void visitCode() {
             super.visitCode();
-            emitPredicateConsult(mv, property, true);
+            emitPredicateConsult(mv, classVersion, property, true);
             applied[index] = true;
         }
     }
 
     private static final class EarlyReturnBiEntryVisitor extends MethodVisitor {
 
+        private final int classVersion;
         private final boolean[] applied;
         private final int index;
         private final String property;
 
         EarlyReturnBiEntryVisitor(
-                final MethodVisitor delegate, final boolean[] applied, final int index, final String property) {
+                final MethodVisitor delegate,
+                final int classVersion,
+                final boolean[] applied,
+                final int index,
+                final String property) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.applied = applied;
             this.index = index;
             this.property = property;
@@ -785,20 +889,26 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
         @Override
         public void visitCode() {
             super.visitCode();
-            emitBiPredicateConsult(mv, property, true);
+            emitBiPredicateConsult(mv, classVersion, property, true);
             applied[index] = true;
         }
     }
 
     private static final class VoidBiEntryVisitor extends MethodVisitor {
 
+        private final int classVersion;
         private final boolean[] applied;
         private final int index;
         private final String property;
 
         VoidBiEntryVisitor(
-                final MethodVisitor delegate, final boolean[] applied, final int index, final String property) {
+                final MethodVisitor delegate,
+                final int classVersion,
+                final boolean[] applied,
+                final int index,
+                final String property) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.applied = applied;
             this.index = index;
             this.property = property;
@@ -807,17 +917,19 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
         @Override
         public void visitCode() {
             super.visitCode();
-            emitBiPredicateConsult(mv, property, false);
+            emitBiPredicateConsult(mv, classVersion, property, false);
             applied[index] = true;
         }
     }
 
     private static final class DeformerPaletteEntryVisitor extends MethodVisitor {
 
+        private final int classVersion;
         private final boolean[] applied;
 
-        DeformerPaletteEntryVisitor(final MethodVisitor delegate, final boolean[] applied) {
+        DeformerPaletteEntryVisitor(final MethodVisitor delegate, final int classVersion, final boolean[] applied) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.applied = applied;
         }
 
@@ -836,7 +948,8 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
 
             mv.visitTryCatchBlock(start, end, handler, THROWABLE_OWNER);
             mv.visitLabel(start);
-            SlotBridgeEmitter.emitGetSlot(mv, EditDragResponsivenessBridge.DEFER_DEFORMER_PALETTE_PROPERTY);
+            SlotBridgeEmitter.emitGetSlot(
+                    mv, classVersion, EditDragResponsivenessBridge.DEFER_DEFORMER_PALETTE_PROPERTY);
             mv.visitInsn(Opcodes.DUP);
             mv.visitTypeInsn(Opcodes.INSTANCEOF, BIPREDICATE_OWNER);
             mv.visitJumpInsn(Opcodes.IFEQ, discard);
@@ -883,6 +996,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
 
     private static final class ReleaseLifecycleVisitor extends MethodVisitor {
 
+        private final int classVersion;
         private final boolean[] applied;
         private final int index;
         private final Label tryStart = new Label();
@@ -892,8 +1006,10 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
         private boolean sawReturn;
         private int maxSeenLocal = FINALLY_MIN_LOCAL_SLOT;
 
-        ReleaseLifecycleVisitor(final MethodVisitor delegate, final boolean[] applied, final int index) {
+        ReleaseLifecycleVisitor(
+                final MethodVisitor delegate, final int classVersion, final boolean[] applied, final int index) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.applied = applied;
             this.index = index;
         }
@@ -916,7 +1032,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
         @Override
         public void visitCode() {
             super.visitCode();
-            emitBiPredicateConsult(mv, EditDragResponsivenessBridge.RELEASE_BEGIN_PROPERTY, false);
+            emitBiPredicateConsult(mv, classVersion, EditDragResponsivenessBridge.RELEASE_BEGIN_PROPERTY, false);
         }
 
         @Override
@@ -924,7 +1040,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
             ensureTryStarted();
             if (opcode == Opcodes.RETURN) {
                 sawReturn = true;
-                emitBiPredicateConsult(mv, EditDragResponsivenessBridge.RELEASE_END_PROPERTY, false);
+                emitBiPredicateConsult(mv, classVersion, EditDragResponsivenessBridge.RELEASE_END_PROPERTY, false);
             }
             super.visitInsn(opcode);
         }
@@ -1019,7 +1135,7 @@ public final class EditDragResponsivenessTransformer implements ClassFileTransfo
                 mv.visitLabel(catchAll);
                 final int exceptionLocal = Math.max(maxSeenLocal, maxLocals);
                 mv.visitVarInsn(Opcodes.ASTORE, exceptionLocal);
-                emitBiPredicateConsult(mv, EditDragResponsivenessBridge.RELEASE_END_PROPERTY, false);
+                emitBiPredicateConsult(mv, classVersion, EditDragResponsivenessBridge.RELEASE_END_PROPERTY, false);
                 mv.visitVarInsn(Opcodes.ALOAD, exceptionLocal);
                 mv.visitInsn(Opcodes.ATHROW);
                 super.visitMaxs(maxStack, Math.max(maxLocals, exceptionLocal + 1));

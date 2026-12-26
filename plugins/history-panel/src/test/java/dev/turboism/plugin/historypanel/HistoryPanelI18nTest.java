@@ -382,6 +382,101 @@ class HistoryPanelI18nTest {
         }
     }
 
+    @Test
+    void allDeclaredValueTokensAndSubEditorDomainsRenderCleanlyInEveryLocale() throws IOException {
+        final HistoryVocabulary vocabulary = HistoryVocabulary.standard();
+        final List<String> sampleTokens = List.of(
+                HistoryVocabulary.encodeBoolean(true),
+                HistoryVocabulary.encodeBoolean(false),
+                HistoryVocabulary.encodeValueToken("PRESENT"),
+                HistoryVocabulary.encodeValueToken("UNKNOWN"),
+                HistoryVocabulary.encodeValueToken("IMAGE_SIZE", "128", "64"),
+                HistoryVocabulary.encodeValueToken("ITEM_COUNT", "3"),
+                HistoryVocabulary.encodeValueToken("ENTRY_COUNT", "5"),
+                HistoryVocabulary.encodeValueToken("TEXTURE_COUNT", "2"),
+                HistoryVocabulary.encodeValueToken("REVERSED", HistoryVocabulary.encodeValueToken("ITEM_COUNT", "4")),
+                HistoryVocabulary.encodeValueToken(
+                        "FORM_ANIMATION_SINGLE_FRAME",
+                        "12",
+                        HistoryVocabulary.encodeValueToken("FORM_ANIMATION_SCOPE_LOCAL"),
+                        "2"),
+                HistoryVocabulary.encodeValueToken(
+                        "FORM_ANIMATION_SINGLE_FRAME_WITH_KEYS",
+                        "24",
+                        HistoryVocabulary.encodeValueToken("FORM_ANIMATION_SCOPE_GLOBAL"),
+                        "1",
+                        "k1"),
+                HistoryVocabulary.encodeValueToken("FORM_ANIMATION_ALL_FRAMES", "1", "2", "3", "4"),
+                HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        HistoryVocabulary.encodeValueToken("AUTO_YURE_ENABLED", HistoryVocabulary.encodeBoolean(true)),
+                        HistoryVocabulary.encodeValueToken("AUTO_YURE_SYNC", HistoryVocabulary.encodeBoolean(false)),
+                        HistoryVocabulary.encodeValueToken("AUTO_YURE_ROOT", "TOP"),
+                        HistoryVocabulary.encodeValueToken("AUTO_YURE_FLIP", HistoryVocabulary.encodeBoolean(true)),
+                        HistoryVocabulary.encodeValueToken("AUTO_YURE_PARAM", "ParamHair"),
+                        HistoryVocabulary.encodeValueToken("AUTO_YURE_ENTRIES", "2"),
+                        HistoryVocabulary.encodeValueToken("AUTO_YURE_TARGETS", "1")),
+                HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        HistoryVocabulary.encodeValueToken(
+                                "ORIGINAL_SHAPE_AVAILABLE", HistoryVocabulary.encodeBoolean(true)),
+                        HistoryVocabulary.encodeValueToken(
+                                "ORIGINAL_SHAPE_AUTO_REFRESH", HistoryVocabulary.encodeBoolean(false)),
+                        HistoryVocabulary.encodeValueToken("ORIGINAL_SHAPE_METHOD", "AUTO"),
+                        HistoryVocabulary.encodeValueToken("ORIGINAL_SHAPE_POSITIONS", "8")));
+        final List<String> bannedTokens = List.of(
+                "@hv:",
+                "reversed(",
+                "image[",
+                "items[",
+                "entries[",
+                "textures[",
+                "frame=",
+                "globalObjects=",
+                "sync=",
+                "allFrames");
+
+        for (final String id : CATALOGS.keySet()) {
+            final Properties catalog = readCatalog(id);
+            final Locale locale = "messages".equals(id) ? Locale.ENGLISH : Locale.forLanguageTag(id.replace('_', '-'));
+            final PluginLocalization localization = new CatalogLocalization(locale, catalog);
+            final HistoryPanelService service = new HistoryPanelService(
+                    new EmptyHistory(), new NoopUiHost(), new NoopScheduler(), new NoopLogger(), localization);
+
+            for (final String encoded : sampleTokens) {
+                final HistoryEntryDetail detail = new HistoryEntryDetail(
+                        "Value edit",
+                        HistoryAction.DetailLevel.FULL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(new HistoryTarget("AUTO_YURE", Optional.of("ay-1"), Optional.of("Sway"))),
+                        List.of(HistoryChange.set(
+                                0, "autoYureConfig", HistoryVocabulary.encodeBoolean(false), encoded)),
+                        Optional.empty(),
+                        Optional.empty());
+                final String rendered = service.entryActionLabel(entryOf(detail));
+                for (final String banned : bannedTokens) {
+                    assertFalse(rendered.contains(banned), "locale " + id + " leaked '" + banned + "' in: " + rendered);
+                }
+                assertFalse(
+                        rendered.contains("true") || rendered.contains("false"),
+                        "locale " + id + " leaked raw boolean in: " + rendered);
+                assertFalse(
+                        rendered.contains("history.value."), "locale " + id + " leaked raw i18n key in: " + rendered);
+            }
+
+            for (final HistoryVocabulary.SubEditorDomainEntry domainEntry :
+                    vocabulary.subEditorDomains().values()) {
+                final String expectedDomain = catalog.getProperty(domainEntry.i18nKey());
+                assertTrue(
+                        expectedDomain != null && !expectedDomain.isBlank(),
+                        "locale " + id + " missing domain translation for " + domainEntry.domain());
+                assertFalse(
+                        expectedDomain.contains("history."),
+                        "locale " + id + " leaked key for domain " + domainEntry.domain());
+            }
+        }
+    }
+
     private static HistoryEntry entryOf(final HistoryEntryDetail detail) {
         return new HistoryEntry(
                 0,

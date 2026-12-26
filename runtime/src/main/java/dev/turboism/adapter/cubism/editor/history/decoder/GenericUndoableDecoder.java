@@ -119,7 +119,7 @@ final class GenericUndoableDecoder implements NativeHistoryDecoder {
                         Optional.of(0),
                         Optional.of("genericUndo"),
                         Optional.empty(),
-                        customId.or(() -> Optional.of(label)),
+                        customId,
                         new HistoryEditContext(HistoryEditContext.Kind.DOCUMENT, Optional.empty(), List.of()));
         return NativeHistoryDecodeResult.decoded(new HistoryEntryDetail(
                 label,

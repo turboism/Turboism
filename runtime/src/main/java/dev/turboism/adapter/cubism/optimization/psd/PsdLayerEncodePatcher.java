@@ -14,6 +14,7 @@ import static org.objectweb.asm.Opcodes.RETURN;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -28,6 +29,9 @@ import org.objectweb.asm.MethodVisitor;
  * declines.</p>
  */
 final class PsdLayerEncodePatcher {
+
+    private static final String CONTRACT_ID = "psd-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final String TARGET_INTERNAL_NAME = OptimizationHostNames.TARGET_INTERNAL_NAME3;
 

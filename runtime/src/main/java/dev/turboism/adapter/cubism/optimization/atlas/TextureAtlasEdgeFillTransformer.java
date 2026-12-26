@@ -5,6 +5,7 @@ import static org.objectweb.asm.Opcodes.*;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.security.ProtectionDomain;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -20,6 +21,9 @@ import org.objectweb.asm.Type;
  * {@code DataBufferInt}. Transformation is idempotent across chained instrumentation runs.</p>
  */
 public final class TextureAtlasEdgeFillTransformer implements ModuleClassFileTransformer {
+
+    private static final String CONTRACT_ID = "atlas-edge-fill";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     public static final String TARGET = OptimizationHostNames.TEXTURE_ATLAS_EDGE_FILL_TARGET;
     private static final String EDGE_FILL_METHOD = OptimizationHostNames.EDGE_FILL_METHOD;

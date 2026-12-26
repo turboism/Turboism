@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.triangulation;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Handle;
@@ -49,6 +50,9 @@ import org.objectweb.asm.Opcodes;
  * {@code java/lang/Object} so the writer never loads a host class during the transform.</p>
  */
 public final class TriangulationEdgeIndexPatcher {
+
+    private static final String CONTRACT_ID = "triangulation-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     /** Owner class the patch applies to. */
     static final String OWNER = "com/live2d/graphics3d/editableMesh/triangulation/TriangleList";

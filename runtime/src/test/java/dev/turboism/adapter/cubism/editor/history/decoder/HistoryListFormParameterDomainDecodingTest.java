@@ -1,0 +1,1462 @@
+package dev.turboism.adapter.cubism.editor.history.decoder;
+
+import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.desc;
+import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.internal;
+import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.method;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import dev.turboism.adapter.cubism.editor.history.NativeHistoryOperations;
+import dev.turboism.mapping.verification.StaticSelector;
+import dev.turboism.mapping.verification.TestVerifiedResolvers;
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
+import dev.turboism.sdk.cubism.event.CubismOperation;
+import dev.turboism.sdk.cubism.history.HistoryAction;
+import dev.turboism.sdk.cubism.history.HistoryChange;
+import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+/**
+ * Verifies {@code ListUndo} live-target fallback, {@code GroupUndo} list-writer protection,
+ * {@code CPartForm} / {@code CAliasForm} decoding, {@code CParameterSource} / {@code CParameterGroup}
+ * snapshot decoding, and before/after snapshot summaries across all 12 domain families.
+ */
+class HistoryListFormParameterDomainDecodingTest {
+
+    // ---- Requirement 1: ListUndo live target fallback & GroupUndo list-writer protection ----
+
+    @Test
+    void listUndoUsesLiveTargetWhenRedoIsNullAndLivePostStateAllowed() {
+        final PartSource source = new PartSource("PartBody", "Body", new Grid(List.of()));
+        final PartForm before = new PartForm(source, "f1", 10, 1.0F, new FloatColor(1, 1, 1), new FloatColor(0, 0, 0));
+        final PartForm live = new PartForm(source, "f1", 25, 0.5F, new FloatColor(1, 1, 1), new FloatColor(0, 0, 0));
+        final ListEntry entry = new ListEntry("Edit part", List.of(live), List.of(before), null);
+
+        final NativeHistoryDecodeResult result =
+                new NativeHistoryDecoderRegistry().decode(partAndAliasResolver(true, false), entry, "Edit part", true);
+
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, result.outcome());
+        final HistoryEntryDetail detail = result.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, detail.detailLevel());
+        assertEquals(Optional.empty(), detail.degradationCode());
+        assertEquals("PART", detail.targets().get(0).type());
+        assertEquals(Optional.of("PartBody"), detail.targets().get(0).id());
+        assertEquals(2, detail.changes().size());
+        assertEquals("drawOrder", detail.changes().get(0).property().orElseThrow());
+        assertEquals("10", detail.changes().get(0).before().orElseThrow());
+        assertEquals("25", detail.changes().get(0).after().orElseThrow());
+        assertEquals("opacity", detail.changes().get(1).property().orElseThrow());
+    }
+
+    @Test
+    void listUndoRetainsTargetAndReturnsPartialWhenLivePostStateWithheld() {
+        final PartSource source = new PartSource("PartHead", "Head", new Grid(List.of()));
+        final PartForm before = new PartForm(source, "f1", 10, 1.0F, new FloatColor(1, 1, 1), new FloatColor(0, 0, 0));
+        final PartForm live = new PartForm(source, "f1", 20, 1.0F, new FloatColor(1, 1, 1), new FloatColor(0, 0, 0));
+        final ListEntry entry = new ListEntry("Edit part", List.of(live), List.of(before), null);
+
+        final NativeHistoryDecodeResult result = new NativeHistoryDecoderRegistry()
+                .decode(partAndAliasResolver(false, false), entry, "Edit part", false);
+
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, result.outcome());
+        final HistoryEntryDetail detail = result.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, detail.detailLevel());
+        assertEquals(Optional.of("history.detail.post-state-unavailable"), detail.degradationCode());
+        assertEquals(1, detail.targets().size());
+        assertEquals("PART", detail.targets().get(0).type());
+        assertEquals(Optional.of("PartHead"), detail.targets().get(0).id());
+        assertTrue(detail.changes().isEmpty());
+    }
+
+    @Test
+    void groupUndoWithholdsEarlierListUndoWhenLaterListOrSimpleWritesSameTarget() {
+        final PartSource source = new PartSource("PartArm", "Arm", new Grid(List.of()));
+        final PartForm live = new PartForm(source, "f1", 30, 1.0F, new FloatColor(1, 1, 1), new FloatColor(0, 0, 0));
+        final PartForm undo1 = new PartForm(source, "f1", 10, 1.0F, new FloatColor(1, 1, 1), new FloatColor(0, 0, 0));
+        final PartForm undo2 = new PartForm(source, "f1", 20, 1.0F, new FloatColor(1, 1, 1), new FloatColor(0, 0, 0));
+        final List<PartForm> sharedList = List.of(live);
+
+        // Earlier ListUndo + later ListUndo touching the same target list
+        final GroupEntry listThenList = new GroupEntry(
+                "Edit twice",
+                List.of(
+                        new ListEntry("First", sharedList, List.of(undo1), null),
+                        new ListEntry("Second", sharedList, List.of(undo2), null)));
+        final HistoryEntryDetail detail1 = new NativeHistoryDecoderRegistry()
+                .decode(partAndAliasResolver(false, false), listThenList, "Edit twice", true)
+                .detail()
+                .orElseThrow();
+        final List<HistoryEntryDetail> children1 = detail1.group().orElseThrow().children();
+        assertEquals(2, children1.size());
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, children1.get(0).detailLevel());
+        assertEquals(
+                Optional.of("history.detail.post-state-unavailable"),
+                children1.get(0).degradationCode());
+        assertEquals(Optional.of("PartArm"), children1.get(0).targets().get(0).id());
+        assertEquals(HistoryAction.DetailLevel.FULL, children1.get(1).detailLevel());
+        assertEquals("20", children1.get(1).changes().get(0).before().orElseThrow());
+        assertEquals("30", children1.get(1).changes().get(0).after().orElseThrow());
+
+        // Earlier ListUndo + later SimpleUndo touching an element inside targetList
+        final GroupEntry listThenSimple = new GroupEntry(
+                "List then simple",
+                List.of(
+                        new ListEntry("First", List.of(live), List.of(undo1), null),
+                        new SimpleEntry("Second", live, undo2, null)));
+        final HistoryEntryDetail detail2 = new NativeHistoryDecoderRegistry()
+                .decode(partAndAliasResolver(false, false), listThenSimple, "List then simple", true)
+                .detail()
+                .orElseThrow();
+        final List<HistoryEntryDetail> children2 = detail2.group().orElseThrow().children();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, children2.get(0).detailLevel());
+        assertEquals(
+                Optional.of("history.detail.post-state-unavailable"),
+                children2.get(0).degradationCode());
+        assertEquals(HistoryAction.DetailLevel.FULL, children2.get(1).detailLevel());
+
+        // Earlier SimpleUndo + later ListUndo touching the same element
+        final GroupEntry simpleThenList = new GroupEntry(
+                "Simple then list",
+                List.of(
+                        new SimpleEntry("First", live, undo1, null),
+                        new ListEntry("Second", List.of(live), List.of(undo2), null)));
+        final HistoryEntryDetail detail3 = new NativeHistoryDecoderRegistry()
+                .decode(partAndAliasResolver(false, false), simpleThenList, "Simple then list", true)
+                .detail()
+                .orElseThrow();
+        final List<HistoryEntryDetail> children3 = detail3.group().orElseThrow().children();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, children3.get(0).detailLevel());
+        assertEquals(
+                Optional.of("history.detail.post-state-unavailable"),
+                children3.get(0).degradationCode());
+        assertEquals(HistoryAction.DetailLevel.FULL, children3.get(1).detailLevel());
+    }
+
+    // ---- Requirement 2: CPartForm (5.0-5.2 vs 5.3+) and CAliasForm (5.3+ vs 5.0-5.2 fail-closed) ----
+
+    @Test
+    void decodesPartFormOn50SubsetAnd53FullAndAliasFormOnlyOn53() {
+        final PartSource partSource = new PartSource("PartHair", "Hair", new Grid(List.of()));
+        final PartForm partBefore =
+                new PartForm(partSource, "f1", 100, 1.0F, new FloatColor(1, 1, 1), new FloatColor(0, 0, 0));
+        final PartForm partAfter =
+                new PartForm(partSource, "f1", 200, 0.5F, new FloatColor(1, 0, 0), new FloatColor(0, 1, 0));
+
+        // 5.0-5.2.03 subset: drawOrder only
+        final HistoryEntryDetail part50 = new NativeHistoryDecoderRegistry()
+                .decode(
+                        partAndAliasResolver(false, false),
+                        new ListEntry("Part 5.0", List.of(partAfter), List.of(partBefore), List.of(partAfter)),
+                        "Part 5.0")
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, part50.detailLevel());
+        assertEquals(1, part50.changes().size());
+        assertEquals("drawOrder", part50.changes().get(0).property().orElseThrow());
+        assertEquals(
+                CubismOperation.UPDATE_PART_PROPERTIES,
+                NativeHistoryOperations.resolve(part50).operation());
+
+        // 5.3.00+ full: drawOrder, opacity, multiplyColor, screenColor
+        final HistoryEntryDetail part53 = new NativeHistoryDecoderRegistry()
+                .decode(
+                        partAndAliasResolver(true, true),
+                        new ListEntry("Part 5.3", List.of(partAfter), List.of(partBefore), List.of(partAfter)),
+                        "Part 5.3")
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, part53.detailLevel());
+        assertEquals(
+                List.of("drawOrder", "opacity", "multiplyColor", "screenColor"),
+                part53.changes().stream().map(c -> c.property().orElseThrow()).toList());
+
+        // CAliasForm on 5.3.00+: decodes all 4 properties
+        final AliasSource aliasSource = new AliasSource("Alias1", "Hair Alias", new Grid(List.of()));
+        final AliasForm aliasBefore =
+                new AliasForm(aliasSource, "a1", 50, 1.0F, new FloatColor(1, 1, 1), new FloatColor(0, 0, 0));
+        final AliasForm aliasAfter =
+                new AliasForm(aliasSource, "a1", 80, 0.25F, new FloatColor(0, 0, 1), new FloatColor(1, 1, 0));
+        final HistoryEntryDetail alias53 = new NativeHistoryDecoderRegistry()
+                .decode(
+                        partAndAliasResolver(true, true),
+                        new ListEntry("Alias 5.3", List.of(aliasAfter), List.of(aliasBefore), List.of(aliasAfter)),
+                        "Alias 5.3")
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, alias53.detailLevel());
+        assertEquals("ALIAS", alias53.targets().get(0).type());
+        assertEquals(Optional.of("Alias1"), alias53.targets().get(0).id());
+        assertEquals(
+                List.of("drawOrder", "opacity", "multiplyColor", "screenColor"),
+                alias53.changes().stream().map(c -> c.property().orElseThrow()).toList());
+        assertEquals(
+                CubismOperation.UPDATE_ALIAS_PROPERTIES,
+                NativeHistoryOperations.resolve(alias53).operation());
+
+        // CAliasForm on 5.0-5.2.03 (alias selectors absent): fails closed without blocking PART
+        final NativeHistoryDecodeResult alias50 = new NativeHistoryDecoderRegistry()
+                .decode(
+                        partAndAliasResolver(false, false),
+                        new ListEntry("Alias 5.0", List.of(aliasAfter), List.of(aliasBefore), List.of(aliasAfter)),
+                        "Alias 5.0");
+        assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, alias50.outcome());
+    }
+
+    // ---- Requirement 3: CParameterSource and CParameterGroup SimpleUndo snapshots ----
+
+    @Test
+    void decodesParameterSourceAndParameterGroupSnapshotsWithLiveFallbackAndWithholding() {
+        final VerifiedMemberResolver resolver = parameterResolver();
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+
+        final ParamSource beforeParam = new ParamSource("ParamAngleX", "Angle X", 0.0F, -30.0F, 30.0F, false);
+        final ParamSource afterParam = new ParamSource("ParamAngleX", "Head Angle X", 5.0F, -45.0F, 45.0F, true);
+
+        // With live target fallback (redo == null, livePostStateAllowed == true)
+        final HistoryEntryDetail paramFull = registry.decode(
+                        resolver, new SimpleEntry("Edit param", afterParam, beforeParam, null), "Edit param", true)
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, paramFull.detailLevel());
+        assertEquals("PARAMETER", paramFull.targets().get(0).type());
+        assertEquals(Optional.of("ParamAngleX"), paramFull.targets().get(0).id());
+        assertEquals(
+                List.of("name", "defaultValue", "minValue", "maxValue", "repeat"),
+                paramFull.changes().stream()
+                        .map(c -> c.property().orElseThrow())
+                        .toList());
+        assertEquals(
+                CubismOperation.UPDATE_PARAMETER_DEFINITION,
+                NativeHistoryOperations.resolve(paramFull).operation());
+
+        // With live target withheld (redo == null, livePostStateAllowed == false)
+        final HistoryEntryDetail paramPartial = registry.decode(
+                        resolver, new SimpleEntry("Edit param", afterParam, beforeParam, null), "Edit param", false)
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, paramPartial.detailLevel());
+        assertEquals(Optional.of("history.detail.post-state-unavailable"), paramPartial.degradationCode());
+        assertEquals(Optional.of("ParamAngleX"), paramPartial.targets().get(0).id());
+
+        // CParameterGroup name + labelColor
+        final ParamGroup beforeGroup = new ParamGroup("ParamGroupHead", "Head", new LabelColor(new HostColor(1, 0, 0)));
+        final ParamGroup afterGroup =
+                new ParamGroup("ParamGroupHead", "Face Group", new LabelColor(new HostColor(0, 1, 0)));
+        final HistoryEntryDetail groupDetail = registry.decode(
+                        resolver, new SimpleEntry("Edit group", afterGroup, beforeGroup, null), "Edit group", true)
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.FULL, groupDetail.detailLevel());
+        assertEquals("PARAMETER_GROUP", groupDetail.targets().get(0).type());
+        assertEquals(Optional.of("ParamGroupHead"), groupDetail.targets().get(0).id());
+        assertEquals(
+                List.of("name", "labelColor"),
+                groupDetail.changes().stream()
+                        .map(c -> c.property().orElseThrow())
+                        .toList());
+        assertEquals("#ff0000", groupDetail.changes().get(1).before().orElseThrow());
+        assertEquals("#00ff00", groupDetail.changes().get(1).after().orElseThrow());
+    }
+
+    // ---- Requirement 4: All 12 domain families (14 target rules) produce FULL before/after summaries ----
+
+    @Test
+    void decodesAllTwelveDomainFamiliesWithBeforeAndAfterSnapshotsAsFull() {
+        final VerifiedMemberResolver resolver = allDomainResolver();
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+        final ControllableOwner owner = new ControllableOwner("ArtMesh1", "Face");
+
+        final List<DomainCase> cases = List.of(
+                new DomainCase(
+                        "PHYSICS_SETTINGS", new PhysicsSet(30, List.of("a")), new PhysicsSet(60, List.of("a", "b"))),
+                new DomainCase(
+                        "PHYSICS_SETTINGS",
+                        new PhysicsSource("Phys1", "Hair", true, 10.0F, List.of("i1"), List.of("o1"), List.of("v1")),
+                        new PhysicsSource(
+                                "Phys1", "Hair2", false, 20.0F, List.of("i1", "i2"), List.of("o1"), List.of("v1"))),
+                new DomainCase("MOTION_SYNC", new MotionSyncSet(List.of("s1")), new MotionSyncSet(List.of("s1", "s2"))),
+                new DomainCase(
+                        "MOTION_SYNC",
+                        new MotionSyncSource("Ms1", "LipSync", false),
+                        new MotionSyncSource("Ms1", "LipSync2", true)),
+                new DomainCase(
+                        "EFFECT_PARAMETER_GROUPS",
+                        new EffectGroups(Map.of("eye", List.of("p1"))),
+                        new EffectGroups(Map.of("eye", List.of("p1"), "mouth", List.of("p2")))),
+                new DomainCase(
+                        "DEFORM_PATH",
+                        new ControllerExt(owner, List.of("p1"), List.of("c1"), 1, false),
+                        new ControllerExt(owner, List.of("p1", "p2"), List.of("c1"), 2, true)),
+                new DomainCase(
+                        "BLEND_SHAPE_BINDING",
+                        new MorphTargetSet(owner, List.of("m1")),
+                        new MorphTargetSet(owner, List.of("m1", "m2"))),
+                new DomainCase("BLEND_SHAPE_KEYFORM", new MorphTarget(owner, 0.25F), new MorphTarget(owner, 0.75F)),
+                new DomainCase(
+                        "AUTO_YURE",
+                        new AutoYureExt(owner, Map.of("p1", "cfg1")),
+                        new AutoYureExt(owner, Map.of("p1", "cfg1", "p2", "cfg2"))),
+                new DomainCase(
+                        "ROTATE_3D",
+                        new Rotate3DExt(owner, 1.0F, 2.0F, 0.0F, 0.0F, 0.5F, 30.0F, 30.0F, 0.0F, false, false, false),
+                        new Rotate3DExt(owner, 5.0F, 6.0F, 1.0F, 1.0F, 0.8F, 45.0F, 45.0F, 2.0F, true, true, false)),
+                new DomainCase(
+                        "ANIMATION_DOCUMENT",
+                        new AnimDoc("AnimA", List.of("sc1")),
+                        new AnimDoc("AnimB", List.of("sc1", "sc2"))),
+                new DomainCase(
+                        "ANIMATION_SCENE",
+                        new AnimScene("sc-1", "Scene1", "idle", false, 0, true, false),
+                        new AnimScene("sc-1", "Scene2", "walk", true, 12, true, true)),
+                new DomainCase(
+                        "ANIMATION_TRACK",
+                        new AnimTrack("trk-1", "Track1", 0, 120, true, false, true, false, new int[] {0, 30}),
+                        new AnimTrack("trk-1", "Track1", 10, 240, true, true, true, true, new int[] {0, 30, 60})),
+                new DomainCase(
+                        "ANIMATION_ATTRIBUTE",
+                        new AnimAttr("attr-1", "Opacity", true, true, new int[] {0}),
+                        new AnimAttr("attr-1", "Opacity", false, true, new int[] {0, 15})));
+
+        for (final DomainCase testCase : cases) {
+            final SimpleEntry entry =
+                    new SimpleEntry("Edit " + testCase.expectedType(), testCase.after(), testCase.before(), null);
+            final HistoryEntryDetail detail = registry.decode(resolver, entry, "Edit " + testCase.expectedType(), true)
+                    .detail()
+                    .orElseThrow(() -> new AssertionError("Expected decoded detail for " + testCase.expectedType()));
+            assertEquals(
+                    HistoryAction.DetailLevel.FULL,
+                    detail.detailLevel(),
+                    "Expected FULL for " + testCase.expectedType() + ", degradation=" + detail.degradationCode());
+            assertEquals(
+                    Optional.empty(),
+                    detail.degradationCode(),
+                    "Unexpected degradation for " + testCase.expectedType());
+            assertEquals(testCase.expectedType(), detail.targets().get(0).type());
+            final HistoryChange change = detail.changes().get(0);
+            assertTrue(change.before().isPresent(), "Expected before summary for " + testCase.expectedType());
+            assertTrue(change.after().isPresent(), "Expected after summary for " + testCase.expectedType());
+            assertNotEquals(
+                    change.before().orElseThrow(),
+                    change.after().orElseThrow(),
+                    "Expected distinct before/after summaries for " + testCase.expectedType());
+        }
+    }
+
+    private static StaticSelector cls(final String alias, final Class<?> target) {
+        return StaticSelector.classSelector(alias, internal(target));
+    }
+
+    private record DomainCase(String expectedType, Object before, Object after) {}
+
+    // ---- Test doubles & resolvers ----
+
+    private static VerifiedMemberResolver partAndAliasResolver(
+            final boolean includePart53, final boolean includeAlias) {
+        final List<StaticSelector> selectors = new ArrayList<>();
+        selectors.add(cls("cubism.editor-history.semantic.group.class", GroupEntry.class));
+        selectors.add(
+                method("cubism.editor-history.semantic.group.edits", GroupEntry.class, "edits", desc(List.class)));
+        selectors.add(method("cubism.editor-history.semantic.group.count", GroupEntry.class, "count", "()I"));
+        selectors.add(method(
+                "cubism.editor-history.entry.presentation-name",
+                UndoEntry.class,
+                "presentationName",
+                desc(String.class)));
+        selectors.add(cls("cubism.editor-history.semantic.simple.class", SimpleEntry.class));
+        selectors.add(method(
+                "cubism.editor-history.semantic.simple.target", SimpleEntry.class, "target", desc(Object.class)));
+        selectors.add(
+                method("cubism.editor-history.semantic.simple.undo", SimpleEntry.class, "undo", desc(Object.class)));
+        selectors.add(
+                method("cubism.editor-history.semantic.simple.redo", SimpleEntry.class, "redo", desc(Object.class)));
+        selectors.add(cls("cubism.editor-history.semantic.list.class", ListEntry.class));
+        selectors.add(
+                method("cubism.editor-history.semantic.list.target", ListEntry.class, "target", desc(List.class)));
+        selectors.add(method("cubism.editor-history.semantic.list.undo", ListEntry.class, "undo", desc(List.class)));
+        selectors.add(method("cubism.editor-history.semantic.list.redo", ListEntry.class, "redo", desc(List.class)));
+
+        // Shared form context
+        selectors.add(
+                method("cubism.editor-history.semantic.form.guid", BaseForm.class, "guid", desc(GuidValue.class)));
+        selectors.add(method("cubism.editor-model.form-guid.value", GuidValue.class, "value", desc(String.class)));
+        selectors.add(method("cubism.editor-model.float-color.red", FloatColor.class, "r", "()F"));
+        selectors.add(method("cubism.editor-model.float-color.green", FloatColor.class, "g", "()F"));
+        selectors.add(method("cubism.editor-model.float-color.blue", FloatColor.class, "b", "()F"));
+        selectors.add(method(
+                "cubism.editor-model.parameter-controllable-source.id", BaseSource.class, "id", desc(IdValue.class)));
+        selectors.add(method(
+                "cubism.editor-model.parameter-controllable-source.local-name",
+                BaseSource.class,
+                "name",
+                desc(String.class)));
+        selectors.add(method("cubism.editor-model.id.value", IdValue.class, "value", desc(String.class)));
+        selectors.add(method(
+                "cubism.editor-model.parameter-controllable.keyform-grid", BaseSource.class, "grid", desc(Grid.class)));
+        selectors.add(method("cubism.editor-model.keyform-grid.bindings", Grid.class, "bindings", desc(List.class)));
+        selectors.add(method(
+                "cubism.editor-history.semantic.keyform-grid.forms-for-guid",
+                Grid.class,
+                "formsFor",
+                "(" + internal(GuidValue.class) + ")" + internal(List.class)));
+        selectors.add(cls("cubism.editor-history.semantic.keyform-on-grid.class", Object.class));
+        selectors.add(method(
+                "cubism.editor-history.semantic.keyform-on-grid.access-key",
+                Object.class,
+                "toString",
+                desc(String.class)));
+        selectors.add(cls("cubism.editor-history.semantic.keyform-access-key.class", Object.class));
+        selectors.add(method(
+                "cubism.editor-history.semantic.keyform-access-key.coordinates",
+                Object.class,
+                "toString",
+                desc(String.class)));
+        selectors.add(cls("cubism.editor-history.semantic.key-on-parameter.class", Object.class));
+        selectors.add(method(
+                "cubism.editor-history.semantic.key-on-parameter.binding",
+                Object.class,
+                "toString",
+                desc(String.class)));
+        selectors.add(method(
+                "cubism.editor-history.semantic.key-on-parameter.value", Object.class, "toString", desc(String.class)));
+        selectors.add(cls("cubism.editor-model.keyform-binding.class", Object.class));
+        selectors.add(method(
+                "cubism.editor-history.semantic.keyform-binding.parameter",
+                Object.class,
+                "toString",
+                desc(String.class)));
+        selectors.add(method("cubism.editor-model.parameter-source.id", ParamSource.class, "id", desc(IdValue.class)));
+        selectors.add(
+                method("cubism.editor-model.parameter-source.name", ParamSource.class, "name", desc(String.class)));
+
+        // PART form (all versions)
+        selectors.add(cls("cubism.editor-model.part-form.class", PartForm.class));
+        selectors.add(method(
+                "cubism.editor-history.semantic.part-form.source", PartForm.class, "source", desc(PartSource.class)));
+        selectors.add(method("cubism.editor-model.part-form.draw-order", PartForm.class, "drawOrder", "()I"));
+        selectors.add(cls("cubism.editor-model.part-source.class", PartSource.class));
+        selectors.add(
+                method("cubism.editor-model.part-source.id", PartSource.class, "partId", desc(PartIdValue.class)));
+        selectors.add(method("cubism.editor-model.part-id.value", PartIdValue.class, "value", desc(String.class)));
+
+        if (includePart53) {
+            selectors.add(method("cubism.editor-model.part-form.opacity", PartForm.class, "opacity", "()F"));
+            selectors.add(method(
+                    "cubism.editor-model.part-form.multiply-color",
+                    PartForm.class,
+                    "multiplyColor",
+                    desc(FloatColor.class)));
+            selectors.add(method(
+                    "cubism.editor-model.part-form.screen-color",
+                    PartForm.class,
+                    "screenColor",
+                    desc(FloatColor.class)));
+        }
+        if (includeAlias) {
+            selectors.add(cls("cubism.editor-model.alias-form.class", AliasForm.class));
+            selectors.add(method(
+                    "cubism.editor-history.semantic.alias-form.source",
+                    AliasForm.class,
+                    "source",
+                    desc(AliasSource.class)));
+            selectors.add(method("cubism.editor-model.alias-form.draw-order", AliasForm.class, "drawOrder", "()I"));
+            selectors.add(method("cubism.editor-model.alias-form.opacity", AliasForm.class, "opacity", "()F"));
+            selectors.add(method(
+                    "cubism.editor-model.alias-form.multiply-color",
+                    AliasForm.class,
+                    "multiplyColor",
+                    desc(FloatColor.class)));
+            selectors.add(method(
+                    "cubism.editor-model.alias-form.screen-color",
+                    AliasForm.class,
+                    "screenColor",
+                    desc(FloatColor.class)));
+            selectors.add(cls("cubism.editor-model.alias-source.class", AliasSource.class));
+        }
+
+        return TestVerifiedResolvers.create(
+                "5.3.02",
+                "adapter.editor-model.readwrite",
+                Set.of(EditorHistorySemanticSelectorContract.CAPABILITY_ID),
+                selectors,
+                HistoryListFormParameterDomainDecodingTest.class.getClassLoader());
+    }
+
+    private static VerifiedMemberResolver parameterResolver() {
+        final List<StaticSelector> selectors = List.of(
+                cls("cubism.editor-history.semantic.simple.class", SimpleEntry.class),
+                method("cubism.editor-history.semantic.simple.target", SimpleEntry.class, "target", desc(Object.class)),
+                method("cubism.editor-history.semantic.simple.undo", SimpleEntry.class, "undo", desc(Object.class)),
+                method("cubism.editor-history.semantic.simple.redo", SimpleEntry.class, "redo", desc(Object.class)),
+                method("cubism.editor-model.id.value", IdValue.class, "value", desc(String.class)),
+                cls("cubism.editor-model.parameter-source.class", ParamSource.class),
+                method("cubism.editor-model.parameter-source.id", ParamSource.class, "id", desc(IdValue.class)),
+                method("cubism.editor-model.parameter-source.name", ParamSource.class, "name", desc(String.class)),
+                method("cubism.editor-model.parameter-source.default", ParamSource.class, "defaultValue", "()F"),
+                method("cubism.editor-model.parameter-source.minimum", ParamSource.class, "minValue", "()F"),
+                method("cubism.editor-model.parameter-source.maximum", ParamSource.class, "maxValue", "()F"),
+                method("cubism.editor-model.parameter-source.repeat", ParamSource.class, "repeat", "()Z"),
+                cls("cubism.editor-model.parameter-group.class", ParamGroup.class),
+                method("cubism.editor-model.parameter-group.id", ParamGroup.class, "id", desc(IdValue.class)),
+                method("cubism.editor-model.parameter-group.name", ParamGroup.class, "name", desc(String.class)),
+                method(
+                        "cubism.editor-model.parameter-group.label-color",
+                        ParamGroup.class,
+                        "labelColor",
+                        desc(LabelColor.class)),
+                method("cubism.editor-model.label-color.color", LabelColor.class, "color", desc(HostColor.class)),
+                method("cubism.editor-model.color.red", HostColor.class, "r", "()F"),
+                method("cubism.editor-model.color.green", HostColor.class, "g", "()F"),
+                method("cubism.editor-model.color.blue", HostColor.class, "b", "()F"));
+        return TestVerifiedResolvers.create(
+                "5.3.02",
+                "adapter.editor-model.readwrite",
+                Set.of(EditorHistorySemanticSelectorContract.CAPABILITY_ID),
+                selectors,
+                HistoryListFormParameterDomainDecodingTest.class.getClassLoader());
+    }
+
+    private static VerifiedMemberResolver allDomainResolver() {
+        final List<StaticSelector> selectors = List.of(
+                cls("cubism.editor-history.semantic.simple.class", SimpleEntry.class),
+                method("cubism.editor-history.semantic.simple.target", SimpleEntry.class, "target", desc(Object.class)),
+                method("cubism.editor-history.semantic.simple.undo", SimpleEntry.class, "undo", desc(Object.class)),
+                method("cubism.editor-history.semantic.simple.redo", SimpleEntry.class, "redo", desc(Object.class)),
+                method("cubism.editor-model.id.value", IdValue.class, "value", desc(String.class)),
+                method("cubism.editor-model.guid.value", GuidValue.class, "value", desc(String.class)),
+                method(
+                        "cubism.editor-model.parameter-controllable-source.id",
+                        ControllableOwner.class,
+                        "id",
+                        desc(IdValue.class)),
+                method(
+                        "cubism.editor-model.parameter-controllable-source.local-name",
+                        ControllableOwner.class,
+                        "name",
+                        desc(String.class)),
+                method(
+                        "cubism.editor-model.editable-mesh-extension.owner",
+                        OwnedExt.class,
+                        "owner",
+                        desc(ControllableOwner.class)),
+                // Physics
+                cls("cubism.editor-model.physics-settings-source-set.class", PhysicsSet.class),
+                method(
+                        "cubism.editor-model.physics-settings-source-set.setting-fps",
+                        PhysicsSet.class,
+                        "fps",
+                        desc(Integer.class)),
+                method(
+                        "cubism.editor-model.physics-settings-source-set.sources",
+                        PhysicsSet.class,
+                        "sources",
+                        desc(List.class)),
+                cls("cubism.editor-model.physics-settings-source.class", PhysicsSource.class),
+                method(
+                        "cubism.editor-model.physics-settings-source.id",
+                        PhysicsSource.class,
+                        "id",
+                        desc(IdValue.class)),
+                method(
+                        "cubism.editor-model.physics-settings-source.name",
+                        PhysicsSource.class,
+                        "name",
+                        desc(String.class)),
+                method("cubism.editor-model.physics-settings-source.enable", PhysicsSource.class, "enable", "()Z"),
+                method(
+                        "cubism.editor-model.physics-settings-source.total-angle",
+                        PhysicsSource.class,
+                        "totalAngle",
+                        "()F"),
+                method(
+                        "cubism.editor-model.physics-settings-source.inputs",
+                        PhysicsSource.class,
+                        "inputs",
+                        desc(List.class)),
+                method(
+                        "cubism.editor-model.physics-settings-source.outputs",
+                        PhysicsSource.class,
+                        "outputs",
+                        desc(List.class)),
+                method(
+                        "cubism.editor-model.physics-settings-source.vertices",
+                        PhysicsSource.class,
+                        "vertices",
+                        desc(List.class)),
+                // MotionSync
+                cls("cubism.editor-model.motion-sync-set.class", MotionSyncSet.class),
+                method("cubism.editor-model.motion-sync-set.sources", MotionSyncSet.class, "sources", desc(List.class)),
+                cls("cubism.editor-model.motion-sync-source.class", MotionSyncSource.class),
+                method("cubism.editor-model.motion-sync-source.id", MotionSyncSource.class, "id", desc(IdValue.class)),
+                method(
+                        "cubism.editor-model.motion-sync-source.name",
+                        MotionSyncSource.class,
+                        "name",
+                        desc(String.class)),
+                method(
+                        "cubism.editor-model.motion-sync-source.check-ready-for-analyze",
+                        MotionSyncSource.class,
+                        "ready",
+                        "()Z"),
+                // EffectParameterGroups
+                cls("cubism.editor-model.effect-parameter-groups.class", EffectGroups.class),
+                method(
+                        "cubism.editor-model.effect-parameter-groups.groups",
+                        EffectGroups.class,
+                        "groups",
+                        desc(Map.class)),
+                // DeformPath
+                cls("cubism.editor-model.controller-extension.class", ControllerExt.class),
+                method(
+                        "cubism.editor-model.controller-extension.control-points",
+                        ControllerExt.class,
+                        "points",
+                        desc(List.class)),
+                method(
+                        "cubism.editor-model.controller-extension.control-curves",
+                        ControllerExt.class,
+                        "curves",
+                        desc(List.class)),
+                method("cubism.editor-model.controller-extension.edit-level", ControllerExt.class, "editLevel", "()I"),
+                method("cubism.editor-model.controller-extension.locking", ControllerExt.class, "locking", "()Z"),
+                // BlendShape
+                cls("cubism.editor-model.morph-target-set.class", MorphTargetSet.class),
+                method(
+                        "cubism.editor-model.morph-target-set.owner",
+                        MorphTargetSet.class,
+                        "owner",
+                        desc(ControllableOwner.class)),
+                method(
+                        "cubism.editor-model.morph-target-set.morph-targets",
+                        MorphTargetSet.class,
+                        "morphTargets",
+                        desc(List.class)),
+                cls("cubism.editor-model.morph-target.class", MorphTarget.class),
+                method(
+                        "cubism.editor-model.morph-target.owner",
+                        MorphTarget.class,
+                        "owner",
+                        desc(ControllableOwner.class)),
+                method("cubism.editor-model.morph-target.key-value", MorphTarget.class, "keyValue", desc(Float.class)),
+                // AutoYure
+                cls("cubism.editor-model.auto-yure-config-extension.class", AutoYureExt.class),
+                method(
+                        "cubism.editor-model.auto-yure-config-extension.param-to-config-map",
+                        AutoYureExt.class,
+                        "configs",
+                        desc(Map.class)),
+                // Rotate3D
+                cls("cubism.editor-model.rotate-3d-extension.class", Rotate3DExt.class),
+                method("cubism.editor-model.rotate-3d-extension.camera-x", Rotate3DExt.class, "cameraX", "()F"),
+                method("cubism.editor-model.rotate-3d-extension.camera-y", Rotate3DExt.class, "cameraY", "()F"),
+                method("cubism.editor-model.rotate-3d-extension.center-x", Rotate3DExt.class, "centerX", "()F"),
+                method("cubism.editor-model.rotate-3d-extension.center-y", Rotate3DExt.class, "centerY", "()F"),
+                method("cubism.editor-model.rotate-3d-extension.perspective", Rotate3DExt.class, "perspective", "()F"),
+                method("cubism.editor-model.rotate-3d-extension.rotation-range-x", Rotate3DExt.class, "rangeX", "()F"),
+                method("cubism.editor-model.rotate-3d-extension.rotation-range-y", Rotate3DExt.class, "rangeY", "()F"),
+                method("cubism.editor-model.rotate-3d-extension.z-offset", Rotate3DExt.class, "zOffset", "()F"),
+                method(
+                        "cubism.editor-model.rotate-3d-extension.depth-estimation-enabled",
+                        Rotate3DExt.class,
+                        "depthEstimation",
+                        "()Z"),
+                method("cubism.editor-model.rotate-3d-extension.symmetry-x", Rotate3DExt.class, "symmetryX", "()Z"),
+                method("cubism.editor-model.rotate-3d-extension.symmetry-y", Rotate3DExt.class, "symmetryY", "()Z"),
+                // Animation
+                cls("cubism.editor-model.animation.class", AnimDoc.class),
+                method("cubism.editor-model.animation.name", AnimDoc.class, "name", desc(String.class)),
+                method("cubism.editor-model.animation.scenes", AnimDoc.class, "scenes", desc(List.class)),
+                cls("cubism.editor-model.scene-source.class", AnimScene.class),
+                method("cubism.editor-model.scene-source.guid", AnimScene.class, "guid", desc(GuidValue.class)),
+                method("cubism.editor-model.scene-source.scene-name", AnimScene.class, "name", desc(String.class)),
+                method("cubism.editor-model.scene-source.tag", AnimScene.class, "tag", desc(String.class)),
+                method("cubism.editor-model.scene-source.freeze-mode", AnimScene.class, "freezeMode", "()Z"),
+                method("cubism.editor-model.scene-source.freeze-pos", AnimScene.class, "freezePos", "()I"),
+                method("cubism.editor-model.scene-source.export-motion-file", AnimScene.class, "exportMotion", "()Z"),
+                method("cubism.editor-model.scene-source.fix-aspect", AnimScene.class, "fixAspect", "()Z"),
+                cls("cubism.editor-model.track-source.class", AnimTrack.class),
+                method("cubism.editor-model.track-source.guid", AnimTrack.class, "guid", desc(GuidValue.class)),
+                method("cubism.editor-model.track-source.name", AnimTrack.class, "name", desc(String.class)),
+                method("cubism.editor-model.track-source.start", AnimTrack.class, "start", "()I"),
+                method("cubism.editor-model.track-source.duration", AnimTrack.class, "duration", "()I"),
+                method("cubism.editor-model.track-source.visible", AnimTrack.class, "visible", "()Z"),
+                method("cubism.editor-model.track-source.mute", AnimTrack.class, "mute", "()Z"),
+                method("cubism.editor-model.track-source.editable", AnimTrack.class, "editable", "()Z"),
+                method("cubism.editor-model.track-source.repeat", AnimTrack.class, "repeat", "()Z"),
+                method("cubism.editor-model.track-source.key-frames", AnimTrack.class, "keyFrames", "()[I"),
+                cls("cubism.editor-model.attr.class", AnimAttr.class),
+                method("cubism.editor-model.attr.guid", AnimAttr.class, "guid", desc(GuidValue.class)),
+                method("cubism.editor-model.attr.id", AnimAttr.class, "id", desc(IdValue.class)),
+                method("cubism.editor-model.attr.name", AnimAttr.class, "name", desc(String.class)),
+                method("cubism.editor-model.attr.active", AnimAttr.class, "active", "()Z"),
+                method("cubism.editor-model.attr.editable", AnimAttr.class, "editable", "()Z"),
+                method("cubism.editor-model.attr.key-frames", AnimAttr.class, "keyFrames", "()[I"));
+        return TestVerifiedResolvers.create(
+                "5.3.02",
+                "adapter.editor-model.readwrite",
+                Set.of(EditorHistorySemanticSelectorContract.CAPABILITY_ID),
+                selectors,
+                HistoryListFormParameterDomainDecodingTest.class.getClassLoader());
+    }
+
+    public abstract static class UndoEntry {
+        private final String name;
+
+        protected UndoEntry(final String name) {
+            this.name = name;
+        }
+
+        public String presentationName() {
+            return name;
+        }
+    }
+
+    public static final class GroupEntry extends UndoEntry {
+        private final List<Object> edits;
+
+        public GroupEntry(final String name, final List<Object> edits) {
+            super(name);
+            this.edits = edits;
+        }
+
+        public List<Object> edits() {
+            return edits;
+        }
+
+        public int count() {
+            return edits.size();
+        }
+    }
+
+    public static final class SimpleEntry extends UndoEntry {
+        private final Object target;
+        private final Object undo;
+        private final Object redo;
+
+        public SimpleEntry(final String name, final Object target, final Object undo, final Object redo) {
+            super(name);
+            this.target = target;
+            this.undo = undo;
+            this.redo = redo;
+        }
+
+        public Object target() {
+            return target;
+        }
+
+        public Object undo() {
+            return undo;
+        }
+
+        public Object redo() {
+            return redo;
+        }
+    }
+
+    public static final class ListEntry extends UndoEntry {
+        private final List<?> target;
+        private final List<?> undo;
+        private final List<?> redo;
+
+        public ListEntry(final String name, final List<?> target, final List<?> undo, final List<?> redo) {
+            super(name);
+            this.target = target;
+            this.undo = undo;
+            this.redo = redo;
+        }
+
+        public List<?> target() {
+            return target;
+        }
+
+        public List<?> undo() {
+            return undo;
+        }
+
+        public List<?> redo() {
+            return redo;
+        }
+    }
+
+    public record IdValue(String value) {}
+
+    public record PartIdValue(String value) {}
+
+    public record GuidValue(String value) {}
+
+    public record FloatColor(float r, float g, float b) {}
+
+    public record HostColor(float r, float g, float b) {}
+
+    public record LabelColor(HostColor color) {}
+
+    public static final class Grid {
+        private final List<?> bindings;
+
+        public Grid(final List<?> bindings) {
+            this.bindings = bindings;
+        }
+
+        public List<?> bindings() {
+            return bindings;
+        }
+
+        public List<?> formsFor(final GuidValue guid) {
+            return List.of();
+        }
+    }
+
+    public abstract static class BaseSource {
+        private final String idText;
+        private final String name;
+        private final Grid grid;
+
+        protected BaseSource(final String idText, final String name, final Grid grid) {
+            this.idText = idText;
+            this.name = name;
+            this.grid = grid;
+        }
+
+        public IdValue id() {
+            return new IdValue(idText);
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public Grid grid() {
+            return grid;
+        }
+    }
+
+    public static final class PartSource extends BaseSource {
+        private final PartIdValue partId;
+
+        public PartSource(final String idText, final String name, final Grid grid) {
+            super(idText, name, grid);
+            this.partId = new PartIdValue(idText);
+        }
+
+        public PartIdValue partId() {
+            return partId;
+        }
+
+        @Override
+        public IdValue id() {
+            throw new UnsupportedOperationException("PartSource uses part-source.id");
+        }
+
+        public PartIdValue id(final Void unused) {
+            return partId;
+        }
+    }
+
+    public static final class AliasSource extends BaseSource {
+        public AliasSource(final String idText, final String name, final Grid grid) {
+            super(idText, name, grid);
+        }
+    }
+
+    public abstract static class BaseForm {
+        private final GuidValue guid;
+
+        protected BaseForm(final String guid) {
+            this.guid = new GuidValue(guid);
+        }
+
+        public GuidValue guid() {
+            return guid;
+        }
+    }
+
+    public static final class PartForm extends BaseForm {
+        private final PartSource source;
+        private final int drawOrder;
+        private final float opacity;
+        private final FloatColor multiplyColor;
+        private final FloatColor screenColor;
+
+        public PartForm(
+                final PartSource source,
+                final String guid,
+                final int drawOrder,
+                final float opacity,
+                final FloatColor multiplyColor,
+                final FloatColor screenColor) {
+            super(guid);
+            this.source = source;
+            this.drawOrder = drawOrder;
+            this.opacity = opacity;
+            this.multiplyColor = multiplyColor;
+            this.screenColor = screenColor;
+        }
+
+        public PartSource source() {
+            return source;
+        }
+
+        public int drawOrder() {
+            return drawOrder;
+        }
+
+        public float opacity() {
+            return opacity;
+        }
+
+        public FloatColor multiplyColor() {
+            return multiplyColor;
+        }
+
+        public FloatColor screenColor() {
+            return screenColor;
+        }
+    }
+
+    public static final class AliasForm extends BaseForm {
+        private final AliasSource source;
+        private final int drawOrder;
+        private final float opacity;
+        private final FloatColor multiplyColor;
+        private final FloatColor screenColor;
+
+        public AliasForm(
+                final AliasSource source,
+                final String guid,
+                final int drawOrder,
+                final float opacity,
+                final FloatColor multiplyColor,
+                final FloatColor screenColor) {
+            super(guid);
+            this.source = source;
+            this.drawOrder = drawOrder;
+            this.opacity = opacity;
+            this.multiplyColor = multiplyColor;
+            this.screenColor = screenColor;
+        }
+
+        public AliasSource source() {
+            return source;
+        }
+
+        public int drawOrder() {
+            return drawOrder;
+        }
+
+        public float opacity() {
+            return opacity;
+        }
+
+        public FloatColor multiplyColor() {
+            return multiplyColor;
+        }
+
+        public FloatColor screenColor() {
+            return screenColor;
+        }
+    }
+
+    public static final class ParamSource {
+        private final IdValue id;
+        private final String name;
+        private final float defaultValue;
+        private final float minValue;
+        private final float maxValue;
+        private final boolean repeat;
+
+        public ParamSource(
+                final String id,
+                final String name,
+                final float defaultValue,
+                final float minValue,
+                final float maxValue,
+                final boolean repeat) {
+            this.id = new IdValue(id);
+            this.name = name;
+            this.defaultValue = defaultValue;
+            this.minValue = minValue;
+            this.maxValue = maxValue;
+            this.repeat = repeat;
+        }
+
+        public IdValue id() {
+            return id;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public float defaultValue() {
+            return defaultValue;
+        }
+
+        public float minValue() {
+            return minValue;
+        }
+
+        public float maxValue() {
+            return maxValue;
+        }
+
+        public boolean repeat() {
+            return repeat;
+        }
+    }
+
+    public static final class ParamGroup {
+        private final IdValue id;
+        private final String name;
+        private final LabelColor labelColor;
+
+        public ParamGroup(final String id, final String name, final LabelColor labelColor) {
+            this.id = new IdValue(id);
+            this.name = name;
+            this.labelColor = labelColor;
+        }
+
+        public IdValue id() {
+            return id;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public LabelColor labelColor() {
+            return labelColor;
+        }
+    }
+
+    public static final class ControllableOwner {
+        private final IdValue id;
+        private final String name;
+
+        public ControllableOwner(final String id, final String name) {
+            this.id = new IdValue(id);
+            this.name = name;
+        }
+
+        public IdValue id() {
+            return id;
+        }
+
+        public String name() {
+            return name;
+        }
+    }
+
+    public abstract static class OwnedExt {
+        private final ControllableOwner owner;
+
+        protected OwnedExt(final ControllableOwner owner) {
+            this.owner = owner;
+        }
+
+        public ControllableOwner owner() {
+            return owner;
+        }
+    }
+
+    public record PhysicsSet(Integer fps, List<String> sources) {}
+
+    public static final class PhysicsSource {
+        private final IdValue id;
+        private final String name;
+        private final boolean enable;
+        private final float totalAngle;
+        private final List<String> inputs;
+        private final List<String> outputs;
+        private final List<String> vertices;
+
+        public PhysicsSource(
+                final String id,
+                final String name,
+                final boolean enable,
+                final float totalAngle,
+                final List<String> inputs,
+                final List<String> outputs,
+                final List<String> vertices) {
+            this.id = new IdValue(id);
+            this.name = name;
+            this.enable = enable;
+            this.totalAngle = totalAngle;
+            this.inputs = inputs;
+            this.outputs = outputs;
+            this.vertices = vertices;
+        }
+
+        public IdValue id() {
+            return id;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public boolean enable() {
+            return enable;
+        }
+
+        public float totalAngle() {
+            return totalAngle;
+        }
+
+        public List<String> inputs() {
+            return inputs;
+        }
+
+        public List<String> outputs() {
+            return outputs;
+        }
+
+        public List<String> vertices() {
+            return vertices;
+        }
+    }
+
+    public record MotionSyncSet(List<String> sources) {}
+
+    public static final class MotionSyncSource {
+        private final IdValue id;
+        private final String name;
+        private final boolean ready;
+
+        public MotionSyncSource(final String id, final String name, final boolean ready) {
+            this.id = new IdValue(id);
+            this.name = name;
+            this.ready = ready;
+        }
+
+        public IdValue id() {
+            return id;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public boolean ready() {
+            return ready;
+        }
+    }
+
+    public record EffectGroups(Map<String, List<String>> groups) {}
+
+    public static final class ControllerExt extends OwnedExt {
+        private final List<String> points;
+        private final List<String> curves;
+        private final int editLevel;
+        private final boolean locking;
+
+        public ControllerExt(
+                final ControllableOwner owner,
+                final List<String> points,
+                final List<String> curves,
+                final int editLevel,
+                final boolean locking) {
+            super(owner);
+            this.points = points;
+            this.curves = curves;
+            this.editLevel = editLevel;
+            this.locking = locking;
+        }
+
+        public List<String> points() {
+            return points;
+        }
+
+        public List<String> curves() {
+            return curves;
+        }
+
+        public int editLevel() {
+            return editLevel;
+        }
+
+        public boolean locking() {
+            return locking;
+        }
+    }
+
+    public record MorphTargetSet(ControllableOwner owner, List<String> morphTargets) {}
+
+    public record MorphTarget(ControllableOwner owner, Float keyValue) {}
+
+    public static final class AutoYureExt extends OwnedExt {
+        private final Map<String, String> configs;
+
+        public AutoYureExt(final ControllableOwner owner, final Map<String, String> configs) {
+            super(owner);
+            this.configs = configs;
+        }
+
+        public Map<String, String> configs() {
+            return configs;
+        }
+    }
+
+    public static final class Rotate3DExt extends OwnedExt {
+        private final float cameraX;
+        private final float cameraY;
+        private final float centerX;
+        private final float centerY;
+        private final float perspective;
+        private final float rangeX;
+        private final float rangeY;
+        private final float zOffset;
+        private final boolean depthEstimation;
+        private final boolean symmetryX;
+        private final boolean symmetryY;
+
+        public Rotate3DExt(
+                final ControllableOwner owner,
+                final float cameraX,
+                final float cameraY,
+                final float centerX,
+                final float centerY,
+                final float perspective,
+                final float rangeX,
+                final float rangeY,
+                final float zOffset,
+                final boolean depthEstimation,
+                final boolean symmetryX,
+                final boolean symmetryY) {
+            super(owner);
+            this.cameraX = cameraX;
+            this.cameraY = cameraY;
+            this.centerX = centerX;
+            this.centerY = centerY;
+            this.perspective = perspective;
+            this.rangeX = rangeX;
+            this.rangeY = rangeY;
+            this.zOffset = zOffset;
+            this.depthEstimation = depthEstimation;
+            this.symmetryX = symmetryX;
+            this.symmetryY = symmetryY;
+        }
+
+        public float cameraX() {
+            return cameraX;
+        }
+
+        public float cameraY() {
+            return cameraY;
+        }
+
+        public float centerX() {
+            return centerX;
+        }
+
+        public float centerY() {
+            return centerY;
+        }
+
+        public float perspective() {
+            return perspective;
+        }
+
+        public float rangeX() {
+            return rangeX;
+        }
+
+        public float rangeY() {
+            return rangeY;
+        }
+
+        public float zOffset() {
+            return zOffset;
+        }
+
+        public boolean depthEstimation() {
+            return depthEstimation;
+        }
+
+        public boolean symmetryX() {
+            return symmetryX;
+        }
+
+        public boolean symmetryY() {
+            return symmetryY;
+        }
+    }
+
+    public record AnimDoc(String name, List<String> scenes) {}
+
+    public static final class AnimScene {
+        private final GuidValue guid;
+        private final String name;
+        private final String tag;
+        private final boolean freezeMode;
+        private final int freezePos;
+        private final boolean exportMotion;
+        private final boolean fixAspect;
+
+        public AnimScene(
+                final String guid,
+                final String name,
+                final String tag,
+                final boolean freezeMode,
+                final int freezePos,
+                final boolean exportMotion,
+                final boolean fixAspect) {
+            this.guid = new GuidValue(guid);
+            this.name = name;
+            this.tag = tag;
+            this.freezeMode = freezeMode;
+            this.freezePos = freezePos;
+            this.exportMotion = exportMotion;
+            this.fixAspect = fixAspect;
+        }
+
+        public GuidValue guid() {
+            return guid;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public String tag() {
+            return tag;
+        }
+
+        public boolean freezeMode() {
+            return freezeMode;
+        }
+
+        public int freezePos() {
+            return freezePos;
+        }
+
+        public boolean exportMotion() {
+            return exportMotion;
+        }
+
+        public boolean fixAspect() {
+            return fixAspect;
+        }
+    }
+
+    public static final class AnimTrack {
+        private final GuidValue guid;
+        private final String name;
+        private final int start;
+        private final int duration;
+        private final boolean visible;
+        private final boolean mute;
+        private final boolean editable;
+        private final boolean repeat;
+        private final int[] keyFrames;
+
+        public AnimTrack(
+                final String guid,
+                final String name,
+                final int start,
+                final int duration,
+                final boolean visible,
+                final boolean mute,
+                final boolean editable,
+                final boolean repeat,
+                final int[] keyFrames) {
+            this.guid = new GuidValue(guid);
+            this.name = name;
+            this.start = start;
+            this.duration = duration;
+            this.visible = visible;
+            this.mute = mute;
+            this.editable = editable;
+            this.repeat = repeat;
+            this.keyFrames = keyFrames;
+        }
+
+        public GuidValue guid() {
+            return guid;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public int start() {
+            return start;
+        }
+
+        public int duration() {
+            return duration;
+        }
+
+        public boolean visible() {
+            return visible;
+        }
+
+        public boolean mute() {
+            return mute;
+        }
+
+        public boolean editable() {
+            return editable;
+        }
+
+        public boolean repeat() {
+            return repeat;
+        }
+
+        public int[] keyFrames() {
+            return keyFrames;
+        }
+    }
+
+    public static final class AnimAttr {
+        private final GuidValue guid;
+        private final IdValue id;
+        private final String name;
+        private final boolean active;
+        private final boolean editable;
+        private final int[] keyFrames;
+
+        public AnimAttr(
+                final String id,
+                final String name,
+                final boolean active,
+                final boolean editable,
+                final int[] keyFrames) {
+            this.guid = new GuidValue(id);
+            this.id = new IdValue(id);
+            this.name = name;
+            this.active = active;
+            this.editable = editable;
+            this.keyFrames = keyFrames;
+        }
+
+        public GuidValue guid() {
+            return guid;
+        }
+
+        public IdValue id() {
+            return id;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        public boolean active() {
+            return active;
+        }
+
+        public boolean editable() {
+            return editable;
+        }
+
+        public int[] keyFrames() {
+            return keyFrames;
+        }
+    }
+}

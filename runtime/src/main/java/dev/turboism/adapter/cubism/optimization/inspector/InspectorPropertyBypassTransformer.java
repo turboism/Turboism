@@ -119,6 +119,20 @@ public final class InspectorPropertyBypassTransformer implements ClassFileTransf
             final int[] rewritten = {0};
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                final int version,
+                                final int access,
+                                final String name,
+                                final String signature,
+                                final String superName,
+                                final String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, name, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 final int access,
@@ -132,7 +146,7 @@ public final class InspectorPropertyBypassTransformer implements ClassFileTransf
                                     || !seam.descriptor().equals(descriptor)) {
                                 return visitor;
                             }
-                            return new GuardVisitor(visitor, spec.slot(), rewritten);
+                            return new GuardVisitor(visitor, classVersion, spec.slot(), rewritten);
                         }
                     },
                     ClassReader.EXPAND_FRAMES);
@@ -163,12 +177,14 @@ public final class InspectorPropertyBypassTransformer implements ClassFileTransf
 
     /** Intercepts only the reviewed full-rebuild call inside its reviewed setter. */
     private static final class GuardVisitor extends MethodVisitor {
+        private final int classVersion;
         private final int slot;
         private final int[] rewritten;
         private boolean emittingGuard;
 
-        GuardVisitor(final MethodVisitor visitor, final int slot, final int[] rewritten) {
+        GuardVisitor(final MethodVisitor visitor, final int classVersion, final int slot, final int[] rewritten) {
             super(Opcodes.ASM9, visitor);
+            this.classVersion = classVersion;
             this.slot = slot;
             this.rewritten = rewritten;
         }
@@ -188,7 +204,7 @@ public final class InspectorPropertyBypassTransformer implements ClassFileTransf
                     && !isInterface) {
                 emittingGuard = true;
                 try {
-                    emitGuard(this, slot);
+                    emitGuard(this, classVersion, slot);
                 } finally {
                     emittingGuard = false;
                 }
@@ -203,14 +219,14 @@ public final class InspectorPropertyBypassTransformer implements ClassFileTransf
      * Emits the guarded replacement. The original source is parked in {@code slot}; a callback
      * returning true leaves the rebuild out, anything else restores the exact native call.
      */
-    private static void emitGuard(final MethodVisitor out, final int slot) {
+    private static void emitGuard(final MethodVisitor out, final int classVersion, final int slot) {
         final Label tryStart = new Label(), tryEnd = new Label(), handler = new Label();
         final Label notPredicate = new Label(), nativeCall = new Label(), done = new Label();
         out.visitTryCatchBlock(tryStart, tryEnd, handler, "java/lang/Throwable");
         out.visitVarInsn(Opcodes.ASTORE, slot);
         out.visitLabel(tryStart);
         SlotBridgeEmitter.emitPredicateConsult(
-                out, InspectorPropertyBypassBridge.BYPASS_CALLBACK_PROPERTY, notPredicate);
+                out, classVersion, InspectorPropertyBypassBridge.BYPASS_CALLBACK_PROPERTY, notPredicate);
         out.visitVarInsn(Opcodes.ALOAD, 0);
         SlotBridgeEmitter.emitTest(out);
         out.visitJumpInsn(Opcodes.IFEQ, nativeCall);
