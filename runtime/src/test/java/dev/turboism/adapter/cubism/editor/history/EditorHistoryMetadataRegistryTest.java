@@ -13,6 +13,7 @@ import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import org.junit.jupiter.api.Test;
 
 class EditorHistoryMetadataRegistryTest {
@@ -140,6 +141,54 @@ class EditorHistoryMetadataRegistryTest {
                 EditorHistoryMetadataRegistry.observed(swingEdit).orElseThrow());
         assertEquals(
                 decoded, EditorHistoryMetadataRegistry.observedSwing(swingEdit).orElseThrow());
+        assertFalse(EditorHistoryMetadataRegistry.claimsProvenance(swingEdit));
+    }
+
+    @Test
+    void registerObservedStoresAndPreservesObservedNativeGroupCount() {
+        final Object nativeEntry = new Object();
+        final HistoryEntryDetail observed = detail("0.0", "1.0");
+
+        EditorHistoryMetadataRegistry.registerObserved(nativeEntry, observed, OptionalInt.of(3));
+
+        assertFalse(EditorHistoryMetadataRegistry.claimsProvenance(nativeEntry));
+        assertEquals(
+                OptionalInt.of(3),
+                EditorHistoryMetadataRegistry.metadata(nativeEntry).observedNativeGroupCount());
+
+        EditorHistoryMetadataRegistry.register(nativeEntry, action("0.0", "1.0"));
+        EditorHistoryMetadataRegistry.registerTransaction(nativeEntry, "tx-group-1");
+
+        assertEquals(
+                OptionalInt.of(3),
+                EditorHistoryMetadataRegistry.metadata(nativeEntry).observedNativeGroupCount());
+
+        final Object defaultEntry = new Object();
+        EditorHistoryMetadataRegistry.registerObserved(defaultEntry, observed);
+        assertEquals(
+                OptionalInt.empty(),
+                EditorHistoryMetadataRegistry.metadata(defaultEntry).observedNativeGroupCount());
+    }
+
+    @Test
+    void cacheSwingDecodeRefreshesObservedDetailWhenOriginatingFromSwingObservation() {
+        final Object swingEdit = new Object();
+        final HistoryEntryDetail initialTier1 = detail("0.0", "1.0");
+        final HistoryEntryDetail refreshedGroup = detail("1.0", "2.0");
+        final SwingUndoDecoderRegistry.SwingDecodeResult initialResult =
+                new SwingUndoDecoderRegistry.SwingDecodeResult("Compound", true, "SWING.GENERIC", initialTier1, false);
+        final SwingUndoDecoderRegistry.SwingDecodeResult refreshedResult =
+                new SwingUndoDecoderRegistry.SwingDecodeResult("Compound", true, "SWING.GENERIC", refreshedGroup, true);
+
+        EditorHistoryMetadataRegistry.registerObservedSwing(swingEdit, initialResult);
+        EditorHistoryMetadataRegistry.cacheSwingDecode(swingEdit, refreshedResult);
+
+        assertEquals(
+                refreshedGroup,
+                EditorHistoryMetadataRegistry.observed(swingEdit).orElseThrow());
+        assertEquals(
+                refreshedResult,
+                EditorHistoryMetadataRegistry.observedSwing(swingEdit).orElseThrow());
         assertFalse(EditorHistoryMetadataRegistry.claimsProvenance(swingEdit));
     }
 
