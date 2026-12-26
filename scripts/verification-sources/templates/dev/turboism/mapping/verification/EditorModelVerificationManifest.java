@@ -1612,6 +1612,7 @@ public final class EditorModelVerificationManifest {
                         SIMPLE_UNDO_50_ALIASES,
                         Set.of(
                                 "cubism.editor-model.track-model-instance.model-instance",
+                                "cubism.editor-model.track-motion-exportable.class",
                                 "cubism.editor-model.track-model.eye-blink",
                                 "cubism.editor-model.track-model.lip-sync",
                                 "cubism.editor-model.track-model.form-edit",

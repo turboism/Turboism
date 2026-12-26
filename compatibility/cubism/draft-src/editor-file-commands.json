@@ -662,6 +662,12 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.file.track.motion-exportable": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.file.track.reset-model": [
       {
         "versions": "5.0.00-5.3.05",

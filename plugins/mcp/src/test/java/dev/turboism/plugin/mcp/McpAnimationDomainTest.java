@@ -497,6 +497,63 @@ class McpAnimationDomainTest {
     }
 
     @Test
+    void readsAndWritesEffectsOnMoc3Track() {
+        final var fixture = new Fixture(true);
+
+        final var effectsRead = fixture.call(
+                McpAnimationDomain.EFFECTS_READ, Map.of("sceneGuid", "scene-1", "trackGuid", "track-moc3-1"));
+        assertEquals(true, effectsRead.get("ok"));
+        assertEquals(true, ((Map<?, ?>) effectsRead.get("eyeBlinkEffect")).get("active"));
+        assertEquals(true, ((Map<?, ?>) effectsRead.get("lipSyncEffect")).get("active"));
+
+        final var eyeBlinkWrite = fixture.call(
+                McpAnimationDomain.EFFECTS_WRITE,
+                Map.of(
+                        "operationId",
+                        "op-moc3-eb",
+                        "action",
+                        "setEyeBlink",
+                        "trackGuid",
+                        "track-moc3-1",
+                        "active",
+                        false,
+                        "name",
+                        "Moc3EyeBlink",
+                        "targetParameterIds",
+                        List.of("ParamEyeLOpen", "ParamEyeROpen"),
+                        "invert",
+                        true,
+                        "relative",
+                        false));
+        assertEquals(true, eyeBlinkWrite.get("ok"));
+        assertTrue(fixture.calls.contains("moc3.setEyeBlinkEffect:false:Moc3EyeBlink:true"));
+
+        final var lipSyncWrite = fixture.call(
+                McpAnimationDomain.EFFECTS_WRITE,
+                Map.of(
+                        "operationId",
+                        "op-moc3-ls",
+                        "action",
+                        "setLipSync",
+                        "trackGuid",
+                        "track-moc3-1",
+                        "active",
+                        true,
+                        "name",
+                        "Moc3LipSync",
+                        "targetParameterIds",
+                        List.of("ParamMouthOpenY"),
+                        "syncTrackGuid",
+                        "audio-1",
+                        "invert",
+                        false,
+                        "relative",
+                        true));
+        assertEquals(true, lipSyncWrite.get("ok"));
+        assertTrue(fixture.calls.contains("moc3.setLipSyncEffect:true:Moc3LipSync:true"));
+    }
+
+    @Test
     void readsAndWritesEffectsNativeFadesAndAnimationTemplates() {
         final var fixture = new Fixture();
 
@@ -1433,9 +1490,15 @@ class McpAnimationDomainTest {
         dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService bookmarkService;
         final McpAnimationDomain domain;
         final McpToolCatalog catalog;
+        private boolean includeMoc3Track;
 
         Fixture() {
+            this(false);
+        }
+
+        Fixture(final boolean includeMoc3Track) {
             this(null, null);
+            this.includeMoc3Track = includeMoc3Track;
         }
 
         Fixture(
@@ -2047,7 +2110,110 @@ class McpAnimationDomainTest {
 
                 @Override
                 public List<AnimationTrack> tracks() {
-                    return List.of(track);
+                    if (!includeMoc3Track) {
+                        return List.of(track);
+                    }
+                    final AnimationTrack moc3Track = new AnimationTrack() {
+                        @Override
+                        public String guid() {
+                            return "track-moc3-1";
+                        }
+
+                        @Override
+                        public String name() {
+                            return "Moc3Model";
+                        }
+
+                        @Override
+                        public AnimationTrackKind kind() {
+                            return AnimationTrackKind.MOC3;
+                        }
+
+                        @Override
+                        public int startFrame() {
+                            return 0;
+                        }
+
+                        @Override
+                        public int durationFrames() {
+                            return 60;
+                        }
+
+                        @Override
+                        public List<Integer> keyframeFrames() {
+                            return List.of(0);
+                        }
+
+                        @Override
+                        public boolean visible() {
+                            return true;
+                        }
+
+                        @Override
+                        public boolean editable() {
+                            return true;
+                        }
+
+                        @Override
+                        public boolean muted() {
+                            return false;
+                        }
+
+                        @Override
+                        public boolean repeat() {
+                            return false;
+                        }
+
+                        @Override
+                        public List<AnimationTrack> children() {
+                            return List.of();
+                        }
+
+                        @Override
+                        public List<AnimationAttribute> attributes() {
+                            return List.of();
+                        }
+
+                        @Override
+                        public Optional<String> linkedModelGuid() {
+                            return Optional.empty();
+                        }
+
+                        @Override
+                        public Optional<String> linkedSceneGuid() {
+                            return Optional.empty();
+                        }
+
+                        @Override
+                        public Optional<AnimationEyeBlinkEffect> eyeBlinkEffect() {
+                            return Optional.of(new AnimationEyeBlinkEffect(
+                                    true, "EyeBlink", List.of(new ParameterId("ParamEyeLOpen")), false, false));
+                        }
+
+                        @Override
+                        public void setEyeBlinkEffect(final AnimationEyeBlinkEffect effect) {
+                            calls.add("moc3.setEyeBlinkEffect:" + effect.active() + ":" + effect.name() + ":"
+                                    + effect.invert());
+                        }
+
+                        @Override
+                        public Optional<AnimationLipSyncEffect> lipSyncEffect() {
+                            return Optional.of(new AnimationLipSyncEffect(
+                                    true,
+                                    "LipSync",
+                                    List.of(new ParameterId("ParamMouthOpenY")),
+                                    Optional.empty(),
+                                    false,
+                                    true));
+                        }
+
+                        @Override
+                        public void setLipSyncEffect(final AnimationLipSyncEffect effect) {
+                            calls.add("moc3.setLipSyncEffect:" + effect.active() + ":" + effect.name() + ":"
+                                    + effect.relative());
+                        }
+                    };
+                    return List.of(track, moc3Track);
                 }
 
                 @Override

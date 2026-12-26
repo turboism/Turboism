@@ -14580,6 +14580,12 @@
         "versions": "5.0.00-5.3.05",
         "template": 19
       }
+    ],
+    "cubism.editor-model.track-motion-exportable.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 18
+      }
     ]
   },
   "envelopes": [

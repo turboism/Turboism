@@ -325,6 +325,31 @@ class VerifiedWave1Wave2ExecutorsTest {
                         .status());
         assertEquals(undoPosBeforeMissing, host.undoManager.pos);
 
+        // MOC3 track implementing IMotion3Exportable supports LIPSYNC (with parameters) and REFLECT_FADE.
+        final FakeMoc3Track moc3Track = new FakeMoc3Track("Moc3Avatar", new FakeLipSync());
+        final FakeAnimationHost moc3Host = new FakeAnimationHost(List.of(new FakeAudioTrack("voice.wav"), moc3Track));
+        final VerifiedEditorCommandAdapter moc3Adapter = moc3Host.adapter("5.3.05");
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                moc3Adapter
+                        .execute(new EditorLipSyncRequest("Moc3Avatar", true, false, List.of("ParamMouthOpenY")))
+                        .status());
+        assertTrue(moc3Track.lipSync.invert);
+        assertFalse(moc3Track.lipSync.relative);
+        assertEquals(
+                List.of("live2dParam_ParamMouthOpenY"),
+                moc3Track.lipSync.getEffectParameterAttrIds().stream()
+                        .map(id -> ((FakeAttrId) id).getIdString())
+                        .toList());
+        moc3Host.movieInfo.fadeIn = 250;
+        moc3Host.movieInfo.fadeOut = 500;
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                moc3Adapter.execute(new EditorReflectFadeRequest(true, true)).status());
+        assertEquals(250, moc3Track.mouthOpenAttr.getOptionParam(FakeAttr.OPTION_KEY_FADE_IN_MSEC));
+        assertEquals(500, moc3Track.mouthOpenAttr.getOptionParam(FakeAttr.OPTION_KEY_FADE_OUT_MSEC));
+        FakeAnimationHost.CURRENT = host;
+
         // Duplicate model track names (ambiguous) return INVALID_STATE without empty Undo.
         host.sceneSource.tracks.add(new FakeModelTrack("HeroModel", new FakeLipSync()));
         assertEquals(
@@ -967,7 +992,7 @@ class VerifiedWave1Wave2ExecutorsTest {
             String editC = internalName(FakeSceneEditMode.class);
             String miC = internalName(FakeMovieInfo.class);
             String trkBaseC = internalName(FakeTrackBase.class);
-            String trkC = internalName(FakeModelTrack.class);
+            String trkC = internalName(FakeMotionExportableTrack.class);
             String kpC = internalName(FakeKeyParamEffect.class);
             String attrC = internalName(FakeAttr.class);
             String idC = internalName(FakeAttrId.class);
@@ -1321,7 +1346,13 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
     }
 
-    public static final class FakeModelTrack extends FakeTrackBase {
+    public interface FakeMotionExportableTrack {
+        FakeLipSync lipSync();
+
+        FakeKeyParamEffect getKeyParam();
+    }
+
+    public static final class FakeModelTrack extends FakeTrackBase implements FakeMotionExportableTrack {
         final FakeLipSync lipSync;
         final FakeAttr mouthOpenAttr = new FakeAttr("live2dParam_ParamMouthOpenY", true);
         final FakeAttr mouthFormAttr = new FakeAttr("live2dParam_ParamMouthForm", true);
@@ -1334,10 +1365,33 @@ class VerifiedWave1Wave2ExecutorsTest {
             this.lipSync = lipSync;
         }
 
+        @Override
         public FakeLipSync lipSync() {
             return lipSync;
         }
 
+        @Override
+        public FakeKeyParamEffect getKeyParam() {
+            return keyParam;
+        }
+    }
+
+    public static final class FakeMoc3Track extends FakeTrackBase implements FakeMotionExportableTrack {
+        final FakeLipSync lipSync;
+        final FakeAttr mouthOpenAttr = new FakeAttr("live2dParam_ParamMouthOpenY", true);
+        final FakeKeyParamEffect keyParam = new FakeKeyParamEffect(new FakeAttr[] {mouthOpenAttr});
+
+        FakeMoc3Track(final String name, final FakeLipSync lipSync) {
+            super(name);
+            this.lipSync = lipSync;
+        }
+
+        @Override
+        public FakeLipSync lipSync() {
+            return lipSync;
+        }
+
+        @Override
         public FakeKeyParamEffect getKeyParam() {
             return keyParam;
         }

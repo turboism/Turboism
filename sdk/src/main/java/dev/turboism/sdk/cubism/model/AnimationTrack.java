@@ -522,21 +522,25 @@ public interface AnimationTrack {
     }
 
     /**
-     * Timeline EyeBlink effect ({@code CMvEffect_EyeBlink}) for {@link AnimationTrackKind#LIVE2D_MODEL} tracks.
+     * Timeline EyeBlink effect ({@code CMvEffect_EyeBlink}) for motion-exportable model tracks
+     * ({@link AnimationTrackKind#LIVE2D_MODEL} and {@link AnimationTrackKind#MOC3}).
      *
-     * @return EyeBlink effect configuration when this is a Live2D model track with an EyeBlink effect, or empty otherwise
+     * @return EyeBlink effect configuration when this is a motion-exportable track with an EyeBlink
+     *     effect, or empty otherwise
      */
     default Optional<AnimationEyeBlinkEffect> eyeBlinkEffect() {
         return Optional.empty();
     }
 
     /**
-     * Updates the timeline EyeBlink effect ({@code CMvEffect_EyeBlink}) on a
-     * {@link AnimationTrackKind#LIVE2D_MODEL} track in one host undo step.
+     * Updates the timeline EyeBlink effect ({@code CMvEffect_EyeBlink}) on a motion-exportable
+     * track ({@link AnimationTrackKind#LIVE2D_MODEL} or {@link AnimationTrackKind#MOC3}) in one
+     * host undo step.
      *
      * @param effect non-null EyeBlink effect configuration to apply
      * @throws NullPointerException when {@code effect} is {@code null}
-     * @throws IllegalStateException when this track is not a {@link AnimationTrackKind#LIVE2D_MODEL} or has no EyeBlink effect
+     * @throws IllegalStateException when this track is neither {@link AnimationTrackKind#LIVE2D_MODEL}
+     *     nor {@link AnimationTrackKind#MOC3}, or has no EyeBlink effect
      * @throws UnsupportedOperationException when timeline effect writes lack exact verified host evidence
      */
     default void setEyeBlinkEffect(final AnimationEyeBlinkEffect effect) {
@@ -546,21 +550,25 @@ public interface AnimationTrack {
     }
 
     /**
-     * Timeline LipSync effect ({@code CMvEffect_LipSync}) for {@link AnimationTrackKind#LIVE2D_MODEL} tracks.
+     * Timeline LipSync effect ({@code CMvEffect_LipSync}) for motion-exportable model tracks
+     * ({@link AnimationTrackKind#LIVE2D_MODEL} and {@link AnimationTrackKind#MOC3}).
      *
-     * @return LipSync effect configuration when this is a Live2D model track with a LipSync effect, or empty otherwise
+     * @return LipSync effect configuration when this is a motion-exportable track with a LipSync
+     *     effect, or empty otherwise
      */
     default Optional<AnimationLipSyncEffect> lipSyncEffect() {
         return Optional.empty();
     }
 
     /**
-     * Updates the timeline LipSync effect ({@code CMvEffect_LipSync}) on a
-     * {@link AnimationTrackKind#LIVE2D_MODEL} track in one host undo step.
+     * Updates the timeline LipSync effect ({@code CMvEffect_LipSync}) on a motion-exportable track
+     * ({@link AnimationTrackKind#LIVE2D_MODEL} or {@link AnimationTrackKind#MOC3}) in one host undo
+     * step.
      *
      * @param effect non-null LipSync effect configuration to apply
      * @throws NullPointerException when {@code effect} is {@code null}
-     * @throws IllegalStateException when this track is not a {@link AnimationTrackKind#LIVE2D_MODEL} or has no LipSync effect
+     * @throws IllegalStateException when this track is neither {@link AnimationTrackKind#LIVE2D_MODEL}
+     *     nor {@link AnimationTrackKind#MOC3}, or has no LipSync effect
      * @throws UnsupportedOperationException when timeline effect writes lack exact verified host evidence
      */
     default void setLipSyncEffect(final AnimationLipSyncEffect effect) {

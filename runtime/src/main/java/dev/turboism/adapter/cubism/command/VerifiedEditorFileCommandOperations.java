@@ -81,6 +81,7 @@ final class VerifiedEditorFileCommandOperations {
     static final String ANIMATION_CURRENT_SCENE = "cubism.editor-command.file.animation.current-scene";
     static final String SCENE_ALL_TRACKS = "cubism.editor-command.file.scene.all-tracks";
     static final String TRACK_LIVE2D_MODEL = "cubism.editor-command.file.track.live2d-model";
+    static final String TRACK_MOTION_EXPORTABLE = "cubism.editor-command.file.track.motion-exportable";
     static final String TRACK_RESET_MODEL = "cubism.editor-command.file.track.reset-model";
     static final String TRACK_RESOURCE_REF = "cubism.editor-command.file.track.resource-ref";
     static final String RESOURCE_LINKED_MODEL_CREATE = "cubism.editor-command.file.resource.linked-model-create";
@@ -662,7 +663,7 @@ final class VerifiedEditorFileCommandOperations {
                 SCENE_ANIMATION,
                 ANIMATION_CURRENT_SCENE,
                 SCENE_ALL_TRACKS,
-                TRACK_LIVE2D_MODEL,
+                TRACK_MOTION_EXPORTABLE,
                 MOTION_EXPORTER_CREATE,
                 MOTION_EXPORT_JSON)) {
             return unavailable(command);
@@ -673,7 +674,7 @@ final class VerifiedEditorFileCommandOperations {
                 command.options().orElse(null) instanceof EditorMotionExportOptions explicit
                         ? explicit
                         : EditorMotionExportOptions.defaults();
-        final Object modelTrack = resolveLive2DModelTrack(motionOptions.targetTrack());
+        final Object modelTrack = resolveMotionExportableTrack(motionOptions.targetTrack());
         if (modelTrack == null) return invalidState(command);
         final Object exporter = resolver.construct(MOTION_EXPORTER_CREATE);
         final Object rawResult = resolver.invoke(
@@ -716,7 +717,7 @@ final class VerifiedEditorFileCommandOperations {
                 SCENE_ANIMATION,
                 ANIMATION_CURRENT_SCENE,
                 SCENE_ALL_TRACKS,
-                TRACK_LIVE2D_MODEL,
+                TRACK_MOTION_EXPORTABLE,
                 MOTION_IMPORTER_INSTANCE,
                 MOTION_IMPORT_JSON,
                 MOTION_IMPORT_RESULT_DURATION,
@@ -754,7 +755,7 @@ final class VerifiedEditorFileCommandOperations {
         // reading, normalizing, and preflighting a source that has nowhere to land.
         if (!EdtDispatch.call(
                 MOTION_IMPORT_SCENE_CHECK_LABEL,
-                () -> activeSceneDocument() != null && resolveLive2DModelTrack(targetTrack) != null)) {
+                () -> activeSceneDocument() != null && resolveMotionExportableTrack(targetTrack) != null)) {
             return invalidState(command);
         }
 
@@ -812,7 +813,7 @@ final class VerifiedEditorFileCommandOperations {
             final EditorMotionImportOptions importOptions,
             final boolean hasCallbackImporter,
             final EditorModelTrackTarget targetTrack) {
-        final Object modelTrack = resolveLive2DModelTrack(targetTrack);
+        final Object modelTrack = resolveMotionExportableTrack(targetTrack);
         if (modelTrack == null) return invalidState(command);
         final Object importer = resolver.readStaticField(MOTION_IMPORTER_INSTANCE);
         if (importer == null) {
@@ -2023,7 +2024,15 @@ final class VerifiedEditorFileCommandOperations {
         return viewContext;
     }
 
+    private Object resolveMotionExportableTrack(final EditorModelTrackTarget target) {
+        return resolveTrackByClass(TRACK_MOTION_EXPORTABLE, target);
+    }
+
     private Object resolveLive2DModelTrack(final EditorModelTrackTarget target) {
+        return resolveTrackByClass(TRACK_LIVE2D_MODEL, target);
+    }
+
+    private Object resolveTrackByClass(final String trackClassAlias, final EditorModelTrackTarget target) {
         final Object sceneDoc = activeSceneDocument();
         if (sceneDoc == null) return null;
         final Object animation = resolver.invoke(SCENE_ANIMATION, sceneDoc);
@@ -2034,7 +2043,7 @@ final class VerifiedEditorFileCommandOperations {
         if (!(rawTracks instanceof List<?> tracks)) return null;
         final List<Object> modelTracks = new ArrayList<>();
         for (Object track : tracks) {
-            if (track != null && resolver.isInstance(TRACK_LIVE2D_MODEL, track)) {
+            if (track != null && resolver.isInstance(trackClassAlias, track)) {
                 modelTracks.add(track);
             }
         }

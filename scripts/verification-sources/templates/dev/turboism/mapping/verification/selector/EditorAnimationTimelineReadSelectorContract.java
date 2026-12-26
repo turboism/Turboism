@@ -144,6 +144,7 @@ public final class EditorAnimationTimelineReadSelectorContract {
             "cubism.editor-model.point-ref.pos",
             "cubism.editor-model.track-text.text-layer",
             "cubism.editor-model.text-layer.text",
+            "cubism.editor-model.track-motion-exportable.class",
             "cubism.editor-model.track-model.eye-blink",
             "cubism.editor-model.track-model.lip-sync",
             "cubism.editor-model.effect.active",

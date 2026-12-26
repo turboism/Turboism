@@ -1977,7 +1977,7 @@ final class EditorTimelineProjections {
         public Optional<AnimationEyeBlinkEffect> eyeBlinkEffect() {
             return EditorHostThread.dispatch("Cubism animation EyeBlink effect read", () -> {
                 core.requireCurrent();
-                if (!isLive2dModelTrack()) {
+                if (!isMotionExportableTrack()) {
                     return Optional.empty();
                 }
                 final Object effect = core.resolver.invoke("cubism.editor-model.track-model.eye-blink", trackSource);
@@ -2015,11 +2015,11 @@ final class EditorTimelineProjections {
             EditorHostThread.dispatch("Cubism animation EyeBlink effect write", () -> {
                 core.requireWriteAuthorization();
                 core.requireCurrent();
-                requireLive2dModelTrack();
+                requireMotionExportableTrack();
                 final Object nativeEffect =
                         core.resolver.invoke("cubism.editor-model.track-model.eye-blink", trackSource);
                 if (nativeEffect == null) {
-                    throw new IllegalStateException("Live2D model track has no EyeBlink effect: " + guid);
+                    throw new IllegalStateException("Motion-exportable track has no EyeBlink effect: " + guid);
                 }
                 core.requireInstance(
                         "cubism.editor-model.effect-eye-blink.class",
@@ -2054,7 +2054,7 @@ final class EditorTimelineProjections {
         public Optional<AnimationLipSyncEffect> lipSyncEffect() {
             return EditorHostThread.dispatch("Cubism animation LipSync effect read", () -> {
                 core.requireCurrent();
-                if (!isLive2dModelTrack()) {
+                if (!isMotionExportableTrack()) {
                     return Optional.empty();
                 }
                 final Object effect = core.resolver.invoke("cubism.editor-model.track-model.lip-sync", trackSource);
@@ -2110,11 +2110,11 @@ final class EditorTimelineProjections {
             EditorHostThread.dispatch("Cubism animation LipSync effect write", () -> {
                 core.requireWriteAuthorization();
                 core.requireCurrent();
-                requireLive2dModelTrack();
+                requireMotionExportableTrack();
                 final Object nativeEffect =
                         core.resolver.invoke("cubism.editor-model.track-model.lip-sync", trackSource);
                 if (nativeEffect == null) {
-                    throw new IllegalStateException("Live2D model track has no LipSync effect: " + guid);
+                    throw new IllegalStateException("Motion-exportable track has no LipSync effect: " + guid);
                 }
                 core.requireInstance(
                         "cubism.editor-model.effect-lip-sync.class",
@@ -2230,6 +2230,11 @@ final class EditorTimelineProjections {
                     && core.resolver.isInstance("cubism.editor-model.track-model.class", trackSource);
         }
 
+        private boolean isMotionExportableTrack() {
+            return (kind == AnimationTrackKind.LIVE2D_MODEL || kind == AnimationTrackKind.MOC3)
+                    && core.resolver.isInstance("cubism.editor-model.track-motion-exportable.class", trackSource);
+        }
+
         @Override
         public Optional<AnimationSceneTrackSettings> sceneTrackSettings() {
             if (kind != AnimationTrackKind.SCENE) {
@@ -2311,6 +2316,12 @@ final class EditorTimelineProjections {
         private void requireLive2dModelTrack() {
             if (!isLive2dModelTrack()) {
                 throw new IllegalStateException("Track is not a Live2D model track: " + guid);
+            }
+        }
+
+        private void requireMotionExportableTrack() {
+            if (!isMotionExportableTrack()) {
+                throw new IllegalStateException("Track is not a motion-exportable model track: " + guid);
             }
         }
 

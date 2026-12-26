@@ -164,7 +164,7 @@ final class McpDocumentFileDomain {
                 EditorFileCommand.IMPORT_MOTION,
                 MOTION_IMPORT_EXTENSIONS,
                 "authorized_import_motion",
-                "Typed READ grant .motion3.json or legacy .mtn import onto a Live2D model track without blocking modal dialogs.");
+                "Typed READ grant .motion3.json or legacy .mtn import onto a Live2D model or MOC3 track without blocking modal dialogs.");
         var exportPhysicsSettings = fileTool(
                 EXPORT_PHYSICS_SETTINGS,
                 EditorFileCommand.EXPORT_PHYSICS_SETTINGS,
