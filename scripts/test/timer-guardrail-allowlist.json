@@ -166,16 +166,6 @@
       "max_matches": 2,
       "rationale": "Runtime implementation of SDK UI deferred-execution scheduler."
     },
-    "runtime/src/main/java/dev/turboism/ui/filter/PaletteLogFilter.java": {
-      "category": "ui-debounce",
-      "max_matches": 1,
-      "rationale": "Single-shot typing debounce timer for interactive log filter input."
-    },
-    "runtime/src/main/java/dev/turboism/ui/filter/PaletteTreeFilter.java": {
-      "category": "ui-debounce",
-      "max_matches": 2,
-      "rationale": "Single-shot typing debounce timer for interactive palette tree search input."
-    },
     "runtime/src/main/java/dev/turboism/update/FrameworkUpdateDownloader.java": {
       "category": "host-boundary",
       "max_matches": 4,

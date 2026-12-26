@@ -419,10 +419,38 @@ final class McpExpandedProtocolTest {
         assertTrue(scriptExampleIndex >= 0);
         assertTrue(pluginGuideText.substring(scriptExampleIndex).contains("\"turboism.cubism.model.write\""));
         assertTrue(pluginGuideText.contains("32 MiB"));
+        assertTrue(pluginGuideText.contains("16 MiB"));
         assertTrue(pluginGuideText.contains("128 MiB"));
         assertTrue(pluginGuideText.contains("2048"));
         assertTrue(pluginGuideText.contains("requiresPython"));
         assertTrue(pluginGuideText.contains("vendorDir"));
+        assertTrue(pluginGuideText.contains("https://turboism.dev/docs/en/beta/build-a-plugin/python-sdk"));
+        assertTrue(pluginGuideText.contains("https://turboism.dev/docs/en/beta/build-a-plugin/local-development"));
+        assertTrue(pluginGuideText.contains("https://turboism.dev/docs/python-sdk/index.html"));
+        assertTrue(pluginGuideText.contains("https://github.com/turboism/Turboism/blob/main/docs/RELEASING.md"));
+        assertTrue(pluginGuideText.contains("`format`"));
+        assertTrue(pluginGuideText.contains("`resources`"));
+        assertTrue(pluginGuideText.contains("`i18n`"));
+        assertTrue(pluginGuideText.contains("`capabilities`"));
+        assertTrue(pluginGuideText.contains("`lifecycle`"));
+        assertTrue(pluginGuideText.contains("`category`"));
+        assertTrue(pluginGuideText.contains("`tags`"));
+        assertTrue(pluginGuideText.contains("`eventExports`"));
+        assertTrue(pluginGuideText.contains("`eventImports`"));
+        assertTrue(pluginGuideText.contains("`eventContracts`"));
+        assertTrue(pluginGuideText.contains("normalizeLegacyV2"));
+        assertTrue(pluginGuideText.contains("[0.70.17,)"));
+        assertTrue(pluginGuideText.contains("[0.70.19,)"));
+        assertTrue(pluginGuideText.contains("PluginCustomEvent"));
+        assertTrue(pluginGuideText.contains("BeforeVeto"));
+        assertTrue(pluginGuideText.contains("PythonWorkerSandbox"));
+        assertTrue(pluginGuideText.contains("SdkFuture"));
+        assertTrue(pluginGuideText.contains("SdkInputStream"));
+        assertTrue(pluginGuideText.contains("failure_boundary"));
+        assertTrue(pluginGuideText.contains("README_ja.md"));
+        assertTrue(pluginGuideText.contains("README_ko.md"));
+        assertFalse(pluginGuideText.contains("](../../"));
+        assertFalse(pluginGuideText.contains("](../"));
         assertFalse(Pattern.compile("\\bfrom turboism\\.action import Action\\b")
                 .matcher(pluginGuideText)
                 .find());
