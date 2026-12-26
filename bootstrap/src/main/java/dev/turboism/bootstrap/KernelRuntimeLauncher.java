@@ -1,6 +1,7 @@
 package dev.turboism.bootstrap;
 
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.kernel.EditorCommandSliceRecords;
 import dev.turboism.kernel.KernelRuntime;
 import dev.turboism.mapping.verification.CompatibilityResolution;
 import dev.turboism.mapping.verification.CubismHostCompatibilityResolver;
@@ -42,6 +43,10 @@ final class KernelRuntimeLauncher {
     private static final String SLICE_CLIPMASK = "clipmask";
     private static final String SLICE_AUTOBACKUP = "autobackup";
     private static final String SLICE_PROTECTED_EXPORT = "protected-export";
+    private static final String SLICE_EDITOR_COMMAND_MODELING = "editor-command-modeling";
+    private static final String SLICE_EDITOR_COMMAND_ANIMATION = "editor-command-animation";
+    private static final String SLICE_EDITOR_COMMAND_EXPORT = "editor-command-export";
+    private static final String SLICE_EDITOR_COMMAND_EXTENDED = "editor-command-extended";
 
     private KernelRuntimeLauncher() {}
 
@@ -203,6 +208,11 @@ final class KernelRuntimeLauncher {
             throws Throwable {
         final Path home = options.home();
         final CompatibilityResolution resolution = resolved.resolution();
+        final EditorCommandSliceRecords editorCommandSliceRecords = EditorCommandSliceRecords.ofNullable(
+                extractContract(home, resolution, SLICE_EDITOR_COMMAND_MODELING),
+                extractContract(home, resolution, SLICE_EDITOR_COMMAND_ANIMATION),
+                extractContract(home, resolution, SLICE_EDITOR_COMMAND_EXPORT),
+                extractContract(home, resolution, SLICE_EDITOR_COMMAND_EXTENDED));
         return KernelRuntime.start(
                 home,
                 extractContract(home, resolution, SLICE_PROJECT_WORKSPACE),
@@ -230,7 +240,8 @@ final class KernelRuntimeLauncher {
                 beforePlugins,
                 afterPlugins,
                 Optional.ofNullable(extractContract(home, resolution, CompatibilityResolution.WORKSPACE_CONTROL_SLICE)),
-                options.safeMode());
+                options.safeMode(),
+                editorCommandSliceRecords);
     }
 
     /**

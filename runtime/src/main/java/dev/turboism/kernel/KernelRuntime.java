@@ -496,6 +496,90 @@ public final class KernelRuntime implements AutoCloseable {
             final Optional<Path> workspaceControlVerificationRecord,
             final boolean sessionSafeMode)
             throws IOException {
+        return start(
+                requestedHome,
+                verificationRecord,
+                editorModelVerificationRecord,
+                coreRuntimeVerificationRecord,
+                mainToolbarVerificationRecord,
+                embeddedPanelVerificationRecord,
+                topMenuVerificationRecord,
+                editorFileCommandsVerificationRecord,
+                controlAppearanceVerificationRecord,
+                externalAppIntegrationVerificationRecord,
+                boundingBoxOverlayVerificationRecord,
+                statusBarVerificationRecord,
+                clipMaskVerificationRecord,
+                autoBackupVerificationRecord,
+                protectedExportVerificationRecord,
+                hostArtifact,
+                coreArtifact,
+                hostClassLoader,
+                hostResolution,
+                beforePlugins,
+                afterPlugins,
+                workspaceControlVerificationRecord,
+                sessionSafeMode,
+                EditorCommandSliceRecords.empty());
+    }
+
+    /**
+     * Starts an admitted runtime with optional protected-export, workspace-control, and
+     * parameterized editor-command slice records, plus a session-only Safe Mode override.
+     *
+     * @param requestedHome Turboism home directory; normalized before use
+     * @param verificationRecord exact-version verification record for the host mapping
+     * @param editorModelVerificationRecord verification record for the editor-model slice
+     * @param coreRuntimeVerificationRecord verification record for the core-runtime slice
+     * @param mainToolbarVerificationRecord verification record for the main-toolbar slice
+     * @param embeddedPanelVerificationRecord verification record for the embedded-panel slice
+     * @param topMenuVerificationRecord verification record for the top-menu slice
+     * @param editorFileCommandsVerificationRecord verification record for editor file commands
+     * @param controlAppearanceVerificationRecord verification record for control appearance
+     * @param externalAppIntegrationVerificationRecord verification record for external app integration
+     * @param boundingBoxOverlayVerificationRecord verification record for the bounding-box overlay
+     * @param statusBarVerificationRecord optional verification record for the status-bar slice
+     * @param clipMaskVerificationRecord optional verification record for the clip-mask slice
+     * @param autoBackupVerificationRecord verification record for the auto-backup slice
+     * @param protectedExportVerificationRecord optional verification record for protected export
+     * @param hostArtifact path to the Cubism host artifact JAR
+     * @param coreArtifact path to the Turboism core artifact JAR
+     * @param hostClassLoader class loader for the host Cubism process
+     * @param hostResolution resolved host compatibility record
+     * @param beforePlugins callback invoked before third-party plugin loading begins
+     * @param afterPlugins callback invoked after third-party plugin loading finishes
+     * @param workspaceControlVerificationRecord optional verification record for workspace control
+     * @param sessionSafeMode true when Safe Mode was requested for this session only
+     * @param editorCommandSliceRecords optional verification records for domain-scoped editor command slices
+     * @return the started {@link KernelRuntime} instance
+     * @throws IOException if startup configuration or verification assets cannot be read
+     */
+    public static KernelRuntime start(
+            final Path requestedHome,
+            final Path verificationRecord,
+            final Path editorModelVerificationRecord,
+            final Path coreRuntimeVerificationRecord,
+            final Path mainToolbarVerificationRecord,
+            final Path embeddedPanelVerificationRecord,
+            final Path topMenuVerificationRecord,
+            final Path editorFileCommandsVerificationRecord,
+            final Path controlAppearanceVerificationRecord,
+            final Path externalAppIntegrationVerificationRecord,
+            final Path boundingBoxOverlayVerificationRecord,
+            final Optional<Path> statusBarVerificationRecord,
+            final Optional<Path> clipMaskVerificationRecord,
+            final Path autoBackupVerificationRecord,
+            final Optional<Path> protectedExportVerificationRecord,
+            final Path hostArtifact,
+            final Path coreArtifact,
+            final ClassLoader hostClassLoader,
+            final CompatibilityResolution hostResolution,
+            final java.util.function.Consumer<KernelRuntime> beforePlugins,
+            final java.util.function.Consumer<KernelRuntime> afterPlugins,
+            final Optional<Path> workspaceControlVerificationRecord,
+            final boolean sessionSafeMode,
+            final EditorCommandSliceRecords editorCommandSliceRecords)
+            throws IOException {
         return KernelStartupSequence.start(
                 requestedHome,
                 verificationRecord,
@@ -519,7 +603,8 @@ public final class KernelRuntime implements AutoCloseable {
                 beforePlugins,
                 afterPlugins,
                 workspaceControlVerificationRecord,
-                sessionSafeMode);
+                sessionSafeMode,
+                editorCommandSliceRecords);
     }
 
     static void requireSafePendingPlugins(
