@@ -2,7 +2,9 @@ package dev.turboism.adapter.cubism.mirror;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.security.ProtectionDomain;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -25,19 +27,22 @@ import org.objectweb.asm.Type;
  */
 final class MirrorSyncTransformer implements TargetedClassFileTransformer {
 
-    static final String MODEL_SOURCE_OWNER = "com/live2d/cubism/doc/model/CModelSource";
-    static final String EDIT_MODE_OWNER = "com/live2d/cubism/doc/ACEditMode";
-    static final String UNDO_MANAGER_OWNER = "com/live2d/undo/CUndoManager";
+    private static final String TABLE = "mirror-sync";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(TABLE);
 
-    private static final String UPDATE_METHOD = "updateModelInstances";
-    private static final String UPDATE_DESC = "()V";
-    private static final String BEGIN_EDIT_METHOD = "beginEdit";
-    private static final String BEGIN_EDIT_DESC = "(Ljava/lang/String;)Lcom/live2d/undo/GroupUndo;";
-    private static final String END_EDIT_METHOD = "endEdit";
-    private static final String END_EDIT_DESC = "(ZLkotlin/jvm/functions/Function1;)Z";
-    private static final String UNDO_METHOD = "undo";
-    private static final String REDO_METHOD = "redo";
-    private static final String VOID_DESC = "()V";
+    static final String MODEL_SOURCE_OWNER = TargetClassTable.baselineValue(TABLE, "modelSourceOwner");
+    static final String EDIT_MODE_OWNER = TargetClassTable.baselineValue(TABLE, "editModeOwner");
+    static final String UNDO_MANAGER_OWNER = TargetClassTable.baselineValue(TABLE, "undoManagerOwner");
+
+    private static final String UPDATE_METHOD = TargetClassTable.baselineValue(TABLE, "updateMethod");
+    private static final String UPDATE_DESC = TargetClassTable.baselineValue(TABLE, "updateDesc");
+    private static final String BEGIN_EDIT_METHOD = TargetClassTable.baselineValue(TABLE, "beginEditMethod");
+    private static final String BEGIN_EDIT_DESC = TargetClassTable.baselineValue(TABLE, "beginEditDesc");
+    private static final String END_EDIT_METHOD = TargetClassTable.baselineValue(TABLE, "endEditMethod");
+    private static final String END_EDIT_DESC = TargetClassTable.baselineValue(TABLE, "endEditDesc");
+    private static final String UNDO_METHOD = TargetClassTable.baselineValue(TABLE, "undoMethod");
+    private static final String REDO_METHOD = TargetClassTable.baselineValue(TABLE, "redoMethod");
+    private static final String VOID_DESC = TargetClassTable.baselineValue(TABLE, "voidDesc");
 
     private static final String CONSUMER_OWNER = "java/util/function/Consumer";
     private static final String BI_CONSUMER_OWNER = "java/util/function/BiConsumer";

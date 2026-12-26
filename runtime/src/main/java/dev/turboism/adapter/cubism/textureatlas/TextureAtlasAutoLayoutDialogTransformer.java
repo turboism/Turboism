@@ -4,6 +4,7 @@ import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.internal.Requirements;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.security.ProtectionDomain;
 import java.util.Set;
 import org.objectweb.asm.Label;
@@ -19,6 +20,8 @@ import org.objectweb.asm.Opcodes;
  * call site carries no exception handler: a throwing ingress would abort construction.</p>
  */
 public final class TextureAtlasAutoLayoutDialogTransformer implements TargetedClassFileTransformer {
+
+    private static final String CONTRACT_ID = "texture-atlas-ingress";
 
     private final String ownerInternalName;
     private final String methodName;
@@ -67,6 +70,7 @@ public final class TextureAtlasAutoLayoutDialogTransformer implements TargetedCl
                 ownerInternalName, className, expectedClassLoader, loader, classfileBuffer)) {
             return null;
         }
+        BytecodeContractTable.load(CONTRACT_ID);
         final boolean[] transformed = {false};
         return AdapterBytecode.rewriteMethod(
                 classfileBuffer,

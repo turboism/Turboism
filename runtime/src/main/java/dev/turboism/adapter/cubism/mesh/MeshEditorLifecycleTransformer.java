@@ -4,6 +4,7 @@ import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -16,6 +17,8 @@ import org.objectweb.asm.Opcodes;
 
 /** Exact-owner lifecycle callbacks for mesh-editor start/end and native document mode switches. */
 public final class MeshEditorLifecycleTransformer implements ClassFileTransformer {
+    private static final BytecodeContractTable.BytecodeContract CONTRACT =
+            BytecodeContractTable.load("mesh-editor-lifecycle");
     private static final String BRIDGE = "dev/turboism/adapter/cubism/mesh/NativeMeshToolSessionBridge";
 
     private final MeshToolSessionHostProfile profile;

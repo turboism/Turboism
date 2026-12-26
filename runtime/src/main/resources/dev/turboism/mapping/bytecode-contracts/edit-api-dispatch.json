@@ -1,0 +1,25 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "edit-api-dispatch",
+  "status": "VERIFIED",
+  "cubismVersion": "5.1-5.3",
+  "methods": {
+    "dispatch": {
+      "supportedSince": "5.1.00",
+      "owner": "com/live2d/cubism/doc/webSocket/l",
+      "method": "a",
+      "descriptor": "(Ljava/lang/String;Lorg/java_websocket/WebSocket;)V",
+      "requiredAccess": [ "private", "final" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.integration.EditApiDispatchTransformer",
+    "description": "Reviewed Edit API WebSocket dispatch contract across Cubism 5.1.00-5.3.05."
+  }
+}

@@ -448,6 +448,144 @@ final class BytecodeContractJarVerifierTest {
         assertTrue(summary.contains("scratchSlots.slotGroups.overflow offset=2 >= budget=2"), summary);
     }
 
+    @Test
+    void verifiesMethodAccessModifiersAndReferencedHostFieldsAndCallees() throws Exception {
+        final ClassWriter hostCw = new ClassWriter(0);
+        hostCw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, "com/live2d/cubism/AccessHost", null, "java/lang/Object", null);
+        hostCw.visitField(Opcodes.ACC_PRIVATE, "windowField", "Lcom/live2d/ui/window/V;", null, null)
+                .visitEnd();
+        final var privFinalMv =
+                hostCw.visitMethod(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "dispatch", "()V", null, null);
+        privFinalMv.visitCode();
+        privFinalMv.visitInsn(Opcodes.RETURN);
+        privFinalMv.visitMaxs(0, 1);
+        privFinalMv.visitEnd();
+        final var staticMv =
+                hostCw.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "drawStatic", "()V", null, null);
+        staticMv.visitCode();
+        staticMv.visitInsn(Opcodes.RETURN);
+        staticMv.visitMaxs(0, 0);
+        staticMv.visitEnd();
+        hostCw.visitEnd();
+
+        final ClassWriter calleeCw = new ClassWriter(0);
+        calleeCw.visit(
+                Opcodes.V17, Opcodes.ACC_PUBLIC, "com/live2d/cubism/HelperCallee", null, "java/lang/Object", null);
+        final var helperMv = calleeCw.visitMethod(Opcodes.ACC_PUBLIC, "drawLine", "(FF)V", null, null);
+        helperMv.visitCode();
+        helperMv.visitInsn(Opcodes.RETURN);
+        helperMv.visitMaxs(0, 3);
+        helperMv.visitEnd();
+        calleeCw.visitEnd();
+
+        final Map<String, HostTableJarVerifier.JarInventory> jars = Map.of(
+                "5.3.05",
+                HostTableJarVerifier.JarInventory.fromClassesAndBytecode(
+                        Set.of("com/live2d/cubism/AccessHost", "com/live2d/cubism/HelperCallee"),
+                        Map.of(
+                                "com/live2d/cubism/AccessHost", hostCw.toByteArray(),
+                                "com/live2d/cubism/HelperCallee", calleeCw.toByteArray())));
+
+        final Path validContract = writeFile("access-refs-valid.json", """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "access-refs-valid",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3.05",
+                  "methods": {
+                    "dispatch": {
+                      "owner": "com/live2d/cubism/AccessHost",
+                      "method": "dispatch",
+                      "descriptor": "()V",
+                      "requiredAccess": ["private", "final"],
+                      "forbiddenAccess": ["static", "abstract", "native"],
+                      "referencedFields": [
+                        {
+                          "owner": "com/live2d/cubism/AccessHost",
+                          "name": "windowField",
+                          "descriptor": "Lcom/live2d/ui/window/V;"
+                        }
+                      ],
+                      "referencedCallees": [
+                        {
+                          "owner": "com/live2d/cubism/HelperCallee",
+                          "method": "drawLine",
+                          "descriptor": "(FF)V"
+                        }
+                      ]
+                    },
+                    "drawStatic": {
+                      "owner": "com/live2d/cubism/AccessHost",
+                      "method": "drawStatic",
+                      "descriptor": "()V",
+                      "requiredAccess": ["static"]
+                    }
+                  }
+                }
+                """);
+        final var validResult = BytecodeContractJarVerifier.verifyInventories(jars, List.of(validContract));
+        assertTrue(validResult.isSuccess(), validResult.formatFailureSummary());
+
+        final Path invalidContract = writeFile("access-refs-invalid.json", """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "access-refs-invalid",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3.05",
+                  "methods": {
+                    "wrongRequiredAccess": {
+                      "owner": "com/live2d/cubism/AccessHost",
+                      "method": "dispatch",
+                      "descriptor": "()V",
+                      "requiredAccess": ["public", "final"]
+                    },
+                    "violatedForbiddenAccess": {
+                      "owner": "com/live2d/cubism/AccessHost",
+                      "method": "drawStatic",
+                      "descriptor": "()V",
+                      "forbiddenAccess": ["static"]
+                    },
+                    "missingAndMismatchedMembers": {
+                      "owner": "com/live2d/cubism/AccessHost",
+                      "method": "dispatch",
+                      "descriptor": "()V",
+                      "referencedFields": [
+                        {
+                          "owner": "com/live2d/cubism/AccessHost",
+                          "name": "windowField",
+                          "descriptor": "Ljava/lang/String;"
+                        },
+                        {
+                          "owner": "com/live2d/cubism/AccessHost",
+                          "name": "missingField",
+                          "descriptor": "I"
+                        }
+                      ],
+                      "referencedCallees": [
+                        {
+                          "owner": "com/live2d/cubism/HelperCallee",
+                          "method": "drawLine",
+                          "descriptor": "(II)V"
+                        }
+                      ]
+                    }
+                  }
+                }
+                """);
+        final var invalidResult = BytecodeContractJarVerifier.verifyInventories(jars, List.of(invalidContract));
+        assertFalse(invalidResult.isSuccess());
+        final String failSummary = invalidResult.formatFailureSummary();
+        assertTrue(failSummary.contains("missing required access flag 'public'"), failSummary);
+        assertTrue(failSummary.contains("has forbidden access flag 'static'"), failSummary);
+        assertTrue(
+                failSummary.contains("referencedField com/live2d/cubism/AccessHost.windowField:Ljava/lang/String;"),
+                failSummary);
+        assertTrue(failSummary.contains("referencedField com/live2d/cubism/AccessHost.missingField:I"), failSummary);
+        assertTrue(failSummary.contains("referencedCallee com/live2d/cubism/HelperCallee.drawLine(II)V"), failSummary);
+    }
+
     private static byte[] generateClassBytes(final String internalName, final Map<String, String> methods) {
         final ClassWriter writer = new ClassWriter(0);
         writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);

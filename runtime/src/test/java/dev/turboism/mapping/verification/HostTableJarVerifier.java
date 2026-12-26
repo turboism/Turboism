@@ -53,8 +53,19 @@ final class HostTableJarVerifier {
 
     private HostTableJarVerifier() {}
 
-    /** Declared field and method descriptors parsed from a class file via ASM. */
-    record ClassMembers(Map<String, Set<String>> fields, Map<String, Set<String>> methods) {
+    /** Declared field and method descriptors plus method access flags parsed from a class file via ASM. */
+    record ClassMembers(
+            Map<String, Set<String>> fields, Map<String, Set<String>> methods, Map<MethodKey, Integer> methodAccess) {
+
+        ClassMembers {
+            methodAccess =
+                    methodAccess == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(methodAccess));
+        }
+
+        ClassMembers(final Map<String, Set<String>> fields, final Map<String, Set<String>> methods) {
+            this(fields, methods, Map.of());
+        }
+
         boolean hasField(final String name, final String expectedDescriptor) {
             final Set<String> descriptors = fields.get(name);
             if (descriptors == null) {
@@ -69,6 +80,10 @@ final class HostTableJarVerifier {
                 return false;
             }
             return expectedDescriptor == null || descriptors.contains(expectedDescriptor);
+        }
+
+        Integer methodAccess(final String name, final String descriptor) {
+            return methodAccess.get(new MethodKey(name, descriptor));
         }
 
         boolean hasAnyMember(final String name) {
@@ -226,10 +241,11 @@ final class HostTableJarVerifier {
         }
     }
 
-    /** Parses declared field and method descriptors from raw class bytecode using ASM9. */
+    /** Parses declared field and method descriptors and method access flags from raw class bytecode using ASM9. */
     static ClassMembers parseClassMembers(final byte[] bytecode) {
         final Map<String, Set<String>> fields = new LinkedHashMap<>();
         final Map<String, Set<String>> methods = new LinkedHashMap<>();
+        final Map<MethodKey, Integer> methodAccess = new LinkedHashMap<>();
         final ClassReader reader = new ClassReader(bytecode);
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9) {
@@ -254,11 +270,12 @@ final class HostTableJarVerifier {
                             final String[] exceptions) {
                         methods.computeIfAbsent(name, ignored -> new LinkedHashSet<>())
                                 .add(descriptor);
+                        methodAccess.put(new MethodKey(name, descriptor), access);
                         return null;
                     }
                 },
                 ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-        return new ClassMembers(fields, methods);
+        return new ClassMembers(fields, methods, methodAccess);
     }
 
     /**

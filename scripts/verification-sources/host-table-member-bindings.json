@@ -7437,6 +7437,111 @@
         "owner": "com/live2d/cubism/doc/model/ACParameterControllableSource",
         "memberKind": "method"
       }
+    },
+    "deformer-color.json": {
+      "bezierCtrlMethod": {
+        "owner": "@value:warpOwner",
+        "memberKind": "method",
+        "descriptor": "@value:bezierCtrlDesc"
+      },
+      "bezierMethod": {
+        "owner": "@value:warpOwner",
+        "memberKind": "method",
+        "descriptor": "@value:bezierDesc"
+      },
+      "boneColorMethod": {
+        "owner": "@value:boneOwner",
+        "memberKind": "method",
+        "descriptor": "@value:boneColorDesc"
+      },
+      "boneUpdateDesc": {
+        "kind": "non_host_descriptor"
+      },
+      "boneUpdateMethod": {
+        "owner": "@value:boneOwner",
+        "memberKind": "method",
+        "descriptor": "@value:boneUpdateDesc"
+      },
+      "cornerMethod": {
+        "owner": "@value:warpOwner",
+        "memberKind": "method",
+        "descriptor": "@value:cornerDesc"
+      },
+      "detailLinesMethod": {
+        "owner": "@value:warpOwner",
+        "memberKind": "method",
+        "descriptor": "@value:lineDesc"
+      },
+      "majorLinesMethod": {
+        "owner": "@value:warpOwner",
+        "memberKind": "method",
+        "descriptor": "@value:lineDesc"
+      },
+      "normalUpdateDesc": {
+        "kind": "non_host_descriptor"
+      },
+      "normalUpdateMethod": {
+        "owner": "@value:normalOwner",
+        "memberKind": "method",
+        "descriptor": "@value:normalUpdateDesc"
+      },
+      "pointMethod": {
+        "owner": "@value:warpOwner",
+        "memberKind": "method",
+        "descriptor": "@value:pointDesc"
+      },
+      "premultiplyMethod": {
+        "owner": "@value:colorOwner",
+        "memberKind": "method",
+        "descriptor": "@value:premultiplyDesc"
+      },
+      "rgbaDesc": {
+        "kind": "non_host_descriptor"
+      },
+      "selectedPointDesc": {
+        "kind": "non_host_descriptor"
+      },
+      "selectedPointMethod": {
+        "owner": "@value:warpOwner",
+        "memberKind": "method",
+        "descriptor": "@value:selectedPointDesc"
+      }
+    },
+    "mirror-sync.json": {
+      "beginEditMethod": {
+        "owner": "@value:editModeOwner",
+        "memberKind": "method",
+        "descriptor": "@value:beginEditDesc"
+      },
+      "endEditDesc": {
+        "kind": "non_host_descriptor"
+      },
+      "endEditMethod": {
+        "owner": "@value:editModeOwner",
+        "memberKind": "method",
+        "descriptor": "@value:endEditDesc"
+      },
+      "redoMethod": {
+        "owner": "@value:undoManagerOwner",
+        "memberKind": "method",
+        "descriptor": "@value:voidDesc"
+      },
+      "undoMethod": {
+        "owner": "@value:undoManagerOwner",
+        "memberKind": "method",
+        "descriptor": "@value:voidDesc"
+      },
+      "updateDesc": {
+        "kind": "non_host_descriptor"
+      },
+      "updateMethod": {
+        "owner": "@value:modelSourceOwner",
+        "memberKind": "method",
+        "descriptor": "@value:updateDesc"
+      },
+      "voidDesc": {
+        "kind": "non_host_descriptor"
+      }
     }
   }
 }

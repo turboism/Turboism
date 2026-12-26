@@ -1,0 +1,69 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "parts-tree-custom-object",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
+  "methods": {
+    "buildTree": {
+      "owner": "@targetTable:parts-tree-custom-object#partsPanelOwner",
+      "method": "@targetTable:parts-tree-custom-object#buildTreeMethod",
+      "descriptor": "@targetTable:parts-tree-custom-object#buildTreeDesc",
+      "requiredAccess": [ "private", "final" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "attachTable": {
+      "owner": "@targetTable:parts-tree-custom-object#partsPanelOwner",
+      "method": "@targetTable:parts-tree-custom-object#attachTableMethod",
+      "descriptor": "@targetTable:parts-tree-custom-object#attachTableDesc",
+      "requiredAccess": [ "public", "final" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "tableValue": {
+      "supportedSince": "5.3.00",
+      "owner": "@targetTable:parts-tree-custom-object#partsTableModelOwner",
+      "method": "@targetTable:parts-tree-custom-object#tableValueMethod",
+      "descriptor": "@targetTable:parts-tree-custom-object#tableValueDesc",
+      "requiredAccess": [ "public" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "inspectorSetSelection": {
+      "owner": "@targetTable:parts-tree-custom-object#inspectorCtrlOwner",
+      "method": "@targetTable:parts-tree-custom-object#inspectorSetSelectionMethod",
+      "descriptor": "@targetTable:parts-tree-custom-object#inspectorSetSelectionDesc",
+      "requiredAccess": [ "public", "final" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "treeCellRenderer": {
+      "owner": "@targetTable:parts-tree-custom-object#treeCellRendererClass",
+      "method": "getTreeCellRendererComponent",
+      "descriptor": "(Ljavax/swing/JTree;Ljava/lang/Object;ZZZIZ)Ljava/awt/Component;",
+      "requiredAccess": [ "public" ],
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.partstree.PartsTreeCustomObjectTransformer",
+    "description": "Reviewed Parts-tree custom-object panel, table-model, inspector, and renderer contracts across Cubism 5.0.00-5.3.05."
+  }
+}

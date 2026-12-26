@@ -41,6 +41,49 @@ public final class BytecodeContractTable {
     /** Wildcard token indicating a version-resolved or caller-scoped value. */
     public static final String WILDCARD = "*";
 
+    /** JVMS §4.6 method access flag bits keyed by lowercase contract modifier name. */
+    private static final Map<String, Integer> ACCESS_FLAG_BITS = Map.of(
+            "public", 0x0001,
+            "private", 0x0002,
+            "protected", 0x0004,
+            "static", 0x0008,
+            "final", 0x0010,
+            "synchronized", 0x0020,
+            "bridge", 0x0040,
+            "native", 0x0100,
+            "abstract", 0x0400,
+            "synthetic", 0x1000);
+
+    /**
+     * Returns the JVMS access-flag bit for a contract modifier token, or throws if unknown.
+     *
+     * @param flagName lowercase JVM access-modifier token
+     * @return corresponding JVMS method access flag bit
+     */
+    public static int accessFlagBit(final String flagName) {
+        Objects.requireNonNull(flagName, "flagName");
+        final Integer bit = ACCESS_FLAG_BITS.get(flagName);
+        if (bit == null) {
+            throw new IllegalArgumentException("unsupported JVM access flag: " + flagName);
+        }
+        return bit;
+    }
+
+    /**
+     * Computes the bitwise OR mask for a set of contract modifier tokens.
+     *
+     * @param flagNames set of lowercase JVM access-modifier tokens
+     * @return bitwise OR of the corresponding JVMS access flag bits
+     */
+    public static int accessMask(final Set<String> flagNames) {
+        Objects.requireNonNull(flagNames, "flagNames");
+        int mask = 0;
+        for (final String flag : flagNames) {
+            mask |= accessFlagBit(flag);
+        }
+        return mask;
+    }
+
     /** Strict {@code MAJOR.MINOR.PATCH} pattern for machine-verifiable version boundaries. */
     private static final Pattern VERSION_PATTERN = Pattern.compile("\\d+\\.\\d+\\.\\d+");
 
@@ -299,18 +342,80 @@ public final class BytecodeContractTable {
         }
     }
 
+    /** One referenced host field verified alongside a bytecode method contract. */
+    public record FieldReference(String owner, String name, String descriptor) {
+        /**
+         * Validates that owner, name, and descriptor are non-null.
+         *
+         * @param owner internal class name or reference token of the field owner
+         * @param name field name or reference token
+         * @param descriptor JVM field descriptor or reference token
+         */
+        public FieldReference {
+            Objects.requireNonNull(owner, "owner");
+            Objects.requireNonNull(name, "name");
+            Objects.requireNonNull(descriptor, "descriptor");
+        }
+    }
+
+    /** One referenced host callee verified alongside a bytecode method contract. */
+    public record CalleeReference(String owner, String method, String descriptor) {
+        /**
+         * Validates that owner, method, and descriptor are non-null.
+         *
+         * @param owner internal class name or reference token of the callee owner
+         * @param method callee method name or reference token
+         * @param descriptor JVM method descriptor or reference token
+         */
+        public CalleeReference {
+            Objects.requireNonNull(owner, "owner");
+            Objects.requireNonNull(method, "method");
+            Objects.requireNonNull(descriptor, "descriptor");
+        }
+    }
+
     /** Per-version partial override of a method contract. */
     public record MethodOverride(
             String owner,
             String method,
             String descriptor,
+            Set<String> requiredAccess,
+            Set<String> forbiddenAccess,
+            List<FieldReference> referencedFields,
+            List<CalleeReference> referencedCallees,
             Map<String, Integer> hostSlots,
             ScratchSlotSpec scratchSlots,
             List<String> expectedShape) {
 
         public MethodOverride {
+            requiredAccess =
+                    requiredAccess == null ? null : Collections.unmodifiableSet(new LinkedHashSet<>(requiredAccess));
+            forbiddenAccess =
+                    forbiddenAccess == null ? null : Collections.unmodifiableSet(new LinkedHashSet<>(forbiddenAccess));
+            referencedFields = referencedFields == null ? null : List.copyOf(referencedFields);
+            referencedCallees = referencedCallees == null ? null : List.copyOf(referencedCallees);
             hostSlots = hostSlots == null ? null : Collections.unmodifiableMap(new LinkedHashMap<>(hostSlots));
             expectedShape = expectedShape == null ? null : List.copyOf(expectedShape);
+        }
+
+        /**
+         * Creates a partial method override without access-flag or referenced-member overrides.
+         *
+         * @param owner optional owner override
+         * @param method optional method-name override
+         * @param descriptor optional JVM descriptor override
+         * @param hostSlots optional host local-slot overrides
+         * @param scratchSlots optional scratch-slot override
+         * @param expectedShape optional expected-shape override
+         */
+        public MethodOverride(
+                final String owner,
+                final String method,
+                final String descriptor,
+                final Map<String, Integer> hostSlots,
+                final ScratchSlotSpec scratchSlots,
+                final List<String> expectedShape) {
+            this(owner, method, descriptor, null, null, null, null, hostSlots, scratchSlots, expectedShape);
         }
     }
 
@@ -322,6 +427,10 @@ public final class BytecodeContractTable {
             String descriptor,
             String supportedSince,
             String supportedRange,
+            Set<String> requiredAccess,
+            Set<String> forbiddenAccess,
+            List<FieldReference> referencedFields,
+            List<CalleeReference> referencedCallees,
             Map<String, Integer> hostSlots,
             ScratchSlotSpec scratchSlots,
             List<String> expectedShape,
@@ -332,6 +441,12 @@ public final class BytecodeContractTable {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(method, "method");
             Objects.requireNonNull(descriptor, "descriptor");
+            requiredAccess = Collections.unmodifiableSet(
+                    new LinkedHashSet<>(Objects.requireNonNull(requiredAccess, "requiredAccess")));
+            forbiddenAccess = Collections.unmodifiableSet(
+                    new LinkedHashSet<>(Objects.requireNonNull(forbiddenAccess, "forbiddenAccess")));
+            referencedFields = List.copyOf(Objects.requireNonNull(referencedFields, "referencedFields"));
+            referencedCallees = List.copyOf(Objects.requireNonNull(referencedCallees, "referencedCallees"));
             hostSlots =
                     Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(hostSlots, "hostSlots")));
             scratchSlots = Objects.requireNonNull(scratchSlots, "scratchSlots");
@@ -340,6 +455,64 @@ public final class BytecodeContractTable {
                     Collections.unmodifiableMap(new LinkedHashMap<>(Objects.requireNonNull(overrides, "overrides")));
             unsupportedVersions = Collections.unmodifiableSet(
                     new LinkedHashSet<>(Objects.requireNonNull(unsupportedVersions, "unsupportedVersions")));
+        }
+
+        /**
+         * Creates a method contract without access-flag or referenced-member constraints.
+         *
+         * @param id contract-local method identifier
+         * @param owner owner class or reference token
+         * @param method method name or reference token
+         * @param descriptor JVM method descriptor or reference token
+         * @param supportedSince optional minimum supported Cubism version
+         * @param supportedRange optional inclusive supported Cubism version range
+         * @param hostSlots declared host local-variable slots
+         * @param scratchSlots declared scratch-slot allocation spec
+         * @param expectedShape declared expected bytecode shape assertions
+         * @param overrides per-version partial overrides
+         * @param unsupportedVersions explicitly unsupported Cubism versions or ranges
+         */
+        public MethodContract(
+                final String id,
+                final String owner,
+                final String method,
+                final String descriptor,
+                final String supportedSince,
+                final String supportedRange,
+                final Map<String, Integer> hostSlots,
+                final ScratchSlotSpec scratchSlots,
+                final List<String> expectedShape,
+                final Map<String, MethodOverride> overrides,
+                final Set<String> unsupportedVersions) {
+            this(
+                    id,
+                    owner,
+                    method,
+                    descriptor,
+                    supportedSince,
+                    supportedRange,
+                    Set.of(),
+                    Set.of(),
+                    List.of(),
+                    List.of(),
+                    hostSlots,
+                    scratchSlots,
+                    expectedShape,
+                    overrides,
+                    unsupportedVersions);
+        }
+
+        /**
+         * Returns whether the given JVM method {@code access} bitmask satisfies {@code requiredAccess} and
+         * {@code forbiddenAccess}.
+         *
+         * @param access JVM method access flag bitmask
+         * @return {@code true} if all required flags are set and no forbidden flags are set
+         */
+        public boolean matchesAccess(final int access) {
+            final int requiredMask = accessMask(requiredAccess);
+            final int forbiddenMask = accessMask(forbiddenAccess);
+            return (access & requiredMask) == requiredMask && (access & forbiddenMask) == 0;
         }
 
         /**
@@ -398,13 +571,30 @@ public final class BytecodeContractTable {
             final String rawMethod = override != null && override.method() != null ? override.method() : method;
             final String rawDescriptor =
                     override != null && override.descriptor() != null ? override.descriptor() : descriptor;
-            final boolean hasRefs = isReference(rawOwner) || isReference(rawMethod) || isReference(rawDescriptor);
+            final Set<String> mergedRequiredAccess =
+                    override != null && override.requiredAccess() != null ? override.requiredAccess() : requiredAccess;
+            final Set<String> mergedForbiddenAccess = override != null && override.forbiddenAccess() != null
+                    ? override.forbiddenAccess()
+                    : forbiddenAccess;
+            final List<FieldReference> rawFields = override != null && override.referencedFields() != null
+                    ? override.referencedFields()
+                    : referencedFields;
+            final List<CalleeReference> rawCallees = override != null && override.referencedCallees() != null
+                    ? override.referencedCallees()
+                    : referencedCallees;
+            final boolean hasRefs = isReference(rawOwner)
+                    || isReference(rawMethod)
+                    || isReference(rawDescriptor)
+                    || hasFieldRef(rawFields)
+                    || hasCalleeRef(rawCallees);
             if (override == null && !hasRefs) {
                 return this;
             }
             final String resolvedOwner = resolveReference(rawOwner, version, resolver, id + ".owner");
             final String resolvedMethod = resolveReference(rawMethod, version, resolver, id + ".method");
             final String resolvedDescriptor = resolveReference(rawDescriptor, version, resolver, id + ".descriptor");
+            final List<FieldReference> resolvedFields = resolveFieldReferences(rawFields, version, resolver, id);
+            final List<CalleeReference> resolvedCallees = resolveCalleeReferences(rawCallees, version, resolver, id);
             final Map<String, Integer> mergedSlots;
             if (override == null || override.hostSlots() == null) {
                 mergedSlots = hostSlots;
@@ -420,6 +610,10 @@ public final class BytecodeContractTable {
                     resolvedDescriptor,
                     supportedSince,
                     supportedRange,
+                    mergedRequiredAccess,
+                    mergedForbiddenAccess,
+                    resolvedFields,
+                    resolvedCallees,
                     mergedSlots,
                     override != null && override.scratchSlots() != null ? override.scratchSlots() : scratchSlots,
                     override != null && override.expectedShape() != null ? override.expectedShape() : expectedShape,
@@ -483,17 +677,81 @@ public final class BytecodeContractTable {
         }
 
         private boolean hasAnyReference() {
-            if (isReference(owner) || isReference(method) || isReference(descriptor)) {
+            if (isReference(owner)
+                    || isReference(method)
+                    || isReference(descriptor)
+                    || hasFieldRef(referencedFields)
+                    || hasCalleeRef(referencedCallees)) {
                 return true;
             }
             for (final MethodOverride override : overrides.values()) {
                 if (isReference(override.owner())
                         || isReference(override.method())
-                        || isReference(override.descriptor())) {
+                        || isReference(override.descriptor())
+                        || (override.referencedFields() != null && hasFieldRef(override.referencedFields()))
+                        || (override.referencedCallees() != null && hasCalleeRef(override.referencedCallees()))) {
                     return true;
                 }
             }
             return false;
+        }
+
+        private static boolean hasFieldRef(final List<FieldReference> refs) {
+            for (final FieldReference ref : refs) {
+                if (isReference(ref.owner()) || isReference(ref.name()) || isReference(ref.descriptor())) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static boolean hasCalleeRef(final List<CalleeReference> refs) {
+            for (final CalleeReference ref : refs) {
+                if (isReference(ref.owner()) || isReference(ref.method()) || isReference(ref.descriptor())) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static List<FieldReference> resolveFieldReferences(
+                final List<FieldReference> refs,
+                final String version,
+                final ReferenceResolver resolver,
+                final String id) {
+            if (refs.isEmpty() || !hasFieldRef(refs)) {
+                return refs;
+            }
+            final List<FieldReference> resolved = new ArrayList<>(refs.size());
+            for (int i = 0; i < refs.size(); i++) {
+                final FieldReference ref = refs.get(i);
+                final String ctx = id + ".referencedFields[" + i + "]";
+                resolved.add(new FieldReference(
+                        resolveReference(ref.owner(), version, resolver, ctx + ".owner"),
+                        resolveReference(ref.name(), version, resolver, ctx + ".name"),
+                        resolveReference(ref.descriptor(), version, resolver, ctx + ".descriptor")));
+            }
+            return resolved;
+        }
+
+        private static List<CalleeReference> resolveCalleeReferences(
+                final List<CalleeReference> refs,
+                final String version,
+                final ReferenceResolver resolver,
+                final String id) {
+            if (refs.isEmpty() || !hasCalleeRef(refs)) {
+                return refs;
+            }
+            final List<CalleeReference> resolved = new ArrayList<>(refs.size());
+            for (int i = 0; i < refs.size(); i++) {
+                final CalleeReference ref = refs.get(i);
+                final String ctx = id + ".referencedCallees[" + i + "]";
+                resolved.add(new CalleeReference(
+                        resolveReference(ref.owner(), version, resolver, ctx + ".owner"),
+                        resolveReference(ref.method(), version, resolver, ctx + ".method"),
+                        resolveReference(ref.descriptor(), version, resolver, ctx + ".descriptor")));
+            }
+            return resolved;
         }
     }
 
@@ -571,6 +829,15 @@ public final class BytecodeContractTable {
                 optionalVersion(obj, "supportedSince", "methods." + id + ".supportedSince", source);
         final String supportedRange =
                 optionalVersionRange(obj, "supportedRange", "methods." + id + ".supportedRange", source);
+        final Set<String> requiredAccess =
+                parseAccessFlags(obj.get("requiredAccess"), "methods." + id + ".requiredAccess", source);
+        final Set<String> forbiddenAccess =
+                parseAccessFlags(obj.get("forbiddenAccess"), "methods." + id + ".forbiddenAccess", source);
+        validateDisjointAccessFlags(requiredAccess, forbiddenAccess, "methods." + id, source);
+        final List<FieldReference> referencedFields =
+                parseReferencedFields(obj.get("referencedFields"), "methods." + id, source);
+        final List<CalleeReference> referencedCallees =
+                parseReferencedCallees(obj.get("referencedCallees"), "methods." + id, source);
         final Map<String, Integer> hostSlots = parseHostSlots(obj.get("hostSlots"), "methods." + id, source);
         final ScratchSlotSpec scratchSlots = parseScratchSlots(obj.get("scratchSlots"), "methods." + id, source);
         final List<String> expectedShape = parseExpectedShape(obj.get("expectedShape"), "methods." + id, source);
@@ -587,21 +854,33 @@ public final class BytecodeContractTable {
                 }
                 final Map<String, Object> ovObj =
                         asObject(entry.getValue(), "methods." + id + ".overrides." + entry.getKey(), source);
+                final String ovCtx = "methods." + id + ".overrides." + entry.getKey();
+                final Set<String> ovRequiredAccess = ovObj.containsKey("requiredAccess")
+                        ? parseAccessFlags(ovObj.get("requiredAccess"), ovCtx + ".requiredAccess", source)
+                        : null;
+                final Set<String> ovForbiddenAccess = ovObj.containsKey("forbiddenAccess")
+                        ? parseAccessFlags(ovObj.get("forbiddenAccess"), ovCtx + ".forbiddenAccess", source)
+                        : null;
+                if (ovRequiredAccess != null && ovForbiddenAccess != null) {
+                    validateDisjointAccessFlags(ovRequiredAccess, ovForbiddenAccess, ovCtx, source);
+                }
                 overrides.put(
                         entry.getKey(),
                         new MethodOverride(
                                 validateReferenceSyntax(
-                                        optionalString(ovObj, "owner", source),
-                                        "methods." + id + ".overrides." + entry.getKey() + ".owner",
-                                        source),
+                                        optionalString(ovObj, "owner", source), ovCtx + ".owner", source),
                                 validateReferenceSyntax(
-                                        optionalString(ovObj, "method", source),
-                                        "methods." + id + ".overrides." + entry.getKey() + ".method",
-                                        source),
+                                        optionalString(ovObj, "method", source), ovCtx + ".method", source),
                                 validateReferenceSyntax(
-                                        optionalString(ovObj, "descriptor", source),
-                                        "methods." + id + ".overrides." + entry.getKey() + ".descriptor",
-                                        source),
+                                        optionalString(ovObj, "descriptor", source), ovCtx + ".descriptor", source),
+                                ovRequiredAccess,
+                                ovForbiddenAccess,
+                                ovObj.containsKey("referencedFields")
+                                        ? parseReferencedFields(ovObj.get("referencedFields"), ovCtx, source)
+                                        : null,
+                                ovObj.containsKey("referencedCallees")
+                                        ? parseReferencedCallees(ovObj.get("referencedCallees"), ovCtx, source)
+                                        : null,
                                 ovObj.containsKey("hostSlots")
                                         ? parseHostSlots(ovObj.get("hostSlots"), entry.getKey(), source)
                                         : null,
@@ -620,6 +899,10 @@ public final class BytecodeContractTable {
                 descriptor,
                 supportedSince,
                 supportedRange,
+                requiredAccess,
+                forbiddenAccess,
+                referencedFields,
+                referencedCallees,
                 hostSlots,
                 scratchSlots,
                 expectedShape,
@@ -723,6 +1006,83 @@ public final class BytecodeContractTable {
 
     private static boolean isWildcardOrNull(final String value) {
         return value == null || WILDCARD.equals(value);
+    }
+
+    private static Set<String> parseAccessFlags(final Object value, final String context, final String source) {
+        if (value == null) {
+            return Set.of();
+        }
+        final List<Object> raw = asList(value, context, source);
+        if (raw.isEmpty()) {
+            throw new IllegalStateException(context + " must not be empty in " + source);
+        }
+        final Set<String> flags = new LinkedHashSet<>(raw.size());
+        for (final Object item : raw) {
+            final String flag = asNonBlankString(item, context, source);
+            if (!ACCESS_FLAG_BITS.containsKey(flag)) {
+                throw new IllegalStateException(
+                        "unsupported JVM access flag '" + flag + "' at " + context + " in " + source);
+            }
+            if (!flags.add(flag)) {
+                throw new IllegalStateException(
+                        "duplicate JVM access flag '" + flag + "' at " + context + " in " + source);
+            }
+        }
+        return flags;
+    }
+
+    private static void validateDisjointAccessFlags(
+            final Set<String> requiredAccess,
+            final Set<String> forbiddenAccess,
+            final String context,
+            final String source) {
+        for (final String flag : requiredAccess) {
+            if (forbiddenAccess.contains(flag)) {
+                throw new IllegalStateException("access flag '" + flag + "' cannot be both required and forbidden at "
+                        + context + " in " + source);
+            }
+        }
+    }
+
+    private static List<FieldReference> parseReferencedFields(
+            final Object value, final String context, final String source) {
+        if (value == null) {
+            return List.of();
+        }
+        final List<Object> raw = asList(value, context + ".referencedFields", source);
+        final List<FieldReference> refs = new ArrayList<>(raw.size());
+        for (int i = 0; i < raw.size(); i++) {
+            final String itemPath = context + ".referencedFields[" + i + "]";
+            final Map<String, Object> obj = asObject(raw.get(i), itemPath, source);
+            final String owner =
+                    validateReferenceSyntax(requireString(obj, "owner", source), itemPath + ".owner", source);
+            final String name = validateReferenceSyntax(requireString(obj, "name", source), itemPath + ".name", source);
+            final String descriptor =
+                    validateReferenceSyntax(requireString(obj, "descriptor", source), itemPath + ".descriptor", source);
+            refs.add(new FieldReference(owner, name, descriptor));
+        }
+        return refs;
+    }
+
+    private static List<CalleeReference> parseReferencedCallees(
+            final Object value, final String context, final String source) {
+        if (value == null) {
+            return List.of();
+        }
+        final List<Object> raw = asList(value, context + ".referencedCallees", source);
+        final List<CalleeReference> refs = new ArrayList<>(raw.size());
+        for (int i = 0; i < raw.size(); i++) {
+            final String itemPath = context + ".referencedCallees[" + i + "]";
+            final Map<String, Object> obj = asObject(raw.get(i), itemPath, source);
+            final String owner =
+                    validateReferenceSyntax(requireString(obj, "owner", source), itemPath + ".owner", source);
+            final String method =
+                    validateReferenceSyntax(requireString(obj, "method", source), itemPath + ".method", source);
+            final String descriptor =
+                    validateReferenceSyntax(requireString(obj, "descriptor", source), itemPath + ".descriptor", source);
+            refs.add(new CalleeReference(owner, method, descriptor));
+        }
+        return refs;
     }
 
     private static Map<String, Integer> parseHostSlots(final Object value, final String context, final String source) {

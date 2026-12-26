@@ -231,6 +231,17 @@ final class BytecodeContractJarVerifier {
                                     + (expectedDescriptor != null ? expectedDescriptor : "(*)");
                             recordMissing(missingByKey, fileName, methodKey, detail, version);
                         } else if (concreteDescriptor) {
+                            verifyMethodAccess(
+                                    inventory,
+                                    members,
+                                    owner,
+                                    methodName,
+                                    descriptor,
+                                    resolved,
+                                    fileName,
+                                    methodKey,
+                                    version,
+                                    missingByKey);
                             verifyMethodLocalSlots(
                                     inventory,
                                     owner,
@@ -245,6 +256,7 @@ final class BytecodeContractJarVerifier {
                     } else if (!hasAnyMethodWithDescriptor(members, descriptor)) {
                         recordMissing(missingByKey, fileName, methodKey, owner + ".*" + descriptor, version);
                     }
+                    verifyReferencedMembers(inventory, resolved, fileName, methodKey, version, missingByKey);
                 }
             }
         }
@@ -336,6 +348,117 @@ final class BytecodeContractJarVerifier {
             }
         }
         return false;
+    }
+
+    private static void verifyMethodAccess(
+            final HostTableJarVerifier.JarInventory inventory,
+            final HostTableJarVerifier.ClassMembers members,
+            final String owner,
+            final String methodName,
+            final String descriptor,
+            final BytecodeContractTable.MethodContract resolved,
+            final String fileName,
+            final String methodKey,
+            final String version,
+            final Map<MissingKey, List<String>> missingByKey)
+            throws IOException {
+        if (resolved.requiredAccess().isEmpty() && resolved.forbiddenAccess().isEmpty()) {
+            return;
+        }
+        Integer actualAccess = members.methodAccess(methodName, descriptor);
+        if (actualAccess == null) {
+            final HostTableJarVerifier.MethodLocalLayout layout =
+                    inventory.readMethodLocalLayout(owner, methodName, descriptor);
+            if (layout != null) {
+                actualAccess = layout.access();
+            }
+        }
+        if (actualAccess == null) {
+            return;
+        }
+        final String methodSig = owner + "." + methodName + descriptor;
+        for (final String required : resolved.requiredAccess()) {
+            final int bit = BytecodeContractTable.accessFlagBit(required);
+            if ((actualAccess & bit) == 0) {
+                recordMissing(
+                        missingByKey,
+                        fileName,
+                        methodKey,
+                        methodSig + " missing required access flag '" + required + "' (actual=0x"
+                                + Integer.toHexString(actualAccess) + ")",
+                        version);
+            }
+        }
+        for (final String forbidden : resolved.forbiddenAccess()) {
+            final int bit = BytecodeContractTable.accessFlagBit(forbidden);
+            if ((actualAccess & bit) != 0) {
+                recordMissing(
+                        missingByKey,
+                        fileName,
+                        methodKey,
+                        methodSig + " has forbidden access flag '" + forbidden + "' (actual=0x"
+                                + Integer.toHexString(actualAccess) + ")",
+                        version);
+            }
+        }
+    }
+
+    private static void verifyReferencedMembers(
+            final HostTableJarVerifier.JarInventory inventory,
+            final BytecodeContractTable.MethodContract resolved,
+            final String fileName,
+            final String methodKey,
+            final String version,
+            final Map<MissingKey, List<String>> missingByKey)
+            throws IOException {
+        for (final BytecodeContractTable.FieldReference field : resolved.referencedFields()) {
+            final String owner = field.owner().replace('.', '/');
+            if (!isHostOwner(owner)) {
+                continue;
+            }
+            if (!inventory.classes().contains(owner)) {
+                recordMissing(
+                        missingByKey,
+                        fileName,
+                        methodKey,
+                        "referencedField " + owner + "." + field.name() + ":" + field.descriptor() + " (owner missing)",
+                        version);
+                continue;
+            }
+            final HostTableJarVerifier.ClassMembers refMembers = inventory.readMembers(owner);
+            if (refMembers == null || !refMembers.hasField(field.name(), field.descriptor())) {
+                recordMissing(
+                        missingByKey,
+                        fileName,
+                        methodKey,
+                        "referencedField " + owner + "." + field.name() + ":" + field.descriptor(),
+                        version);
+            }
+        }
+        for (final BytecodeContractTable.CalleeReference callee : resolved.referencedCallees()) {
+            final String owner = callee.owner().replace('.', '/');
+            if (!isHostOwner(owner)) {
+                continue;
+            }
+            if (!inventory.classes().contains(owner)) {
+                recordMissing(
+                        missingByKey,
+                        fileName,
+                        methodKey,
+                        "referencedCallee " + owner + "." + callee.method() + callee.descriptor() + " (owner missing)",
+                        version);
+                continue;
+            }
+            final HostTableJarVerifier.ClassMembers refMembers = inventory.readMembers(owner);
+            if (refMembers == null || !refMembers.hasMethod(callee.method(), callee.descriptor())) {
+                recordMissing(
+                        missingByKey,
+                        fileName,
+                        methodKey,
+                        "referencedCallee " + owner + "." + callee.method() + callee.descriptor(),
+                        version);
+            }
+        }
     }
 
     private static void verifyMethodLocalSlots(

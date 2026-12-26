@@ -1,0 +1,41 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "file-chooser-history",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
+  "methods": {
+    "dialogSave": {
+      "owner": "com/live2d/ui/window/n",
+      "method": "c",
+      "descriptor": "(Lcom/live2d/ui/window/V;)Ljava/io/File;",
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "descriptor": "(Lcom/live2d/ui/window/Y;)Ljava/io/File;"
+        },
+        "5.0.03..5.2.03": {
+          "descriptor": "(Lcom/live2d/ui/window/X;)Ljava/io/File;"
+        }
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "genericSave": {
+      "owner": "com/live2d/ui/window/n",
+      "method": "a",
+      "descriptor": "(Ljava/awt/Component;Z)Ljava/io/File;",
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.filechooser.FileChooserHistoryNativeMethodTransformer",
+    "description": "Reviewed native file-chooser save-dialog contracts across Cubism 5.0.00-5.3.05."
+  }
+}
