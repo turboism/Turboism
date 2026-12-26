@@ -22,6 +22,14 @@ public record EditorCommandSliceRecords(
     private static final EditorCommandSliceRecords EMPTY =
             new EditorCommandSliceRecords(Optional.empty(), Optional.empty(), Optional.empty(), Optional.empty());
 
+    /**
+     * Validates that none of the optional record-path holders are {@code null}.
+     *
+     * @param modeling optional verification record for {@code editor-command-modeling}
+     * @param animation optional verification record for {@code editor-command-animation}
+     * @param export optional verification record for {@code editor-command-export}
+     * @param extended optional verification record for {@code editor-command-extended}
+     */
     public EditorCommandSliceRecords {
         modeling = Objects.requireNonNull(modeling, "modeling");
         animation = Objects.requireNonNull(animation, "animation");

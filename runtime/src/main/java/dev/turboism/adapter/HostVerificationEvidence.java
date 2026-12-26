@@ -34,7 +34,24 @@ public record HostVerificationEvidence(
         Optional<Slice> editorCommandAnimation,
         Optional<Slice> editorCommandExport,
         Optional<Slice> editorCommandExtended) {
-    /** Compatibility constructor for evidence created before the four domain command slices. */
+    /**
+     * Compatibility constructor for evidence created before the four domain command slices.
+     *
+     * @param projectWorkspace verified project workspace slice
+     * @param clipMask optional verified clip-mask slice
+     * @param editorModel optional verified editor-model slice
+     * @param coreRuntime optional verified core-runtime slice
+     * @param mainToolbar optional verified main-toolbar slice
+     * @param embeddedPanel optional verified embedded-panel slice
+     * @param topMenu optional verified top-menu slice
+     * @param boundingBoxOverlayButton optional verified bounding-box overlay button slice
+     * @param workspaceControl optional verified workspace-control slice
+     * @param statusBar optional verified status-bar slice
+     * @param autoBackup optional verified auto-backup slice
+     * @param editorFileCommands optional verified editor file-commands slice
+     * @param controlAppearance optional verified control-appearance slice
+     * @param externalAppIntegration optional verified external-app-integration slice
+     */
     public HostVerificationEvidence(
             final Slice projectWorkspace,
             final Optional<Slice> clipMask,
