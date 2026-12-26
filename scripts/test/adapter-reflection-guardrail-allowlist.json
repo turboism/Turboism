@@ -1,4 +1,190 @@
 {
-  "description": "Explicitly audited legacy files under runtime/src/main/java/dev/turboism/adapter/cubism/ temporarily permitted to bypass dev.turboism.core.reflect (direct native reflection, hand-rolled ClassValue/WeakHashMap reflection caches, direct System.getProperties() slot access, or private extends ClassLoader subclasses). All cubism adapter files have been migrated, so this baseline is held at zero. Any temporary entry must shrink or be removed once migrated; stale or underutilized entries fail closed in checkCodeQuality.",
-  "entries": { }
+  "description": "Repo-wide reflection convergence ratchet baseline across all PRODUCTION_ROOTS and PLUGIN_ROOT (excluding runtime/src/main/java/dev/turboism/core/reflect/). runtime/src/main/java/dev/turboism/adapter/cubism/ is strictly held at zero exemptions. Legacy non-adapter/cubism files and explicit architectural boundaries (such as plugin modules isolated to the public SDK and PluginParentBoundary) are pinned to exact maxOccurrences; any new violation or stale/underutilized ceiling fails closed in checkCodeQuality.",
+  "entries": {
+    "bootstrap/src/main/java/dev/turboism/bootstrap/HookManifest.java": {
+      "category": "legacy-direct-reflection",
+      "maxOccurrences": 1,
+      "rationale": "Legacy bootstrap direct getDeclaredConstructor call; pending migration to dev.turboism.core.reflect.ReflectAccess."
+    },
+    "bootstrap/src/main/java/dev/turboism/bootstrap/NativeOptimizationPolicy.java": {
+      "category": "legacy-sys-properties-slot",
+      "maxOccurrences": 3,
+      "rationale": "Legacy bootstrap System.getProperties() slot access; pending migration to dev.turboism.core.reflect.HostSlotRegistry."
+    },
+    "bootstrap/src/main/java/dev/turboism/bootstrap/VerifiedMatrixScratchInstaller.java": {
+      "category": "legacy-reflection-mixed",
+      "maxOccurrences": 19,
+      "rationale": "Legacy bootstrap direct getMethod calls and System.getProperties() slot access; pending migration to dev.turboism.core.reflect."
+    },
+    "bootstrap/src/main/java/dev/turboism/bootstrap/VerifiedSkippedFrameMeshSetupElisionInstaller.java": {
+      "category": "legacy-direct-reflection",
+      "maxOccurrences": 1,
+      "rationale": "Legacy bootstrap direct getMethod call; pending migration to dev.turboism.core.reflect.ReflectAccess."
+    },
+    "bootstrap/src/main/java/dev/turboism/bootstrap/VerifiedWarpPositionProjectionInstaller.java": {
+      "category": "legacy-direct-reflection",
+      "maxOccurrences": 11,
+      "rationale": "Legacy bootstrap direct getMethod calls; pending migration to dev.turboism.core.reflect.ReflectAccess."
+    },
+    "plugins/atlas-dalsoo-polygon/src/main/java/dev/turboism/plugin/atlasdalsoo/TextureAtlasDalsooPlugin.java": {
+      "category": "architecture-boundary",
+      "maxOccurrences": 10,
+      "rationale": "Plugin module built via turboism.plugin-conventions against the public SDK only; cannot depend on internal dev.turboism.core.reflect.HostSlotRegistry. Ratchet ceiling prevents further System.getProperties() expansion."
+    },
+    "runtime/src/main/java/dev/turboism/adapter/ui/OffCanvasBackgroundHostAccess.java": {
+      "category": "legacy-direct-reflection",
+      "maxOccurrences": 14,
+      "rationale": "Legacy adapter/ui direct reflection calls; pending migration to dev.turboism.core.reflect.ReflectAccess or ReflectHandles."
+    },
+    "runtime/src/main/java/dev/turboism/automesh/AutoMeshLivePlacement.java": {
+      "category": "legacy-direct-reflection",
+      "maxOccurrences": 2,
+      "rationale": "Legacy automesh direct reflection calls; pending migration to dev.turboism.core.reflect.ReflectAccess."
+    },
+    "runtime/src/main/java/dev/turboism/automesh/AutoMeshSelectorRow.java": {
+      "category": "legacy-direct-reflection",
+      "maxOccurrences": 5,
+      "rationale": "Legacy automesh direct reflection calls; pending migration to dev.turboism.core.reflect.ReflectAccess."
+    },
+    "runtime/src/main/java/dev/turboism/automesh/host/NativeAutoMeshBridge.java": {
+      "category": "legacy-sys-properties-slot",
+      "maxOccurrences": 1,
+      "rationale": "Legacy automesh host bridge System.getProperties() slot access; pending migration to dev.turboism.core.reflect.HostSlotRegistry."
+    },
+    "runtime/src/main/java/dev/turboism/core/event/EntrypointSubscriberCatalog.java": {
+      "category": "legacy-classvalue-cache",
+      "maxOccurrences": 2,
+      "rationale": "Legacy hand-rolled ClassValue cache in core/event; pending migration to dev.turboism.core.reflect.ReflectCaches.perClass."
+    },
+    "runtime/src/main/java/dev/turboism/core/event/EventSubscriberDescriptor.java": {
+      "category": "legacy-direct-reflection",
+      "maxOccurrences": 1,
+      "rationale": "Legacy direct getMethod call in core/event; pending migration to dev.turboism.core.reflect.ReflectAccess."
+    },
+    "runtime/src/main/java/dev/turboism/core/event/EventSubscriptionPermissionCatalog.java": {
+      "category": "legacy-classvalue-cache",
+      "maxOccurrences": 2,
+      "rationale": "Legacy hand-rolled ClassValue cache in core/event; pending migration to dev.turboism.core.reflect.ReflectCaches.perClass."
+    },
+    "runtime/src/main/java/dev/turboism/core/event/RuntimeEventContractCatalog.java": {
+      "category": "legacy-classvalue-cache",
+      "maxOccurrences": 4,
+      "rationale": "Legacy hand-rolled ClassValue caches in core/event; pending migration to dev.turboism.core.reflect.ReflectCaches.perClass."
+    },
+    "runtime/src/main/java/dev/turboism/exportsettings/NativeExportSettingsDialogBridge.java": {
+      "category": "legacy-sys-properties-slot",
+      "maxOccurrences": 1,
+      "rationale": "Legacy exportsettings System.getProperties() slot access; pending migration to dev.turboism.core.reflect.HostSlotRegistry."
+    },
+    "runtime/src/main/java/dev/turboism/kernel/CubismLoggerBridge.java": {
+      "category": "legacy-direct-reflection",
+      "maxOccurrences": 6,
+      "rationale": "Legacy kernel direct reflection calls; pending migration to dev.turboism.core.reflect.ReflectAccess."
+    },
+    "runtime/src/main/java/dev/turboism/kernel/PluginGenerationContent.java": {
+      "category": "legacy-direct-reflection",
+      "maxOccurrences": 2,
+      "rationale": "Legacy kernel direct getDeclaredConstructor calls; pending migration to dev.turboism.core.reflect.ReflectAccess."
+    },
+    "runtime/src/main/java/dev/turboism/kernel/PluginParentBoundary.java": {
+      "category": "architecture-boundary",
+      "maxOccurrences": 1,
+      "rationale": "Plugin classloader isolation boundary that must extend ClassLoader to enforce parent-delegation namespace filtering between plugins and runtime internals."
+    },
+    "runtime/src/main/java/dev/turboism/kernel/context/CubismEditorAvailabilityResolver.java": {
+      "category": "legacy-reflection-mixed",
+      "maxOccurrences": 3,
+      "rationale": "Legacy kernel/context ClassValue cache and direct getDeclaredMethod call; pending migration to dev.turboism.core.reflect."
+    },
+    "runtime/src/main/java/dev/turboism/kernel/context/SdkBoundaryProxy.java": {
+      "category": "legacy-reflection-mixed",
+      "maxOccurrences": 7,
+      "rationale": "Legacy kernel/context ClassValue caches and direct getMethod call; pending migration to dev.turboism.core.reflect."
+    },
+    "runtime/src/main/java/dev/turboism/kernel/context/SdkCarrierTraversal.java": {
+      "category": "legacy-classvalue-cache",
+      "maxOccurrences": 6,
+      "rationale": "Legacy kernel/context hand-rolled ClassValue caches; pending migration to dev.turboism.core.reflect.ReflectCaches.perClass."
+    },
+    "runtime/src/main/java/dev/turboism/mapping/verification/VerifiedMemberResolver.java": {
+      "category": "legacy-direct-reflection",
+      "maxOccurrences": 3,
+      "rationale": "Legacy mapping/verification direct reflection calls; pending migration to dev.turboism.core.reflect.ReflectAccess."
+    },
+    "runtime/src/main/java/dev/turboism/script/gateway/GatewayPermissionPolicy.java": {
+      "category": "legacy-classvalue-cache",
+      "maxOccurrences": 2,
+      "rationale": "Legacy script/gateway hand-rolled ClassValue cache; pending migration to dev.turboism.core.reflect.ReflectCaches.perClass."
+    },
+    "runtime/src/main/java/dev/turboism/script/gateway/PythonSdkGatewaySession.java": {
+      "category": "legacy-direct-reflection",
+      "maxOccurrences": 1,
+      "rationale": "Legacy script/gateway direct getConstructor call; pending migration to dev.turboism.core.reflect.ReflectAccess."
+    },
+    "runtime/src/main/java/dev/turboism/script/shm/SharedMemoryArena.java": {
+      "category": "legacy-direct-reflection",
+      "maxOccurrences": 2,
+      "rationale": "Legacy script/shm direct reflection calls; pending migration to dev.turboism.core.reflect.ReflectAccess."
+    },
+    "runtime/src/main/java/dev/turboism/ui/appearance/EarlyThemeAppearanceBootstrap.java": {
+      "category": "legacy-direct-reflection",
+      "maxOccurrences": 2,
+      "rationale": "Legacy ui/appearance direct getMethod calls; pending migration to dev.turboism.core.reflect.ReflectAccess."
+    },
+    "runtime/src/main/java/dev/turboism/ui/appearance/LafReadinessRepair.java": {
+      "category": "legacy-direct-reflection",
+      "maxOccurrences": 1,
+      "rationale": "Legacy ui/appearance direct getMethod call; pending migration to dev.turboism.core.reflect.ReflectAccess."
+    },
+    "runtime/src/main/java/dev/turboism/ui/appearance/SwingFlatLafHostOperations.java": {
+      "category": "legacy-direct-reflection",
+      "maxOccurrences": 2,
+      "rationale": "Legacy ui/appearance direct getMethod calls; pending migration to dev.turboism.core.reflect.ReflectAccess."
+    },
+    "runtime/src/main/java/dev/turboism/ui/appearance/control/NativeBridgeMemberCache.java": {
+      "category": "legacy-classvalue-cache",
+      "maxOccurrences": 2,
+      "rationale": "Legacy ui/appearance/control hand-rolled ClassValue cache; pending migration to dev.turboism.core.reflect.ReflectCaches.perClass."
+    },
+    "runtime/src/main/java/dev/turboism/ui/context/NativeObjectContextMenuBridge.java": {
+      "category": "legacy-sys-properties-slot",
+      "maxOccurrences": 1,
+      "rationale": "Legacy ui/context System.getProperties() slot access; pending migration to dev.turboism.core.reflect.HostSlotRegistry."
+    },
+    "runtime/src/main/java/dev/turboism/ui/filter/PaletteFilterHostOperations.java": {
+      "category": "legacy-direct-reflection",
+      "maxOccurrences": 1,
+      "rationale": "Legacy ui/filter direct getDeclaredMethod call; pending migration to dev.turboism.core.reflect.ReflectAccess."
+    },
+    "runtime/src/main/java/dev/turboism/ui/overlay/NativeBoundingBoxOverlayButtonBridge.java": {
+      "category": "legacy-sys-properties-slot",
+      "maxOccurrences": 2,
+      "rationale": "Legacy ui/overlay System.getProperties() slot access; pending migration to dev.turboism.core.reflect.HostSlotRegistry."
+    },
+    "runtime/src/main/java/dev/turboism/ui/overlay/VerifiedBoundingBoxOverlayButtonHostOperations.java": {
+      "category": "legacy-direct-reflection",
+      "maxOccurrences": 2,
+      "rationale": "Legacy ui/overlay direct getMethod calls; pending migration to dev.turboism.core.reflect.ReflectAccess."
+    },
+    "runtime/src/main/java/dev/turboism/ui/panel/RecentProjectBoardHostOperations.java": {
+      "category": "legacy-direct-reflection",
+      "maxOccurrences": 1,
+      "rationale": "Legacy ui/panel direct getMethod call; pending migration to dev.turboism.core.reflect.ReflectAccess."
+    },
+    "runtime/src/main/java/dev/turboism/ui/panel/VerifiedEmbeddedPanelHostOperations.java": {
+      "category": "legacy-direct-reflection",
+      "maxOccurrences": 4,
+      "rationale": "Legacy ui/panel direct getMethod calls; pending migration to dev.turboism.core.reflect.ReflectAccess."
+    },
+    "runtime/src/main/java/dev/turboism/ui/table/SceneTableHostOperations.java": {
+      "category": "legacy-direct-reflection",
+      "maxOccurrences": 3,
+      "rationale": "Legacy ui/table direct reflection calls; pending migration to dev.turboism.core.reflect.ReflectAccess."
+    },
+    "runtime/src/main/java/dev/turboism/ui/table/SceneTableHostProfile.java": {
+      "category": "legacy-direct-reflection",
+      "maxOccurrences": 2,
+      "rationale": "Legacy ui/table direct reflection calls; pending migration to dev.turboism.core.reflect.ReflectAccess."
+    }
+  }
 }

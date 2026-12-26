@@ -2,6 +2,9 @@ package dev.turboism.shell;
 
 import dev.turboism.config.ProfileBundle;
 import dev.turboism.config.ProfileBundleService;
+import dev.turboism.config.RuntimeConfigKeys;
+import dev.turboism.config.optimization.Optimization;
+import dev.turboism.config.optimization.OptimizationCatalog;
 import dev.turboism.internal.core.CorePluginManagement;
 import dev.turboism.internal.core.KeybindingService;
 import dev.turboism.keybinding.KeybindingStore;
@@ -9,7 +12,6 @@ import dev.turboism.keybinding.RuntimeKeybindingService;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -18,13 +20,16 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
@@ -77,16 +82,46 @@ final class ProfileTransferController {
     private static final String DEFAULT_EXPORT_FILENAME = "turboism-profile.zip";
     private static final int PREVIEW_WIDTH = 640;
     private static final int PREVIEW_HEIGHT = 480;
-    private static final Color RESTART_BANNER_BG = new Color(0xFFF7E6);
-    private static final Color RESTART_BANNER_BORDER = new Color(0xE6B800);
-    private static final Color RESTART_BANNER_FG = new Color(0x664D03);
+    private static final String KEYBINDING_SCOPE_NATIVE_KEY = "keybindings.scope.native";
+    private static final String KEYBINDING_DISABLED_KEY = "keybindings.disabled";
+    private static final String BOUND_VALUE_PREFIX = "BOUND:";
+    private static final String DISABLED_VALUE = "DISABLED";
+    private static final Map<String, String> SETTING_KEY_LABELS = Map.ofEntries(
+            Map.entry(RuntimeConfigKeys.LOG_LEVEL, "settings.log-level"),
+            Map.entry(RuntimeConfigKeys.MAX_LOG_STORAGE_MIB, "settings.max-log-storage-mib"),
+            Map.entry(RuntimeConfigKeys.LOCALE, "settings.locale"),
+            Map.entry(RuntimeConfigKeys.USE_TEXT_ICON, "settings.use-text-icon"),
+            Map.entry(RuntimeConfigKeys.SAFE_MODE, "settings.safe-mode"),
+            Map.entry(RuntimeConfigKeys.REDUCE_AUTO_BACKUP, "settings.cubism-jvm.disable-auto-backup"),
+            Map.entry(
+                    RuntimeConfigKeys.HOOKS_STARTUP_PATH + "." + RuntimeConfigKeys.SKIP_UPDATE_CHECK,
+                    "settings.skip-update"),
+            Map.entry(
+                    RuntimeConfigKeys.HOOKS_STARTUP_PATH + "." + RuntimeConfigKeys.SKIP_SPLASH, "settings.skip-splash"),
+            Map.entry(
+                    RuntimeConfigKeys.HOOKS_STARTUP_PATH + "." + RuntimeConfigKeys.SKIP_INFORMATION,
+                    "settings.skip-information"),
+            Map.entry(
+                    RuntimeConfigKeys.HOOKS_STARTUP_PATH + "." + RuntimeConfigKeys.SEPARATE_EXPORT_SAVE_DIRECTORY,
+                    "settings.separate-export-save-directory"),
+            Map.entry(RuntimeConfigKeys.LAUNCHER_CUBISM_JVM_PATH, "settings.cubism-jvm"),
+            Map.entry(RuntimeConfigKeys.LAUNCHER_GC_PATH, "settings.cubism-jvm.gc"),
+            Map.entry(RuntimeConfigKeys.LAUNCHER_ZGC_PATH, "settings.cubism-jvm.gc.zgc"),
+            Map.entry(RuntimeConfigKeys.LAUNCHER_MEMORY_PROFILE_PATH, "settings.cubism-jvm.memory-profile"));
+
+    /** Tri-state user decision returned by the modal import conflict preview dialog. */
+    enum PreviewDecision {
+        APPLY,
+        CANCEL,
+        OPEN_PLUGIN_MARKET
+    }
 
     private final PluginLocalization i18n;
     private final CorePluginManagement plugins;
     private final KeybindingService keybindings;
     private final Optional<Path> homeDirectory;
     private final Runnable openPluginMarket;
-    private final Consumer<Window> onImportApplied;
+    private final BiConsumer<Window, Boolean> onImportApplied;
     private final Executor transferExecutor;
     private final BooleanSupplier isClosed;
     private final Consumer<Boolean> onBusyChanged;
@@ -99,7 +134,7 @@ final class ProfileTransferController {
 
         void showError(Window owner, String title, String message);
 
-        boolean confirmImportPreview(Window owner, ProfileBundle.ImportPreview preview);
+        PreviewDecision confirmImportPreview(Window owner, ProfileBundle.ImportPreview preview);
     }
 
     ProfileTransferController(
@@ -109,6 +144,29 @@ final class ProfileTransferController {
             final Optional<Path> homeDirectory,
             final Runnable openPluginMarket,
             final Consumer<Window> onImportApplied,
+            final Executor transferExecutor,
+            final BooleanSupplier isClosed,
+            final Consumer<Boolean> onBusyChanged) {
+        this(
+                i18n,
+                plugins,
+                keybindings,
+                homeDirectory,
+                openPluginMarket,
+                adaptImportCallback(onImportApplied),
+                transferExecutor,
+                isClosed,
+                onBusyChanged,
+                null);
+    }
+
+    ProfileTransferController(
+            final PluginLocalization i18n,
+            final CorePluginManagement plugins,
+            final KeybindingService keybindings,
+            final Optional<Path> homeDirectory,
+            final Runnable openPluginMarket,
+            final BiConsumer<Window, Boolean> onImportApplied,
             final Executor transferExecutor,
             final BooleanSupplier isClosed,
             final Consumer<Boolean> onBusyChanged) {
@@ -136,6 +194,30 @@ final class ProfileTransferController {
             final BooleanSupplier isClosed,
             final Consumer<Boolean> onBusyChanged,
             final DialogHost dialogHost) {
+        this(
+                i18n,
+                plugins,
+                keybindings,
+                homeDirectory,
+                openPluginMarket,
+                adaptImportCallback(onImportApplied),
+                transferExecutor,
+                isClosed,
+                onBusyChanged,
+                dialogHost);
+    }
+
+    ProfileTransferController(
+            final PluginLocalization i18n,
+            final CorePluginManagement plugins,
+            final KeybindingService keybindings,
+            final Optional<Path> homeDirectory,
+            final Runnable openPluginMarket,
+            final BiConsumer<Window, Boolean> onImportApplied,
+            final Executor transferExecutor,
+            final BooleanSupplier isClosed,
+            final Consumer<Boolean> onBusyChanged,
+            final DialogHost dialogHost) {
         this.i18n = Objects.requireNonNull(i18n, "i18n");
         this.plugins = Objects.requireNonNull(plugins, "plugins");
         this.keybindings = Objects.requireNonNull(keybindings, "keybindings");
@@ -146,6 +228,11 @@ final class ProfileTransferController {
         this.isClosed = Objects.requireNonNull(isClosed, "isClosed");
         this.onBusyChanged = Objects.requireNonNull(onBusyChanged, "onBusyChanged");
         this.dialogHost = dialogHost != null ? dialogHost : defaultDialogHost();
+    }
+
+    private static BiConsumer<Window, Boolean> adaptImportCallback(final Consumer<Window> callback) {
+        Objects.requireNonNull(callback, "onImportApplied");
+        return (owner, ignoredRestartRequired) -> callback.accept(owner);
     }
 
     private DialogHost defaultDialogHost() {
@@ -161,7 +248,7 @@ final class ProfileTransferController {
             }
 
             @Override
-            public boolean confirmImportPreview(final Window owner, final ProfileBundle.ImportPreview preview) {
+            public PreviewDecision confirmImportPreview(final Window owner, final ProfileBundle.ImportPreview preview) {
                 return showPreviewDialog(owner, preview);
             }
         };
@@ -333,6 +420,7 @@ final class ProfileTransferController {
     private void handlePreviewResultOnEdt(
             final Window owner, final ProfileBundle.ImportPreview preview, final Exception failure) {
         boolean handedOffToApply = false;
+        boolean openMarketAfterRelease = false;
         try {
             if (isClosed.getAsBoolean()) {
                 return;
@@ -343,20 +431,32 @@ final class ProfileTransferController {
                         dialogOwner, text(COMMON_TURBOISM_KEY), localizedFailureMessage(IMPORT_FAILED_KEY, failure));
                 return;
             }
-            final boolean accepted = dialogHost.confirmImportPreview(dialogOwner, preview);
-            if (!accepted || isClosed.getAsBoolean()) {
+            final PreviewDecision decision = dialogHost.confirmImportPreview(dialogOwner, preview);
+            if (isClosed.getAsBoolean()) {
                 return;
             }
-            try {
-                transferExecutor.execute(() -> runApplyOnWorker(owner, preview));
-                handedOffToApply = true;
-            } catch (RejectedExecutionException rejected) {
-                // Host closed or executor shut down between preview and apply; finally releases busy state silently.
+            if (decision == PreviewDecision.OPEN_PLUGIN_MARKET) {
+                openMarketAfterRelease = true;
+            } else if (decision == PreviewDecision.APPLY) {
+                try {
+                    transferExecutor.execute(() -> runApplyOnWorker(owner, preview));
+                    handedOffToApply = true;
+                } catch (RejectedExecutionException rejected) {
+                    // Host closed or executor shut down between preview and apply; finally releases busy state
+                    // silently.
+                }
             }
         } finally {
             if (!handedOffToApply) {
                 finishTransfer();
             }
+        }
+        if (openMarketAfterRelease && !isClosed.getAsBoolean()) {
+            CoreDialogs.onEdt(() -> {
+                if (!isClosed.getAsBoolean()) {
+                    openPluginMarket.run();
+                }
+            });
         }
     }
 
@@ -395,7 +495,7 @@ final class ProfileTransferController {
                         localizedFailureMessage(IMPORT_FAILED_KEY, failure));
                 return;
             }
-            onImportApplied.accept(owner);
+            onImportApplied.accept(owner, preview.restartRequired());
             dialogHost.showMessage(
                     resolveDialogOwner(owner),
                     text(COMMON_TURBOISM_KEY),
@@ -459,7 +559,7 @@ final class ProfileTransferController {
 
     /** Builds the conflict preview dialog (package-private for UI verification and screenshot tests). */
     JDialog createPreviewDialog(
-            final Window owner, final ProfileBundle.ImportPreview preview, final boolean[] accepted) {
+            final Window owner, final ProfileBundle.ImportPreview preview, final PreviewDecision[] decision) {
         final JDialog dialog = TurboismWindowFactory.dialog(owner, text(PREVIEW_TITLE_KEY), true);
         dialog.setLayout(new BorderLayout(0, 8));
         dialog.setSize(PREVIEW_WIDTH, PREVIEW_HEIGHT);
@@ -470,15 +570,16 @@ final class ProfileTransferController {
         content.setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
 
         if (preview.restartRequired()) {
+            final ShellThemeTokens.BadgeColors restartColors = ShellThemeTokens.hotReloadRestartBadge();
             final JPanel banner = new JPanel(new BorderLayout());
-            banner.setBackground(RESTART_BANNER_BG);
+            banner.setBackground(restartColors.background());
             banner.setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createLineBorder(RESTART_BANNER_BORDER),
+                    BorderFactory.createLineBorder(restartColors.border()),
                     BorderFactory.createEmptyBorder(8, 10, 8, 10)));
             final JLabel notice = new JLabel("<html><body style='width: 500px'>"
                     + escapeHtml(text(PREVIEW_RESTART_NOTICE_KEY))
                     + "</body></html>");
-            notice.setForeground(RESTART_BANNER_FG);
+            notice.setForeground(restartColors.foreground());
             notice.setFont(notice.getFont().deriveFont(Font.BOLD));
             banner.add(notice, BorderLayout.CENTER);
             content.add(banner, BorderLayout.NORTH);
@@ -497,7 +598,10 @@ final class ProfileTransferController {
         if (!preview.missingPlugins().isEmpty()) {
             final JPanel missingRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
             final JButton marketButton = new JButton(text(PREVIEW_OPEN_MARKET_KEY));
-            marketButton.addActionListener(ignored -> openPluginMarket.run());
+            marketButton.addActionListener(ignored -> {
+                decision[0] = PreviewDecision.OPEN_PLUGIN_MARKET;
+                dialog.setVisible(false);
+            });
             missingRow.add(marketButton);
             content.add(missingRow, BorderLayout.SOUTH);
         }
@@ -505,13 +609,13 @@ final class ProfileTransferController {
         final JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 8));
         final JButton cancelButton = new JButton(text(PREVIEW_CANCEL_KEY));
         cancelButton.addActionListener(ignored -> {
-            accepted[0] = false;
+            decision[0] = PreviewDecision.CANCEL;
             dialog.setVisible(false);
         });
         final JButton applyButton = new JButton(text(PREVIEW_APPLY_KEY));
         applyButton.setEnabled(preview.hasChanges());
         applyButton.addActionListener(ignored -> {
-            accepted[0] = true;
+            decision[0] = PreviewDecision.APPLY;
             dialog.setVisible(false);
         });
         footer.add(cancelButton);
@@ -538,7 +642,7 @@ final class ProfileTransferController {
                             + preview.settingChanges().size() + ")");
             for (ProfileBundle.SettingDiff diff : preview.settingChanges()) {
                 out.append("  • ")
-                        .append(diff.key())
+                        .append(localizeSettingKey(diff.key()))
                         .append(": ")
                         .append(displayValue(diff.currentValue()))
                         .append(" → ")
@@ -548,17 +652,18 @@ final class ProfileTransferController {
             out.append('\n');
         }
         if (!preview.keybindingChanges().isEmpty()) {
+            final KeybindingLabelResolver keybindingResolver = new KeybindingLabelResolver(preview);
             appendHeading(
                     out,
                     text(PREVIEW_SECTION_KEYBINDINGS_KEY) + " ("
                             + preview.keybindingChanges().size() + ")");
             for (ProfileBundle.KeybindingDiff diff : preview.keybindingChanges()) {
                 out.append("  • ")
-                        .append(diff.key())
+                        .append(keybindingResolver.resolve(diff.key()))
                         .append(": ")
-                        .append(displayValue(diff.currentValue()))
+                        .append(displayKeybindingValue(diff.currentValue()))
                         .append(" → ")
-                        .append(displayValue(diff.incomingValue()))
+                        .append(displayKeybindingValue(diff.incomingValue()))
                         .append('\n');
             }
             out.append('\n');
@@ -610,12 +715,31 @@ final class ProfileTransferController {
         return out.toString().trim();
     }
 
-    private boolean showPreviewDialog(final Window owner, final ProfileBundle.ImportPreview preview) {
-        final boolean[] accepted = {false};
-        final JDialog dialog = createPreviewDialog(owner, preview, accepted);
+    /** Resolves a portable runtime config key path to a localized user-facing label, or returns {@code rawKey}. */
+    String localizeSettingKey(final String rawKey) {
+        if (rawKey == null || rawKey.isBlank()) {
+            return "";
+        }
+        final String directI18nKey = SETTING_KEY_LABELS.get(rawKey);
+        if (directI18nKey != null) {
+            return resolveLocalizedOrFallback(directI18nKey, rawKey);
+        }
+        final String optimizationKey = rawKey.startsWith(RuntimeConfigKeys.LAUNCHER + ".")
+                ? rawKey.substring(RuntimeConfigKeys.LAUNCHER.length() + 1)
+                : rawKey;
+        final Optional<Optimization> optimization = OptimizationCatalog.byKey(optimizationKey);
+        if (optimization.isPresent() && !optimization.orElseThrow().labelKey().isBlank()) {
+            return resolveLocalizedOrFallback(optimization.orElseThrow().labelKey(), rawKey);
+        }
+        return rawKey;
+    }
+
+    private PreviewDecision showPreviewDialog(final Window owner, final ProfileBundle.ImportPreview preview) {
+        final PreviewDecision[] decision = {PreviewDecision.CANCEL};
+        final JDialog dialog = createPreviewDialog(owner, preview, decision);
         dialog.setVisible(true);
         dialog.dispose();
-        return accepted[0];
+        return decision[0];
     }
 
     private Path requireHome() {
@@ -682,6 +806,97 @@ final class ProfileTransferController {
 
     private String displayValue(final String value) {
         return value == null || value.isBlank() ? text(PREVIEW_UNSET_KEY) : value;
+    }
+
+    private String displayKeybindingValue(final String value) {
+        if (value == null || value.isBlank()) {
+            return text(PREVIEW_UNSET_KEY);
+        }
+        if (DISABLED_VALUE.equals(value)) {
+            return resolveLocalizedOrFallback(KEYBINDING_DISABLED_KEY, value);
+        }
+        if (value.startsWith(BOUND_VALUE_PREFIX) && value.length() > BOUND_VALUE_PREFIX.length()) {
+            return value.substring(BOUND_VALUE_PREFIX.length());
+        }
+        return value;
+    }
+
+    private String resolveLocalizedOrFallback(final String i18nKey, final String fallback) {
+        final String localized = text(i18nKey);
+        return localized == null || localized.isBlank() || localized.equals(i18nKey) ? fallback : localized;
+    }
+
+    private final class KeybindingLabelResolver {
+        private final Map<String, KeybindingService.Row> rowsById = new HashMap<>();
+        private final Map<String, KeybindingService.Row> pluginRowsByPair = new HashMap<>();
+        private final Map<String, String> pluginNamesById = new HashMap<>();
+        private final Map<String, String> customLabelsById = new HashMap<>();
+
+        private KeybindingLabelResolver(final ProfileBundle.ImportPreview preview) {
+            for (KeybindingService.Row row : keybindings.snapshot()) {
+                rowsById.put(row.id(), row);
+                if (row.scope() == KeybindingService.Scope.PLUGIN
+                        && !row.pluginId().isBlank()
+                        && !row.actionId().isBlank()) {
+                    pluginRowsByPair.put(row.pluginId() + "/" + row.actionId(), row);
+                }
+            }
+            for (CorePluginManagement.PluginInfo info : plugins.plugins()) {
+                if (!info.id().isBlank() && !info.name().isBlank()) {
+                    pluginNamesById.put(info.id(), info.name());
+                }
+            }
+            for (ProfileBundle.CustomNativeEntry custom :
+                    preview.bundle().keybindings().customs()) {
+                if (!custom.id().isBlank() && !custom.label().isBlank()) {
+                    customLabelsById.put(custom.id(), custom.label());
+                }
+            }
+        }
+
+        private String resolve(final String rawKey) {
+            if (rawKey == null || rawKey.isBlank()) {
+                return "";
+            }
+            if (rawKey.startsWith("plugin:")) {
+                final String target = rawKey.substring("plugin:".length());
+                final KeybindingService.Row row = pluginRowsByPair.get(target);
+                if (row != null && !row.label().isBlank()) {
+                    return row.owner().isBlank() ? row.label() : row.owner() + " / " + row.label();
+                }
+                final int slash = target.indexOf('/');
+                if (slash > 0 && slash < target.length() - 1) {
+                    final String pluginId = target.substring(0, slash);
+                    final String actionId = target.substring(slash + 1);
+                    final String pluginName = pluginNamesById.get(pluginId);
+                    if (pluginName != null) {
+                        return pluginName + " / " + actionId;
+                    }
+                }
+                return rawKey;
+            }
+            if (rawKey.startsWith("native:") || rawKey.startsWith("nativeKey:")) {
+                final String rowId = rawKey.substring(rawKey.indexOf(':') + 1);
+                final KeybindingService.Row row = rowsById.get(rowId);
+                if (row != null && !row.label().isBlank()) {
+                    final String scopeLabel = resolveLocalizedOrFallback(KEYBINDING_SCOPE_NATIVE_KEY, "Native");
+                    return scopeLabel + " / " + row.label();
+                }
+                return rawKey;
+            }
+            if (rawKey.startsWith("custom:")) {
+                final String customId = rawKey.substring("custom:".length());
+                final KeybindingService.Row row = rowsById.get(customId);
+                final String label =
+                        row != null && !row.label().isBlank() ? row.label() : customLabelsById.get(customId);
+                if (label != null && !label.isBlank()) {
+                    final String scopeLabel = resolveLocalizedOrFallback(KEYBINDING_SCOPE_NATIVE_KEY, "Native");
+                    return scopeLabel + " / " + label;
+                }
+                return rawKey;
+            }
+            return rawKey;
+        }
     }
 
     private static void appendHeading(final StringBuilder out, final String heading) {

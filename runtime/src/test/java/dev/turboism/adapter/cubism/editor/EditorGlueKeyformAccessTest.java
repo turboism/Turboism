@@ -40,7 +40,7 @@ final class EditorGlueKeyformAccessTest {
         final var source = new FakeGlueSource();
         final var resolver = resolver("5.3.04", null);
         final var writeCalls = new AtomicInteger();
-        final EditorGlueKeyformAccess.Writer writer = (form, prop, label, mutation, applied, comp, restored) -> {
+        final EditorKeyformWriter writer = (form, prop, label, mutation, applied, comp, restored) -> {
             writeCalls.incrementAndGet();
             try {
                 mutation.run();
