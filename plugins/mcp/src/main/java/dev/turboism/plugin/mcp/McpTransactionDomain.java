@@ -10,6 +10,7 @@ import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -35,9 +36,43 @@ final class McpTransactionDomain {
     static final Set<McpOperationEffect> ALLOWED_EFFECTS =
             Set.of(McpOperationEffect.READ, McpOperationEffect.UNDOABLE_WRITE);
     private static final ThreadLocal<Boolean> IN_TRANSACTION = ThreadLocal.withInitial(() -> Boolean.FALSE);
+    private static final ThreadLocal<Boolean> IN_DRY_RUN = ThreadLocal.withInitial(() -> Boolean.FALSE);
 
     static boolean isInTransaction() {
         return Boolean.TRUE.equals(IN_TRANSACTION.get());
+    }
+
+    static boolean isInDryRun() {
+        return Boolean.TRUE.equals(IN_DRY_RUN.get());
+    }
+
+    static <T> AuthoringTransactionResult<T> executeOrJoin(
+            final AuthoringTransactionService transactions,
+            final AuthoringTransactionOptions options,
+            final AuthoringTransactionWork<T> action) {
+        Objects.requireNonNull(options, "options");
+        Objects.requireNonNull(action, "action");
+        if (!isInTransaction()) {
+            return Objects.requireNonNull(transactions, "transactions").execute(options, action);
+        }
+        final AuthoringTransactionReceipt joinedReceipt = new AuthoringTransactionReceipt(
+                "joined",
+                options.label(),
+                HistorySnapshot.unavailable(),
+                HistorySnapshot.unavailable(),
+                Optional.of("joined"));
+        try {
+            final T value = action.run();
+            return AuthoringTransactionResult.committed(value, joinedReceipt);
+        } catch (Exception failure) {
+            final AuthoringTransactionReceipt failedReceipt = new AuthoringTransactionReceipt(
+                    "joined",
+                    options.label(),
+                    HistorySnapshot.unavailable(),
+                    HistorySnapshot.unavailable(),
+                    Optional.empty());
+            return AuthoringTransactionResult.rolledBack(failedReceipt, "mcp.transaction.joined_step_failed");
+        }
     }
 
     private final ToolSource tools;
@@ -148,6 +183,19 @@ final class McpTransactionDomain {
 
     static List<StepPlan> parseSteps(
             final ToolSource tools, final Object rawSteps, final List<StepPlan> existingSteps) {
+        return parseSteps(tools, rawSteps, existingSteps, ALLOWED_EFFECTS);
+    }
+
+    static List<StepPlan> parseReadOnlySteps(
+            final ToolSource tools, final Object rawSteps, final List<StepPlan> existingSteps) {
+        return parseSteps(tools, rawSteps, existingSteps, Set.of(McpOperationEffect.READ));
+    }
+
+    private static List<StepPlan> parseSteps(
+            final ToolSource tools,
+            final Object rawSteps,
+            final List<StepPlan> existingSteps,
+            final Set<McpOperationEffect> allowedEffects) {
         if (!(rawSteps instanceof List<?> list) || list.isEmpty() || existingSteps.size() + list.size() > MAX_STEPS) {
             throw rejectedRequest("mcp.transaction.invalid_request");
         }
@@ -175,7 +223,7 @@ final class McpTransactionDomain {
                     step.containsKey("arguments") ? stringKeyedMap(requiredMap(step.get("arguments"))) : Map.of();
             if (!descriptor.transactionEligible()
                     || !descriptor.operationSupportTransactionEligible(childArguments)
-                    || !ALLOWED_EFFECTS.contains(descriptor.effect())) {
+                    || !allowedEffects.contains(descriptor.effect())) {
                 throw rejectedRequest("mcp.transaction.tool_not_eligible");
             }
             requireDepth(childArguments);
@@ -203,14 +251,35 @@ final class McpTransactionDomain {
         final Boolean previous = IN_TRANSACTION.get();
         IN_TRANSACTION.set(Boolean.TRUE);
         try {
-            return runStepsInternal(tools, plans, executed);
+            return runStepsInternal(tools, plans, executed, null);
         } finally {
             IN_TRANSACTION.set(previous);
         }
     }
 
+    static List<Map<String, Object>> runDryRunSteps(
+            final ToolSource tools,
+            final List<StepPlan> plans,
+            final List<Map<String, Object>> executed,
+            final List<Map<String, Object>> imageContents)
+            throws Exception {
+        final Boolean previousTx = IN_TRANSACTION.get();
+        final Boolean previousDryRun = IN_DRY_RUN.get();
+        IN_TRANSACTION.set(Boolean.TRUE);
+        IN_DRY_RUN.set(Boolean.TRUE);
+        try {
+            return runStepsInternal(tools, plans, executed, imageContents);
+        } finally {
+            IN_DRY_RUN.set(previousDryRun);
+            IN_TRANSACTION.set(previousTx);
+        }
+    }
+
     private static List<Map<String, Object>> runStepsInternal(
-            final ToolSource tools, final List<StepPlan> plans, final List<Map<String, Object>> executed)
+            final ToolSource tools,
+            final List<StepPlan> plans,
+            final List<Map<String, Object>> executed,
+            final List<Map<String, Object>> imageContents)
             throws Exception {
         final Map<String, Map<String, Object>> outputs = new LinkedHashMap<>();
         for (StepPlan plan : plans) {
@@ -263,6 +332,13 @@ final class McpTransactionDomain {
             if (!Boolean.TRUE.equals(output.get("ok"))) {
                 executed.add(stepOutput(plan, output, "mcp.transaction.step_failed"));
                 throw new StepFailed(plan.id(), null);
+            }
+            if (imageContents != null && childEnvelope.get("content") instanceof List<?> blocks) {
+                for (Object block : blocks) {
+                    if (block instanceof Map<?, ?> blockMap && "image".equals(blockMap.get("type"))) {
+                        imageContents.add(immutableCopyMap(stringKeyedMap(blockMap)));
+                    }
+                }
             }
             executed.add(stepOutput(plan, output, null));
         }
@@ -661,6 +737,7 @@ final class McpTransactionDomain {
         return false;
     }
 
+    // deepCopy preserves Map<String, Object> structure for map inputs.
     @SuppressWarnings("unchecked")
     private static Map<String, Object> immutableCopyMap(final Map<String, Object> map) {
         return (Map<String, Object>) deepCopy(map);
@@ -765,6 +842,7 @@ final class McpTransactionDomain {
         }
 
         @Override
+        // Registered MCP tool descriptor schema maps always have String keys.
         @SuppressWarnings("unchecked")
         public Optional<ToolDescriptor> descriptor(final String name) {
             final McpRegisteredTool registration;

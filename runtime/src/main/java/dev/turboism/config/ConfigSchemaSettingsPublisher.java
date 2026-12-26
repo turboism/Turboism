@@ -250,6 +250,7 @@ final class ConfigSchemaSettingsPublisher implements AutoCloseable {
         return parsed;
     }
 
+    // defaultValue instanceof Enum<?> guarantees declaring class is an Enum for Enum.valueOf.
     @SuppressWarnings({"rawtypes", "unchecked"})
     private static Enum enumValue(final ConfigKey<?> key, final String value) {
         if (!(key.defaultValue() instanceof Enum<?> defaultValue)) {
@@ -262,21 +263,25 @@ final class ConfigSchemaSettingsPublisher implements AutoCloseable {
         }
     }
 
+    // Caller dispatches on validated Boolean config schema type before narrowing key.
     @SuppressWarnings("unchecked")
     private static ConfigKey<Boolean> booleanKey(final ConfigKey<?> key) {
         return (ConfigKey<Boolean>) key;
     }
 
+    // Caller dispatches on validated String config schema type before narrowing key.
     @SuppressWarnings("unchecked")
     private static ConfigKey<String> stringKey(final ConfigKey<?> key) {
         return (ConfigKey<String>) key;
     }
 
+    // Caller dispatches on validated Integer config schema type before narrowing key.
     @SuppressWarnings("unchecked")
     private static ConfigKey<Integer> integerKey(final ConfigKey<?> key) {
         return (ConfigKey<Integer>) key;
     }
 
+    // Caller dispatches on validated Enum config schema type before narrowing key.
     @SuppressWarnings({"rawtypes", "unchecked"})
     private static ConfigKey<Enum> enumKey(final ConfigKey<?> key) {
         return (ConfigKey) key;

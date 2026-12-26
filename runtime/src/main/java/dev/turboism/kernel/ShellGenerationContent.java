@@ -1,5 +1,6 @@
 package dev.turboism.kernel;
 
+import dev.turboism.core.descriptor.ShellManifest;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.core.ShellAdmission;
 import dev.turboism.internal.core.ShellHandle;

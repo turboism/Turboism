@@ -120,19 +120,15 @@ final class McpParameterInterpolationSchemas {
                         entry("modelId", id()),
                         entry("operations", nonEmptyBoundedArray(op, MAX_APPLY_OPERATIONS))),
                 List.of("operations"));
-        final Map<String, Object> output = linked(
-                entry("type", "object"),
-                entry(
-                        "properties",
-                        properties(
-                                entry("ok", booleanSchema()),
-                                entry("error", stringSchema()),
-                                entry("message", stringSchema()),
-                                entry("appliedCount", nonNegativeInteger()),
-                                entry("transactionOutcome", stringSchema()),
-                                entry("state", Map.of("type", "object", "additionalProperties", true)))),
-                entry("required", List.of("ok")),
-                entry("additionalProperties", true));
+        final Map<String, Object> output = object(
+                properties(
+                        entry("ok", booleanSchema()),
+                        entry("error", stringSchema()),
+                        entry("message", stringSchema()),
+                        entry("appliedCount", nonNegativeInteger()),
+                        entry("transactionOutcome", stringSchema()),
+                        entry("state", authoringState())),
+                List.of("ok"));
         return linked(
                 entry("name", McpParameterInterpolationDomain.APPLY),
                 entry("title", "Batch author parameter interpolation"),

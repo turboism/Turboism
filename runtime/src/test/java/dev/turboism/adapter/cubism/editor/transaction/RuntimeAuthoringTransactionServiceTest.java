@@ -113,6 +113,35 @@ final class RuntimeAuthoringTransactionServiceTest {
     }
 
     @Test
+    void executeDryRunDispatchesOnEdtEvaluatesAndUnconditionallyRollsBack() {
+        assertFalse(SwingUtilities.isEventDispatchThread());
+        final RecordingHost host = new RecordingHost();
+        final EditorAuthoringTransactionCoordinator coordinator = new EditorAuthoringTransactionCoordinator(host);
+        final AtomicBoolean workOnEdt = new AtomicBoolean();
+        final RuntimeAuthoringTransactionService service =
+                new RuntimeAuthoringTransactionService(coordinator, () -> Optional.of(bindingOnCurrentThread()));
+        final AtomicInteger value = new AtomicInteger();
+
+        final AuthoringTransactionResult<Integer> result =
+                service.executeDryRun(AuthoringTransactionOptions.of("EDT dry-run"), () -> {
+                    workOnEdt.set(SwingUtilities.isEventDispatchThread());
+                    coordinator.mutate(bindingOnCurrentThread(), contribution(value));
+                    return value.get();
+                });
+
+        assertEquals(AuthoringTransactionOutcome.NO_CHANGE, result.outcome());
+        assertTrue(result.successful());
+        assertEquals(Optional.of(1), result.value(), "dry-run must return evaluated result from mutated state");
+        assertTrue(workOnEdt.get(), "dry-run callback must execute on the Swing EDT");
+        assertEquals(0, host.offEdtCalls.get(), "all host calls must execute on the Swing EDT");
+        assertEquals(0, value.get(), "dry-run must restore pre-transaction value");
+        assertEquals(0, host.commitCount, "dry-run must commit zero Undo entries");
+        assertEquals(1, host.abortCount);
+        assertEquals(0, host.groupUndoCount);
+        assertTrue(host.history().entries().isEmpty());
+    }
+
+    @Test
     void sourceBatchFlushesOnCallbackFailureAndRejectsNestedAndUnscopedUse() {
         final var coordinator = new EditorAuthoringTransactionCoordinator(new ReadOnlyHost());
         final var service =

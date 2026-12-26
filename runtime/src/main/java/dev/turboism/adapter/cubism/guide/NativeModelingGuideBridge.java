@@ -131,6 +131,7 @@ public final class NativeModelingGuideBridge {
      * <p>Stack order from the woven call site is drawer, start, end, color, width, depth, flags,
      * defaults, owner, guide.</p>
      */
+    // Invoked by bytecode-instrumented Cubism modeling guide rendering hooks.
     @SuppressWarnings("unused")
     public static void guideLineDraw(
             final Object drawer,
@@ -262,6 +263,7 @@ public final class NativeModelingGuideBridge {
             invoke(point, VECTOR_Y_SETTER, bestPoint.y());
             final Object snapGuids = invoke(view, SNAP_GUIDES_GETTER);
             if (snapGuids instanceof Collection<?> collection) {
+                // instanceof Collection<?> verifies the host snap-guide collection before narrowing.
                 @SuppressWarnings("unchecked")
                 final Collection<Object> guidesSet = (Collection<Object>) collection;
                 guidesSet.clear();

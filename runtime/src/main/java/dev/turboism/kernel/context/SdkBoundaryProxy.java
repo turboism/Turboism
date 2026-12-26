@@ -413,14 +413,14 @@ public final class SdkBoundaryProxy {
                 if (baseGate != null && result instanceof Registration registration) {
                     result = baseGate.adopt(registration);
                 }
+                if (narrowing != null && dispatch.pluginServiceDirectoryInstalled && result instanceof Set<?> rawSet) {
+                    return filterInstalledServices(rawSet, narrowing);
+                }
                 if (narrowing != null
                         && dispatch.pluginContextNoArg
                         && "eventBus".equals(method.getName())
                         && result instanceof EventBus eventBus) {
                     result = narrowing.narrowEventBus(eventBus);
-                }
-                if (narrowing != null && dispatch.pluginServiceDirectoryInstalled && result instanceof Set<?> rawSet) {
-                    return filterInstalledServices(rawSet, narrowing);
                 }
                 return wrapInvocationResult(dispatch, method, arguments, result);
             } finally {

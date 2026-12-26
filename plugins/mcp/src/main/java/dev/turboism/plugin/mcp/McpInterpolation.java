@@ -52,6 +52,7 @@ final class McpInterpolation {
     McpRenderDomain.Crop crop;
     private boolean knownBindings = true;
 
+    // Schema-validated MCP sampling and region arguments are Map<String, Object>.
     @SuppressWarnings("unchecked")
     void prepare(Map<String, Object> args, McpSoftwarePoseEvaluator.ModelPoseSnapshot snapshot) {
         var sampling = (Map<String, Object>) args.getOrDefault(SAMPLE, Map.of());

@@ -23,21 +23,21 @@
     "reason": "Read-only shared typed request and full stored-state/parent/history CAS preflight. Bounded per-object native-space diff and before/expected-after hashes, no setter, transaction service lookup, operation reservation or snapshot invalidation. Rejects admitted operation IDs. Does not admit live writes/Undo or evaluate geometry/artistic quality; actual write must recheck CAS and permissions."
   }, {
     "semanticCapability": "cubism.model.authoring.ordinary-stored-batch",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.keyforms.write",
     "operation": "ordinary_stored_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Closed ArtMesh positions/draw-order/ordinary-opacity sparse values and Warp/Rotation batch with full stored snapshot CAS and parent identity checks, all-target preflight, own AuthoringTransactionService scope, exact readback and session-bound operation result retention. Stored ordinary opacity requires a known expected value, 0..1 input, independent native opacity selector admission, and retained target vertices within existing budgets. SDK Runtime admits exact-host write/Undo selectors; simulated MCP tests are not real-host Undo or modeling acceptance. Does not classify entire SDK owners or admit default/shared/Morph/topology edits."
   }, {
     "semanticCapability": "cubism.model.authoring.clip-mask-batch",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.masks.write",
     "operation": "clip_mask_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Conditional nonempty ArtMesh mask/inversion batch in an own SDK transaction. Session-issued full mask dependency state with source GUID/parent/history CAS before and inside transaction, full scoped readback, bounded retention and operation result recovery. Exact native clip-mask/Undo admission remains authoritative; no clearing, generic properties or real-host visual acceptance."
@@ -63,11 +63,11 @@
     "reason": "Session-bound immutable stored authoring pages retaining full native SDK snapshot, GUID axes/cells/forms, parent identities and byte limits. ArtMesh mesh_form.opacity is the finite native stored value when independently admitted, null when unknown; retained in full CAS and preserved by position/draw-order planners and writers. The read endpoint performs no opacity writes, clamping, evaluated-opacity substitution or absolute Morph interpretation; ordinary opacity writing is separately admitted through the closed values batch. Per-form eligibility reuses ordinary writer grid rules, not write admission: hostWriteAdmission remains UNPROVEN. Separate SDK support observations report reviewed-host/write-history-selector/coordinator/permission metadata and immutable closed per-operation selector checks (ArtMesh opacity independently); missing operation entries mean UNKNOWN, not admitted or unavailable; UNKNOWN on legacy runtimes, never an applied-write promise. Runtime exact-host admission remains authoritative. This scoped semantic row does not classify the entire SDK owner or claim writes/evaluated geometry/real-host readiness."
   }, {
     "semanticCapability": "cubism.model.authoring.source-properties-batch",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Closed source visibility/lock for ArtMesh/Warp/Rotation and ArtMesh culling only. Session-issued full stored-state/GUID/parent/history and supported-property CAS before and inside own SDK transaction, full target-native/property readback and retained result recovery. No current-form opacity/colors, automatic unlock, ancestor or Part edits. Runtime exact-native property/Undo authorization remains authoritative; no real-host/visual acceptance."
@@ -5362,6 +5362,26 @@
     "supportedVersions": [ ],
     "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#textStyle()Ljava/util/Optional;",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "READ",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas. Text track typography, color, and stroke styling is projected as the textStyle member of turboism.animation.read track output (operation animation_timeline_read) after the runtime model.animationTrack.textStyle permission check; there is no dedicated tool."
+  }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#setTextStyle(Ldev/turboism/sdk/cubism/model/AnimationTextStyle;)V",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": false,
+    "undoVerification": "NOT_APPLICABLE",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "SDK model handle method on AnimationTrack accessed internally by MCP domain adapters under document/history preconditions and bounded schemas. Reached through turboism.animation.scene.write (setTextStyle and setTrackProperties actions) after the runtime model.animationTrack.setTextStyle permission check; each call runs inside a single native Undo envelope with quantized RGBA and typography readback verification."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.AnimationTrack#userDataEvents()Ljava/util/Map;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
@@ -6003,11 +6023,11 @@
     "reason": "Executed through the exact-version Cubism 5.0+ ArtPath write domain inside the native Editor Undo envelope."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ArtPath#setOrdinaryKeyformValues(Ldev/turboism/sdk/cubism/model/ArtPathAuthoringSnapshot;Ljava/util/List;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.keyforms.write",
     "operation": "ordinary_stored_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes ArtPath stored keyform control points, drawOrder, and opacity via adjust_art_path inside one native Undo envelope."
@@ -6403,51 +6423,51 @@
     "reason": "SDK model handle method on AutoYureConfig accessed internally by MCP domain adapters under document/history preconditions and bounded schemas."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#bakeExtendedInterpolation()V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.blend_shapes.apply",
     "operation": "blend_shape_operations",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed via turboism.authoring.blend_shapes.apply (action bake_extended_interpolation) inside a grouped authoring transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#bind(Ljava/util/List;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.blend_shapes.apply",
     "operation": "blend_shape_operations",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed via turboism.authoring.blend_shapes.apply inside a grouped authoring transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#captureEditBaseParameters(F)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.blend_shapes.apply",
     "operation": "blend_shape_operations",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed via turboism.authoring.blend_shapes.apply (action capture_edit_base_parameters) inside a grouped authoring transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#clearEditBaseParameters(F)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.blend_shapes.apply",
     "operation": "blend_shape_operations",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed via turboism.authoring.blend_shapes.apply (action clear_edit_base_parameters) inside a grouped authoring transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#deleteKey(F)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.blend_shapes.apply",
     "operation": "blend_shape_operations",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed via turboism.authoring.blend_shapes.apply inside a grouped authoring transaction."
@@ -6463,11 +6483,11 @@
     "reason": "Exposed via turboism.authoring.blend_shapes.read per BlendShape keyform."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#formDrawOrders()Ljava/util/Map;",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.blend_shapes.apply",
     "operation": "blend_shape_operations",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed via turboism.authoring.blend_shapes.apply inside a grouped authoring transaction."
@@ -6483,31 +6503,31 @@
     "reason": "Exposed via turboism.authoring.blend_shapes.read for Glue BlendShape targets."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#formMultiplyColors()Ljava/util/Map;",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.blend_shapes.apply",
     "operation": "blend_shape_operations",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed via turboism.authoring.blend_shapes.apply inside a grouped authoring transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#formOpacities()Ljava/util/Map;",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.blend_shapes.apply",
     "operation": "blend_shape_operations",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed via turboism.authoring.blend_shapes.apply inside a grouped authoring transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#formScreenColors()Ljava/util/Map;",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.blend_shapes.apply",
     "operation": "blend_shape_operations",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed via turboism.authoring.blend_shapes.apply inside a grouped authoring transaction."
@@ -6533,131 +6553,131 @@
     "reason": "Exposed through dedicated turboism.authoring.interpolation.read and turboism.authoring.blend_shapes.read for BlendShape interpolation diagnostics."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#moveKey(FF)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.blend_shapes.apply",
     "operation": "blend_shape_operations",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed via turboism.authoring.blend_shapes.apply inside a grouped authoring transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#removeInterpolation()V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.interpolation.apply",
     "operation": "parameter_interpolation_operations",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed through dedicated turboism.authoring.interpolation.apply (remove: true) for BlendShape parameters in one Undo transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#setInterpolation(Ldev/turboism/sdk/cubism/model/ParameterInterpolation;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.interpolation.apply",
     "operation": "parameter_interpolation_operations",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed through dedicated turboism.authoring.interpolation.apply for BlendShape parameters in one Undo transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#setWeightLimits(Ljava/util/List;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.blend_shapes.apply",
     "operation": "blend_shape_operations",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed via turboism.authoring.blend_shapes.apply inside a grouped authoring transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#snapshot()Ldev/turboism/sdk/cubism/model/BlendShapeOperations$Snapshot;",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.blend_shapes.apply",
     "operation": "blend_shape_operations",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed via turboism.authoring.blend_shapes.apply inside a grouped authoring transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#unbind()V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.blend_shapes.apply",
     "operation": "blend_shape_operations",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed via turboism.authoring.blend_shapes.apply inside a grouped authoring transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#write(FLdev/turboism/sdk/cubism/model/BlendShapeOperations$Geometry;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.blend_shapes.apply",
     "operation": "blend_shape_operations",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed via turboism.authoring.blend_shapes.apply inside a grouped authoring transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#writeDrawOrder(FI)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.blend_shapes.apply",
     "operation": "blend_shape_operations",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed via turboism.authoring.blend_shapes.apply inside a grouped authoring transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#writeEditBaseParameters(FLjava/util/Map;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.blend_shapes.apply",
     "operation": "blend_shape_operations",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed via turboism.authoring.blend_shapes.apply (editBaseParameters) inside a grouped authoring transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#writeGlueIntensity(FF)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.blend_shapes.apply",
     "operation": "blend_shape_operations",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed via turboism.authoring.blend_shapes.apply (intensity) for Glue targets inside a grouped authoring transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#writeMultiplyColor(FLdev/turboism/sdk/cubism/model/Color;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.blend_shapes.apply",
     "operation": "blend_shape_operations",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed via turboism.authoring.blend_shapes.apply inside a grouped authoring transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#writeOpacity(FF)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.blend_shapes.apply",
     "operation": "blend_shape_operations",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed via turboism.authoring.blend_shapes.apply inside a grouped authoring transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.BlendShapeOperations#writeScreenColor(FLdev/turboism/sdk/cubism/model/Color;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.blend_shapes.apply",
     "operation": "blend_shape_operations",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed via turboism.authoring.blend_shapes.apply inside a grouped authoring transaction."
@@ -7843,11 +7863,11 @@
     "reason": "Reads Drawable#authoringSnapshot through MCP drawable, geometry, mask, keyform, and source-properties read tools."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#autoGenerateMesh(Ljava/lang/String;)Z",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.meshes.auto_mesh",
     "operation": "auto_mesh_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Executes preset-based native AutoMesh generation via turboism.authoring.meshes.auto_mesh across batched authoring transactions."
@@ -8243,51 +8263,51 @@
     "reason": "Reads Drawable#screenColor through MCP drawable, geometry, mask, keyform, and source-properties read tools."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#setAlphaComposition(Ldev/turboism/sdk/cubism/model/AlphaComposition;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Drawable#setAlphaComposition (excluding UNKNOWN) on Cubism 5.3+ inside the batched source-properties transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#setClippingMaskIds(Ljava/util/List;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.masks.write",
     "operation": "clip_mask_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Drawable#setClippingMaskIds inside the batched clipping-mask transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#setColorComposition(Ldev/turboism/sdk/cubism/model/ColorComposition;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Drawable#setColorComposition inside the batched source-properties transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#setCulling(Z)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Drawable#setCulling inside the batched source-properties transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#setDrawOrder(I)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Drawable#setDrawOrder inside the batched source-properties transaction."
@@ -8303,31 +8323,31 @@
     "reason": "Updates Drawable identity via turboism.model_objects.write rename operation."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#setInvertedMask(Z)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.masks.write",
     "operation": "clip_mask_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Drawable#setInvertedMask inside the batched clipping-mask transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#setLocked(Z)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Drawable#setLocked inside the batched source-properties transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#setMultiplyColor(Ldev/turboism/sdk/cubism/model/Color;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Drawable#setMultiplyColor inside the batched source-properties transaction."
@@ -8343,51 +8363,51 @@
     "reason": "Updates Drawable identity via turboism.model_objects.write rename operation."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#setOpacity(F)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Drawable#setOpacity inside the batched source-properties transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#setOrdinaryKeyformDrawOrders(Ldev/turboism/sdk/cubism/model/ArtMeshAuthoringSnapshot;Ljava/util/List;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.keyforms.write",
     "operation": "ordinary_stored_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Drawable#setOrdinaryKeyformDrawOrders inside the batched ordinary stored keyform transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#setOrdinaryKeyformPositions(Ldev/turboism/sdk/cubism/model/ArtMeshAuthoringSnapshot;Ljava/util/List;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.keyforms.write",
     "operation": "ordinary_stored_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Drawable#setOrdinaryKeyformPositions inside the batched ordinary stored keyform transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#setOrdinaryKeyformValues(Ldev/turboism/sdk/cubism/model/ArtMeshAuthoringSnapshot;Ljava/util/List;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.keyforms.write",
     "operation": "ordinary_stored_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Drawable#setOrdinaryKeyformValues inside the batched ordinary stored keyform transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#setOrdinaryKeyforms(Ldev/turboism/sdk/cubism/model/ArtMeshAuthoringSnapshot;Ljava/util/List;Ljava/util/List;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.keyforms.write",
     "operation": "ordinary_stored_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Drawable#setOrdinaryKeyforms inside the batched ordinary stored keyform transaction."
@@ -8413,11 +8433,11 @@
     "reason": "Reparents a Drawable via turboism.model_objects.write reparent operation."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#setScreenColor(Ldev/turboism/sdk/cubism/model/Color;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Drawable#setScreenColor inside the batched source-properties transaction."
@@ -8433,21 +8453,21 @@
     "reason": "Reparents a Drawable via turboism.model_objects.write reparent operation."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#setUserData(Ljava/lang/String;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Drawable#setUserData inside the batched source-properties transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#setVisible(Z)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Drawable#setVisible inside the batched source-properties transaction."
@@ -8563,11 +8583,11 @@
     "reason": "Typed single-drawable creation with expectedState CAS, native Undo, and transaction participation."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Drawables#createManyWithSourceGeometry(Ljava/util/List;)Ljava/util/List;",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.meshes.create",
     "operation": "source_mesh_creation_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Bounded new source/default mesh planning/creation; optional existing-image binding in owned transaction; exact host admission and recovery remain authoritative."
@@ -9183,11 +9203,11 @@
     "reason": "Reads cached atlas RGBA pixels directly as a fallback when no drawable supplies atlas texture pixels."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ModelTextures#bindModelImage(Ldev/turboism/sdk/cubism/id/ModelImageId;Ldev/turboism/sdk/cubism/id/ArtMeshId;)Ldev/turboism/sdk/cubism/model/ModelImageBinding;",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.assets.binding.bind",
     "operation": "existing_model_image_binding",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Single discovered registered model image binding inside an owned SDK transaction, with full stored mesh/parent/lock/history/input/catalog CAS and exact native handle and input readback. Same-image no-op skips native bind; different image/atlas/locked/deformed targets fail closed. Runtime admission and native Undo are authoritative; offline tests do not prove real-host acceptance."
@@ -9713,11 +9733,11 @@
     "reason": "Typed batch binding inversion with expectedState CAS, native Undo, and transaction participation."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterBindingBatchOperations#setInterpolations(Ldev/turboism/sdk/cubism/model/ParameterBindingTarget;Ljava/util/Map;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.interpolation.apply",
     "operation": "parameter_interpolation_operations",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed through dedicated turboism.authoring.interpolation.apply for atomic multi-axis interpolation updates across ArtMeshes, WarpDeformers, and RotationDeformers in one Undo transaction."
@@ -9763,21 +9783,21 @@
     "reason": "Typed ordinary parameter binding write with expectedState CAS, native Undo, and transaction participation."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterBindingOperations#bindValues(Ldev/turboism/sdk/cubism/model/ParameterBindingTarget;Ljava/util/List;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.bindings.initialize",
     "operation": "initialize_ordinary_grid",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Owned SDK transaction on one zero-axis source with full native/parent/lock/parameter GUID/definition/value CAS. Complete independent Cartesian cells and unchanged default content verified after every axis. Runtime exact-host binding/Undo admission remains authoritative; no real-host or visual acceptance."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterBindingOperations#blendShapes(Ldev/turboism/sdk/cubism/model/ParameterBindingTarget;)Ldev/turboism/sdk/cubism/model/BlendShapeOperations;",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.blend_shapes.apply",
     "operation": "blend_shape_operations",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed through dedicated turboism.authoring.blend_shapes.read, bind, and write tools with explicit state-hash CAS and single-Undo authoring transactions."
@@ -9833,11 +9853,11 @@
     "reason": "Typed parameter binding point move with expectedState CAS, native Undo, and transaction participation."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.ParameterBindingOperations#setInterpolation(Ldev/turboism/sdk/cubism/model/ParameterBindingTarget;Ldev/turboism/sdk/cubism/model/ParameterInterpolation;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.interpolation.apply",
     "operation": "parameter_interpolation_operations",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Exposed through dedicated turboism.authoring.interpolation.apply with single-axis and batched multi-axis updates across ArtMeshes, WarpDeformers, and RotationDeformers in one Undo transaction."
@@ -10573,41 +10593,41 @@
     "reason": "Reads Part#screenColor on Cubism 5.3+ through turboism.authoring.properties.read (and turboism.authoring.masks.read for mask fields)."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Part#setAlphaComposition(Ldev/turboism/sdk/cubism/model/AlphaComposition;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Part#setAlphaComposition on Cubism 5.3+ inside the batched source-properties transaction (and Part clipping-mask writes via turboism.authoring.masks.write where applicable)."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Part#setDefaultOrder(I)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Part#setDefaultOrder on Cubism 5.3+ inside the batched source-properties transaction (and Part clipping-mask writes via turboism.authoring.masks.write where applicable)."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Part#setEditColor(Ljava/util/Optional;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Part#setEditColor on Cubism 5.3+ inside the batched source-properties transaction (and Part clipping-mask writes via turboism.authoring.masks.write where applicable)."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Part#setEnableDrawOrderGroup(Z)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Part#setEnableDrawOrderGroup inside the batched source-properties transaction."
@@ -10623,41 +10643,41 @@
     "reason": "Updates Part identity via turboism.model_objects.write rename operation."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Part#setInvertClippingMask(Z)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Part#setInvertClippingMask on Cubism 5.3+ inside the batched source-properties transaction (and Part clipping-mask writes via turboism.authoring.masks.write where applicable)."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Part#setLocked(Z)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Part#setLocked inside the batched source-properties transaction."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Part#setMaskIds(Ljava/util/List;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Part#setMaskIds on Cubism 5.3+ inside the batched source-properties transaction (and Part clipping-mask writes via turboism.authoring.masks.write where applicable)."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Part#setMultiplyColor(Ldev/turboism/sdk/cubism/model/Color;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Part#setMultiplyColor on Cubism 5.3+ inside the batched source-properties transaction (and Part clipping-mask writes via turboism.authoring.masks.write where applicable)."
@@ -10673,11 +10693,11 @@
     "reason": "Updates Part identity via turboism.model_objects.write rename operation."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Part#setOpacity(F)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Part#setOpacity inside the batched source-properties transaction."
@@ -10693,51 +10713,51 @@
     "reason": "Reparents a Part inside the model hierarchy via turboism.model_objects.write reparent operation."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Part#setScreenColor(Ldev/turboism/sdk/cubism/model/Color;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Part#setScreenColor on Cubism 5.3+ inside the batched source-properties transaction (and Part clipping-mask writes via turboism.authoring.masks.write where applicable)."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Part#setShortName(Ljava/util/Optional;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Part#setShortName on Cubism 5.3+ inside the batched source-properties transaction (and Part clipping-mask writes via turboism.authoring.masks.write where applicable)."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Part#setSketch(Z)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Part#setSketch on Cubism 5.3+ inside the batched source-properties transaction (and Part clipping-mask writes via turboism.authoring.masks.write where applicable)."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Part#setUseOffscreen(Z)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Part#setUseOffscreen on Cubism 5.3+ inside the batched source-properties transaction (and Part clipping-mask writes via turboism.authoring.masks.write where applicable)."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Part#setVisible(Z)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Part#setVisible inside the batched source-properties transaction."
@@ -13802,6 +13822,16 @@
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "One-request synchronous root transaction; the transaction controller cannot be nested as a child operation."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.transaction.AuthoringTransactionService#executeDryRun(Ldev/turboism/sdk/cubism/transaction/AuthoringTransactionOptions;Ldev/turboism/sdk/cubism/transaction/AuthoringTransactionWork;)Ldev/turboism/sdk/cubism/transaction/AuthoringTransactionResult;",
+    "classification": "MCP_COMMAND_NON_UNDOABLE",
+    "endpoint": "turboism.draft.preview",
+    "operation": "evaluated_dry_run",
+    "effect": "TRANSACTION_CONTROL",
+    "transactionEligible": false,
+    "undoVerification": "RUNTIME_VERIFIED",
+    "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
+    "reason": "Mandatory-rollback dry-run transaction for EVALUATED_DRY_RUN draft previews; cannot be nested as a child operation."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork#run()Ljava/lang/Object;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",
@@ -14033,11 +14063,11 @@
     "reason": "Not exposed by grant bridge. Requires separate session grant consumer, bounded binary/content transfer, mode checks and operation outcome contract; no raw paths or serialized native handles."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Drawable#autoGenerateMesh(Ldev/turboism/sdk/cubism/model/NativeAutoMeshOptions;)Z",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.meshes.auto_mesh",
     "operation": "auto_mesh_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Executes typed NativeAutoMeshOptions native AutoMesh generation via turboism.authoring.meshes.auto_mesh across batched authoring transactions."
@@ -14363,11 +14393,11 @@
     "reason": "Reads Glue#ordinaryKeyformWriteSupport through the MCP Glue stored authoring read tool."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Glue#setOrdinaryKeyformValues(Ldev/turboism/sdk/cubism/model/GlueAuthoringSnapshot;Ljava/util/List;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.keyforms.write",
     "operation": "ordinary_stored_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.0.00", "5.0.01", "5.0.02", "5.0.03", "5.0.04", "5.0.05", "5.0.06", "5.1.00", "5.1.01", "5.1.02", "5.1.03", "5.2.00", "5.2.01", "5.2.02", "5.2.03", "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Glue#setOrdinaryKeyformValues inside the batched ordinary stored keyform transaction."
@@ -14433,11 +14463,11 @@
     "reason": "Reads Part#blendMode on Cubism 5.3+ through turboism.authoring.properties.read."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Part#setColorComposition(Ldev/turboism/sdk/cubism/model/ColorComposition;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Part#setColorComposition on Cubism 5.3+ inside the batched source-properties transaction."
@@ -14483,11 +14513,11 @@
     "reason": "Reads Part#ordinaryKeyform on Cubism 5.3+ through the MCP Part stored authoring read tool."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Part#setOrdinaryKeyformValues(Ldev/turboism/sdk/cubism/model/PartAuthoringSnapshot;Ljava/util/List;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.keyforms.write",
     "operation": "ordinary_stored_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Part#setOrdinaryKeyformValues on Cubism 5.3+ inside the batched ordinary stored keyform transaction."
@@ -14793,11 +14823,11 @@
     "reason": "Reads Alias#referenceObject on Cubism 5.3+ through turboism.authoring.properties.read."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Alias#setReferenceObject(Ldev/turboism/sdk/cubism/model/ModelObjectReference;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Alias#setReferenceObject on Cubism 5.3+ inside the batched source-properties transaction."
@@ -14823,11 +14853,11 @@
     "reason": "Reads Alias#visible on Cubism 5.3+ through turboism.authoring.properties.read."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Alias#setVisible(Z)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Alias#setVisible on Cubism 5.3+ inside the batched source-properties transaction."
@@ -14843,11 +14873,11 @@
     "reason": "Reads Alias#locked on Cubism 5.3+ through turboism.authoring.properties.read."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Alias#setLocked(Z)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Alias#setLocked on Cubism 5.3+ inside the batched source-properties transaction."
@@ -14883,11 +14913,11 @@
     "reason": "Reads Alias#getOpacity on Cubism 5.3+ through turboism.authoring.properties.read."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Alias#setOpacity(F)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Alias#setOpacity on Cubism 5.3+ inside the batched source-properties transaction."
@@ -14903,11 +14933,11 @@
     "reason": "Reads Alias#drawOrder on Cubism 5.3+ through turboism.authoring.properties.read."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Alias#setDrawOrder(I)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Alias#setDrawOrder on Cubism 5.3+ inside the batched source-properties transaction."
@@ -14923,11 +14953,11 @@
     "reason": "Reads Alias#useOffscreen on Cubism 5.3+ through turboism.authoring.properties.read."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Alias#setUseOffscreen(Z)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Alias#setUseOffscreen on Cubism 5.3+ inside the batched source-properties transaction."
@@ -14943,11 +14973,11 @@
     "reason": "Reads Alias#invertClippingMask on Cubism 5.3+ through turboism.authoring.properties.read."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Alias#setInvertClippingMask(Z)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Alias#setInvertClippingMask on Cubism 5.3+ inside the batched source-properties transaction."
@@ -14963,11 +14993,11 @@
     "reason": "Reads Alias#maskIds on Cubism 5.3+ through turboism.authoring.properties.read."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Alias#setMaskIds(Ljava/util/List;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Alias#setMaskIds on Cubism 5.3+ inside the batched source-properties transaction."
@@ -14983,11 +15013,11 @@
     "reason": "Reads Alias#blendMode on Cubism 5.3+ through turboism.authoring.properties.read."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Alias#setColorComposition(Ldev/turboism/sdk/cubism/model/ColorComposition;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Alias#setColorComposition on Cubism 5.3+ inside the batched source-properties transaction."
@@ -15003,11 +15033,11 @@
     "reason": "Reads Alias#alphaComposition on Cubism 5.3+ through turboism.authoring.properties.read."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Alias#setAlphaComposition(Ldev/turboism/sdk/cubism/model/AlphaComposition;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Alias#setAlphaComposition on Cubism 5.3+ inside the batched source-properties transaction."
@@ -15023,11 +15053,11 @@
     "reason": "Reads Alias#multiplyColor on Cubism 5.3+ through turboism.authoring.properties.read."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Alias#setMultiplyColor(Ldev/turboism/sdk/cubism/model/Color;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Alias#setMultiplyColor on Cubism 5.3+ inside the batched source-properties transaction."
@@ -15043,11 +15073,11 @@
     "reason": "Reads Alias#screenColor on Cubism 5.3+ through turboism.authoring.properties.read."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Alias#setScreenColor(Ldev/turboism/sdk/cubism/model/Color;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.properties.write",
     "operation": "source_properties_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Alias#setScreenColor on Cubism 5.3+ inside the batched source-properties transaction."
@@ -15093,11 +15123,11 @@
     "reason": "Reads Alias#ordinaryKeyform on Cubism 5.3+ through the MCP Alias stored authoring read tool."
   }, {
     "sdkMethod": "dev.turboism.sdk.cubism.model.Alias#setOrdinaryKeyformValues(Ldev/turboism/sdk/cubism/model/AliasAuthoringSnapshot;Ljava/util/List;)V",
-    "classification": "MCP_TRANSACTION_CONTROL",
+    "classification": "MCP_WRITE_UNDOABLE",
     "endpoint": "turboism.authoring.keyforms.write",
     "operation": "ordinary_stored_batch",
-    "effect": "TRANSACTION_CONTROL",
-    "transactionEligible": false,
+    "effect": "UNDOABLE_WRITE",
+    "transactionEligible": true,
     "undoVerification": "RUNTIME_VERIFIED",
     "supportedVersions": [ "5.3.00", "5.3.01", "5.3.02", "5.3.03", "5.3.04", "5.3.05" ],
     "reason": "Writes Alias#setOrdinaryKeyformValues on Cubism 5.3+ inside the batched ordinary stored keyform transaction."

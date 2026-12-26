@@ -3,6 +3,7 @@ package dev.turboism.kernel;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.core.descriptor.ShellManifest;
 import dev.turboism.i18n.RuntimePluginLocalization;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import java.net.URLClassLoader;

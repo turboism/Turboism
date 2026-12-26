@@ -303,20 +303,20 @@ final class McpArtMeshGeometryDomain {
                         this::replaceGeometry),
                 McpRegisteredTool.typed(
                         autoMeshDefinition(),
-                        McpOperationEffect.TRANSACTION_CONTROL,
+                        McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.objects.write",
                                 versions,
                                 List.of(
                                         McpVersionSupport.OperationSupport.available(
                                                 "auto_mesh_batch",
-                                                McpOperationEffect.TRANSACTION_CONTROL,
-                                                false,
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
-                                                "Regenerates subdivided, triangulated ArtMesh topology across selected or all ArtMeshes in batched Undo transactions."))),
+                                                "Regenerates subdivided, triangulated ArtMesh topology across selected or all ArtMeshes in batched Undo transactions or joined outer transaction."))),
                         execution,
                         this::autoMesh),
                 McpRegisteredTool.typed(
@@ -1176,8 +1176,8 @@ final class McpArtMeshGeometryDomain {
             for (int start = 0; start < writableTargets.size(); start += AUTO_MESH_BATCH_SIZE) {
                 final int end = Math.min(writableTargets.size(), start + AUTO_MESH_BATCH_SIZE);
                 final List<SolvedTarget> chunk = writableTargets.subList(start, end);
-                final AuthoringTransactionResult<Void> txResult =
-                        transactions.execute(AuthoringTransactionOptions.of(DECLARATIVE_TX_LABEL), () -> {
+                final AuthoringTransactionResult<Void> txResult = McpTransactionDomain.executeOrJoin(
+                        transactions, AuthoringTransactionOptions.of(DECLARATIVE_TX_LABEL), () -> {
                             for (final SolvedTarget item : chunk) {
                                 item.drawable().replaceGeometry(item.solved().geometry());
                             }
@@ -1737,35 +1737,36 @@ final class McpArtMeshGeometryDomain {
                 final int end = Math.min(targets.size(), start + AUTO_MESH_BATCH_SIZE);
                 final List<Drawable> batch = targets.subList(start, end);
                 final int[] counts = new int[2];
-                transactions.execute(AuthoringTransactionOptions.of("MCP Auto-Mesh Batch"), () -> {
-                    for (Drawable drawable : batch) {
-                        final boolean applied;
-                        if (useRegisteredAlgorithm) {
-                            applied = runRegisteredAlgorithm(
-                                    drawable, registeredAlgorithm, algorithmParams, textureBatch);
-                        } else if (hasCustomOverrides) {
-                            applied = drawable.autoGenerateMesh(resolvedOptions);
-                        } else {
-                            applied = drawable.autoGenerateMesh(preset);
-                        }
-                        if (!applied) {
-                            counts[1]++;
-                            continue;
-                        }
-                        final ArtMeshGeometry updated = drawable.geometry();
-                        counts[0]++;
-                        if (preview.size() < MAX_REPORTED_MESH_ROWS) {
-                            preview.add(Map.of(
-                                    "artMeshId",
-                                    drawable.id().value(),
-                                    "vertexCount",
-                                    updated.positions().size(),
-                                    "triangleCount",
-                                    updated.triangleIndices().size() / 3));
-                        }
-                    }
-                    return null;
-                });
+                McpTransactionDomain.executeOrJoin(
+                        transactions, AuthoringTransactionOptions.of("MCP Auto-Mesh Batch"), () -> {
+                            for (Drawable drawable : batch) {
+                                final boolean applied;
+                                if (useRegisteredAlgorithm) {
+                                    applied = runRegisteredAlgorithm(
+                                            drawable, registeredAlgorithm, algorithmParams, textureBatch);
+                                } else if (hasCustomOverrides) {
+                                    applied = drawable.autoGenerateMesh(resolvedOptions);
+                                } else {
+                                    applied = drawable.autoGenerateMesh(preset);
+                                }
+                                if (!applied) {
+                                    counts[1]++;
+                                    continue;
+                                }
+                                final ArtMeshGeometry updated = drawable.geometry();
+                                counts[0]++;
+                                if (preview.size() < MAX_REPORTED_MESH_ROWS) {
+                                    preview.add(Map.of(
+                                            "artMeshId",
+                                            drawable.id().value(),
+                                            "vertexCount",
+                                            updated.positions().size(),
+                                            "triangleCount",
+                                            updated.triangleIndices().size() / 3));
+                                }
+                            }
+                            return null;
+                        });
                 processed += counts[0];
                 skipped += counts[1];
             }
@@ -1903,10 +1904,11 @@ final class McpArtMeshGeometryDomain {
             } else {
                 anchor = geometryCenter(drawable.geometry());
             }
-            cubism.authoringTransactions().execute(AuthoringTransactionOptions.of("MCP Resize ArtMesh"), () -> {
-                drawable.resizeWithScale(scaleX, scaleY, anchor);
-                return null;
-            });
+            McpTransactionDomain.executeOrJoin(
+                    cubism.authoringTransactions(), AuthoringTransactionOptions.of("MCP Resize ArtMesh"), () -> {
+                        drawable.resizeWithScale(scaleX, scaleY, anchor);
+                        return null;
+                    });
             final ArtMeshGeometry updated = drawable.geometry();
             final var out = new LinkedHashMap<String, Object>();
             out.put("ok", true);
@@ -2963,24 +2965,39 @@ final class McpArtMeshGeometryDomain {
                 Map.of("type", "integer", "minimum", 0),
                 "triangleCount",
                 Map.of("type", "integer", "minimum", 0)));
+        final var optionsOut = object(
+                properties(
+                        entry("outerDensity", Map.of("type", "integer", "minimum", 1)),
+                        entry("innerDensity", Map.of("type", "integer", "minimum", 0)),
+                        entry("margin", Map.of("type", "integer", "minimum", 0)),
+                        entry("innerMargin", Map.of("type", "integer", "minimum", 0)),
+                        entry("minMargin", Map.of("type", "integer", "minimum", 0)),
+                        entry("densityScale", Map.of("type", "number", "exclusiveMinimum", 0)),
+                        entry("minBoundsPt", Map.of("type", "integer", "minimum", 0)),
+                        entry("thresholdAlpha", Map.of("type", "integer", "minimum", 0, "maximum", 255))),
+                List.of(
+                        "outerDensity",
+                        "innerDensity",
+                        "margin",
+                        "innerMargin",
+                        "minMargin",
+                        "densityScale",
+                        "minBoundsPt",
+                        "thresholdAlpha"));
         final var okFields = new LinkedHashMap<String, Object>();
         okFields.put("ok", Map.of("const", true));
         okFields.put("preset", Map.of("enum", SUPPORTED_PRESETS));
+        okFields.put("options", optionsOut);
+        okFields.put("algorithmId", Map.of("type", "string", "minLength", 1, "maxLength", MAX_ID_LENGTH));
         okFields.put("processedCount", Map.of("type", "integer", "minimum", 0));
         okFields.put("skippedCount", Map.of("type", "integer", "minimum", 0));
         okFields.put("meshesPreview", array(meshRow, 0, MAX_REPORTED_MESH_ROWS));
         final var output = Map.of(
                 "oneOf",
                 List.of(
-                        Map.of(
-                                "type",
-                                "object",
-                                "properties",
+                        object(
                                 okFields,
-                                "required",
-                                List.of("ok", "preset", "processedCount", "skippedCount", "meshesPreview"),
-                                "additionalProperties",
-                                true),
+                                List.of("ok", "preset", "options", "processedCount", "skippedCount", "meshesPreview")),
                         object(Map.of(
                                 "ok",
                                 Map.of("const", false),
