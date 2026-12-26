@@ -14287,354 +14287,6 @@
         "template": 6
       }
     ],
-    "cubism.editor-history.semantic.basic-data.target-deformer-guid": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.basic-data.locked-in-hierarchy": [
-      {
-        "versions": "5.0.05-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.basic-data.label-color": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.basic-data.part.id": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.basic-data.part.enable-draw-order-group": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.basic-data.part.use-offscreen": [
-      {
-        "versions": "5.3.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.basic-data.part.clip-guid-list": [
-      {
-        "versions": "5.3.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.basic-data.part.invert-clipping-mask": [
-      {
-        "versions": "5.3.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.basic-data.part.default-order": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.basic-data.part.sketch": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.basic-data.part.edit-color": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.basic-data.part.color-composition": [
-      {
-        "versions": "5.3.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.basic-data.part.color-overlap": [
-      {
-        "versions": "5.3.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.basic-data.drawable.id": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.basic-data.drawable.clip-guid-list": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.basic-data.alias.id": [
-      {
-        "versions": "5.3.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.basic-data.alias.clip-guid-list": [
-      {
-        "versions": "5.3.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.basic-data.art-mesh.color-composition": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.basic-data.art-mesh.alpha-composition": [
-      {
-        "versions": "5.3.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.basic-data.art-mesh.user-data": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.basic-data.glue.target-art-mesh-a": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.basic-data.glue.target-art-mesh-b": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.basic-data.glue.bind-vertex-uids": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.basic-data.glue.weights": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.basic-data.glue.editing": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.basic-data.glue.tab-pos-on-canvas": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.basic-data.rotation.base-angle": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.basic-data.rotation.use-bone-ui": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.basic-data.rotation.handle-length-on-canvas": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.basic-data.rotation.circle-radius-on-canvas": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.basic-data.warp.quad-transform": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.scene-basic-data.canvas": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.scene-basic-data.marker": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.scene-basic-data.onion-skin-marker": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.scene-basic-data.movie-info": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.scene-basic-data.loop-motion-edit-assist": [
-      {
-        "versions": "5.2.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.track-basic-data.user-data": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.track-basic-data.start-frame": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.art-path-brush-undo.id": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.art-path-brush-undo.texture-uv-data": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.art-path-brush-undo.fix-width-data": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.art-path-brush-undo.sprite-data": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-history.semantic.art-path-brush-undo.texture-input": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-model.parameter-controllable-source.target-deformer-guid": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-model.glue-source.editing": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-model.glue-source.tab-pos-on-canvas": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-model.rotation-source.use-bone-ui": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-model.rotation-source.handle-length-on-canvas": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-model.rotation-source.circle-radius-on-canvas": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-model.scene-source.canvas": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-model.scene-source.onion-skin-marker": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-model.image-canvas.background": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-model.sound-track.class": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 5
-      }
-    ],
-    "cubism.editor-model.sound-track.start-frame": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-model.art-path-brush.texture-input": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-model.art-path-brush-texture-input.texture-state": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-model.art-path-brush-texture-input.color-composition": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
-    "cubism.editor-model.art-path-brush-texture-input.inputs": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 6
-      }
-    ],
     "cubism.editor-model.effect-guide-image-default.class": [
       {
         "versions": "5.0.00-5.3.05",
@@ -15035,6 +14687,354 @@
       {
         "versions": "5.3.00-5.3.05",
         "template": 8
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.target-deformer-guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.locked-in-hierarchy": [
+      {
+        "versions": "5.0.05-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.label-color": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.part.id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.part.enable-draw-order-group": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.part.use-offscreen": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.part.clip-guid-list": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.part.invert-clipping-mask": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.part.default-order": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.part.sketch": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.part.edit-color": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.part.color-composition": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.part.color-overlap": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.drawable.id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.drawable.clip-guid-list": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.alias.id": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.alias.clip-guid-list": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.art-mesh.color-composition": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.art-mesh.alpha-composition": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.art-mesh.user-data": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.glue.target-art-mesh-a": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.glue.target-art-mesh-b": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.glue.bind-vertex-uids": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.glue.weights": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.glue.editing": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.glue.tab-pos-on-canvas": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.rotation.base-angle": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.rotation.use-bone-ui": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.rotation.handle-length-on-canvas": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.rotation.circle-radius-on-canvas": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.basic-data.warp.quad-transform": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.scene-basic-data.canvas": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.scene-basic-data.marker": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.scene-basic-data.onion-skin-marker": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.scene-basic-data.movie-info": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.scene-basic-data.loop-motion-edit-assist": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.track-basic-data.user-data": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.track-basic-data.start-frame": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.art-path-brush-undo.id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.art-path-brush-undo.texture-uv-data": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.art-path-brush-undo.fix-width-data": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.art-path-brush-undo.sprite-data": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-history.semantic.art-path-brush-undo.texture-input": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.parameter-controllable-source.target-deformer-guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.glue-source.editing": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.glue-source.tab-pos-on-canvas": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.rotation-source.use-bone-ui": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.rotation-source.handle-length-on-canvas": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.rotation-source.circle-radius-on-canvas": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.scene-source.canvas": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.scene-source.onion-skin-marker": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.image-canvas.background": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.sound-track.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 5
+      }
+    ],
+    "cubism.editor-model.sound-track.start-frame": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.art-path-brush.texture-input": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.art-path-brush-texture-input.texture-state": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.art-path-brush-texture-input.color-composition": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
+      }
+    ],
+    "cubism.editor-model.art-path-brush-texture-input.inputs": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 6
       }
     ]
   },
