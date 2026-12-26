@@ -191,6 +191,67 @@ final class PluginMarketReasonView {
     /** One third-party plugin release whose permissions require confirmation in a bulk update. */
     record BulkPermissionItem(String pluginName, String version, CatalogRelease release, String readmeUrl) {}
 
+    /** One prerequisite dependency entry listed in a merged dependency install confirmation dialog. */
+    record DependencyInstallItem(String pluginName, String pluginId, String version, boolean official) {}
+
+    /**
+     * Builds a combined scrollable confirmation view listing auto-resolved required dependencies
+     * and any non-official plugin permissions to review before installing.
+     */
+    static JEditorPane dependencyInstallConfirmation(
+            final PluginLocalization i18n,
+            final String targetName,
+            final String targetVersion,
+            final List<DependencyInstallItem> dependencies,
+            final List<BulkPermissionItem> permissionItems,
+            final Consumer<String> openUrl) {
+        final Set<String> allowedUrls = new HashSet<>();
+        if (permissionItems != null) {
+            for (BulkPermissionItem item : permissionItems) {
+                allowedUrls.add(item.readmeUrl());
+            }
+        }
+        return dynamicHtmlPane(
+                dark -> {
+                    final String mutedHex = ShellThemeTokens.toHex(ShellThemeTokens.mutedForeground(dark));
+                    final StringBuilder body = new StringBuilder("<p>")
+                            .append(escape(
+                                    i18n.format("market.dependencies.confirm.message", targetName, targetVersion)))
+                            .append("</p>");
+                    body.append("<ul style='margin-top:4px;margin-bottom:8px;padding-left:18px;'>");
+                    for (DependencyInstallItem dep : dependencies) {
+                        body.append("<li style='margin-bottom:4px;'><b>")
+                                .append(escape(dep.pluginName()))
+                                .append("</b> (v")
+                                .append(escape(dep.version()))
+                                .append(") <span style='color:")
+                                .append(mutedHex)
+                                .append(";'><code>")
+                                .append(escape(dep.pluginId()))
+                                .append("</code></span></li>");
+                    }
+                    body.append("</ul>");
+                    if (permissionItems != null && !permissionItems.isEmpty()) {
+                        body.append("<p>")
+                                .append(escape(i18n.text("market.dependencies.confirm.permissions")))
+                                .append("</p>");
+                        for (BulkPermissionItem item : permissionItems) {
+                            body.append("<h3>")
+                                    .append(escape(item.pluginName()))
+                                    .append(" (v")
+                                    .append(escape(item.version()))
+                                    .append(")</h3>");
+                            appendPermissionList(
+                                    body, i18n, item.release().permissions(), item.readmeUrl(), dark, true);
+                        }
+                    }
+                    return body.toString();
+                },
+                allowedUrls,
+                openUrl,
+                UIManager.getColor("Panel.background"));
+    }
+
     /** Builds a combined scrollable permission summary for all third-party updates in a bulk batch. */
     static JEditorPane bulkPermissions(
             final PluginLocalization i18n, final List<BulkPermissionItem> items, final Consumer<String> openUrl) {
