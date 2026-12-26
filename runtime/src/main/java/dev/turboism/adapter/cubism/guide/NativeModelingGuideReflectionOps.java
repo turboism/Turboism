@@ -47,9 +47,9 @@ final class NativeModelingGuideReflectionOps {
     private static final ConcurrentHashMap<DrawKey, Optional<MethodHandle>> NAMED_DRAW_HANDLES =
             new ConcurrentHashMap<>();
     private static final ReflectCaches.PerClassCache<ConcurrentHashMap<String, Optional<MethodHandle>>>
-            ZERO_ARG_HANDLES = ReflectCaches.perClass(type -> new ConcurrentHashMap<>());
+            ZERO_ARG_HANDLES = ReflectCaches.perClass(ignored -> new ConcurrentHashMap<>());
     private static final ReflectCaches.PerClassCache<ConcurrentHashMap<String, Optional<MethodHandle>>>
-            FLOAT_GETTER_HANDLES = ReflectCaches.perClass(type -> new ConcurrentHashMap<>());
+            FLOAT_GETTER_HANDLES = ReflectCaches.perClass(ignored -> new ConcurrentHashMap<>());
     private static final ConcurrentHashMap<Class<?>, Optional<Constructor<?>>> VECTOR_CONSTRUCTORS =
             new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<ClassLoader, Optional<Constructor<?>>> POINT_CONSTRUCTORS =
