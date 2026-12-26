@@ -1,7 +1,7 @@
 # Turboism Plugin Development Guide (Turboism MCP)
 
 Use this guide to choose, write, package, test, install, enable, and submit a Turboism plugin.
-Official documentation and the public SDK are authoritative. The repository runtime source defines Python runtime behavior when the public documentation site does not cover it.
+Official documentation and the public SDK are authoritative. Full-lifecycle Python plugins and Python scripts require Turboism Beta `0.70.17+` (Stable `0.70.16` does not include the Python runtime) and are documented on the Beta documentation channel; the repository runtime source defines any runtime detail not yet covered on the documentation site.
 Read the linked official pages before you fix API details, versions, or manifests.
 
 ## Official sources
@@ -17,8 +17,10 @@ Read the linked official pages before you fix API details, versions, or manifest
 | [Plugin interfaces](https://turboism.dev/docs/en/build-a-plugin/plugin-interfaces) | Services, actions, menus, settings, and events (Stable). |
 | [Plugin manifest and packaging](https://turboism.dev/docs/en/build-a-plugin/manifest) | Java plugin descriptor schema, permissions, resources, i18n, and packaging (Stable). |
 | [Key mechanisms](https://turboism.dev/docs/en/build-a-plugin/key-mechanisms/lifecycle-and-cleanup) | Lifecycle, cleanup, permissions, availability, threads, tasks, and load failures (Stable). |
-| [SDK API guide](https://turboism.dev/docs/en/reference/sdk-api) | Public SDK architecture, object model, and version admission (Stable). |
+| [SDK API guide (Stable)](https://turboism.dev/docs/en/reference/sdk-api) | Public SDK architecture, object model, and version admission (Stable). |
+| [SDK API guide (Beta)](https://turboism.dev/docs/en/beta/reference/sdk-api) | Public SDK architecture, Python API floors (`0.70.17+`), and Beta additions. |
 | [Python SDK & Plugins (Beta)](https://turboism.dev/docs/en/beta/build-a-plugin/python-sdk) | Authoritative Beta Python plugin manifest schema, runtime IPC, sandbox, and script specification. |
+| [Build your first Python plugin (Beta 0.70.17+)](https://turboism.dev/docs/en/beta/build-a-plugin/python-first-plugin) | Guided Python plugin tutorial from template to installed ZIP package. |
 | [Python Local Development & Code Completion (Beta)](https://turboism.dev/docs/en/beta/build-a-plugin/local-development) | Local Python environment, wheel setup, and IDE completion guide. |
 | [Hosted Python SDK API Reference](https://turboism.dev/docs/python-sdk/index.html) | Generated `turboism` Python SDK modules, classes, and signatures. |
 | [Plugin template](https://github.com/turboism/turboism-plugin-template) | Standalone Java plugin project template. |
@@ -55,7 +57,7 @@ Confirm the requested path before you scaffold a project.
   3. The `TURBOISM_PYTHON_EXECUTABLE` environment variable.
   4. `python3` or `python` on the system `PATH`.
 - Set `-Dturboism.python.enabled=false` to disable the Python host.
-- Run one worker process for Python operations. Workers use authenticated local IPC, MessagePack frames, and shared-memory arrays.
+- Every full-lifecycle Python plugin runs in its own dedicated companion CPython worker process bound to the plugin's disposable lifecycle scope. One-shot Python scripts with elevated OS permissions also spawn a dedicated worker via `spawnWorker`, while standard scripts share a managed worker. All workers use authenticated local IPC, MessagePack frames, and shared-memory arrays.
 - Python objects use snake_case wrappers over the generated Java SDK. Install the generated package for full type hints in an external editor.
 
 ### 2.2 Install the Python SDK
@@ -130,7 +132,7 @@ Use only supported schema fields; `PluginDescriptorParser` validates strictly ag
 | `id` | 2–5 | Yes | Stable dotted plugin identifier, 1–128 characters. Use reverse-domain style, such as `dev.example.angle-tools`. |
 | `name` | 2–5 | Yes | Display name, 1–256 characters. |
 | `version` | 2–5 | Yes | Plugin version string, 1–128 characters. Use strict `MAJOR.MINOR.PATCH` SemVer for directory releases. |
-| `language` | 2–5 | Yes | `"py"` (the parser also accepts `"python"`). |
+| `language` | 2–5 | Yes | `"py"` or `"python"` (canonical `"py"`; the parser also accepts `"python"`). |
 | `entry` | 2–5 | Yes | Relative path to the entry `.py` file. Append `:Symbol` to select an entry attribute. Declaring `entrypoints` in a Python manifest is rejected. |
 | `description` | 2–5 | No | Short description, up to 2048 characters. |
 | `turboismApi` | 2–5 | No | Open-ended API range preferred, such as `"[0.70.17,)"` for Python runtime compatibility or `"[0.70.19,)"` when using `0.70.19` additions. Defaults to `[0.70.0,1.0.0)` when omitted. |

@@ -1392,24 +1392,6 @@ public final class VerifiedEmbeddedPanelHostOperations implements EmbeddedPanelH
         }
     }
 
-    private static void closeRegistrations(final List<Registration> registrations) {
-        RuntimeException first = null;
-        for (int index = registrations.size() - 1; index >= 0; index--) {
-            try {
-                registrations.get(index).close();
-            } catch (RuntimeException failure) {
-                if (first == null) {
-                    first = failure;
-                } else {
-                    first.addSuppressed(failure);
-                }
-            }
-        }
-        if (first != null) {
-            throw first;
-        }
-    }
-
     /**
      * Returns the workspace palette box holding the fewest docked tabs, or null when
      * the workspace has no palette box at all. Empty boxes are preferred first and

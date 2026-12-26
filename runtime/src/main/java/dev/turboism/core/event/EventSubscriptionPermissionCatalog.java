@@ -158,6 +158,15 @@ public final class EventSubscriptionPermissionCatalog {
         if (subscriptionType == ActionInvocationEvent.BeforeVeto.class) {
             return Set.of(PermissionIds.TURBOISM_ACTION_INVOCATION_INTERCEPT);
         }
+        if (subscriptionType == HistoryLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_HISTORY_INTERCEPT);
+        }
+        if (subscriptionType == EditorClipboardLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_CLIPBOARD_INTERCEPT);
+        }
+        if (subscriptionType == TextureAtlasLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_TEXTURE_ATLAS_INTERCEPT);
+        }
         final Set<String> permissions = new LinkedHashSet<>();
         if (subscriptionType.isAssignableFrom(ParameterValueEvent.Before.class)
                 || subscriptionType.isAssignableFrom(PartOpacityEvent.Before.class)

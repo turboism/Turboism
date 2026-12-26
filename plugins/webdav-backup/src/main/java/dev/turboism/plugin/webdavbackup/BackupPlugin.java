@@ -15,13 +15,14 @@ import dev.turboism.plugin.webdavbackup.webdav.WebDavConfig;
 import dev.turboism.plugin.webdavbackup.webdav.WebDavSyncTarget;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.config.PluginConfigChangedEvent;
+import dev.turboism.sdk.cubism.ProjectContentKind;
 import dev.turboism.sdk.cubism.ProjectContentSnapshot;
+import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import dev.turboism.sdk.cubism.backup.BackupArtifactHandle;
 import dev.turboism.sdk.cubism.backup.BackupCompletedEvent;
 import dev.turboism.sdk.cubism.backup.BackupLifecycleEvent;
 import dev.turboism.sdk.cubism.backup.EditorAutoBackupService;
-import dev.turboism.sdk.cubism.hook.AnimationFileHooks;
-import dev.turboism.sdk.cubism.hook.ModelFileHooks;
+import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.sdk.plugin.AbstractTurboismPlugin;
@@ -43,6 +44,7 @@ import dev.turboism.sdk.ui.UiScheduler;
 import dev.turboism.sdk.ui.settings.SettingsContribution;
 import java.awt.GraphicsEnvironment;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -65,9 +67,7 @@ import java.util.function.Consumer;
  * {@code backup.webdav.test-connection} command. Configuration comes from
  * {@code backup/webdav.cfg}; credentials are never written to logs.
  */
-@SuppressWarnings(
-        "deprecation") // Retains legacy ModelFileHooks/AnimationFileHooks compatibility until migrated to EventBus
-public final class BackupPlugin extends AbstractTurboismPlugin implements ModelFileHooks, AnimationFileHooks {
+public final class BackupPlugin extends AbstractTurboismPlugin {
 
     static final String OPEN_WINDOW_ACTION_ID = "backup.webdav.open-window";
     static final String TEST_CONNECTION_ACTION_ID = "backup.webdav.test-connection";
@@ -231,16 +231,6 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
             if (failure instanceof RuntimeException runtime) throw runtime;
             throw new IllegalStateException("WebDAV backup plugin shutdown failed", failure);
         }
-    }
-
-    @Override
-    public void onModelSaved(final ProjectContentSnapshot model) {
-        backupAfterSave(model);
-    }
-
-    @Override
-    public void onAnimationSaved(final ProjectContentSnapshot animation) {
-        backupAfterSave(animation);
     }
 
     /**
@@ -754,6 +744,11 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
                     final Consumer<WebDavBackupWindow.RestoreResult> onResult) {
                 BackupPlugin.this.restoreRemoteBackup(candidate, entry, onResult);
             }
+
+            @Override
+            public WebDavBackupWindow.OpenDirectoryResult openRestoredDirectory() {
+                return BackupPlugin.this.openRestoredDirectory();
+            }
         };
     }
 
@@ -830,6 +825,8 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
                             try (WebDavSyncTarget restoreTarget = new WebDavSyncTarget(
                                     candidate, reason -> active.logger().warn("webdav-restore " + reason))) {
                                 final Path restoreDir = active.paths().dataDir().resolve(RESTORED_SUBDIR);
+                                final String restoreDirText =
+                                        restoreDir.toAbsolutePath().normalize().toString();
                                 final RemoteBackupRestoreWriter.RestoredCopy restored =
                                         RemoteBackupRestoreWriter.restoreCopy(restoreTarget, entry, restoreDir);
                                 active.logger()
@@ -839,7 +836,12 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
                                 onResult.accept(new WebDavBackupWindow.RestoreResult(
                                         true,
                                         restored.fileName(),
-                                        active.localization().format("window.status.restored", restored.fileName())));
+                                        restoreDirText,
+                                        active.localization()
+                                                .format(
+                                                        "window.status.restored-in-dir",
+                                                        restored.fileName(),
+                                                        restoreDirText)));
                             } catch (ThreadDeath | VirtualMachineError fatal) {
                                 throw fatal;
                             } catch (IOException | RuntimeException | Error failure) {
@@ -861,6 +863,51 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
                             .text(
                                     "window.status.restore-rejected",
                                     "Could not start backup restore right now. Please try again.")));
+        }
+    }
+
+    /**
+     * Opens the plugin's local {@code restored} directory in the host file manager.
+     *
+     * @return result indicating whether the directory was opened, along with the resolved directory path
+     */
+    WebDavBackupWindow.OpenDirectoryResult openRestoredDirectory() {
+        final PluginContext active = currentContext();
+        if (active == null) {
+            return new WebDavBackupWindow.OpenDirectoryResult(false, "", "WebDAV plugin is not active.");
+        }
+        final Path restoreDir = active.paths().dataDir().resolve(RESTORED_SUBDIR);
+        final String restoreDirText = restoreDir.toAbsolutePath().normalize().toString();
+        try {
+            Files.createDirectories(restoreDir);
+        } catch (IOException failure) {
+            active.logger()
+                    .warn("WEBDAV_RESTORE_CREATE_DIR_FAILED "
+                            + failure.getClass().getSimpleName());
+            return new WebDavBackupWindow.OpenDirectoryResult(
+                    false,
+                    restoreDirText,
+                    active.localization().format("window.status.open-restored-dir-unavailable", restoreDirText));
+        }
+        final UiHostCapabilityService ui = uiHost(active);
+        if (ui == null) {
+            return new WebDavBackupWindow.OpenDirectoryResult(
+                    false,
+                    restoreDirText,
+                    active.localization().format("window.status.open-restored-dir-unavailable", restoreDirText));
+        }
+        try {
+            ui.openDirectory(new StoragePath(StorageRoot.DATA, RESTORED_SUBDIR));
+            return new WebDavBackupWindow.OpenDirectoryResult(true, restoreDirText, "");
+        } catch (ThreadDeath | VirtualMachineError fatal) {
+            throw fatal;
+        } catch (RuntimeException | Error failure) {
+            active.logger()
+                    .warn("WEBDAV_RESTORE_OPEN_DIR_FAILED " + failure.getClass().getSimpleName());
+            return new WebDavBackupWindow.OpenDirectoryResult(
+                    false,
+                    restoreDirText,
+                    active.localization().format("window.status.open-restored-dir-unavailable", restoreDirText));
         }
     }
 
@@ -1145,6 +1192,25 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
             return;
         }
         refreshTarget();
+    }
+
+    /**
+     * Observes model and animation file saves to trigger save-triggered backups.
+     *
+     * @param event the project file lifecycle event
+     */
+    @SubscribeEvent
+    public void onProjectFileLifecycle(final ProjectFileLifecycleEvent event) {
+        if (!(event instanceof ProjectFileLifecycleEvent.On on)) {
+            return;
+        }
+        if (on.operation().operation() != ProjectFileOperationType.SAVE) {
+            return;
+        }
+        final ProjectContentKind kind = on.operation().kind();
+        if (kind == ProjectContentKind.MODEL || kind == ProjectContentKind.ANIMATION) {
+            backupAfterSave(on.content());
+        }
     }
 
     /**

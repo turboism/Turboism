@@ -9,6 +9,7 @@ import dev.turboism.ui.panel.CollapsibleSection;
 import dev.turboism.ui.settings.SettingsContributionStore;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
@@ -24,6 +25,7 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -35,6 +37,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import javax.swing.AbstractAction;
+import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
@@ -55,6 +58,7 @@ import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
+import javax.swing.border.Border;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
@@ -84,6 +88,7 @@ final class PluginSettingsWindow {
 
     static final String SINGLE_PLUGIN_DIALOG_NAME = "turboism.plugin-settings.single-plugin";
     static final String SEARCH_FIELD_NAME = "plugin-settings.search";
+    static final String SEARCH_HIGHLIGHT_PROPERTY = "turboism.plugin-settings.search-highlighted";
 
     private static final String SECTION_ID_PREFIX = "section.";
     private static final String SECTION_ID_INFIX = ".section.";
@@ -402,11 +407,12 @@ final class PluginSettingsWindow {
         for (String id : contributingIds) {
             final List<SettingsSnapshot.Tab> tabs = settingsStore.snapshotForPlugin(id);
             final List<String> tabTitles = tabs.stream()
-                    .map(SettingsSnapshot.Tab::title)
-                    .filter(title -> title != null && !title.isBlank())
+                    .map(tab -> tab.title() != null ? tab.title() : "")
                     .toList();
-            allEntries.add(new PluginEntry(id, seedPluginDisplayName(id, tabs), tabTitles));
-            final JPanel pluginPanel = renderPluginTabs(win, id, tabs, allSaves, pluginTabbedPanes);
+            final List<IndexedSetting> indexedSettings = new ArrayList<>();
+            final JPanel pluginPanel = renderPluginTabs(win, id, tabs, allSaves, pluginTabbedPanes, indexedSettings);
+            allEntries.add(
+                    new PluginEntry(id, seedPluginDisplayName(id, tabs), tabTitles, List.copyOf(indexedSettings)));
             cards.add(pluginPanel, id);
         }
 
@@ -414,6 +420,15 @@ final class PluginSettingsWindow {
         for (PluginEntry entry : allEntries) {
             listModel.addElement(entry);
         }
+
+        final JTextField searchField = new JTextField();
+        searchField.setName(SEARCH_FIELD_NAME);
+        searchField.setToolTipText(i18n.text("plugin-settings.search.tooltip"));
+        searchField.putClientProperty(PLACEHOLDER_TEXT_PROPERTY, i18n.text("plugin-settings.search"));
+
+        final SearchHighlightState highlightState = new SearchHighlightState();
+        final AtomicBoolean updatingFilter = new AtomicBoolean();
+        final String[] lastAppliedSelection = {null, ""};
 
         final JList<PluginEntry> pluginList = new JList<>(listModel);
         pluginList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
@@ -432,10 +447,18 @@ final class PluginSettingsWindow {
         });
 
         pluginList.addListSelectionListener(e -> {
-            if (!e.getValueIsAdjusting()) {
+            if (!e.getValueIsAdjusting() && !updatingFilter.get()) {
                 final PluginEntry selected = pluginList.getSelectedValue();
+                final String query = normalizeQuery(searchField.getText());
                 if (selected != null) {
                     cardLayout.show(cards, selected.id());
+                    applySearchHighlights(selected, query, pluginTabbedPanes, highlightState);
+                    lastAppliedSelection[0] = selected.id();
+                    lastAppliedSelection[1] = query;
+                } else {
+                    highlightState.clear();
+                    lastAppliedSelection[0] = null;
+                    lastAppliedSelection[1] = query;
                 }
             }
         });
@@ -454,11 +477,6 @@ final class PluginSettingsWindow {
         final JScrollPane listScroll = new JScrollPane(pluginList);
         listScroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
 
-        final JTextField searchField = new JTextField();
-        searchField.setName(SEARCH_FIELD_NAME);
-        searchField.setToolTipText(i18n.text("plugin-settings.search.tooltip"));
-        searchField.putClientProperty(PLACEHOLDER_TEXT_PROPERTY, i18n.text("plugin-settings.search"));
-
         final CardLayout sidebarCardLayout = new CardLayout();
         final JPanel sidebarListCards = new JPanel(sidebarCardLayout);
         sidebarListCards.add(listScroll, SIDEBAR_CARD_LIST);
@@ -466,26 +484,42 @@ final class PluginSettingsWindow {
         sidebarCardLayout.show(sidebarListCards, SIDEBAR_CARD_LIST);
 
         final Runnable applySearchFilter = () -> {
-            final String query = searchField.getText().trim().toLowerCase(Locale.ROOT);
+            final String query = normalizeQuery(searchField.getText());
             final PluginEntry previouslySelected = pluginList.getSelectedValue();
             final String previousId = previouslySelected != null ? previouslySelected.id() : null;
-            listModel.clear();
-            int restoredIndex = -1;
-            for (PluginEntry entry : allEntries) {
-                if (matchesPluginEntry(entry, query)) {
-                    if (entry.id().equals(previousId)) {
-                        restoredIndex = listModel.size();
+            updatingFilter.set(true);
+            try {
+                listModel.clear();
+                int restoredIndex = -1;
+                for (PluginEntry entry : allEntries) {
+                    if (matchesPluginEntry(entry, query)) {
+                        if (entry.id().equals(previousId)) {
+                            restoredIndex = listModel.size();
+                        }
+                        listModel.addElement(entry);
                     }
-                    listModel.addElement(entry);
                 }
-            }
-            if (listModel.isEmpty()) {
-                sidebarCardLayout.show(sidebarListCards, SIDEBAR_CARD_EMPTY);
-            } else {
-                sidebarCardLayout.show(sidebarListCards, SIDEBAR_CARD_LIST);
-                final int targetIndex = restoredIndex >= 0 ? restoredIndex : 0;
-                pluginList.setSelectedIndex(targetIndex);
-                cardLayout.show(cards, listModel.get(targetIndex).id());
+                if (listModel.isEmpty()) {
+                    sidebarCardLayout.show(sidebarListCards, SIDEBAR_CARD_EMPTY);
+                    highlightState.clear();
+                    lastAppliedSelection[0] = null;
+                    lastAppliedSelection[1] = query;
+                } else {
+                    sidebarCardLayout.show(sidebarListCards, SIDEBAR_CARD_LIST);
+                    final int targetIndex = restoredIndex >= 0 ? restoredIndex : 0;
+                    pluginList.setSelectedIndex(targetIndex);
+                    final PluginEntry selected = listModel.get(targetIndex);
+                    cardLayout.show(cards, selected.id());
+                    final boolean unchanged = Objects.equals(lastAppliedSelection[0], selected.id())
+                            && Objects.equals(lastAppliedSelection[1], query);
+                    if (!unchanged) {
+                        applySearchHighlights(selected, query, pluginTabbedPanes, highlightState);
+                        lastAppliedSelection[0] = selected.id();
+                        lastAppliedSelection[1] = query;
+                    }
+                }
+            } finally {
+                updatingFilter.set(false);
             }
         };
 
@@ -617,22 +651,105 @@ final class PluginSettingsWindow {
         return wrapper;
     }
 
+    private static String normalizeQuery(final String raw) {
+        return raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
+    }
+
     private static boolean matchesPluginEntry(final PluginEntry entry, final String normalizedQuery) {
         if (normalizedQuery == null || normalizedQuery.isEmpty()) {
             return true;
         }
-        if (entry.name() != null && entry.name().toLowerCase(Locale.ROOT).contains(normalizedQuery)) {
+        if (containsIgnoreCase(entry.name(), normalizedQuery)) {
             return true;
         }
-        if (entry.id() != null && entry.id().toLowerCase(Locale.ROOT).contains(normalizedQuery)) {
+        if (containsIgnoreCase(entry.id(), normalizedQuery)) {
             return true;
         }
         for (String tabTitle : entry.tabTitles()) {
-            if (tabTitle != null && tabTitle.toLowerCase(Locale.ROOT).contains(normalizedQuery)) {
+            if (containsIgnoreCase(tabTitle, normalizedQuery)) {
+                return true;
+            }
+        }
+        for (IndexedSetting setting : entry.settings()) {
+            if (setting.matches(normalizedQuery)) {
                 return true;
             }
         }
         return false;
+    }
+
+    private static boolean containsIgnoreCase(final String value, final String normalizedQuery) {
+        return value != null
+                && !value.isBlank()
+                && value.toLowerCase(Locale.ROOT).contains(normalizedQuery);
+    }
+
+    private static int findFirstMatchingTabIndex(final List<String> tabTitles, final String normalizedQuery) {
+        for (int i = 0; i < tabTitles.size(); i++) {
+            if (containsIgnoreCase(tabTitles.get(i), normalizedQuery)) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static void applySearchHighlights(
+            final PluginEntry selected,
+            final String normalizedQuery,
+            final Map<String, JTabbedPane> pluginTabbedPanes,
+            final SearchHighlightState highlightState) {
+        highlightState.clear();
+        if (selected == null || normalizedQuery == null || normalizedQuery.isEmpty()) {
+            return;
+        }
+        final List<IndexedSetting> matches = new ArrayList<>();
+        for (IndexedSetting setting : selected.settings()) {
+            if (setting.matches(normalizedQuery)) {
+                matches.add(setting);
+            }
+        }
+        final JTabbedPane tabbed = pluginTabbedPanes.get(selected.id());
+        if (matches.isEmpty()) {
+            final int matchingTab = findFirstMatchingTabIndex(selected.tabTitles(), normalizedQuery);
+            if (tabbed != null && matchingTab >= 0 && matchingTab < tabbed.getTabCount()) {
+                tabbed.setSelectedIndex(matchingTab);
+            }
+            return;
+        }
+        final IndexedSetting firstMatch = matches.get(0);
+        if (tabbed != null && firstMatch.tabIndex() >= 0 && firstMatch.tabIndex() < tabbed.getTabCount()) {
+            tabbed.setSelectedIndex(firstMatch.tabIndex());
+        }
+        for (IndexedSetting match : matches) {
+            if (match.sectionPanel() != null) {
+                CollapsibleSection.setExpanded(match.sectionPanel(), true);
+            }
+            highlightState.highlight(match.components());
+        }
+        final JComponent scrollTarget = firstScrollTarget(firstMatch.components());
+        if (scrollTarget != null) {
+            scrollSettingIntoView(scrollTarget);
+        }
+    }
+
+    private static JComponent firstScrollTarget(final List<JComponent> components) {
+        for (JComponent component : components) {
+            if (SearchHighlightState.isHighlightable(component)) {
+                return component;
+            }
+        }
+        return components.isEmpty() ? null : components.get(0);
+    }
+
+    private static void scrollSettingIntoView(final JComponent target) {
+        final Runnable scroll = () -> {
+            if (target.isShowing() || target.getWidth() > 0 || target.getHeight() > 0) {
+                target.scrollRectToVisible(
+                        new Rectangle(0, 0, Math.max(1, target.getWidth()), Math.max(1, target.getHeight())));
+            }
+        };
+        scroll.run();
+        SwingUtilities.invokeLater(scroll);
     }
 
     private static int findIndexByPluginId(final DefaultListModel<PluginEntry> model, final String pluginId) {
@@ -665,7 +782,9 @@ final class PluginSettingsWindow {
                         final PluginEntry current = allEntries.get(i);
                         final String resolved = namesById.get(current.id());
                         if (resolved != null && !resolved.isBlank() && !resolved.equals(current.name())) {
-                            allEntries.set(i, new PluginEntry(current.id(), resolved, current.tabTitles()));
+                            allEntries.set(
+                                    i,
+                                    new PluginEntry(current.id(), resolved, current.tabTitles(), current.settings()));
                             changed = true;
                         }
                     }
@@ -695,6 +814,16 @@ final class PluginSettingsWindow {
             final List<SettingsSnapshot.Tab> tabs,
             final List<SaveBinding> saves,
             final Map<String, JTabbedPane> tabbedPanes) {
+        return renderPluginTabs(owner, pluginId, tabs, saves, tabbedPanes, null);
+    }
+
+    private JPanel renderPluginTabs(
+            final JDialog owner,
+            final String pluginId,
+            final List<SettingsSnapshot.Tab> tabs,
+            final List<SaveBinding> saves,
+            final Map<String, JTabbedPane> tabbedPanes,
+            final List<IndexedSetting> indexedSettings) {
         if (tabs.isEmpty()) {
             final JPanel empty = new JPanel(new BorderLayout());
             empty.add(new JLabel(i18n.text("plugin-settings.no-plugins"), JLabel.CENTER));
@@ -702,7 +831,7 @@ final class PluginSettingsWindow {
         }
 
         if (tabs.size() == 1) {
-            final JScrollPane scroll = renderTabScrollPane(owner, pluginId, 0, tabs.get(0), saves);
+            final JScrollPane scroll = renderTabScrollPane(owner, pluginId, 0, tabs.get(0), saves, indexedSettings);
             final JPanel container = new JPanel(new BorderLayout());
             container.add(scroll, BorderLayout.CENTER);
             return container;
@@ -712,7 +841,7 @@ final class PluginSettingsWindow {
         tabbedPane.setTabLayoutPolicy(JTabbedPane.SCROLL_TAB_LAYOUT);
         for (int tabIndex = 0; tabIndex < tabs.size(); tabIndex++) {
             final SettingsSnapshot.Tab tab = tabs.get(tabIndex);
-            tabbedPane.addTab(tab.title(), renderTabScrollPane(owner, pluginId, tabIndex, tab, saves));
+            tabbedPane.addTab(tab.title(), renderTabScrollPane(owner, pluginId, tabIndex, tab, saves, indexedSettings));
         }
         if (pluginId != null && !pluginId.isBlank()) {
             tabbedPanes.put(pluginId, tabbedPane);
@@ -727,7 +856,8 @@ final class PluginSettingsWindow {
             final String pluginId,
             final int tabIndex,
             final SettingsSnapshot.Tab tab,
-            final List<SaveBinding> saves) {
+            final List<SaveBinding> saves,
+            final List<IndexedSetting> indexedSettings) {
         final JPanel outer = form();
         JPanel content = outer;
         PendingSection activeSection = null;
@@ -735,16 +865,31 @@ final class PluginSettingsWindow {
         for (SettingsSnapshot.Entry entry : tab.contributions()) {
             final SettingsControl control = entry.contribution().control();
             if (control instanceof SettingsControl.Note note && isSectionNote(note.id())) {
-                flushSection(outer, activeSection);
-                activeSection = new PendingSection(note.label(), new JPanel(new GridBagLayout()));
+                flushSection(outer, activeSection, indexedSettings);
+                activeSection =
+                        new PendingSection(tabIndex, note.label(), new JPanel(new GridBagLayout()), new ArrayList<>());
                 content = activeSection.content();
                 row = 0;
             } else {
+                final int beforeCount = content.getComponentCount();
                 saves.add(new SaveBinding(
                         pluginId, tabIndex, controlRenderer.renderWithFocus(owner, content, row++, control)));
+                if (indexedSettings != null) {
+                    final List<JComponent> rowComponents = captureAddedComponents(content, beforeCount);
+                    final List<String> optionLabels = extractOptionLabels(control);
+                    if (activeSection != null) {
+                        activeSection
+                                .items()
+                                .add(new PendingIndexedSetting(
+                                        control.id(), control.label(), optionLabels, rowComponents));
+                    } else {
+                        indexedSettings.add(new IndexedSetting(
+                                tabIndex, null, null, control.id(), control.label(), optionLabels, rowComponents));
+                    }
+                }
             }
         }
-        flushSection(outer, activeSection);
+        flushSection(outer, activeSection, indexedSettings);
         ShellWindowHost.finishForm(outer);
         final JScrollPane scroll = new SettingsPageScrollPane(outer);
         scroll.setBorder(BorderFactory.createEmptyBorder(
@@ -752,12 +897,59 @@ final class PluginSettingsWindow {
         return scroll;
     }
 
-    private void flushSection(final JPanel outer, final PendingSection pending) {
+    private void flushSection(
+            final JPanel outer, final PendingSection pending, final List<IndexedSetting> indexedSettings) {
         if (pending == null) {
             return;
         }
         final JPanel section = CollapsibleSection.create(pending.title(), pending.content(), true, i18n.locale(), null);
         ShellWindowHost.addFormSection(outer, ShellWindowHost.nextFormRow(outer), section);
+        if (indexedSettings != null) {
+            if (pending.items().isEmpty()) {
+                if (pending.title() != null && !pending.title().isBlank()) {
+                    indexedSettings.add(new IndexedSetting(
+                            pending.tabIndex(),
+                            pending.title(),
+                            section,
+                            "",
+                            pending.title(),
+                            List.of(),
+                            List.of(section)));
+                }
+            } else {
+                for (PendingIndexedSetting item : pending.items()) {
+                    indexedSettings.add(new IndexedSetting(
+                            pending.tabIndex(),
+                            pending.title(),
+                            section,
+                            item.controlId(),
+                            item.label(),
+                            item.optionLabels(),
+                            item.components()));
+                }
+            }
+        }
+    }
+
+    private static List<JComponent> captureAddedComponents(final JPanel content, final int beforeCount) {
+        final int afterCount = content.getComponentCount();
+        if (afterCount <= beforeCount) {
+            return List.of();
+        }
+        final List<JComponent> captured = new ArrayList<>(afterCount - beforeCount);
+        for (int i = beforeCount; i < afterCount; i++) {
+            if (content.getComponent(i) instanceof JComponent component) {
+                captured.add(component);
+            }
+        }
+        return List.copyOf(captured);
+    }
+
+    private static List<String> extractOptionLabels(final SettingsControl control) {
+        if (control instanceof SettingsControl.Choice choice) {
+            return choice.options().stream().map(SettingsControl.Option::label).toList();
+        }
+        return List.of();
     }
 
     private static boolean isSectionNote(final String id) {
@@ -798,9 +990,108 @@ final class PluginSettingsWindow {
         panel.add(component, compGbc);
     }
 
-    private record PluginEntry(String id, String name, List<String> tabTitles) {}
+    private record PluginEntry(String id, String name, List<String> tabTitles, List<IndexedSetting> settings) {}
+
+    private record IndexedSetting(
+            int tabIndex,
+            String sectionTitle,
+            JPanel sectionPanel,
+            String controlId,
+            String label,
+            List<String> optionLabels,
+            List<JComponent> components) {
+
+        boolean matches(final String normalizedQuery) {
+            if (containsIgnoreCase(sectionTitle, normalizedQuery)
+                    || containsIgnoreCase(controlId, normalizedQuery)
+                    || containsIgnoreCase(label, normalizedQuery)) {
+                return true;
+            }
+            for (String optionLabel : optionLabels) {
+                if (containsIgnoreCase(optionLabel, normalizedQuery)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    private record PendingIndexedSetting(
+            String controlId, String label, List<String> optionLabels, List<JComponent> components) {}
 
     private record SaveBinding(String pluginId, int tabIndex, SettingsControlRenderer.ControlSaver saver) {}
 
-    private record PendingSection(String title, JPanel content) {}
+    private record PendingSection(int tabIndex, String title, JPanel content, List<PendingIndexedSetting> items) {}
+
+    private record OriginalStyle(boolean opaque, Color background, Border border, boolean borderPainted) {}
+
+    private static final class SearchHighlightState {
+        private final Map<JComponent, OriginalStyle> originals = new IdentityHashMap<>();
+
+        void highlight(final List<JComponent> components) {
+            if (components == null || components.isEmpty()) {
+                return;
+            }
+            for (JComponent component : components) {
+                if (!isHighlightable(component) || originals.containsKey(component)) {
+                    continue;
+                }
+                final boolean originalBorderPainted =
+                        component instanceof AbstractButton button && button.isBorderPainted();
+                originals.put(
+                        component,
+                        new OriginalStyle(
+                                component.isOpaque(),
+                                component.getBackground(),
+                                component.getBorder(),
+                                originalBorderPainted));
+                final ShellThemeTokens.BadgeColors badge =
+                        ShellThemeTokens.segmentActiveBadge(ShellThemeTokens.isDark(component));
+                component.setOpaque(true);
+                component.setBackground(badge.background());
+                final Border highlightLine = BorderFactory.createLineBorder(badge.border(), 1);
+                final Border originalBorder = component.getBorder();
+                component.setBorder(
+                        originalBorder != null
+                                ? BorderFactory.createCompoundBorder(highlightLine, originalBorder)
+                                : BorderFactory.createCompoundBorder(
+                                        highlightLine, BorderFactory.createEmptyBorder(1, 4, 1, 4)));
+                if (component instanceof AbstractButton button) {
+                    button.setBorderPainted(true);
+                }
+                component.putClientProperty(SEARCH_HIGHLIGHT_PROPERTY, Boolean.TRUE);
+                component.repaint();
+            }
+        }
+
+        void clear() {
+            if (originals.isEmpty()) {
+                return;
+            }
+            for (Map.Entry<JComponent, OriginalStyle> entry : originals.entrySet()) {
+                final JComponent component = entry.getKey();
+                final OriginalStyle style = entry.getValue();
+                component.setOpaque(style.opaque());
+                component.setBackground(style.background());
+                component.setBorder(style.border());
+                if (component instanceof AbstractButton button) {
+                    button.setBorderPainted(style.borderPainted());
+                }
+                component.putClientProperty(SEARCH_HIGHLIGHT_PROPERTY, null);
+                component.repaint();
+            }
+            originals.clear();
+        }
+
+        private static boolean isHighlightable(final JComponent component) {
+            if (component == null) {
+                return false;
+            }
+            if (component instanceof JLabel label) {
+                final String text = label.getText();
+                return (text != null && !text.isEmpty()) || label.getIcon() != null;
+            }
+            return true;
+        }
+    }
 }
