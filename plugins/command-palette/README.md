@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: workflow
 tags: launcher, commands, shortcut
-turboismApi: "[0.70.0,)"
+turboismApi: "[0.70.19,)"
 requiresCubism: true
 interface: swing
 ---
@@ -42,7 +42,7 @@ Opens a Ctrl+K launcher over the Editor's supported menu commands and other plug
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.70.0,)`.
+- **SDK API range:** `[0.70.19,)`.
 - **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts `5.2.03`, `5.3.02`, and `5.3.03`; this plugin exposes each host-facing feature only when its declared services and capabilities are available.
 - **Interface mode:** `swing`.
 - **Plugin dependencies:** None declared.
@@ -124,7 +124,7 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 ### 0.68.9
 
 - Index recent `.cmo3` and `.can3` projects in the Command Palette with fuzzy display-name and path matching, pinning (`Alt+P`), and one-step launch.
-- Raise the minimum Turboism API to `[0.70.0,)` for `RecentFileService.open(RecentFileId)`.
+- Raise the minimum Turboism API to `[0.70.19,)` for `RecentFileService.open(RecentFileId)`.
 
 ### 0.68.8
 

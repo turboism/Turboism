@@ -530,6 +530,28 @@ class VerifiedRecentPreviewPopupHostOperationsTest {
         }
     }
 
+    @Test
+    void isDarkModeDelegatesToTurboismThemeTokens() {
+        final Object lafPanel = javax.swing.UIManager.getLookAndFeelDefaults().get("Panel.background");
+        final Object previousPanel = javax.swing.UIManager.get("Panel.background");
+        final Object restorePanel = java.util.Objects.equals(previousPanel, lafPanel) ? null : previousPanel;
+        try {
+            javax.swing.UIManager.put("Panel.background", new java.awt.Color(28, 30, 34));
+            assertTrue(VerifiedRecentPreviewPopupHostOperations.isDarkMode());
+
+            javax.swing.UIManager.put("Panel.background", new java.awt.Color(246, 247, 249));
+            assertFalse(VerifiedRecentPreviewPopupHostOperations.isDarkMode());
+
+            javax.swing.UIManager.put("Panel.background", new java.awt.Color(127, 127, 127));
+            assertTrue(VerifiedRecentPreviewPopupHostOperations.isDarkMode());
+
+            javax.swing.UIManager.put("Panel.background", new java.awt.Color(128, 128, 128));
+            assertFalse(VerifiedRecentPreviewPopupHostOperations.isDarkMode());
+        } finally {
+            javax.swing.UIManager.put("Panel.background", restorePanel);
+        }
+    }
+
     private static RecentPreviewRenderer renderer(final String text, final byte[] png) {
         return summary -> Optional.of(new RecentPreviewContent(
                 summary.id(), PanelView.column(PanelView.image(png, "thumb"), PanelView.text(text))));

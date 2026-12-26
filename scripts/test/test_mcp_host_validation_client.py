@@ -1267,7 +1267,7 @@ class McpHostValidationClientTest(unittest.TestCase):
             self.assertFalse((Path(directory) / "mcp-production-save-restore-close.json").exists())
 
     def test_public_catalog_matches_production_domain_constants(self) -> None:
-        root = REPO_ROOT / "plugins/mcp/src/main/java/dev/turboism/plugin/mcp"
+        root = REPO_ROOT / "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain"
         sources = list(root.glob("*Domain.java")) + [
             root / "McpProductionDomainCatalog.java",
             root / "McpInterpolationSchemas.java",

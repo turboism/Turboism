@@ -15,6 +15,8 @@ private class BoundaryState(private val logger: Logger) {
     var failed = false
     val seenRuntimeFiles = mutableSetOf<String>()
     val hitSubPackageWaivers = mutableMapOf<String, MutableSet<String>>()
+    val seenPluginFiles = mutableMapOf<String, MutableSet<String>>()
+    val hitPluginSubPackageWaivers = mutableMapOf<String, MutableMap<String, MutableSet<String>>>()
     private val scannedFilesByFamily = mutableMapOf<String, MutableSet<String>>()
 
     fun reject(message: String) {
@@ -24,6 +26,21 @@ private class BoundaryState(private val logger: Logger) {
 
     fun recordSubPackageWaiverHit(relative: String, forbiddenPrefix: String) {
         hitSubPackageWaivers.getOrPut(relative) { mutableSetOf() }.add(forbiddenPrefix)
+    }
+
+    fun recordPluginFile(pluginPath: String, relative: String) {
+        seenPluginFiles.getOrPut(pluginPath) { mutableSetOf() }.add(relative)
+    }
+
+    fun recordPluginSubPackageWaiverHit(
+        pluginPath: String,
+        relative: String,
+        forbiddenPrefix: String,
+    ) {
+        hitPluginSubPackageWaivers
+            .getOrPut(pluginPath) { mutableMapOf() }
+            .getOrPut(relative) { mutableSetOf() }
+            .add(forbiddenPrefix)
     }
 
     fun claimFile(ruleFamily: String, file: java.io.File): Boolean =
@@ -1488,17 +1505,268 @@ tasks.register("checkPluginBoundaries") {
     VerificationStamps.apply(this)
 }
 
+/**
+ * Sub-package direction rule inside a first-party plugin, mirroring [RuntimeSubPackageRule].
+ * Violations are fail-closed: known debt stays explicit in [pluginSubPackageWaivers] and stale
+ * waivers fail [checkPluginBoundaries] once the waived import is removed.
+ */
+private class PluginSubPackageRule(
+    val sourcePrefix: String,
+    val forbiddenPrefixes: Set<String>,
+    val message: String,
+    val excludedSourcePrefixes: Set<String> = emptySet(),
+    val allowedTargetPrefixes: Set<String> = emptySet(),
+) {
+    val sourceDotted: String = sourcePrefix.replace('/', '.')
+    val forbiddenPrefixPairs: List<Pair<String, String>> = forbiddenPrefixes.map {
+        it to it.replace('/', '.')
+    }
+    val allowedTargetDotted: List<String> = allowedTargetPrefixes.map { it.replace('/', '.') }
+}
+
+private class PluginSubPackageSpec(
+    val rootPackage: String,
+    val allowedRootFiles: Set<String>,
+    val classifiedSubPackages: Set<String>,
+    val rules: List<PluginSubPackageRule>,
+) {
+    val rootPackageSlash: String = rootPackage.replace('.', '/')
+    val rootPackageDotPrefix: String = "$rootPackage."
+}
+
+private val pluginSubPackageSpecs: Map<String, PluginSubPackageSpec> =
+    mapOf(
+        ":plugins:mcp" to
+            PluginSubPackageSpec(
+                rootPackage = "dev.turboism.plugin.mcp",
+                allowedRootFiles = setOf("McpPlugin.java", "TurboismMcpBridge.java"),
+                classifiedSubPackages = setOf("support", "geometry", "transport", "domain", "ui"),
+                rules =
+                    listOf(
+                        PluginSubPackageRule(
+                            "support/",
+                            setOf("geometry/", "transport/", "domain/", "ui/"),
+                            "mcp.support must stay a leaf package without importing upper MCP sub-packages",
+                        ),
+                        PluginSubPackageRule(
+                            "geometry/",
+                            setOf("domain/", "transport/", "ui/"),
+                            "mcp.geometry must stay pure computation without importing domain, transport, or ui",
+                        ),
+                        PluginSubPackageRule(
+                            "transport/",
+                            setOf("ui/", "domain/"),
+                            "mcp.transport must not import ui or concrete domain write implementations",
+                        ),
+                        PluginSubPackageRule(
+                            "domain/",
+                            setOf("ui/"),
+                            "mcp.domain must not import ui",
+                        ),
+                    ),
+            ),
+        ":plugins:acp" to
+            PluginSubPackageSpec(
+                rootPackage = "dev.turboism.plugin.acp",
+                allowedRootFiles = setOf("TurboismAcpPlugin.java"),
+                classifiedSubPackages = setOf("support", "protocol", "session", "ui"),
+                rules =
+                    listOf(
+                        PluginSubPackageRule(
+                            "support/",
+                            setOf("protocol/", "session/", "ui/"),
+                            "acp.support must stay a leaf package without importing upper ACP sub-packages",
+                        ),
+                        PluginSubPackageRule(
+                            "protocol/",
+                            setOf("session/", "ui/"),
+                            "acp.protocol must not import session or ui",
+                        ),
+                        PluginSubPackageRule(
+                            "session/",
+                            setOf("ui/"),
+                            "acp.session must not import ui",
+                        ),
+                    ),
+            ),
+    )
+
+/**
+ * Accepted intra-plugin sub-package layering debt, keyed by plugin project path and file path
+ * relative to the plugin's root package directory. Every entry is ratcheted by
+ * [checkPluginSubPackageWaivers]: removing the waived import fails [checkPluginBoundaries] until
+ * the waiver entry is deleted too.
+ */
+private val pluginSubPackageWaivers: Map<String, Map<String, Set<String>>> =
+    mapOf(
+        ":plugins:mcp" to
+            mapOf(
+                // Pre-existing cross-layer cycles documented during initial 5-sub-package split;
+                // burn down incrementally without introducing new reverse edges.
+                "geometry/McpHead3dLibrary.java" to setOf("domain/", "transport/"),
+                "geometry/McpHead3dRenderer.java" to setOf("domain/"),
+                "geometry/McpKeyformContinuity.java" to setOf("domain/"),
+                "geometry/McpMeshRasterizer.java" to setOf("domain/"),
+                "geometry/McpSoftwarePoseEvaluator.java" to setOf("domain/"),
+                "support/McpDomainSupport.java" to setOf("domain/"),
+                "support/McpPluginSettings.java" to setOf("transport/"),
+                "transport/McpEventBroker.java" to setOf("domain/"),
+                "transport/McpEventBusBridge.java" to setOf("domain/"),
+                "transport/McpHttpServer.java" to setOf("domain/", "ui/"),
+                "transport/McpProtocol.java" to setOf("domain/"),
+            ),
+        ":plugins:acp" to
+            mapOf(
+                // Pre-existing cross-layer cycles documented during initial 4-sub-package split;
+                // burn down incrementally without introducing new reverse edges.
+                "protocol/AcpClient.java" to setOf("session/", "ui/"),
+                "protocol/AcpListener.java" to setOf("session/"),
+                "session/AcpChatController.java" to setOf("ui/"),
+                "support/AcpPluginSettings.java" to setOf("protocol/", "ui/"),
+                "support/AgentLocator.java" to setOf("protocol/"),
+            ),
+    )
+
 private fun checkPluginBoundaries(root: Project, plugins: List<Project>) {
     val state = BoundaryState(root.logger)
     plugins.forEach { plugin ->
         checkPluginDependencyScopes(plugin, state)
         checkPluginBytecodeReferences(root, plugin, state)
         checkPluginForbiddenSourceTokens(root, plugin, state)
+        checkPluginSubPackageBoundaries(root, plugin, state)
     }
+    checkPluginSubPackageWaivers(root, state)
     if (state.failed) {
         throw GradleException("Plugin boundary checks failed.")
     }
     root.logger.lifecycle("Plugin boundary checks passed for ${plugins.size} plugins.")
+}
+
+private fun checkPluginSubPackageBoundaries(root: Project, plugin: Project, state: BoundaryState) {
+    val spec = pluginSubPackageSpecs[plugin.path] ?: return
+    val srcDirs = configuredMainJavaSrcDirs(plugin)
+    val pluginWaivers = pluginSubPackageWaivers[plugin.path].orEmpty()
+    srcDirs.forEach { srcDir ->
+        val pkgRoot = java.io.File(srcDir, spec.rootPackageSlash)
+        if (!pkgRoot.isDirectory) {
+            return@forEach
+        }
+        // Exhaustive sub-package classification: reject any unclassified immediate sub-package.
+        pkgRoot
+            .listFiles()
+            ?.filter { it.isDirectory }
+            ?.map { it.name }
+            ?.sorted()
+            ?.filterNot { it in spec.classifiedSubPackages }
+            ?.forEach { subPkg ->
+                state.reject(
+                    "Unclassified ${plugin.path} sub-package ${spec.rootPackage}.$subPkg: " +
+                        "classify it in pluginSubPackageSpecs inside gradle/module-boundaries.gradle.kts"
+                )
+            }
+        // Root-package anti-backflow + sub-package direction enforcement.
+        pkgRoot
+            .walkTopDown()
+            .filter { it.isFile && it.name.endsWith(".java") }
+            .sortedBy { it.path }
+            .forEach { file ->
+                val relative = file.relativeTo(pkgRoot).path.replace('\\', '/')
+                state.recordPluginFile(plugin.path, relative)
+                if ('/' !in relative) {
+                    if (relative !in spec.allowedRootFiles) {
+                        state.reject(
+                            "Plugin root-package backflow violation in ${plugin.path} (${spec.rootPackage}/$relative): " +
+                                "non-entrypoint production classes must live in a classified sub-package " +
+                                "(${spec.classifiedSubPackages.sorted().joinToString(", ")})"
+                        )
+                    }
+                    return@forEach
+                }
+                val applicableRules =
+                    spec.rules.filter { rule ->
+                        relative.startsWith(rule.sourcePrefix) &&
+                            rule.excludedSourcePrefixes.none { relative.startsWith(it) }
+                    }
+                if (applicableRules.isEmpty()) {
+                    return@forEach
+                }
+                val source =
+                    JavaSourceScan.SourceFile(
+                        file.relativeTo(root.projectDir).path.replace('\\', '/'),
+                        file.readLines(),
+                    )
+                val pluginRefs =
+                    JavaSourceScan.runtimePackageReferences(source).mapNotNull { ref ->
+                        if (ref.target().startsWith(spec.rootPackageDotPrefix)) {
+                            ref.lineNumber() to ref.target().removePrefix(spec.rootPackageDotPrefix)
+                        } else {
+                            null
+                        }
+                    }
+                if (pluginRefs.isEmpty()) {
+                    return@forEach
+                }
+                val waivedPrefixes = pluginWaivers[relative].orEmpty()
+                applicableRules.forEach { rule ->
+                    pluginRefs.forEach refs@{ (lineNumber, referenced) ->
+                        val (forbiddenSlash, forbiddenDotted) =
+                            rule.forbiddenPrefixPairs.firstOrNull { (_, dotted) ->
+                                referenced.startsWith(dotted)
+                            } ?: return@refs
+                        val allowedByTarget =
+                            rule.allowedTargetDotted.any { referenced.startsWith(it) }
+                        val allowedBySelf =
+                            rule.sourcePrefix.startsWith(forbiddenSlash) &&
+                                referenced.startsWith(rule.sourceDotted)
+                        if (allowedByTarget || allowedBySelf) {
+                            return@refs
+                        }
+                        if (forbiddenSlash in waivedPrefixes) {
+                            state.recordPluginSubPackageWaiverHit(
+                                plugin.path,
+                                relative,
+                                forbiddenSlash,
+                            )
+                            return@refs
+                        }
+                        state.reject(
+                            "Plugin sub-package violation in ${plugin.path} (${spec.rootPackage}/$relative:$lineNumber): " +
+                                "${rule.sourcePrefix} must not reference ${spec.rootPackage}.$forbiddenDotted " +
+                                "(${rule.message}); add a pluginSubPackageWaivers entry only for a documented debt"
+                        )
+                    }
+                }
+            }
+    }
+}
+
+private fun checkPluginSubPackageWaivers(root: Project, state: BoundaryState) {
+    val enforceMissingFiles = root.name == "turboism-root"
+    pluginSubPackageWaivers.forEach { (pluginPath, fileWaivers) ->
+        val seenFiles = state.seenPluginFiles[pluginPath].orEmpty()
+        val hitMap = state.hitPluginSubPackageWaivers[pluginPath].orEmpty()
+        fileWaivers.forEach { (relative, waivedPrefixes) ->
+            if (relative !in seenFiles) {
+                if (enforceMissingFiles) {
+                    state.reject(
+                        "Stale pluginSubPackageWaivers entry for $pluginPath ($relative): " +
+                            "file no longer exists; remove the waiver entry"
+                    )
+                }
+                return@forEach
+            }
+            val hits = hitMap[relative].orEmpty()
+            waivedPrefixes
+                .filterNot { it in hits }
+                .sorted()
+                .forEach { prefix ->
+                    state.reject(
+                        "Stale pluginSubPackageWaivers entry for $pluginPath ($relative -> $prefix): " +
+                            "import no longer violates any sub-package rule; remove the waiver entry"
+                    )
+                }
+        }
+    }
 }
 
 /*

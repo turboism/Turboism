@@ -6,6 +6,7 @@ import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.VerticalToolbarContribution;
 import dev.turboism.sdk.ui.resource.CubismIcon;
 import dev.turboism.sdk.ui.resource.UiIconRef;
+import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import dev.turboism.ui.host.EdtDispatch;
 import java.awt.AWTEvent;
 import java.awt.Color;
@@ -76,8 +77,6 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
     private static final String NATIVE_ICON_PREFIX = "native:";
     private static final String BUILTIN_TURBOISM_ICON = "builtin:turboism";
     private static final String TURBOISM_WINDOW_ICON_RESOURCE = "dev/turboism/sdk/ui/window/turboism-window-icon.png";
-    private static final String PANEL_BACKGROUND_KEY = "Panel.background";
-    private static final double DARK_LUMA_THRESHOLD = 128.0;
     private static final String APP_COMPLETE_PACK_METHOD = "getCompletePack";
     private static final String PACK_ALL_DOCS_METHOD = "getAllDocs";
 
@@ -607,12 +606,7 @@ public final class VerifiedVerticalToolbarHostOperations implements VerticalTool
     }
 
     private static boolean isDarkUi() {
-        final Color bg = UIManager.getColor(PANEL_BACKGROUND_KEY);
-        if (bg == null) {
-            return false;
-        }
-        final double luma = 0.299 * bg.getRed() + 0.587 * bg.getGreen() + 0.114 * bg.getBlue();
-        return luma < DARK_LUMA_THRESHOLD;
+        return TurboismThemeTokens.isDark();
     }
 
     private static Icon loadUrlIcon(final URL url) {
