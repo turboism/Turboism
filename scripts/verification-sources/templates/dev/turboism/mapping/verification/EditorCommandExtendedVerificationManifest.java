@@ -301,6 +301,32 @@ public final class EditorCommandExtendedVerificationManifest {
             "cubism.editor-command.extended.multi-paste-shape.instance",
             "cubism.editor-command.extended.multi-paste-shape.get-enabled",
             "cubism.editor-command.extended.multi-paste-shape.set-enabled");
+    /** Version-gated selector aliases for paste-blend settings (Cubism 5.0.00–5.1.03). */
+    public static final Set<String> PASTE_BLEND_V50_ALIASES = Set.of(
+            "cubism.editor-command.extended.paste-blend.v50.setting-class",
+            "cubism.editor-command.extended.paste-blend.v50.setting-ctor",
+            "cubism.editor-command.extended.paste-blend.v50.setting-load",
+            "cubism.editor-command.extended.paste-blend.v50.setting-save",
+            "cubism.editor-command.extended.paste-blend.v50.get-blend-setting",
+            "cubism.editor-command.extended.paste-blend.v50.get-option-setting",
+            "cubism.editor-command.extended.paste-blend.v50.get-weight100",
+            "cubism.editor-command.extended.paste-blend.v50.set-weight100",
+            "cubism.editor-command.extended.paste-blend.v50.get-show-preview",
+            "cubism.editor-command.extended.paste-blend.v50.set-show-preview",
+            "cubism.editor-command.extended.paste-blend.v50.paste-setting-manager");
+    /** Version-gated selector aliases for paste-blend settings (Cubism 5.2.00–5.3.05). */
+    public static final Set<String> PASTE_BLEND_V52_ALIASES = Set.of(
+            "cubism.editor-command.extended.paste-blend.v52.manager-instance",
+            "cubism.editor-command.extended.paste-blend.v52.manager-get-data",
+            "cubism.editor-command.extended.paste-blend.v52.data-get-weight",
+            "cubism.editor-command.extended.paste-blend.v52.data-set-weight",
+            "cubism.editor-command.extended.paste-blend.v52.data-get-overwrite",
+            "cubism.editor-command.extended.paste-blend.v52.data-set-overwrite",
+            "cubism.editor-command.extended.paste-blend.v52.state-field",
+            "cubism.editor-command.extended.paste-blend.v52.state-get-weight",
+            "cubism.editor-command.extended.paste-blend.v52.state-set-weight",
+            "cubism.editor-command.extended.paste-blend.v52.state-get-flag",
+            "cubism.editor-command.extended.paste-blend.v52.state-set-flag");
 
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
         final ReviewedSliceRecord record =
@@ -311,6 +337,9 @@ public final class EditorCommandExtendedVerificationManifest {
         }
         if (record.cubismVersion().compareTo("5.2.00") >= 0) {
             aliases.addAll(MULTI_PASTE_SHAPE_ALIASES);
+            aliases.addAll(PASTE_BLEND_V52_ALIASES);
+        } else {
+            aliases.addAll(PASTE_BLEND_V50_ALIASES);
         }
         return record.toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, Set.copyOf(aliases));
     }

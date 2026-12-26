@@ -188,6 +188,8 @@
 | `dev.turboism.sdk.cubism.motionsync.MotionSyncService#OwAnalyzedFrameSample()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.motionsync.MotionSyncService#OwAnalyzedResult()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.motionsync.MotionSyncService#owAnalyzedResult()` | method | 5.2.00–5.3.05 |
+| `dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService#constraintPaste()` | method | 5.3.00–5.3.05 |
+| `dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService#mappedPaste()` | method | 5.2.00–5.3.05 |
 
 ## 一部バージョンでのみ利用可能な Editor コマンド
 

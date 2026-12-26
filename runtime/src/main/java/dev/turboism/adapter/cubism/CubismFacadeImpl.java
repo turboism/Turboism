@@ -108,6 +108,8 @@ public final class CubismFacadeImpl implements CubismFacade {
     private static final String MOTION_SYNC_OW_WRITE = "motionSync.ow.write";
     private static final String OW_HIT_AREAS_READ = "owHitAreas.read";
     private static final String OW_HIT_AREAS_WRITE = "owHitAreas.write";
+    private static final String SHAPE_COPY_PASTE_READ = "shapeCopyPaste.read";
+    private static final String SHAPE_COPY_PASTE_WRITE = "shapeCopyPaste.write";
     private static final String OW_MOTIONS_READ = "owMotions.read";
     private static final String OW_MOTIONS_WRITE = "owMotions.write";
     private static final String OW_USER_DATA_READ = "owUserData.read";
@@ -1053,6 +1055,72 @@ public final class CubismFacadeImpl implements CubismFacade {
                 requireOwWrite(OW_HIT_AREAS_WRITE);
                 if (!source.isHostPresent()) return unavailable.deleteHitArea(idOrName);
                 return live.deleteHitArea(idOrName);
+            }
+        };
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPaste() {
+        return shapeCopyPaste(dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.unavailable());
+    }
+
+    dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPaste(
+            final dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService live) {
+        requireActiveScope();
+        Objects.requireNonNull(live, "live");
+        final dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService unavailable =
+                dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.unavailable();
+        return new dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService() {
+            @Override
+            public ShapeCopySnapshot copyShapes(final List<String> objectIds) {
+                requireModelRead(SHAPE_COPY_PASTE_READ);
+                if (!source.isHostPresent()) return unavailable.copyShapes(objectIds);
+                return live.copyShapes(objectIds);
+            }
+
+            @Override
+            public ShapeCopyPasteResult blendPaste(final ShapeBlendPasteRequest request) {
+                requireModelWrite(SHAPE_COPY_PASTE_WRITE);
+                if (!source.isHostPresent()) return unavailable.blendPaste(request);
+                return live.blendPaste(request);
+            }
+
+            @Override
+            public ShapeCopyPasteResult mappedPaste(final ShapeMappedPasteRequest request) {
+                requireModelWrite(SHAPE_COPY_PASTE_WRITE);
+                if (!source.isHostPresent()) return unavailable.mappedPaste(request);
+                return live.mappedPaste(request);
+            }
+
+            @Override
+            public ShapeCopyPasteResult constraintPaste(final ShapeConstraintPasteRequest request) {
+                requireModelWrite(SHAPE_COPY_PASTE_WRITE);
+                if (!source.isHostPresent()) return unavailable.constraintPaste(request);
+                return live.constraintPaste(request);
+            }
+
+            @Override
+            public PasteBlendSettingsSnapshot pasteBlendSettings() {
+                requireModelRead(SHAPE_COPY_PASTE_READ);
+                if (!source.isHostPresent()) return unavailable.pasteBlendSettings();
+                return live.pasteBlendSettings();
+            }
+
+            @Override
+            public PasteBlendSettingsSnapshot updatePasteBlendSettings(
+                    final boolean overwriteKeyform, final float blendWeight) {
+                requireModelWrite(SHAPE_COPY_PASTE_WRITE);
+                if (!source.isHostPresent()) {
+                    return unavailable.updatePasteBlendSettings(overwriteKeyform, blendWeight);
+                }
+                return live.updatePasteBlendSettings(overwriteKeyform, blendWeight);
+            }
+
+            @Override
+            public boolean releaseSession(final String sessionId) {
+                requireModelRead(SHAPE_COPY_PASTE_READ);
+                if (!source.isHostPresent()) return unavailable.releaseSession(sessionId);
+                return live.releaseSession(sessionId);
             }
         };
     }

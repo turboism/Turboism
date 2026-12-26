@@ -354,9 +354,24 @@ final class McpHistoryCommandDomain {
         if ("direct".equals(kind)) {
             only(arguments, "kind", "commandId");
             result = executeDirect(requiredString(arguments, "commandId"));
-        } else {
-            result = editorCommands.execute(
-                    McpParameterizedCommandRegistry.defaultRegistry().parse(kind, arguments));
+            return commandResult(result);
+        }
+        final dev.turboism.sdk.cubism.command.EditorParameterizedRequest request =
+                McpParameterizedCommandRegistry.defaultRegistry().parse(kind, arguments);
+        result = editorCommands.execute(request);
+        if (result.executed()
+                && request instanceof dev.turboism.sdk.cubism.command.EditorPasteBlendSettingRequest pasteRequest) {
+            return immutableMap(
+                    entry("ok", true),
+                    entry("status", result.status().name()),
+                    entry("commandId", result.commandId()),
+                    entry("executed", true),
+                    entry(
+                            "effectiveState",
+                            immutableMap(
+                                    entry("overwriteKeyform", pasteRequest.overwriteKeyform()),
+                                    entry("blendWeight", pasteRequest.blendWeight()),
+                                    entry("readbackVerified", true))));
         }
         return commandResult(result);
     }

@@ -1,0 +1,383 @@
+package dev.turboism.plugin.mcp;
+
+import static dev.turboism.plugin.mcp.McpSchemas.*;
+import static dev.turboism.plugin.mcp.McpWriteResults.envelope;
+
+import dev.turboism.sdk.cubism.CubismFacade;
+import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService;
+import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.PasteBlendSettingsSnapshot;
+import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeBlendPasteRequest;
+import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeConstraintPasteRequest;
+import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeCopyEntry;
+import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeCopyPasteResult;
+import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeCopySnapshot;
+import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeMappedPastePair;
+import dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.ShapeMappedPasteRequest;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/**
+ * Independent MCP tool domain for headless Cubism modeling shape copy/paste, multi-object
+ * mapped paste, constraint paste, and paste-blend settings.
+ */
+final class McpShapeCopyPasteTools {
+
+    static final String TOOL_COPY = "turboism.shape.copy";
+    static final String TOOL_BLEND_PASTE = "turboism.shape.blend_paste";
+    static final String TOOL_MAPPED_PASTE = "turboism.shape.mapped_paste";
+    static final String TOOL_CONSTRAINT_PASTE = "turboism.shape.constraint_paste";
+    static final String TOOL_PASTE_BLEND_SETTINGS = "turboism.shape.paste_blend_settings";
+
+    private static final List<String> VERSIONS_5_0_PLUS =
+            ReviewedVersions.since("5.0.00").stream().sorted().toList();
+    private static final List<String> VERSIONS_5_2_PLUS =
+            ReviewedVersions.since("5.2.00").stream().sorted().toList();
+    private static final List<String> VERSIONS_5_3_PLUS =
+            ReviewedVersions.since("5.3.00").stream().sorted().toList();
+
+    private final CubismFacade cubism;
+    private final McpExecutionBridge execution;
+
+    McpShapeCopyPasteTools(final CubismFacade cubism, final McpExecutionBridge execution) {
+        this.cubism = Objects.requireNonNull(cubism, "cubism");
+        this.execution = Objects.requireNonNull(execution, "execution");
+    }
+
+    McpToolCatalog tools() {
+        return McpToolCatalog.of(List.of(
+                McpRegisteredTool.typed(
+                        McpPhysicsDomain.toolDefinition(
+                                TOOL_COPY,
+                                "Copy modeling shapes headlessly",
+                                "Copies current interpolated shapes for explicit model object IDs into a headless "
+                                        + "session snapshot without opening dialogs or mutating the system clipboard.",
+                                copyInputSchema(),
+                                false,
+                                true),
+                        McpOperationEffect.READ,
+                        McpExecutionAffinity.UI_THREAD,
+                        false,
+                        McpVersionSupport.exact("cubism.shape.copy-paste", VERSIONS_5_0_PLUS),
+                        execution,
+                        this::copyShapes),
+                McpRegisteredTool.typed(
+                        McpPhysicsDomain.toolDefinition(
+                                TOOL_BLEND_PASTE,
+                                "Apply headless blend paste",
+                                "Applies a single-target or multi-target blend paste from a copied shape session "
+                                        + "within a single atomic Undo transaction.",
+                                blendPasteInputSchema(),
+                                false,
+                                false),
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        McpExecutionAffinity.UI_THREAD,
+                        false,
+                        McpVersionSupport.exact("cubism.shape.copy-paste", VERSIONS_5_0_PLUS),
+                        execution,
+                        this::blendPaste),
+                McpRegisteredTool.typed(
+                        McpPhysicsDomain.toolDefinition(
+                                TOOL_MAPPED_PASTE,
+                                "Apply headless multi-object mapped paste",
+                                "Applies explicit source-to-target multi-object mapped shape paste (Cubism 5.2.00+; "
+                                        + "includes CPart and CAlias on 5.3.00+) within a single atomic Undo transaction.",
+                                mappedPasteInputSchema(),
+                                false,
+                                false),
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        McpExecutionAffinity.UI_THREAD,
+                        false,
+                        McpVersionSupport.exact("cubism.shape.copy-paste.mapped", VERSIONS_5_2_PLUS),
+                        execution,
+                        this::mappedPaste),
+                McpRegisteredTool.typed(
+                        McpPhysicsDomain.toolDefinition(
+                                TOOL_CONSTRAINT_PASTE,
+                                "Apply headless morph-target constraint paste",
+                                "Copies morph-target blend-weight constraints from one source object to target objects "
+                                        + "(Cubism 5.3.00+) within a single atomic Undo transaction.",
+                                constraintPasteInputSchema(),
+                                false,
+                                false),
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        McpExecutionAffinity.UI_THREAD,
+                        false,
+                        McpVersionSupport.exact("cubism.shape.copy-paste.constraint", VERSIONS_5_3_PLUS),
+                        execution,
+                        this::constraintPaste),
+                McpRegisteredTool.typed(
+                        McpPhysicsDomain.toolDefinition(
+                                TOOL_PASTE_BLEND_SETTINGS,
+                                "Read or update paste-blend settings",
+                                "Reads or updates host paste-blend settings (overwriteKeyform, blendWeight) with "
+                                        + "readback verification and rollback on failure across Cubism 5.0.00-5.3.05.",
+                                pasteBlendSettingsInputSchema(),
+                                false,
+                                false),
+                        McpOperationEffect.EXTERNAL_SIDE_EFFECT,
+                        McpExecutionAffinity.UI_THREAD,
+                        false,
+                        McpVersionSupport.exact("cubism.shape.copy-paste", VERSIONS_5_0_PLUS),
+                        execution,
+                        this::pasteBlendSettings)));
+    }
+
+    private ShapeCopyPasteService service() {
+        return cubism.shapeCopyPaste();
+    }
+
+    private Map<String, Object> copyShapes(final Map<String, Object> args) {
+        try {
+            final List<String> objectIds = requiredStringList(args, "objectIds");
+            final ShapeCopySnapshot snapshot = service().copyShapes(objectIds);
+            final Map<String, Object> out = new LinkedHashMap<>();
+            out.put("ok", true);
+            out.put("sessionId", snapshot.sessionId());
+            out.put("cubismVersion", snapshot.cubismVersion());
+            out.put("count", snapshot.entries().size());
+            out.put("entries", snapshot.entries().stream().map(McpShapeCopyPasteTools::entryMap).toList());
+            return envelope(out);
+        } catch (IllegalArgumentException | IllegalStateException | UnsupportedOperationException failure) {
+            return errorEnvelope(failure.getMessage());
+        }
+    }
+
+    private Map<String, Object> blendPaste(final Map<String, Object> args) {
+        try {
+            final String sessionId = requiredString(args, "sessionId");
+            final List<String> targetObjectIds = requiredStringList(args, "targetObjectIds");
+            final float blendWeight = requiredFloat(args, "blendWeight");
+            final boolean overwriteKeyform = requiredBoolean(args, "overwriteKeyform");
+            final ShapeCopyPasteResult result = service()
+                    .blendPaste(new ShapeBlendPasteRequest(sessionId, targetObjectIds, blendWeight, overwriteKeyform));
+            return envelope(resultMap(result));
+        } catch (IllegalArgumentException | IllegalStateException failure) {
+            return errorEnvelope(failure.getMessage());
+        }
+    }
+
+    private Map<String, Object> mappedPaste(final Map<String, Object> args) {
+        try {
+            final String sessionId = requiredString(args, "sessionId");
+            final List<ShapeMappedPastePair> mappings = requiredMappings(args);
+            final float blendWeight = requiredFloat(args, "blendWeight");
+            final boolean overwriteKeyform = requiredBoolean(args, "overwriteKeyform");
+            final ShapeCopyPasteResult result = service()
+                    .mappedPaste(new ShapeMappedPasteRequest(sessionId, mappings, blendWeight, overwriteKeyform));
+            return envelope(resultMap(result));
+        } catch (IllegalArgumentException | IllegalStateException failure) {
+            return errorEnvelope(failure.getMessage());
+        }
+    }
+
+    private Map<String, Object> constraintPaste(final Map<String, Object> args) {
+        try {
+            final String sourceObjectId = requiredString(args, "sourceObjectId");
+            final List<String> targetObjectIds = requiredStringList(args, "targetObjectIds");
+            final boolean overwriteExisting = optionalBoolean(args, "overwriteExisting", true);
+            final ShapeCopyPasteResult result = service()
+                    .constraintPaste(new ShapeConstraintPasteRequest(sourceObjectId, targetObjectIds, overwriteExisting));
+            return envelope(resultMap(result));
+        } catch (IllegalArgumentException | IllegalStateException failure) {
+            return errorEnvelope(failure.getMessage());
+        }
+    }
+
+    private Map<String, Object> pasteBlendSettings(final Map<String, Object> args) {
+        try {
+            final String action = requiredString(args, "action");
+            final PasteBlendSettingsSnapshot snapshot = switch (action) {
+                case "get" -> service().pasteBlendSettings();
+                case "set" -> service()
+                        .updatePasteBlendSettings(
+                                requiredBoolean(args, "overwriteKeyform"), requiredFloat(args, "blendWeight"));
+                default -> throw new IllegalArgumentException("action must be 'get' or 'set'");
+            };
+            final Map<String, Object> out = new LinkedHashMap<>();
+            out.put("ok", true);
+            out.put("action", action);
+            out.put("overwriteKeyform", snapshot.overwriteKeyform());
+            out.put("blendWeight", snapshot.blendWeight());
+            out.put("readbackVerified", snapshot.readbackVerified());
+            out.put("cubismVersion", snapshot.cubismVersion());
+            return envelope(out);
+        } catch (IllegalArgumentException | IllegalStateException failure) {
+            return errorEnvelope(failure.getMessage());
+        }
+    }
+
+    private static Map<String, Object> entryMap(final ShapeCopyEntry entry) {
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("objectId", entry.objectId());
+        out.put("objectKind", entry.objectKind().name());
+        out.put("vertexCount", entry.vertexCount());
+        out.put("pointWeightCount", entry.pointWeightCount());
+        return out;
+    }
+
+    private static Map<String, Object> resultMap(final ShapeCopyPasteResult result) {
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ok", result.executed());
+        out.put("executed", result.executed());
+        out.put("status", result.status().name());
+        out.put("affectedObjectIds", result.affectedObjectIds());
+        out.put("appliedWeight", result.appliedWeight());
+        out.put("overwriteKeyform", result.overwriteKeyform());
+        out.put("undoLabel", result.undoLabel());
+        if (!result.message().isEmpty()) {
+            out.put("message", result.message());
+        }
+        return out;
+    }
+
+    private static Map<String, Object> errorEnvelope(final String message) {
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("ok", false);
+        out.put("error", message == null ? "Shape copy/paste operation failed" : message);
+        return envelope(out);
+    }
+
+    private static String requiredString(final Map<String, Object> args, final String key) {
+        final Object value = args == null ? null : args.get(key);
+        if (!(value instanceof String text) || text.isBlank()) {
+            throw new IllegalArgumentException(key + " must be a non-blank string");
+        }
+        return text.strip();
+    }
+
+    private static List<String> requiredStringList(final Map<String, Object> args, final String key) {
+        final Object value = args == null ? null : args.get(key);
+        if (!(value instanceof List<?> raw) || raw.isEmpty()) {
+            throw new IllegalArgumentException(key + " must be a non-empty array of strings");
+        }
+        final List<String> out = new ArrayList<>(raw.size());
+        for (final Object item : raw) {
+            if (!(item instanceof String text) || text.isBlank()) {
+                throw new IllegalArgumentException(key + " entries must be non-blank strings");
+            }
+            out.add(text.strip());
+        }
+        return out;
+    }
+
+    private static List<ShapeMappedPastePair> requiredMappings(final Map<String, Object> args) {
+        final Object value = args == null ? null : args.get("mappings");
+        if (!(value instanceof List<?> raw) || raw.isEmpty()) {
+            throw new IllegalArgumentException("mappings must be a non-empty array of {sourceObjectId, targetObjectId}");
+        }
+        final List<ShapeMappedPastePair> out = new ArrayList<>(raw.size());
+        for (final Object item : raw) {
+            if (!(item instanceof Map<?, ?> map)) {
+                throw new IllegalArgumentException("each mapping must be an object");
+            }
+            final Object src = map.get("sourceObjectId");
+            final Object dst = map.get("targetObjectId");
+            if (!(src instanceof String srcText) || srcText.isBlank()
+                    || !(dst instanceof String dstText) || dstText.isBlank()) {
+                throw new IllegalArgumentException("each mapping requires non-blank sourceObjectId and targetObjectId");
+            }
+            out.add(new ShapeMappedPastePair(srcText.strip(), dstText.strip()));
+        }
+        return out;
+    }
+
+    private static float requiredFloat(final Map<String, Object> args, final String key) {
+        final Object value = args == null ? null : args.get(key);
+        if (!(value instanceof Number number)) {
+            throw new IllegalArgumentException(key + " must be a number");
+        }
+        final float result = number.floatValue();
+        if (!Float.isFinite(result)) {
+            throw new IllegalArgumentException(key + " must be finite");
+        }
+        return result;
+    }
+
+    private static boolean requiredBoolean(final Map<String, Object> args, final String key) {
+        final Object value = args == null ? null : args.get(key);
+        if (!(value instanceof Boolean flag)) {
+            throw new IllegalArgumentException(key + " must be a boolean");
+        }
+        return flag;
+    }
+
+    private static boolean optionalBoolean(
+            final Map<String, Object> args, final String key, final boolean defaultValue) {
+        if (args == null || !args.containsKey(key)) {
+            return defaultValue;
+        }
+        return requiredBoolean(args, key);
+    }
+
+    private static Map<String, Object> copyInputSchema() {
+        return object(
+                properties(entry(
+                        "objectIds",
+                        immutableMap(
+                                entry("type", "array"),
+                                entry("minItems", 1),
+                                entry("items", stringSchema())))),
+                List.of("objectIds"));
+    }
+
+    private static Map<String, Object> blendPasteInputSchema() {
+        return object(
+                properties(
+                        entry("sessionId", stringSchema()),
+                        entry(
+                                "targetObjectIds",
+                                immutableMap(
+                                        entry("type", "array"),
+                                        entry("minItems", 1),
+                                        entry("items", stringSchema()))),
+                        entry("blendWeight", immutableMap(entry("type", "number"), entry("minimum", 0), entry("maximum", 1))),
+                        entry("overwriteKeyform", booleanSchema())),
+                List.of("sessionId", "targetObjectIds", "blendWeight", "overwriteKeyform"));
+    }
+
+    private static Map<String, Object> mappedPasteInputSchema() {
+        final Map<String, Object> pairSchema = object(
+                properties(
+                        entry("sourceObjectId", stringSchema()),
+                        entry("targetObjectId", stringSchema())),
+                List.of("sourceObjectId", "targetObjectId"));
+        return object(
+                properties(
+                        entry("sessionId", stringSchema()),
+                        entry(
+                                "mappings",
+                                immutableMap(
+                                        entry("type", "array"),
+                                        entry("minItems", 1),
+                                        entry("items", pairSchema))),
+                        entry("blendWeight", immutableMap(entry("type", "number"), entry("minimum", 0), entry("maximum", 1))),
+                        entry("overwriteKeyform", booleanSchema())),
+                List.of("sessionId", "mappings", "blendWeight", "overwriteKeyform"));
+    }
+
+    private static Map<String, Object> constraintPasteInputSchema() {
+        return object(
+                properties(
+                        entry("sourceObjectId", stringSchema()),
+                        entry(
+                                "targetObjectIds",
+                                immutableMap(
+                                        entry("type", "array"),
+                                        entry("minItems", 1),
+                                        entry("items", stringSchema()))),
+                        entry("overwriteExisting", booleanSchema())),
+                List.of("sourceObjectId", "targetObjectIds"));
+    }
+
+    private static Map<String, Object> pasteBlendSettingsInputSchema() {
+        return object(
+                properties(
+                        entry("action", enumSchema(List.of("get", "set"))),
+                        entry("overwriteKeyform", booleanSchema()),
+                        entry("blendWeight", immutableMap(entry("type", "number"), entry("minimum", 0), entry("maximum", 1)))),
+                List.of("action"));
+    }
+}

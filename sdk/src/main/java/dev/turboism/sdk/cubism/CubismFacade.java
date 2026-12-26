@@ -376,6 +376,17 @@ public interface CubismFacade {
     }
 
     /**
+     * Returns headless shape copy/paste, multi-object mapped paste, and constraint paste access
+     * for the active modeling document.
+     *
+     * @return the shape copy/paste service
+     */
+    @dev.turboism.sdk.CubismEditor(from = "5.0.00")
+    default dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPaste() {
+        return dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.unavailable();
+    }
+
+    /**
      * Returns whether a project is currently open.
      *
      * @return {@code true} if has active project, otherwise {@code false}

@@ -223,7 +223,7 @@ final class McpHttpServerIntegrationTest {
             assertEquals(200, tools.statusCode());
             final List<Object> toolDefinitions =
                     new ArrayList<>(array(result(tools).get("tools")));
-            assertEquals(197, toolDefinitions.size());
+            assertEquals(202, toolDefinitions.size());
             final List<String> owToolNames = toolDefinitions.stream()
                     .map(t -> String.valueOf(((Map<?, ?>) t).get("name")))
                     .toList();
@@ -231,6 +231,11 @@ final class McpHttpServerIntegrationTest {
             assertTrue(owToolNames.contains(McpOwMotionTools.TOOL));
             assertTrue(owToolNames.contains(McpOwUserDataTools.TOOL));
             assertTrue(owToolNames.contains(McpOwModelSettingsTools.TOOL));
+            assertTrue(owToolNames.contains(McpShapeCopyPasteTools.TOOL_COPY));
+            assertTrue(owToolNames.contains(McpShapeCopyPasteTools.TOOL_BLEND_PASTE));
+            assertTrue(owToolNames.contains(McpShapeCopyPasteTools.TOOL_MAPPED_PASTE));
+            assertTrue(owToolNames.contains(McpShapeCopyPasteTools.TOOL_CONSTRAINT_PASTE));
+            assertTrue(owToolNames.contains(McpShapeCopyPasteTools.TOOL_PASTE_BLEND_SETTINGS));
             Object toolCursor = result(tools).get("nextCursor");
             assertNull(toolCursor, "the full catalog must fit one tools/list page");
             while (toolCursor != null) {
@@ -253,7 +258,7 @@ final class McpHttpServerIntegrationTest {
                 toolDefinitions.addAll(array(result(page).get("tools")));
                 toolCursor = result(page).get("nextCursor");
             }
-            assertEquals(197, toolDefinitions.size());
+            assertEquals(202, toolDefinitions.size());
             assertEquals(
                     McpProductionDomainCatalog.READ,
                     object(toolDefinitions.get(0)).get("name"));
