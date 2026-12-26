@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.export;
 
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.ArrayList;
 import java.util.List;
 import org.objectweb.asm.Handle;
@@ -14,6 +15,9 @@ import org.objectweb.asm.Type;
  * MOC3 exporter cloner into O(1) indexed helper calls.
  */
 final class MocInlineIndexOfRewriter extends MethodVisitor {
+
+    private static final String CONTRACT_ID = "export-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     private static final String HELPER_INTERNAL = Type.getInternalName(MocExportIndexAccelerator.class);
     private static final String LIST_INTERNAL = "java/util/List";

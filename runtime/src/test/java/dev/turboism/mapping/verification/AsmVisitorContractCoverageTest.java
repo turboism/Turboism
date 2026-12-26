@@ -7,61 +7,85 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.FieldVisitor;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
 
 /**
- * Offline static coverage ratchet ensuring every ASM {@code ClassVisitor}/{@code MethodVisitor}
- * implementation under {@code dev.turboism.adapter.cubism} is either directly bound to a verified
- * bytecode contract (via {@code BytecodeContract}/{@code CONTRACT_ID}/{@code ReviewedMethodShape}
- * in the same source file) or explicitly tracked in the transition baseline.
- *
- * <p>Enforced in both directions:
- *
- * <ul>
- *   <li>Any new ASM visitor without a direct per-file contract binding fails the test (same-package
- *       inheritance is not permitted).
- *   <li>Any stale baseline entry that has since gained direct contract coverage fails the test so
- *       the baseline only shrinks over time.
- * </ul>
+ * Offline static coverage ratchet using ASM9 bytecode inspection of compiled {@code runtime}
+ * classes under {@code dev/turboism/adapter/cubism} to verify that every named or anonymous
+ * {@code ClassVisitor}, {@code MethodVisitor}, {@code AdviceAdapter}, or {@code GeneratorAdapter}
+ * subclass is either directly bound to a verified bytecode contract (via a real bytecode call to
+ * {@link BytecodeContractTable#load(String)} referencing an existing contract JSON resource, or a
+ * real bytecode call to {@code ReviewedMethodShape}) or explicitly tracked in the transition
+ * baseline.
  */
 final class AsmVisitorContractCoverageTest {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();
-    private static final Path ADAPTER_CUBISM_ROOT = Paths.get("src/main/java/dev/turboism/adapter/cubism");
     private static final Path BASELINE_PATH =
             Paths.get("../scripts/verification-sources/bytecode-contract-coverage-baseline.json");
+    private static final Path CONTRACTS_DIR = Paths.get("src/main/resources/dev/turboism/mapping/bytecode-contracts");
 
-    private static final Pattern ASM_VISITOR_PATTERN =
-            Pattern.compile("\\b(?:extends\\s+(?:ClassVisitor|MethodVisitor|AdviceAdapter|GeneratorAdapter)"
-                    + "|new\\s+(?:ClassVisitor|MethodVisitor)\\s*\\()");
+    private static final Set<String> ASM_VISITOR_BASE_CLASSES = Set.of(
+            "org/objectweb/asm/ClassVisitor",
+            "org/objectweb/asm/MethodVisitor",
+            "org/objectweb/asm/commons/AdviceAdapter",
+            "org/objectweb/asm/commons/GeneratorAdapter",
+            "org/objectweb/asm/commons/LocalVariablesSorter");
 
-    private static final Pattern CONTRACT_BINDING_PATTERN =
-            Pattern.compile("\\b(?:BytecodeContract(?:Table)?|CONTRACT_ID|ReviewedMethodShape\\s*\\."
-                    + "\\s*(?:resolveExpected|readObserved|matches|methodShapeSpecs))\\b");
+    private static final String CONTRACT_TABLE_OWNER = "dev/turboism/mapping/verification/BytecodeContractTable";
+    private static final String CONTRACT_LOAD_METHOD = "load";
+    private static final String CONTRACT_LOAD_DESC =
+            "(Ljava/lang/String;)Ldev/turboism/mapping/verification/BytecodeContractTable$BytecodeContract;";
+
+    private static final String REVIEWED_SHAPE_OWNER = "dev/turboism/adapter/cubism/optimization/ReviewedMethodShape";
+    private static final Set<String> REVIEWED_SHAPE_METHODS =
+            Set.of("resolveExpected", "readObserved", "matches", "methodShapeSpecs");
+
+    /** Contract-infrastructure helpers that scan bytecode on behalf of contract-bound callers. */
+    private static final Set<String> CONTRACT_INFRASTRUCTURE_UNITS = Set.of("optimization/DynamicLocalAllocator.java");
 
     @TempDir
     Path tempDir;
 
     @Test
     void everyAsmVisitorUnderAdapterCubismMatchesContractCoverageBaseline() throws Exception {
-        assertTrue(Files.isDirectory(ADAPTER_CUBISM_ROOT), "Missing adapter source root: " + ADAPTER_CUBISM_ROOT);
+        final Path classesRoot = resolveCompiledAdapterCubismRoot();
+        assertTrue(Files.isDirectory(classesRoot), "Missing compiled adapter classes root: " + classesRoot);
         assertTrue(Files.isRegularFile(BASELINE_PATH), "Missing coverage baseline file: " + BASELINE_PATH);
+        assertTrue(Files.isDirectory(CONTRACTS_DIR), "Missing bytecode contracts dir: " + CONTRACTS_DIR);
 
-        final ScanResult scan = scanAsmVisitors(ADAPTER_CUBISM_ROOT);
-        assertTrue(scan.totalAsmVisitors() > 0, "Expected ASM visitors under " + ADAPTER_CUBISM_ROOT);
+        final Set<String> validContractIds = readAvailableContractIds(CONTRACTS_DIR);
+        assertFalse(validContractIds.isEmpty(), "Expected bytecode contract JSON files under " + CONTRACTS_DIR);
+
+        final ScanResult scan = scanCompiledAsmVisitors(classesRoot, validContractIds);
+        assertTrue(scan.totalAsmVisitors() > 0, "Expected ASM visitors under " + classesRoot);
+        assertTrue(
+                scan.invalidContractReferences().isEmpty(),
+                "ASM visitors referenced non-existent bytecode contract JSON resource(s): "
+                        + scan.invalidContractReferences());
 
         final Set<String> baselineUncovered = readBaselineUncoveredVisitors(BASELINE_PATH);
         final RatchetResult ratchet = evaluateRatchet(scan.uncoveredVisitors(), baselineUncovered);
@@ -69,105 +93,457 @@ final class AsmVisitorContractCoverageTest {
     }
 
     @Test
-    void failsWhenNewUncoveredAsmVisitorIsAdded() throws Exception {
+    void rejectsCommentOrStringOnlyMentionOfContractIdAndBytecodeContractTable() throws Exception {
         final Path pkg = Files.createDirectories(tempDir.resolve("sample"));
-        Files.writeString(pkg.resolve("NewUncoveredTransformer.java"), """
-                package dev.turboism.adapter.cubism.sample;
-                import org.objectweb.asm.ClassVisitor;
-                final class NewUncoveredTransformer {
-                    ClassVisitor visitor() {
-                        return new ClassVisitor(0) {};
-                    }
-                }
-                """, StandardCharsets.UTF_8);
+        // Generate a ClassVisitor subclass that ONLY holds string constants mentioning CONTRACT_ID
+        // and BytecodeContractTable without ever calling BytecodeContractTable.load(...).
+        final ClassWriter cw = new ClassWriter(0);
+        cw.visit(
+                Opcodes.V17,
+                Opcodes.ACC_FINAL,
+                "dev/turboism/adapter/cubism/sample/FakeContractVisitor",
+                null,
+                "org/objectweb/asm/ClassVisitor",
+                null);
+        cw.visitSource("FakeContractVisitor.java", null);
+        cw.visitField(
+                        Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL,
+                        "CONTRACT_ID",
+                        "Ljava/lang/String;",
+                        null,
+                        "existing-contract")
+                .visitEnd();
+        cw.visitField(
+                        Opcodes.ACC_PRIVATE | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL,
+                        "COMMENT_LIKE_LITERAL",
+                        "Ljava/lang/String;",
+                        null,
+                        "BytecodeContractTable.load(\"existing-contract\")")
+                .visitEnd();
+        final MethodVisitor init = cw.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        init.visitCode();
+        init.visitVarInsn(Opcodes.ALOAD, 0);
+        init.visitLdcInsn(Opcodes.ASM9);
+        init.visitMethodInsn(Opcodes.INVOKESPECIAL, "org/objectweb/asm/ClassVisitor", "<init>", "(I)V", false);
+        init.visitLdcInsn("BytecodeContractTable");
+        init.visitInsn(Opcodes.POP);
+        init.visitInsn(Opcodes.RETURN);
+        init.visitMaxs(2, 1);
+        init.visitEnd();
+        cw.visitEnd();
+        Files.write(pkg.resolve("FakeContractVisitor.class"), cw.toByteArray());
 
-        final ScanResult scan = scanAsmVisitors(tempDir);
+        final ScanResult scan = scanCompiledAsmVisitors(tempDir, Set.of("existing-contract"));
         assertEquals(1, scan.totalAsmVisitors());
-        assertEquals(Set.of("sample/NewUncoveredTransformer.java"), scan.uncoveredVisitors());
+        assertEquals(0, scan.directlyCovered());
+        assertEquals(Set.of("sample/FakeContractVisitor.java"), scan.uncoveredVisitors());
+        assertTrue(scan.invalidContractReferences().isEmpty());
 
         final RatchetResult ratchet = evaluateRatchet(scan.uncoveredVisitors(), Set.of());
         assertFalse(ratchet.isSuccess());
-        assertEquals(List.of("sample/NewUncoveredTransformer.java"), ratchet.newUncovered());
-        assertTrue(ratchet.staleBaseline().isEmpty());
+        assertEquals(List.of("sample/FakeContractVisitor.java"), ratchet.newUncovered());
     }
 
     @Test
-    void failsWhenBaselineContainsStaleCoveredVisitorAndRejectsSamePackageInheritance() throws Exception {
-        final Path directPkg = Files.createDirectories(tempDir.resolve("direct"));
-        Files.writeString(directPkg.resolve("DirectContractVisitor.java"), """
-                package dev.turboism.adapter.cubism.direct;
-                import org.objectweb.asm.MethodVisitor;
-                final class DirectContractVisitor extends MethodVisitor {
-                    private static final String CONTRACT_ID = "sample-contract";
-                    DirectContractVisitor() { super(0); }
-                }
-                """, StandardCharsets.UTF_8);
+    void failsWhenVisitorLoadsNonExistentContractIdAndPassesWhenBindingValidContract() throws Exception {
+        final Path validPkg = Files.createDirectories(tempDir.resolve("valid"));
+        writeVisitorCallingContractLoad(
+                validPkg.resolve("ValidContractVisitor.class"),
+                "dev/turboism/adapter/cubism/valid/ValidContractVisitor",
+                "ValidContractVisitor.java",
+                "org/objectweb/asm/MethodVisitor",
+                "valid-contract");
+
+        final Path missingPkg = Files.createDirectories(tempDir.resolve("missing"));
+        writeVisitorCallingContractLoad(
+                missingPkg.resolve("MissingContractVisitor.class"),
+                "dev/turboism/adapter/cubism/missing/MissingContractVisitor",
+                "MissingContractVisitor.java",
+                "org/objectweb/asm/commons/AdviceAdapter",
+                "does-not-exist");
 
         final Path shapePkg = Files.createDirectories(tempDir.resolve("shape"));
-        Files.writeString(shapePkg.resolve("ShapeHelper.java"), """
-                package dev.turboism.adapter.cubism.shape;
-                final class ShapeHelper {
-                    void check() {
-                        ReviewedMethodShape.resolveExpected("x", "5.3.00");
-                    }
-                }
-                """, StandardCharsets.UTF_8);
-        Files.writeString(shapePkg.resolve("SiblingAsmTransformer.java"), """
-                package dev.turboism.adapter.cubism.shape;
-                import org.objectweb.asm.ClassVisitor;
-                final class SiblingAsmTransformer extends ClassVisitor {
-                    SiblingAsmTransformer() { super(0); }
-                }
-                """, StandardCharsets.UTF_8);
+        // Sibling helper calling ReviewedMethodShape must NOT cover a separate file's ASM visitor.
+        writeReviewedShapeCaller(
+                shapePkg.resolve("ShapeHelper.class"),
+                "dev/turboism/adapter/cubism/shape/ShapeHelper",
+                "ShapeHelper.java");
+        writePlainVisitor(
+                shapePkg.resolve("SiblingAsmTransformer.class"),
+                "dev/turboism/adapter/cubism/shape/SiblingAsmTransformer",
+                "SiblingAsmTransformer.java",
+                "org/objectweb/asm/ClassVisitor");
 
-        final ScanResult scan = scanAsmVisitors(tempDir);
-        assertEquals(2, scan.totalAsmVisitors());
+        final ScanResult scan = scanCompiledAsmVisitors(tempDir, Set.of("valid-contract"));
+        assertEquals(3, scan.totalAsmVisitors());
         assertEquals(1, scan.directlyCovered());
         assertEquals(
-                Set.of("shape/SiblingAsmTransformer.java"),
-                scan.uncoveredVisitors(),
-                "Sibling ASM visitor without its own contract binding must not inherit same-package coverage");
+                Map.of("missing/MissingContractVisitor.java", Set.of("does-not-exist")),
+                scan.invalidContractReferences());
+        assertEquals(
+                Set.of("missing/MissingContractVisitor.java", "shape/SiblingAsmTransformer.java"),
+                scan.uncoveredVisitors());
 
         final RatchetResult ratchet =
-                evaluateRatchet(scan.uncoveredVisitors(), Set.of("direct/DirectContractVisitor.java"));
+                evaluateRatchet(Set.of("shape/SiblingAsmTransformer.java"), Set.of("valid/ValidContractVisitor.java"));
         assertFalse(ratchet.isSuccess());
         assertEquals(List.of("shape/SiblingAsmTransformer.java"), ratchet.newUncovered());
-        assertEquals(List.of("direct/DirectContractVisitor.java"), ratchet.staleBaseline());
+        assertEquals(List.of("valid/ValidContractVisitor.java"), ratchet.staleBaseline());
     }
 
-    static ScanResult scanAsmVisitors(final Path root) throws IOException {
-        final List<Path> javaFiles;
-        try (Stream<Path> walk = Files.walk(root)) {
-            javaFiles = walk.filter(Files::isRegularFile)
-                    .filter(p -> p.getFileName().toString().endsWith(".java"))
+    static Path resolveCompiledAdapterCubismRoot() throws URISyntaxException {
+        final Path codeSource = Paths.get(BytecodeContractTable.class
+                .getProtectionDomain()
+                .getCodeSource()
+                .getLocation()
+                .toURI());
+        if (Files.isDirectory(codeSource)) {
+            final Path candidate = codeSource.resolve("dev/turboism/adapter/cubism");
+            if (Files.isDirectory(candidate)) {
+                return candidate;
+            }
+        }
+        final Path fallback = Paths.get("build/classes/java/main/dev/turboism/adapter/cubism");
+        if (Files.isDirectory(fallback)) {
+            return fallback;
+        }
+        throw new IllegalStateException(
+                "Could not locate compiled dev/turboism/adapter/cubism classes from " + codeSource);
+    }
+
+    static Set<String> readAvailableContractIds(final Path contractsDir) throws IOException {
+        final Set<String> ids = new TreeSet<>();
+        try (Stream<Path> stream = Files.list(contractsDir)) {
+            stream.filter(Files::isRegularFile)
+                    .map(p -> p.getFileName().toString())
+                    .filter(name -> name.endsWith(".json"))
+                    .forEach(name -> ids.add(name.substring(0, name.length() - ".json".length())));
+        }
+        return Collections.unmodifiableSet(ids);
+    }
+
+    static ScanResult scanCompiledAsmVisitors(final Path classesRoot, final Set<String> validContractIds)
+            throws IOException {
+        final List<Path> classFiles;
+        try (Stream<Path> walk = Files.walk(classesRoot)) {
+            classFiles = walk.filter(Files::isRegularFile)
+                    .filter(p -> p.getFileName().toString().endsWith(".class"))
                     .sorted()
                     .toList();
         }
 
-        final List<Path> asmVisitorFiles = new ArrayList<>();
-        final Set<Path> directlyCoveredFiles = new LinkedHashSet<>();
+        final Map<String, ClassInfo> classesByInternalName = new LinkedHashMap<>();
+        final Map<String, String> allConstantStrings = new HashMap<>();
 
-        for (final Path file : javaFiles) {
-            final String content = Files.readString(file, StandardCharsets.UTF_8);
-            if (CONTRACT_BINDING_PATTERN.matcher(content).find()) {
-                directlyCoveredFiles.add(file);
-            }
-            if (ASM_VISITOR_PATTERN.matcher(content).find()) {
-                asmVisitorFiles.add(file);
+        for (final Path classFile : classFiles) {
+            final byte[] bytes = Files.readAllBytes(classFile);
+            final ClassInfo info = inspectClassBytecode(classesRoot, classFile, bytes);
+            classesByInternalName.put(info.internalName(), info);
+            for (final Map.Entry<String, String> fieldEntry :
+                    info.constantStringFields().entrySet()) {
+                allConstantStrings.put(info.internalName() + "#" + fieldEntry.getKey(), fieldEntry.getValue());
             }
         }
 
-        final Set<String> uncovered = new TreeSet<>();
+        // Group classes by source unit (relative .java path) and detect ASM visitor hierarchy.
+        final Map<String, List<ClassInfo>> unitsBySourcePath = new TreeMap<>();
+        for (final ClassInfo info : classesByInternalName.values()) {
+            unitsBySourcePath
+                    .computeIfAbsent(info.sourceUnitPath(), ignored -> new ArrayList<>())
+                    .add(info);
+        }
+
+        int totalAsmVisitorUnits = 0;
         int directlyCovered = 0;
-        for (final Path visitorFile : asmVisitorFiles) {
-            if (directlyCoveredFiles.contains(visitorFile)) {
+        final Set<String> uncovered = new TreeSet<>();
+        final Map<String, Set<String>> invalidContractRefs = new TreeMap<>();
+
+        for (final Map.Entry<String, List<ClassInfo>> unitEntry : unitsBySourcePath.entrySet()) {
+            final String sourceUnitPath = unitEntry.getKey();
+            final List<ClassInfo> unitClasses = unitEntry.getValue();
+
+            boolean hasAsmVisitor = false;
+            boolean callsContractLoad = false;
+            boolean callsReviewedShape = false;
+            final Set<String> resolvedContractIds = new TreeSet<>();
+
+            for (final ClassInfo cls : unitClasses) {
+                if (isAsmVisitorSubclass(cls.internalName(), classesByInternalName)) {
+                    hasAsmVisitor = true;
+                }
+                if (cls.callsBytecodeContractLoad()) {
+                    callsContractLoad = true;
+                }
+                if (cls.callsReviewedMethodShape()) {
+                    callsReviewedShape = true;
+                }
+                resolvedContractIds.addAll(cls.directContractIds());
+                for (final String fieldRef : cls.fieldRefContractIds()) {
+                    final String constant = allConstantStrings.get(fieldRef);
+                    if (constant != null) {
+                        resolvedContractIds.add(constant);
+                    }
+                }
+            }
+
+            if (!hasAsmVisitor || CONTRACT_INFRASTRUCTURE_UNITS.contains(sourceUnitPath)) {
+                continue;
+            }
+            totalAsmVisitorUnits++;
+
+            final Set<String> missingIds = new TreeSet<>();
+            for (final String contractId : resolvedContractIds) {
+                if (!validContractIds.contains(contractId)) {
+                    missingIds.add(contractId);
+                }
+            }
+            if (!missingIds.isEmpty()) {
+                invalidContractRefs.put(sourceUnitPath, Collections.unmodifiableSet(missingIds));
+                uncovered.add(sourceUnitPath);
+                continue;
+            }
+
+            if (callsContractLoad || callsReviewedShape) {
                 directlyCovered++;
             } else {
-                uncovered.add(root.relativize(visitorFile).toString().replace('\\', '/'));
+                uncovered.add(sourceUnitPath);
             }
         }
 
-        return new ScanResult(asmVisitorFiles.size(), directlyCovered, Collections.unmodifiableSet(uncovered));
+        return new ScanResult(
+                totalAsmVisitorUnits,
+                directlyCovered,
+                Collections.unmodifiableSet(uncovered),
+                Collections.unmodifiableMap(invalidContractRefs));
+    }
+
+    private static boolean isAsmVisitorSubclass(
+            final String internalName, final Map<String, ClassInfo> classesByInternalName) {
+        String current = internalName;
+        final Set<String> visited = new LinkedHashSet<>();
+        while (current != null && visited.add(current)) {
+            final ClassInfo info = classesByInternalName.get(current);
+            if (info == null) {
+                return false;
+            }
+            final String superName = info.superName();
+            if (superName == null) {
+                return false;
+            }
+            if (ASM_VISITOR_BASE_CLASSES.contains(superName)) {
+                return true;
+            }
+            current = superName;
+        }
+        return false;
+    }
+
+    private static ClassInfo inspectClassBytecode(final Path classesRoot, final Path classFile, final byte[] bytes) {
+        final ClassReader reader = new ClassReader(bytes);
+        final String[] internalNameHolder = new String[1];
+        final String[] superNameHolder = new String[1];
+        final String[] sourceFileHolder = new String[1];
+        final Map<String, String> constantStringFields = new LinkedHashMap<>();
+        final boolean[] callsContractLoad = new boolean[1];
+        final boolean[] callsReviewedShape = new boolean[1];
+        final Set<String> directContractIds = new LinkedHashSet<>();
+        final Set<String> fieldRefContractIds = new LinkedHashSet<>();
+
+        reader.accept(
+                new ClassVisitor(Opcodes.ASM9) {
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        internalNameHolder[0] = name;
+                        superNameHolder[0] = superName;
+                    }
+
+                    @Override
+                    public void visitSource(final String source, final String debug) {
+                        sourceFileHolder[0] = source;
+                    }
+
+                    @Override
+                    public FieldVisitor visitField(
+                            final int access,
+                            final String name,
+                            final String descriptor,
+                            final String signature,
+                            final Object value) {
+                        if ("Ljava/lang/String;".equals(descriptor) && value instanceof String str) {
+                            constantStringFields.put(name, str);
+                        }
+                        return null;
+                    }
+
+                    @Override
+                    public MethodVisitor visitMethod(
+                            final int access,
+                            final String methodName,
+                            final String descriptor,
+                            final String signature,
+                            final String[] exceptions) {
+                        return new MethodVisitor(Opcodes.ASM9) {
+                            private String lastLdcString;
+                            private String lastStaticStringFieldRef;
+
+                            @Override
+                            public void visitLdcInsn(final Object value) {
+                                if (value instanceof String str) {
+                                    lastLdcString = str;
+                                    lastStaticStringFieldRef = null;
+                                } else {
+                                    lastLdcString = null;
+                                    lastStaticStringFieldRef = null;
+                                }
+                            }
+
+                            @Override
+                            public void visitFieldInsn(
+                                    final int opcode, final String owner, final String name, final String desc) {
+                                if (opcode == Opcodes.PUTSTATIC
+                                        && "<clinit>".equals(methodName)
+                                        && "Ljava/lang/String;".equals(desc)
+                                        && owner.equals(internalNameHolder[0])
+                                        && lastLdcString != null) {
+                                    constantStringFields.putIfAbsent(name, lastLdcString);
+                                }
+                                if (opcode == Opcodes.GETSTATIC && "Ljava/lang/String;".equals(desc)) {
+                                    lastStaticStringFieldRef = owner + "#" + name;
+                                    lastLdcString = null;
+                                } else {
+                                    lastLdcString = null;
+                                    lastStaticStringFieldRef = null;
+                                }
+                            }
+
+                            @Override
+                            public void visitMethodInsn(
+                                    final int opcode,
+                                    final String owner,
+                                    final String name,
+                                    final String desc,
+                                    final boolean isInterface) {
+                                if (opcode == Opcodes.INVOKESTATIC
+                                        && CONTRACT_TABLE_OWNER.equals(owner)
+                                        && CONTRACT_LOAD_METHOD.equals(name)
+                                        && CONTRACT_LOAD_DESC.equals(desc)) {
+                                    callsContractLoad[0] = true;
+                                    if (lastLdcString != null) {
+                                        directContractIds.add(lastLdcString);
+                                    } else if (lastStaticStringFieldRef != null) {
+                                        fieldRefContractIds.add(lastStaticStringFieldRef);
+                                    }
+                                } else if (opcode == Opcodes.INVOKESTATIC
+                                        && REVIEWED_SHAPE_OWNER.equals(owner)
+                                        && REVIEWED_SHAPE_METHODS.contains(name)) {
+                                    callsReviewedShape[0] = true;
+                                }
+                                lastLdcString = null;
+                                lastStaticStringFieldRef = null;
+                            }
+
+                            @Override
+                            public void visitInsn(final int opcode) {
+                                lastLdcString = null;
+                                lastStaticStringFieldRef = null;
+                            }
+
+                            @Override
+                            public void visitVarInsn(final int opcode, final int varIndex) {
+                                lastLdcString = null;
+                                lastStaticStringFieldRef = null;
+                            }
+                        };
+                    }
+                },
+                ClassReader.SKIP_FRAMES);
+
+        final Path relativeClassPath = classesRoot.relativize(classFile);
+        final Path parentDir = relativeClassPath.getParent();
+        final String sourceFileName;
+        if (sourceFileHolder[0] != null && !sourceFileHolder[0].isBlank()) {
+            sourceFileName = sourceFileHolder[0];
+        } else {
+            final String fileName = relativeClassPath.getFileName().toString();
+            final String base = fileName.substring(0, fileName.length() - ".class".length());
+            final int dollar = base.indexOf('$');
+            sourceFileName = (dollar >= 0 ? base.substring(0, dollar) : base) + ".java";
+        }
+        final String sourceUnitPath = parentDir == null
+                ? sourceFileName
+                : parentDir.resolve(sourceFileName).toString().replace('\\', '/');
+
+        return new ClassInfo(
+                internalNameHolder[0],
+                superNameHolder[0],
+                sourceUnitPath,
+                Collections.unmodifiableMap(constantStringFields),
+                callsContractLoad[0],
+                callsReviewedShape[0],
+                Collections.unmodifiableSet(directContractIds),
+                Collections.unmodifiableSet(fieldRefContractIds));
+    }
+
+    private static void writeVisitorCallingContractLoad(
+            final Path targetFile,
+            final String internalName,
+            final String sourceFile,
+            final String superName,
+            final String contractId)
+            throws IOException {
+        final ClassWriter cw = new ClassWriter(0);
+        cw.visit(Opcodes.V17, Opcodes.ACC_FINAL, internalName, null, superName, null);
+        cw.visitSource(sourceFile, null);
+        final MethodVisitor clinit = cw.visitMethod(Opcodes.ACC_STATIC, "<clinit>", "()V", null, null);
+        clinit.visitCode();
+        clinit.visitLdcInsn(contractId);
+        clinit.visitMethodInsn(
+                Opcodes.INVOKESTATIC, CONTRACT_TABLE_OWNER, CONTRACT_LOAD_METHOD, CONTRACT_LOAD_DESC, false);
+        clinit.visitInsn(Opcodes.POP);
+        clinit.visitInsn(Opcodes.RETURN);
+        clinit.visitMaxs(1, 0);
+        clinit.visitEnd();
+        cw.visitEnd();
+        Files.write(targetFile, cw.toByteArray());
+    }
+
+    private static void writeReviewedShapeCaller(
+            final Path targetFile, final String internalName, final String sourceFile) throws IOException {
+        final ClassWriter cw = new ClassWriter(0);
+        cw.visit(Opcodes.V17, Opcodes.ACC_FINAL, internalName, null, "java/lang/Object", null);
+        cw.visitSource(sourceFile, null);
+        final MethodVisitor mv = cw.visitMethod(Opcodes.ACC_STATIC, "check", "()V", null, null);
+        mv.visitCode();
+        mv.visitLdcInsn("x");
+        mv.visitLdcInsn("5.3.00");
+        mv.visitMethodInsn(
+                Opcodes.INVOKESTATIC,
+                REVIEWED_SHAPE_OWNER,
+                "resolveExpected",
+                "(Ljava/lang/String;Ljava/lang/String;)Ljava/util/List;",
+                false);
+        mv.visitInsn(Opcodes.POP);
+        mv.visitInsn(Opcodes.RETURN);
+        mv.visitMaxs(2, 0);
+        mv.visitEnd();
+        cw.visitEnd();
+        Files.write(targetFile, cw.toByteArray());
+    }
+
+    private static void writePlainVisitor(
+            final Path targetFile, final String internalName, final String sourceFile, final String superName)
+            throws IOException {
+        final ClassWriter cw = new ClassWriter(0);
+        cw.visit(Opcodes.V17, Opcodes.ACC_FINAL, internalName, null, superName, null);
+        cw.visitSource(sourceFile, null);
+        cw.visitEnd();
+        Files.write(targetFile, cw.toByteArray());
     }
 
     private static Set<String> readBaselineUncoveredVisitors(final Path baselinePath) throws IOException {
@@ -201,7 +577,21 @@ final class AsmVisitorContractCoverageTest {
         return new RatchetResult(List.copyOf(newUncovered), List.copyOf(staleBaseline));
     }
 
-    record ScanResult(int totalAsmVisitors, int directlyCovered, Set<String> uncoveredVisitors) {}
+    private record ClassInfo(
+            String internalName,
+            String superName,
+            String sourceUnitPath,
+            Map<String, String> constantStringFields,
+            boolean callsBytecodeContractLoad,
+            boolean callsReviewedMethodShape,
+            Set<String> directContractIds,
+            Set<String> fieldRefContractIds) {}
+
+    record ScanResult(
+            int totalAsmVisitors,
+            int directlyCovered,
+            Set<String> uncoveredVisitors,
+            Map<String, Set<String>> invalidContractReferences) {}
 
     record RatchetResult(List<String> newUncovered, List<String> staleBaseline) {
 

@@ -1,0 +1,31 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "deform-path-bridge",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
+  "methods": {
+    "controllerGetControlPoints": {
+      "owner": "com/live2d/cubism/doc/model/extension/controller/CControllerExtension",
+      "method": "getControlPoints",
+      "descriptor": "()Lcom/live2d/type/CArrayList;",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "artMeshGetDefaultKeyForm": {
+      "owner": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource",
+      "method": "getDefaultKeyForm",
+      "descriptor": "()Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm;",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.editor.NativeDeformPathBridge",
+    "description": "Reviewed bytecode contract for NativeDeformPathBridge structural bytecode inspection of CArtMeshSource and CControllerExtension."
+  }
+}

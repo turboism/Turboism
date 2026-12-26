@@ -1,0 +1,67 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "memory-leak-mitigation",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
+  "methods": {
+    "partsRebuild": {
+      "owner": "@targetTable:optimization-host-names#partsPanelOwner",
+      "method": "@targetTable:optimization-host-names#partsRebuildMethod",
+      "descriptor": "(ZZ)V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "partsSetTree": {
+      "owner": "@targetTable:optimization-host-names#partsPanelOwner",
+      "method": "@targetTable:optimization-host-names#partsSetTreeMethod",
+      "descriptor": "(Lcom/live2d/ui/treeTable/CTreeTable;)V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "deformerUpdate": {
+      "owner": "@targetTable:optimization-host-names#deformerHandlerOwner",
+      "method": "@targetTable:optimization-host-names#deformerUpdateMethod",
+      "descriptor": "(Z)V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "glBufferFloatUpload": {
+      "owner": "@targetTable:optimization-host-names#glBufferFloatOwner",
+      "method": "@targetTable:optimization-host-names#glBufferUploadMethod",
+      "descriptor": "(Lcom/jogamp/opengl/GL2ES2;I)V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "glBufferIntUpload": {
+      "owner": "@targetTable:optimization-host-names#glBufferIntOwner",
+      "method": "@targetTable:optimization-host-names#glBufferUploadMethod",
+      "descriptor": "(Lcom/jogamp/opengl/GL2ES2;I)V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "sentinelImage": {
+      "owner": "@targetTable:optimization-host-names#cImageCompanionOwner",
+      "method": "@targetTable:optimization-host-names#sentinelImageMethod",
+      "descriptor": "()Ljava/awt/image/BufferedImage;",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.optimization.memory.MemoryLeakMitigationTransformer",
+    "description": "Reviewed bytecode contract for MemoryLeakMitigationTransformer core palette, GL buffer, and sentinel image hooks."
+  }
+}

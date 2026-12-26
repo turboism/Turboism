@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -24,6 +25,8 @@ import org.objectweb.asm.Opcodes;
  * disposal remain untouched. The host bytecode references only JDK callback interfaces.
  */
 public final class ImageArchiveReuseTransformer implements ClassFileTransformer {
+    private static final String CONTRACT_ID = "image-archive-reuse";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final String RESOURCE = "com/live2d/graphics/CImageResource";
     private static final String IMAGE = "com/live2d/graphics/CWritableImage";
     private static final String KEY = "turboism.image-archive-reuse.callback";

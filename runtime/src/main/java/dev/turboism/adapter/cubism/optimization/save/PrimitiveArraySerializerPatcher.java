@@ -7,6 +7,7 @@ import static org.objectweb.asm.Opcodes.POP;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.Set;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -21,6 +22,9 @@ import org.objectweb.asm.MethodVisitor;
  * {@code com/live2d/serialize/impl/G} and {@code com/live2d/serialize/impl/H} remain intact.</p>
  */
 public final class PrimitiveArraySerializerPatcher {
+
+    private static final String CONTRACT_ID = "save-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final String FLOAT_SERIALIZER = OptimizationHostNames.FLOAT_SERIALIZER;
     static final String INT_SERIALIZER = OptimizationHostNames.INT_SERIALIZER;

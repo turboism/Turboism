@@ -21,6 +21,7 @@ import static org.objectweb.asm.Opcodes.RETURN;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.HashSet;
 import java.util.Set;
 import org.objectweb.asm.ClassReader;
@@ -34,6 +35,9 @@ import org.objectweb.asm.MethodVisitor;
  * {@link BufferedRandomAccessReader} across Cubism {@code 5.0.00} through {@code 5.3.05}.
  */
 final class BufferedRandomAccessReadPatcher {
+
+    private static final String CONTRACT_ID = "modelopen-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final String TARGET = OptimizationHostNames.BUFFERED_RANDOM_ACCESS_READ_TARGET;
 

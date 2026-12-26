@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -22,6 +23,9 @@ import org.objectweb.asm.Opcodes;
 
 /** Exact native float-array method substitution; unsupported callbacks fall through unchanged. */
 public final class FloatArrayParseTransformer implements ClassFileTransformer {
+    private static final String CONTRACT_ID = "float-array-parse";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
+
     /** Reviewed 5.3.02 float-array serializer owner. */
     public static final String TARGET = OptimizationHostNames.FLOAT_ARRAY_PARSE_TARGET;
 

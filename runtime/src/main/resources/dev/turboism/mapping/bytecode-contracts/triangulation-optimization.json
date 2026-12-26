@@ -1,0 +1,84 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "triangulation-optimization",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
+  "methods": {
+    "freshEdgeBuild": {
+      "owner": "com/live2d/graphics3d/editableMesh/triangulation/h",
+      "method": "c",
+      "descriptor": "()V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "angleGuard": {
+      "owner": "com/live2d/graphics3d/editableMesh/triangulation/h",
+      "method": "d",
+      "descriptor": "()V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "triangleHashCode": {
+      "owner": "com/live2d/graphics3d/editableMesh/triangulation/l",
+      "method": "hashCode",
+      "descriptor": "()I",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "autoConnect": {
+      "owner": "com/live2d/graphics3d/editableMesh/GEditableMesh2",
+      "method": "autoConnect",
+      "descriptor": "(ZZLcom/live2d/util/j/a;)V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "descriptor": "(ZZLcom/live2d/util/h/a;)V"
+        },
+        "5.0.03..5.2.03": {
+          "descriptor": "(ZZLcom/live2d/util/i/a;)V"
+        }
+      }
+    },
+    "triangleListEdges": {
+      "owner": "com/live2d/graphics3d/editableMesh/triangulation/TriangleList",
+      "method": "b",
+      "descriptor": "()Lcom/live2d/graphics3d/editableMesh/triangulation/k;",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "triangleListAdd": {
+      "owner": "com/live2d/graphics3d/editableMesh/triangulation/TriangleList",
+      "method": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/editableMesh/triangulation/l;)Z",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "edgeSetAdd": {
+      "owner": "com/live2d/graphics3d/editableMesh/triangulation/k",
+      "method": "a",
+      "descriptor": "(Lcom/live2d/graphics3d/editableMesh/triangulation/j;)Z",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.optimization.triangulation",
+    "description": "Verified host target contracts for triangulation optimization patchers and transformers."
+  }
+}
