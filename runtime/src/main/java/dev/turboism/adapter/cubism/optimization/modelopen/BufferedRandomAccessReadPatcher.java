@@ -1,33 +1,15 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
-import static org.objectweb.asm.Opcodes.ACC_FINAL;
-import static org.objectweb.asm.Opcodes.ACC_PRIVATE;
-import static org.objectweb.asm.Opcodes.ACC_SYNTHETIC;
-import static org.objectweb.asm.Opcodes.ALOAD;
-import static org.objectweb.asm.Opcodes.ARETURN;
-import static org.objectweb.asm.Opcodes.ASM9;
-import static org.objectweb.asm.Opcodes.DUP;
-import static org.objectweb.asm.Opcodes.GETFIELD;
-import static org.objectweb.asm.Opcodes.ILOAD;
-import static org.objectweb.asm.Opcodes.INVOKESPECIAL;
-import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
-import static org.objectweb.asm.Opcodes.IRETURN;
-import static org.objectweb.asm.Opcodes.LLOAD;
-import static org.objectweb.asm.Opcodes.LRETURN;
-import static org.objectweb.asm.Opcodes.NEW;
-import static org.objectweb.asm.Opcodes.PUTFIELD;
-import static org.objectweb.asm.Opcodes.RETURN;
-
-import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.adapter.cubism.optimization.HostClassWriters;
+import dev.turboism.adapter.cubism.optimization.BufferedRandomAccessPatchScaffold;
+import dev.turboism.adapter.cubism.optimization.BufferedRandomAccessPatchScaffold.DelegatedMethod;
+import dev.turboism.adapter.cubism.optimization.BufferedRandomAccessPatchScaffold.FrameWriterMode;
+import dev.turboism.adapter.cubism.optimization.BufferedRandomAccessPatchScaffold.LocalLoad;
+import dev.turboism.adapter.cubism.optimization.BufferedRandomAccessPatchScaffold.PatchSpec;
+import dev.turboism.adapter.cubism.optimization.BufferedRandomAccessPatchScaffold.ReturnKind;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
-import java.util.HashSet;
+import dev.turboism.mapping.verification.BytecodeContractTable;
+import java.util.List;
 import java.util.Set;
-import org.objectweb.asm.ClassReader;
-import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
-import org.objectweb.asm.FieldVisitor;
-import org.objectweb.asm.MethodVisitor;
 
 /**
  * Patches {@code com/live2d/serialize/archiver/RandomAccess$c} to route archive reads through
@@ -35,18 +17,18 @@ import org.objectweb.asm.MethodVisitor;
  */
 final class BufferedRandomAccessReadPatcher {
 
+    private static final String CONTRACT_ID = "modelopen-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
+
     static final String TARGET = OptimizationHostNames.BUFFERED_RANDOM_ACCESS_READ_TARGET;
 
     private static final String SUPER_NAME = OptimizationHostNames.SUPER_NAME;
     private static final String READER_INTERNAL =
             "dev/turboism/adapter/cubism/optimization/modelopen/BufferedRandomAccessReader";
-    private static final String READER_DESC = "L" + READER_INTERNAL + ";";
     private static final String BUFFERED_FIELD = "turboism$buffered";
     private static final String RAF_FIELD = OptimizationHostNames.RAF_FIELD;
-    private static final String RAF_DESC = "Ljava/io/RandomAccessFile;";
     private static final String INIT_NAME = "<init>";
     private static final String INIT_FILE_DESC = "(Ljava/io/File;)V";
-    private static final String READER_INIT_DESC = "(Ljava/io/RandomAccessFile;)V";
 
     private static final String METHOD_GET_RAF = OptimizationHostNames.METHOD_GET_RAF;
     private static final String DESC_GET_RAF = "()Ljava/io/RandomAccessFile;";
@@ -89,6 +71,53 @@ final class BufferedRandomAccessReadPatcher {
             METHOD_READ_LONG + DESC_READ_LONG,
             METHOD_READ_BYTES + DESC_READ_BYTES);
 
+    private static final PatchSpec SPEC = new PatchSpec(
+            TARGET,
+            SUPER_NAME,
+            READER_INTERNAL,
+            RAF_FIELD,
+            BUFFERED_FIELD,
+            REQUIRED_METHODS,
+            FrameWriterMode.RESOURCE,
+            List.of(
+                    new DelegatedMethod(
+                            METHOD_GET_RAF, DESC_GET_RAF, DELEGATE_SYNC_GET_FILE, List.of(), ReturnKind.REFERENCE),
+                    new DelegatedMethod(METHOD_CLOSE, DESC_VOID, DELEGATE_CLOSE, List.of(), ReturnKind.VOID),
+                    new DelegatedMethod(
+                            METHOD_SEEK, DESC_SEEK, DELEGATE_SEEK, List.of(LocalLoad.longSlot(1)), ReturnKind.VOID),
+                    new DelegatedMethod(
+                            METHOD_SKIP, DESC_SKIP, DELEGATE_SKIP, List.of(LocalLoad.intSlot(1)), ReturnKind.VOID),
+                    new DelegatedMethod(
+                            METHOD_READ_BYTE,
+                            DESC_READ_BYTE,
+                            DELEGATE_READ_BYTE,
+                            List.of(LocalLoad.intSlot(1)),
+                            ReturnKind.INT),
+                    new DelegatedMethod(
+                            METHOD_READ_SHORT,
+                            DESC_READ_SHORT,
+                            DELEGATE_READ_SHORT,
+                            List.of(LocalLoad.intSlot(1)),
+                            ReturnKind.INT),
+                    new DelegatedMethod(
+                            METHOD_READ_INT,
+                            DESC_READ_INT,
+                            DELEGATE_READ_INT,
+                            List.of(LocalLoad.intSlot(1)),
+                            ReturnKind.INT),
+                    new DelegatedMethod(
+                            METHOD_READ_LONG,
+                            DESC_READ_LONG,
+                            DELEGATE_READ_LONG,
+                            List.of(LocalLoad.intSlot(1)),
+                            ReturnKind.LONG),
+                    new DelegatedMethod(
+                            METHOD_READ_BYTES,
+                            DESC_READ_BYTES,
+                            DELEGATE_READ_BYTES,
+                            List.of(LocalLoad.intSlot(1), LocalLoad.refSlot(2), LocalLoad.intSlot(3)),
+                            ReturnKind.REFERENCE)));
+
     private BufferedRandomAccessReadPatcher() {}
 
     /**
@@ -100,194 +129,6 @@ final class BufferedRandomAccessReadPatcher {
      * @return patched bytes, or {@code null} when not applicable or already patched
      */
     static byte[] tryPatch(final String internalName, final ClassLoader loader, final byte[] classfileBuffer) {
-        if (!TARGET.equals(internalName) || classfileBuffer == null) {
-            return null;
-        }
-        final ClassReader reader = AdapterBytecode.newClassReader(classfileBuffer);
-        if (HostClassWriters.callsOwner(reader, READER_INTERNAL)) {
-            return null;
-        }
-        final ShapeScan scan = new ShapeScan();
-        reader.accept(scan, ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-        if (!scan.matches()) {
-            return null;
-        }
-
-        final ClassWriter writer = HostClassWriters.newResourceFrameWriter(reader, loader);
-        reader.accept(
-                new ClassVisitor(ASM9, writer) {
-                    private boolean emittedField;
-
-                    @Override
-                    public FieldVisitor visitField(
-                            final int access,
-                            final String name,
-                            final String desc,
-                            final String signature,
-                            final Object value) {
-                        if (BUFFERED_FIELD.equals(name)) {
-                            this.emittedField = true;
-                        }
-                        return super.visitField(access, name, desc, signature, value);
-                    }
-
-                    @Override
-                    public void visitEnd() {
-                        if (!this.emittedField) {
-                            final FieldVisitor fv = super.visitField(
-                                    ACC_PRIVATE | ACC_FINAL | ACC_SYNTHETIC, BUFFERED_FIELD, READER_DESC, null, null);
-                            if (fv != null) {
-                                fv.visitEnd();
-                            }
-                            this.emittedField = true;
-                        }
-                        super.visitEnd();
-                    }
-
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String desc,
-                            final String signature,
-                            final String[] exceptions) {
-                        if (INIT_NAME.equals(name) && INIT_FILE_DESC.equals(desc)) {
-                            final MethodVisitor mv = super.visitMethod(access, name, desc, signature, exceptions);
-                            return new ConstructorVisitor(mv);
-                        }
-                        if (isDelegatedMethod(name, desc)) {
-                            emitDelegatedMethod(
-                                    super.visitMethod(access, name, desc, signature, exceptions), name, desc);
-                            return null;
-                        }
-                        return super.visitMethod(access, name, desc, signature, exceptions);
-                    }
-                },
-                ClassReader.EXPAND_FRAMES);
-        return writer.toByteArray();
-    }
-
-    private static boolean isDelegatedMethod(final String name, final String desc) {
-        return (METHOD_GET_RAF.equals(name) && DESC_GET_RAF.equals(desc))
-                || (METHOD_CLOSE.equals(name) && DESC_VOID.equals(desc))
-                || (METHOD_SEEK.equals(name) && DESC_SEEK.equals(desc))
-                || (METHOD_SKIP.equals(name) && DESC_SKIP.equals(desc))
-                || (METHOD_READ_BYTE.equals(name) && DESC_READ_BYTE.equals(desc))
-                || (METHOD_READ_SHORT.equals(name) && DESC_READ_SHORT.equals(desc))
-                || (METHOD_READ_INT.equals(name) && DESC_READ_INT.equals(desc))
-                || (METHOD_READ_LONG.equals(name) && DESC_READ_LONG.equals(desc))
-                || (METHOD_READ_BYTES.equals(name) && DESC_READ_BYTES.equals(desc));
-    }
-
-    private static void emitDelegatedMethod(final MethodVisitor mv, final String name, final String desc) {
-        mv.visitCode();
-        mv.visitVarInsn(ALOAD, 0);
-        mv.visitFieldInsn(GETFIELD, TARGET, BUFFERED_FIELD, READER_DESC);
-        if (METHOD_GET_RAF.equals(name) && DESC_GET_RAF.equals(desc)) {
-            mv.visitMethodInsn(INVOKEVIRTUAL, READER_INTERNAL, DELEGATE_SYNC_GET_FILE, DESC_GET_RAF, false);
-            mv.visitInsn(ARETURN);
-        } else if (METHOD_CLOSE.equals(name) && DESC_VOID.equals(desc)) {
-            mv.visitMethodInsn(INVOKEVIRTUAL, READER_INTERNAL, DELEGATE_CLOSE, DESC_VOID, false);
-            mv.visitInsn(RETURN);
-        } else if (METHOD_SEEK.equals(name) && DESC_SEEK.equals(desc)) {
-            mv.visitVarInsn(LLOAD, 1);
-            mv.visitMethodInsn(INVOKEVIRTUAL, READER_INTERNAL, DELEGATE_SEEK, DESC_SEEK, false);
-            mv.visitInsn(RETURN);
-        } else if (METHOD_SKIP.equals(name) && DESC_SKIP.equals(desc)) {
-            mv.visitVarInsn(ILOAD, 1);
-            mv.visitMethodInsn(INVOKEVIRTUAL, READER_INTERNAL, DELEGATE_SKIP, DESC_SKIP, false);
-            mv.visitInsn(RETURN);
-        } else if (METHOD_READ_BYTE.equals(name) && DESC_READ_BYTE.equals(desc)) {
-            mv.visitVarInsn(ILOAD, 1);
-            mv.visitMethodInsn(INVOKEVIRTUAL, READER_INTERNAL, DELEGATE_READ_BYTE, DESC_READ_BYTE, false);
-            mv.visitInsn(IRETURN);
-        } else if (METHOD_READ_SHORT.equals(name) && DESC_READ_SHORT.equals(desc)) {
-            mv.visitVarInsn(ILOAD, 1);
-            mv.visitMethodInsn(INVOKEVIRTUAL, READER_INTERNAL, DELEGATE_READ_SHORT, DESC_READ_SHORT, false);
-            mv.visitInsn(IRETURN);
-        } else if (METHOD_READ_INT.equals(name) && DESC_READ_INT.equals(desc)) {
-            mv.visitVarInsn(ILOAD, 1);
-            mv.visitMethodInsn(INVOKEVIRTUAL, READER_INTERNAL, DELEGATE_READ_INT, DESC_READ_INT, false);
-            mv.visitInsn(IRETURN);
-        } else if (METHOD_READ_LONG.equals(name) && DESC_READ_LONG.equals(desc)) {
-            mv.visitVarInsn(ILOAD, 1);
-            mv.visitMethodInsn(INVOKEVIRTUAL, READER_INTERNAL, DELEGATE_READ_LONG, DESC_READ_LONG, false);
-            mv.visitInsn(LRETURN);
-        } else if (METHOD_READ_BYTES.equals(name) && DESC_READ_BYTES.equals(desc)) {
-            mv.visitVarInsn(ILOAD, 1);
-            mv.visitVarInsn(ALOAD, 2);
-            mv.visitVarInsn(ILOAD, 3);
-            mv.visitMethodInsn(INVOKEVIRTUAL, READER_INTERNAL, DELEGATE_READ_BYTES, DESC_READ_BYTES, false);
-            mv.visitInsn(ARETURN);
-        }
-        mv.visitMaxs(0, 0);
-        mv.visitEnd();
-    }
-
-    private static final class ShapeScan extends ClassVisitor {
-
-        private final Set<String> foundMethods = new HashSet<>();
-        private boolean hasExpectedSuper;
-        private boolean hasRafField;
-
-        private ShapeScan() {
-            super(ASM9);
-        }
-
-        @Override
-        public void visit(
-                final int version,
-                final int access,
-                final String name,
-                final String signature,
-                final String superName,
-                final String[] interfaces) {
-            this.hasExpectedSuper = SUPER_NAME.equals(superName);
-        }
-
-        @Override
-        public FieldVisitor visitField(
-                final int access, final String name, final String desc, final String signature, final Object value) {
-            if (RAF_FIELD.equals(name) && RAF_DESC.equals(desc)) {
-                this.hasRafField = true;
-            }
-            return null;
-        }
-
-        @Override
-        public MethodVisitor visitMethod(
-                final int access,
-                final String name,
-                final String desc,
-                final String signature,
-                final String[] exceptions) {
-            this.foundMethods.add(name + desc);
-            return null;
-        }
-
-        private boolean matches() {
-            return this.hasExpectedSuper && this.hasRafField && this.foundMethods.containsAll(REQUIRED_METHODS);
-        }
-    }
-
-    private static final class ConstructorVisitor extends MethodVisitor {
-
-        private ConstructorVisitor(final MethodVisitor delegate) {
-            super(ASM9, delegate);
-        }
-
-        @Override
-        public void visitInsn(final int opcode) {
-            if (opcode == RETURN) {
-                super.visitVarInsn(ALOAD, 0);
-                super.visitTypeInsn(NEW, READER_INTERNAL);
-                super.visitInsn(DUP);
-                super.visitVarInsn(ALOAD, 0);
-                super.visitFieldInsn(GETFIELD, TARGET, RAF_FIELD, RAF_DESC);
-                super.visitMethodInsn(INVOKESPECIAL, READER_INTERNAL, INIT_NAME, READER_INIT_DESC, false);
-                super.visitFieldInsn(PUTFIELD, TARGET, BUFFERED_FIELD, READER_DESC);
-            }
-            super.visitInsn(opcode);
-        }
+        return BufferedRandomAccessPatchScaffold.tryPatch(SPEC, internalName, loader, classfileBuffer);
     }
 }

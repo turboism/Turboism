@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.command-palette
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
 category: workflow
 tags: launcher, commands, shortcut
-turboismApi: "[0.68.1,)"
+turboismApi: "[0.70.0,)"
 requiresCubism: true
 interface: swing
 ---
@@ -20,7 +20,7 @@ interface: swing
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.8` |
+| 版本 | `0.68.9` |
 | 插件 ID | `dev.turboism.plugin.command-palette` |
 | 分类 | `workflow` |
 | 标签 | launcher, commands, shortcut |
@@ -40,7 +40,7 @@ interface: swing
 
 ## 要求与兼容性
 
-- **SDK API 范围：** `[0.68.1,)`。
+- **SDK API 范围：** `[0.70.0,)`。
 - **Cubism：** 需要 Cubism。支持经精确审核的 Editor 版本（如 `5.2.03`、`5.3.02` 与 `5.3.03`）；仅当声明的服务与能力可用时暴露对应宿主功能。
 - **界面模式：** `swing`。
 - **插件依赖：** 无。
@@ -78,6 +78,7 @@ interface: swing
 | `turboism.ui.menu.contribute` | `application` | 在 Turboism 顶级菜单中添加命令面板入口。 |
 | `turboism.cubism.model.read` | `application` | 执行在面板中选择的只读级 Editor 命令。 |
 | `turboism.cubism.model.write` | `application` | 执行在面板中选择的写入级 Editor 命令。 |
+| `turboism.cubism.recent-file.read` | `application` | 在命令面板中索引最近打开的 Cubism 工程并打开所选工程。 |
 | `turboism.file.write` | `application` | 允许从面板启动保存（SAVE）等 Editor 命令。 |
 | `turboism.network.fetch` | `application` | 允许从面板启动打开 Live2D 网页的 Editor 命令。 |
 | `turboism.process.run` | `application` | 允许从面板启动打开本地文件夹的 Editor 命令。 |

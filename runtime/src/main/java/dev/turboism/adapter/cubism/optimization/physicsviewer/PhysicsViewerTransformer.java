@@ -249,6 +249,20 @@ public final class PhysicsViewerTransformer implements ClassFileTransformer {
             final int[] appliedSites = {0};
             final ClassVisitor visitor =
                     HostClassWriters.preservingClassVersion(bytes, new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                final int version,
+                                final int access,
+                                final String name,
+                                final String signature,
+                                final String superName,
+                                final String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, name, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 final int access,
@@ -262,8 +276,9 @@ public final class PhysicsViewerTransformer implements ClassFileTransformer {
                                 return delegate;
                             }
                             return viewer
-                                    ? new FpsCapMethodVisitor(delegate, appliedSites)
-                                    : new ParameterMapMethodVisitor(delegate, target, parameterMapLocals, appliedSites);
+                                    ? new FpsCapMethodVisitor(delegate, classVersion, appliedSites)
+                                    : new ParameterMapMethodVisitor(
+                                            delegate, classVersion, target, parameterMapLocals, appliedSites);
                         }
                     });
             reader.accept(visitor, ClassReader.EXPAND_FRAMES);
@@ -286,10 +301,12 @@ public final class PhysicsViewerTransformer implements ClassFileTransformer {
     /** Inserts the render-rate cap below the frames-per-second argument of the panel setter. */
     private static final class FpsCapMethodVisitor extends MethodVisitor {
 
+        private final int classVersion;
         private final int[] appliedSites;
 
-        private FpsCapMethodVisitor(final MethodVisitor delegate, final int[] appliedSites) {
+        private FpsCapMethodVisitor(final MethodVisitor delegate, final int classVersion, final int[] appliedSites) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.appliedSites = appliedSites;
         }
 
@@ -304,7 +321,7 @@ public final class PhysicsViewerTransformer implements ClassFileTransformer {
                     && PhysicsViewerTarget.GL_PANEL_OWNER.equals(owner)
                     && PhysicsViewerTarget.GL_FPS_SETTER_METHOD.equals(name)
                     && PhysicsViewerTarget.GL_FPS_SETTER_DESCRIPTOR.equals(descriptor)) {
-                PhysicsViewerEmitters.emitGlFpsCap(mv);
+                PhysicsViewerEmitters.emitGlFpsCap(mv, classVersion);
                 appliedSites[0]++;
             }
             super.visitMethodInsn(opcode, owner, name, descriptor, isInterface);
@@ -314,6 +331,7 @@ public final class PhysicsViewerTransformer implements ClassFileTransformer {
     /** Replaces the unconditional value loop with a change-detecting loop and repaint gate. */
     private static final class ParameterMapMethodVisitor extends MethodVisitor {
 
+        private final int classVersion;
         private final PhysicsViewerTarget target;
         private final int localBase;
         private final int[] appliedSites;
@@ -321,10 +339,12 @@ public final class PhysicsViewerTransformer implements ClassFileTransformer {
 
         private ParameterMapMethodVisitor(
                 final MethodVisitor delegate,
+                final int classVersion,
                 final PhysicsViewerTarget target,
                 final int localBase,
                 final int[] appliedSites) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.target = target;
             this.localBase = localBase;
             this.appliedSites = appliedSites;
@@ -333,7 +353,7 @@ public final class PhysicsViewerTransformer implements ClassFileTransformer {
         @Override
         public void visitCode() {
             super.visitCode();
-            PhysicsViewerEmitters.emitParameterMapFastPath(mv, target, localBase, fallback);
+            PhysicsViewerEmitters.emitParameterMapFastPath(mv, classVersion, target, localBase, fallback);
             appliedSites[0]++;
             mv.visitLabel(fallback);
         }

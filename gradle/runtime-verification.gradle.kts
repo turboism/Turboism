@@ -35,10 +35,15 @@ private fun JavaExec.configureRuntimeToolingJavaExec(project: Project, mainClass
     mainClass.set(mainClassName)
 }
 
+private fun isDeployablePlugin(project: Project): Boolean =
+    project.path.startsWith(":plugins:") &&
+        project.path != ":plugins:shared" &&
+        !project.path.startsWith(":plugins:shared:")
+
 private fun Project.filesToValidate(pluginMetaFiles: FileCollection): List<java.io.File> {
     val missing =
         rootProject.subprojects
-            .filter { it.path.startsWith(":plugins:") }
+            .filter(::isDeployablePlugin)
             .map { it.file("src/main/resources/META-INF/turboism/plugin.json") }
             .filterNot { it.isFile }
     if (missing.isNotEmpty()) {
@@ -101,7 +106,7 @@ tasks.register<JavaExec>("validatePluginMeta") {
     }
 }
 
-val firstPartyPluginProjects = rootProject.subprojects.filter { it.path.startsWith(":plugins:") }
+val firstPartyPluginProjects = rootProject.subprojects.filter(::isDeployablePlugin)
 val firstPartyDescriptorFiles =
     files(
         firstPartyPluginProjects.map { it.file("src/main/resources/META-INF/turboism/plugin.json") }

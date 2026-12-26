@@ -199,6 +199,20 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
                 final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
                 reader.accept(
                         new ClassVisitor(Opcodes.ASM9, writer) {
+                            private int classVersion;
+
+                            @Override
+                            public void visit(
+                                    final int version,
+                                    final int access,
+                                    final String name,
+                                    final String signature,
+                                    final String superName,
+                                    final String[] interfaces) {
+                                this.classVersion = version;
+                                super.visit(version, access, name, signature, superName, interfaces);
+                            }
+
                             @Override
                             public MethodVisitor visitMethod(
                                     final int access,
@@ -210,7 +224,7 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
                                         super.visitMethod(access, method, descriptor, signature, exceptions);
                                 if (ModelUpdateSkipTarget.COLOR_CHOOSER_NOTIFY_METHOD.equals(method)
                                         && ModelUpdateSkipTarget.COLOR_CHOOSER_NOTIFY_DESCRIPTOR.equals(descriptor)) {
-                                    return new ColorChooserNotifyVisitor(visitor);
+                                    return new ColorChooserNotifyVisitor(visitor, classVersion);
                                 }
                                 return visitor;
                             }
@@ -249,6 +263,20 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
             final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                final int version,
+                                final int access,
+                                final String name,
+                                final String signature,
+                                final String superName,
+                                final String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, name, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 final int access,
@@ -262,10 +290,10 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
                                 return visitor;
                             }
                             if (target.methodDescriptor().equals(descriptor)) {
-                                return new EntryVisitor(visitor, descriptor, target.owner(), hints);
+                                return new EntryVisitor(visitor, classVersion, descriptor, target.owner(), hints);
                             }
                             if (target.directUpdateDescriptor().equals(descriptor)) {
-                                return new DirectUpdateResetVisitor(visitor);
+                                return new DirectUpdateResetVisitor(visitor, classVersion);
                             }
                             return visitor;
                         }
@@ -281,13 +309,20 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
     }
 
     private static final class EntryVisitor extends MethodVisitor {
+        private final int classVersion;
         private final List<Handler> handlers = new ArrayList<>();
         private final Type[] arguments;
         private final String owner;
         private final List<HintPass> hints;
 
-        EntryVisitor(final MethodVisitor visitor, final String descriptor, String owner, List<HintPass> hints) {
+        EntryVisitor(
+                final MethodVisitor visitor,
+                final int classVersion,
+                final String descriptor,
+                String owner,
+                List<HintPass> hints) {
             super(Opcodes.ASM9, visitor);
+            this.classVersion = classVersion;
             this.owner = owner;
             this.hints = hints;
             arguments = Type.getArgumentTypes(descriptor);
@@ -326,7 +361,7 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
             final Label discard = new Label(), nativePath = new Label();
             super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
             super.visitLabel(start);
-            SlotBridgeEmitter.emitGetSlot(this, ModelUpdateSkipBridge.CALLBACK_PROPERTY);
+            SlotBridgeEmitter.emitGetSlot(this, classVersion, ModelUpdateSkipBridge.CALLBACK_PROPERTY);
             this.visitInsn(Opcodes.DUP);
             this.visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/Predicate");
             super.visitJumpInsn(Opcodes.IFEQ, discard);
@@ -363,7 +398,7 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
             final Label discard = new Label(), done = new Label();
             super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
             super.visitLabel(start);
-            SlotBridgeEmitter.emitGetSlot(this, ModelUpdateSkipBridge.AFTER_PROPERTY);
+            SlotBridgeEmitter.emitGetSlot(this, classVersion, ModelUpdateSkipBridge.AFTER_PROPERTY);
             this.visitInsn(Opcodes.DUP);
             this.visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/Consumer");
             super.visitJumpInsn(Opcodes.IFEQ, discard);
@@ -423,10 +458,12 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
      */
     private static final class DirectUpdateResetVisitor extends MethodVisitor {
         private static final String ATOMIC_BOOLEAN = "java/util/concurrent/atomic/AtomicBoolean";
+        private final int classVersion;
         private final List<Handler> handlers = new ArrayList<>();
 
-        DirectUpdateResetVisitor(final MethodVisitor visitor) {
+        DirectUpdateResetVisitor(final MethodVisitor visitor, final int classVersion) {
             super(Opcodes.ASM9, visitor);
+            this.classVersion = classVersion;
         }
 
         @Override
@@ -453,7 +490,7 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
             final Label discard = new Label(), nativePath = new Label();
             super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
             super.visitLabel(start);
-            SlotBridgeEmitter.emitGetSlot(this, ModelUpdateSkipBridge.SKIPPED_FRAME_PROPERTY);
+            SlotBridgeEmitter.emitGetSlot(this, classVersion, ModelUpdateSkipBridge.SKIPPED_FRAME_PROPERTY);
             this.visitInsn(Opcodes.DUP);
             this.visitTypeInsn(Opcodes.INSTANCEOF, ATOMIC_BOOLEAN);
             super.visitJumpInsn(Opcodes.IFEQ, discard);
@@ -479,10 +516,12 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
         private static final String ATOMIC_LONG = "java/util/concurrent/atomic/AtomicLong";
         private static final String INCREMENT_METHOD = "incrementAndGet";
         private static final String INCREMENT_DESCRIPTOR = "()J";
+        private final int classVersion;
         private final List<Handler> handlers = new ArrayList<>();
 
-        ColorChooserNotifyVisitor(final MethodVisitor visitor) {
+        ColorChooserNotifyVisitor(final MethodVisitor visitor, final int classVersion) {
             super(Opcodes.ASM9, visitor);
+            this.classVersion = classVersion;
         }
 
         @Override
@@ -509,7 +548,7 @@ public final class ModelUpdateSkipTransformer implements ClassFileTransformer {
             final Label discard = new Label(), done = new Label();
             super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
             super.visitLabel(start);
-            SlotBridgeEmitter.emitGetSlot(this, ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY);
+            SlotBridgeEmitter.emitGetSlot(this, classVersion, ModelUpdateSkipBridge.MUTATION_VERSION_PROPERTY);
             this.visitInsn(Opcodes.DUP);
             this.visitTypeInsn(Opcodes.INSTANCEOF, ATOMIC_LONG);
             super.visitJumpInsn(Opcodes.IFEQ, discard);

@@ -143,7 +143,8 @@ final class PythonSdkEndToEndIntegrationTest {
                 PermissionIds.TURBOISM_CUBISM_PARAMETER_READ,
                 PermissionIds.TURBOISM_CUBISM_MESH_READ,
                 PermissionIds.TURBOISM_ACTION_REGISTER,
-                PermissionIds.TURBOISM_EVENT_SUBSCRIBE);
+                PermissionIds.TURBOISM_EVENT_SUBSCRIBE,
+                PermissionIds.TURBOISM_PLUGIN_LIFECYCLE_OBSERVE);
 
         final DisposableScope pluginScope = new DisposableScope();
         final PluginContext context = FakePluginContext.builder()
@@ -406,7 +407,9 @@ final class PythonSdkEndToEndIntegrationTest {
                 .eventBus(eventBus)
                 .disposableScope(pluginScope)
                 .permissions(List.of(
-                        perm(PermissionIds.TURBOISM_CUBISM_MODEL_READ), perm(PermissionIds.TURBOISM_EVENT_SUBSCRIBE)))
+                        perm(PermissionIds.TURBOISM_CUBISM_MODEL_READ),
+                        perm(PermissionIds.TURBOISM_EVENT_SUBSCRIBE),
+                        perm(PermissionIds.TURBOISM_PLUGIN_LIFECYCLE_OBSERVE)))
                 .build();
 
         writeScript(
@@ -427,7 +430,11 @@ final class PythonSdkEndToEndIntegrationTest {
                     print("DENIED_OK:" + err.code + ":" + str(err))
                 """);
 
-        writeScript("async-event", "async.event", List.of(PermissionIds.TURBOISM_EVENT_SUBSCRIBE), """
+        writeScript(
+                "async-event",
+                "async.event",
+                List.of(PermissionIds.TURBOISM_EVENT_SUBSCRIBE, PermissionIds.TURBOISM_PLUGIN_LIFECYCLE_OBSERVE),
+                """
                 import threading
                 from turboism import active_context
                 from turboism.runtime import PluginLifecycleEvent

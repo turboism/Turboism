@@ -82,6 +82,20 @@ public final class ObjectContextMenuNativeMethodTransformer implements ClassFile
                 classfileBuffer,
                 expectedClassLoader,
                 writer -> new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -118,7 +132,7 @@ public final class ObjectContextMenuNativeMethodTransformer implements ClassFile
                                 super.visitTryCatchBlock(tryStart, tryEnd, handler, "java/lang/Throwable");
                                 super.visitLabel(tryStart);
                                 super.visitInsn(Opcodes.DUP);
-                                SlotBridgeEmitter.emitGetSlot(mv, PROPERTY_PREFIX + location.name());
+                                SlotBridgeEmitter.emitGetSlot(mv, classVersion, PROPERTY_PREFIX + location.name());
                                 super.visitTypeInsn(Opcodes.CHECKCAST, "java/util/function/BiFunction");
                                 super.visitInsn(Opcodes.DUP);
                                 super.visitJumpInsn(Opcodes.IFNULL, callbackMissing);

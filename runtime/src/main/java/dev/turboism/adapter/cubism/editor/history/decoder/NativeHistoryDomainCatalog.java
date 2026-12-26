@@ -127,6 +127,10 @@ public final class NativeHistoryDomainCatalog {
             final JsonNode root = RuntimeJson.strict().readTree(stream);
             final List<TargetRule> targets = new ArrayList<>();
             for (final JsonNode node : root.path("targets")) {
+                final List<SummaryField> summaryFields = new ArrayList<>();
+                for (final JsonNode fieldNode : node.path("summaryFields")) {
+                    summaryFields.add(new SummaryField(text(fieldNode, "label"), text(fieldNode, "alias")));
+                }
                 targets.add(new TargetRule(
                         text(node, "targetType"),
                         text(node, "classAlias"),
@@ -137,7 +141,8 @@ public final class NativeHistoryDomainCatalog {
                         optionalText(node, "nameAlias"),
                         optionalText(node, "ownerAlias"),
                         text(node, "fallbackId"),
-                        text(node, "defaultProperty")));
+                        text(node, "defaultProperty"),
+                        List.copyOf(summaryFields)));
             }
             final List<PropertyRule> properties = new ArrayList<>();
             for (final JsonNode node : root.path("properties")) {
@@ -197,6 +202,9 @@ public final class NativeHistoryDomainCatalog {
         SINGLETON
     }
 
+    /** One JSON-configured read-only field used to summarize a domain snapshot. */
+    record SummaryField(String label, String alias) {}
+
     /** One JSON-configured target source projection rule. */
     record TargetRule(
             String targetType,
@@ -208,7 +216,8 @@ public final class NativeHistoryDomainCatalog {
             Optional<String> nameAlias,
             Optional<String> ownerAlias,
             String fallbackId,
-            String defaultProperty) {}
+            String defaultProperty,
+            List<SummaryField> summaryFields) {}
 
     /** One JSON-configured domain property descriptor and operation mapping. */
     record PropertyRule(
