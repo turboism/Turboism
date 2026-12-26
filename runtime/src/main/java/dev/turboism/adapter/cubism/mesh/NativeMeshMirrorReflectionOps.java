@@ -192,18 +192,15 @@ final class NativeMeshMirrorReflectionOps {
         }
     }
 
-    @SuppressWarnings("unused")
-    private static float numberToFloat(final Object value) {
+    static float numberToFloat(final Object value) {
         return number(value).floatValue();
     }
 
-    @SuppressWarnings("unused")
-    private static int numberToInt(final Object value) {
+    static int numberToInt(final Object value) {
         return number(value).intValue();
     }
 
-    @SuppressWarnings("unused")
-    private static boolean objectToBoolean(final Object value) {
+    static boolean objectToBoolean(final Object value) {
         return Boolean.TRUE.equals(value);
     }
 
@@ -511,6 +508,7 @@ final class NativeMeshMirrorReflectionOps {
         try {
             return (float) handle.invokeExact(point);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw handleFailure(failure);
         }
     }
@@ -522,6 +520,7 @@ final class NativeMeshMirrorReflectionOps {
         try {
             return (float) handle.invokeExact(point);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw handleFailure(failure);
         }
     }
@@ -534,6 +533,7 @@ final class NativeMeshMirrorReflectionOps {
         try {
             return handle.invokeExact(x, y);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw handleFailure(failure);
         }
     }
@@ -558,6 +558,7 @@ final class NativeMeshMirrorReflectionOps {
             } catch (ClassCastException ignored) {
                 // Try the next overload.
             } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
                 throw handleFailure(failure);
             }
         }
@@ -628,6 +629,7 @@ final class NativeMeshMirrorReflectionOps {
                 } catch (ClassCastException ignored) {
                     // Try next overload.
                 } catch (Throwable failure) {
+                    FatalErrors.rethrowIfFatal(failure);
                     throw handleFailure(failure);
                 }
             }
@@ -645,6 +647,7 @@ final class NativeMeshMirrorReflectionOps {
             handle.invokeExact(drawer, order);
             return true;
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw handleFailure(failure);
         }
     }
@@ -666,6 +669,7 @@ final class NativeMeshMirrorReflectionOps {
             } catch (ClassCastException ignored) {
                 // Try the next overload.
             } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
                 throw handleFailure(failure);
             }
         }
@@ -714,6 +718,7 @@ final class NativeMeshMirrorReflectionOps {
         try {
             return (boolean) handle.invokeExact(camera);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw handleFailure(failure);
         }
     }
@@ -728,6 +733,7 @@ final class NativeMeshMirrorReflectionOps {
             } catch (ClassCastException ignored) {
                 // Try the next overload.
             } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
                 throw handleFailure(failure);
             }
         }
@@ -744,6 +750,7 @@ final class NativeMeshMirrorReflectionOps {
             } catch (ClassCastException ignored) {
                 // Try the next overload.
             } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
                 throw handleFailure(failure);
             }
         }
@@ -762,6 +769,7 @@ final class NativeMeshMirrorReflectionOps {
         try {
             return (float) handle.invokeExact(canvas);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw handleFailure(failure);
         }
     }
@@ -773,6 +781,7 @@ final class NativeMeshMirrorReflectionOps {
         try {
             return (float) handle.invokeExact(canvas);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw handleFailure(failure);
         }
     }
@@ -784,6 +793,7 @@ final class NativeMeshMirrorReflectionOps {
         try {
             return handle.invokeExact(target);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw handleFailure(failure);
         }
     }
@@ -795,6 +805,7 @@ final class NativeMeshMirrorReflectionOps {
         try {
             return (int) handle.invokeExact(target);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw handleFailure(failure);
         }
     }
@@ -824,6 +835,7 @@ final class NativeMeshMirrorReflectionOps {
             try {
                 value = reader.fieldGetter().invokeExact(target);
             } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
                 throw handleFailure(failure);
             }
         }
@@ -956,6 +968,7 @@ final class NativeMeshMirrorReflectionOps {
         try {
             return handle.invokeExact(x, y);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw handleFailure(failure);
         }
     }
@@ -966,6 +979,7 @@ final class NativeMeshMirrorReflectionOps {
         try {
             return handle.invokeExact(x, y);
         } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             throw handleFailure(failure);
         }
     }

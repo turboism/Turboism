@@ -249,6 +249,8 @@ public final class NativeMeshMirrorBridge {
     /**
      * Zero-reflection fast-path gate checked by transformed Cubism 5.0/5.1 guide-pass bytecode
      * before entering {@link #legacyAxisDraw}.
+     *
+     * @return {@code true} when the mirror-axis override should intercept the legacy draw call
      */
     public static boolean isLegacyAxisOverrideActive() {
         final Binding binding = INSTALLED.get();
@@ -576,8 +578,6 @@ public final class NativeMeshMirrorBridge {
         }
     }
 
-    // Reference equality keys the cached pivot on exact live host object identities.
-    @SuppressWarnings("ReferenceEquality")
     private static CanvasPivot canvasPivot(final Object panel) throws ReflectiveOperationException {
         final Object toolMode = property(panel, "toolMode");
         final Object controller = toolModeCtrl(toolMode);
