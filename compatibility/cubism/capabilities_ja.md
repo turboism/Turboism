@@ -431,6 +431,7 @@ Cubism Editor 自体に機能が存在しない確認済みホスト境界。公
 | target-classes/`ow-hitarea.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`ow-model-settings.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`ow-motion.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`ow-preview-diagnostics.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`ow-userdata.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`palette-host.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`parameter-point-context-menu.json` | `TargetClassTable` | 5.0.00–5.3.05 |
