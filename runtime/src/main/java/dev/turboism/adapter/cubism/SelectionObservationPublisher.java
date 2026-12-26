@@ -84,11 +84,21 @@ public final class SelectionObservationPublisher implements AutoCloseable {
     private final AtomicReference<SelectionObservation> observedSelection;
     private final AutoCloseable hostSelectionSignals;
     private final AtomicBoolean hostUpdateQueued = new AtomicBoolean();
-    private final PropertyChangeListener titleChange = event -> afterHostUpdate();
-    private final AWTEventListener awtEvents = this::onAwtEvent;
+    private final PropertyChangeListener titleChange = event -> {
+        if (this.windowListening) {
+            afterHostUpdate();
+        }
+    };
+    private final AWTEventListener windowEvents = this::onWindowEvent;
+    private final AWTEventListener degradedInputEvents = this::onDegradedInputEvent;
     private final Object lifecycle = new Object();
     private final ImmutableSnapshotFactory snapshots = new ImmutableSnapshotFactory();
     private boolean readInFlight;
+    private boolean awtReconciling;
+    private boolean windowListenerInstalled;
+    private boolean degradedInputListenerInstalled;
+    private volatile boolean windowListening;
+    private volatile boolean degradedInputListening;
     private final dev.turboism.adapter.cubism.lifecycle.ProjectDocumentLifecycleEvents documentEvents =
             new dev.turboism.adapter.cubism.lifecycle.ProjectDocumentLifecycleEvents();
     private final AtomicLong operationSequence = new AtomicLong();
@@ -124,15 +134,7 @@ public final class SelectionObservationPublisher implements AutoCloseable {
         this.eventBroker.addSubscriptionDemandListener(this::onSubscriptionDemand);
         this.documentEvents.attachEventBroker(this.eventBroker);
         this.hostSelectionSignals = ParameterRowSelectionSignals.subscribe(this.eventBroker, this::afterHostUpdate);
-        if (!GraphicsEnvironment.isHeadless()) {
-            Toolkit.getDefaultToolkit()
-                    .addAWTEventListener(
-                            awtEvents,
-                            AWTEvent.WINDOW_EVENT_MASK | AWTEvent.MOUSE_EVENT_MASK | AWTEvent.KEY_EVENT_MASK);
-            for (final Frame frame : Frame.getFrames()) {
-                watchFrame(frame);
-            }
-        }
+        reconcileAwtListeners();
     }
 
     /** Cubism completes the selection or document mutation after its synchronous callbacks return. */
@@ -145,12 +147,11 @@ public final class SelectionObservationPublisher implements AutoCloseable {
         }
     }
 
-    /**
-     * Handles window lifecycle events for document switches, plus user-interaction events when
-     * degraded (missing host gate or prior observation failure) so recovery stays purely
-     * event-driven without any periodic timer.
-     */
-    private void onAwtEvent(final AWTEvent event) {
+    /** Handles window lifecycle events for document switches while observation demand is active. */
+    private void onWindowEvent(final AWTEvent event) {
+        if (!windowListening) {
+            return;
+        }
         if (event instanceof WindowEvent window && window.getWindow() instanceof Frame frame) {
             if (event.getID() == WindowEvent.WINDOW_OPENED) {
                 watchFrame(frame);
@@ -158,26 +159,118 @@ public final class SelectionObservationPublisher implements AutoCloseable {
             } else if (event.getID() == WindowEvent.WINDOW_CLOSED) {
                 frame.removePropertyChangeListener(FRAME_TITLE, titleChange);
             }
+        }
+    }
+
+    /**
+     * Handles user-interaction events only when degraded (missing host gate or prior observation
+     * failure) so recovery stays purely event-driven without any periodic timer or EDT lock
+     * contention.
+     */
+    void onDegradedInputEvent(final AWTEvent event) {
+        if (!degradedInputListening) {
             return;
         }
-        if ((event.getID() == MouseEvent.MOUSE_RELEASED || event.getID() == KeyEvent.KEY_RELEASED)
-                && shouldTriggerOnUserInteraction()) {
+        final int id = event.getID();
+        if (id == MouseEvent.MOUSE_RELEASED || id == KeyEvent.KEY_RELEASED) {
             afterHostUpdate();
         }
     }
 
-    private boolean shouldTriggerOnUserInteraction() {
-        synchronized (lifecycle) {
-            return !closed && hasDemand() && (lastObservationFailed || !hostSelectionGateInstalled());
+    private void watchFrame(final Frame frame) {
+        if (!windowListening) {
+            return;
+        }
+        frame.removePropertyChangeListener(FRAME_TITLE, titleChange);
+        frame.addPropertyChangeListener(FRAME_TITLE, titleChange);
+        if (!windowListening) {
+            frame.removePropertyChangeListener(FRAME_TITLE, titleChange);
         }
     }
 
-    private void watchFrame(final Frame frame) {
-        synchronized (lifecycle) {
-            if (!closed) {
-                frame.removePropertyChangeListener(FRAME_TITLE, titleChange);
-                frame.addPropertyChangeListener(FRAME_TITLE, titleChange);
+    private void reconcileAwtListeners() {
+        if (GraphicsEnvironment.isHeadless()) {
+            synchronized (lifecycle) {
+                final boolean activeDemand = !closed && hasDemand();
+                windowListening = activeDemand;
+                degradedInputListening = activeDemand && (lastObservationFailed || !hostSelectionGateInstalled());
             }
+            return;
+        }
+        synchronized (lifecycle) {
+            if (awtReconciling) {
+                return;
+            }
+            awtReconciling = true;
+        }
+        try {
+            while (true) {
+                final boolean attachWindow;
+                final boolean detachWindow;
+                final boolean attachDegradedInput;
+                final boolean detachDegradedInput;
+                synchronized (lifecycle) {
+                    final boolean activeDemand = !closed && hasDemand();
+                    final boolean desiredWindow = activeDemand;
+                    final boolean desiredDegradedInput =
+                            activeDemand && (lastObservationFailed || !hostSelectionGateInstalled());
+                    windowListening = desiredWindow;
+                    degradedInputListening = desiredDegradedInput;
+                    attachWindow = desiredWindow && !windowListenerInstalled;
+                    detachWindow = !desiredWindow && windowListenerInstalled;
+                    attachDegradedInput = desiredDegradedInput && !degradedInputListenerInstalled;
+                    detachDegradedInput = !desiredDegradedInput && degradedInputListenerInstalled;
+                    if (!attachWindow && !detachWindow && !attachDegradedInput && !detachDegradedInput) {
+                        awtReconciling = false;
+                        return;
+                    }
+                }
+                final Toolkit toolkit = Toolkit.getDefaultToolkit();
+                boolean windowNowInstalled = windowListenerInstalled;
+                boolean degradedNowInstalled = degradedInputListenerInstalled;
+                if (attachWindow) {
+                    toolkit.addAWTEventListener(windowEvents, AWTEvent.WINDOW_EVENT_MASK);
+                    windowNowInstalled = true;
+                    for (final Frame frame : Frame.getFrames()) {
+                        watchFrame(frame);
+                    }
+                } else if (detachWindow) {
+                    toolkit.removeAWTEventListener(windowEvents);
+                    windowNowInstalled = false;
+                    for (final Frame frame : Frame.getFrames()) {
+                        frame.removePropertyChangeListener(FRAME_TITLE, titleChange);
+                    }
+                }
+                if (attachDegradedInput) {
+                    toolkit.addAWTEventListener(
+                            degradedInputEvents, AWTEvent.MOUSE_EVENT_MASK | AWTEvent.KEY_EVENT_MASK);
+                    degradedNowInstalled = true;
+                } else if (detachDegradedInput) {
+                    toolkit.removeAWTEventListener(degradedInputEvents);
+                    degradedNowInstalled = false;
+                }
+                synchronized (lifecycle) {
+                    windowListenerInstalled = windowNowInstalled;
+                    degradedInputListenerInstalled = degradedNowInstalled;
+                }
+            }
+        } catch (RuntimeException | Error failure) {
+            synchronized (lifecycle) {
+                awtReconciling = false;
+            }
+            throw failure;
+        }
+    }
+
+    boolean isWindowListenerInstalled() {
+        synchronized (lifecycle) {
+            return windowListenerInstalled;
+        }
+    }
+
+    boolean isDegradedInputListenerInstalled() {
+        synchronized (lifecycle) {
+            return degradedInputListenerInstalled;
         }
     }
 
@@ -217,31 +310,40 @@ public final class SelectionObservationPublisher implements AutoCloseable {
      * read per signal.</p>
      */
     public void requestObservation() {
+        final boolean shouldReturn;
         final boolean logMissingGate;
         final boolean logSaturated;
         synchronized (lifecycle) {
             if (closed || !hasDemand()) {
-                return;
-            }
-            if (!hostSelectionGateInstalled() && !missingGateDiagnosticLogged) {
-                missingGateDiagnosticLogged = true;
-                logMissingGate = true;
-            } else {
+                shouldReturn = true;
                 logMissingGate = false;
-            }
-            if (readInFlight) {
-                pendingObservation = true;
                 logSaturated = false;
             } else {
-                readInFlight = hostReads.offerSessionObservation(this::observeSafely);
-                if (!readInFlight) {
-                    lastObservationFailed = true;
-                    logSaturated = !failureDiagnosticLogged;
-                    failureDiagnosticLogged = true;
+                shouldReturn = false;
+                if (!hostSelectionGateInstalled() && !missingGateDiagnosticLogged) {
+                    missingGateDiagnosticLogged = true;
+                    logMissingGate = true;
                 } else {
+                    logMissingGate = false;
+                }
+                if (readInFlight) {
+                    pendingObservation = true;
                     logSaturated = false;
+                } else {
+                    readInFlight = hostReads.offerSessionObservation(this::observeSafely);
+                    if (!readInFlight) {
+                        lastObservationFailed = true;
+                        logSaturated = !failureDiagnosticLogged;
+                        failureDiagnosticLogged = true;
+                    } else {
+                        logSaturated = false;
+                    }
                 }
             }
+        }
+        reconcileAwtListeners();
+        if (shouldReturn) {
+            return;
         }
         if (logMissingGate) {
             RuntimeDiagnostics.warn(
@@ -267,6 +369,7 @@ public final class SelectionObservationPublisher implements AutoCloseable {
             observationFailure = failure;
         } finally {
             final boolean logFailure;
+            final boolean runPending;
             synchronized (lifecycle) {
                 readInFlight = false;
                 if (observationFailure != null) {
@@ -278,10 +381,13 @@ public final class SelectionObservationPublisher implements AutoCloseable {
                     failureDiagnosticLogged = false;
                     logFailure = false;
                 }
-                if (pendingObservation) {
-                    pendingObservation = false;
-                    requestObservation();
-                }
+                runPending = pendingObservation;
+                pendingObservation = false;
+            }
+            if (runPending) {
+                requestObservation();
+            } else {
+                reconcileAwtListeners();
             }
             if (logFailure) {
                 RuntimeDiagnostics.warn(
@@ -485,13 +591,10 @@ public final class SelectionObservationPublisher implements AutoCloseable {
             }
             closed = true;
             pendingObservation = false;
+            windowListening = false;
+            degradedInputListening = false;
         }
-        if (!GraphicsEnvironment.isHeadless()) {
-            Toolkit.getDefaultToolkit().removeAWTEventListener(awtEvents);
-            for (final Frame frame : Frame.getFrames()) {
-                frame.removePropertyChangeListener(FRAME_TITLE, titleChange);
-            }
-        }
+        reconcileAwtListeners();
         try {
             hostSelectionSignals.close();
         } catch (Exception failure) {
