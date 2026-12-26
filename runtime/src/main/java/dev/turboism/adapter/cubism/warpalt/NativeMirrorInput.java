@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.warpalt;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import java.awt.event.InputEvent;
 import java.lang.reflect.Field;
 import java.lang.reflect.Modifier;
@@ -11,9 +12,9 @@ import java.util.Optional;
 /** Reads stored AWT events by field type, without invoking obfuscated event commands. */
 final class NativeMirrorInput {
 
-    private static final ClassValue<Optional<Field>> RAW = fields(InputEvent.class.getName());
+    private static final ReflectCaches.PerClassCache<Optional<Field>> RAW = fields(InputEvent.class.getName());
 
-    private static final ClassValue<Optional<Field>> PACK = fields(hostSymbol("eventTypeClass"));
+    private static final ReflectCaches.PerClassCache<Optional<Field>> PACK = fields(hostSymbol("eventTypeClass"));
 
     private NativeMirrorInput() {}
 
@@ -30,20 +31,17 @@ final class NativeMirrorInput {
         return raw == null ? null : (InputEvent) raw.get(rawPack);
     }
 
-    private static ClassValue<Optional<Field>> fields(String typeName) {
-        return new ClassValue<>() {
-            @Override
-            protected Optional<Field> computeValue(Class<?> type) {
-                Field found = null;
-                for (Field field : ReflectAccess.declaredFieldsUp(type)) {
-                    if (Modifier.isStatic(field.getModifiers())
-                            || !field.getType().getName().equals(typeName)) continue;
-                    if (found != null) return Optional.empty();
-                    found = field;
-                }
-                if (found != null) ReflectAccess.open(found);
-                return Optional.ofNullable(found);
+    private static ReflectCaches.PerClassCache<Optional<Field>> fields(String typeName) {
+        return ReflectCaches.perClass(type -> {
+            Field found = null;
+            for (Field field : ReflectAccess.declaredFieldsUp(type)) {
+                if (Modifier.isStatic(field.getModifiers())
+                        || !field.getType().getName().equals(typeName)) continue;
+                if (found != null) return Optional.empty();
+                found = field;
             }
-        };
+            if (found != null) ReflectAccess.open(found);
+            return Optional.ofNullable(found);
+        });
     }
 }

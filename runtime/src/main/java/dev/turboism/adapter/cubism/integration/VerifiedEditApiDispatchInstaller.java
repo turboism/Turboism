@@ -4,6 +4,7 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 import static dev.turboism.mapping.verification.ReviewedResourceTable.optionalHostSymbol;
 
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -182,7 +183,7 @@ public final class VerifiedEditApiDispatchInstaller implements AutoCloseable {
 
     private synchronized List<Class<?>> prepareAndRegister(final BiFunction<Object, Object, Object> receiver) {
         installed.set(true);
-        if (System.getProperties().putIfAbsent(CALLBACK_KEY, receiver) != null) {
+        if (HostSlotRegistry.putIfAbsent(CALLBACK_KEY, receiver) != null) {
             throw new IllegalStateException("Edit dispatch callback is already owned by another installation");
         }
         publishedReceiver = receiver;
@@ -266,7 +267,7 @@ public final class VerifiedEditApiDispatchInstaller implements AutoCloseable {
             transformerRegistered = false;
         }
         if (publishedReceiver != null) {
-            System.getProperties().remove(CALLBACK_KEY, publishedReceiver);
+            HostSlotRegistry.remove(CALLBACK_KEY, publishedReceiver);
             publishedReceiver = null;
         }
         final List<Class<?>> restore = List.copyOf(transformed);

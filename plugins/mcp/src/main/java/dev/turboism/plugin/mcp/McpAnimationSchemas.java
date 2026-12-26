@@ -2,7 +2,9 @@ package dev.turboism.plugin.mcp;
 
 import static dev.turboism.plugin.mcp.McpSchemas.*;
 
+import dev.turboism.sdk.cubism.model.AnimationEasingPreset;
 import dev.turboism.sdk.cubism.model.AnimationResourceKind;
+import dev.turboism.sdk.cubism.model.AnimationScene;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -12,6 +14,17 @@ import java.util.Map;
 final class McpAnimationSchemas {
 
     private static final List<String> CURVE_TYPES = List.of("LINEAR", "BEZIER", "SMOOTH", "STEP", "INVERSE_STEP");
+    private static final List<String> EASING_PRESETS =
+            Arrays.stream(AnimationEasingPreset.values()).map(Enum::name).toList();
+    private static final List<String> BATCH_ACTIONS = List.of(
+            "setScalar",
+            "setPoint",
+            "remove",
+            "setCurveType",
+            "setBezierHandles",
+            "applyEasingPreset",
+            "tidyHandles",
+            "applyFrameStep");
     private static final List<String> TRACK_KINDS =
             List.of("GROUP", "LIVE2D_MODEL", "SOUND", "SCENE", "IMAGE", "GUIDE_IMAGE", "TEXT", "MOC3");
     private static final List<String> FORM_SCOPES = List.of("GLOBAL", "LOCAL");
@@ -23,6 +36,7 @@ final class McpAnimationSchemas {
         input.put("sceneGuid", text(256));
         input.put("includeKeyframes", Map.of("type", "boolean"));
         input.put("includeFormAnimation", Map.of("type", "boolean"));
+        input.put("includeCapabilities", Map.of("type", "boolean"));
         var success = new LinkedHashMap<String, Object>();
         success.put("ok", Map.of("const", true));
         success.put("animationName", text(256));
@@ -198,6 +212,56 @@ final class McpAnimationSchemas {
                 object(input, List.of("operationId", "action", "attributeGuid")),
                 "outputSchema",
                 oneOfSuccessOrError(writeSuccessSchema()),
+                "annotations",
+                annotations(false, false, true));
+    }
+
+    static Map<String, Object> keyframeBatchWriteDefinition() {
+        var opProps = new LinkedHashMap<String, Object>();
+        opProps.put("action", Map.of("enum", BATCH_ACTIONS));
+        opProps.put("attributeGuid", text(256));
+        opProps.put("frame", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
+        opProps.put("startFrame", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
+        opProps.put("endFrame", integer(Integer.MIN_VALUE, Integer.MAX_VALUE));
+        opProps.put("value", Map.of("type", "number"));
+        opProps.put("x", Map.of("type", "number"));
+        opProps.put("y", Map.of("type", "number"));
+        opProps.put("curveType", Map.of("enum", CURVE_TYPES));
+        opProps.put("preset", Map.of("enum", EASING_PRESETS));
+        opProps.put("stepFrames", integer(2, Integer.MAX_VALUE));
+        opProps.put("inHandle", handleSchema());
+        opProps.put("outHandle", handleSchema());
+        var input = new LinkedHashMap<String, Object>();
+        input.put("operationId", text(128));
+        input.put("sceneGuid", text(256));
+        input.put(
+                "operations",
+                Map.of(
+                        "type",
+                        "array",
+                        "maxItems",
+                        AnimationScene.MAX_KEYFRAME_BATCH_OPERATIONS,
+                        "items",
+                        object(opProps, List.of("action", "attributeGuid"))));
+        var success = new LinkedHashMap<String, Object>();
+        success.put("ok", Map.of("const", true));
+        success.put("operationId", text(128));
+        success.put("action", text(64));
+        success.put("affectedCount", integer(0, Integer.MAX_VALUE));
+        success.put("appliedOperations", integer(0, Integer.MAX_VALUE));
+        success.put("affectedAttributes", integer(0, Integer.MAX_VALUE));
+        success.put("materializedKeyframes", integer(0, Integer.MAX_VALUE));
+        return Map.of(
+                "name",
+                McpAnimationDomain.KEYFRAME_BATCH_WRITE,
+                "title",
+                "Atomically write animation keyframes, easing presets, handle tidying, and frame steps across tracks",
+                "description",
+                "Applies up to 4096 keyframe, curve type, Bezier handle, named easing preset (25 standard presets across 8 families), handle tidying, and frame-stepped STEP materialization operations across multiple tracks and attributes in one scene inside a single atomic native Undo transaction.",
+                "inputSchema",
+                object(input, List.of("operationId", "operations")),
+                "outputSchema",
+                oneOfSuccessOrError(object(success, List.of("ok", "operationId", "action"))),
                 "annotations",
                 annotations(false, false, true));
     }

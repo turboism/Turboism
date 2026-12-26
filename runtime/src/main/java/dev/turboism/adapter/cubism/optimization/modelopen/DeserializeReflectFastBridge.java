@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -29,26 +30,20 @@ public final class DeserializeReflectFastBridge {
     private static final MethodType SETTER_TYPE = MethodType.methodType(void.class, Object.class, Object.class);
     private static final MethodType NO_ARG_CTOR_TYPE = MethodType.methodType(Object.class);
 
-    private static final ClassValue<ConcurrentHashMap<Object, PropertyAccessor>> PROPERTY_CACHE = new ClassValue<>() {
-        @Override
-        protected ConcurrentHashMap<Object, PropertyAccessor> computeValue(final Class<?> type) {
-            return new ConcurrentHashMap<>();
-        }
-    };
+    private static final ReflectCaches.PerClassCache<ConcurrentHashMap<Object, PropertyAccessor>> PROPERTY_CACHE =
+            ReflectCaches.perClass(type -> {
+                return new ConcurrentHashMap<>();
+            });
 
-    private static final ClassValue<KotlinReflectMapping> KOTLIN_MAPPING_CACHE = new ClassValue<>() {
-        @Override
-        protected KotlinReflectMapping computeValue(final Class<?> propertyClass) {
-            return resolveKotlinMapping(propertyClass.getClassLoader());
-        }
-    };
+    private static final ReflectCaches.PerClassCache<KotlinReflectMapping> KOTLIN_MAPPING_CACHE =
+            ReflectCaches.perClass(propertyClass -> {
+                return resolveKotlinMapping(propertyClass.getClassLoader());
+            });
 
-    private static final ClassValue<ConstructorEntry> CONSTRUCTOR_CACHE = new ClassValue<>() {
-        @Override
-        protected ConstructorEntry computeValue(final Class<?> type) {
-            return resolveNoArgConstructor(type);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<ConstructorEntry> CONSTRUCTOR_CACHE =
+            ReflectCaches.perClass(type -> {
+                return resolveNoArgConstructor(type);
+            });
 
     private DeserializeReflectFastBridge() {}
 
@@ -247,7 +242,7 @@ public final class DeserializeReflectFastBridge {
             return ConstructorEntry.FALLBACK;
         }
         try {
-            final Constructor<?> ctor = type.getDeclaredConstructor();
+            final Constructor<?> ctor = ReflectAccess.declaredConstructor(type);
             if (!Modifier.isPublic(ctor.getModifiers())) {
                 return ConstructorEntry.FALLBACK;
             }

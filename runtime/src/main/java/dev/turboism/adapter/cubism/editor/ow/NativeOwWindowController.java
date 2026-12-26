@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor.ow;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.AWTEvent;
 import java.awt.Toolkit;
@@ -329,8 +330,8 @@ final class NativeOwWindowController {
             throw new IllegalStateException("Cubism OWViewerDropFrame could not be opened.");
         }
         try {
-            final Method openMethod =
-                    dropFrame.getClass().getMethod(profile.dropFrameOpenModel3JsonMethod(), File.class);
+            final Method openMethod = ReflectAccess.publicMethod(
+                    dropFrame.getClass(), profile.dropFrameOpenModel3JsonMethod(), File.class);
             final Object result = openMethod.invoke(dropFrame, model3JsonFile);
             notifyLifecycleWaiters();
             return result;
@@ -361,12 +362,13 @@ final class NativeOwWindowController {
         }
         try {
             final Class<?> dropFrameType = Class.forName(profile.dropFrameClass(), false, hostLoader);
-            final Field companionField = dropFrameType.getField(profile.dropFrameCompanionField());
+            final Field companionField = ReflectAccess.publicField(dropFrameType, profile.dropFrameCompanionField());
             final Object companion = companionField.get(null);
             if (companion == null) {
                 return null;
             }
-            final Method instanceGetter = companion.getClass().getMethod(profile.dropFrameInstanceGetter());
+            final Method instanceGetter =
+                    ReflectAccess.publicMethod(companion.getClass(), profile.dropFrameInstanceGetter());
             return instanceGetter.invoke(companion);
         } catch (ReflectiveOperationException unavailable) {
             return null;
@@ -375,8 +377,8 @@ final class NativeOwWindowController {
 
     private static boolean invokeDropFrameExit(final OwExpressionPoseHostProfile profile, final Object dropFrame) {
         try {
-            final Method exitMethod =
-                    dropFrame.getClass().getDeclaredMethod(profile.dropFrameExitMethod(), dropFrame.getClass());
+            final Method exitMethod = ReflectAccess.declaredMethod(
+                    dropFrame.getClass(), profile.dropFrameExitMethod(), dropFrame.getClass());
             exitMethod.setAccessible(true);
             exitMethod.invoke(null, dropFrame);
             return true;
@@ -408,7 +410,7 @@ final class NativeOwWindowController {
             final OwExpressionPoseHostProfile profile, final ClassLoader hostLoader) {
         try {
             final Class<?> dropFrameType = Class.forName(profile.dropFrameClass(), false, hostLoader);
-            final Method getter = dropFrameType.getMethod(profile.dropFrameSingletonGetter());
+            final Method getter = ReflectAccess.publicMethod(dropFrameType, profile.dropFrameSingletonGetter());
             return getter.invoke(null);
         } catch (ReflectiveOperationException unavailable) {
             return null;

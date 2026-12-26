@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.psd;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
+import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.image.BufferedImage;
 import java.awt.image.ComponentSampleModel;
@@ -15,9 +17,6 @@ import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.util.Arrays;
-import java.util.Collections;
-import java.util.Map;
-import java.util.WeakHashMap;
 
 /**
  * Accelerates Cubism PSD layer channel extraction, PackBits RLE encoding, and RLE packet
@@ -75,7 +74,7 @@ public final class PsdExportEncodeBridge {
     private static final int HIGH_BYTE_SHIFT = 8;
 
     private static final Object HANDLES_LOCK = new Object();
-    private static final Map<ClassLoader, Handles> HANDLES_BY_LOADER = Collections.synchronizedMap(new WeakHashMap<>());
+    private static final ReflectCaches.PerClassLoaderCache<Handles> HANDLES_BY_LOADER = ReflectCaches.perClassLoader();
     private static volatile Handles lastHandles;
 
     private PsdExportEncodeBridge() {}
@@ -614,13 +613,13 @@ public final class PsdExportEncodeBridge {
         if (cached != null && cached.loader == loader) {
             return cached;
         }
-        final Handles found = HANDLES_BY_LOADER.get(loader);
+        final Handles found = HANDLES_BY_LOADER.getOrNull(loader);
         if (found != null) {
             lastHandles = found;
             return found;
         }
         synchronized (HANDLES_LOCK) {
-            final Handles retry = HANDLES_BY_LOADER.get(loader);
+            final Handles retry = HANDLES_BY_LOADER.getOrNull(loader);
             if (retry != null) {
                 lastHandles = retry;
                 return retry;
@@ -630,13 +629,13 @@ public final class PsdExportEncodeBridge {
                 final Class<?> resultClass = Class.forName(RESULT_CLASS, false, loader);
                 final Class<?> writerClass = Class.forName(WRITER_CLASS, false, loader);
 
-                final Field layerChannels = layerClass.getDeclaredField(LAYER_CHANNELS_FIELD);
-                final Field layerCompression = layerClass.getDeclaredField(LAYER_COMPRESSION_FIELD);
-                final Field layerRleInfo = layerClass.getDeclaredField(LAYER_RLE_INFO_FIELD);
-                final Field rleHeaders = resultClass.getDeclaredField(RLE_HEADERS_FIELD);
-                final Field rleScanlineLengths = resultClass.getDeclaredField(RLE_SCANLINE_LENGTHS_FIELD);
-                final Field writerPos = writerClass.getDeclaredField(WRITER_POS_FIELD);
-                final Field writerBuffer = writerClass.getDeclaredField(WRITER_BUF_FIELD);
+                final Field layerChannels = ReflectAccess.declaredField(layerClass, LAYER_CHANNELS_FIELD);
+                final Field layerCompression = ReflectAccess.declaredField(layerClass, LAYER_COMPRESSION_FIELD);
+                final Field layerRleInfo = ReflectAccess.declaredField(layerClass, LAYER_RLE_INFO_FIELD);
+                final Field rleHeaders = ReflectAccess.declaredField(resultClass, RLE_HEADERS_FIELD);
+                final Field rleScanlineLengths = ReflectAccess.declaredField(resultClass, RLE_SCANLINE_LENGTHS_FIELD);
+                final Field writerPos = ReflectAccess.declaredField(writerClass, WRITER_POS_FIELD);
+                final Field writerBuffer = ReflectAccess.declaredField(writerClass, WRITER_BUF_FIELD);
 
                 layerChannels.setAccessible(true);
                 layerCompression.setAccessible(true);
@@ -646,7 +645,8 @@ public final class PsdExportEncodeBridge {
                 writerPos.setAccessible(true);
                 writerBuffer.setAccessible(true);
 
-                final Constructor<?> resultCtor = resultClass.getDeclaredConstructor(int[].class, int[].class);
+                final Constructor<?> resultCtor =
+                        ReflectAccess.declaredConstructor(resultClass, int[].class, int[].class);
                 resultCtor.setAccessible(true);
                 final MethodHandle newResult = MethodHandles.lookup().unreflectConstructor(resultCtor);
 
@@ -661,7 +661,7 @@ public final class PsdExportEncodeBridge {
                         writerPos,
                         writerBuffer,
                         newResult);
-                HANDLES_BY_LOADER.put(loader, created);
+                HANDLES_BY_LOADER.putIfAbsent(loader, created);
                 lastHandles = created;
                 return created;
             } catch (final Throwable failure) {

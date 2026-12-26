@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.memory;
 import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
@@ -355,7 +356,7 @@ public final class MemoryLeakMitigationBridge implements AutoCloseable {
         if (active.get()) {
             throw new IllegalStateException(INSTALLED_TWICE_MESSAGE);
         }
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         synchronized (properties) {
             final List<String> keys = List.of(
                     ON_BEFORE_SET_TREE_SLOT,

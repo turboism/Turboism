@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.partstree;
 
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.ui.partstree.NativePartsTreeCustomObjectBridge;
 import dev.turboism.ui.partstree.PartsTreeCustomObjectCoordinator;
@@ -82,7 +83,7 @@ public final class PartsTreeCustomObjectBridge implements AutoCloseable {
         if (active.get()) {
             throw new IllegalStateException(ALREADY_INSTALLED_MESSAGE);
         }
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         synchronized (properties) {
             for (final String key : new String[] {
                 AFTER_BUILD_TREE_SLOT,

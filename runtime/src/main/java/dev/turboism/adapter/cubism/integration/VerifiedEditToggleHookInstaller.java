@@ -5,6 +5,7 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.optionalHo
 
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.adapter.cubism.optimization.LoadedClassIndex;
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -174,7 +175,7 @@ public final class VerifiedEditToggleHookInstaller implements AutoCloseable {
 
     private List<Class<?>> prepareAndRegister(final Runnable ingress) {
         installed.set(true);
-        System.getProperties().put(INGRESS_KEY, ingress);
+        HostSlotRegistry.put(INGRESS_KEY, ingress);
         instrumentation.addTransformer(transformer, true);
         final String className = buildOwner.replace('/', '.');
         stagedTarget = null;
@@ -243,7 +244,7 @@ public final class VerifiedEditToggleHookInstaller implements AutoCloseable {
     public void close() {
         if (!installed.compareAndSet(true, false)) return;
         instrumentation.removeTransformer(transformer);
-        System.getProperties().remove(INGRESS_KEY);
+        HostSlotRegistry.remove(INGRESS_KEY);
         final List<Class<?>> restore;
         synchronized (transformed) {
             restore = List.copyOf(transformed);

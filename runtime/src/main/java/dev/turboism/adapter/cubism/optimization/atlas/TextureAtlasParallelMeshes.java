@@ -3,6 +3,8 @@ package dev.turboism.adapter.cubism.optimization.atlas;
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
 import dev.turboism.core.reflect.CodeSources;
+import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -77,20 +79,17 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
     private static final String CONTEXT_SET_CONTOURS_METHOD = OptimizationCommonHostNames.CONTEXT_SET_CONTOURS_METHOD;
     private static final String CONTEXT_TRIANGLES_METHOD = OptimizationAtlasHostNames.CONTEXT_TRIANGLES_METHOD;
 
-    private static final ClassValue<Optional<Host>> HOST = new ClassValue<>() {
-        @Override
-        protected Optional<Host> computeValue(final Class<?> meshOps) {
-            try {
-                return Host.reviewed(meshOps);
-            } catch (ReflectiveOperationException
-                    | IOException
-                    | LinkageError
-                    | SecurityException
-                    | WrongMethodTypeException unsupported) {
-                return Optional.empty();
-            }
+    private static final ReflectCaches.PerClassCache<Optional<Host>> HOST = ReflectCaches.perClass(meshOps -> {
+        try {
+            return Host.reviewed(meshOps);
+        } catch (ReflectiveOperationException
+                | IOException
+                | LinkageError
+                | SecurityException
+                | WrongMethodTypeException unsupported) {
+            return Optional.empty();
         }
-    };
+    });
     private static final Map<ClassLoader, ThreadPoolExecutor> SHARED_POOLS = new WeakHashMap<>();
     private static final ThreadLocal<Boolean> WORKER = new ThreadLocal<>();
 
@@ -378,52 +377,59 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
             if (apply == null) return Optional.empty();
             final Class<?> progressType = apply.getParameterTypes()[PROGRESS_PARAMETER_INDEX];
             final Object progressProvider =
-                    progressType.getField(PROGRESS_DEFAULT).get(null);
-            final Object progress = progressProvider
-                    .getClass()
-                    .getMethod(DEFAULT_PROGRESS_METHOD)
+                    ReflectAccess.publicField(progressType, PROGRESS_DEFAULT).get(null);
+            final Object progress = ReflectAccess.publicMethod(progressProvider.getClass(), DEFAULT_PROGRESS_METHOD)
                     .invoke(progressProvider);
             final Class<?> solverBase = type(
                     loader, TextureAtlasMeshSolverTransformer.TRIANGULATION + OptimizationCommonHostNames.SOLVER_BASE);
             final Class<?> solverClass =
                     type(loader, TextureAtlasMeshSolverTransformer.TRIANGULATION + DELAUNAY_SOLVER_SUFFIX);
-            final Method solverContext = solverBase.getMethod(SOLVER_CONTEXT_METHOD);
+            final Method solverContext = ReflectAccess.publicMethod(solverBase, SOLVER_CONTEXT_METHOD);
             final Class<?> ctxClass = solverContext.getReturnType();
             final Class<?> artMesh = loader.loadClass(ART_MESH);
             final Class<?> artPath = loader.loadClass(ART_PATH);
-            final Class<?> brushClass = artPath.getMethod(BRUSH_METHOD).getReturnType();
-            final Method textureInputMethod = brushClass.getMethod(TEXTURE_INPUT_METHOD);
-            final Method pathEditableMesh = textureInputMethod.getReturnType().getMethod(EDITABLE_MESH_METHOD);
+            final Class<?> brushClass =
+                    ReflectAccess.publicMethod(artPath, BRUSH_METHOD).getReturnType();
+            final Method textureInputMethod = ReflectAccess.publicMethod(brushClass, TEXTURE_INPUT_METHOD);
+            final Method pathEditableMesh =
+                    ReflectAccess.publicMethod(textureInputMethod.getReturnType(), EDITABLE_MESH_METHOD);
             final MethodType objToObj = MethodType.methodType(Object.class, Object.class);
             final MethodType objToInt = MethodType.methodType(int.class, Object.class);
             final MethodType objListToVoid = MethodType.methodType(void.class, Object.class, List.class);
             return Optional.of(new Host(
                     loader,
                     progress,
-                    lookup.unreflectConstructor(solverClass.getConstructor())
+                    lookup.unreflectConstructor(ReflectAccess.publicConstructor(solverClass))
                             .asType(MethodType.methodType(Object.class)),
                     artMesh,
                     artPath,
-                    lookup.unreflect(artMesh.getMethod(EDITABLE_MESH_METHOD)).asType(objToObj),
-                    lookup.unreflect(artPath.getMethod(BRUSH_METHOD)).asType(objToObj),
+                    lookup.unreflect(ReflectAccess.publicMethod(artMesh, EDITABLE_MESH_METHOD))
+                            .asType(objToObj),
+                    lookup.unreflect(ReflectAccess.publicMethod(artPath, BRUSH_METHOD))
+                            .asType(objToObj),
                     lookup.unreflect(textureInputMethod).asType(objToObj),
                     lookup.unreflect(pathEditableMesh).asType(objToObj),
-                    lookup.unreflect(mesh.getMethod(DELAUNAY_METHOD))
+                    lookup.unreflect(ReflectAccess.publicMethod(mesh, DELAUNAY_METHOD))
                             .asType(MethodType.methodType(boolean.class, Object.class)),
-                    lookup.unreflect(mesh.getMethod(EDGE_REVISION_METHOD)).asType(objToInt),
-                    lookup.unreflect(mesh.getMethod(POSITION_REVISION_METHOD)).asType(objToInt),
-                    lookup.unreflect(mesh.getMethod(CACHED_REVISION_METHOD)).asType(objToInt),
-                    lookup.unreflect(mesh.getMethod(POINT_COUNT_METHOD)).asType(objToInt),
+                    lookup.unreflect(ReflectAccess.publicMethod(mesh, EDGE_REVISION_METHOD))
+                            .asType(objToInt),
+                    lookup.unreflect(ReflectAccess.publicMethod(mesh, POSITION_REVISION_METHOD))
+                            .asType(objToInt),
+                    lookup.unreflect(ReflectAccess.publicMethod(mesh, CACHED_REVISION_METHOD))
+                            .asType(objToInt),
+                    lookup.unreflect(ReflectAccess.publicMethod(mesh, POINT_COUNT_METHOD))
+                            .asType(objToInt),
                     lookup.unreflect(solverContext).asType(objToObj),
-                    lookup.unreflect(solverBase.getMethod(SOLVER_SOLVE_METHOD, progressType))
+                    lookup.unreflect(ReflectAccess.publicMethod(solverBase, SOLVER_SOLVE_METHOD, progressType))
                             .asType(MethodType.methodType(void.class, Object.class, Object.class)),
-                    lookup.unreflect(ctxClass.getMethod(CONTEXT_SET_POINTS_METHOD, List.class))
+                    lookup.unreflect(ReflectAccess.publicMethod(ctxClass, CONTEXT_SET_POINTS_METHOD, List.class))
                             .asType(objListToVoid),
-                    lookup.unreflect(ctxClass.getMethod(CONTEXT_ADD_EDGE_METHOD, int.class, int.class))
+                    lookup.unreflect(
+                                    ReflectAccess.publicMethod(ctxClass, CONTEXT_ADD_EDGE_METHOD, int.class, int.class))
                             .asType(MethodType.methodType(void.class, Object.class, int.class, int.class)),
-                    lookup.unreflect(ctxClass.getMethod(CONTEXT_SET_CONTOURS_METHOD, List.class))
+                    lookup.unreflect(ReflectAccess.publicMethod(ctxClass, CONTEXT_SET_CONTOURS_METHOD, List.class))
                             .asType(objListToVoid),
-                    lookup.unreflect(ctxClass.getMethod(CONTEXT_TRIANGLES_METHOD))
+                    lookup.unreflect(ReflectAccess.publicMethod(ctxClass, CONTEXT_TRIANGLES_METHOD))
                             .asType(MethodType.methodType(int[][].class, Object.class))));
         }
 

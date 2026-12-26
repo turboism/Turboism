@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.meshedit;
 import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -39,60 +40,39 @@ public final class EditableMeshRenderOptimizer {
     private static final AtomicInteger POINT_CACHE_BUILD_COUNT = new AtomicInteger();
     private static final AtomicInteger SNAPSHOT_DIGEST_COUNT = new AtomicInteger();
 
-    private static final ClassValue<MeshAccess> MESH_ACCESS = new ClassValue<>() {
-        @Override
-        protected MeshAccess computeValue(final Class<?> type) {
-            return MeshAccess.resolve(type);
+    private static final ReflectCaches.PerClassCache<MeshAccess> MESH_ACCESS = ReflectCaches.perClass(type -> {
+        return MeshAccess.resolve(type);
+    });
+    private static final ReflectCaches.PerClassCache<PointAccess> POINT_ACCESS = ReflectCaches.perClass(type -> {
+        return PointAccess.resolve(type);
+    });
+    private static final ReflectCaches.PerClassCache<EdgeAccess> EDGE_ACCESS = ReflectCaches.perClass(type -> {
+        return EdgeAccess.resolve(type);
+    });
+    private static final ReflectCaches.PerClassCache<FieldSnapshotter> FIELD_SNAPSHOTTER =
+            ReflectCaches.perClass(type -> {
+                return FieldSnapshotter.resolve(type);
+            });
+    private static final ReflectCaches.PerClassCache<ColorAccess> OPTIONAL_COLOR_ACCESS =
+            ReflectCaches.perClass(type -> {
+                return CCOLOR_CLASS.equals(type.getName()) ? ColorAccess.resolveOrNull(type) : null;
+            });
+    private static final ReflectCaches.PerClassCache<SelectionAccess> SELECTION_ACCESS =
+            ReflectCaches.perClass(type -> {
+                return SelectionAccess.resolve(type);
+            });
+    private static final ReflectCaches.PerClassCache<PackAccess> PACK_ACCESS = ReflectCaches.perClass(type -> {
+        return PackAccess.resolve(type);
+    });
+    private static final ReflectCaches.PerClassCache<MethodHandle> ENTITY_SET_ENABLED = ReflectCaches.perClass(type -> {
+        try {
+            return MethodHandles.publicLookup()
+                    .findVirtual(type, "setEnabled", MethodType.methodType(void.class, boolean.class))
+                    .asType(MethodType.methodType(void.class, Object.class, boolean.class));
+        } catch (final ReflectiveOperationException failure) {
+            return null;
         }
-    };
-    private static final ClassValue<PointAccess> POINT_ACCESS = new ClassValue<>() {
-        @Override
-        protected PointAccess computeValue(final Class<?> type) {
-            return PointAccess.resolve(type);
-        }
-    };
-    private static final ClassValue<EdgeAccess> EDGE_ACCESS = new ClassValue<>() {
-        @Override
-        protected EdgeAccess computeValue(final Class<?> type) {
-            return EdgeAccess.resolve(type);
-        }
-    };
-    private static final ClassValue<FieldSnapshotter> FIELD_SNAPSHOTTER = new ClassValue<>() {
-        @Override
-        protected FieldSnapshotter computeValue(final Class<?> type) {
-            return FieldSnapshotter.resolve(type);
-        }
-    };
-    private static final ClassValue<ColorAccess> OPTIONAL_COLOR_ACCESS = new ClassValue<>() {
-        @Override
-        protected ColorAccess computeValue(final Class<?> type) {
-            return CCOLOR_CLASS.equals(type.getName()) ? ColorAccess.resolveOrNull(type) : null;
-        }
-    };
-    private static final ClassValue<SelectionAccess> SELECTION_ACCESS = new ClassValue<>() {
-        @Override
-        protected SelectionAccess computeValue(final Class<?> type) {
-            return SelectionAccess.resolve(type);
-        }
-    };
-    private static final ClassValue<PackAccess> PACK_ACCESS = new ClassValue<>() {
-        @Override
-        protected PackAccess computeValue(final Class<?> type) {
-            return PackAccess.resolve(type);
-        }
-    };
-    private static final ClassValue<MethodHandle> ENTITY_SET_ENABLED = new ClassValue<>() {
-        @Override
-        protected MethodHandle computeValue(final Class<?> type) {
-            try {
-                return MethodHandles.publicLookup()
-                        .findVirtual(type, "setEnabled", MethodType.methodType(void.class, boolean.class))
-                        .asType(MethodType.methodType(void.class, Object.class, boolean.class));
-            } catch (final ReflectiveOperationException failure) {
-                return null;
-            }
-        }
-    };
+    });
 
     private EditableMeshRenderOptimizer() {}
 

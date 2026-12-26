@@ -6,6 +6,8 @@ import dev.turboism.adapter.cubism.optimization.modelupdate.DrawableFormDigest;
 import dev.turboism.adapter.cubism.optimization.modelupdate.incremental.IncrementalUpdateTarget.Dep;
 import dev.turboism.core.io.Sha256;
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.reflect.HostSlotRegistry;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
@@ -269,8 +271,8 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
                 handles.get(dep(SP, "getEndVelocity")),
                 handles.get(dep(GV, "getX")),
                 handles.get(dep(GV, "getY")));
-        updaterInstance = Class.forName(up, false, loader)
-                .getField(OptimizationModelHostNames.UPDATER_INSTANCE)
+        updaterInstance = ReflectAccess.publicField(
+                        Class.forName(up, false, loader), OptimizationModelHostNames.UPDATER_INSTANCE)
                 .get(null);
         glueType = optionalClass(loader, "com.live2d.cubism.doc.model.affecter.glue.CGlue");
     }
@@ -338,7 +340,7 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
     /** Occupies the callback slots and keeps native interpolation until a completed baseline; refuses double install. */
     public synchronized void install() {
         if (active.get()) throw new IllegalStateException("incremental update already installed");
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         synchronized (properties) {
             if (properties.containsKey(BEGIN_PROPERTY)
                     || properties.containsKey(END_PROPERTY)

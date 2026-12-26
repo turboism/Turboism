@@ -3,6 +3,8 @@ package dev.turboism.adapter.cubism.optimization.triangulation;
 import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
+import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -64,36 +66,21 @@ public final class TriangulationSpatialIndex {
     private static final WeakIdentityMap<Object, TriGridState> TRI_STATES = new WeakIdentityMap<>();
     private static final WeakIdentityMap<Object, EdgeSetState> EDGE_STATES = new WeakIdentityMap<>();
 
-    private static final ClassValue<TriangleAccess> TRIANGLE_ACCESS = new ClassValue<>() {
-        @Override
-        protected TriangleAccess computeValue(final Class<?> type) {
-            return TriangleAccess.resolve(type);
-        }
-    };
-    private static final ClassValue<PointAccess> POINT_ACCESS = new ClassValue<>() {
-        @Override
-        protected PointAccess computeValue(final Class<?> type) {
-            return PointAccess.resolve(type);
-        }
-    };
-    private static final ClassValue<EdgeAccess> EDGE_ACCESS = new ClassValue<>() {
-        @Override
-        protected EdgeAccess computeValue(final Class<?> type) {
-            return EdgeAccess.resolve(type);
-        }
-    };
-    private static final ClassValue<MethodHandle> LIST_SIZE_ACCESS = new ClassValue<>() {
-        @Override
-        protected MethodHandle computeValue(final Class<?> type) {
-            return resolveIntMethod(type, OptimizationMeshHostNames.LIST_SIZE_ACCESS);
-        }
-    };
-    private static final ClassValue<MethodHandle> EDGE_LIST_ACCESS = new ClassValue<>() {
-        @Override
-        protected MethodHandle computeValue(final Class<?> type) {
-            return resolveObjectMethod(type, OptimizationMeshHostNames.EDGE_LIST_ACCESS);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<TriangleAccess> TRIANGLE_ACCESS = ReflectCaches.perClass(type -> {
+        return TriangleAccess.resolve(type);
+    });
+    private static final ReflectCaches.PerClassCache<PointAccess> POINT_ACCESS = ReflectCaches.perClass(type -> {
+        return PointAccess.resolve(type);
+    });
+    private static final ReflectCaches.PerClassCache<EdgeAccess> EDGE_ACCESS = ReflectCaches.perClass(type -> {
+        return EdgeAccess.resolve(type);
+    });
+    private static final ReflectCaches.PerClassCache<MethodHandle> LIST_SIZE_ACCESS = ReflectCaches.perClass(type -> {
+        return resolveIntMethod(type, OptimizationMeshHostNames.LIST_SIZE_ACCESS);
+    });
+    private static final ReflectCaches.PerClassCache<MethodHandle> EDGE_LIST_ACCESS = ReflectCaches.perClass(type -> {
+        return resolveObjectMethod(type, OptimizationMeshHostNames.EDGE_LIST_ACCESS);
+    });
     private static final Comparator<TriEntry> BY_SEQ = Comparator.comparingLong(entry -> entry.seq);
 
     private TriangulationSpatialIndex() {}
@@ -539,7 +526,7 @@ public final class TriangulationSpatialIndex {
     private static MethodHandle resolveMethod(
             final Class<?> type, final String name, final Class<?> returnType, final String suffix) {
         try {
-            final Method method = type.getMethod(name);
+            final Method method = ReflectAccess.publicMethod(type, name);
             MethodHandle handle;
             try {
                 handle = MethodHandles.publicLookup().unreflect(method);

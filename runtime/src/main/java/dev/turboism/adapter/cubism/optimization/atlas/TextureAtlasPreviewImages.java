@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
+import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
@@ -49,12 +51,9 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
 
     private static final Map<ClassLoader, ThreadPoolExecutor> SHARED_POOLS = new WeakHashMap<>();
 
-    private static final ClassValue<Optional<Host>> HOST = new ClassValue<>() {
-        @Override
-        protected Optional<Host> computeValue(final Class<?> srcImageClass) {
-            return Host.bind(srcImageClass);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<Optional<Host>> HOST = ReflectCaches.perClass(srcImageClass -> {
+        return Host.bind(srcImageClass);
+    });
 
     private final List<PendingPreview> pending = new ArrayList<>();
     private final IdentityHashMap<Object, List<DedupeEntry>> deduplicated = new IdentityHashMap<>();
@@ -237,11 +236,12 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
                 final Class<?> colorTypeClass = loader.loadClass(COLOR_TYPE_CLASS);
                 return Optional.of(new Host(
                         srcImageClass,
-                        lookup.unreflect(srcImageClass.getMethod(GET_IMAGE_METHOD)),
-                        lookup.unreflect(
-                                writableClass.getMethod(CREATE_SCALED_METHOD, int.class, int.class, colorTypeClass)),
-                        lookup.unreflect(writableClass.getMethod(GET_BUFFERED_IMAGE_METHOD)),
-                        lookup.unreflectConstructor(writableClass.getConstructor(BufferedImage.class))));
+                        lookup.unreflect(ReflectAccess.publicMethod(srcImageClass, GET_IMAGE_METHOD)),
+                        lookup.unreflect(ReflectAccess.publicMethod(
+                                writableClass, CREATE_SCALED_METHOD, int.class, int.class, colorTypeClass)),
+                        lookup.unreflect(ReflectAccess.publicMethod(writableClass, GET_BUFFERED_IMAGE_METHOD)),
+                        lookup.unreflectConstructor(
+                                ReflectAccess.publicConstructor(writableClass, BufferedImage.class))));
             } catch (ReflectiveOperationException | LinkageError | SecurityException failure) {
                 return Optional.empty();
             }

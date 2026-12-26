@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.deformer;
 
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.Window;
 import java.lang.invoke.MethodType;
@@ -16,12 +17,12 @@ final class CanvasRefresh {
     static Runnable bind(ClassLoader loader) {
         try {
             final var controller = HostHandles.load(loader, CONTROLLER);
-            final var instance =
-                    HostHandles.unreflect(controller.getMethod(INSTANCE)).asType(MethodType.methodType(Object.class));
-            final var getter = controller.getMethod(PACK);
+            final var instance = HostHandles.unreflect(ReflectAccess.publicMethod(controller, INSTANCE))
+                    .asType(MethodType.methodType(Object.class));
+            final var getter = ReflectAccess.publicMethod(controller, PACK);
             final var pack = HostHandles.virtual(getter, MethodType.methodType(Object.class, Object.class));
             final var repaint = HostHandles.virtual(
-                    getter.getReturnType().getMethod(REPAINT, boolean.class),
+                    ReflectAccess.publicMethod(getter.getReturnType(), REPAINT, boolean.class),
                     MethodType.methodType(void.class, Object.class, boolean.class));
             return () -> {
                 try {

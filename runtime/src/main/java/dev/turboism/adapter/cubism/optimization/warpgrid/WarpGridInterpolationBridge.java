@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.warpgrid;
 import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostHandles.HostField;
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -244,7 +245,7 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
     /** Publishes the active gate, out-of-bounds handler, and diagnostic counters. */
     public void install() {
         active.set(true);
-        final Properties props = System.getProperties();
+        final Properties props = HostSlotRegistry.backingProperties();
         props.put(ACTIVE_PROPERTY, active);
         props.put(OOB_PROPERTY, oobHandle);
         props.put(BORDER_GRID_PROPERTY, borderHandle);
@@ -260,7 +261,7 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
         for (final ThreadStats stats : threadStatsSet) {
             retireStats(stats);
         }
-        final Properties props = System.getProperties();
+        final Properties props = HostSlotRegistry.backingProperties();
         props.remove(ACTIVE_PROPERTY, active);
         props.remove(OOB_PROPERTY, oobHandle);
         props.remove(BORDER_GRID_PROPERTY, borderHandle);
