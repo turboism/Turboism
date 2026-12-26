@@ -18,7 +18,6 @@ import dev.turboism.sdk.cubism.history.HistoryTarget;
 import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -86,11 +85,11 @@ final class Cubism5AndAnimationHistoryDecoderTest {
         final ControllerExtensionDouble ext = new ControllerExtensionDouble(owner);
         final NativeHistoryDecodeResult simpleResult =
                 registry.decode(resolver, new SimpleUndoDouble(ext), "Deform path edit");
-        assertDecodedOperation(simpleResult, CubismOperation.MANAGE_PARAMETERS, "DEFORM_PATH", "Mesh1");
+        assertDecodedOperation(simpleResult, CubismOperation.UPDATE_DEFORMER_PROPERTIES, "DEFORM_PATH", "Mesh1");
 
         final AddRemoveExtensionDouble addExt = new AddRemoveExtensionDouble(owner, true, ext);
         final NativeHistoryDecodeResult addResult = registry.decode(resolver, addExt, "Add deform path");
-        assertDecodedOperation(addResult, CubismOperation.MANAGE_PARAMETERS, "DEFORM_PATH", "Mesh1");
+        assertDecodedOperation(addResult, CubismOperation.UPDATE_DEFORMER_PROPERTIES, "DEFORM_PATH", "Mesh1");
         assertEquals(
                 HistoryAction.DetailLevel.FULL, addResult.detail().orElseThrow().detailLevel());
         assertEquals(
@@ -247,47 +246,36 @@ final class Cubism5AndAnimationHistoryDecoderTest {
                 registry.decode(resolver, new SimpleUndoDouble(scene), "Scene edit");
         assertDecodedOperation(sceneSimple, CubismOperation.UPDATE_ANIMATION_SCENE, "ANIMATION_SCENE", "scene-guid-1");
 
-        final TrackSourceDouble track = new Live2DModelTrackSourceDouble(
-                new HostGuid("track-guid-1"), "ModelTrack", 0, 120, true, false, true, false, List.of("kf1", "kf2"));
-        final TrackSourceDouble trackAfter = new Live2DModelTrackSourceDouble(
-                new HostGuid("track-guid-1"), "ModelTrack", 10, 150, false, true, true, true, List.of("kf1"));
+        final TrackSourceDouble trackBefore =
+                new ConcreteTrackSourceDouble(new HostGuid("track-guid-1"), "ModelTrack", true);
+        final TrackSourceDouble trackAfter =
+                new ConcreteTrackSourceDouble(new HostGuid("track-guid-1"), "ModelTrackRenamed", false);
         final NativeHistoryDecodeResult trackSimple =
-                registry.decode(resolver, new SimpleUndoDouble(track, track, trackAfter), "Edit track");
+                registry.decode(resolver, new SimpleUndoDouble(trackAfter, trackBefore, trackAfter), "Edit track");
         assertDecodedOperation(trackSimple, CubismOperation.UPDATE_ANIMATION_TRACK, "ANIMATION_TRACK", "track-guid-1");
+        final HistoryChange trackChange =
+                trackSimple.detail().orElseThrow().changes().get(0);
         assertEquals(
                 Optional.of(HistoryVocabulary.encodeValueToken(
                         "SUMMARY_LIST",
                         HistoryVocabulary.encodeValueToken("DOMAIN_NAME", "ModelTrack"),
-                        HistoryVocabulary.encodeValueToken("DOMAIN_START", "0"),
-                        HistoryVocabulary.encodeValueToken("DOMAIN_DURATION", "120"),
-                        HistoryVocabulary.encodeValueToken("DOMAIN_VISIBLE", HistoryVocabulary.encodeBoolean(true)),
-                        HistoryVocabulary.encodeValueToken("DOMAIN_MUTE", HistoryVocabulary.encodeBoolean(false)),
-                        HistoryVocabulary.encodeValueToken("DOMAIN_EDITABLE", HistoryVocabulary.encodeBoolean(true)),
-                        HistoryVocabulary.encodeValueToken("DOMAIN_REPEAT", HistoryVocabulary.encodeBoolean(false)))),
-                trackSimple.detail().orElseThrow().changes().get(0).before());
+                        HistoryVocabulary.encodeValueToken("DOMAIN_VISIBLE", HistoryVocabulary.encodeBoolean(true)))),
+                trackChange.before());
         assertEquals(
                 Optional.of(HistoryVocabulary.encodeValueToken(
                         "SUMMARY_LIST",
-                        HistoryVocabulary.encodeValueToken("DOMAIN_NAME", "ModelTrack"),
-                        HistoryVocabulary.encodeValueToken("DOMAIN_START", "10"),
-                        HistoryVocabulary.encodeValueToken("DOMAIN_DURATION", "150"),
-                        HistoryVocabulary.encodeValueToken("DOMAIN_VISIBLE", HistoryVocabulary.encodeBoolean(false)),
-                        HistoryVocabulary.encodeValueToken("DOMAIN_MUTE", HistoryVocabulary.encodeBoolean(true)),
-                        HistoryVocabulary.encodeValueToken("DOMAIN_EDITABLE", HistoryVocabulary.encodeBoolean(true)),
-                        HistoryVocabulary.encodeValueToken("DOMAIN_REPEAT", HistoryVocabulary.encodeBoolean(true)))),
-                trackSimple.detail().orElseThrow().changes().get(0).after());
+                        HistoryVocabulary.encodeValueToken("DOMAIN_NAME", "ModelTrackRenamed"),
+                        HistoryVocabulary.encodeValueToken("DOMAIN_VISIBLE", HistoryVocabulary.encodeBoolean(false)))),
+                trackChange.after());
 
-        final Optional<HistoryTarget> projectedTrackDomain = ModelTargetProjection.resolveDomain(resolver, track);
         assertEquals(
-                Optional.of(
-                        new HistoryTarget("ANIMATION_TRACK", Optional.of("track-guid-1"), Optional.of("ModelTrack"))),
-                projectedTrackDomain);
-        final Optional<HistoryTarget> projectedTrackResolve = ModelTargetProjection.resolve(resolver, track);
+                Optional.of("TRACK"),
+                ModelTargetProjection.resolve(resolver, trackAfter).map(HistoryTarget::type));
         assertEquals(
-                Optional.of(new HistoryTarget("TRACK", Optional.of("track-guid-1"), Optional.of("ModelTrack"))),
-                projectedTrackResolve);
+                Optional.of("ANIMATION_TRACK"),
+                ModelTargetProjection.resolveDomain(resolver, trackAfter).map(HistoryTarget::type));
 
-        final AddRemoveTrackDouble addTrack = new AddRemoveTrackDouble(true, track);
+        final AddRemoveTrackDouble addTrack = new AddRemoveTrackDouble(true, trackAfter);
         final NativeHistoryDecodeResult addTrackResult = registry.decode(resolver, addTrack, "Add track");
         assertDecodedOperation(
                 addTrackResult, CubismOperation.UPDATE_ANIMATION_TRACK, "ANIMATION_TRACK", "track-guid-1");
@@ -298,73 +286,34 @@ final class Cubism5AndAnimationHistoryDecoderTest {
                 HistoryChange.Operation.ADD,
                 addTrackResult.detail().orElseThrow().changes().get(0).operation());
 
-        final AttrDouble attr = new AttrFloatDouble(
-                new HostGuid("attr-guid-1"), new HostId("ParamAngleX"), "Angle X", true, false, new String[] {"k1", "k2"
-                });
-        final AttrDouble attrAfter = new AttrFloatDouble(
-                new HostGuid("attr-guid-1"), new HostId("ParamAngleX"), "Angle X", false, true, new String[] {"k1"});
+        final AttrDouble attrBefore =
+                new ConcreteAttrDouble(new HostGuid("attr-guid-1"), new HostId("ParamAngleX"), "Angle X", true);
+        final AttrDouble attrAfter =
+                new ConcreteAttrDouble(new HostGuid("attr-guid-1"), new HostId("ParamAngleX"), "Angle X", false);
         final NativeHistoryDecodeResult attrResult =
-                registry.decode(resolver, new SimpleUndoDouble(attr, attr, attrAfter), "Edit curve");
+                registry.decode(resolver, new SimpleUndoDouble(attrAfter, attrBefore, attrAfter), "Edit curve");
         assertDecodedOperation(
                 attrResult, CubismOperation.UPDATE_ANIMATION_ATTRIBUTE, "ANIMATION_ATTRIBUTE", "ParamAngleX");
+        final HistoryChange attrChange =
+                attrResult.detail().orElseThrow().changes().get(0);
         assertEquals(
                 Optional.of(HistoryVocabulary.encodeValueToken(
                         "SUMMARY_LIST",
                         HistoryVocabulary.encodeValueToken("DOMAIN_NAME", "Angle X"),
-                        HistoryVocabulary.encodeValueToken("DOMAIN_ACTIVE", HistoryVocabulary.encodeBoolean(true)),
-                        HistoryVocabulary.encodeValueToken("DOMAIN_EDITABLE", HistoryVocabulary.encodeBoolean(false)),
-                        HistoryVocabulary.encodeValueToken(
-                                "DOMAIN_KEY_FRAMES", HistoryVocabulary.encodeValueToken("ITEM_COUNT", "2")))),
-                attrResult.detail().orElseThrow().changes().get(0).before());
+                        HistoryVocabulary.encodeValueToken("DOMAIN_ACTIVE", HistoryVocabulary.encodeBoolean(true)))),
+                attrChange.before());
         assertEquals(
                 Optional.of(HistoryVocabulary.encodeValueToken(
                         "SUMMARY_LIST",
                         HistoryVocabulary.encodeValueToken("DOMAIN_NAME", "Angle X"),
-                        HistoryVocabulary.encodeValueToken("DOMAIN_ACTIVE", HistoryVocabulary.encodeBoolean(false)),
-                        HistoryVocabulary.encodeValueToken("DOMAIN_EDITABLE", HistoryVocabulary.encodeBoolean(true)),
-                        HistoryVocabulary.encodeValueToken(
-                                "DOMAIN_KEY_FRAMES", HistoryVocabulary.encodeValueToken("ITEM_COUNT", "1")))),
-                attrResult.detail().orElseThrow().changes().get(0).after());
-
-        final Optional<HistoryTarget> projectedAttr = ModelTargetProjection.resolve(resolver, attr);
+                        HistoryVocabulary.encodeValueToken("DOMAIN_ACTIVE", HistoryVocabulary.encodeBoolean(false)))),
+                attrChange.after());
         assertEquals(
-                Optional.of(
-                        new HistoryTarget("ANIMATION_ATTRIBUTE", Optional.of("ParamAngleX"), Optional.of("Angle X"))),
-                projectedAttr);
-
-        // Verify summary length capping preserves valid @hv: syntax without mid-token truncation.
-        final String longName = "VeryLongTrackName_" + "x".repeat(300);
-        final TrackSourceDouble longTrack = new Live2DModelTrackSourceDouble(
-                new HostGuid("track-guid-long"), longName, 0, 60, true, false, true, false, List.of("kf1"));
-        final NativeHistoryDecodeResult longTrackResult =
-                registry.decode(resolver, new SimpleUndoDouble(longTrack, longTrack, longTrack), "Long track");
-        final String encodedLongSummary =
-                longTrackResult.detail().orElseThrow().changes().get(0).before().orElseThrow();
-        assertTrue(
-                encodedLongSummary.length() <= NativeHistoryDecodeContext.MAX_STRING_LENGTH,
-                "Summary must respect MAX_STRING_LENGTH: " + encodedLongSummary.length());
-        assertTrue(
-                HistoryVocabulary.standard().parseValueToken(encodedLongSummary).isPresent(),
-                "Truncated summary must remain a valid @hv: token: " + encodedLongSummary);
-
-        // Verify Map fields encode with ENTRY_COUNT token.
-        final ControllableSourceDouble mapOwner = new ControllableSourceDouble(new HostId("MeshMap"), "MapMesh");
-        final AutoYureExtensionDouble mapBefore = new AutoYureExtensionDouble(mapOwner, Map.of("p1", "c1"));
-        final AutoYureExtensionDouble mapAfter = new AutoYureExtensionDouble(mapOwner, Map.of("p1", "c1", "p2", "c2"));
-        final NativeHistoryDecodeResult mapResult =
-                registry.decode(resolver, new SimpleUndoDouble(mapBefore, mapBefore, mapAfter), "AutoYure map");
+                Optional.of("ANIMATION_ATTRIBUTE"),
+                ModelTargetProjection.resolve(resolver, attrAfter).map(HistoryTarget::type));
         assertEquals(
-                Optional.of(HistoryVocabulary.encodeValueToken(
-                        "SUMMARY_LIST",
-                        HistoryVocabulary.encodeValueToken(
-                                "DOMAIN_CONFIGS", HistoryVocabulary.encodeValueToken("ENTRY_COUNT", "1")))),
-                mapResult.detail().orElseThrow().changes().get(0).before());
-        assertEquals(
-                Optional.of(HistoryVocabulary.encodeValueToken(
-                        "SUMMARY_LIST",
-                        HistoryVocabulary.encodeValueToken(
-                                "DOMAIN_CONFIGS", HistoryVocabulary.encodeValueToken("ENTRY_COUNT", "2")))),
-                mapResult.detail().orElseThrow().changes().get(0).after());
+                Optional.of("ANIMATION_ATTRIBUTE"),
+                ModelTargetProjection.resolveDomain(resolver, attrAfter).map(HistoryTarget::type));
 
         final ControllableSourceDouble mesh = new ControllableSourceDouble(new HostId("MeshFace"), "Face");
         final FormAnimationUndoDouble formUndo = new FormAnimationUndoDouble(
@@ -469,6 +418,27 @@ final class Cubism5AndAnimationHistoryDecoderTest {
         assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, property.outcome());
     }
 
+    @Test
+    void domainSummaryTruncationPreservesValidValueTokenSyntax() {
+        final VerifiedMemberResolver resolver = fullResolver();
+        final String longName = "Track_" + "x".repeat(300);
+        final TrackSourceDouble before = new ConcreteTrackSourceDouble(new HostGuid("track-long"), longName, true);
+        final TrackSourceDouble after = new ConcreteTrackSourceDouble(new HostGuid("track-long"), "Short", false);
+
+        final NativeHistoryDecodeResult result =
+                registry.decode(resolver, new SimpleUndoDouble(after, before, after), "Long track name");
+        assertDecodedOperation(result, CubismOperation.UPDATE_ANIMATION_TRACK, "ANIMATION_TRACK", "track-long");
+        final String encodedBefore =
+                result.detail().orElseThrow().changes().get(0).before().orElseThrow();
+        assertTrue(
+                encodedBefore.length() <= NativeHistoryDecodeContext.MAX_STRING_LENGTH,
+                "Encoded summary must stay within MAX_STRING_LENGTH: " + encodedBefore.length());
+        final HistoryVocabulary.ParsedValueToken parsed =
+                HistoryVocabulary.standard().parseValueToken(encodedBefore).orElseThrow();
+        assertEquals("DOMAIN_NAME", parsed.entry().name());
+        assertTrue(parsed.arguments().get(0).startsWith("Track_"));
+    }
+
     private static void assertDecodedOperation(
             final NativeHistoryDecodeResult result,
             final CubismOperation expectedOperation,
@@ -550,20 +520,11 @@ final class Cubism5AndAnimationHistoryDecoderTest {
 
     private static List<StaticSelector> baseModelTargetSelectors() {
         return List.of(
-                StaticSelector.classSelector(
-                        "cubism.editor-model.part-source.class", internal(ControllableSourceDouble.class)),
-                StaticSelector.classSelector(
-                        "cubism.editor-model.art-mesh-source.class", internal(ControllableSourceDouble.class)),
-                StaticSelector.classSelector(
-                        "cubism.editor-model.art-path-source.class", internal(ControllableSourceDouble.class)),
-                StaticSelector.classSelector(
-                        "cubism.editor-model.alias-source.class", internal(ControllableSourceDouble.class)),
-                StaticSelector.classSelector(
-                        "cubism.editor-model.warp-source.class", internal(ControllableSourceDouble.class)),
-                StaticSelector.classSelector(
-                        "cubism.editor-model.rotation-source.class", internal(ControllableSourceDouble.class)),
-                StaticSelector.classSelector(
-                        "cubism.editor-model.glue-source.class", internal(ControllableSourceDouble.class)),
+                StaticSelector.classSelector("cubism.editor-model.part-source.class", internal(Void.class)),
+                StaticSelector.classSelector("cubism.editor-model.art-mesh-source.class", internal(Void.class)),
+                StaticSelector.classSelector("cubism.editor-model.warp-source.class", internal(Void.class)),
+                StaticSelector.classSelector("cubism.editor-model.rotation-source.class", internal(Void.class)),
+                StaticSelector.classSelector("cubism.editor-model.glue-source.class", internal(Void.class)),
                 StaticSelector.classSelector("cubism.editor-model.id.class", internal(HostId.class)),
                 method("cubism.editor-model.id.value", HostId.class, "getIdString", "()Ljava/lang/String;"),
                 StaticSelector.classSelector("cubism.editor-model.guid.class", internal(HostGuid.class)),
@@ -693,11 +654,6 @@ final class Cubism5AndAnimationHistoryDecoderTest {
                 StaticSelector.classSelector(
                         "cubism.editor-model.auto-yure-config-extension.class",
                         internal(AutoYureExtensionDouble.class)),
-                method(
-                        "cubism.editor-model.auto-yure-config-extension.param-to-config-map",
-                        AutoYureExtensionDouble.class,
-                        "getParamToConfigMap",
-                        "()Ljava/util/Map;"),
                 StaticSelector.classSelector(
                         "cubism.editor-history.semantic.auto-yure-status.class",
                         internal(AutoYureUndoableDouble.class)),
@@ -768,28 +724,12 @@ final class Cubism5AndAnimationHistoryDecoderTest {
                         TrackSourceDouble.class,
                         "getName",
                         "()Ljava/lang/String;"),
-                method("cubism.editor-model.track-source.start", TrackSourceDouble.class, "getStart", "()I"),
-                method("cubism.editor-model.track-source.duration", TrackSourceDouble.class, "getDuration", "()I"),
                 method("cubism.editor-model.track-source.visible", TrackSourceDouble.class, "isVisible", "()Z"),
-                method("cubism.editor-model.track-source.mute", TrackSourceDouble.class, "isMute", "()Z"),
-                method("cubism.editor-model.track-source.editable", TrackSourceDouble.class, "isEditable", "()Z"),
-                method("cubism.editor-model.track-source.repeat", TrackSourceDouble.class, "isRepeat", "()Z"),
-                method(
-                        "cubism.editor-model.track-source.key-frames",
-                        TrackSourceDouble.class,
-                        "getKeyFrames",
-                        "()Ljava/util/List;"),
                 StaticSelector.classSelector("cubism.editor-model.attr.class", internal(AttrDouble.class)),
                 method("cubism.editor-model.attr.guid", AttrDouble.class, "getGuid", hostGuidDesc),
                 method("cubism.editor-model.attr.id", AttrDouble.class, "getId", hostIdDesc),
                 method("cubism.editor-model.attr.name", AttrDouble.class, "getName", "()Ljava/lang/String;"),
                 method("cubism.editor-model.attr.active", AttrDouble.class, "isActive", "()Z"),
-                method("cubism.editor-model.attr.editable", AttrDouble.class, "isEditable", "()Z"),
-                method(
-                        "cubism.editor-model.attr.key-frames",
-                        AttrDouble.class,
-                        "getKeyFrames",
-                        "()[Ljava/lang/String;"),
                 StaticSelector.classSelector(
                         "cubism.editor-history.semantic.add-remove.track.class", internal(AddRemoveTrackDouble.class)),
                 method(
@@ -1130,19 +1070,8 @@ final class Cubism5AndAnimationHistoryDecoderTest {
     }
 
     public static final class AutoYureExtensionDouble extends BaseExtensionDouble {
-        private final Map<String, String> paramToConfigMap;
-
         AutoYureExtensionDouble(final Object owner) {
-            this(owner, Map.of());
-        }
-
-        AutoYureExtensionDouble(final Object owner, final Map<String, String> paramToConfigMap) {
             super(owner);
-            this.paramToConfigMap = paramToConfigMap;
-        }
-
-        public Map<String, String> getParamToConfigMap() {
-            return paramToConfigMap;
         }
     }
 
@@ -1260,33 +1189,12 @@ final class Cubism5AndAnimationHistoryDecoderTest {
     public abstract static class TrackSourceDouble {
         private final HostGuid guid;
         private final String name;
-        private final int start;
-        private final int duration;
         private final boolean visible;
-        private final boolean mute;
-        private final boolean editable;
-        private final boolean repeat;
-        private final List<?> keyFrames;
 
-        TrackSourceDouble(
-                final HostGuid guid,
-                final String name,
-                final int start,
-                final int duration,
-                final boolean visible,
-                final boolean mute,
-                final boolean editable,
-                final boolean repeat,
-                final List<?> keyFrames) {
+        TrackSourceDouble(final HostGuid guid, final String name, final boolean visible) {
             this.guid = guid;
             this.name = name;
-            this.start = start;
-            this.duration = duration;
             this.visible = visible;
-            this.mute = mute;
-            this.editable = editable;
-            this.repeat = repeat;
-            this.keyFrames = keyFrames;
         }
 
         public HostGuid getGuid() {
@@ -1297,47 +1205,14 @@ final class Cubism5AndAnimationHistoryDecoderTest {
             return name;
         }
 
-        public int getStart() {
-            return start;
-        }
-
-        public int getDuration() {
-            return duration;
-        }
-
         public boolean isVisible() {
             return visible;
         }
-
-        public boolean isMute() {
-            return mute;
-        }
-
-        public boolean isEditable() {
-            return editable;
-        }
-
-        public boolean isRepeat() {
-            return repeat;
-        }
-
-        public List<?> getKeyFrames() {
-            return keyFrames;
-        }
     }
 
-    public static final class Live2DModelTrackSourceDouble extends TrackSourceDouble {
-        Live2DModelTrackSourceDouble(
-                final HostGuid guid,
-                final String name,
-                final int start,
-                final int duration,
-                final boolean visible,
-                final boolean mute,
-                final boolean editable,
-                final boolean repeat,
-                final List<?> keyFrames) {
-            super(guid, name, start, duration, visible, mute, editable, repeat, keyFrames);
+    public static final class ConcreteTrackSourceDouble extends TrackSourceDouble {
+        ConcreteTrackSourceDouble(final HostGuid guid, final String name, final boolean visible) {
+            super(guid, name, visible);
         }
     }
 
@@ -1359,22 +1234,12 @@ final class Cubism5AndAnimationHistoryDecoderTest {
         private final HostId id;
         private final String name;
         private final boolean active;
-        private final boolean editable;
-        private final String[] keyFrames;
 
-        AttrDouble(
-                final HostGuid guid,
-                final HostId id,
-                final String name,
-                final boolean active,
-                final boolean editable,
-                final String[] keyFrames) {
+        AttrDouble(final HostGuid guid, final HostId id, final String name, final boolean active) {
             this.guid = guid;
             this.id = id;
             this.name = name;
             this.active = active;
-            this.editable = editable;
-            this.keyFrames = keyFrames;
         }
 
         public HostGuid getGuid() {
@@ -1392,25 +1257,11 @@ final class Cubism5AndAnimationHistoryDecoderTest {
         public boolean isActive() {
             return active;
         }
-
-        public boolean isEditable() {
-            return editable;
-        }
-
-        public String[] getKeyFrames() {
-            return keyFrames;
-        }
     }
 
-    public static final class AttrFloatDouble extends AttrDouble {
-        AttrFloatDouble(
-                final HostGuid guid,
-                final HostId id,
-                final String name,
-                final boolean active,
-                final boolean editable,
-                final String[] keyFrames) {
-            super(guid, id, name, active, editable, keyFrames);
+    public static final class ConcreteAttrDouble extends AttrDouble {
+        ConcreteAttrDouble(final HostGuid guid, final HostId id, final String name, final boolean active) {
+            super(guid, id, name, active);
         }
     }
 

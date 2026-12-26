@@ -37,8 +37,11 @@ history.entry.fallback.group
 history.entry.fallback.group-no-change
 history.entry.fallback.group-truncated
 history.entry.fallback.keyform-coordinates-incomplete
+history.entry.fallback.lambda-classified
+history.entry.fallback.lambda-projected
 history.entry.fallback.limit
 history.entry.fallback.local-action
+history.entry.fallback.local-classified
 history.entry.fallback.morph-target-partial
 history.entry.fallback.move-delta-unavailable
 history.entry.fallback.opaque-action
@@ -247,8 +250,10 @@ history.property.tag
 history.property.target-deformer
 history.property.target-version
 history.property.text-layer
+history.property.texture-image
 history.property.texture-index
 history.property.texture-input
+history.property.texture-input-binding
 history.property.texture-order
 history.property.track
 history.property.track-bounds
@@ -384,10 +389,12 @@ history.value.domain.fps
 history.value.domain.freeze-mode
 history.value.domain.freeze-pos
 history.value.domain.groups
+history.value.domain.has-layer-input
 history.value.domain.inputs
 history.value.domain.key-frames
 history.value.domain.key-value
-history.value.domain.locking
+history.value.domain.layer-inputs
+history.value.domain.locked
 history.value.domain.morph-targets
 history.value.domain.mute
 history.value.domain.name
@@ -398,6 +405,7 @@ history.value.domain.range-x
 history.value.domain.range-y
 history.value.domain.ready
 history.value.domain.repeat
+history.value.domain.replaced
 history.value.domain.scenes
 history.value.domain.sources
 history.value.domain.start

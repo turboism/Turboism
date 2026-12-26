@@ -93,6 +93,15 @@ public final class NativeHistoryOperations {
         if (resolved == null || resolved == CubismOperation.EXECUTE_EDITOR_COMMAND) {
             return Optional.empty();
         }
+        if (resolved == CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT
+                && (!"MODEL_IMAGE_INPUT".equals(targetType)
+                        || (detail.changes().size() != 2
+                                && !(detail.changes().size() == 1
+                                        && detail.changes().get(0).operation() == HistoryChange.Operation.SET
+                                        && Optional.of("textureInputBinding")
+                                                .equals(detail.changes().get(0).property()))))) {
+            return Optional.empty();
+        }
         return Optional.of(new Resolution(resolved, subjectOf(detail)));
     }
 
@@ -134,6 +143,9 @@ public final class NativeHistoryOperations {
         if (combined == null) {
             return Optional.empty();
         }
+        if (combined == CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT && !isSingleTextureInputRebind(leaves)) {
+            return Optional.empty();
+        }
         return Optional.of(
                 new Resolution(combined, sameSubject && sharedSubject != null ? sharedSubject : Optional.empty()));
     }
@@ -143,8 +155,11 @@ public final class NativeHistoryOperations {
      *
      * <p>Identical operations stay unchanged. Combining a rotation deformer's {@code angle} with
      * any other rotation-deformer form field ({@code origin}, {@code scale}, {@code reflectX},
-     * {@code reflectY}) promotes to {@link CubismOperation#REPLACE_ROTATION_DEFORMER_FORM}. Any
-     * other mismatch returns {@code null} so the entry stays generic.</p>
+     * {@code reflectY}) promotes to {@link CubismOperation#REPLACE_ROTATION_DEFORMER_FORM}.
+     * Combining texture-input removal ({@link CubismOperation#UPDATE_MODEL_TEXTURES}) with
+     * texture-input binding ({@link CubismOperation#BIND_MODEL_IMAGE}) promotes to
+     * {@link CubismOperation#REBIND_ARTMESH_TEXTURE_INPUT}. Any other mismatch returns
+     * {@code null} so the entry stays generic.</p>
      */
     private static CubismOperation combineOperations(final CubismOperation current, final CubismOperation next) {
         if (current == null || current == next) {
@@ -156,7 +171,31 @@ public final class NativeHistoryOperations {
                         && next == CubismOperation.SET_ROTATION_DEFORMER_BASE_ANGLE)) {
             return CubismOperation.REPLACE_ROTATION_DEFORMER_FORM;
         }
+        if ((current == CubismOperation.UPDATE_MODEL_TEXTURES && next == CubismOperation.BIND_MODEL_IMAGE)
+                || (current == CubismOperation.BIND_MODEL_IMAGE && next == CubismOperation.UPDATE_MODEL_TEXTURES)) {
+            return CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT;
+        }
         return null;
+    }
+
+    /**
+     * Verifies that a group promoted to {@link CubismOperation#REBIND_ARTMESH_TEXTURE_INPUT}
+     * consists of exactly one {@code MODEL_IMAGE_INPUT} removal and one {@code MODEL_IMAGE_INPUT}
+     * addition, preventing multi-input or cross-target groups from being misclassified as a single
+     * texture-input rebind.
+     */
+    private static boolean isSingleTextureInputRebind(final List<HistoryEntryDetail> leaves) {
+        if (leaves.size() != 2) {
+            return false;
+        }
+        for (final HistoryEntryDetail leaf : leaves) {
+            if (leaf.targets().size() != 1
+                    || !"MODEL_IMAGE_INPUT".equals(leaf.targets().get(0).type())
+                    || leaf.changes().size() != 1) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -185,7 +224,53 @@ public final class NativeHistoryOperations {
         if (SemanticHistoryOperationCatalog.descriptor(targetType, property).isEmpty()) {
             return Optional.empty();
         }
-        return NativeHistoryOperationCatalog.instance().operationForProperty(targetType, changeOp, property);
+        final Optional<CubismOperation> mapped =
+                NativeHistoryOperationCatalog.instance().operationForProperty(targetType, changeOp, property);
+        if ("keyforms".equals(property) && mapped.equals(Optional.of(CubismOperation.BIND_PARAMETER))) {
+            return Optional.of(classifyKeyformsOperation(change));
+        }
+        return mapped;
+    }
+
+    /**
+     * Refines a {@code keyforms} count transition decoded by {@code KeyFormGridUndoDecoder} into
+     * its specific parameter-binding operation, falling back conservatively to
+     * {@link CubismOperation#BIND_PARAMETER} when either count snapshot is missing or non-integer.
+     */
+    private static CubismOperation classifyKeyformsOperation(final HistoryChange change) {
+        final Integer before = parseNonNegativeInt(change.before());
+        final Integer after = parseNonNegativeInt(change.after());
+        if (before == null || after == null) {
+            return CubismOperation.BIND_PARAMETER;
+        }
+        if (before == 0 && after > 0) {
+            return CubismOperation.BIND_PARAMETER;
+        }
+        if (before > 0 && after == 0) {
+            return CubismOperation.UNBIND_PARAMETER;
+        }
+        if (before > 0 && after > before) {
+            return CubismOperation.CREATE_PARAMETER_BINDING_POINT;
+        }
+        if (after > 0 && after < before) {
+            return CubismOperation.DELETE_PARAMETER_BINDING_POINT;
+        }
+        if (before > 0 && after.equals(before)) {
+            return CubismOperation.MOVE_PARAMETER_BINDING_POINT;
+        }
+        return CubismOperation.BIND_PARAMETER;
+    }
+
+    private static Integer parseNonNegativeInt(final Optional<String> raw) {
+        if (raw.isEmpty()) {
+            return null;
+        }
+        try {
+            final int parsed = Integer.parseInt(raw.orElseThrow());
+            return parsed >= 0 ? parsed : null;
+        } catch (final NumberFormatException ignored) {
+            return null;
+        }
     }
 
     /**

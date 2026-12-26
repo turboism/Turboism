@@ -82,15 +82,17 @@ final class DomainUndoDecoder {
         if (snapshot == null || rule.summaryFields().isEmpty() || !rule.matches(resolver, snapshot)) {
             return Optional.empty();
         }
+        final HistoryVocabulary vocabulary = HistoryVocabulary.standard();
         final List<String> parts = new ArrayList<>();
-        String encodedSummary = null;
+        String encoded = null;
         int visited = 0;
         for (final NativeHistoryDomainCatalog.SummaryField field : rule.summaryFields()) {
             if (visited >= NativeHistoryDecodeContext.MAX_NODES) {
                 break;
             }
             visited++;
-            if (!resolver.hasAlias(field.alias())) {
+            if (!resolver.hasAlias(field.alias())
+                    || vocabulary.valueToken(field.valueToken()).isEmpty()) {
                 continue;
             }
             final Object raw;
@@ -103,49 +105,55 @@ final class DomainUndoDecoder {
             if (formatted == null) {
                 continue;
             }
-            final String part;
-            try {
-                part = HistoryVocabulary.encodeValueToken(field.valueToken(), formatted);
-            } catch (IllegalArgumentException undeclared) {
+            final String part = encodeFieldToken(field.valueToken(), formatted, raw instanceof String, parts.isEmpty());
+            if (part == null) {
                 continue;
             }
             parts.add(part);
-            final String candidate = HistoryVocabulary.encodeValueToken("SUMMARY_LIST", parts);
-            if (candidate.length() <= NativeHistoryDecodeContext.MAX_STRING_LENGTH) {
-                encodedSummary = candidate;
+            final String candidate = encodeSummaryParts(parts);
+            if (candidate.length() > NativeHistoryDecodeContext.MAX_STRING_LENGTH) {
+                parts.remove(parts.size() - 1);
+                if (encoded != null) {
+                    break;
+                }
                 continue;
             }
-            parts.remove(parts.size() - 1);
-            if (parts.isEmpty() && raw instanceof String) {
-                final String fitted = fitFirstStringField(field.valueToken(), formatted);
-                if (fitted != null) {
-                    encodedSummary = fitted;
-                }
-            }
-            break;
+            encoded = candidate;
         }
-        return Optional.ofNullable(encodedSummary);
+        return Optional.ofNullable(encoded);
     }
 
-    private static String fitFirstStringField(final String valueToken, final String text) {
-        int limit = text.length();
-        while (limit > 0) {
-            final int overflow = HistoryVocabulary.encodeValueToken(
-                                    "SUMMARY_LIST",
-                                    List.of(HistoryVocabulary.encodeValueToken(valueToken, text.substring(0, limit))))
-                            .length()
-                    - NativeHistoryDecodeContext.MAX_STRING_LENGTH;
-            if (overflow <= 0) {
-                return HistoryVocabulary.encodeValueToken(
-                        "SUMMARY_LIST",
-                        List.of(HistoryVocabulary.encodeValueToken(valueToken, text.substring(0, limit))));
-            }
-            limit -= Math.max(1, (overflow + 1) / 2);
-            if (limit > 0 && Character.isHighSurrogate(text.charAt(limit - 1))) {
-                limit--;
+    private static String encodeFieldToken(
+            final String valueToken, final String formatted, final boolean isPlainString, final boolean isFirstPart) {
+        String candidate = HistoryVocabulary.encodeValueToken(valueToken, formatted);
+        if (candidate.length() <= NativeHistoryDecodeContext.MAX_STRING_LENGTH) {
+            return candidate;
+        }
+        if (!isPlainString || !isFirstPart) {
+            return null;
+        }
+        // Trim plain string values so a single long string field still fits cleanly as a valid @hv: token.
+        int hi = formatted.length();
+        int lo = 0;
+        String best = null;
+        while (lo <= hi) {
+            final int mid = (lo + hi) >>> 1;
+            final String trimmed = HistoryVocabulary.encodeValueToken(valueToken, formatted.substring(0, mid));
+            if (trimmed.length() <= NativeHistoryDecodeContext.MAX_STRING_LENGTH) {
+                best = trimmed;
+                lo = mid + 1;
+            } else {
+                hi = mid - 1;
             }
         }
-        return null;
+        return best;
+    }
+
+    private static String encodeSummaryParts(final List<String> parts) {
+        if (parts.size() == 1) {
+            return parts.get(0);
+        }
+        return HistoryVocabulary.encodeValueToken("SUMMARY_LIST", parts);
     }
 
     private static String formatSafeValue(final Object raw) {

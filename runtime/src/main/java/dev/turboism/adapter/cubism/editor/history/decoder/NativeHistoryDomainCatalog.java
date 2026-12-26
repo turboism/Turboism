@@ -17,8 +17,8 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Immutable JSON-driven catalog of Cubism 5 and Animation history targets, properties, and
- * semantic operation mappings.
+ * Immutable JSON-driven catalog of Cubism 5 and Animation history targets, properties,
+ * and semantic operation mappings.
  *
  * <p>Loaded once from {@code /dev/turboism/adapter/cubism/editor-history-domains.json}. Fails
  * closed to an empty catalog if the resource cannot be parsed so runtime history decoding never
@@ -108,6 +108,7 @@ public final class NativeHistoryDomainCatalog {
                 EditorHistorySemanticSelectorContract.AUTO_YURE_EXTENSION_DOMAIN_REQUIRED_ALIASES;
             case "ROTATE_3D" -> EditorHistorySemanticSelectorContract.ROTATE_3D_DOMAIN_REQUIRED_ALIASES;
             case "ANIMATION" -> EditorHistorySemanticSelectorContract.ANIMATION_DOMAIN_REQUIRED_ALIASES;
+            case "TEXTURE_RESOURCES" -> EditorHistorySemanticSelectorContract.TEXTURE_RESOURCES_DOMAIN_REQUIRED_ALIASES;
             default -> Set.of();
         };
     }
@@ -162,17 +163,6 @@ public final class NativeHistoryDomainCatalog {
         return new NativeHistoryDomainCatalog(List.of(), List.of(), Map.of());
     }
 
-    private static boolean optionalBoolean(final JsonNode node, final String field) {
-        final JsonNode value = node.path(field);
-        if (value.isMissingNode() || value.isNull()) {
-            return false;
-        }
-        if (!value.isBoolean()) {
-            throw new IllegalArgumentException("Expected boolean field: " + field);
-        }
-        return value.asBoolean();
-    }
-
     private static String text(final JsonNode node, final String field) {
         final JsonNode value = node.path(field);
         if (!value.isTextual() || value.asText().isBlank()) {
@@ -189,10 +179,22 @@ public final class NativeHistoryDomainCatalog {
         return Optional.of(value.asText());
     }
 
+    private static boolean optionalBoolean(final JsonNode node, final String field) {
+        final JsonNode value = node.path(field);
+        if (value.isMissingNode() || value.isNull()) {
+            return false;
+        }
+        if (!value.isBoolean()) {
+            throw new IllegalArgumentException("Expected boolean field: " + field);
+        }
+        return value.asBoolean();
+    }
+
     /** Strategy for extracting a non-empty subject identifier from a verified domain source object. */
     enum IdStrategy {
         ID_VALUE,
         GUID_VALUE,
+        DELEGATE_GUID_VALUE,
         OWNER_CONTROLLABLE,
         NAME_OR_FALLBACK,
         SINGLETON
@@ -216,6 +218,10 @@ public final class NativeHistoryDomainCatalog {
             String defaultProperty,
             List<SummaryField> summaryFields) {
 
+        /**
+         * Returns whether {@code candidate} matches this rule's host class selector, using subtype
+         * matching when {@link #matchSubtypes()} is {@code true} and exact class matching otherwise.
+         */
         boolean matches(final VerifiedMemberResolver resolver, final Object candidate) {
             if (candidate == null) {
                 return false;

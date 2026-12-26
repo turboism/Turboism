@@ -19,6 +19,7 @@
   "project-workspace",
   "clipmask",
   "editor-model-read",
+  "editor-model-template",
   "ui-main-toolbar",
   "ui-embedded-panel",
   "ui-top-menu",
@@ -42,6 +43,7 @@
   "ow-expression-pose",
   "motionsync-presets-ow",
   "ow-model-settings",
+  "ow-preview-diagnostics",
   "ow-userdata",
   "ow-motion",
   "ow-hitarea",
@@ -56,6 +58,7 @@
     "cubism-${version}-core-model-read",
     "cubism-${version}-editor-file-commands",
     "cubism-${version}-editor-model-read",
+    "cubism-${version}-editor-model-template",
     "cubism-${version}-file-chooser-history",
     "cubism-${version}-performance-render-scene",
     "cubism-${version}-project-workspace",
@@ -81,7 +84,8 @@
     "cubism-${version}-ow-hitarea",
     "cubism-${version}-ow-motion",
     "cubism-${version}-ow-userdata",
-    "cubism-${version}-ow-model-settings"
+    "cubism-${version}-ow-model-settings",
+    "cubism-${version}-ow-preview-diagnostics"
    ]
   },
   "5.3.02": {
@@ -92,6 +96,7 @@
     "cubism-${version}-core-model-read",
     "cubism-${version}-editor-file-commands",
     "cubism-${version}-editor-model-read",
+    "cubism-${version}-editor-model-template",
     "cubism-${version}-file-chooser-history",
     "cubism-${version}-performance-render-scene",
     "cubism-${version}-project-workspace",
@@ -117,7 +122,8 @@
     "cubism-${version}-ow-hitarea",
     "cubism-${version}-ow-motion",
     "cubism-${version}-ow-userdata",
-    "cubism-${version}-ow-model-settings"
+    "cubism-${version}-ow-model-settings",
+    "cubism-${version}-ow-preview-diagnostics"
    ]
   },
   "5.3.03": {
@@ -126,6 +132,7 @@
     "cubism-${version}-clipmask",
     "cubism-${version}-editor-file-commands",
     "cubism-${version}-editor-model-read",
+    "cubism-${version}-editor-model-template",
     "cubism-${version}-file-chooser-history",
     "cubism-${version}-ui-main-toolbar",
     "cubism-${version}-ui-embedded-panel",
@@ -153,7 +160,8 @@
     "cubism-${version}-ow-hitarea",
     "cubism-${version}-ow-motion",
     "cubism-${version}-ow-userdata",
-    "cubism-${version}-ow-model-settings"
+    "cubism-${version}-ow-model-settings",
+    "cubism-${version}-ow-preview-diagnostics"
    ]
   }
  }
