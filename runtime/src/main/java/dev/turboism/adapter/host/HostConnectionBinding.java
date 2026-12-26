@@ -118,6 +118,7 @@ final class HostConnectionBinding {
         bindControlAppearance(candidate);
         bindPhysicsAuthoring(candidate);
         bindExpressionPose(candidate);
+        bindExternalAppLink(candidate);
     }
 
     private void bindEditorUiResolverWithdrawals(final HostAdapterConnection candidate) {
@@ -161,6 +162,32 @@ final class HostConnectionBinding {
         } catch (IllegalStateException unavailable) {
             // Editor model resolver is optional on minimal or synthetic host connections.
         }
+    }
+
+    private void bindExternalAppLink(final HostAdapterConnection candidate) {
+        final VerifiedMemberResolver externalResolver;
+        try {
+            externalResolver = candidate.externalAppIntegrationResolver();
+        } catch (IllegalStateException unavailable) {
+            coordinators.dynamicExternalAppLink().deactivate();
+            return;
+        }
+        final var service = new dev.turboism.adapter.cubism.externalapp.RuntimeExternalAppLinkService(
+                externalResolver,
+                candidate.topMenuResolver().orElse(null),
+                coordinators::publishExternalAppLinkStateChanged);
+        try {
+            service.installCallbackBridge();
+        } catch (RuntimeException callbackFailure) {
+            dev.turboism.runtime.log.RuntimeDiagnostics.warn(
+                    HOST_SESSION_DIAGNOSTIC,
+                    "External-app callback bridge could not bind: "
+                            + callbackFailure.getClass().getName()
+                            + (callbackFailure.getMessage() == null
+                                    ? ""
+                                    : FAILURE_SEPARATOR + callbackFailure.getMessage()));
+        }
+        coordinators.dynamicExternalAppLink().connect(service);
     }
 
     private void bindPhysicsAuthoring(final HostAdapterConnection candidate) {

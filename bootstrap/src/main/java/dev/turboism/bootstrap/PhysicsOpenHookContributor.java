@@ -31,6 +31,11 @@ final class PhysicsOpenHookContributor implements HookContributor {
     }
 
     @Override
+    public boolean defersWeave() {
+        return true;
+    }
+
+    @Override
     public boolean admitted(final HookEnvironment environment) {
         return environment.hookRuntimeAdmitted() && GATE.test(environment);
     }

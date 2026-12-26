@@ -11,7 +11,10 @@ import dev.turboism.adapter.cubism.optimization.uniform.UniformLocationLifecycle
 import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 /**
@@ -128,6 +131,32 @@ final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseable {
                 context, CANDIDATES, DeferredGlErrorCheckTarget::forReviewedVersion);
     }
 
+    /**
+     * Declares the reviewed error and frame owners verified during installation so the phase pass
+     * can pre-capture their loaded bytes in a single batch.
+     */
+    static Collection<Class<?>> precaptureTargets(final HookEnvironment environment) {
+        final InstallContext context = InstallContext.of(environment);
+        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature(), () -> true)) {
+            return List.of();
+        }
+        final Optional<DeferredGlErrorCheckTarget> resolved = resolve(context);
+        if (resolved.isEmpty()) {
+            return List.of();
+        }
+        final DeferredGlErrorCheckTarget target = resolved.get();
+        final List<Class<?>> targets = new ArrayList<>(2);
+        VerifiedHookInstallerSupport.addPrecaptureClass(
+                targets,
+                context.instrumentation(),
+                VerifiedHookInstallerSupport.loadClassForPrecapture(context.hostLoader(), target.errorOwner()));
+        VerifiedHookInstallerSupport.addPrecaptureClass(
+                targets,
+                context.instrumentation(),
+                VerifiedHookInstallerSupport.loadClassForPrecapture(context.hostLoader(), target.frameOwner()));
+        return targets;
+    }
+
     /** Refusal thrown during sequential prepare when composed mode observes a missing or unready uniform seam. */
     static final class SeamRefusalException extends IllegalStateException {
         private final String reason;
@@ -196,22 +225,28 @@ final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseable {
         if (frameComposed != null) {
             transformer.acceptComposedShape(target.frameOwner(), frameComposed);
         }
+        final Map<Class<?>, byte[]> observed = VerifiedHookInstallerSupport.captureLoadedBytes(
+                source.instrumentation(),
+                List.of(errorType, frameType),
+                "deferred-check class unmodifiable",
+                "deferred-check capture absent",
+                null);
         verify(
                 errorType,
+                observed.get(errorType),
                 errorReference,
                 target.errorOwner(),
                 DeferredGlErrorCheckTarget.ERROR_METHOD,
                 DeferredGlErrorCheckTarget.ERROR_DESCRIPTOR,
-                errorComposed,
-                source);
+                errorComposed);
         verify(
                 frameType,
+                observed.get(frameType),
                 frameReference,
                 target.frameOwner(),
                 DeferredGlErrorCheckTarget.FRAME_METHOD,
                 DeferredGlErrorCheckTarget.FRAME_DESCRIPTOR,
-                frameComposed,
-                source);
+                frameComposed);
         return List.of(
                 new WeaveTarget(errorType, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure),
                 new WeaveTarget(frameType, transformer, EXPECTED_MATCHES, transformer::matches, transformer::failure));
@@ -251,18 +286,15 @@ final class VerifiedDeferredGlErrorCheckInstaller implements AutoCloseable {
 
     private static void verify(
             final Class<?> type,
+            final byte[] actual,
             final byte[] reference,
             final String owner,
             final String method,
             final String descriptor,
-            final List<String> composed,
-            final WeaveSource source)
-            throws Exception {
-        final byte[] actual = VerifiedHookInstallerSupport.captureLoadedBytes(
-                source.instrumentation(),
-                type,
-                "deferred-check class unmodifiable: " + type.getName(),
-                "deferred-check capture absent: " + type.getName());
+            final List<String> composed) {
+        if (actual == null) {
+            throw new IllegalStateException("deferred-check capture absent: " + type.getName());
+        }
         final List<String> official = ReviewedMethodShape.read(reference, owner, method, descriptor);
         final List<String> observed = ReviewedMethodShape.read(actual, owner, method, descriptor);
         if (official == null || observed == null || (!official.equals(observed) && !observed.equals(composed))) {

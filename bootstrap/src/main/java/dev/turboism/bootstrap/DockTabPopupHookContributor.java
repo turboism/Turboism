@@ -16,6 +16,11 @@ final class DockTabPopupHookContributor implements HookContributor {
     }
 
     @Override
+    public boolean defersWeave() {
+        return true;
+    }
+
+    @Override
     public boolean admitted(final HookEnvironment environment) {
         if (!environment.hookRuntimeAdmitted()) {
             return false;

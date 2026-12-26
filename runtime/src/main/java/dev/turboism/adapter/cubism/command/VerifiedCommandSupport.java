@@ -279,6 +279,36 @@ final class VerifiedCommandSupport {
         }
     }
 
+    static Object findParameter(
+            final VerifiedMemberResolver owner,
+            final Object modelSource,
+            final String parameterId,
+            final String allParametersAlias,
+            final String parameterIdAlias,
+            final String idStringAlias) {
+        if (modelSource == null || parameterId == null) {
+            return null;
+        }
+        final Object rawParameters = owner.invoke(allParametersAlias, modelSource);
+        if (!(rawParameters instanceof List<?> parameters)) {
+            return null;
+        }
+        for (Object parameter : parameters) {
+            if (parameter == null) {
+                continue;
+            }
+            final Object idObj = owner.invoke(parameterIdAlias, parameter);
+            if (idObj == null) {
+                continue;
+            }
+            final Object idString = owner.invoke(idStringAlias, idObj);
+            if (parameterId.equals(idString)) {
+                return parameter;
+            }
+        }
+        return null;
+    }
+
     static void requireResolvable(final VerifiedMemberResolver owner, final String... aliases) {
         for (String alias : aliases) {
             final StaticSelector selector = owner.verifiedSelector(alias);

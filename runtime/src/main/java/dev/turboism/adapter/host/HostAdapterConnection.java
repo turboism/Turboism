@@ -65,6 +65,13 @@ interface HostAdapterConnection extends AutoCloseable {
         throw new IllegalStateException("Verified external-application integration resolver is unavailable.");
     }
 
+    /**
+     * Optional verified top-menu resolver used for host config persistence when available.
+     */
+    default java.util.Optional<VerifiedMemberResolver> topMenuResolver() {
+        return java.util.Optional.empty();
+    }
+
     default dev.turboism.adapter.cubism.textureatlas.TextureAtlasDataModelCapture textureAtlasDataModelCapture() {
         throw new IllegalStateException("Verified texture-atlas capture is unavailable.");
     }

@@ -1,5 +1,9 @@
 package dev.turboism.adapter.cubism;
 
+import dev.turboism.adapter.cubism.textureatlas.RuntimeTextureAtlasEditorSession;
+import dev.turboism.permissions.CubismPermissionGate;
+import dev.turboism.sdk.cubism.model.AnimationDocument;
+import dev.turboism.sdk.permission.PluginPermission;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.surface.HostPanelSection;
 import dev.turboism.sdk.ui.surface.HostPanelSurface;
@@ -10,6 +14,10 @@ import dev.turboism.sdk.ui.table.HeaderCheckState;
 import dev.turboism.sdk.ui.table.HostTableRow;
 import dev.turboism.sdk.ui.table.HostTableSurface;
 import dev.turboism.sdk.ui.table.HostTableSurfaceService;
+import dev.turboism.testkit.RecordingHostSnapshotSource;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -20,6 +28,8 @@ import java.util.function.Consumer;
  * to verify package-based fallback classification against concrete adapter-package classes.
  */
 public final class GatewayAdapterSurfaceTestFixtures {
+
+    private static final Clock FIXED_CLOCK = Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"), ZoneOffset.UTC);
 
     private GatewayAdapterSurfaceTestFixtures() {}
 
@@ -33,6 +43,24 @@ public final class GatewayAdapterSurfaceTestFixtures {
 
     public static Object newInternalAdapterObject() {
         return new InternalAdapterObject();
+    }
+
+    public static CubismFacadeImpl newCubismFacade(final List<PluginPermission> permissions) {
+        return newCubismFacade(permissions, RuntimeTextureAtlasEditorSession.unavailable());
+    }
+
+    public static CubismFacadeImpl newCubismFacade(
+            final List<PluginPermission> permissions, final RuntimeTextureAtlasEditorSession editorSession) {
+        return CubismFacadeImpl.builder(
+                        RecordingHostSnapshotSource.empty(),
+                        new CubismPermissionGate("plugin.gateway-test", permissions, event -> {}, FIXED_CLOCK))
+                .textureAtlasEditorSession(editorSession)
+                .build();
+    }
+
+    public static AnimationDocument newPermissionCheckedAnimationDocument(
+            final CubismFacadeImpl facade, final AnimationDocument delegate) {
+        return new PermissionCheckedAnimationDocument(facade, delegate);
     }
 
     private static final class AdapterPanelSurface implements HostPanelSurface {
