@@ -1102,7 +1102,12 @@ public final class ProfileBundleService {
         return false;
     }
 
-    /** Returns whether {@code key} looks like a secret/credential field name. */
+    /**
+     * Returns whether {@code key} looks like a secret/credential field name.
+     *
+     * @param key configuration key name
+     * @return {@code true} when {@code key} matches a secret token
+     */
     public static boolean isSecretKeyName(final String key) {
         if (key == null) {
             return false;
