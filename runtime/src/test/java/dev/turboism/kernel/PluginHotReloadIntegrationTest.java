@@ -763,7 +763,7 @@ class PluginHotReloadIntegrationTest {
                 public final class TestEntrypoint implements TurboismPlugin {}
                 """);
         final Path updateSource = temporary.resolve("update-source.jar");
-        writeJar(updateSource, PLUGIN_ID, "0.2.0", true, false, """
+        writeJar(updateSource, PLUGIN_ID, "0.2.0", false, false, """
                 package dev.example.hotreloadable;
                 import dev.turboism.sdk.plugin.*;
                 public final class TestEntrypoint implements TurboismPlugin {}

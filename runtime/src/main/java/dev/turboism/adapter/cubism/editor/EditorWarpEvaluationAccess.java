@@ -1,10 +1,9 @@
 package dev.turboism.adapter.cubism.editor;
 
+import dev.turboism.adapter.cubism.editor.EditorDeformerEvaluationSupport.DeformerEvaluationMetadata;
 import dev.turboism.adapter.cubism.editor.EditorObjectReadCore.DeformerRef;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
-import dev.turboism.mapping.verification.selector.EditorDefaultKeyformLockReadSelectorContract;
-import dev.turboism.mapping.verification.selector.EditorObjectReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorWarpAuthoringSelectorContract;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.Point2;
@@ -14,11 +13,9 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
-import javax.swing.SwingUtilities;
 
 /**
  * Reads evaluated canvas-space Warp geometry and writes canvas-space control edits
@@ -32,10 +29,8 @@ final class EditorWarpEvaluationAccess {
     private static final float LOCAL_DELTA_EPSILON = 1.0E-6f;
     private static final String LABEL = "Set Warp canvas-space controls";
 
-    private static final String CALCULATED_FORM = "cubism.editor-model.parameter-controllable.calculated-form";
-    private static final String INTERPOLATED_FORM = "cubism.editor-model.parameter-controllable.interpolated-form";
-    private static final String CURRENT_KEYFORM = "cubism.editor-model.deformer.current-keyform";
-    private static final String DEFAULT_KEYFORM = "cubism.editor-model.parameter-controllable-source.default-key-form";
+    private static final String DEFORMER_LABEL = "Warp";
+
     private static final String WARP_ROW = "cubism.editor-model.warp-source.row";
     private static final String WARP_COL = "cubism.editor-model.warp-source.col";
     private static final String WARP_QUAD = "cubism.editor-model.warp-source.quad-transform";
@@ -54,19 +49,12 @@ final class EditorWarpEvaluationAccess {
             "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy";
     private static final String MODEL_ALL_DEFORMERS = "cubism.editor-model.model.all-deformers";
     private static final String DEFORMER_SOURCE = "cubism.editor-model.deformer.source";
-    private static final String DEFORMER_SOURCE_GUID = "cubism.editor-model.deformer-source.guid";
-    private static final String GUID_VALUE = "cubism.editor-model.guid.value";
-    private static final String FORM_GUID = "cubism.editor-history.semantic.form.guid";
-    private static final String FORM_GUID_VALUE = "cubism.editor-model.form-guid.value";
-    private static final String MORPH_TARGET_SET = "cubism.editor-model.parameter-controllable.morph-target-set";
-    private static final String MORPH_TARGETS = "cubism.editor-model.morph-target-set.morph-targets";
-    private static final String DEFAULT_KEYFORM_LOCKED = "cubism.editor-model.model-source.default-keyform-locked";
 
     private static final Set<String> READ_ALIASES = Set.of(
-            CALCULATED_FORM,
-            INTERPOLATED_FORM,
-            CURRENT_KEYFORM,
-            DEFAULT_KEYFORM,
+            EditorDeformerEvaluationSupport.CALCULATED_FORM,
+            EditorDeformerEvaluationSupport.INTERPOLATED_FORM,
+            EditorDeformerEvaluationSupport.CURRENT_KEYFORM,
+            EditorDeformerEvaluationSupport.DEFAULT_KEYFORM,
             WARP_ROW,
             WARP_COL,
             WARP_QUAD,
@@ -74,10 +62,10 @@ final class EditorWarpEvaluationAccess {
             WARP_POSITIONS);
 
     private static final Set<String> WRITE_ALIASES = Set.of(
-            CALCULATED_FORM,
-            INTERPOLATED_FORM,
-            CURRENT_KEYFORM,
-            DEFAULT_KEYFORM,
+            EditorDeformerEvaluationSupport.CALCULATED_FORM,
+            EditorDeformerEvaluationSupport.INTERPOLATED_FORM,
+            EditorDeformerEvaluationSupport.CURRENT_KEYFORM,
+            EditorDeformerEvaluationSupport.DEFAULT_KEYFORM,
             WARP_ROW,
             WARP_COL,
             WARP_QUAD,
@@ -93,10 +81,6 @@ final class EditorWarpEvaluationAccess {
             LOCKED_IN_HIERARCHY,
             MODEL_ALL_DEFORMERS,
             DEFORMER_SOURCE);
-
-    private static final Set<String> SOURCE_GUID_ALIASES = Set.of(DEFORMER_SOURCE_GUID, GUID_VALUE);
-    private static final Set<String> FORM_GUID_ALIASES = Set.of(FORM_GUID, FORM_GUID_VALUE);
-    private static final Set<String> MORPH_ALIASES = Set.of(MORPH_TARGET_SET, MORPH_TARGETS);
 
     @FunctionalInterface
     interface Writer {
@@ -116,50 +100,50 @@ final class EditorWarpEvaluationAccess {
 
     WarpEvaluationSnapshot read(
             final DeformerId id, final Object source, final Object instance, final Object modelSource) {
-        if (!SwingUtilities.isEventDispatchThread()) {
-            throw new IllegalStateException("Evaluated Warp reads require the Editor thread");
-        }
-        requireReadAuthorized();
-        final int rows = integer(resolver.invoke(WARP_ROW, source), "Warp row count");
-        final int columns = integer(resolver.invoke(WARP_COL, source), "Warp column count");
-        final boolean quad = flag(resolver.invoke(WARP_QUAD, source), "Warp quad flag");
+        EditorDeformerEvaluationSupport.requireEditorThread(DEFORMER_LABEL);
+        EditorDeformerEvaluationSupport.requireReadAuthorized(resolver, READ_ALIASES, DEFORMER_LABEL);
+        final int rows = EditorAuthoringCoercions.requireInt(
+                resolver.invoke(WARP_ROW, source), () -> new IllegalStateException("Warp row count is not an integer"));
+        final int columns = EditorAuthoringCoercions.requireInt(
+                resolver.invoke(WARP_COL, source),
+                () -> new IllegalStateException("Warp column count is not an integer"));
+        final boolean quad = EditorAuthoringCoercions.requireBoolean(
+                resolver.invoke(WARP_QUAD, source), () -> new IllegalStateException("Warp quad flag is not a boolean"));
         final long count = ((long) rows + 1L) * ((long) columns + 1L);
         if (rows < 1 || columns < 1 || count > WarpAuthoringSnapshot.MAX_CONTROL_SAMPLES) {
             throw new IllegalArgumentException("Warp control count exceeds sample budget");
         }
 
-        final Object calculated = resolver.invoke(CALCULATED_FORM, instance);
-        final Object interpolated = resolver.invoke(INTERPOLATED_FORM, instance);
+        final Object calculated = resolver.invoke(EditorDeformerEvaluationSupport.CALCULATED_FORM, instance);
+        final Object interpolated = resolver.invoke(EditorDeformerEvaluationSupport.INTERPOLATED_FORM, instance);
         if (calculated == null || interpolated == null) {
             throw new UnsupportedOperationException("Calculated or interpolated Warp form is unavailable");
         }
         final List<Point2> canvasPoints = points(resolver.invoke(WARP_POSITIONS, calculated), count, "canvas");
         final List<Point2> localPoints = points(resolver.invoke(WARP_POSITIONS, interpolated), count, "local");
 
-        final Object currentForm = resolver.invoke(CURRENT_KEYFORM, instance);
-        final Object defaultForm = resolver.invoke(DEFAULT_KEYFORM, source);
-        final List<?> storedForms = list(resolver.invoke(WARP_KEYFORMS, source));
-        final boolean currentStored =
-                currentForm != null && storedForms.stream().anyMatch(stored -> stored == currentForm);
-        final boolean currentIsDefault = currentForm != null && currentForm == defaultForm;
-        final Optional<String> currentGuid = currentStored ? readFormGuid(currentForm) : Optional.empty();
-        final String sourceGuid = readSourceGuid(source, id);
-        final boolean defaultLocked = readDefaultKeyformLocked(modelSource);
-        final boolean hasMorphs = readHasMorphTargets(source);
+        final DeformerEvaluationMetadata metadata = EditorDeformerEvaluationSupport.readMetadata(
+                resolver,
+                EditorWarpAuthoringSelectorContract.ADAPTER_SLICE_ID,
+                WARP_KEYFORMS,
+                id,
+                source,
+                instance,
+                modelSource);
 
         return new WarpEvaluationSnapshot(
                 id,
-                sourceGuid,
+                metadata.sourceGuid(),
                 rows,
                 columns,
                 quad,
                 canvasPoints,
                 localPoints,
-                currentGuid,
-                currentStored,
-                currentIsDefault,
-                defaultLocked,
-                hasMorphs);
+                metadata.currentKeyformGuid(),
+                metadata.currentKeyformStored(),
+                metadata.currentKeyformIsDefault(),
+                metadata.defaultKeyformLocked(),
+                metadata.hasMorphTargets());
     }
 
     void writeCanvasPositions(
@@ -193,13 +177,15 @@ final class EditorWarpEvaluationAccess {
             if (isLocked(source)) {
                 throw new IllegalStateException("Target Warp deformer is locked");
             }
-            final Object currentForm = resolver.invoke(CURRENT_KEYFORM, instance);
-            final List<?> storedForms = list(resolver.invoke(WARP_KEYFORMS, source));
+            final Object currentForm = resolver.invoke(EditorDeformerEvaluationSupport.CURRENT_KEYFORM, instance);
+            final List<?> storedForms = EditorAuthoringCoercions.copyList(
+                    resolver.invoke(WARP_KEYFORMS, source), () -> new IllegalStateException("Expected native list"));
             if (currentForm == null || storedForms.stream().noneMatch(stored -> stored == currentForm)) {
                 throw new IllegalStateException("Current Warp form is not a stored keyform");
             }
-            final Object defaultForm = resolver.invoke(DEFAULT_KEYFORM, source);
-            if (currentForm == defaultForm && readDefaultKeyformLockedFailClosed(modelSource)) {
+            final Object defaultForm = resolver.invoke(EditorDeformerEvaluationSupport.DEFAULT_KEYFORM, source);
+            if (currentForm == defaultForm
+                    && EditorDeformerEvaluationSupport.readDefaultKeyformLockedFailClosed(resolver, modelSource)) {
                 throw new IllegalStateException("Default keyform is locked");
             }
 
@@ -213,7 +199,8 @@ final class EditorWarpEvaluationAccess {
             }
 
             final float[] originalStored = floats(resolver.invoke(WARP_POSITIONS, currentForm), expectedCount);
-            final Object interpolatedForm = resolver.invoke(INTERPOLATED_FORM, instance);
+            final Object interpolatedForm =
+                    resolver.invoke(EditorDeformerEvaluationSupport.INTERPOLATED_FORM, instance);
             if (interpolatedForm == null) {
                 throw new IllegalStateException("Interpolated Warp form is unavailable");
             }
@@ -228,7 +215,7 @@ final class EditorWarpEvaluationAccess {
                 if (now.source() != source || now.instance() != instance) {
                     throw stale("Warp source or instance identity changed during write");
                 }
-                if (resolver.invoke(CURRENT_KEYFORM, instance) != currentForm) {
+                if (resolver.invoke(EditorDeformerEvaluationSupport.CURRENT_KEYFORM, instance) != currentForm) {
                     throw stale("Current Warp keyform changed during write");
                 }
             };
@@ -298,7 +285,8 @@ final class EditorWarpEvaluationAccess {
     }
 
     private Object findDeformerInstance(final Object model, final Object parentSource) {
-        for (Object candidate : list(resolver.invoke(MODEL_ALL_DEFORMERS, model))) {
+        for (Object candidate : EditorAuthoringCoercions.copyList(
+                resolver.invoke(MODEL_ALL_DEFORMERS, model), () -> new IllegalStateException("Expected native list"))) {
             if (resolver.invoke(DEFORMER_SOURCE, candidate) == parentSource) {
                 return candidate;
             }
@@ -335,90 +323,12 @@ final class EditorWarpEvaluationAccess {
     }
 
     private boolean isLocked(final Object source) {
-        return flag(resolver.invoke(LOCKED, source), "Warp locked flag")
-                || flag(resolver.invoke(LOCKED_IN_HIERARCHY, source), "Warp hierarchy locked flag");
-    }
-
-    private String readSourceGuid(final Object source, final DeformerId fallbackId) {
-        if (!resolver.authorizesFeature(
-                EditorWarpAuthoringSelectorContract.ADAPTER_SLICE_ID,
-                "cubism.editor-model.objects.read",
-                SOURCE_GUID_ALIASES)) {
-            return fallbackId.value();
-        }
-        final Object guid = resolver.invoke(DEFORMER_SOURCE_GUID, source);
-        final Object value = guid == null ? null : resolver.invoke(GUID_VALUE, guid);
-        return (value instanceof String text && !text.isBlank()) ? text : fallbackId.value();
-    }
-
-    private Optional<String> readFormGuid(final Object form) {
-        if (!resolver.authorizesFeature(
-                EditorWarpAuthoringSelectorContract.ADAPTER_SLICE_ID,
-                "cubism.editor-history.semantic-read",
-                FORM_GUID_ALIASES)) {
-            return Optional.empty();
-        }
-        final Object guid = resolver.invoke(FORM_GUID, form);
-        final Object value = guid == null ? null : resolver.invoke(FORM_GUID_VALUE, guid);
-        return (value instanceof String text && !text.isBlank()) ? Optional.of(text) : Optional.empty();
-    }
-
-    private boolean readHasMorphTargets(final Object source) {
-        if (!resolver.authorizesFeature(
-                EditorWarpAuthoringSelectorContract.ADAPTER_SLICE_ID,
-                "cubism.editor-model.morph-target.read",
-                MORPH_ALIASES)) {
-            return false;
-        }
-        final Object morphSet = resolver.invoke(MORPH_TARGET_SET, source);
-        return morphSet != null
-                && !list(resolver.invoke(MORPH_TARGETS, morphSet)).isEmpty();
-    }
-
-    private boolean readDefaultKeyformLocked(final Object modelSource) {
-        if (!resolver.authorizesFeature(
-                EditorDefaultKeyformLockReadSelectorContract.ADAPTER_SLICE_ID,
-                EditorDefaultKeyformLockReadSelectorContract.CAPABILITY_ID,
-                Set.of(DEFAULT_KEYFORM_LOCKED))) {
-            return false;
-        }
-        return flag(resolver.invoke(DEFAULT_KEYFORM_LOCKED, modelSource), "Default keyform locked flag");
-    }
-
-    private boolean readDefaultKeyformLockedFailClosed(final Object modelSource) {
-        if (!resolver.authorizesFeature(
-                EditorDefaultKeyformLockReadSelectorContract.ADAPTER_SLICE_ID,
-                EditorDefaultKeyformLockReadSelectorContract.CAPABILITY_ID,
-                Set.of(DEFAULT_KEYFORM_LOCKED))) {
-            return true;
-        }
-        return flag(resolver.invoke(DEFAULT_KEYFORM_LOCKED, modelSource), "Default keyform locked flag");
-    }
-
-    private void requireReadAuthorized() {
-        final boolean admitted = EditorReviewedGeneration.admits(resolver);
-        final boolean authorized = resolver.authorizesFeature(
-                EditorObjectReadSelectorContract.ADAPTER_SLICE_ID,
-                EditorObjectReadSelectorContract.CAPABILITY_ID,
-                READ_ALIASES);
-        if (!admitted || !authorized) {
-            final List<String> missing = READ_ALIASES.stream()
-                    .filter(alias -> !resolver.authorizesFeature(
-                            EditorObjectReadSelectorContract.ADAPTER_SLICE_ID,
-                            EditorObjectReadSelectorContract.CAPABILITY_ID,
-                            Set.of(alias)))
-                    .sorted()
-                    .toList();
-            throw new UnsupportedOperationException("Verified evaluated Warp reads are unavailable (admitted="
-                    + admitted
-                    + ", compat="
-                    + resolver.isCompatibilityBinding()
-                    + ", version="
-                    + resolver.cubismVersion()
-                    + ", missing="
-                    + missing
-                    + ")");
-        }
+        return EditorAuthoringCoercions.requireBoolean(
+                        resolver.invoke(LOCKED, source),
+                        () -> new IllegalStateException("Warp locked flag is not a boolean"))
+                || EditorAuthoringCoercions.requireBoolean(
+                        resolver.invoke(LOCKED_IN_HIERARCHY, source),
+                        () -> new IllegalStateException("Warp hierarchy locked flag is not a boolean"));
     }
 
     private void requireWriteAuthorized() {
@@ -465,27 +375,6 @@ final class EditorWarpEvaluationAccess {
             throw new IllegalStateException("Warp control point buffer size does not match grid");
         }
         return array.clone();
-    }
-
-    private static int integer(final Object raw, final String label) {
-        if (raw instanceof Integer value) {
-            return value;
-        }
-        throw new IllegalStateException(label + " is not an integer");
-    }
-
-    private static boolean flag(final Object raw, final String label) {
-        if (raw instanceof Boolean value) {
-            return value;
-        }
-        throw new IllegalStateException(label + " is not a boolean");
-    }
-
-    private static List<?> list(final Object raw) {
-        if (raw instanceof List<?> items) {
-            return List.copyOf(items);
-        }
-        throw new IllegalStateException("Expected native list");
     }
 
     private static IllegalStateException stale(final String message) {

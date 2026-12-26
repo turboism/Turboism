@@ -134,6 +134,7 @@ _SUBPROCESS_AUDIT_EVENTS = frozenset(
         "os.exec",
         "os.fork",
         "os.forkpty",
+        "os.startfile",
     }
 )
 _NETWORK_AUDIT_EVENTS = frozenset(
@@ -529,6 +530,7 @@ def _install_runtime_sandbox(
     is_within_roots = _is_within_roots
     path_cls = Path
     realpath_fn = os.path.realpath
+    abspath_fn = os.path.abspath
     readlink_fn = os.readlink
     fspath_fn = os.fspath
     fsdecode_fn = os.fsdecode
@@ -629,6 +631,24 @@ def _install_runtime_sandbox(
         except (TypeError, ValueError, OSError):
             return None
 
+    def _is_non_absolute_open_path(raw: Any) -> bool:
+        if is_raw_int_fd(raw):
+            return False
+        candidate = raw
+        if isinstance(candidate, pathlike_cls):
+            try:
+                candidate = fspath_fn(candidate)
+            except (TypeError, ValueError, OSError):
+                return True
+        if isinstance(candidate, bytes):
+            try:
+                candidate = fsdecode_fn(candidate)
+            except (TypeError, ValueError, UnicodeDecodeError):
+                return True
+        if isinstance(candidate, str):
+            return not isabs_fn(candidate)
+        return True
+
     def _guarded_os_open(
         path: Any, flags: int, mode: int = 0o777, *, dir_fd: int | None = None
     ) -> int:
@@ -671,7 +691,12 @@ def _install_runtime_sandbox(
                     f"missing declared permission '{perm_file_write}'"
                 )
             return raw_os_open(str(resolved), flags, mode)
-        return raw_os_open(path, flags, mode)
+        norm_path = path
+        if isinstance(norm_path, pathlike_cls):
+            norm_path = fspath_fn(norm_path)
+        if isinstance(norm_path, (str, bytes)) and norm_path and not isabs_fn(norm_path):
+            norm_path = abspath_fn(norm_path)
+        return raw_os_open(norm_path, flags, mode)
 
     def _turboism_audit_hook(event: str, args: tuple[Any, ...]) -> None:
         if event in native_load_events:
@@ -702,6 +727,21 @@ def _install_runtime_sandbox(
             is_write = (
                 isinstance(mode, str) and any(c in mode for c in ("w", "a", "x", "+"))
             ) or bool(flags & write_open_flags)
+            if (
+                mode is None
+                and not is_raw_int_fd(raw_path)
+                and _is_non_absolute_open_path(raw_path)
+            ):
+                if is_write:
+                    raise permission_error_cls(
+                        f"Turboism sandbox blocked relative-path low-level open write ({raw_path!r}): "
+                        "cannot verify dir_fd target against workspace and read-only boundaries"
+                    )
+                if canonical_workers_root is not None:
+                    raise permission_error_cls(
+                        f"Turboism sandbox blocked relative-path low-level open ({raw_path!r}): "
+                        "cannot verify dir_fd target against cross-worker isolation boundaries"
+                    )
             roots = canonical_write_roots
             resolved_open = (
                 _sealed_resolve_fd_path(raw_path)
@@ -718,16 +758,19 @@ def _install_runtime_sandbox(
                     f"Turboism sandbox blocked cross-worker access ({resolved_open}): "
                     "sibling worker directories and SharedMemoryArena files are isolated"
                 )
-            if (
-                is_write
-                and canonical_read_only_roots
-                and resolved_open is not None
-                and is_within_roots(resolved_open, canonical_read_only_roots)
-            ):
-                raise permission_error_cls(
-                    f"Turboism sandbox blocked filesystem write to read-only protected path ({resolved_open}): "
-                    "plugin install, vendor, and SDK directories are immutable"
-                )
+            if is_write and canonical_read_only_roots:
+                if is_raw_int_fd(raw_path) and resolved_open is None:
+                    raise permission_error_cls(
+                        f"Turboism sandbox blocked write via unverifiable integer file descriptor ({raw_path}): "
+                        "cannot verify read-only protected path boundaries"
+                    )
+                if resolved_open is not None and is_within_roots(
+                    resolved_open, canonical_read_only_roots
+                ):
+                    raise permission_error_cls(
+                        f"Turboism sandbox blocked filesystem write to read-only protected path ({resolved_open}): "
+                        "plugin install, vendor, and SDK directories are immutable"
+                    )
             if is_write and not allow_file_write:
                 if is_raw_int_fd(raw_path):
                     raise permission_error_cls(
@@ -833,9 +876,10 @@ def _install_runtime_sandbox(
                         )
 
     os.open = _guarded_os_open  # type: ignore[assignment]
-    _native_os_mod = sys.modules.get(os.name)
-    if _native_os_mod is not None and hasattr(_native_os_mod, "open"):
-        _native_os_mod.open = _guarded_os_open
+    for _native_mod_name in (os.name, "posix", "nt"):
+        _native_os_mod = sys.modules.get(_native_mod_name)
+        if _native_os_mod is not None and hasattr(_native_os_mod, "open"):
+            _native_os_mod.open = _guarded_os_open
     sys.addaudithook(_turboism_audit_hook)
     return (os_confined, active_backend)
 

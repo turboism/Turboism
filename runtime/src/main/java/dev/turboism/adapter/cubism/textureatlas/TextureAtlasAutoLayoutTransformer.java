@@ -25,6 +25,12 @@ public final class TextureAtlasAutoLayoutTransformer implements TargetedClassFil
 
     static final String SCALE_LOCK_VETO_KEY = "dev.turboism.texture-atlas.scale-lock.veto";
 
+    /**
+     * Slot holding the synchronous {@code TextureAtlasLifecycleEvent.BeforeVeto} consult the entry
+     * runs before the host packs. A {@code true} decision returns from the entry without laying out.
+     */
+    static final String LIFECYCLE_VETO_KEY = "dev.turboism.texture-atlas.lifecycle.veto";
+
     private final String ownerInternalName;
     private final String methodName;
     private final String descriptor;
@@ -95,12 +101,13 @@ public final class TextureAtlasAutoLayoutTransformer implements TargetedClassFil
                 loader,
                 methodName,
                 descriptor,
-                delegate -> {
+                (delegate, classVersion) -> {
                     transformed[0] = true;
                     return new MethodVisitor(Opcodes.ASM9, delegate) {
                         @Override
                         public void visitCode() {
                             super.visitCode();
+                            emitLifecycleVeto();
                             final Label callback = new Label();
                             final Label nativePath = new Label();
                             final Label callbackStart = new Label();
@@ -108,7 +115,7 @@ public final class TextureAtlasAutoLayoutTransformer implements TargetedClassFil
                             final Label callbackFailure = new Label();
                             visitTryCatchBlock(callbackStart, callbackEnd, callbackFailure, "java/lang/Throwable");
                             visitLabel(callbackStart);
-                            SlotBridgeEmitter.emitGetSlot(mv, callbackKey);
+                            SlotBridgeEmitter.emitGetSlot(mv, classVersion, callbackKey);
                             visitInsn(Opcodes.DUP);
                             visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/Predicate");
                             visitJumpInsn(Opcodes.IFNE, callback);
@@ -186,13 +193,13 @@ public final class TextureAtlasAutoLayoutTransformer implements TargetedClassFil
                                     handledReturnKey.isEmpty()
                                                     && nativeBodyEntryKey.isEmpty()
                                                     && nativeCompletionKey.isEmpty()
-                                            ? maxStack
-                                            : maxStack + 3,
+                                            ? maxStack + 3
+                                            : maxStack + 4,
                                     maxLocals);
                         }
 
                         private void emitObserver(final String propertyKey) {
-                            SlotBridgeEmitter.emitGetSlot(mv, propertyKey);
+                            SlotBridgeEmitter.emitGetSlot(mv, classVersion, propertyKey);
                             final Label completionEnd = new Label();
                             visitInsn(Opcodes.DUP);
                             visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/Consumer");
@@ -212,8 +219,48 @@ public final class TextureAtlasAutoLayoutTransformer implements TargetedClassFil
                             visitLabel(completionDone);
                         }
 
+                        /**
+                         * Consults the lifecycle veto before anything else runs.
+                         *
+                         * <p>A vetoed layout returns from the entry with the host's own "not applied"
+                         * answer, so neither the plugin algorithm nor the host's own packing runs. The
+                         * consult is exception-isolated: an absent slot or a failing subscriber lets the
+                         * host proceed.
+                         */
+                        private void emitLifecycleVeto() {
+                            final Label absent = new Label();
+                            final Label allowed = new Label();
+                            final Label start = new Label();
+                            final Label end = new Label();
+                            final Label failure = new Label();
+                            final Label done = new Label();
+                            visitTryCatchBlock(start, end, failure, "java/lang/Throwable");
+                            visitLabel(start);
+                            SlotBridgeEmitter.emitTypedConsult(
+                                    mv, classVersion, LIFECYCLE_VETO_KEY, "java/util/function/Predicate", absent);
+                            visitVarInsn(Opcodes.ALOAD, 0);
+                            visitMethodInsn(
+                                    Opcodes.INVOKEINTERFACE,
+                                    "java/util/function/Predicate",
+                                    "test",
+                                    "(Ljava/lang/Object;)Z",
+                                    true);
+                            visitJumpInsn(Opcodes.IFEQ, allowed);
+                            visitInsn(Opcodes.ICONST_0);
+                            super.visitInsn(Opcodes.IRETURN);
+                            visitLabel(allowed);
+                            visitLabel(end);
+                            visitJumpInsn(Opcodes.GOTO, done);
+                            visitLabel(failure);
+                            visitInsn(Opcodes.POP);
+                            visitJumpInsn(Opcodes.GOTO, done);
+                            visitLabel(absent);
+                            visitInsn(Opcodes.POP);
+                            visitLabel(done);
+                        }
+
                         private void emitScaleLockVeto() {
-                            SlotBridgeEmitter.emitGetSlot(mv, SCALE_LOCK_VETO_KEY);
+                            SlotBridgeEmitter.emitGetSlot(mv, classVersion, SCALE_LOCK_VETO_KEY);
                             final Label absent = new Label();
                             final Label allowed = new Label();
                             visitInsn(Opcodes.DUP);

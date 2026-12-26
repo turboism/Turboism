@@ -242,6 +242,37 @@ class RuntimeTextureAtlasLayoutServiceTest {
     }
 
     @Test
+    void aLifecycleVetoLeavesTheAtlasUnchangedAndReportsVetoed() {
+        final RecordingProvider provider = new RecordingProvider(state(7));
+        final TextureAtlasLayoutCoordinator coordinator = new TextureAtlasLayoutCoordinator();
+        coordinator.connect(provider);
+        final RuntimeTextureAtlasLayoutService service = service(coordinator, permissions(), new ArrayList<>());
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final var owner = broker.admit("dev.test.texture-atlas.apply.veto");
+            broker.subscribe(
+                    owner.key(),
+                    dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent.BeforeVeto.class,
+                    event -> event.cancel("manual UV layout locked"));
+            owner.activate();
+            // The service publishes its own lifecycle states and the coordinator owns the apply
+            // serialization, so both publishers receive the session broker.
+            service.attachEventBroker(broker);
+            coordinator.attachEventBroker(broker);
+            final TextureAtlasLayoutSnapshot snapshot = service.current().orElseThrow();
+
+            final var vetoed = service.apply(snapshot.target(), plan(1, 7));
+
+            assertEquals(Optional.of(TextureAtlasLayoutFailureCode.VETOED), vetoed.failureCode());
+            assertEquals(0, provider.applyCount.get(), "a vetoed apply never reaches the provider");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     void rejectsIncompleteScaledMarginAndPaddingViolationsBeforeProviderMutation() {
         final RecordingProvider provider = new RecordingProvider(state(7));
         final TextureAtlasLayoutCoordinator coordinator = new TextureAtlasLayoutCoordinator();

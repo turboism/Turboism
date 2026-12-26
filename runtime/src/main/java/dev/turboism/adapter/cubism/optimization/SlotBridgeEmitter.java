@@ -1,9 +1,5 @@
 package dev.turboism.adapter.cubism.optimization;
 
-import dev.turboism.core.runtime.work.FatalErrors;
-import java.lang.invoke.MethodHandle;
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.MethodType;
 import org.objectweb.asm.ConstantDynamic;
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Label;
@@ -40,10 +36,7 @@ public final class SlotBridgeEmitter {
     private static final String PROPERTIES_CONDY_NAME = "turboism_properties";
     private static final String SLOT_CONDY_NAME_PREFIX = "turboism_slot_";
     private static final int CONSTANT_DYNAMIC_MIN_MAJOR_VERSION = Opcodes.V11;
-    private static final String METHOD_WRITER_SIMPLE_NAME = "MethodWriter";
-    private static final String SYMBOL_TABLE_SIMPLE_NAME = "SymbolTable";
-    private static final String SYMBOL_TABLE_FIELD = "symbolTable";
-    private static final String MAJOR_VERSION_FIELD = "majorVersion";
+    private static final int MAJOR_VERSION_MASK = 0xFFFF;
 
     private static final Handle BOOTSTRAP_INVOKE_HANDLE = new Handle(
             Opcodes.H_INVOKESTATIC, CONSTANT_BOOTSTRAPS_OWNER, INVOKE_METHOD, INVOKE_BOOTSTRAP_DESCRIPTOR, false);
@@ -74,9 +67,10 @@ public final class SlotBridgeEmitter {
      * {@code INVOKESTATIC java/lang/System.getProperties()}.</p>
      *
      * @param visitor method visitor receiving the emitted instructions
+     * @param classVersion classfile version reported to {@link org.objectweb.asm.ClassVisitor#visit}
      */
-    public static void emitGetSystemProperties(final MethodVisitor visitor) {
-        if (supportsConstantDynamic(visitor)) {
+    public static void emitGetSystemProperties(final MethodVisitor visitor, final int classVersion) {
+        if (supportsConstantDynamic(classVersion)) {
             visitor.visitLdcInsn(SYSTEM_PROPERTIES_CONDY);
             return;
         }
@@ -88,10 +82,11 @@ public final class SlotBridgeEmitter {
      * Pushes {@code System.getProperties().get(key)}: the raw slot value, or {@code null}.
      *
      * @param visitor method visitor receiving the emitted instructions
+     * @param classVersion classfile version reported to {@link org.objectweb.asm.ClassVisitor#visit}
      * @param key exact property key the bridge published its callback under
      */
-    public static void emitGetSlot(final MethodVisitor visitor, final String key) {
-        if (supportsConstantDynamic(visitor)) {
+    public static void emitGetSlot(final MethodVisitor visitor, final int classVersion, final String key) {
+        if (supportsConstantDynamic(classVersion)) {
             visitor.visitLdcInsn(new ConstantDynamic(
                     sanitizeCondyName(key),
                     OBJECT_DESCRIPTOR,
@@ -125,66 +120,8 @@ public final class SlotBridgeEmitter {
         return false;
     }
 
-    private static boolean supportsConstantDynamic(final MethodVisitor visitor) {
-        if (!ClassMajorVersionAccess.AVAILABLE) {
-            return false;
-        }
-        MethodVisitor current = visitor;
-        while (current != null) {
-            if (ClassMajorVersionAccess.METHOD_WRITER_TYPE.isInstance(current)) {
-                return ClassMajorVersionAccess.majorVersion(current) >= CONSTANT_DYNAMIC_MIN_MAJOR_VERSION;
-            }
-            current = current.getDelegate();
-        }
-        return false;
-    }
-
-    private static final class ClassMajorVersionAccess {
-
-        private static final Class<?> METHOD_WRITER_TYPE;
-        private static final MethodHandle SYMBOL_TABLE_GETTER;
-        private static final MethodHandle MAJOR_VERSION_GETTER;
-        private static final boolean AVAILABLE;
-
-        static {
-            Class<?> writerType = null;
-            MethodHandle tableGetter = null;
-            MethodHandle versionGetter = null;
-            boolean ok = false;
-            try {
-                final String asmPackage = MethodVisitor.class.getPackageName();
-                final ClassLoader asmLoader = MethodVisitor.class.getClassLoader();
-                writerType = Class.forName(asmPackage + "." + METHOD_WRITER_SIMPLE_NAME, false, asmLoader);
-                final Class<?> symbolTableType =
-                        Class.forName(asmPackage + "." + SYMBOL_TABLE_SIMPLE_NAME, false, asmLoader);
-                final MethodHandles.Lookup callerLookup = MethodHandles.lookup();
-                final MethodHandles.Lookup writerLookup = MethodHandles.privateLookupIn(writerType, callerLookup);
-                tableGetter = writerLookup
-                        .findGetter(writerType, SYMBOL_TABLE_FIELD, symbolTableType)
-                        .asType(MethodType.methodType(Object.class, Object.class));
-                final MethodHandles.Lookup tableLookup = MethodHandles.privateLookupIn(symbolTableType, callerLookup);
-                versionGetter = tableLookup
-                        .findGetter(symbolTableType, MAJOR_VERSION_FIELD, int.class)
-                        .asType(MethodType.methodType(int.class, Object.class));
-                ok = true;
-            } catch (final Throwable unavailable) {
-                FatalErrors.rethrowIfFatal(unavailable);
-            }
-            METHOD_WRITER_TYPE = writerType;
-            SYMBOL_TABLE_GETTER = tableGetter;
-            MAJOR_VERSION_GETTER = versionGetter;
-            AVAILABLE = ok;
-        }
-
-        private static int majorVersion(final MethodVisitor writer) {
-            try {
-                final Object table = (Object) SYMBOL_TABLE_GETTER.invokeExact((Object) writer);
-                return table == null ? 0 : (int) MAJOR_VERSION_GETTER.invokeExact(table);
-            } catch (final Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                return 0;
-            }
-        }
+    private static boolean supportsConstantDynamic(final int classVersion) {
+        return (classVersion & MAJOR_VERSION_MASK) >= CONSTANT_DYNAMIC_MIN_MAJOR_VERSION;
     }
 
     private static String sanitizeCondyName(final String key) {
@@ -210,11 +147,13 @@ public final class SlotBridgeEmitter {
      * still on the stack.</p>
      *
      * @param visitor method visitor receiving the emitted instructions
+     * @param classVersion classfile version reported to {@link org.objectweb.asm.ClassVisitor#visit}
      * @param key exact property key holding the callback
      * @param fallback label reached when the slot cannot serve the consult
      */
-    public static void emitPredicateConsult(final MethodVisitor visitor, final String key, final Label fallback) {
-        emitTypedConsult(visitor, key, PREDICATE_OWNER, fallback);
+    public static void emitPredicateConsult(
+            final MethodVisitor visitor, final int classVersion, final String key, final Label fallback) {
+        emitTypedConsult(visitor, classVersion, key, PREDICATE_OWNER, fallback);
     }
 
     /**
@@ -226,11 +165,13 @@ public final class SlotBridgeEmitter {
      * value still on the stack.</p>
      *
      * @param visitor method visitor receiving the emitted instructions
+     * @param classVersion classfile version reported to {@link org.objectweb.asm.ClassVisitor#visit}
      * @param key exact property key holding the callback
      * @param fallback label reached when the slot cannot serve the consult
      */
-    public static void emitFunctionConsult(final MethodVisitor visitor, final String key, final Label fallback) {
-        emitTypedConsult(visitor, key, FUNCTION_OWNER, fallback);
+    public static void emitFunctionConsult(
+            final MethodVisitor visitor, final int classVersion, final String key, final Label fallback) {
+        emitTypedConsult(visitor, classVersion, key, FUNCTION_OWNER, fallback);
     }
 
     /**
@@ -242,11 +183,13 @@ public final class SlotBridgeEmitter {
      * {@code fallback} with the raw value still on the stack.</p>
      *
      * @param visitor method visitor receiving the emitted instructions
+     * @param classVersion classfile version reported to {@link org.objectweb.asm.ClassVisitor#visit}
      * @param key exact property key holding the callback
      * @param fallback label reached when the slot cannot serve the consult
      */
-    public static void emitMethodHandleConsult(final MethodVisitor visitor, final String key, final Label fallback) {
-        emitTypedConsult(visitor, key, METHOD_HANDLE_OWNER, fallback);
+    public static void emitMethodHandleConsult(
+            final MethodVisitor visitor, final int classVersion, final String key, final Label fallback) {
+        emitTypedConsult(visitor, classVersion, key, METHOD_HANDLE_OWNER, fallback);
     }
 
     /**
@@ -273,13 +216,18 @@ public final class SlotBridgeEmitter {
      * Emits the slot lookup followed by {@code instanceof}/{@code checkcast} to {@code type}.
      *
      * @param visitor method visitor receiving the emitted instructions
+     * @param classVersion classfile version reported to {@link org.objectweb.asm.ClassVisitor#visit}
      * @param key exact property key holding the callback
      * @param type internal name of the expected callback type
      * @param fallback label reached when the slot cannot serve the consult
      */
     public static void emitTypedConsult(
-            final MethodVisitor visitor, final String key, final String type, final Label fallback) {
-        emitGetSlot(visitor, key);
+            final MethodVisitor visitor,
+            final int classVersion,
+            final String key,
+            final String type,
+            final Label fallback) {
+        emitGetSlot(visitor, classVersion, key);
         visitor.visitInsn(Opcodes.DUP);
         visitor.visitTypeInsn(Opcodes.INSTANCEOF, type);
         visitor.visitJumpInsn(Opcodes.IFEQ, fallback);

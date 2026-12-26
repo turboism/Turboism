@@ -46,6 +46,11 @@ from sdk_api_compat_java import DEPRECATED_DESCRIPTOR, decode_encoded_string
 
 SDK_PREFIX = "dev/turboism/sdk/"
 EXCLUDED_PREFIXES = ("dev/turboism/sdk/ui/window/",)
+# GeneratedSdkDispatcher.java is one class file, so its constant pool sits just under the JVM's
+# 65_535-entry ceiling (64_161 entries at the time of writing). Types that only carry live
+# host-thread editing state are therefore kept off the Python gateway surface until the generator
+# splits the dispatcher across classes; the Java SDK surface keeps them in full.
+GATEWAY_DEFERRED_PREFIXES = ("dev/turboism/sdk/cubism/animation/",)
 FORBIDDEN_DESCRIPTOR_TOKENS = (
     "Ljavax/swing/",
     "Ljava/awt/",
@@ -998,7 +1003,7 @@ def is_admitted_class(info: ClassInfo, by_name: dict[str, ClassInfo]) -> bool:
         return False
     if info.name.endswith("/package-info") or info.name.endswith("/module-info"):
         return False
-    if any(info.name.startswith(p) for p in EXCLUDED_PREFIXES):
+    if any(info.name.startswith(p) for p in EXCLUDED_PREFIXES + GATEWAY_DEFERRED_PREFIXES):
         return False
     if info.access & (ACC_SYNTHETIC | ACC_ANNOTATION):
         return False

@@ -22,6 +22,7 @@ private val inventoryConfigurations =
         "implementation",
         "compileOnly",
         "compileOnlyApi",
+        "pluginShared",
         "runtimeOnly",
         "annotationProcessor",
         "testImplementation",

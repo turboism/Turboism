@@ -102,7 +102,11 @@ val checkPluginApiFloors by
         group = "verification"
         description =
             "Fails when a plugin's turboismApi lower bound is older than the newest SDK member it links, or when the SDK surface changed inside a released base version."
-        val pluginProjects = subprojects.filter { it.path.startsWith(":plugins:") }
+        val pluginProjects = subprojects.filter {
+            it.path.startsWith(":plugins:") &&
+                it.path != ":plugins:shared" &&
+                !it.path.startsWith(":plugins:shared:")
+        }
         val sdkClasses =
             project(":sdk").extensions.getByType<SourceSetContainer>().named("main").map {
                 it.output.classesDirs

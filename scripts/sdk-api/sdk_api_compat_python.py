@@ -779,19 +779,6 @@ _COVARIANT_SAME_BASE: frozenset[str] = frozenset(
         "Generator",
     }
 )
-# Narrow, one-time annotation-correction allowlist for unreleased Python SDK
-# stubs where the code generator previously emitted an inaccurate return hint
-# (never returned at runtime and absent from the latest published release tag).
-# Keyed by (symbol, old_return_annotation, new_return_annotation).
-_ALLOWED_RETURN_TYPE_MIGRATIONS: frozenset[tuple[str, str, str]] = frozenset(
-    {
-        (
-            "turboism.cubism.backup.BackupArtifactHandle.open_stream",
-            "bytes | bytearray | memoryview",
-            "SdkInputStream",
-        ),
-    }
-)
 
 
 def _normalize_base_name(name: str) -> str:
@@ -909,8 +896,6 @@ def _return_type_compatible(old_ann: str | None, new_ann: str | None) -> bool:
 def _signature_incompatible_reason(
     old_sig: dict[str, Any],
     new_sig: dict[str, Any],
-    *,
-    symbol: str = "",
 ) -> str | None:
     """Return None if ``new_sig`` is backward-compatible with ``old_sig``, else a diagnostic reason."""
     if old_sig["is_async"] != new_sig["is_async"]:
@@ -990,10 +975,7 @@ def _signature_incompatible_reason(
 
     old_ret = old_sig["return_annotation"]
     new_ret = new_sig["return_annotation"]
-    if (
-        not _return_type_compatible(old_ret, new_ret)
-        and (symbol, old_ret, new_ret) not in _ALLOWED_RETURN_TYPE_MIGRATIONS
-    ):
+    if not _return_type_compatible(old_ret, new_ret):
         return f"return type changed incompatibly from '{old_ret}' to '{new_ret}'"
 
     return None
@@ -1026,7 +1008,7 @@ def _check_callable_overloads(
         reasons: list[str] = []
         matched = False
         for new_sig in new_sigs:
-            reason = _signature_incompatible_reason(old_sig, new_sig, symbol=symbol)
+            reason = _signature_incompatible_reason(old_sig, new_sig)
             if reason is None:
                 matched = True
                 break
