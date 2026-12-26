@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.editor.history;
 
+import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecodeResult;
+import dev.turboism.adapter.cubism.editor.history.decoder.NativeHistoryDecoderRegistry;
 import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -125,6 +127,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
     private final HistoryLifecycleEvents historyEvents;
     private final Consumer<HistoryEntryDetail> observedDetailConsumer;
     private final BooleanSupplier legacyHookDemand;
+    private final NativeHistoryDecoderRegistry standaloneDecoders = new NativeHistoryDecoderRegistry();
     private volatile StandaloneManagerObserver standaloneManagerObserver = (manager, resolver, kind) -> {};
     private volatile RuntimeEventBroker eventBroker;
     private volatile boolean observationDemand = true;
@@ -676,9 +679,7 @@ public final class NativeEditIngressSession implements AutoCloseable {
         }
         final Optional<String> label = resolveStandaloneEditLabel(activeRequest.resolver(), event);
         switch (event.operation()) {
-            case ADD_EDIT ->
-                publisher.publish(
-                        CubismOperation.UPDATE_EDITOR_UI_STATE, CubismOperationOrigin.HOST_UI, Optional.empty(), label);
+            case ADD_EDIT -> publishStandaloneAddEdit(activeRequest.resolver(), event, label);
             case UNDO ->
                 publisher.publish(CubismOperation.UNDO, CubismOperationOrigin.UNDO, Optional.empty(), Optional.empty());
             case REDO ->
@@ -690,6 +691,37 @@ public final class NativeEditIngressSession implements AutoCloseable {
                         Optional.empty(),
                         Optional.empty());
         }
+    }
+
+    private void publishStandaloneAddEdit(
+            final VerifiedMemberResolver resolver,
+            final NativeUndoManagerBridge.DrainedEvent event,
+            final Optional<String> label) {
+        if (event.edit().isPresent()) {
+            final Object edit = event.edit().orElseThrow();
+            try {
+                final NativeHistoryDecodeResult decoded =
+                        standaloneDecoders.decode(resolver, edit, label.orElse("History entry"), true);
+                final HistoryEntryDetail detail = decoded.detail().orElse(null);
+                if (detail != null) {
+                    if (detail.degradationCode()
+                            .filter("history.detail.post-state-unavailable"::equals)
+                            .isEmpty()) {
+                        EditorHistoryMetadataRegistry.registerObserved(edit, detail);
+                    }
+                    final NativeHistoryOperations.Resolution resolution = NativeHistoryOperations.resolve(detail);
+                    if (resolution.operation() != CubismOperation.EXECUTE_EDITOR_COMMAND) {
+                        publisher.publish(
+                                resolution.operation(), CubismOperationOrigin.HOST_UI, resolution.subjectId(), label);
+                        return;
+                    }
+                }
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+            }
+        }
+        publisher.publish(
+                CubismOperation.UPDATE_EDITOR_UI_STATE, CubismOperationOrigin.HOST_UI, Optional.empty(), label);
     }
 
     private void flushStandaloneObservations(
