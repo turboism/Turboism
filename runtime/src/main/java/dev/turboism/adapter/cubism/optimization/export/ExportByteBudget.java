@@ -26,9 +26,12 @@ final class ExportByteBudget {
     private static final int MIN_EDGE_EXTEND_DIMENSION = 2;
     private static final long EDGE_EXTEND_BYTES_PER_PIXEL = 7L;
     private static final long FULL_FRAME_ARGB_BYTES_PER_PIXEL = 4L;
-    private static final long DOWNSCALED_CLEAN_BYTES_PER_PIXEL = 8L;
     private static final long BAND_SCRATCH_MAX_ROWS = 66L;
     private static final long BAND_SCRATCH_BYTES_PER_PIXEL = 5L;
+    private static final long BAND_OUTPUT_BYTES_PER_PIXEL = 4L;
+    private static final long BAND_WORKING_SET_BYTES_PER_PIXEL =
+            BAND_SCRATCH_BYTES_PER_PIXEL + BAND_OUTPUT_BYTES_PER_PIXEL;
+    private static final long ENCODER_STRIP_SCRATCH_BYTES = 64L * 1024L;
 
     private final ReentrantLock lock = new ReentrantLock(true);
     private final Condition budgetChanged = lock.newCondition();
@@ -83,11 +86,11 @@ final class ExportByteBudget {
         if (extendEdgeColor) {
             return scale == SCALE_ONE ? pixels : pixels * FULL_FRAME_ARGB_BYTES_PER_PIXEL;
         }
-        final long fullFrameBytes =
-                pixels * (scale == SCALE_ONE ? FULL_FRAME_ARGB_BYTES_PER_PIXEL : DOWNSCALED_CLEAN_BYTES_PER_PIXEL);
+        final long fullFrameBytes = scale == SCALE_ONE ? 0L : pixels * FULL_FRAME_ARGB_BYTES_PER_PIXEL;
         final long bandRows = Math.min(dstH, BAND_SCRATCH_MAX_ROWS);
-        final long bandScratchBytes = bandRows * dstW * BAND_SCRATCH_BYTES_PER_PIXEL;
-        return fullFrameBytes + bandScratchBytes;
+        final long bandWorkingSetBytes = bandRows * dstW * BAND_WORKING_SET_BYTES_PER_PIXEL;
+        final long encoderOverheadBytes = (long) dstW * FULL_FRAME_ARGB_BYTES_PER_PIXEL + ENCODER_STRIP_SCRATCH_BYTES;
+        return fullFrameBytes + bandWorkingSetBytes + encoderOverheadBytes;
     }
 
     BudgetPhase newSpeculativePhase() {
