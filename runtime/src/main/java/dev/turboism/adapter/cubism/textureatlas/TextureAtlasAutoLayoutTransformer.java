@@ -101,7 +101,7 @@ public final class TextureAtlasAutoLayoutTransformer implements TargetedClassFil
                 loader,
                 methodName,
                 descriptor,
-                delegate -> {
+                (delegate, classVersion) -> {
                     transformed[0] = true;
                     return new MethodVisitor(Opcodes.ASM9, delegate) {
                         @Override
@@ -115,7 +115,7 @@ public final class TextureAtlasAutoLayoutTransformer implements TargetedClassFil
                             final Label callbackFailure = new Label();
                             visitTryCatchBlock(callbackStart, callbackEnd, callbackFailure, "java/lang/Throwable");
                             visitLabel(callbackStart);
-                            SlotBridgeEmitter.emitGetSlot(mv, callbackKey);
+                            SlotBridgeEmitter.emitGetSlot(mv, classVersion, callbackKey);
                             visitInsn(Opcodes.DUP);
                             visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/Predicate");
                             visitJumpInsn(Opcodes.IFNE, callback);
@@ -199,7 +199,7 @@ public final class TextureAtlasAutoLayoutTransformer implements TargetedClassFil
                         }
 
                         private void emitObserver(final String propertyKey) {
-                            SlotBridgeEmitter.emitGetSlot(mv, propertyKey);
+                            SlotBridgeEmitter.emitGetSlot(mv, classVersion, propertyKey);
                             final Label completionEnd = new Label();
                             visitInsn(Opcodes.DUP);
                             visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/Consumer");
@@ -237,7 +237,7 @@ public final class TextureAtlasAutoLayoutTransformer implements TargetedClassFil
                             visitTryCatchBlock(start, end, failure, "java/lang/Throwable");
                             visitLabel(start);
                             SlotBridgeEmitter.emitTypedConsult(
-                                    mv, LIFECYCLE_VETO_KEY, "java/util/function/Predicate", absent);
+                                    mv, classVersion, LIFECYCLE_VETO_KEY, "java/util/function/Predicate", absent);
                             visitVarInsn(Opcodes.ALOAD, 0);
                             visitMethodInsn(
                                     Opcodes.INVOKEINTERFACE,
@@ -260,7 +260,7 @@ public final class TextureAtlasAutoLayoutTransformer implements TargetedClassFil
                         }
 
                         private void emitScaleLockVeto() {
-                            SlotBridgeEmitter.emitGetSlot(mv, SCALE_LOCK_VETO_KEY);
+                            SlotBridgeEmitter.emitGetSlot(mv, classVersion, SCALE_LOCK_VETO_KEY);
                             final Label absent = new Label();
                             final Label allowed = new Label();
                             visitInsn(Opcodes.DUP);

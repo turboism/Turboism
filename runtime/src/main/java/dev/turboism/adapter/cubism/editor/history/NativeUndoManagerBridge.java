@@ -397,6 +397,10 @@ public final class NativeUndoManagerBridge {
         return DRAINED.get();
     }
 
+    static long unboundCount() {
+        return UNBOUND.get();
+    }
+
     static long overflowCount() {
         return OVERFLOWED.get();
     }

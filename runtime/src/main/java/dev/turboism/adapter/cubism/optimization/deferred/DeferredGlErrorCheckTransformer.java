@@ -291,6 +291,20 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
             final int[] applied = {0};
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                final int version,
+                                final int access,
+                                final String name,
+                                final String signature,
+                                final String superName,
+                                final String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, name, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 final int access,
@@ -303,6 +317,7 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
                             return method.equals(spec.method()) && descriptor.equals(spec.descriptor())
                                     ? new DeferredVisitor(
                                             original,
+                                            classVersion,
                                             spec,
                                             deferredLocal,
                                             wrapFrameScope && spec.kind() == Kind.FRAME_REPORT,
@@ -384,6 +399,7 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
     private record Handler(Label start, Label end, Label target, String type) {}
 
     private static final class DeferredVisitor extends MethodVisitor {
+        private final int classVersion;
         private final MethodSpec spec;
         private final int deferredLocal;
         private final boolean frameScope;
@@ -395,11 +411,13 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
 
         DeferredVisitor(
                 final MethodVisitor original,
+                final int classVersion,
                 final MethodSpec spec,
                 final int deferredLocal,
                 final boolean frameScope,
                 final int[] applied) {
             super(Opcodes.ASM9, original);
+            this.classVersion = classVersion;
             this.spec = spec;
             this.deferredLocal = deferredLocal;
             this.frameScope = frameScope;
@@ -441,7 +459,7 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
             // Stack: [gl]. Park it so the callback arguments order (mh, gl, ctx, z).
             super.visitVarInsn(Opcodes.ASTORE, deferredLocal);
             final Label popFastReturn = new Label(), popSlowPath = new Label(), slowPath = new Label();
-            SlotBridgeEmitter.emitGetSlot(this, OptimizationProperties.DEFERRED_GL_ERROR_ACTIVE_PROPERTY);
+            SlotBridgeEmitter.emitGetSlot(this, classVersion, OptimizationProperties.DEFERRED_GL_ERROR_ACTIVE_PROPERTY);
             super.visitInsn(Opcodes.DUP);
             super.visitTypeInsn(Opcodes.INSTANCEOF, ATOMIC_REFERENCE_OWNER);
             super.visitJumpInsn(Opcodes.IFEQ, popSlowPath);
@@ -493,7 +511,7 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
                     done = new Label();
             super.visitTryCatchBlock(start, end, failure, "java/lang/Throwable");
             super.visitLabel(start);
-            SlotBridgeEmitter.emitGetSlot(this, OptimizationProperties.DEFERRED_GL_ERROR_QUERY_PROPERTY);
+            SlotBridgeEmitter.emitGetSlot(this, classVersion, OptimizationProperties.DEFERRED_GL_ERROR_QUERY_PROPERTY);
             this.visitInsn(Opcodes.DUP);
             this.visitTypeInsn(Opcodes.INSTANCEOF, METHOD_HANDLE_OWNER);
             super.visitJumpInsn(Opcodes.IFEQ, miss);
@@ -654,7 +672,7 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
                     done = new Label();
             super.visitTryCatchBlock(start, end, failure, "java/lang/Throwable");
             super.visitLabel(start);
-            SlotBridgeEmitter.emitGetSlot(this, property);
+            SlotBridgeEmitter.emitGetSlot(this, classVersion, property);
             this.visitInsn(Opcodes.DUP);
             this.visitTypeInsn(Opcodes.INSTANCEOF, METHOD_HANDLE_OWNER);
             super.visitJumpInsn(Opcodes.IFEQ, miss);
