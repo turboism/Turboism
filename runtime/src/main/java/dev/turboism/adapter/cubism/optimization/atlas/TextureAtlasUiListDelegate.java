@@ -7,6 +7,10 @@ import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import java.lang.invoke.WrongMethodTypeException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -80,6 +84,15 @@ public final class TextureAtlasUiListDelegate {
     private static final int CASE_UNUSED_VISIBLE = 4;
     private static final int CASE_USED_SELECTED = 5;
 
+    private static final MethodType UNARY_OBJECT = MethodType.methodType(Object.class, Object.class);
+    private static final MethodType UNARY_ITERABLE = MethodType.methodType(Iterable.class, Object.class);
+    private static final MethodType UNARY_LIST = MethodType.methodType(List.class, Object.class);
+    private static final MethodType UNARY_OBJECT_ARRAY = MethodType.methodType(Object[].class, Object.class);
+    private static final MethodType UNARY_VOID = MethodType.methodType(void.class, Object.class);
+    private static final MethodType BINARY_VOID = MethodType.methodType(void.class, Object.class, Object.class);
+    private static final MethodType BINARY_BOOLEAN = MethodType.methodType(boolean.class, Object.class, Object.class);
+    private static final MethodType LIST_CTOR = MethodType.methodType(Object.class, List.class);
+
     private static final ClassValue<Optional<UiListHost>> LIST_HOSTS = new ClassValue<>() {
         @Override
         protected Optional<UiListHost> computeValue(final Class<?> listClass) {
@@ -135,13 +148,13 @@ public final class TextureAtlasUiListDelegate {
         if (hostOpt.isEmpty()) return false;
         final ConfirmMapHost host = hostOpt.get();
         try {
-            final Object textureManager = host.getTextureManager().invoke(modelSource);
-            final Iterable<?> atlases = (Iterable<?>) host.getTextureAtlases().invoke(textureManager);
+            final Object textureManager = host.getTextureManager().invokeExact(modelSource);
+            final Iterable<?> atlases = (Iterable<?>) host.getTextureAtlases().invokeExact(textureManager);
             for (final Object atlas : atlases) {
                 final Iterable<?> entries =
-                        (Iterable<?>) host.getAtlasModelImages().invoke(atlas);
+                        (Iterable<?>) host.getAtlasModelImages().invokeExact(atlas);
                 for (final Object entry : entries) {
-                    final Object guid = host.getEntryGuid().invoke(entry);
+                    final Object guid = host.getEntryGuid().invokeExact(entry);
                     if (guid == null) {
                         return false;
                     }
@@ -156,8 +169,47 @@ public final class TextureAtlasUiListDelegate {
         }
     }
 
+    private static MethodHandle unreflectMethod(final Method method, final MethodType shape)
+            throws IllegalAccessException {
+        try {
+            return MethodHandles.publicLookup().unreflect(method).asType(shape);
+        } catch (IllegalAccessException nonPublicOwner) {
+            if (!method.trySetAccessible()) {
+                throw nonPublicOwner;
+            }
+            return MethodHandles.lookup().unreflect(method).asType(shape);
+        }
+    }
+
+    private static MethodHandle unreflectGetter(final Field field, final MethodType shape)
+            throws IllegalAccessException {
+        try {
+            return MethodHandles.publicLookup().unreflectGetter(field).asType(shape);
+        } catch (IllegalAccessException nonPublicOwner) {
+            if (!field.trySetAccessible()) {
+                throw nonPublicOwner;
+            }
+            return MethodHandles.lookup().unreflectGetter(field).asType(shape);
+        }
+    }
+
+    private static MethodHandle unreflectConstructor(final Constructor<?> ctor, final MethodType shape)
+            throws IllegalAccessException {
+        try {
+            return MethodHandles.publicLookup().unreflectConstructor(ctor).asType(shape);
+        } catch (IllegalAccessException nonPublicOwner) {
+            if (!ctor.trySetAccessible()) {
+                throw nonPublicOwner;
+            }
+            return MethodHandles.lookup().unreflectConstructor(ctor).asType(shape);
+        }
+    }
+
     private record ConfirmMapHost(
-            Method getTextureManager, Method getTextureAtlases, Method getAtlasModelImages, Method getEntryGuid) {
+            MethodHandle getTextureManager,
+            MethodHandle getTextureAtlases,
+            MethodHandle getAtlasModelImages,
+            MethodHandle getEntryGuid) {
         static Optional<ConfirmMapHost> bind(final Class<?> modelSourceClass) {
             try {
                 if (!MODEL_SOURCE_CLASS.equals(modelSourceClass.getName())) {
@@ -172,45 +224,48 @@ public final class TextureAtlasUiListDelegate {
                 final Class<?> entryClass = loader.loadClass(
                         "com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas$ModelImageEntry");
                 return Optional.of(new ConfirmMapHost(
-                        getTexMgr,
-                        getAtlases,
-                        atlasClass.getMethod(METHOD_GET_ATLAS_IMAGES),
-                        entryClass.getMethod(METHOD_ENTRY_GUID)));
-            } catch (ReflectiveOperationException | LinkageError | SecurityException failure) {
+                        unreflectMethod(getTexMgr, UNARY_OBJECT),
+                        unreflectMethod(getAtlases, UNARY_ITERABLE),
+                        unreflectMethod(atlasClass.getMethod(METHOD_GET_ATLAS_IMAGES), UNARY_ITERABLE),
+                        unreflectMethod(entryClass.getMethod(METHOD_ENTRY_GUID), UNARY_OBJECT)));
+            } catch (ReflectiveOperationException
+                    | LinkageError
+                    | SecurityException
+                    | WrongMethodTypeException failure) {
                 return Optional.empty();
             }
         }
     }
 
     private record UiListHost(
-            Field taeDataModelField,
-            Field comboSelectorField,
-            Field allUsingImagesField,
-            Field listModelImageField,
-            Field filterByPartsField,
+            MethodHandle taeDataModelField,
+            MethodHandle comboSelectorField,
+            MethodHandle allUsingImagesField,
+            MethodHandle listModelImageField,
+            MethodHandle filterByPartsField,
             int[] switchMap,
-            Method getSelectedItem,
-            Method setModel,
-            Method repaint,
-            Constructor<?> listModelCtor,
-            Method itemModelImage,
-            Method modelImageGuid,
-            Method isVisibleMethod,
+            MethodHandle getSelectedItem,
+            MethodHandle setModel,
+            MethodHandle repaint,
+            MethodHandle listModelCtor,
+            MethodHandle itemModelImage,
+            MethodHandle modelImageGuid,
+            MethodHandle isVisibleMethod,
             Class<?> editLayerClass,
-            Method layerModelImage,
-            Method pagesMethod,
-            Method containerLayerMethod,
-            Method containerChildren,
-            Method layerRefGetLayer,
-            Method activePageMethod,
-            Method selectionHolderMethod,
-            Method selectionLayersMethod,
-            Method dataModelSourceMethod,
-            Method modelAllArtMeshes,
-            Method meshTexExt,
-            Method texExtModelImageInput,
-            Method modelImageInputGuid,
-            Method meshParentGuid) {
+            MethodHandle layerModelImage,
+            MethodHandle pagesMethod,
+            MethodHandle containerLayerMethod,
+            MethodHandle containerChildren,
+            MethodHandle layerRefGetLayer,
+            MethodHandle activePageMethod,
+            MethodHandle selectionHolderMethod,
+            MethodHandle selectionLayersMethod,
+            MethodHandle dataModelSourceMethod,
+            MethodHandle modelAllArtMeshes,
+            MethodHandle meshTexExt,
+            MethodHandle texExtModelImageInput,
+            MethodHandle modelImageInputGuid,
+            MethodHandle meshParentGuid) {
 
         static Optional<UiListHost> bind(final Class<?> listClass) {
             try {
@@ -257,149 +312,176 @@ public final class TextureAtlasUiListDelegate {
                 final Method selectionLayersMethod =
                         selectionHolderMethod.getReturnType().getMethod(METHOD_SELECTED_LAYERS);
 
-                Method dataModelSource = null;
-                Method allArtMeshes = null;
-                Method meshTexExt = null;
-                Method texExtInput = null;
-                Method inputGuid = null;
-                Method meshParentGuid = null;
-                if (filterPartsField != null && info.modelSourceMethodName != null) {
-                    dataModelSource = dataModelClass.getMethod(info.modelSourceMethodName);
-                    final Class<?> srcClass = dataModelSource.getReturnType();
-                    allArtMeshes = srcClass.getMethod(METHOD_ALL_ART_MESHES);
+                MethodHandle filterByPartsHandle = null;
+                MethodHandle dataModelSource = null;
+                MethodHandle allArtMeshes = null;
+                MethodHandle meshTexExt = null;
+                MethodHandle texExtInput = null;
+                MethodHandle inputGuid = null;
+                MethodHandle meshParentGuid = null;
+                if (filterPartsField != null) {
+                    if (info.modelSourceMethodName == null) {
+                        return Optional.empty();
+                    }
+                    filterByPartsHandle = unreflectGetter(filterPartsField, UNARY_LIST);
+                    final Method dataModelSourceMethod = dataModelClass.getMethod(info.modelSourceMethodName);
+                    final Class<?> srcClass = dataModelSourceMethod.getReturnType();
+                    final Method allArtMeshesMethod = srcClass.getMethod(METHOD_ALL_ART_MESHES);
                     final Class<?> artMeshClass =
                             loader.loadClass("com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshSource");
-                    meshTexExt = artMeshClass.getMethod(METHOD_TEX_INPUT_EXT);
-                    final Class<?> extClass = meshTexExt.getReturnType();
-                    texExtInput = extClass.getMethod(METHOD_MODEL_IMAGE_INPUT);
-                    final Class<?> inputClass = texExtInput.getReturnType();
-                    inputGuid = inputClass.getMethod(METHOD_ENTRY_GUID);
-                    meshParentGuid = artMeshClass.getMethod(METHOD_PARENT_GUID);
+                    final Method meshTexExtMethod = artMeshClass.getMethod(METHOD_TEX_INPUT_EXT);
+                    final Class<?> extClass = meshTexExtMethod.getReturnType();
+                    final Method texExtInputMethod = extClass.getMethod(METHOD_MODEL_IMAGE_INPUT);
+                    final Class<?> inputClass = texExtInputMethod.getReturnType();
+                    final Method inputGuidMethod = inputClass.getMethod(METHOD_ENTRY_GUID);
+                    final Method meshParentGuidMethod = artMeshClass.getMethod(METHOD_PARENT_GUID);
+
+                    dataModelSource = unreflectMethod(dataModelSourceMethod, UNARY_OBJECT);
+                    allArtMeshes = unreflectMethod(allArtMeshesMethod, UNARY_LIST);
+                    meshTexExt = unreflectMethod(meshTexExtMethod, UNARY_OBJECT);
+                    texExtInput = unreflectMethod(texExtInputMethod, UNARY_OBJECT);
+                    inputGuid = unreflectMethod(inputGuidMethod, UNARY_OBJECT);
+                    meshParentGuid = unreflectMethod(meshParentGuidMethod, UNARY_OBJECT);
                 }
 
                 return Optional.of(new UiListHost(
-                        dataModelField,
-                        comboField,
-                        allImagesField,
-                        listWidgetField,
-                        filterPartsField,
+                        unreflectGetter(dataModelField, UNARY_OBJECT),
+                        unreflectGetter(comboField, UNARY_OBJECT),
+                        unreflectGetter(allImagesField, UNARY_LIST),
+                        unreflectGetter(listWidgetField, UNARY_OBJECT),
+                        filterByPartsHandle,
                         switchMap,
-                        comboField.getType().getMethod(METHOD_GET_SELECTED_ITEM),
-                        listWidgetField.getType().getMethod(METHOD_SET_MODEL, listModelClass),
-                        listWidgetField.getType().getMethod(METHOD_REPAINT),
-                        listModelCtor,
-                        itemImage,
-                        imageGuid,
-                        listClass.getMethod(METHOD_IS_VISIBLE, itemClass),
+                        unreflectMethod(comboField.getType().getMethod(METHOD_GET_SELECTED_ITEM), UNARY_OBJECT),
+                        unreflectMethod(
+                                listWidgetField.getType().getMethod(METHOD_SET_MODEL, listModelClass), BINARY_VOID),
+                        unreflectMethod(listWidgetField.getType().getMethod(METHOD_REPAINT), UNARY_VOID),
+                        unreflectConstructor(listModelCtor, LIST_CTOR),
+                        unreflectMethod(itemImage, UNARY_OBJECT),
+                        unreflectMethod(imageGuid, UNARY_OBJECT),
+                        unreflectMethod(listClass.getMethod(METHOD_IS_VISIBLE, itemClass), BINARY_BOOLEAN),
                         editLayerClass,
-                        layerModelImage,
-                        pagesMethod,
-                        containerLayerMethod,
-                        childrenMethod,
-                        refLayerMethod,
-                        activePageMethod,
-                        selectionHolderMethod,
-                        selectionLayersMethod,
+                        unreflectMethod(layerModelImage, UNARY_OBJECT),
+                        unreflectMethod(pagesMethod, UNARY_LIST),
+                        unreflectMethod(containerLayerMethod, UNARY_OBJECT),
+                        unreflectMethod(childrenMethod, UNARY_OBJECT_ARRAY),
+                        unreflectMethod(refLayerMethod, UNARY_OBJECT),
+                        unreflectMethod(activePageMethod, UNARY_OBJECT),
+                        unreflectMethod(selectionHolderMethod, UNARY_OBJECT),
+                        unreflectMethod(selectionLayersMethod, UNARY_OBJECT_ARRAY),
                         dataModelSource,
                         allArtMeshes,
                         meshTexExt,
                         texExtInput,
                         inputGuid,
                         meshParentGuid));
-            } catch (ReflectiveOperationException | IOException | LinkageError | SecurityException failure) {
+            } catch (ReflectiveOperationException
+                    | IOException
+                    | LinkageError
+                    | SecurityException
+                    | WrongMethodTypeException failure) {
                 return Optional.empty();
             }
         }
 
-        boolean updateList(final Object listWidget) throws ReflectiveOperationException {
-            final Object selectedItem = getSelectedItem.invoke(comboSelectorField.get(listWidget));
+        boolean updateList(final Object listWidget) throws Throwable {
+            final Object combo = comboSelectorField.invokeExact(listWidget);
+            final Object selectedItem = getSelectedItem.invokeExact(combo);
             final int mode = selectedItem == null ? -1 : switchMap[((Enum<?>) selectedItem).ordinal()];
             if (mode < CASE_ALL || mode > CASE_USED_SELECTED) {
                 return false;
             }
 
-            // Verified host list-widget field stores List<Object>.
-            @SuppressWarnings("unchecked")
-            final List<Object> allItems = (List<Object>) allUsingImagesField.get(listWidget);
-            final Object dataModel = taeDataModelField.get(listWidget);
+            final List<?> allItems = (List<?>) allUsingImagesField.invokeExact(listWidget);
+            final Object dataModel = taeDataModelField.invokeExact(listWidget);
 
-            final List<Object> filteredByMode;
+            final List<?> filteredByMode;
             if (mode == CASE_ALL) {
                 filteredByMode = allItems;
             } else {
                 final Set<Object> usedImages = collectUsedModelImages(dataModel);
                 final Set<Object> selectedGuids = mode == CASE_USED_SELECTED ? collectSelectedGuids(dataModel) : null;
-                filteredByMode = new ArrayList<>(allItems.size());
+                final List<Object> modeMatches = new ArrayList<>(allItems.size());
                 for (int i = 0; i < allItems.size(); i++) {
                     final Object item = allItems.get(i);
-                    final Object img = itemModelImage.invoke(item);
+                    final Object img = itemModelImage.invokeExact(item);
                     final boolean used = usedImages.contains(img);
                     final boolean match =
                             switch (mode) {
                                 case CASE_USED -> used;
                                 case CASE_UNUSED -> !used;
-                                case CASE_UNUSED_VISIBLE -> !used && (boolean) isVisibleMethod.invoke(listWidget, item);
-                                case CASE_USED_SELECTED -> used && selectedGuids.contains(modelImageGuid.invoke(img));
+                                case CASE_UNUSED_VISIBLE ->
+                                    !used && (boolean) isVisibleMethod.invokeExact(listWidget, item);
+                                case CASE_USED_SELECTED ->
+                                    used && selectedGuids.contains(modelImageGuid.invokeExact(img));
                                 default -> false;
                             };
                     if (match) {
-                        filteredByMode.add(item);
+                        modeMatches.add(item);
                     }
                 }
+                filteredByMode = modeMatches;
             }
 
-            final List<Object> finalItems;
+            final List<?> finalItems;
             if (filterByPartsField == null) {
                 finalItems = filteredByMode;
             } else {
-                final List<?> filterParts = (List<?>) filterByPartsField.get(listWidget);
-                final Set<?> filterSet = filterParts == null ? null : new HashSet<>(filterParts);
-                final Set<Object> matchedImageGuids = collectMatchingPartImageGuids(dataModel, filterSet);
-                finalItems = new ArrayList<>(filteredByMode.size());
-                for (int i = 0; i < filteredByMode.size(); i++) {
-                    final Object item = filteredByMode.get(i);
-                    final Object guid = modelImageGuid.invoke(itemModelImage.invoke(item));
-                    if (matchedImageGuids.contains(guid)) {
-                        finalItems.add(item);
+                final List<?> filterParts = (List<?>) filterByPartsField.invokeExact(listWidget);
+                if (filterParts == null) {
+                    finalItems = filteredByMode;
+                } else if (filterParts.isEmpty()) {
+                    finalItems = List.of();
+                } else {
+                    final Set<?> filterSet = new HashSet<>(filterParts);
+                    final Set<Object> matchedImageGuids = collectMatchingPartImageGuids(dataModel, filterSet);
+                    final List<Object> partMatches = new ArrayList<>(filteredByMode.size());
+                    for (int i = 0; i < filteredByMode.size(); i++) {
+                        final Object item = filteredByMode.get(i);
+                        final Object img = itemModelImage.invokeExact(item);
+                        final Object guid = modelImageGuid.invokeExact(img);
+                        if (matchedImageGuids.contains(guid)) {
+                            partMatches.add(item);
+                        }
                     }
+                    finalItems = partMatches;
                 }
             }
 
-            final Object listModel = listModelCtor.newInstance(finalItems);
-            final Object widget = listModelImageField.get(listWidget);
-            setModel.invoke(widget, listModel);
-            repaint.invoke(widget);
+            final Object listModel = listModelCtor.invokeExact(finalItems);
+            final Object widget = listModelImageField.invokeExact(listWidget);
+            setModel.invokeExact(widget, listModel);
+            repaint.invokeExact(widget);
             return true;
         }
 
-        private Set<Object> collectUsedModelImages(final Object dataModel) throws ReflectiveOperationException {
+        private Set<Object> collectUsedModelImages(final Object dataModel) throws Throwable {
             final Set<Object> used = new HashSet<>();
-            final List<?> pages = (List<?>) pagesMethod.invoke(dataModel);
+            final List<?> pages = (List<?>) pagesMethod.invokeExact(dataModel);
             for (int i = 0; i < pages.size(); i++) {
-                final Object container = containerLayerMethod.invoke(pages.get(i));
-                final Object[] refs = (Object[]) containerChildren.invoke(container);
+                final Object container = containerLayerMethod.invokeExact(pages.get(i));
+                final Object[] refs = (Object[]) containerChildren.invokeExact(container);
                 if (refs == null) continue;
                 for (final Object ref : refs) {
-                    final Object layer = layerRefGetLayer.invoke(ref);
+                    final Object layer = layerRefGetLayer.invokeExact(ref);
                     if (editLayerClass.isInstance(layer)) {
-                        used.add(layerModelImage.invoke(layer));
+                        used.add(layerModelImage.invokeExact(layer));
                     }
                 }
             }
             return used;
         }
 
-        private Set<Object> collectSelectedGuids(final Object dataModel) throws ReflectiveOperationException {
+        private Set<Object> collectSelectedGuids(final Object dataModel) throws Throwable {
             final Set<Object> selected = new HashSet<>();
-            final Object page = activePageMethod.invoke(dataModel);
-            final Object holder = selectionHolderMethod.invoke(page);
-            final Object[] layers = (Object[]) selectionLayersMethod.invoke(holder);
+            final Object page = activePageMethod.invokeExact(dataModel);
+            final Object holder = selectionHolderMethod.invokeExact(page);
+            final Object[] layers = (Object[]) selectionLayersMethod.invokeExact(holder);
             if (layers == null) return selected;
             for (final Object layer : layers) {
                 if (editLayerClass.isInstance(layer)) {
-                    final Object modelImage = layerModelImage.invoke(layer);
+                    final Object modelImage = layerModelImage.invokeExact(layer);
                     if (modelImage != null) {
-                        selected.add(modelImageGuid.invoke(modelImage));
+                        selected.add(modelImageGuid.invokeExact(modelImage));
                     }
                 }
             }
@@ -407,19 +489,19 @@ public final class TextureAtlasUiListDelegate {
         }
 
         private Set<Object> collectMatchingPartImageGuids(final Object dataModel, final Set<?> filterSet)
-                throws ReflectiveOperationException {
+                throws Throwable {
             final Set<Object> matched = new HashSet<>();
-            final Object modelSource = dataModelSourceMethod.invoke(dataModel);
-            final List<?> allMeshes = (List<?>) modelAllArtMeshes.invoke(modelSource);
+            final Object modelSource = dataModelSourceMethod.invokeExact(dataModel);
+            final List<?> allMeshes = (List<?>) modelAllArtMeshes.invokeExact(modelSource);
             for (int i = 0; i < allMeshes.size(); i++) {
                 final Object artMesh = allMeshes.get(i);
-                final Object ext = meshTexExt.invoke(artMesh);
+                final Object ext = meshTexExt.invokeExact(artMesh);
                 if (ext == null) continue;
-                final Object input = texExtModelImageInput.invoke(ext);
+                final Object input = texExtModelImageInput.invokeExact(ext);
                 if (input == null) continue;
-                final Object imageGuid = modelImageInputGuid.invoke(input);
+                final Object imageGuid = modelImageInputGuid.invokeExact(input);
                 if (imageGuid == null) continue;
-                if (filterSet == null || filterSet.contains(meshParentGuid.invoke(artMesh))) {
+                if (filterSet.contains(meshParentGuid.invokeExact(artMesh))) {
                     matched.add(imageGuid);
                 }
             }
