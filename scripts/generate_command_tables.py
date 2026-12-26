@@ -253,6 +253,27 @@ FILE_COMMAND_ALIASES = {
         "cubism.editor-command.file.media.frame-time-set",
         "cubism.editor-command.file.media.export-frame-png",
     ),
+    "EXPORT_COLLECTED_ANIMATION": (
+        "cubism.editor-command.file.app-controller.instance",
+        "cubism.editor-command.canvas.current-view-context",
+        "cubism.editor-command.file.scene-document",
+        "cubism.editor-command.file.scene-content",
+        "cubism.editor-command.file.scene.animation",
+        "cubism.editor-command.file.animation.resource-manager",
+        "cubism.editor-command.file.animation.save-animation",
+        "cubism.editor-command.file.animation.name",
+        "cubism.editor-command.file.animation.file",
+        "cubism.editor-command.file.resource-manager.ref-list",
+        "cubism.editor-command.file.resource-data.ref",
+        "cubism.editor-command.file.resource.file-base",
+        "cubism.editor-command.file.resource.get-src-file",
+        "cubism.editor-command.file.resource.set-src-file",
+        "cubism.editor-command.file.resource.linked-guide-images",
+        "cubism.editor-command.file.resource.linked-moc3",
+        "cubism.editor-command.file.serialize.instance",
+        "cubism.editor-command.file.serialize.write-xml",
+        "cubism.editor-command.file.serialize.read-xml",
+    ),
 }
 
 ENTRY = re.compile(r"^ {4}([A-Z][A-Z0-9_]*)\((.+)\)([,;])$", re.M)

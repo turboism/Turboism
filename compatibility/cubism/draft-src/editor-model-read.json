@@ -14581,6 +14581,114 @@
         "template": 19
       }
     ],
+    "cubism.editor-model.param-ctrl-single-assessor.class": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-direction-assessor.class": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-aim-assessor.class": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-aim-assessor.create": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-aim-assessor.enable-pre-start-contact": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-aim-assessor.set-enable-pre-start-contact": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-aim-assessor.enable-post-end-contact": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-aim-assessor.set-enable-post-end-contact": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-area-assessor.class": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-area-assessor.create": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-area-assessor.enable-pre-start-contact": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-area-assessor.set-enable-pre-start-contact": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-area-assessor.enable-post-end-contact": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-area-assessor.set-enable-post-end-contact": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-target-assessor.target-track-guid": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-marker.point-color": [
+      {
+        "versions": "5.2.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-marker.select-lock": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 8
+      }
+    ],
+    "cubism.editor-model.param-ctrl-marker.set-select-lock": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 8
+      }
+    ],
     "cubism.editor-history.semantic.basic-data.target-deformer-guid": [
       {
         "versions": "5.0.00-5.3.05",
