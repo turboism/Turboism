@@ -33,13 +33,18 @@ if str(SCRIPTS_ROOT) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_ROOT))
 
 from sdk_api_compat_java import (
+    CompatPolicy,
+    CompatPolicyError,
     CompatibilityViolation,
     RetirementManifest,
     RetirementManifestError,
     check_java_compatibility,
     format_violations,
+    load_compat_policy,
     load_retirement_manifest,
+    load_reviewed_cubism_versions,
     parse_java_surface,
+    validate_compat_policy,
     validate_retirement_manifest,
 )
 from sdk_api_compat_python import (
@@ -54,6 +59,8 @@ from turboism_dev.versions import FRAMEWORK_VERSION_RE, framework_version
 
 JAVA_SURFACE_REL = "sdk/api-contracts/current.txt"
 JAVA_RETIREMENTS_REL = "sdk/api-contracts/retirements.json"
+JAVA_COMPAT_POLICY_REL = "sdk/api-contracts/compat-policy.json"
+CUBISM_REVIEWED_RELEASES_REL = "compatibility/cubism/reviewed-releases.json"
 PYTHON_SURFACE_REL = "sdk/api-contracts/python-current.json"
 PYTHON_RUNTIME_REL = "scripts/python_sdk_template/_runtime.py"
 BASE_REF_ENV = "TURBOISM_SDK_API_BASE_REF"
@@ -348,6 +355,62 @@ def cmd_check(args: argparse.Namespace) -> int:
                     )
                 )
 
+        compat_policy = CompatPolicy()
+        policy_path: Path | None = args.compat_policy
+        if policy_path is None:
+            default_policy = repo_root / JAVA_COMPAT_POLICY_REL
+            if default_policy.is_file():
+                policy_path = default_policy
+        if policy_path is not None:
+            try:
+                compat_policy = load_compat_policy(policy_path)
+            except CompatPolicyError as exc:
+                all_failures.append(
+                    (
+                        f"Java SDK compatibility policy ({policy_path.name})",
+                        [
+                            CompatibilityViolation(
+                                surface="java",
+                                code="JAVA_COMPAT_POLICY_INVALID",
+                                symbol=str(policy_path),
+                                message=str(exc),
+                                remediation=(
+                                    f"Fix the schema or entries in {JAVA_COMPAT_POLICY_REL} "
+                                    "(valid schema_version, unique symbols, required rationale)."
+                                ),
+                            )
+                        ],
+                    )
+                )
+
+        reviewed_cubism_versions: tuple[str, ...] = ()
+        reviewed_releases_path: Path | None = args.reviewed_releases
+        if reviewed_releases_path is None:
+            default_reviewed = repo_root / CUBISM_REVIEWED_RELEASES_REL
+            if default_reviewed.is_file():
+                reviewed_releases_path = default_reviewed
+        if reviewed_releases_path is not None:
+            try:
+                reviewed_cubism_versions = load_reviewed_cubism_versions(reviewed_releases_path)
+            except CompatPolicyError as exc:
+                all_failures.append(
+                    (
+                        f"Cubism reviewed releases ({reviewed_releases_path.name})",
+                        [
+                            CompatibilityViolation(
+                                surface="java",
+                                code="JAVA_COMPAT_POLICY_INVALID",
+                                symbol=str(reviewed_releases_path),
+                                message=str(exc),
+                                remediation=(
+                                    f"Fix {CUBISM_REVIEWED_RELEASES_REL} so it conforms to "
+                                    "turboism.reviewed-releases/v1 with unique well-formed versions."
+                                ),
+                            )
+                        ],
+                    )
+                )
+
         current_java = parse_java_surface(args.java_current.read_text(encoding="utf-8"))
         java_baselines = _resolve_java_baselines(
             repo_root,
@@ -375,6 +438,14 @@ def cmd_check(args: argparse.Namespace) -> int:
         if manifest_violations:
             all_failures.append(("Java SDK retirement manifest", manifest_violations))
 
+        policy_violations = validate_compat_policy(
+            compat_policy,
+            current_java,
+            baselines=[surface for _lbl, surface, _version in parsed_java_baselines],
+        )
+        if policy_violations:
+            all_failures.append(("Java SDK compatibility policy", policy_violations))
+
         plugins_dir = repo_root / "plugins"
         resolved_plugins_dir = plugins_dir if plugins_dir.is_dir() else None
         for label, baseline_java, baseline_version in parsed_java_baselines:
@@ -386,6 +457,8 @@ def cmd_check(args: argparse.Namespace) -> int:
                 baseline_version=baseline_version,
                 retirements=retirements,
                 plugins_dir=resolved_plugins_dir,
+                compat_policy=compat_policy,
+                reviewed_cubism_versions=reviewed_cubism_versions,
             )
             if violations:
                 all_failures.append((f"Java SDK vs {label}", violations))
@@ -430,6 +503,8 @@ def cmd_check(args: argparse.Namespace) -> int:
             "\nTo preserve backward compatibility for third-party plugins:\n"
             "  - Keep removed/renamed Java APIs as @Deprecated delegating shims/overloads.\n"
             "  - Add 'default' implementations for new methods on existing non-sealed Java interfaces.\n"
+            "  - Preserve @CubismEditor supported version ranges on existing public types/methods.\n"
+            "  - Do not add new permitted subclasses to closed sealed types unless registered in sdk/api-contracts/compat-policy.json.\n"
             "  - Keep removed/renamed Python exports/callables as deprecated wrappers (warnings.warn(..., DeprecationWarning))\n"
             "    and give any newly added Python parameters default values.",
             file=sys.stderr,
@@ -493,6 +568,18 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         default=None,
         help="Optional Java SDK retirement manifest (defaults to <repo-root>/sdk/api-contracts/retirements.json)",
+    )
+    check.add_argument(
+        "--compat-policy",
+        type=Path,
+        default=None,
+        help="Optional Java SDK compatibility policy JSON (defaults to <repo-root>/sdk/api-contracts/compat-policy.json)",
+    )
+    check.add_argument(
+        "--reviewed-releases",
+        type=Path,
+        default=None,
+        help="Optional Cubism reviewed releases JSON (defaults to <repo-root>/compatibility/cubism/reviewed-releases.json)",
     )
     check.add_argument("--base-ref", default="", help="Optional git base ref (e.g. PR base SHA)")
     check.add_argument(
