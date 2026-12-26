@@ -5,9 +5,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import dev.turboism.runtime.json.RuntimeJson;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -16,7 +21,9 @@ import java.util.jar.JarFile;
 import java.util.regex.Pattern;
 
 /**
- * Reads the optional {@code META-INF/turboism/cubism-versions.json} sidecar once.
+ * Reads the optional Cubism Editor version sidecar ({@code META-INF/turboism/cubism-versions.json}
+ * in Java plugin JARs or {@code cubism-versions.json} at the root of Python plugin directories
+ * and ZIP archives) once.
  *
  * <p>The sidecar is the only place a plugin states which Cubism Editor versions it
  * supports. Discovery, the update gate and the installed-metadata view all read the
@@ -29,8 +36,11 @@ public final class CubismVersionSidecar {
     /** Bounded read: larger sidecars are malformed rather than truncated. */
     public static final int MAX_SIDECAR_BYTES = 64 * 1024;
 
-    /** Sidecar entry name inside the plugin archive. */
+    /** Sidecar entry name inside a Java plugin JAR archive. */
     public static final String ENTRY = "META-INF/turboism/cubism-versions.json";
+
+    /** Sidecar file name at the root of a Python plugin directory or ZIP archive. */
+    public static final String PYTHON_ENTRY = "cubism-versions.json";
 
     private static final String FORMAT = "turboism.plugin-cubism-versions/v1";
     private static final int MAX_VERSIONS = 256;
@@ -62,6 +72,81 @@ public final class CubismVersionSidecar {
             return read(source.readNBytes(MAX_SIDECAR_BYTES + 1), pluginId);
         } catch (IOException unreadable) {
             return new Read.Malformed("CUBISM_SIDECAR_UNREADABLE", "entry bytes could not be read from the archive");
+        }
+    }
+
+    /**
+     * Reads the optional root {@value #PYTHON_ENTRY} sidecar from an installed Python plugin
+     * directory confined within {@code confinementRoot}.
+     *
+     * <p>Symbolic links, Windows reparse points, non-regular files, and paths escaping
+     * {@code confinementRoot} are rejected as {@link Read.Malformed} rather than followed or
+     * silently treated as absent. Reads are bounded to {@link #MAX_SIDECAR_BYTES} and delegated
+     * to {@link #read(byte[], String)} so Python and Java plugins share one schema policy.</p>
+     *
+     * @param confinementRoot confined plugins root directory that must enclose {@code pluginDir}
+     * @param pluginDir Python plugin root directory
+     * @param pluginId descriptor id the sidecar's {@code plugin} field must equal
+     * @return the sidecar verdict, never {@code null}
+     */
+    public static Read read(final Path confinementRoot, final Path pluginDir, final String pluginId) {
+        Objects.requireNonNull(confinementRoot, "confinementRoot");
+        Objects.requireNonNull(pluginDir, "pluginDir");
+        final Path root = confinementRoot.toAbsolutePath().normalize();
+        final Path dir = pluginDir.toAbsolutePath().normalize();
+        if (!dir.startsWith(root) || !pathHasNoLinks(root, dir)) {
+            return new Read.Malformed(
+                    "CUBISM_SIDECAR_UNREADABLE", "plugin directory escapes confinement root or traverses a symlink");
+        }
+        final Path sidecarPath = dir.resolve(PYTHON_ENTRY).normalize();
+        if (!sidecarPath.startsWith(dir)) {
+            return new Read.Malformed("CUBISM_SIDECAR_UNREADABLE", "sidecar path escapes plugin directory");
+        }
+        if (!Files.exists(sidecarPath, LinkOption.NOFOLLOW_LINKS)) {
+            return new Read.Absent();
+        }
+        if (Files.isSymbolicLink(sidecarPath) || isWindowsReparsePoint(sidecarPath) || !isRegularFile(sidecarPath)) {
+            return new Read.Malformed(
+                    "CUBISM_SIDECAR_UNREADABLE", "sidecar must be a regular file without symbolic links");
+        }
+        try (InputStream source = Files.newInputStream(sidecarPath, LinkOption.NOFOLLOW_LINKS)) {
+            return read(source.readNBytes(MAX_SIDECAR_BYTES + 1), pluginId);
+        } catch (IOException unreadable) {
+            return new Read.Malformed("CUBISM_SIDECAR_UNREADABLE", "sidecar file could not be read");
+        }
+    }
+
+    private static boolean isRegularFile(final Path path) {
+        try {
+            return Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
+                    .isRegularFile();
+        } catch (IOException | RuntimeException unavailable) {
+            return false;
+        }
+    }
+
+    private static boolean pathHasNoLinks(final Path root, final Path target) {
+        final Path normalized = target.toAbsolutePath().normalize();
+        if (!normalized.startsWith(root)) {
+            return false;
+        }
+        for (Path current = normalized; current != null; current = current.getParent()) {
+            if (Files.isSymbolicLink(current) || isWindowsReparsePoint(current)) {
+                return false;
+            }
+            if (current.equals(root)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isWindowsReparsePoint(final Path path) {
+        try {
+            return Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS)
+                    .isOther();
+        } catch (UnsupportedOperationException | IllegalArgumentException | IOException unavailable) {
+            return System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win");
         }
     }
 

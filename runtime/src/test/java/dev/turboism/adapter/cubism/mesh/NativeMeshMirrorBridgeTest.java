@@ -278,6 +278,70 @@ final class NativeMeshMirrorBridgeTest {
                         original, new State("HORIZONTAL", 25.0f), new Point(120.0f, 30.0f)));
     }
 
+    @Test
+    void legacyAxisOverrideActiveReflectsEnabledAngleAndHandleState() {
+        assertFalse(NativeMeshMirrorBridge.isLegacyAxisOverrideActive());
+
+        final RuntimeMeshMirrorAxisService disabledAxis = new RuntimeMeshMirrorAxisService();
+        disabledAxis.setCurrentAngleDegrees(30.0f);
+        final RuntimeMeshEditUiService disabledUi = new RuntimeMeshEditUiService();
+        disabledUi.contributeMirrorAxisAngleControl(angleControl());
+        NativeMeshMirrorBridge.install(disabledAxis, disabledUi, false);
+        NativeMeshMirrorBridge.attachControl(new javax.swing.JPanel(), new Panel(200.0f, 100.0f));
+        assertFalse(NativeMeshMirrorBridge.isLegacyAxisOverrideActive());
+        NativeMeshMirrorBridge.uninstall();
+
+        final RuntimeMeshMirrorAxisService axis = new RuntimeMeshMirrorAxisService();
+        final RuntimeMeshEditUiService ui = new RuntimeMeshEditUiService();
+        NativeMeshMirrorBridge.install(axis, ui, true);
+        assertFalse(NativeMeshMirrorBridge.isLegacyAxisOverrideActive());
+
+        ui.contributeMirrorAxisAngleControl(angleControl());
+        // No panel attached yet -> handles are not active at 0°.
+        assertFalse(NativeMeshMirrorBridge.isLegacyAxisOverrideActive());
+
+        NativeMeshMirrorBridge.attachControl(new javax.swing.JPanel(), new Panel(200.0f, 100.0f));
+        assertTrue(NativeMeshMirrorBridge.isLegacyAxisOverrideActive());
+
+        NativeMeshMirrorBridge.clearHostContext();
+        assertFalse(NativeMeshMirrorBridge.isLegacyAxisOverrideActive());
+
+        axis.setCurrentAngleDegrees(15.0f);
+        assertTrue(NativeMeshMirrorBridge.isLegacyAxisOverrideActive());
+        axis.setCurrentAngleDegrees(0.0f);
+        assertFalse(NativeMeshMirrorBridge.isLegacyAxisOverrideActive());
+    }
+
+    @Test
+    void adjustFailsClosedWhenVectorTypeLacksFloatFloatConstructor() {
+        final RuntimeMeshMirrorAxisService axis = new RuntimeMeshMirrorAxisService();
+        axis.setCurrentAngleDegrees(45.0f);
+        axis.observeAxis(0.0f, true, 0.0f, 0.0f);
+        NativeMeshMirrorBridge.install(axis, new RuntimeMeshEditUiService());
+
+        final NoCtorVector original = new NoCtorVector("tag", 1.0f, 2.0f);
+        assertSame(original, NativeMeshMirrorBridge.adjustPoint(original, new State("VERTICAL", 0.0f), original));
+        assertSame(original, NativeMeshMirrorBridge.adjustAxisPoint(original, new State("VERTICAL", 0.0f), original));
+    }
+
+    public static final class NoCtorVector {
+        private final float x;
+        private final float y;
+
+        NoCtorVector(final String ignored, final float x, final float y) {
+            this.x = x;
+            this.y = y;
+        }
+
+        public float getX() {
+            return x;
+        }
+
+        public float getY() {
+            return y;
+        }
+    }
+
     private static void assertProjectedX(final Panel panel, final float expected) {
         final Point projected = (Point) NativeMeshMirrorBridge.adjustAxisPoint(
                 new Point(9.0f, 9.0f), new State("HORIZONTAL", 25.0f), new Point(expected + 20.0f, 30.0f));

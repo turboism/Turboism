@@ -56,14 +56,29 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
     public static final String ENABLE_PROPERTY = "turboism.optimization.mesaGlThread";
 
     private static volatile boolean configuredDefault = true;
+    private static volatile boolean resolvedEnabled = computeEnabled();
 
     /**
-     * Updates the resolved startup default used when {@link #ENABLE_PROPERTY} is unset.
+     * Updates the resolved startup default used when {@link #ENABLE_PROPERTY} is unset and
+     * refreshes the cached activation state.
      *
      * @param enabled resolved configuration preference
      */
     public static void setConfiguredDefault(final boolean enabled) {
         configuredDefault = enabled;
+        refreshEnabled();
+    }
+
+    /**
+     * Re-evaluates {@link #ENABLE_PROPERTY} against {@code configuredDefault} and updates the
+     * cached activation flag read on the per-frame render hot path.
+     *
+     * @return updated activation state
+     */
+    public static boolean refreshEnabled() {
+        final boolean enabled = computeEnabled();
+        resolvedEnabled = enabled;
+        return enabled;
     }
 
     /**
@@ -72,6 +87,19 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
      * @return {@code true} when enabled
      */
     public static boolean enabledByPreference() {
+        return computeEnabled();
+    }
+
+    /**
+     * Returns the cached preference flag without querying {@link System#getProperty(String)}.
+     *
+     * @return cached activation state
+     */
+    public static boolean isEnabledCached() {
+        return resolvedEnabled;
+    }
+
+    private static boolean computeEnabled() {
         final String explicit = System.getProperty(ENABLE_PROPERTY);
         return explicit == null ? configuredDefault : Boolean.parseBoolean(explicit);
     }
