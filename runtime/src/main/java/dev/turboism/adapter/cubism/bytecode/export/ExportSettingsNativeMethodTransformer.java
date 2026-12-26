@@ -4,6 +4,7 @@ import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.profile.CubismExportHostProfile;
 import dev.turboism.internal.Requirements;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
@@ -44,6 +45,10 @@ import org.objectweb.asm.Opcodes;
  * the bridge marker (idempotent retransformation), leaves the class bytes unchanged.</p>
  */
 public final class ExportSettingsNativeMethodTransformer implements ClassFileTransformer {
+
+    @SuppressWarnings("unused")
+    private static final BytecodeContractTable.BytecodeContract CONTRACT =
+            BytecodeContractTable.load("export-settings");
 
     private final String ownerInternalName;
     private final String attachMethodName;

@@ -4,6 +4,7 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.security.ProtectionDomain;
 import java.util.Objects;
 import java.util.Set;
@@ -27,6 +28,10 @@ import org.objectweb.asm.Opcodes;
  * repaints the label immediately after a real integer step so heavy models still preview live.</p>
  */
 public final class SlidableIntDragTransformer implements TargetedClassFileTransformer {
+
+    @SuppressWarnings("unused")
+    private static final BytecodeContractTable.BytecodeContract CONTRACT =
+            BytecodeContractTable.load("slidable-int-drag");
 
     static final String BASE_FIELD_OWNER = hostSymbol("baseFieldOwner");
 

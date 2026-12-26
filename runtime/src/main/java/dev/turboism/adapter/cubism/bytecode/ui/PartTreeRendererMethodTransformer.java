@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.bytecode.ui;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.internal.Requirements;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
@@ -13,6 +14,9 @@ import org.objectweb.asm.Opcodes;
 
 /** Exact-selector transformer for native Part-tree renderer returns. */
 public final class PartTreeRendererMethodTransformer implements ClassFileTransformer {
+    @SuppressWarnings("unused")
+    private static final BytecodeContractTable.BytecodeContract CONTRACT =
+            BytecodeContractTable.load("part-tree-renderer");
     private static final String BRIDGE = "dev/turboism/ui/appearance/control/NativePartTreeAppearanceBridge";
     private final String owner;
     private final String method;

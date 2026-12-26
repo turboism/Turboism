@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.bytecode.ui;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.internal.Requirements;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
@@ -14,6 +15,9 @@ import org.objectweb.asm.Opcodes;
 
 /** Hooks exact parameter-row constructor and selection normal returns. */
 public final class ParameterRowMethodTransformer implements ClassFileTransformer {
+    @SuppressWarnings("unused")
+    private static final BytecodeContractTable.BytecodeContract CONTRACT =
+            BytecodeContractTable.load("parameter-row-appearance");
     private static final String BRIDGE = "dev/turboism/ui/appearance/control/NativeParameterAppearanceBridge";
     private final String owner;
     private final Set<MethodSelector> methods;

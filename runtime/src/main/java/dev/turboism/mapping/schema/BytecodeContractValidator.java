@@ -34,12 +34,38 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
             "descriptor",
             "supportedSince",
             "supportedRange",
+            "requiredAccess",
+            "forbiddenAccess",
+            "referencedFields",
+            "referencedCallees",
             "hostSlots",
             "scratchSlots",
             "expectedShape",
             "overrides");
-    private static final Set<String> ALLOWED_OVERRIDE_FIELDS =
-            Set.of("owner", "method", "descriptor", "hostSlots", "scratchSlots", "expectedShape");
+    private static final Set<String> ALLOWED_OVERRIDE_FIELDS = Set.of(
+            "owner",
+            "method",
+            "descriptor",
+            "requiredAccess",
+            "forbiddenAccess",
+            "referencedFields",
+            "referencedCallees",
+            "hostSlots",
+            "scratchSlots",
+            "expectedShape");
+    private static final Set<String> ALLOWED_ACCESS_FLAGS = Set.of(
+            "public",
+            "private",
+            "protected",
+            "static",
+            "final",
+            "synchronized",
+            "bridge",
+            "synthetic",
+            "abstract",
+            "native");
+    private static final Set<String> ALLOWED_REFERENCED_FIELD_KEYS = Set.of("owner", "name", "descriptor");
+    private static final Set<String> ALLOWED_REFERENCED_CALLEE_KEYS = Set.of("owner", "method", "descriptor");
     private static final Set<String> ALLOWED_SCRATCH_FIELDS = Set.of("budget", "safetyMargin", "names", "slotGroups");
     private static final Pattern CONTRACT_ID_PATTERN = Pattern.compile("[a-z0-9][a-z0-9._-]*");
     private static final Pattern VERSION_PATTERN = Pattern.compile("\\d+\\.\\d+\\.\\d+");
@@ -316,6 +342,38 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
             validateOptionalVersionBoundaries(node, path, errors, source);
         }
 
+        final Set<String> requiredAccess = validateAccessFlags(
+                node.get("requiredAccess"), path + ".requiredAccess", errors, source);
+        final Set<String> forbiddenAccess = validateAccessFlags(
+                node.get("forbiddenAccess"), path + ".forbiddenAccess", errors, source);
+        for (final String flag : requiredAccess) {
+            if (forbiddenAccess.contains(flag)) {
+                errors.add(error(
+                        "BYTECODE_CONTRACT_BAD_ACCESS",
+                        "Access flag '" + flag + "' cannot be both required and forbidden",
+                        path + ".requiredAccess",
+                        source));
+            }
+        }
+        if (node.has("referencedFields") && !node.get("referencedFields").isNull()) {
+            validateReferencedMembers(
+                    node.get("referencedFields"),
+                    path + ".referencedFields",
+                    "name",
+                    ALLOWED_REFERENCED_FIELD_KEYS,
+                    errors,
+                    source);
+        }
+        if (node.has("referencedCallees") && !node.get("referencedCallees").isNull()) {
+            validateReferencedMembers(
+                    node.get("referencedCallees"),
+                    path + ".referencedCallees",
+                    "method",
+                    ALLOWED_REFERENCED_CALLEE_KEYS,
+                    errors,
+                    source);
+        }
+
         if (node.has("hostSlots") && !node.get("hostSlots").isNull()) {
             validateHostSlots(node.get("hostSlots"), path + ".hostSlots", errors, source);
         }
@@ -424,6 +482,84 @@ public final class BytecodeContractValidator extends AbstractJsonValidator {
                     field + " catalog alias reference must match @<catalogAlias>: " + value,
                     path + "." + field,
                     source));
+        }
+    }
+
+    private Set<String> validateAccessFlags(
+            final JsonNode node, final String path, final List<SchemaValidationError> errors, final String source) {
+        if (node == null || node.isNull()) {
+            return Set.of();
+        }
+        if (!node.isArray() || node.isEmpty()) {
+            errors.add(error(
+                    "BYTECODE_CONTRACT_BAD_ACCESS",
+                    "Access flags must be a non-empty array of JVM modifier names",
+                    path,
+                    source));
+            return Set.of();
+        }
+        final Set<String> seen = new LinkedHashSet<>();
+        for (int i = 0; i < node.size(); i++) {
+            final JsonNode item = node.get(i);
+            if (!item.isTextual() || !ALLOWED_ACCESS_FLAGS.contains(item.asText())) {
+                errors.add(error(
+                        "BYTECODE_CONTRACT_BAD_ACCESS",
+                        "Unsupported JVM access flag: " + item,
+                        path + "[" + i + "]",
+                        source));
+                continue;
+            }
+            if (!seen.add(item.asText())) {
+                errors.add(error(
+                        "BYTECODE_CONTRACT_BAD_ACCESS",
+                        "Duplicate JVM access flag: " + item.asText(),
+                        path + "[" + i + "]",
+                        source));
+            }
+        }
+        return seen;
+    }
+
+    private void validateReferencedMembers(
+            final JsonNode node,
+            final String path,
+            final String memberField,
+            final Set<String> allowedKeys,
+            final List<SchemaValidationError> errors,
+            final String source) {
+        if (!node.isArray()) {
+            errors.add(error(
+                    "BYTECODE_CONTRACT_BAD_MEMBER_REF", path + " must be a JSON array", path, source));
+            return;
+        }
+        for (int i = 0; i < node.size(); i++) {
+            final JsonNode item = node.get(i);
+            final String itemPath = path + "[" + i + "]";
+            if (item == null || !item.isObject()) {
+                errors.add(error(
+                        "BYTECODE_CONTRACT_BAD_MEMBER_REF",
+                        "Referenced member entry must be a JSON object",
+                        itemPath,
+                        source));
+                continue;
+            }
+            final Iterator<Map.Entry<String, JsonNode>> fields = item.fields();
+            while (fields.hasNext()) {
+                final Map.Entry<String, JsonNode> field = fields.next();
+                if (!allowedKeys.contains(field.getKey())) {
+                    errors.add(error(
+                            "BYTECODE_CONTRACT_UNKNOWN_FIELD",
+                            "Unknown referenced member field: " + field.getKey(),
+                            itemPath + "." + field.getKey(),
+                            source));
+                }
+            }
+            requireNonBlankMethodString(item, "owner", itemPath, errors, source);
+            requireNonBlankMethodString(item, memberField, itemPath, errors, source);
+            requireNonBlankMethodString(item, "descriptor", itemPath, errors, source);
+            validateReferenceSyntaxIfPresent(item, "owner", itemPath, errors, source);
+            validateReferenceSyntaxIfPresent(item, memberField, itemPath, errors, source);
+            validateReferenceSyntaxIfPresent(item, "descriptor", itemPath, errors, source);
         }
     }
 

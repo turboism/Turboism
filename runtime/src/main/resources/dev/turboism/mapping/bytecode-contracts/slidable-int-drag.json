@@ -1,0 +1,61 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "slidable-int-drag",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
+  "methods": {
+    "mouseDragged": {
+      "owner": "com/live2d/ui/control/a/a/h",
+      "method": "mouseDragged",
+      "descriptor": "(Ljava/awt/event/MouseEvent;)V",
+      "requiredAccess": [
+        "public"
+      ],
+      "forbiddenAccess": [
+        "static",
+        "abstract",
+        "native"
+      ],
+      "referencedFields": [
+        {
+          "owner": "com/live2d/ui/control/a/a/h",
+          "name": "a",
+          "descriptor": "Lcom/live2d/ui/control/a/a/b;"
+        }
+      ],
+      "referencedCallees": [
+        {
+          "owner": "com/live2d/ui/control/a/a/b",
+          "method": "d",
+          "descriptor": "(F)F"
+        },
+        {
+          "owner": "com/live2d/ui/control/a/a/b",
+          "method": "a",
+          "descriptor": "(FZZ)V"
+        }
+      ],
+      "overrides": {
+        "5.0.00..5.0.04": {
+          "owner": "com/live2d/ui/control/a/a/g",
+          "referencedFields": [
+            {
+              "owner": "com/live2d/ui/control/a/a/g",
+              "name": "a",
+              "descriptor": "Lcom/live2d/ui/control/a/a/b;"
+            }
+          ]
+        }
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.bytecode.ui.SlidableIntDragTransformer",
+    "description": "Reviewed CSlidableInt mouseDragged repair contract across Cubism 5.0.00-5.3.05."
+  }
+}

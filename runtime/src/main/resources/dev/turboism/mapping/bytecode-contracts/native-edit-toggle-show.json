@@ -1,0 +1,37 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "native-edit-toggle-show",
+  "status": "VERIFIED",
+  "cubismVersion": "5.1-5.3",
+  "methods": {
+    "dialogBuild": {
+      "supportedSince": "5.1.00",
+      "owner": "com/live2d/cubism/doc/webSocket/y",
+      "method": "b",
+      "descriptor": "(Lcom/live2d/ui/window/V;)V",
+      "requiredAccess": [
+        "private",
+        "final"
+      ],
+      "forbiddenAccess": [
+        "static",
+        "abstract",
+        "native"
+      ],
+      "overrides": {
+        "5.1.00..5.2.03": {
+          "descriptor": "(Lcom/live2d/ui/window/X;)V"
+        }
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.integration.NativeEditToggleShowTransformer",
+    "description": "Reviewed native Edit API toggle dialog-build contract across Cubism 5.1.00-5.3.05."
+  }
+}

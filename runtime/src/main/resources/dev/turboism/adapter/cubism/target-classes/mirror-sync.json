@@ -1,0 +1,25 @@
+{
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "default": [
+    "com/live2d/cubism/doc/model/CModelSource",
+    "com/live2d/cubism/doc/ACEditMode",
+    "com/live2d/undo/CUndoManager"
+  ],
+  "values": {
+    "default": {
+      "modelSourceOwner": "com/live2d/cubism/doc/model/CModelSource",
+      "editModeOwner": "com/live2d/cubism/doc/ACEditMode",
+      "undoManagerOwner": "com/live2d/undo/CUndoManager",
+      "updateMethod": "updateModelInstances",
+      "updateDesc": "()V",
+      "beginEditMethod": "beginEdit",
+      "beginEditDesc": "(Ljava/lang/String;)Lcom/live2d/undo/GroupUndo;",
+      "endEditMethod": "endEdit",
+      "endEditDesc": "(ZLkotlin/jvm/functions/Function1;)Z",
+      "undoMethod": "undo",
+      "redoMethod": "redo",
+      "voidDesc": "()V"
+    }
+  }
+}

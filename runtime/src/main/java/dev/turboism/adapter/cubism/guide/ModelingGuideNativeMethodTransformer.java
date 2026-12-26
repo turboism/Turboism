@@ -4,6 +4,7 @@ import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -20,6 +21,10 @@ import org.objectweb.asm.Type;
 
 /** Exact-selector transformer for native modeling-guide draw, snap and drag hooks. */
 public final class ModelingGuideNativeMethodTransformer implements ClassFileTransformer {
+
+    @SuppressWarnings("unused")
+    private static final BytecodeContractTable.BytecodeContract CONTRACT =
+            BytecodeContractTable.load("modeling-guide");
 
     private static final String BRIDGE = "dev/turboism/adapter/cubism/guide/NativeModelingGuideBridge";
     private static final String SETTINGS_ANGLE_COLUMN = "dev/turboism/adapter/cubism/guide/GuideSettingsAngleColumn";

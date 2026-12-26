@@ -7,6 +7,7 @@ import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.security.ProtectionDomain;
 import java.util.Set;
 import org.objectweb.asm.ClassVisitor;
@@ -37,6 +38,10 @@ import org.objectweb.asm.Opcodes;
  * a static or public replacement is refused). Anything else is returned untransformed.</p>
  */
 public final class NativeEditToggleShowTransformer implements ModuleClassFileTransformer, TargetedClassFileTransformer {
+
+    @SuppressWarnings("unused")
+    private static final BytecodeContractTable.BytecodeContract CONTRACT =
+            BytecodeContractTable.load("native-edit-toggle-show");
 
     /** What the transformer concluded, for diagnostics and tests. */
     public enum Outcome {

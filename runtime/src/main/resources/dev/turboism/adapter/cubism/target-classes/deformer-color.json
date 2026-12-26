@@ -1,0 +1,56 @@
+{
+  "format": "turboism.host-table/v2",
+  "schemaVersion": 2,
+  "default": [
+    "com/live2d/cubism/doc/model/deformer/warp/WarpDeformer_Draw",
+    "com/live2d/cubism/doc/model/deformer/rotation/RotationDeformer_DrawNormal",
+    "com/live2d/cubism/doc/model/deformer/rotation/RotationDeformer_DrawBone"
+  ],
+  "values": {
+    "default": {
+      "warpOwner": "com/live2d/cubism/doc/model/deformer/warp/WarpDeformer_Draw",
+      "normalOwner": "com/live2d/cubism/doc/model/deformer/rotation/RotationDeformer_DrawNormal",
+      "boneOwner": "com/live2d/cubism/doc/model/deformer/rotation/RotationDeformer_DrawBone",
+      "colorOwner": "com/live2d/type/CColor",
+      "colorType": "Lcom/live2d/type/CColor;",
+      "rgbaDesc": "(FFFF)V",
+      "premultiplyMethod": "toPremultiplied$default",
+      "premultiplyDesc": "(Lcom/live2d/type/CColor;FFFFILjava/lang/Object;)Lcom/live2d/type/CColor;",
+      "boneColorMethod": "update_exe$getColor",
+      "boneColorDesc": "(Lcom/live2d/cubism/doc/model/deformer/rotation/RotationDeformer_DrawBone;ZZFLcom/live2d/type/CColor;F)Lcom/live2d/type/CColor;",
+      "majorLinesMethod": "drawMajorLines",
+      "detailLinesMethod": "drawDetailLines",
+      "lineDesc": "([FIILcom/live2d/type/CColor;Z)V",
+      "pointMethod": "drawNormalPoint",
+      "pointDesc": "(ZZ[FLcom/live2d/type/CColor;)V",
+      "cornerMethod": "drawCornerTriangle",
+      "cornerDesc": "([FIIFFLcom/live2d/type/CColor;)V",
+      "selectedPointMethod": "drawSelectedPoint$lambda$29$lambda$28$setColor",
+      "selectedPointDesc": "([FIFFFF)V",
+      "bezierMethod": "drawBezier",
+      "bezierDesc": "(Lcom/live2d/graphics3d/sceneGraph/GSceneGraph;Lcom/live2d/graphics3d/a/d;ZZIII)V",
+      "bezierCtrlMethod": "drawBezier$lambda$38$lambda$37$drawCtrl",
+      "bezierCtrlDesc": "(Lcom/live2d/graphics3d/a/d;Lcom/live2d/type/CColor;Lcom/live2d/cubism/doc/model/deformer/warp/bezier/CBezierPt;Lcom/live2d/graphics3d/type/GVector2;)V",
+      "bezierPointDesc": "(FFFLcom/live2d/type/CColor;F)V",
+      "bezierLineDesc": "(Lcom/live2d/graphics3d/type/GVector2;Lcom/live2d/graphics3d/type/GVector2;Lcom/live2d/type/CColor;FF)V",
+      "normalUpdateMethod": "update",
+      "normalUpdateDesc": "(ZZZZZ)V",
+      "boneUpdateMethod": "update_exe",
+      "boneUpdateDesc": "(ZZZZZZF)V"
+    },
+    "overrides": {
+      "5.0.00..5.0.05": {
+        "selectedPointMethod": "drawSelectedPoint$lambda$28$lambda$27$setColor",
+        "bezierDesc": "(Lcom/live2d/cubism/view/context/actionManager/aG;[FIIZLcom/live2d/type/CColor;)V",
+        "bezierCtrlMethod": "drawBezier$lambda$37$lambda$36$drawCtrl",
+        "normalUpdateDesc": "(Lcom/live2d/cubism/view/context/actionManager/aG;Z)V",
+        "boneUpdateDesc": "(Ljava/util/List;Ljava/util/List;Ljava/util/List;ZLjava/lang/Object;IF)V"
+      },
+      "5.0.06": {
+        "bezierDesc": "(Lcom/live2d/cubism/view/context/actionManager/aG;[FIIZLcom/live2d/type/CColor;)V",
+        "normalUpdateDesc": "(Lcom/live2d/cubism/view/context/actionManager/aG;Z)V",
+        "boneUpdateDesc": "(Ljava/util/List;Ljava/util/List;Ljava/util/List;ZLjava/lang/Object;IF)V"
+      }
+    }
+  }
+}

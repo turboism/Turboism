@@ -1,0 +1,67 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "mesh-editor-lifecycle",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
+  "methods": {
+    "startMode": {
+      "owner": "com/live2d/cubism/doc/modeling/CModelingEditMode_MeshEditor",
+      "method": "startMode",
+      "descriptor": "(Ljava/util/List;)V",
+      "requiredAccess": [
+        "public",
+        "final"
+      ],
+      "forbiddenAccess": [
+        "static",
+        "abstract",
+        "native"
+      ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "endMode": {
+      "owner": "com/live2d/cubism/doc/modeling/CModelingEditMode_MeshEditor",
+      "method": "endMode",
+      "descriptor": "()V",
+      "requiredAccess": [
+        "public",
+        "final"
+      ],
+      "forbiddenAccess": [
+        "static",
+        "abstract",
+        "native"
+      ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "setEditMode": {
+      "owner": "com/live2d/cubism/doc/modeling/CModelingDocument",
+      "method": "internal_setEditMode",
+      "descriptor": "(Lcom/live2d/cubism/doc/modeling/CModelingEditMode_Base;)V",
+      "requiredAccess": [
+        "public",
+        "final"
+      ],
+      "forbiddenAccess": [
+        "static",
+        "abstract",
+        "native"
+      ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.mesh.MeshEditorLifecycleTransformer",
+    "description": "Reviewed mesh-editor lifecycle and document mode-switch contracts across Cubism 5.0.00-5.3.05."
+  }
+}

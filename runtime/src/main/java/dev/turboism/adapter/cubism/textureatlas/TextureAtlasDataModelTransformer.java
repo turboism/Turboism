@@ -4,6 +4,7 @@ import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.internal.Requirements;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.security.ProtectionDomain;
 import java.util.Set;
 import org.objectweb.asm.MethodVisitor;
@@ -11,6 +12,8 @@ import org.objectweb.asm.Opcodes;
 
 /** Instruments one exact model-image-list initialization method to capture its data model. */
 public final class TextureAtlasDataModelTransformer implements TargetedClassFileTransformer {
+
+    private static final String CONTRACT_ID = "texture-atlas-ingress";
 
     private final String ownerInternalName;
     private final String methodName;
@@ -54,6 +57,7 @@ public final class TextureAtlasDataModelTransformer implements TargetedClassFile
                 ownerInternalName, className, expectedClassLoader, loader, classfileBuffer)) {
             return null;
         }
+        BytecodeContractTable.load(CONTRACT_ID);
         final boolean[] transformed = {false};
         return AdapterBytecode.rewriteMethod(
                 classfileBuffer,

@@ -4,6 +4,7 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.internal.Requirements;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.ArrayList;
@@ -23,6 +24,10 @@ import org.objectweb.asm.Opcodes;
  * while the returned {@code java/io/File} is still on the stack (DUP + call).
  */
 public final class FileChooserHistoryNativeMethodTransformer implements ClassFileTransformer {
+    @SuppressWarnings("unused")
+    private static final BytecodeContractTable.BytecodeContract CONTRACT =
+            BytecodeContractTable.load("file-chooser-history");
+
     /** Host obfuscated names loaded once from the reviewed host-symbols table. */
     private static final String HOST_SWING_SHOW_SAVE_DIALOG_OWNER = hostSymbol("swingShowSaveDialogOwner");
 

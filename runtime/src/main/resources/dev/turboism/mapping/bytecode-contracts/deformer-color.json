@@ -1,0 +1,397 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "deformer-color",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
+  "methods": {
+    "warpMajorLines": {
+      "owner": "@targetTable:deformer-color#warpOwner",
+      "method": "@targetTable:deformer-color#majorLinesMethod",
+      "descriptor": "@targetTable:deformer-color#lineDesc",
+      "requiredAccess": [
+        "private",
+        "final"
+      ],
+      "forbiddenAccess": [
+        "static",
+        "abstract",
+        "native"
+      ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "warpDetailLines": {
+      "owner": "@targetTable:deformer-color#warpOwner",
+      "method": "@targetTable:deformer-color#detailLinesMethod",
+      "descriptor": "@targetTable:deformer-color#lineDesc",
+      "requiredAccess": [
+        "private",
+        "final"
+      ],
+      "forbiddenAccess": [
+        "static",
+        "abstract",
+        "native"
+      ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "warpNormalPoint": {
+      "owner": "@targetTable:deformer-color#warpOwner",
+      "method": "@targetTable:deformer-color#pointMethod",
+      "descriptor": "@targetTable:deformer-color#pointDesc",
+      "requiredAccess": [
+        "private",
+        "final"
+      ],
+      "forbiddenAccess": [
+        "static",
+        "abstract",
+        "native"
+      ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "warpCornerTriangle": {
+      "owner": "@targetTable:deformer-color#warpOwner",
+      "method": "@targetTable:deformer-color#cornerMethod",
+      "descriptor": "@targetTable:deformer-color#cornerDesc",
+      "requiredAccess": [
+        "private",
+        "final"
+      ],
+      "forbiddenAccess": [
+        "static",
+        "abstract",
+        "native"
+      ],
+      "referencedCallees": [
+        {
+          "owner": "@targetTable:deformer-color#colorOwner",
+          "method": "@targetTable:deformer-color#premultiplyMethod",
+          "descriptor": "@targetTable:deformer-color#premultiplyDesc"
+        },
+        {
+          "owner": "@targetTable:deformer-color#colorOwner",
+          "method": "<init>",
+          "descriptor": "@targetTable:deformer-color#rgbaDesc"
+        }
+      ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "warpSelectedPoint": {
+      "owner": "@targetTable:deformer-color#warpOwner",
+      "method": "@targetTable:deformer-color#selectedPointMethod",
+      "descriptor": "@targetTable:deformer-color#selectedPointDesc",
+      "requiredAccess": [
+        "private",
+        "static",
+        "final"
+      ],
+      "forbiddenAccess": [
+        "abstract",
+        "native"
+      ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "warpBezier": {
+      "owner": "@targetTable:deformer-color#warpOwner",
+      "method": "@targetTable:deformer-color#bezierMethod",
+      "descriptor": "@targetTable:deformer-color#bezierDesc",
+      "requiredAccess": [
+        "private",
+        "final"
+      ],
+      "forbiddenAccess": [
+        "static",
+        "abstract",
+        "native"
+      ],
+      "referencedCallees": [
+        {
+          "owner": "com/live2d/graphics3d/a/d",
+          "method": "a",
+          "descriptor": "@targetTable:deformer-color#bezierPointDesc"
+        }
+      ],
+      "overrides": {
+        "5.0.00..5.0.06": {
+          "owner": "@targetTable:deformer-color#warpOwner",
+          "descriptor": "@targetTable:deformer-color#bezierDesc",
+          "requiredAccess": [
+            "public",
+            "final"
+          ],
+          "forbiddenAccess": [
+            "static",
+            "abstract",
+            "native"
+          ],
+          "referencedCallees": [
+            {
+              "owner": "com/live2d/graphics3d/a/d",
+              "method": "a",
+              "descriptor": "@targetTable:deformer-color#bezierPointDesc"
+            }
+          ],
+          "method": "@targetTable:deformer-color#bezierMethod"
+        }
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "warpBezierCtrl": {
+      "owner": "@targetTable:deformer-color#warpOwner",
+      "method": "@targetTable:deformer-color#bezierCtrlMethod",
+      "descriptor": "@targetTable:deformer-color#bezierCtrlDesc",
+      "requiredAccess": [
+        "private",
+        "static",
+        "final"
+      ],
+      "forbiddenAccess": [
+        "abstract",
+        "native"
+      ],
+      "referencedCallees": [
+        {
+          "owner": "com/live2d/graphics3d/a/d",
+          "method": "a",
+          "descriptor": "@targetTable:deformer-color#bezierPointDesc"
+        },
+        {
+          "owner": "com/live2d/graphics3d/a/d",
+          "method": "a",
+          "descriptor": "@targetTable:deformer-color#bezierLineDesc"
+        }
+      ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "normalUpdate": {
+      "owner": "@targetTable:deformer-color#normalOwner",
+      "method": "@targetTable:deformer-color#normalUpdateMethod",
+      "descriptor": "@targetTable:deformer-color#normalUpdateDesc",
+      "requiredAccess": [
+        "public",
+        "final"
+      ],
+      "forbiddenAccess": [
+        "static",
+        "abstract",
+        "native"
+      ],
+      "referencedFields": [
+        {
+          "owner": "@targetTable:deformer-color#normalOwner",
+          "name": "circle",
+          "descriptor": "Lcom/live2d/graphics3d/geometry/GCircleLineEntity;"
+        },
+        {
+          "owner": "@targetTable:deformer-color#normalOwner",
+          "name": "line",
+          "descriptor": "Lcom/live2d/graphics3d/geometry/GLinesEntity;"
+        }
+      ],
+      "referencedCallees": [
+        {
+          "owner": "@targetTable:deformer-color#colorOwner",
+          "method": "@targetTable:deformer-color#premultiplyMethod",
+          "descriptor": "@targetTable:deformer-color#premultiplyDesc"
+        },
+        {
+          "owner": "@targetTable:deformer-color#colorOwner",
+          "method": "<init>",
+          "descriptor": "@targetTable:deformer-color#rgbaDesc"
+        }
+      ],
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "boneUpdate": {
+      "owner": "@targetTable:deformer-color#boneOwner",
+      "method": "@targetTable:deformer-color#boneUpdateMethod",
+      "descriptor": "@targetTable:deformer-color#boneUpdateDesc",
+      "requiredAccess": [
+        "private",
+        "final"
+      ],
+      "forbiddenAccess": [
+        "static",
+        "abstract",
+        "native"
+      ],
+      "referencedFields": [
+        {
+          "owner": "@targetTable:deformer-color#boneOwner",
+          "name": "eCircle",
+          "descriptor": "Lcom/live2d/graphics3d/geometry/GCircleLineEntity;"
+        },
+        {
+          "owner": "@targetTable:deformer-color#boneOwner",
+          "name": "eCenterLine",
+          "descriptor": "Lcom/live2d/graphics3d/geometry/GLineSegmentEntity;"
+        },
+        {
+          "owner": "@targetTable:deformer-color#boneOwner",
+          "name": "eCrossLineHorizon",
+          "descriptor": "Lcom/live2d/graphics3d/geometry/GLineSegmentEntity;"
+        },
+        {
+          "owner": "@targetTable:deformer-color#boneOwner",
+          "name": "eCrossLineVertical",
+          "descriptor": "Lcom/live2d/graphics3d/geometry/GLineSegmentEntity;"
+        },
+        {
+          "owner": "@targetTable:deformer-color#boneOwner",
+          "name": "eSphere",
+          "descriptor": "Lcom/live2d/graphics3d/geometry/GSphereEntity;"
+        },
+        {
+          "owner": "@targetTable:deformer-color#boneOwner",
+          "name": "eHandleSphere",
+          "descriptor": "Lcom/live2d/graphics3d/geometry/GSphereEntity;"
+        },
+        {
+          "owner": "@targetTable:deformer-color#boneOwner",
+          "name": "eCone",
+          "descriptor": "Lcom/live2d/graphics3d/geometry/GConeEntity;"
+        },
+        {
+          "owner": "@targetTable:deformer-color#boneOwner",
+          "name": "eConeBottomSphere",
+          "descriptor": "Lcom/live2d/graphics3d/geometry/GSphereEntity;"
+        },
+        {
+          "owner": "@targetTable:deformer-color#boneOwner",
+          "name": "eInnerCone",
+          "descriptor": "Lcom/live2d/graphics3d/geometry/GConeEntity;"
+        },
+        {
+          "owner": "@targetTable:deformer-color#boneOwner",
+          "name": "eInnerConeBottomSphere",
+          "descriptor": "Lcom/live2d/graphics3d/geometry/GSphereEntity;"
+        }
+      ],
+      "referencedCallees": [
+        {
+          "owner": "@targetTable:deformer-color#boneOwner",
+          "method": "@targetTable:deformer-color#boneColorMethod",
+          "descriptor": "@targetTable:deformer-color#boneColorDesc"
+        },
+        {
+          "owner": "@targetTable:deformer-color#colorOwner",
+          "method": "<init>",
+          "descriptor": "@targetTable:deformer-color#rgbaDesc"
+        }
+      ],
+      "overrides": {
+        "5.0.00..5.0.06": {
+          "owner": "@targetTable:deformer-color#boneOwner",
+          "descriptor": "@targetTable:deformer-color#boneUpdateDesc",
+          "requiredAccess": [
+            "public",
+            "final"
+          ],
+          "forbiddenAccess": [
+            "static",
+            "abstract",
+            "native"
+          ],
+          "referencedFields": [
+            {
+              "owner": "@targetTable:deformer-color#boneOwner",
+              "name": "eCircle",
+              "descriptor": "Lcom/live2d/graphics3d/geometry/GCircleLineEntity;"
+            },
+            {
+              "owner": "@targetTable:deformer-color#boneOwner",
+              "name": "eCenterLine",
+              "descriptor": "Lcom/live2d/graphics3d/geometry/GLineSegmentEntity;"
+            },
+            {
+              "owner": "@targetTable:deformer-color#boneOwner",
+              "name": "eCrossLineHorizon",
+              "descriptor": "Lcom/live2d/graphics3d/geometry/GLineSegmentEntity;"
+            },
+            {
+              "owner": "@targetTable:deformer-color#boneOwner",
+              "name": "eCrossLineVertical",
+              "descriptor": "Lcom/live2d/graphics3d/geometry/GLineSegmentEntity;"
+            },
+            {
+              "owner": "@targetTable:deformer-color#boneOwner",
+              "name": "eSphere",
+              "descriptor": "Lcom/live2d/graphics3d/geometry/GSphereEntity;"
+            },
+            {
+              "owner": "@targetTable:deformer-color#boneOwner",
+              "name": "eHandleSphere",
+              "descriptor": "Lcom/live2d/graphics3d/geometry/GSphereEntity;"
+            },
+            {
+              "owner": "@targetTable:deformer-color#boneOwner",
+              "name": "eCone",
+              "descriptor": "Lcom/live2d/graphics3d/geometry/GConeEntity;"
+            },
+            {
+              "owner": "@targetTable:deformer-color#boneOwner",
+              "name": "eConeBottomSphere",
+              "descriptor": "Lcom/live2d/graphics3d/geometry/GSphereEntity;"
+            },
+            {
+              "owner": "@targetTable:deformer-color#boneOwner",
+              "name": "eInnerCone",
+              "descriptor": "Lcom/live2d/graphics3d/geometry/GConeEntity;"
+            },
+            {
+              "owner": "@targetTable:deformer-color#boneOwner",
+              "name": "eInnerConeBottomSphere",
+              "descriptor": "Lcom/live2d/graphics3d/geometry/GSphereEntity;"
+            }
+          ],
+          "referencedCallees": [
+            {
+              "owner": "@targetTable:deformer-color#boneOwner",
+              "method": "@targetTable:deformer-color#boneColorMethod",
+              "descriptor": "@targetTable:deformer-color#boneColorDesc"
+            },
+            {
+              "owner": "@targetTable:deformer-color#colorOwner",
+              "method": "<init>",
+              "descriptor": "@targetTable:deformer-color#rgbaDesc"
+            }
+          ],
+          "method": "@targetTable:deformer-color#boneUpdateMethod"
+        }
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.deformer.DeformerColorTransformer",
+    "description": "Reviewed deformer color rendering contracts across Cubism 5.0.00-5.3.05."
+  }
+}

@@ -2,12 +2,15 @@ package dev.turboism.adapter.cubism.deformer;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.core.reflect.HostSlotRegistry;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.sdk.appearance.DeformerPart;
 import java.awt.Color;
 import java.security.ProtectionDomain;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -18,24 +21,19 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 final class DeformerColorTransformer implements TargetedClassFileTransformer {
-    private static final String ROOT = "com/live2d/cubism/doc/model/deformer/";
-    private static final String WARP = ROOT + "warp/WarpDeformer_Draw";
-    private static final String NORMAL = ROOT + "rotation/RotationDeformer_DrawNormal";
-    private static final String BONE = ROOT + "rotation/RotationDeformer_DrawBone";
+    private static final String TABLE = "deformer-color";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(TABLE);
+    private static final String WARP = TargetClassTable.baselineValue(TABLE, "warpOwner");
+    private static final String NORMAL = TargetClassTable.baselineValue(TABLE, "normalOwner");
+    private static final String BONE = TargetClassTable.baselineValue(TABLE, "boneOwner");
     static final Set<String> OWNERS = Set.of(WARP, NORMAL, BONE);
-    private static final String COLOR = "com/live2d/type/CColor";
-    private static final String COLOR_TYPE = "L" + COLOR + ";";
+    private static final String COLOR = TargetClassTable.baselineValue(TABLE, "colorOwner");
+    private static final String COLOR_TYPE = TargetClassTable.baselineValue(TABLE, "colorType");
     private static final String INIT = "<init>";
-    private static final String RGBA = "(FFFF)V";
-    private static final String PREMULTIPLY = "toPremultiplied$default";
-    private static final String BONE_COLOR = "update_exe$getColor";
-    private static final String POINT_METHOD = "drawNormalPoint";
-    private static final String POINT_DESCRIPTOR = "(ZZ[F" + COLOR_TYPE + ")V";
-    private static final String LINE_DESCRIPTOR = "([FII" + COLOR_TYPE + "Z)V";
+    private static final String RGBA = TargetClassTable.baselineValue(TABLE, "rgbaDesc");
+    private static final String PREMULTIPLY = TargetClassTable.baselineValue(TABLE, "premultiplyMethod");
+    private static final String BONE_COLOR = TargetClassTable.baselineValue(TABLE, "boneColorMethod");
     private static final int WARP_COLOR_SLOT = 4;
-    private static final String CORNER_METHOD = "drawCornerTriangle";
-    private static final String SELECTED_METHOD = "drawSelectedPoint$";
-    private static final String SELECTED_DESCRIPTOR = "([FIFFFF)V";
     private static final int RED_SLOT = 2;
     private static final int WEIGHT_SLOT = 5;
     private static final int CHANNEL_COUNT = 4;
@@ -47,12 +45,8 @@ final class DeformerColorTransformer implements TargetedClassFileTransformer {
     private static final Set<DeformerPart> STRAIGHT =
             Set.of(DeformerPart.EDGE, DeformerPart.DETAIL, DeformerPart.ANCHOR, DeformerPart.ARM, DeformerPart.TIP);
     private final Map<DeformerPart, AtomicReference<float[]>> slots = new EnumMap<>(DeformerPart.class);
-    private static final String BEZIER = "drawBezier";
-    private static final String BEZIER_POINT = "(FFF" + COLOR_TYPE + "F)V";
-    private static final String VECTOR = "Lcom/live2d/graphics3d/type/GVector2;";
-    private static final String BEZIER_LINE = "(" + VECTOR + VECTOR + COLOR_TYPE + "FF)V";
-    private static final Map<String, DeformerPart> GRID_LINES =
-            Map.of("drawMajorLines", DeformerPart.EDGE, "drawDetailLines", DeformerPart.DETAIL);
+    private static final String BEZIER_POINT = TargetClassTable.baselineValue(TABLE, "bezierPointDesc");
+    private static final String BEZIER_LINE = TargetClassTable.baselineValue(TABLE, "bezierLineDesc");
     private static final Map<String, DeformerPart> ENTITIES = Map.ofEntries(
             Map.entry("circle", DeformerPart.RING),
             Map.entry("line", DeformerPart.AXIS),
@@ -66,6 +60,49 @@ final class DeformerColorTransformer implements TargetedClassFileTransformer {
             Map.entry("eConeBottomSphere", DeformerPart.BONE),
             Map.entry("eInnerCone", DeformerPart.BONE),
             Map.entry("eInnerConeBottomSphere", DeformerPart.BONE));
+
+    private enum HookKind {
+        WARP_MAJOR_LINES,
+        WARP_DETAIL_LINES,
+        WARP_NORMAL_POINT,
+        WARP_CORNER_TRIANGLE,
+        WARP_SELECTED_POINT,
+        WARP_BEZIER,
+        WARP_BEZIER_CTRL,
+        NORMAL_UPDATE,
+        BONE_UPDATE
+    }
+
+    private record MethodKey(String owner, String method, String descriptor) {}
+
+    private static final Map<String, HookKind> ENTRY_KINDS = Map.of(
+            "warpMajorLines", HookKind.WARP_MAJOR_LINES,
+            "warpDetailLines", HookKind.WARP_DETAIL_LINES,
+            "warpNormalPoint", HookKind.WARP_NORMAL_POINT,
+            "warpCornerTriangle", HookKind.WARP_CORNER_TRIANGLE,
+            "warpSelectedPoint", HookKind.WARP_SELECTED_POINT,
+            "warpBezier", HookKind.WARP_BEZIER,
+            "warpBezierCtrl", HookKind.WARP_BEZIER_CTRL,
+            "normalUpdate", HookKind.NORMAL_UPDATE,
+            "boneUpdate", HookKind.BONE_UPDATE);
+
+    private static final Map<MethodKey, HookKind> TARGET_METHODS = buildTargetMethods();
+
+    private static Map<MethodKey, HookKind> buildTargetMethods() {
+        final Map<MethodKey, HookKind> targets = new HashMap<>();
+        for (final String version : TargetClassTable.load(TABLE).keySet()) {
+            for (final Map.Entry<String, HookKind> entry : ENTRY_KINDS.entrySet()) {
+                final BytecodeContractTable.MethodContract contract = CONTRACT.method(entry.getKey());
+                if (contract.supportsVersion(version)) {
+                    final BytecodeContractTable.MethodContract resolved = contract.forVersion(version);
+                    targets.put(
+                            new MethodKey(resolved.owner(), resolved.method(), resolved.descriptor()),
+                            entry.getValue());
+                }
+            }
+        }
+        return Map.copyOf(targets);
+    }
 
     private final ClassLoader loader;
     volatile Map<DeformerPart, Integer> colors = Map.of();
@@ -133,7 +170,11 @@ final class DeformerColorTransformer implements TargetedClassFileTransformer {
                     public MethodVisitor visitMethod(
                             int access, String name, String desc, String signature, String[] exceptions) {
                         final var delegate = super.visitMethod(access, name, desc, signature, exceptions);
-                        return new PaintVisitor(delegate, classVersion, owner, name, desc, palette);
+                        final HookKind hookKind = TARGET_METHODS.get(new MethodKey(owner, name, desc));
+                        if (hookKind == null) {
+                            return delegate;
+                        }
+                        return new PaintVisitor(delegate, classVersion, owner, hookKind, palette);
                     }
                 },
                 ClassReader.EXPAND_FRAMES);
@@ -143,8 +184,7 @@ final class DeformerColorTransformer implements TargetedClassFileTransformer {
     private final class PaintVisitor extends MethodVisitor {
         private final int classVersion;
         private final String owner;
-        private final String method;
-        private final String descriptor;
+        private final HookKind hookKind;
         private final Map<DeformerPart, Integer> palette;
         private DeformerPart entity;
 
@@ -152,29 +192,25 @@ final class DeformerColorTransformer implements TargetedClassFileTransformer {
                 MethodVisitor delegate,
                 int classVersion,
                 String owner,
-                String method,
-                String descriptor,
+                HookKind hookKind,
                 Map<DeformerPart, Integer> palette) {
             super(Opcodes.ASM9, delegate);
             this.classVersion = classVersion;
             this.owner = owner;
-            this.method = method;
-            this.descriptor = descriptor;
+            this.hookKind = hookKind;
             this.palette = palette;
         }
 
         @Override
         public void visitCode() {
             super.visitCode();
-            if (!WARP.equals(owner)) return;
-            if (LINE_DESCRIPTOR.equals(descriptor)) {
-                replaceWarpColor(GRID_LINES.get(method));
-            } else if (POINT_METHOD.equals(method) && POINT_DESCRIPTOR.equals(descriptor)) {
+            if (hookKind == HookKind.WARP_MAJOR_LINES) {
+                replaceWarpColor(DeformerPart.EDGE);
+            } else if (hookKind == HookKind.WARP_DETAIL_LINES) {
+                replaceWarpColor(DeformerPart.DETAIL);
+            } else if (hookKind == HookKind.WARP_NORMAL_POINT) {
                 replaceWarpColor(DeformerPart.POINT);
-            }
-            if (method.startsWith(SELECTED_METHOD)
-                    && SELECTED_DESCRIPTOR.equals(descriptor)
-                    && palette.containsKey(DeformerPart.SELECTED)) {
+            } else if (hookKind == HookKind.WARP_SELECTED_POINT && palette.containsKey(DeformerPart.SELECTED)) {
                 matched.add(DeformerPart.SELECTED);
                 snapshot(DeformerPart.SELECTED);
                 for (int channel = 0; channel < CHANNEL_COUNT; channel++) {
@@ -202,9 +238,9 @@ final class DeformerColorTransformer implements TargetedClassFileTransformer {
 
         @Override
         public void visitMethodInsn(int opcode, String target, String name, String desc, boolean itf) {
-            if (WARP.equals(owner) && method.startsWith(BEZIER)) {
+            if (hookKind == HookKind.WARP_BEZIER || hookKind == HookKind.WARP_BEZIER_CTRL) {
                 if (BEZIER_POINT.equals(desc)) {
-                    replaceBezier(method.equals(BEZIER) ? DeformerPart.ANCHOR : DeformerPart.TIP, false);
+                    replaceBezier(hookKind == HookKind.WARP_BEZIER ? DeformerPart.ANCHOR : DeformerPart.TIP, false);
                 } else if (BEZIER_LINE.equals(desc)) {
                     replaceBezier(DeformerPart.ARM, true);
                 }
@@ -212,9 +248,9 @@ final class DeformerColorTransformer implements TargetedClassFileTransformer {
             super.visitMethodInsn(opcode, target, name, desc, itf);
             if (!desc.endsWith(COLOR_TYPE)) return;
             if (COLOR.equals(target) && PREMULTIPLY.equals(name)) {
-                if (WARP.equals(owner) && CORNER_METHOD.equals(method)) replace(DeformerPart.CORNER);
-                else if (NORMAL.equals(owner)) replace(entity);
-            } else if (BONE.equals(owner) && owner.equals(target) && BONE_COLOR.equals(name)) {
+                if (hookKind == HookKind.WARP_CORNER_TRIANGLE) replace(DeformerPart.CORNER);
+                else if (hookKind == HookKind.NORMAL_UPDATE) replace(entity);
+            } else if (hookKind == HookKind.BONE_UPDATE && owner.equals(target) && BONE_COLOR.equals(name)) {
                 replace(entity);
             }
         }

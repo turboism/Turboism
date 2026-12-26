@@ -23,7 +23,10 @@
       "shiftMethodName": "aE",
       "ctrlMethodName": "aC",
       "hitRadiusMethodName": "aP",
-      "hasHandlerTypeMethod": "true"
+      "hasHandlerTypeMethod": "true",
+      "switchDescriptor": "(Lcom/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerType;Lcom/live2d/cubism/view/context/actionManager/aG;)V",
+      "toolDetailInitDescriptor": "(Lcom/live2d/cubism/pack/CECompletePack;)V",
+      "toolDetailRefreshDescriptor": "(Lcom/live2d/cubism/view/context/CEViewContext_ModelingView;)V"
     },
     "overrides": {
       "5.0.00..5.0.06": {
@@ -39,7 +42,8 @@
         "shiftMethodName": "aB",
         "ctrlMethodName": "az",
         "hitRadiusMethodName": "aM",
-        "hasHandlerTypeMethod": "false"
+        "hasHandlerTypeMethod": "false",
+        "switchDescriptor": "(Lcom/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type;Lcom/live2d/cubism/view/context/actionManager/aG;)V"
       },
       "5.1.00..5.1.03": {
         "managerInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
@@ -54,7 +58,8 @@
         "shiftMethodName": "aB",
         "ctrlMethodName": "az",
         "hitRadiusMethodName": "aM",
-        "hasHandlerTypeMethod": "false"
+        "hasHandlerTypeMethod": "false",
+        "switchDescriptor": "(Lcom/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type;Lcom/live2d/cubism/view/context/actionManager/aG;)V"
       },
       "5.2.00..5.2.03": {
         "managerInternalName": "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager",
@@ -69,7 +74,8 @@
         "shiftMethodName": "aB",
         "ctrlMethodName": "az",
         "hitRadiusMethodName": "aM",
-        "hasHandlerTypeMethod": "false"
+        "hasHandlerTypeMethod": "false",
+        "switchDescriptor": "(Lcom/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager$Type;Lcom/live2d/cubism/view/context/actionManager/aG;)V"
       },
       "5.3.00..5.3.01": {
         "managerInternalName": "com/live2d/cubism/view/context/temporaryHandler/g",

@@ -399,6 +399,7 @@ Selector contracts and target-class tables that narrow verified capabilities to 
 | target-classes/`clip-mask-dedup.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`clip-mask-picker.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`clip-mask-probe.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`deformer-color.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`edit-drag-responsiveness.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`editor-model-statistics.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`export-clone-bypass.json` | `TargetClassTable` | 5.0.00–5.3.05 |
@@ -418,6 +419,7 @@ Selector contracts and target-class tables that narrow verified capabilities to 
 | target-classes/`mesh-mirror.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`mesh-triangulation-hash.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`mirror-relation.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`mirror-sync.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`model-update-skip.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`modeling-guide.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`motion-import.json` | `TargetClassTable` | 5.0.00–5.3.05 |

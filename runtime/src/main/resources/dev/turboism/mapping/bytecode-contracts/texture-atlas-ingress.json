@@ -18,6 +18,7 @@
       "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/a/f",
       "method": "<init>",
       "descriptor": "(Ljava/awt/Window;)V",
+      "forbiddenAccess": [ "static", "abstract", "native" ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
@@ -27,6 +28,7 @@
       "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/v",
       "method": "<init>",
       "descriptor": "(Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel;)V",
+      "forbiddenAccess": [ "static", "abstract", "native" ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
@@ -37,6 +39,7 @@
       "method": "paint",
       "descriptor": "(Ljava/awt/Graphics;)V",
       "supportedSince": "5.3.02",
+      "forbiddenAccess": [ "static", "abstract", "native" ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
@@ -46,6 +49,14 @@
       "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/modelImageList/TAE_ModelImageList",
       "method": "initGui",
       "descriptor": "()V",
+      "forbiddenAccess": [ "static", "abstract", "native" ],
+      "referencedCallees": [
+        {
+          "owner": "com/live2d/cubism/doc/modeling/ui/atlasEditor/modelImageList/TAE_ModelImageList",
+          "method": "getTaeDataModel",
+          "descriptor": "()Lcom/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE_DataModel;"
+        }
+      ],
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0

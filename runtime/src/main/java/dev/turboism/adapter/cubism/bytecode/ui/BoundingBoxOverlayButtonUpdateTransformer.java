@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.bytecode.ui;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.ui.overlay.NativeBoundingBoxOverlayButtonBridge;
 import java.lang.instrument.ClassFileTransformer;
@@ -32,6 +33,10 @@ import org.objectweb.asm.Type;
  * unaffected, with bounded structured diagnostics through the failure callback.</p>
  */
 public class BoundingBoxOverlayButtonUpdateTransformer implements ClassFileTransformer {
+
+    @SuppressWarnings("unused")
+    private static final BytecodeContractTable.BytecodeContract CONTRACT =
+            BytecodeContractTable.load("bounding-box-overlay-button");
 
     static final String SETUP_PROPERTY = NativeBoundingBoxOverlayButtonBridge.SETUP_PROPERTY;
     static final String FAILURE_PROPERTY = NativeBoundingBoxOverlayButtonBridge.FAILURE_PROPERTY;

@@ -361,6 +361,21 @@ class BytecodeContractTableTest {
                     assertFalse(
                             BytecodeContractTable.isReference(resolved.descriptor()),
                             "Unresolved descriptor ref in " + contractId + "#" + entry.getKey() + " @ " + version);
+                    for (final BytecodeContractTable.FieldReference field : resolved.referencedFields()) {
+                        assertFalse(
+                                BytecodeContractTable.isReference(field.owner())
+                                        || BytecodeContractTable.isReference(field.name())
+                                        || BytecodeContractTable.isReference(field.descriptor()),
+                                "Unresolved referencedField in " + contractId + "#" + entry.getKey() + " @ " + version);
+                    }
+                    for (final BytecodeContractTable.CalleeReference callee : resolved.referencedCallees()) {
+                        assertFalse(
+                                BytecodeContractTable.isReference(callee.owner())
+                                        || BytecodeContractTable.isReference(callee.method())
+                                        || BytecodeContractTable.isReference(callee.descriptor()),
+                                "Unresolved referencedCallee in " + contractId + "#" + entry.getKey() + " @ "
+                                        + version);
+                    }
                     if (BytecodeContractTable.isReference(base.owner())
                             || BytecodeContractTable.isReference(base.method())
                             || BytecodeContractTable.isReference(base.descriptor())) {
@@ -370,5 +385,85 @@ class BytecodeContractTableTest {
             }
         }
         assertTrue(resolvedRefs > 0, "Expected migrated bundled contracts to use @-references");
+    }
+
+    @Test
+    void parsesAccessModifiersAndResolvesReferencedFieldsAndCallees() {
+        final String json = """
+                {
+                  "format": "turboism.bytecode.contract",
+                  "schemaVersion": 1,
+                  "contractId": "access-ref-table",
+                  "status": "VERIFIED",
+                  "cubismVersion": "5.3.05",
+                  "methods": {
+                    "target": {
+                      "owner": "com/live2d/cubism/Target",
+                      "method": "run",
+                      "descriptor": "()V",
+                      "requiredAccess": ["private", "final"],
+                      "forbiddenAccess": ["static", "native"],
+                      "referencedFields": [
+                        {
+                          "owner": "@cubism.target.owner",
+                          "name": "@targetTable:sample#fieldName",
+                          "descriptor": "@targetTable:sample#fieldDesc"
+                        }
+                      ],
+                      "referencedCallees": [
+                        {
+                          "owner": "@cubism.target.callee",
+                          "method": "@targetTable:sample#calleeMethod",
+                          "descriptor": "()V"
+                        }
+                      ]
+                    }
+                  }
+                }
+                """;
+        final BytecodeContractTable.BytecodeContract contract = BytecodeContractTable.parse(json, "access-ref-table");
+        final BytecodeContractTable.ReferenceResolver resolver = new BytecodeContractTable.ReferenceResolver() {
+            @Override
+            public java.util.Optional<String> resolveCatalogClass(final String alias, final String version) {
+                return switch (alias) {
+                    case "cubism.target.owner" -> java.util.Optional.of("com/live2d/cubism/FieldOwner");
+                    case "cubism.target.callee" -> java.util.Optional.of("com/live2d/cubism/CalleeOwner");
+                    default -> java.util.Optional.empty();
+                };
+            }
+
+            @Override
+            public java.util.Optional<String> resolveTargetTableValue(
+                    final String tableId, final String version, final String key) {
+                if (!"sample".equals(tableId)) {
+                    return java.util.Optional.empty();
+                }
+                return switch (key) {
+                    case "fieldName" -> java.util.Optional.of("a");
+                    case "fieldDesc" -> java.util.Optional.of("Lcom/live2d/ui/window/V;");
+                    case "calleeMethod" -> java.util.Optional.of("b");
+                    default -> java.util.Optional.empty();
+                };
+            }
+
+            @Override
+            public List<String> reviewedVersions() {
+                return List.of("5.3.05");
+            }
+        };
+
+        final BytecodeContractTable.MethodContract resolved = contract.method("target").forVersion("5.3.05", resolver);
+        assertEquals(Set.of("private", "final"), resolved.requiredAccess());
+        assertEquals(Set.of("static", "native"), resolved.forbiddenAccess());
+        assertTrue(resolved.matchesAccess(0x0002 | 0x0010));
+        assertFalse(resolved.matchesAccess(0x0001 | 0x0010));
+        assertFalse(resolved.matchesAccess(0x0002 | 0x0010 | 0x0008));
+        assertEquals(
+                List.of(new BytecodeContractTable.FieldReference(
+                        "com/live2d/cubism/FieldOwner", "a", "Lcom/live2d/ui/window/V;")),
+                resolved.referencedFields());
+        assertEquals(
+                List.of(new BytecodeContractTable.CalleeReference("com/live2d/cubism/CalleeOwner", "b", "()V")),
+                resolved.referencedCallees());
     }
 }

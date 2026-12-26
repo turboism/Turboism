@@ -20,6 +20,7 @@ public record PartsTreeCustomObjectHostProfile(
         String inspectorCtrlOwner,
         String partsTreeTablePrefix,
         String buildTreeMethod,
+        String buildTreeDesc,
         String buildTreeDescPrefix,
         String attachTableMethod,
         String attachTableDesc,
@@ -40,6 +41,7 @@ public record PartsTreeCustomObjectHostProfile(
     private static final String INSPECTOR_CTRL_OWNER_KEY = "inspectorCtrlOwner";
     private static final String PARTS_TREE_TABLE_PREFIX_KEY = "partsTreeTablePrefix";
     private static final String BUILD_TREE_METHOD_KEY = "buildTreeMethod";
+    private static final String BUILD_TREE_DESC_KEY = "buildTreeDesc";
     private static final String BUILD_TREE_DESC_PREFIX_KEY = "buildTreeDescPrefix";
     private static final String ATTACH_TABLE_METHOD_KEY = "attachTableMethod";
     private static final String ATTACH_TABLE_DESC_KEY = "attachTableDesc";
@@ -96,6 +98,7 @@ public record PartsTreeCustomObjectHostProfile(
         inspectorCtrlOwner = Requirements.text(inspectorCtrlOwner, INSPECTOR_CTRL_OWNER_KEY);
         partsTreeTablePrefix = Requirements.text(partsTreeTablePrefix, PARTS_TREE_TABLE_PREFIX_KEY);
         buildTreeMethod = Requirements.text(buildTreeMethod, BUILD_TREE_METHOD_KEY);
+        buildTreeDesc = Requirements.text(buildTreeDesc, BUILD_TREE_DESC_KEY);
         buildTreeDescPrefix = Requirements.text(buildTreeDescPrefix, BUILD_TREE_DESC_PREFIX_KEY);
         attachTableMethod = Requirements.text(attachTableMethod, ATTACH_TABLE_METHOD_KEY);
         attachTableDesc = Requirements.text(attachTableDesc, ATTACH_TABLE_DESC_KEY);
@@ -150,6 +153,7 @@ public record PartsTreeCustomObjectHostProfile(
                 inspector,
                 facts.value(PARTS_TREE_TABLE_PREFIX_KEY),
                 facts.value(BUILD_TREE_METHOD_KEY),
+                facts.value(BUILD_TREE_DESC_KEY),
                 facts.value(BUILD_TREE_DESC_PREFIX_KEY),
                 facts.value(ATTACH_TABLE_METHOD_KEY),
                 facts.value(ATTACH_TABLE_DESC_KEY),
