@@ -335,7 +335,6 @@ class PhysicsEditorCoordinatorTest {
             }
             System.gc();
             try {
-                // ast-grep-ignore: no-sleep-polling-loop (bounded GC reclamation check in unit test)
                 Thread.sleep(25L);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
