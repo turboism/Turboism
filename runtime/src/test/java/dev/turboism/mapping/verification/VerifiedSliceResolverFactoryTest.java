@@ -136,7 +136,7 @@ class VerifiedSliceResolverFactoryTest {
                             .allMatch(selector -> selector.ownerInternalName().startsWith(EXTERNAL_APP_OWNER)),
                     version + ": the slice carries only WebSocket selectors");
             assertEquals(
-                    ExternalAppIntegrationVerificationManifest.REQUIRED_ALIASES,
+                    ExternalAppIntegrationVerificationManifest.requiredAliasesForVersion(version),
                     record.selectors().stream().map(StaticSelector::alias).collect(java.util.stream.Collectors.toSet()),
                     version);
         }

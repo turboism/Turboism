@@ -36,5 +36,12 @@
     "missing": [ "cubism.editor-history.semantic.auto-yure-manager.class", "cubism.editor-history.semantic.auto-yure-manager.deformer", "cubism.editor-history.semantic.auto-yure-manager.parameter", "cubism.editor-history.semantic.auto-yure-manager.redo-status", "cubism.editor-history.semantic.auto-yure-manager.undo-status" ],
     "reason": "Cubism Editor 5.1.01-5.1.03 removed AutoYureEditManager$YureUndoable in favor of AutoYureEditStatus$YureUndoable before restoring AutoYureEditManager$YureUndoable in 5.2.00.",
     "evidence": "compatibility/cubism/verification-src/editor-model.json: StaticVerificationCli bytecode audit across all 21 Cubism Editor JARs (5.0.00-5.3.05) confirms AutoYureEditManager$YureUndoable exists in 5.1.00 and 5.2.00-5.3.05 and is absent from 5.1.01-5.1.03."
+  }, {
+    "kind": "verification-record",
+    "path": "compatibility/cubism/verification",
+    "site": "integration-external-app 5.1.01>5.1.02 aliases",
+    "missing": [ "cubism.editor-command.external-app.auth-get-v1", "cubism.editor-command.external-app.auth-set-v1" ],
+    "reason": "Cubism Editor 5.1.02 replaced the 1-arg CExternalAppAuthManager.getAuth(String) and 2-arg setAuth(String, boolean) V1 methods with the origin-aware V2 overloads getAuth(String, String) and setAuth(String, String, boolean).",
+    "evidence": "compatibility/cubism/verification-src/integration-external-app.json: StaticVerificationCli bytecode audit across all 21 Cubism Editor JARs (5.0.00-5.3.05) confirms auth-get-v1/auth-set-v1 exist only in 5.1.00-5.1.01 and are superseded by auth-get-v2/auth-set-v2 in 5.1.02-5.3.05."
   } ]
 }

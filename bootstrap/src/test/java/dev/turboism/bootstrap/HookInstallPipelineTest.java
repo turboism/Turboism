@@ -4,10 +4,14 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.adapter.cubism.performance.PerformanceProbeStartupTimeline;
+import java.lang.instrument.ClassFileTransformer;
 import java.lang.instrument.Instrumentation;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 
@@ -30,6 +34,9 @@ class HookInstallPipelineTest {
 
     /** Second target stand-in, so a batch covers more than one hook. */
     private static final class SecondTarget {}
+
+    /** Unmodifiable target stand-in, skipped during pre-capture. */
+    private static final class UnmodifiableTarget {}
 
     @Test
     void deferredHooksWeaveInDeclarationOrderUnderOneBatchedRetransformation() {
@@ -320,6 +327,311 @@ class HookInstallPipelineTest {
         assertEquals(List.of(List.of(FirstTarget.class, SecondTarget.class)), retransformCalls);
     }
 
+    @Test
+    void hostResolvedPrecaptureSharesOneRetransformAndSkipsUnmodifiableClasses() {
+        final List<List<Class<?>>> retransformCalls = java.util.Collections.synchronizedList(new ArrayList<>());
+        final List<String> infoLogs = java.util.Collections.synchronizedList(new ArrayList<>());
+        final Instrumentation base = capturingInstrumentation(retransformCalls, UnmodifiableTarget.class);
+        final PerformanceProbeStartupTimeline timeline = new PerformanceProbeStartupTimeline(System.nanoTime());
+        final HookEnvironment env = HookEnvironment.builder()
+                .instrumentation(base)
+                .startupTimeline(timeline)
+                .build();
+
+        final HookContributor first = new HookContributor() {
+            @Override
+            public String id() {
+                return "PRECAPTURE_FIRST";
+            }
+
+            @Override
+            public Phase phase() {
+                return PHASE;
+            }
+
+            @Override
+            public boolean defersWeave() {
+                return true;
+            }
+
+            @Override
+            public boolean admitted(final HookEnvironment environment) {
+                return true;
+            }
+
+            @Override
+            public Collection<Class<?>> precaptureTargets(final HookEnvironment environment) {
+                return List.of(FirstTarget.class, SecondTarget.class, UnmodifiableTarget.class);
+            }
+
+            @Override
+            public AutoCloseable install(final HookEnvironment environment) throws Exception {
+                VerifiedHookInstallerSupport.captureLoadedBytes(
+                        environment.instrumentation(),
+                        List.of(FirstTarget.class, SecondTarget.class),
+                        "unmodifiable",
+                        "absent",
+                        null);
+                return () -> {};
+            }
+        };
+
+        final HookContributor second = new HookContributor() {
+            @Override
+            public String id() {
+                return "PRECAPTURE_SECOND";
+            }
+
+            @Override
+            public Phase phase() {
+                return PHASE;
+            }
+
+            @Override
+            public boolean defersWeave() {
+                return true;
+            }
+
+            @Override
+            public boolean admitted(final HookEnvironment environment) {
+                return true;
+            }
+
+            @Override
+            public Collection<Class<?>> precaptureTargets(final HookEnvironment environment) {
+                return List.of(SecondTarget.class);
+            }
+
+            @Override
+            public AutoCloseable install(final HookEnvironment environment) throws Exception {
+                VerifiedHookInstallerSupport.captureLoadedBytes(
+                        environment.instrumentation(), SecondTarget.class, "unmodifiable", "absent");
+                return () -> {};
+            }
+        };
+
+        final List<HookContributor> installed = pipeline(WeaveRetransform.instrumentation(), infoLogs::add, msg -> {})
+                .installPhase(List.of(first, second), PHASE, env);
+
+        assertEquals(List.of(first, second), installed);
+        assertEquals(
+                List.of(List.of(FirstTarget.class, SecondTarget.class)),
+                retransformCalls,
+                "shared pre-capture must deduplicate across contributors, skip unmodifiable classes, and warm cache");
+        assertTrue(
+                infoLogs.stream()
+                        .anyMatch(line -> line.contains("hook phase HOST_RESOLVED completed:")
+                                && line.contains("loadedCaptures=1")
+                                && line.contains("loadedCaptureMs=")
+                                && line.contains("batchRetransforms=0")),
+                "phase completion log must report loadedCaptures, loadedCaptureMs, and batchRetransforms: " + infoLogs);
+        final PerformanceProbeStartupTimeline.HookPhaseMetrics recorded =
+                timeline.snapshot().hookPhases().get("HOST_RESOLVED");
+        assertTrue(recorded != null, "startup timeline must record HOST_RESOLVED metrics");
+        assertEquals(1L, recorded.loadedCaptures());
+        assertEquals(0L, recorded.batchRetransforms());
+    }
+
+    @Test
+    void runtimeStartedConcurrentDeferredContributorsPreserveManifestOrderAndRecordMetrics() {
+        final FakeRetransform retransform = new FakeRetransform(events, true, false);
+        final List<String> infoLogs = java.util.Collections.synchronizedList(new ArrayList<>());
+        final PerformanceProbeStartupTimeline timeline = new PerformanceProbeStartupTimeline(System.nanoTime());
+        final HookEnvironment env =
+                HookEnvironment.builder().startupTimeline(timeline).build();
+        final HookContributor first = FakeContributor.deferredForPhase(
+                "first",
+                HookContributor.Phase.RUNTIME_STARTED,
+                events,
+                List.of(() -> events.add("log:a")),
+                new FakeWeave(events, "a", false, FirstTarget.class));
+        final HookContributor second = FakeContributor.deferredForPhase(
+                "second",
+                HookContributor.Phase.RUNTIME_STARTED,
+                events,
+                List.of(() -> events.add("log:b")),
+                new FakeWeave(events, "b", false, FirstTarget.class, SecondTarget.class));
+
+        final List<HookContributor> installed = pipeline(retransform, infoLogs::add, msg -> {})
+                .installPhase(List.of(first, second), HookContributor.Phase.RUNTIME_STARTED, env);
+
+        assertEquals(List.of(first, second), installed);
+        assertEquals(
+                List.of("gateway", "prepare:a", "prepare:b", "retransform", "finish:a", "log:a", "finish:b", "log:b"),
+                events);
+        assertEquals(List.of(List.of(FirstTarget.class, SecondTarget.class)), retransform.batched());
+        assertTrue(
+                infoLogs.stream()
+                        .anyMatch(line -> line.contains("hook phase RUNTIME_STARTED completed:")
+                                && line.contains("loadedCaptures=0")
+                                && line.contains("batchRetransforms=1")),
+                "RUNTIME_STARTED phase completion log must report batchRetransforms=1: " + infoLogs);
+        final PerformanceProbeStartupTimeline.HookPhaseMetrics recorded =
+                timeline.snapshot().hookPhases().get("RUNTIME_STARTED");
+        assertTrue(recorded != null, "startup timeline must record RUNTIME_STARTED metrics");
+        assertEquals(0L, recorded.loadedCaptures());
+        assertEquals(1L, recorded.batchRetransforms());
+    }
+
+    @Test
+    void runtimeStartedConcurrentDeferredBatchFailureRollsBackAndReplaysIndividually() {
+        final FakeRetransform retransform = new FakeRetransform(events, true, true);
+        final List<String> warnings = new ArrayList<>();
+        final HookContributor first = FakeContributor.deferredForPhase(
+                "first",
+                HookContributor.Phase.RUNTIME_STARTED,
+                events,
+                List.of(),
+                new FakeWeave(events, "a", false, FirstTarget.class));
+        final HookContributor second = FakeContributor.deferredForPhase(
+                "second",
+                HookContributor.Phase.RUNTIME_STARTED,
+                events,
+                List.of(),
+                new FakeWeave(events, "b", false, SecondTarget.class));
+
+        final List<HookContributor> installed = pipeline(retransform, warnings::add)
+                .installPhase(List.of(first, second), HookContributor.Phase.RUNTIME_STARTED, environment());
+
+        assertEquals(List.of(first, second), installed);
+        assertEquals(
+                List.of("gateway", "prepare:a", "prepare:b", "rollback:b", "rollback:a", "weave:a", "weave:b"), events);
+        assertEquals(
+                List.of("Turboism batched retransform fell back to per-hook weaving: IllegalStateException"), warnings);
+    }
+
+    @Test
+    void runtimeStartedDirectRetransformDuringDeferredBindIsRejectedWhileHealthySiblingStillWeaves() {
+        final List<List<Class<?>>> retransformCalls = java.util.Collections.synchronizedList(new ArrayList<>());
+        final Instrumentation base = recordingInstrumentation(retransformCalls);
+        final HookEnvironment env =
+                HookEnvironment.builder().instrumentation(base).build();
+
+        final HookContributor offending = new HookContributor() {
+            @Override
+            public String id() {
+                return "RUNTIME_OFFENDING_DIRECT_RETRANSFORM";
+            }
+
+            @Override
+            public Phase phase() {
+                return Phase.RUNTIME_STARTED;
+            }
+
+            @Override
+            public boolean defersWeave() {
+                return true;
+            }
+
+            @Override
+            public boolean admitted(final HookEnvironment environment) {
+                return true;
+            }
+
+            @Override
+            public AutoCloseable install(final HookEnvironment environment) throws Exception {
+                environment.instrumentation().retransformClasses(FirstTarget.class);
+                return () -> {};
+            }
+        };
+
+        final HookContributor healthy = new HookContributor() {
+            @Override
+            public String id() {
+                return "RUNTIME_HEALTHY_DEFERRED";
+            }
+
+            @Override
+            public Phase phase() {
+                return Phase.RUNTIME_STARTED;
+            }
+
+            @Override
+            public boolean defersWeave() {
+                return true;
+            }
+
+            @Override
+            public boolean admitted(final HookEnvironment environment) {
+                return true;
+            }
+
+            @Override
+            public AutoCloseable install(final HookEnvironment environment) {
+                WeaveDeferral.defer(new DeferredWeave() {
+                    @Override
+                    public Instrumentation instrumentation() {
+                        return environment.instrumentation();
+                    }
+
+                    @Override
+                    public List<Class<?>> prepareAndRegister() {
+                        return List.of(SecondTarget.class);
+                    }
+
+                    @Override
+                    public void finishAfterRetransform() {}
+
+                    @Override
+                    public void weave() throws Exception {
+                        environment.instrumentation().retransformClasses(SecondTarget.class);
+                    }
+
+                    @Override
+                    public void resetAfterBatchRollback() {}
+                });
+                return () -> {};
+            }
+        };
+
+        final List<HookContributor> installed = pipeline(WeaveRetransform.instrumentation())
+                .installPhase(List.of(offending, healthy), HookContributor.Phase.RUNTIME_STARTED, env);
+
+        assertEquals(List.of(healthy), installed);
+        assertFalse(registry.contains(offending.id()));
+        assertTrue(registry.contains(healthy.id()));
+        assertEquals(List.of(List.of(SecondTarget.class)), retransformCalls);
+    }
+
+    private static Instrumentation capturingInstrumentation(
+            final List<List<Class<?>>> retransformCalls, final Class<?> unmodifiable) {
+        final List<ClassFileTransformer> transformers = new CopyOnWriteArrayList<>();
+        return (Instrumentation) java.lang.reflect.Proxy.newProxyInstance(
+                HookInstallPipelineTest.class.getClassLoader(),
+                new Class<?>[] {Instrumentation.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "isRetransformClassesSupported" -> true;
+                    case "isModifiableClass" -> args[0] != unmodifiable;
+                    case "addTransformer" -> {
+                        transformers.add((ClassFileTransformer) args[0]);
+                        yield null;
+                    }
+                    case "removeTransformer" -> transformers.remove((ClassFileTransformer) args[0]);
+                    case "retransformClasses" -> {
+                        final Class<?>[] targets = (Class<?>[]) args[0];
+                        retransformCalls.add(List.of(targets));
+                        for (final Class<?> target : targets) {
+                            final String internal = target.getName().replace('.', '/');
+                            final byte[] payload = internal.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                            for (final ClassFileTransformer transformer : transformers) {
+                                transformer.transform(
+                                        target.getModule(),
+                                        target.getClassLoader(),
+                                        internal,
+                                        target,
+                                        target.getProtectionDomain(),
+                                        payload);
+                            }
+                        }
+                        yield null;
+                    }
+                    case "toString" -> "CapturingInstrumentation";
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "equals" -> proxy == args[0];
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+    }
+
     private static Instrumentation recordingInstrumentation(final List<List<Class<?>>> retransformCalls) {
         return (Instrumentation) java.lang.reflect.Proxy.newProxyInstance(
                 HookInstallPipelineTest.class.getClassLoader(),
@@ -344,7 +656,12 @@ class HookInstallPipelineTest {
     }
 
     private HookInstallPipeline pipeline(final WeaveRetransform retransform, final Consumer<String> warn) {
-        return HookInstallPipeline.create(() -> registry, message -> {}, warn, retransform);
+        return pipeline(retransform, message -> {}, warn);
+    }
+
+    private HookInstallPipeline pipeline(
+            final WeaveRetransform retransform, final Consumer<String> info, final Consumer<String> warn) {
+        return HookInstallPipeline.create(() -> registry, info, warn, retransform);
     }
 
     private static HookEnvironment environment() {
@@ -463,6 +780,15 @@ class HookInstallPipelineTest {
                 final List<Runnable> afterWeave,
                 final DeferredWeave... weaves) {
             return new FakeContributor(id, phase, events, afterWeave, List.of(weaves), false, false);
+        }
+
+        private static FakeContributor deferredForPhase(
+                final String id,
+                final Phase phase,
+                final List<String> events,
+                final List<Runnable> afterWeave,
+                final DeferredWeave... weaves) {
+            return new FakeContributor(id, phase, events, afterWeave, List.of(weaves), true, false);
         }
 
         private static FakeContributor inline(final String id, final List<String> events) {

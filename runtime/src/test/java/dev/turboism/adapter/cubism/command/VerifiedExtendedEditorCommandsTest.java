@@ -14,6 +14,7 @@ import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.mapping.verification.EditorCommandExtendedVerificationManifest;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
+import dev.turboism.mapping.verification.VerifiedAccessException;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.permissions.CubismPermissionGate;
 import dev.turboism.runtime.json.RuntimeJson;
@@ -238,6 +239,36 @@ final class VerifiedExtendedEditorCommandsTest {
                     "com/live2d/cubism/doc/model/morphTarget/MorphTargetBlendWeightConstraintSet",
                     "remove",
                     "(Ljava/lang/Iterable;)V"
+                }),
+                Map.entry(Aliases.EXTENDED_MODEL_SOURCE_GET_TEXTURE_MANAGER, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/CModelSource",
+                    "getTextureManager",
+                    "()Lcom/live2d/cubism/doc/model/texture/CTextureManager;"
+                }),
+                Map.entry(Aliases.EXTENDED_TEXTURE_MANAGER_GET_TEXTURE_ATLASES, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/texture/CTextureManager",
+                    "getTextureAtlases",
+                    "()Ljava/util/List;"
+                }),
+                Map.entry(
+                        Aliases.EXTENDED_TEXTURE_ATLAS_CLASS,
+                        new String[] {"class", "com/live2d/cubism/doc/model/texture/textureAtlas/CTextureAtlas"}),
+                Map.entry(
+                        Aliases.EXTENDED_WARP_DEFORMER_CLASS,
+                        new String[] {"class", "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerSource"}),
+                Map.entry(Aliases.EXTENDED_AUTO_YURE_EXTENSION_CLASS, new String[] {
+                    "class", "com/live2d/cubism/doc/model/extension/autoYure/CAutoYureConfigExtension"
+                }),
+                Map.entry(Aliases.EXTENDED_YURE_ROOT_DIRECTION_VALUE_OF, new String[] {
+                    "method",
+                    "com/live2d/cubism/doc/model/deformer/autoYure/YureRootDirection",
+                    "valueOf",
+                    "(Ljava/lang/String;)Lcom/live2d/cubism/doc/model/deformer/autoYure/YureRootDirection;"
+                }),
+                Map.entry(Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES, new String[] {
+                    "method", "com/live2d/cubism/doc/model/CModelSource", "updateModelInstances", "()V"
                 }));
         for (final Map.Entry<String, String[]> entry : expected.entrySet()) {
             final JsonNode selector = selectors.get(entry.getKey());
@@ -486,6 +517,96 @@ final class VerifiedExtendedEditorCommandsTest {
      * Mirrors the adapter's sanitised mapping: an executor refusal that happens after a completed
      * rollback throws {@code InvalidState}, which the adapter surfaces as {@code INVALID_STATE}.
      */
+    @Test
+    void textureAtlasUpdatesRealAtlasInSingleUndoAndRejectsCanvasReceiver() {
+        final FakeHost host = new FakeHost();
+        final VerifiedWave2ModelingCommandExecutor executor = host.wave2ModelingExecutor();
+
+        final EditorCommandResult result = execute(executor, new EditorTextureAtlasRequest(2048, 1024, "MainAtlas"));
+        assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
+        assertEquals("MainAtlas", host.defaultAtlas.getName());
+        assertEquals(2048, host.defaultAtlas.getWidth());
+        assertEquals(1024, host.defaultAtlas.getHeight());
+        assertEquals(1, host.undoPosition);
+        assertEquals(1, host.lastModified);
+        assertFalse(host.editing);
+
+        // Regression guard: a non-CTextureAtlas object (e.g., CImageCanvas) must fail closed.
+        host.textureAtlases.clear();
+        host.textureAtlases.add(new FakeImageCanvas());
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                execute(executor, new EditorTextureAtlasRequest(512, 512, "WrongReceiver"))
+                        .status());
+        assertEquals(1, host.undoPosition);
+
+        // Mid-edit failure restores previous atlas fields and rolls back the Undo group.
+        host.textureAtlases.clear();
+        host.textureAtlases.add(host.defaultAtlas);
+        host.failOnTextureAtlasHeightWrite = true;
+        assertThrows(
+                VerifiedAccessException.class,
+                () -> executor.execute(new EditorTextureAtlasRequest(4096, 4096, "BrokenAtlas"), null));
+        assertEquals("MainAtlas", host.defaultAtlas.getName());
+        assertEquals(2048, host.defaultAtlas.getWidth());
+        assertEquals(1024, host.defaultAtlas.getHeight());
+        assertEquals(1, host.undoPosition);
+        assertFalse(host.editing);
+    }
+
+    @Test
+    void createYureEnforcesVersionGateBindsConfigAndRollsBackOnFailure() {
+        final FakeHost host = new FakeHost();
+        // Cubism 5.0.06 does not support CREATE_YURE (minimum 5.1.00).
+        final VerifiedWave2ModelingCommandExecutor legacyExecutor = host.wave2ModelingExecutor("5.0.06");
+        assertEquals(
+                EditorCommandResult.Status.UNSUPPORTED_VERSION,
+                execute(legacyExecutor, new EditorCreateYureRequest(true, "TOP", false))
+                        .status());
+
+        final VerifiedWave2ModelingCommandExecutor executor = host.wave2ModelingExecutor("5.3.05");
+        // Selection containing only a generic controllable (not CWarpDeformerSource) fails closed.
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                execute(executor, new EditorCreateYureRequest(true, "TOP", false))
+                        .status());
+
+        // Select a real CWarpDeformerSource.
+        final FakeWarpDeformer warpDeformer = new FakeWarpDeformer();
+        host.selected.clear();
+        host.selected.add(warpDeformer);
+
+        // Invalid root direction fails closed before opening an Undo group.
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                execute(executor, new EditorCreateYureRequest(true, "DIAGONAL", false))
+                        .status());
+        assertEquals(0, host.undoPosition);
+
+        // Valid request binds AutoYureConfig onto CAutoYureConfigExtension in a single Undo group.
+        final EditorCommandResult result = execute(executor, new EditorCreateYureRequest(true, "LEFT", true));
+        assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
+        assertEquals(1, host.undoPosition);
+        assertEquals(1, host.lastModified);
+        assertEquals(1, host.modelInstancesUpdated);
+        assertFalse(host.editing);
+        assertEquals(1, warpDeformer.extensions.size());
+        final FakeAutoYureConfigExtension ext = (FakeAutoYureConfigExtension) warpDeformer.extensions.get(0);
+        final FakeAutoYureConfig bound = ext.getConfig(host.parameters.get(0).getGuid());
+        assertNotNull(bound);
+        assertTrue(bound.c());
+        assertEquals(FakeYureRootDirection.LEFT, bound.d());
+        assertTrue(bound.e());
+
+        // Failure mid-edit rolls back the Undo group.
+        host.failOnAutoYureAddConfig = true;
+        assertThrows(
+                VerifiedAccessException.class,
+                () -> executor.execute(new EditorCreateYureRequest(false, "BOTTOM", false), null));
+        assertEquals(1, host.undoPosition);
+        assertFalse(host.editing);
+    }
+
     private static EditorCommandResult execute(
             final VerifiedParameterizedCommandExecutor executor, final EditorParameterizedRequest request) {
         try {
@@ -510,7 +631,9 @@ final class VerifiedExtendedEditorCommandsTest {
         private final List<FakeParameter> parameters = new ArrayList<>();
         private final List<FakeConstraint> constraints = new ArrayList<>();
         private final List<Object> selected = new ArrayList<>();
+        private final List<Object> textureAtlases = new ArrayList<>();
         private final Map<String, String> idByGuid = new LinkedHashMap<>();
+        private final FakeTextureAtlas defaultAtlas = new FakeTextureAtlas("Texture_00", 1024, 1024);
 
         private List<Object[]> parameterSnapshot = List.of();
         private List<String[]> groupSnapshot = List.of();
@@ -520,10 +643,13 @@ final class VerifiedExtendedEditorCommandsTest {
         int lastModified;
         int conversions;
         int statisticsWrites;
+        int modelInstancesUpdated;
         boolean editing;
         boolean failOnParameterNameWrite;
         boolean failOnGroupDescriptionWrite;
         boolean failOnConstraintRemove;
+        boolean failOnTextureAtlasHeightWrite;
+        boolean failOnAutoYureAddConfig;
         boolean suppressUndo;
 
         FakeHost() {
@@ -554,6 +680,7 @@ final class VerifiedExtendedEditorCommandsTest {
                     0.0f,
                     false));
             selected.add(new FakeParameterControllableSource());
+            textureAtlases.add(defaultAtlas);
             FakeIdConverter.a = new FakeIdConverter();
             current = this;
         }
@@ -570,6 +697,17 @@ final class VerifiedExtendedEditorCommandsTest {
         VerifiedValidationAndToolsCommandExecutor validationAndToolsExecutor() {
             return new VerifiedValidationAndToolsCommandExecutor(
                     new VerifiedCommandSupport(baseResolver(), APP_INSTANCE_ALIAS), extendedResolver());
+        }
+
+        VerifiedWave2ModelingCommandExecutor wave2ModelingExecutor() {
+            return wave2ModelingExecutor(FAKE_VERSION);
+        }
+
+        VerifiedWave2ModelingCommandExecutor wave2ModelingExecutor(final String version) {
+            return new VerifiedWave2ModelingCommandExecutor(
+                    new VerifiedCommandSupport(baseResolver(), APP_INSTANCE_ALIAS),
+                    extendedResolver(version),
+                    modelingResolver());
         }
 
         String parameterId(final FakeParameterGuid guid) {
@@ -686,6 +824,10 @@ final class VerifiedExtendedEditorCommandsTest {
         }
 
         private VerifiedMemberResolver extendedResolver() {
+            return extendedResolver(FAKE_VERSION);
+        }
+
+        private VerifiedMemberResolver extendedResolver(final String version) {
             final String source = internal(FakeModelSource.class);
             final String groupSet = internal(FakeParameterGroupSet.class);
             final String group = internal(FakeParameterGroup.class);
@@ -695,12 +837,19 @@ final class VerifiedExtendedEditorCommandsTest {
             final String parameterId = internal(FakeParameterId.class);
             final String guid = internal(FakeParameterGuid.class);
             final String controllable = internal(FakeParameterControllableSource.class);
+            final String warpDeformer = internal(FakeWarpDeformer.class);
             final String morphSet = internal(FakeMorphTargetSet.class);
             final String constraintSet = internal(FakeConstraintSet.class);
             final String converter = internal(FakeIdConverter.class);
             final String view = internal(FakeViewContext.class);
             final String statistics = internal(FakeStatisticsController.class);
-            final List<StaticSelector> selectors = List.of(
+            final String textureManager = internal(FakeTextureManager.class);
+            final String textureAtlas = internal(FakeTextureAtlas.class);
+            final String yureDeformConfig = internal(FakeYureDeformConfig.class);
+            final String yureRootDirection = internal(FakeYureRootDirection.class);
+            final String autoYureConfig = internal(FakeAutoYureConfig.class);
+            final String autoYureExtension = internal(FakeAutoYureConfigExtension.class);
+            final List<StaticSelector> selectors = new ArrayList<>(List.of(
                     StaticSelector.method(
                             Aliases.EXTENDED_MODEL_SOURCE_GET_PARAMETER_GROUP_SET,
                             source,
@@ -808,9 +957,110 @@ final class VerifiedExtendedEditorCommandsTest {
                     StaticSelector.method(
                             Aliases.EXTENDED_CONVERT_ID_MODEL, converter, "a", "(L" + view + ";)V", PUBLIC),
                     StaticSelector.method(
-                            Aliases.EXTENDED_MODELING_STATISTICS_SET_AUTO_UPDATE, statistics, "a", "(Z)V", PUBLIC));
+                            Aliases.EXTENDED_MODELING_STATISTICS_SET_AUTO_UPDATE, statistics, "a", "(Z)V", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_MODEL_SOURCE_GET_TEXTURE_MANAGER,
+                            source,
+                            "getTextureManager",
+                            "()L" + textureManager + ";",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_TEXTURE_MANAGER_GET_TEXTURE_ATLASES,
+                            textureManager,
+                            "getTextureAtlases",
+                            "()Ljava/util/List;",
+                            PUBLIC),
+                    StaticSelector.classSelector(Aliases.EXTENDED_TEXTURE_ATLAS_CLASS, textureAtlas),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_TEXTURE_ATLAS_GET_NAME,
+                            textureAtlas,
+                            "getName",
+                            "()Ljava/lang/String;",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_TEXTURE_ATLAS_SET_NAME,
+                            textureAtlas,
+                            "setName",
+                            "(Ljava/lang/String;)V",
+                            PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_TEXTURE_ATLAS_GET_WIDTH, textureAtlas, "getWidth", "()I", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_TEXTURE_ATLAS_SET_WIDTH, textureAtlas, "setWidth", "(I)V", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_TEXTURE_ATLAS_GET_HEIGHT, textureAtlas, "getHeight", "()I", PUBLIC),
+                    StaticSelector.method(
+                            Aliases.EXTENDED_TEXTURE_ATLAS_SET_HEIGHT, textureAtlas, "setHeight", "(I)V", PUBLIC)));
+            if (version.compareTo("5.1.00") >= 0) {
+                selectors.addAll(List.of(
+                        StaticSelector.classSelector(Aliases.EXTENDED_AUTO_YURE_CONFIG, autoYureConfig),
+                        StaticSelector.classSelector(Aliases.EXTENDED_WARP_DEFORMER_CLASS, warpDeformer),
+                        StaticSelector.constructor(
+                                Aliases.EXTENDED_YURE_DEFORM_CONFIG_CTOR, yureDeformConfig, "()V", PUBLIC),
+                        StaticSelector.staticMethod(
+                                Aliases.EXTENDED_YURE_ROOT_DIRECTION_VALUE_OF,
+                                yureRootDirection,
+                                "valueOf",
+                                "(Ljava/lang/String;)L" + yureRootDirection + ";",
+                                PUBLIC | STATIC),
+                        StaticSelector.constructor(
+                                Aliases.EXTENDED_AUTO_YURE_CONFIG_CTOR,
+                                autoYureConfig,
+                                "(L" + yureDeformConfig + ";L" + yureDeformConfig + ";ZL" + yureRootDirection + ";Z)V",
+                                PUBLIC),
+                        StaticSelector.method(
+                                Aliases.EXTENDED_AUTO_YURE_CONFIG_IS_SYNC_LEFT_RIGHT,
+                                autoYureConfig,
+                                "c",
+                                "()Z",
+                                PUBLIC),
+                        StaticSelector.method(
+                                Aliases.EXTENDED_AUTO_YURE_CONFIG_GET_ROOT_DIRECTION,
+                                autoYureConfig,
+                                "d",
+                                "()L" + yureRootDirection + ";",
+                                PUBLIC),
+                        StaticSelector.method(
+                                Aliases.EXTENDED_AUTO_YURE_CONFIG_IS_FLIP, autoYureConfig, "e", "()Z", PUBLIC),
+                        StaticSelector.classSelector(Aliases.EXTENDED_AUTO_YURE_EXTENSION_CLASS, autoYureExtension),
+                        StaticSelector.constructor(
+                                Aliases.EXTENDED_AUTO_YURE_EXTENSION_CTOR,
+                                autoYureExtension,
+                                "(L" + warpDeformer + ";)V",
+                                PUBLIC),
+                        StaticSelector.method(
+                                Aliases.EXTENDED_AUTO_YURE_EXTENSION_ADD_CONFIG,
+                                autoYureExtension,
+                                "addConfig",
+                                "(L" + guid + ";L" + autoYureConfig + ";)V",
+                                PUBLIC),
+                        StaticSelector.method(
+                                Aliases.EXTENDED_AUTO_YURE_EXTENSION_GET_CONFIG,
+                                autoYureExtension,
+                                "getConfig",
+                                "(L" + guid + ";)L" + autoYureConfig + ";",
+                                PUBLIC),
+                        StaticSelector.method(
+                                Aliases.EXTENDED_CONTROLLABLE_GET_EXTENSIONS,
+                                controllable,
+                                "getExtensions",
+                                "()Ljava/util/List;",
+                                PUBLIC),
+                        StaticSelector.method(
+                                Aliases.EXTENDED_CONTROLLABLE_ADD_EXTENSION,
+                                controllable,
+                                "addExtension",
+                                "(Ljava/lang/Object;I)V",
+                                PUBLIC),
+                        StaticSelector.method(
+                                Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES,
+                                source,
+                                "updateModelInstances",
+                                "()V",
+                                PUBLIC)));
+            }
             return TestVerifiedResolvers.create(
-                    FAKE_VERSION,
+                    version,
                     EditorCommandExtendedVerificationManifest.ADAPTER_SLICE_ID,
                     Set.of(EditorCommandExtendedVerificationManifest.CAPABILITY_ID),
                     selectors,
@@ -938,7 +1188,66 @@ final class VerifiedExtendedEditorCommandsTest {
         }
 
         public Object canvas() {
-            return this;
+            return new FakeImageCanvas();
+        }
+
+        public FakeTextureManager getTextureManager() {
+            return new FakeTextureManager();
+        }
+
+        public void updateModelInstances() {
+            FakeHost.current.modelInstancesUpdated++;
+        }
+    }
+
+    /** Fake image canvas distinct from {@link FakeTextureAtlas} to prove receiver type enforcement. */
+    static final class FakeImageCanvas {}
+
+    /** Fake texture manager exposing the model's texture atlases. */
+    static final class FakeTextureManager {
+        public List<Object> getTextureAtlases() {
+            return FakeHost.current.textureAtlases;
+        }
+    }
+
+    /** Fake {@code CTextureAtlas} carrying name, width, and height. */
+    static final class FakeTextureAtlas {
+        private String name;
+        private int width;
+        private int height;
+
+        FakeTextureAtlas(final String name, final int width, final int height) {
+            this.name = name;
+            this.width = width;
+            this.height = height;
+        }
+
+        public String getName() {
+            return name;
+        }
+
+        public void setName(final String value) {
+            this.name = value;
+        }
+
+        public int getWidth() {
+            return width;
+        }
+
+        public void setWidth(final int value) {
+            this.width = value;
+        }
+
+        public int getHeight() {
+            return height;
+        }
+
+        public void setHeight(final int value) {
+            if (FakeHost.current.failOnTextureAtlasHeightWrite) {
+                FakeHost.current.failOnTextureAtlasHeightWrite = false;
+                throw new IllegalStateException("fake host refused atlas height write");
+            }
+            this.height = value;
         }
     }
 
@@ -1150,10 +1459,91 @@ final class VerifiedExtendedEditorCommandsTest {
         }
     }
 
-    /** Fake selected modeling object exposing the morph-target set. */
-    static final class FakeParameterControllableSource {
+    /** Fake selected modeling object exposing the morph-target set and extensions. */
+    static class FakeParameterControllableSource {
+        final List<Object> extensions = new ArrayList<>();
+
         public FakeMorphTargetSet getKeyformMorphTargetSet() {
             return new FakeMorphTargetSet();
+        }
+
+        public List<Object> getExtensions() {
+            return extensions;
+        }
+
+        public void addExtension(final Object extension, final int index) {
+            extensions.add(index, extension);
+        }
+    }
+
+    /** Fake {@code CWarpDeformerSource} subtype for AutoYure tests. */
+    public static final class FakeWarpDeformer extends FakeParameterControllableSource {}
+
+    /** Fake {@code YureDeformConfig}. */
+    public static final class FakeYureDeformConfig {
+        public FakeYureDeformConfig() {}
+    }
+
+    /** Fake {@code YureRootDirection} enum matching Cubism's four directions. */
+    public enum FakeYureRootDirection {
+        TOP,
+        RIGHT,
+        BOTTOM,
+        LEFT
+    }
+
+    /** Fake {@code AutoYureConfig} carrying syncLeftRight, rootDirection, and flip. */
+    public static final class FakeAutoYureConfig {
+        private final boolean syncLeftRight;
+        private final FakeYureRootDirection rootDirection;
+        private final boolean flip;
+
+        public FakeAutoYureConfig(
+                final FakeYureDeformConfig first,
+                final FakeYureDeformConfig second,
+                final boolean syncLeftRight,
+                final FakeYureRootDirection rootDirection,
+                final boolean flip) {
+            if (first == null || second == null || rootDirection == null) {
+                throw new IllegalArgumentException("AutoYureConfig arguments must be non-null");
+            }
+            this.syncLeftRight = syncLeftRight;
+            this.rootDirection = rootDirection;
+            this.flip = flip;
+        }
+
+        public boolean c() {
+            return syncLeftRight;
+        }
+
+        public FakeYureRootDirection d() {
+            return rootDirection;
+        }
+
+        public boolean e() {
+            return flip;
+        }
+    }
+
+    /** Fake {@code CAutoYureConfigExtension} storing configs by parameter guid. */
+    public static final class FakeAutoYureConfigExtension {
+        private final Map<FakeParameterGuid, FakeAutoYureConfig> configs = new LinkedHashMap<>();
+
+        public FakeAutoYureConfigExtension(final FakeWarpDeformer owner) {
+            if (owner == null) {
+                throw new IllegalArgumentException("owner must be non-null");
+            }
+        }
+
+        public void addConfig(final FakeParameterGuid guid, final FakeAutoYureConfig config) {
+            if (FakeHost.current.failOnAutoYureAddConfig) {
+                throw new IllegalStateException("fake host refused AutoYure config write");
+            }
+            configs.put(guid, config);
+        }
+
+        public FakeAutoYureConfig getConfig(final FakeParameterGuid guid) {
+            return configs.get(guid);
         }
     }
 
