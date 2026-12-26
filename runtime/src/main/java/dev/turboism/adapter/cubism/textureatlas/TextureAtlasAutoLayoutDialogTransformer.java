@@ -73,7 +73,7 @@ public final class TextureAtlasAutoLayoutDialogTransformer implements TargetedCl
                 loader,
                 methodName,
                 descriptor,
-                delegate -> {
+                (delegate, classVersion) -> {
                     transformed[0] = true;
                     return new MethodVisitor(Opcodes.ASM9, delegate) {
                         private boolean injected;
@@ -84,7 +84,7 @@ public final class TextureAtlasAutoLayoutDialogTransformer implements TargetedCl
                                 injected = true;
                                 final String callbackType =
                                         passArgument ? "java/util/function/BiConsumer" : "java/util/function/Consumer";
-                                SlotBridgeEmitter.emitGetSlot(mv, ingressKey);
+                                SlotBridgeEmitter.emitGetSlot(mv, classVersion, ingressKey);
                                 visitInsn(Opcodes.DUP);
                                 visitTypeInsn(Opcodes.INSTANCEOF, callbackType);
                                 final Label skip = new Label();

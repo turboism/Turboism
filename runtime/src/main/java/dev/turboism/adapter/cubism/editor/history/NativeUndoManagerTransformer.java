@@ -12,7 +12,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.BiConsumer;
+import java.util.function.BiPredicate;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -21,22 +21,37 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 /**
- * Instruments the verified host {@code CUndoManager} class to report {@code addEdit}, {@code undo},
- * {@code redo}, {@code clear}, {@code revert}, and {@code undoRedoTo} invocations to a
- * loader-neutral {@link BiConsumer} slot.
+ * Instruments the verified host {@code CUndoManager} class to consult a loader-neutral entry
+ * decision before {@code addEdit}, {@code undo}, {@code redo}, {@code clear}, {@code revert}, and
+ * {@code undoRedoTo} run.
  *
- * <p>Injected bytecode links only against JDK types and wraps the callback in a
- * {@code try}/{@code catch Throwable} block whose handler discards failures so no instrumentation
- * fault can disturb host undo behaviour.</p>
+ * <p>The slot holds the callback interface the reviewed bytecode contract declares. A {@code true}
+ * decision means a synchronous subscriber vetoed the operation, so the instrumented method returns
+ * the host's own "not applied" answer immediately: {@code false} for the boolean-returning
+ * {@code addEdit}, and a plain {@code return} for the {@code void} entries. The original body never
+ * runs, so the host stack and cursor stay untouched.</p>
+ *
+ * <p>Injected bytecode links only against JDK types, allocates no local slot, and wraps the consult
+ * in a {@code try}/{@code catch Throwable} block whose handler discards failures: an absent or
+ * failing decision always lets the host operation proceed.</p>
  */
 public final class NativeUndoManagerTransformer implements TargetedClassFileTransformer {
 
     private static final String CONTRACT_ID = "native-undo-manager";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
-    private static final String BI_CONSUMER_OWNER = "java/util/function/BiConsumer";
-    private static final String BI_CONSUMER_ACCEPT = "accept";
-    private static final String BI_CONSUMER_DESCRIPTOR = "(Ljava/lang/Object;Ljava/lang/Object;)V";
+    /** Metadata key naming the loader-neutral callback interface the injected code consults. */
+    static final String CALLBACK_TYPE_METADATA = "callbackType";
+
+    /** Metadata key naming the boolean-returning decision method of that callback interface. */
+    static final String CALLBACK_METHOD_METADATA = "callbackMethod";
+
+    /** Metadata key naming the JVM descriptor of the decision method. */
+    static final String CALLBACK_DESCRIPTOR_METADATA = "callbackDescriptor";
+
+    private static final String CALLBACK_OWNER = callbackMetadata(CALLBACK_TYPE_METADATA);
+    private static final String CALLBACK_METHOD = callbackMetadata(CALLBACK_METHOD_METADATA);
+    private static final String CALLBACK_DESCRIPTOR = callbackMetadata(CALLBACK_DESCRIPTOR_METADATA);
 
     /**
      * One verified state-mutation method target on {@code CUndoManager}.
@@ -61,6 +76,18 @@ public final class NativeUndoManagerTransformer implements TargetedClassFileTran
             descriptor = Requirements.text(descriptor, "descriptor");
             operationToken = Requirements.text(operationToken, "operationToken");
         }
+
+        /**
+         * Returns whether the verified method returns a boolean.
+         *
+         * <p>A vetoed boolean entry returns {@code false}, the host's own "the edit was not
+         * applied" answer, while a vetoed {@code void} entry simply returns.</p>
+         *
+         * @return {@code true} when the descriptor's return type is {@code Z}
+         */
+        boolean returnsBoolean() {
+            return descriptor.endsWith(")Z");
+        }
     }
 
     private final String ownerInternalName;
@@ -75,7 +102,7 @@ public final class NativeUndoManagerTransformer implements TargetedClassFileTran
      * @param ownerInternalName JVM internal name of the verified {@code CUndoManager} class
      * @param targets exact method targets to instrument on {@code ownerInternalName}
      * @param expectedClassLoader defining loader to match, or {@code null} to match any loader
-     * @param callbackKey system-property key holding the loader-neutral {@link BiConsumer}
+     * @param callbackKey system-property key holding the loader-neutral {@link BiPredicate}
      */
     public NativeUndoManagerTransformer(
             final String ownerInternalName,
@@ -125,6 +152,20 @@ public final class NativeUndoManagerTransformer implements TargetedClassFileTran
         final ClassWriter writer = AdapterBytecode.newFrameWriter(reader, loader);
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -144,13 +185,15 @@ public final class NativeUndoManagerTransformer implements TargetedClassFileTran
                             public void visitCode() {
                                 super.visitCode();
                                 final Label fallback = new Label();
+                                final Label allowed = new Label();
                                 final Label done = new Label();
                                 final Label start = new Label();
                                 final Label end = new Label();
                                 final Label failure = new Label();
                                 visitTryCatchBlock(start, end, failure, "java/lang/Throwable");
                                 visitLabel(start);
-                                SlotBridgeEmitter.emitTypedConsult(mv, callbackKey, BI_CONSUMER_OWNER, fallback);
+                                SlotBridgeEmitter.emitTypedConsult(
+                                        mv, classVersion, callbackKey, CALLBACK_OWNER, fallback);
                                 visitVarInsn(Opcodes.ALOAD, 0);
                                 if (target.passesFirstObjectArg()) {
                                     visitVarInsn(Opcodes.ALOAD, 1);
@@ -159,16 +202,26 @@ public final class NativeUndoManagerTransformer implements TargetedClassFileTran
                                 }
                                 visitMethodInsn(
                                         Opcodes.INVOKEINTERFACE,
-                                        BI_CONSUMER_OWNER,
-                                        BI_CONSUMER_ACCEPT,
-                                        BI_CONSUMER_DESCRIPTOR,
+                                        CALLBACK_OWNER,
+                                        CALLBACK_METHOD,
+                                        CALLBACK_DESCRIPTOR,
                                         true);
-                                visitJumpInsn(Opcodes.GOTO, end);
-                                visitLabel(fallback);
-                                visitInsn(Opcodes.POP);
+                                visitJumpInsn(Opcodes.IFEQ, allowed);
+                                // A retaining subscriber vetoed this entry: answer with the host's own
+                                // "not applied" result and leave the original body unreached.
+                                if (target.returnsBoolean()) {
+                                    visitInsn(Opcodes.ICONST_0);
+                                    super.visitInsn(Opcodes.IRETURN);
+                                } else {
+                                    super.visitInsn(Opcodes.RETURN);
+                                }
+                                visitLabel(allowed);
                                 visitLabel(end);
                                 visitJumpInsn(Opcodes.GOTO, done);
                                 visitLabel(failure);
+                                visitInsn(Opcodes.POP);
+                                visitJumpInsn(Opcodes.GOTO, done);
+                                visitLabel(fallback);
                                 visitInsn(Opcodes.POP);
                                 visitLabel(done);
                             }
@@ -241,6 +294,14 @@ public final class NativeUndoManagerTransformer implements TargetedClassFileTran
             }
         }
         return true;
+    }
+
+    private static String callbackMetadata(final String key) {
+        final String value = CONTRACT.metadata().get(key);
+        if (value == null || value.isBlank()) {
+            throw new IllegalStateException("bytecode contract '" + CONTRACT_ID + "' declares no metadata." + key);
+        }
+        return value;
     }
 
     private static String methodKey(final String name, final String descriptor) {

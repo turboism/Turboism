@@ -158,6 +158,68 @@ final class McpDraftStoreTest {
         assertTrue(store.get(doc1.draftId(), "session-a").stale());
     }
 
+    @Test
+    void draftSequenceIncrementsPerStageAndResetAndEnforcesCas() {
+        final McpDraftStore store = new McpDraftStore();
+        final McpDraftStore.Draft created = store.create("session-a", BASE_STATE, "CAS Draft", 64);
+        final long seq0 = created.draftSequence();
+
+        final McpDraftStore.Draft staged1 =
+                store.stage(created.draftId(), "session-a", List.of(dummyStep("s1")), 32, seq0);
+        assertEquals(seq0 + 1, staged1.draftSequence());
+        assertEquals(1, staged1.steps().size());
+
+        // Mismatched expectedDraftSequence rejects without mutating the draft.
+        final McpDraftStore.StaleDraftSequenceException stageMismatch = assertThrows(
+                McpDraftStore.StaleDraftSequenceException.class,
+                () -> store.stage(created.draftId(), "session-a", List.of(dummyStep("s2")), 32, seq0));
+        assertEquals(seq0, stageMismatch.expectedSequence());
+        assertEquals(seq0 + 1, stageMismatch.actualSequence());
+        assertEquals(1, store.get(created.draftId(), "session-a").steps().size());
+
+        // resetFromBaseline clears steps and increments draftSequence.
+        final McpDraftStore.Draft cleared =
+                store.resetFromBaseline(created.draftId(), "session-a", List.of(), 0, seq0 + 1);
+        assertEquals(seq0 + 2, cleared.draftSequence());
+        assertTrue(cleared.steps().isEmpty());
+        assertEquals(64, store.totalBytes());
+
+        // resetFromBaseline with replacement steps replaces atomically and increments draftSequence.
+        final McpDraftStore.Draft replaced = store.resetFromBaseline(
+                created.draftId(), "session-a", List.of(dummyStep("r1"), dummyStep("r2")), 80, seq0 + 2);
+        assertEquals(seq0 + 3, replaced.draftSequence());
+        assertEquals(2, replaced.steps().size());
+        assertEquals(144, store.totalBytes());
+
+        // get() with mismatched expectedDraftSequence throws StaleDraftSequenceException.
+        final McpDraftStore.StaleDraftSequenceException getMismatch = assertThrows(
+                McpDraftStore.StaleDraftSequenceException.class,
+                () -> store.get(created.draftId(), "session-a", seq0 + 2));
+        assertEquals(seq0 + 3, getMismatch.actualSequence());
+    }
+
+    @Test
+    void beginPreviewSuppressesTransientHistoryEventsWithoutMarkingDraftsStale() {
+        final McpDraftStore store = new McpDraftStore();
+        final McpDraftStore.Draft previewing = store.create("session-a", BASE_STATE, "Previewing", 64);
+        final McpDraftStore.Draft sibling = store.create("session-b", BASE_STATE, "Sibling", 64);
+
+        store.beginPreview(previewing.draftId());
+        try {
+            store.onHistoryLifecycle(new HistoryLifecycleEvent.On(HistoryLifecycleEvent.Kind.TRANSACTION, 6, 6));
+            store.onHistoryLifecycle(new HistoryLifecycleEvent.After(HistoryLifecycleEvent.Kind.UNDO, true, 6, 5));
+        } finally {
+            store.endPreview(previewing.draftId());
+        }
+        assertFalse(store.get(previewing.draftId(), "session-a").stale());
+        assertFalse(store.get(sibling.draftId(), "session-b").stale());
+
+        // After preview ends, real external history events mark drafts stale.
+        store.onHistoryLifecycle(new HistoryLifecycleEvent.After(HistoryLifecycleEvent.Kind.UNDO, true, 5, 4));
+        assertTrue(store.get(previewing.draftId(), "session-a").stale());
+        assertTrue(store.get(sibling.draftId(), "session-b").stale());
+    }
+
     private static McpTransactionDomain.StepPlan dummyStep(final String id) {
         return new McpTransactionDomain.StepPlan(
                 id,

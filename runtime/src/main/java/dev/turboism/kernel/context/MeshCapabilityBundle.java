@@ -53,7 +53,10 @@ record MeshCapabilityBundle(
     }
 
     static MeshCapabilityBundle create(
-            final RuntimeHostAdapterAccess hostAccess, final CorePluginContext.Dependencies dependencies) {
+            final RuntimeHostAdapterAccess hostAccess,
+            final CorePluginContext.Dependencies dependencies,
+            final SdkBoundaryProxy boundaryProxy) {
+        Objects.requireNonNull(boundaryProxy, "boundaryProxy");
         final RuntimeMeshMirrorAxisService sharedMeshMirrorAxis =
                 hostAccess == null ? new RuntimeMeshMirrorAxisService() : hostAccess.meshMirrorAxisService();
         final RuntimeMeshEditUiService sharedMeshEditUi =
@@ -65,35 +68,47 @@ record MeshCapabilityBundle(
                 dependencies.clock()));
         final DisposableScope scope = dependencies.disposableScope();
         final MeshEditService meshEditService =
-                gate(MeshEditService.class, new RuntimeMeshEditService(), meshPermissionChecker, scope);
-        final ArtMeshMirrorService artMeshMirrorService =
-                gate(ArtMeshMirrorService.class, NativeArtMeshSymmetryBridge.service(), meshPermissionChecker, scope);
+                gate(MeshEditService.class, new RuntimeMeshEditService(), meshPermissionChecker, scope, boundaryProxy);
+        final ArtMeshMirrorService artMeshMirrorService = gate(
+                ArtMeshMirrorService.class,
+                NativeArtMeshSymmetryBridge.service(),
+                meshPermissionChecker,
+                scope,
+                boundaryProxy);
         final WarpAltMirrorParticipation warpAltMirrorParticipationService = gate(
                 WarpAltMirrorParticipation.class,
                 NativeWarpAltMirrorBridge.moveParticipation(),
                 meshPermissionChecker,
-                scope);
+                scope,
+                boundaryProxy);
         final ViewContextMenuRegistry viewContextMenuRegistry = gate(
                 ViewContextMenuRegistry.class,
                 RuntimeViewContextMenuRegistry.getInstance(),
                 meshPermissionChecker,
-                scope);
+                scope,
+                boundaryProxy);
         final MeshMirrorControl meshMirrorControlService = gate(
                 MeshMirrorControl.class,
                 RuntimeMeshMirrorControl.forSession(sharedMeshMirrorAxis),
                 meshPermissionChecker,
-                scope);
+                scope,
+                boundaryProxy);
         final MeshEditContributionSurface meshEditContributionSurfaceService = gate(
                 MeshEditContributionSurface.class,
                 new RuntimeMeshEditContributionSurface(NativeMeshMirrorBridge.participation(), sharedMeshEditUi),
                 meshPermissionChecker,
-                scope);
+                scope,
+                boundaryProxy);
         final ObjectMirrorRelationService objectMirrorRelationService = hostAccess == null
                 ? ObjectMirrorRelationService.unavailable()
                 : new RuntimeObjectMirrorRelationService(
                         dependencies.descriptor().id(), meshPermissionChecker, hostAccess.mirrorRelations(), scope);
-        final ModelingGuideService modelingGuideService =
-                gate(ModelingGuideService.class, new RuntimeModelingGuideService(), meshPermissionChecker, scope);
+        final ModelingGuideService modelingGuideService = gate(
+                ModelingGuideService.class,
+                new RuntimeModelingGuideService(),
+                meshPermissionChecker,
+                scope,
+                boundaryProxy);
         return new MeshCapabilityBundle(
                 meshEditService,
                 meshMirrorControlService,
@@ -106,13 +121,19 @@ record MeshCapabilityBundle(
     }
 
     /**
-     * Wraps one mesh or warp service in its gate table. The scope is only used to adopt returned
-     * registrations: these services are admitted by the catalogue that hands them out, so no
-     * per-call liveness fence is layered on top of the plugin generation guard.
+     * Registers one mesh or warp service's gate table on the shared boundary proxy and wraps its
+     * delegate in a single boundary layer. The scope is only used to adopt returned registrations:
+     * these services are admitted by the catalogue that hands them out, so no per-call liveness
+     * fence is layered on top of the plugin generation guard.
      */
     private static <T> T gate(
-            final Class<T> api, final T delegate, final PermissionChecker checker, final DisposableScope scope) {
-        return ServiceGateInstaller.install(api, delegate, checker, scope, null, ServiceGateInstaller.rowsFor(api));
+            final Class<T> api,
+            final T delegate,
+            final PermissionChecker checker,
+            final DisposableScope scope,
+            final SdkBoundaryProxy boundaryProxy) {
+        boundaryProxy.policy().registerServiceGate(api, checker, scope, null, ServiceGateInstaller.rowsFor(api), false);
+        return boundaryProxy.wrap(delegate, api);
     }
 
     @Override

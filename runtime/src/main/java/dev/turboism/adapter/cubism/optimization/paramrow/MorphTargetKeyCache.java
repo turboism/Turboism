@@ -134,6 +134,7 @@ final class MorphTargetKeyCache {
             if (keys == null || keys.length == 0) {
                 return true;
             }
+            // Verified host row-info handle returns mutable List<Object> of keys.
             @SuppressWarnings("unchecked")
             final List<Object> target = (List<Object>) rowInfoKeyListGetter.invokeExact(rowInfo);
             if (target == null) {
@@ -438,6 +439,7 @@ final class MorphTargetKeyCache {
             this.keysByParam = keysByParam;
         }
 
+        // Java forbids generic array creation; WeakReference<?>[] is narrowed after allocation.
         @SuppressWarnings("unchecked")
         private static WeakReference<List<?>>[] toWeakReferences(final List<?>[] lists) {
             final WeakReference<List<?>>[] refs = (WeakReference<List<?>>[]) new WeakReference<?>[lists.length];

@@ -249,6 +249,10 @@
       "compileOnly": [
         ":sdk"
       ],
+      "pluginShared": [
+        ":plugins:shared:declarative-mesh",
+        ":plugins:shared:psd"
+      ],
       "testImplementation": [
         ":sdk",
         ":testing:test-support"
@@ -465,6 +469,9 @@
       "compileOnly": [
         ":sdk"
       ],
+      "pluginShared": [
+        ":plugins:shared:settings-binding"
+      ],
       "testImplementation": [
         ":sdk",
         ":testing:test-support"
@@ -476,6 +483,9 @@
       ],
       "compileOnly": [
         ":sdk"
+      ],
+      "pluginShared": [
+        ":plugins:shared:psd"
       ],
       "testImplementation": [
         ":sdk",
@@ -530,6 +540,33 @@
         ":testing:test-support"
       ]
     },
+    ":plugins:shared:declarative-mesh": {
+      "compileOnly": [
+        ":sdk"
+      ],
+      "testImplementation": [
+        ":sdk",
+        ":testing:test-support"
+      ]
+    },
+    ":plugins:shared:psd": {
+      "compileOnly": [
+        ":sdk"
+      ],
+      "testImplementation": [
+        ":sdk",
+        ":testing:test-support"
+      ]
+    },
+    ":plugins:shared:settings-binding": {
+      "compileOnly": [
+        ":sdk"
+      ],
+      "testImplementation": [
+        ":sdk",
+        ":testing:test-support"
+      ]
+    },
     ":plugins:texture-atlas-stats": {
       "annotationProcessor": [
         ":event-processor"
@@ -548,6 +585,9 @@
       ],
       "compileOnly": [
         ":sdk"
+      ],
+      "pluginShared": [
+        ":plugins:shared:declarative-mesh"
       ],
       "testImplementation": [
         ":sdk",
@@ -596,6 +636,9 @@
       ],
       "compileOnly": [
         ":sdk"
+      ],
+      "pluginShared": [
+        ":plugins:shared:settings-binding"
       ],
       "testImplementation": [
         ":sdk",
@@ -716,6 +759,22 @@
         "dev.turboism.adapter"
       ],
       [
+        "dev.turboism.bootstrap",
+        "dev.turboism.diagnostics"
+      ],
+      [
+        "dev.turboism.bootstrap",
+        "dev.turboism.i18n"
+      ],
+      [
+        "dev.turboism.bootstrap",
+        "dev.turboism.mapping"
+      ],
+      [
+        "dev.turboism.bootstrap",
+        "dev.turboism.ui"
+      ],
+      [
         "dev.turboism.config",
         "dev.turboism.cleanup"
       ],
@@ -726,6 +785,10 @@
       [
         "dev.turboism.config",
         "dev.turboism.failure"
+      ],
+      [
+        "dev.turboism.config",
+        "dev.turboism.graal"
       ],
       [
         "dev.turboism.config",
@@ -877,6 +940,10 @@
       ],
       [
         "dev.turboism.kernel",
+        "dev.turboism.filechooser"
+      ],
+      [
+        "dev.turboism.kernel",
         "dev.turboism.home"
       ],
       [
@@ -893,7 +960,15 @@
       ],
       [
         "dev.turboism.kernel",
+        "dev.turboism.keybinding"
+      ],
+      [
+        "dev.turboism.kernel",
         "dev.turboism.mapping"
+      ],
+      [
+        "dev.turboism.kernel",
+        "dev.turboism.mcp"
       ],
       [
         "dev.turboism.kernel",
@@ -902,6 +977,10 @@
       [
         "dev.turboism.kernel",
         "dev.turboism.permissions"
+      ],
+      [
+        "dev.turboism.kernel",
+        "dev.turboism.pluginmanagement"
       ],
       [
         "dev.turboism.kernel",
@@ -941,7 +1020,15 @@
       ],
       [
         "dev.turboism.kernel",
+        "dev.turboism.update"
+      ],
+      [
+        "dev.turboism.kernel",
         "dev.turboism.userfile"
+      ],
+      [
+        "dev.turboism.kernel",
+        "dev.turboism.worktime"
       ],
       [
         "dev.turboism.keybinding",
@@ -1025,11 +1112,11 @@
       ],
       [
         "dev.turboism.pluginmanagement",
-        "dev.turboism.kernel"
+        "dev.turboism.runtime"
       ],
       [
         "dev.turboism.pluginmanagement",
-        "dev.turboism.runtime"
+        "dev.turboism.script"
       ],
       [
         "dev.turboism.pluginmanagement",
@@ -1141,10 +1228,6 @@
       ],
       [
         "dev.turboism.shell",
-        "dev.turboism.kernel"
-      ],
-      [
-        "dev.turboism.shell",
         "dev.turboism.keybinding"
       ],
       [
@@ -1158,6 +1241,10 @@
       [
         "dev.turboism.shell",
         "dev.turboism.runtime"
+      ],
+      [
+        "dev.turboism.shell",
+        "dev.turboism.script"
       ],
       [
         "dev.turboism.shell",

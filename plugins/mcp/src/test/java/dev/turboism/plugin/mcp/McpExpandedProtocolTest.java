@@ -419,10 +419,38 @@ final class McpExpandedProtocolTest {
         assertTrue(scriptExampleIndex >= 0);
         assertTrue(pluginGuideText.substring(scriptExampleIndex).contains("\"turboism.cubism.model.write\""));
         assertTrue(pluginGuideText.contains("32 MiB"));
+        assertTrue(pluginGuideText.contains("16 MiB"));
         assertTrue(pluginGuideText.contains("128 MiB"));
         assertTrue(pluginGuideText.contains("2048"));
         assertTrue(pluginGuideText.contains("requiresPython"));
         assertTrue(pluginGuideText.contains("vendorDir"));
+        assertTrue(pluginGuideText.contains("https://turboism.dev/docs/en/beta/build-a-plugin/python-sdk"));
+        assertTrue(pluginGuideText.contains("https://turboism.dev/docs/en/beta/build-a-plugin/local-development"));
+        assertTrue(pluginGuideText.contains("https://turboism.dev/docs/python-sdk/index.html"));
+        assertTrue(pluginGuideText.contains("https://github.com/turboism/Turboism/blob/main/docs/RELEASING.md"));
+        assertTrue(pluginGuideText.contains("`format`"));
+        assertTrue(pluginGuideText.contains("`resources`"));
+        assertTrue(pluginGuideText.contains("`i18n`"));
+        assertTrue(pluginGuideText.contains("`capabilities`"));
+        assertTrue(pluginGuideText.contains("`lifecycle`"));
+        assertTrue(pluginGuideText.contains("`category`"));
+        assertTrue(pluginGuideText.contains("`tags`"));
+        assertTrue(pluginGuideText.contains("`eventExports`"));
+        assertTrue(pluginGuideText.contains("`eventImports`"));
+        assertTrue(pluginGuideText.contains("`eventContracts`"));
+        assertTrue(pluginGuideText.contains("normalizeLegacyV2"));
+        assertTrue(pluginGuideText.contains("[0.70.17,)"));
+        assertTrue(pluginGuideText.contains("[0.70.19,)"));
+        assertTrue(pluginGuideText.contains("PluginCustomEvent"));
+        assertTrue(pluginGuideText.contains("BeforeVeto"));
+        assertTrue(pluginGuideText.contains("PythonWorkerSandbox"));
+        assertTrue(pluginGuideText.contains("SdkFuture"));
+        assertTrue(pluginGuideText.contains("SdkInputStream"));
+        assertTrue(pluginGuideText.contains("failure_boundary"));
+        assertTrue(pluginGuideText.contains("README_ja.md"));
+        assertTrue(pluginGuideText.contains("README_ko.md"));
+        assertFalse(pluginGuideText.contains("](../../"));
+        assertFalse(pluginGuideText.contains("](../"));
         assertFalse(Pattern.compile("\\bfrom turboism\\.action import Action\\b")
                 .matcher(pluginGuideText)
                 .find());
@@ -522,6 +550,24 @@ final class McpExpandedProtocolTest {
                 Map.of("ok", false, "error", Map.of("code", "UNAVAILABLE", "message", "unavailable")));
         final Map<String, Object> internalToolUnavailableError = rpcError(internalToolUnavailable, 5);
         assertEquals(-32003L, ((Number) internalToolUnavailableError.get("code")).longValue());
+
+        final McpProtocol staleException = protocolWithResourceFailure(new McpExpectedState.ValidationException(
+                "STALE_STATE",
+                "Expected state generation/revision no longer matches. " + McpListQuery.STALE_RECOVERY_HINT));
+        final Map<String, Object> staleExceptionError = rpcError(staleException, 6);
+        assertEquals(-32005L, ((Number) staleExceptionError.get("code")).longValue());
+        assertEquals("Resource state stale", staleExceptionError.get("message"));
+        assertEquals("STALE_STATE", object(staleExceptionError.get("data")).get("code"));
+        assertTrue(object(staleExceptionError.get("data"))
+                .get("recovery")
+                .toString()
+                .contains("page 1"));
+
+        final McpProtocol internalToolStale = protocolWithResourceOutput(
+                Map.of("ok", false, "error", Map.of("code", "STALE_STATE", "message", "stale snapshot")));
+        final Map<String, Object> internalToolStaleError = rpcError(internalToolStale, 7);
+        assertEquals(-32005L, ((Number) internalToolStaleError.get("code")).longValue());
+        assertEquals("STALE_STATE", object(internalToolStaleError.get("data")).get("code"));
     }
 
     private static McpProtocol protocolWithResourceFailure(final RuntimeException failure) {

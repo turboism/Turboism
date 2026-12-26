@@ -251,6 +251,7 @@ public record EventSubscriberDescriptor(
             final int methodOrdinal,
             final String canonicalSignature,
             final EventSubscriberHandler<T> handler) {
+        // eventType.cast(event) enforces runtime type safety for the erased handler bridge.
         @SuppressWarnings("unchecked")
         final EventSubscriberHandler<EventBus.TurboismEvent> untyped = event -> handler.handle(eventType.cast(event));
         return new EventSubscriberDescriptor(

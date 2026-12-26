@@ -353,7 +353,7 @@ JAVADOC_RUNTIME_CONSTRUCTOR_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
     "config": 27,
     "mapping": 32,
     "kernel": 11,
-    "runtime": 1,
+    "runtime": 0,
     "script": 0,
     "other": 77,
 }
@@ -366,8 +366,8 @@ JAVADOC_RUNTIME_MEMBER_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
     "update": 45,
     "config": 110,
     "mapping": 227,
-    "kernel": 14,
-    "runtime": 8,
+    "kernel": 13,
+    "runtime": 0,
     "script": 0,
     "other": 91,
 }
@@ -380,8 +380,8 @@ JAVADOC_RUNTIME_TAG_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
     "update": 182,
     "config": 96,
     "mapping": 75,
-    "kernel": 88,
-    "runtime": 19,
+    "kernel": 87,
+    "runtime": 0,
     "script": 0,
     "other": 99,
 }
@@ -804,12 +804,7 @@ def check_no_timers(root: Path) -> list[str]:
     candidates: list[Path] = []
     for relative in PRODUCTION_ROOTS:
         candidates.extend(java_sources(root, relative))
-    plugin_root = root / PLUGIN_ROOT
-    if plugin_root.is_dir():
-        for plugin_dir in sorted(plugin_root.iterdir()):
-            src_main = plugin_dir / "src" / "main" / "java"
-            if src_main.is_dir():
-                candidates.extend(sorted(src_main.rglob("*.java")))
+    candidates.extend(java_sources(root, PLUGIN_ROOT))
 
     matched_allowlisted: set[str] = set()
     failures: list[str] = []
@@ -1199,12 +1194,7 @@ def check_host_mapping_externalization(root: Path) -> list[str]:
     candidates: list[Path] = []
     for relative in PRODUCTION_ROOTS:
         candidates.extend(java_sources(root, relative))
-    plugin_root = root / PLUGIN_ROOT
-    if plugin_root.is_dir():
-        for plugin_dir in sorted(plugin_root.iterdir()):
-            src_main = plugin_dir / "src" / "main" / "java"
-            if src_main.is_dir():
-                candidates.extend(sorted(src_main.rglob("*.java")))
+    candidates.extend(java_sources(root, PLUGIN_ROOT))
 
     matched_allowlisted: set[str] = set()
     failures: list[str] = []

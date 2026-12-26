@@ -16,6 +16,7 @@ import static org.objectweb.asm.Opcodes.RETURN;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.Set;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -28,6 +29,9 @@ import org.objectweb.asm.MethodVisitor;
  * lock-free parallel PSD layer decoding and icon precomputation.
  */
 final class PsdLayerDecodePatcher {
+
+    private static final String CONTRACT_ID = "psd-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final String LAYER_INFO_READER = OptimizationHostNames.LAYER_INFO_READER;
     static final String LAYER_MODERN = OptimizationHostNames.LAYER_MODERN;

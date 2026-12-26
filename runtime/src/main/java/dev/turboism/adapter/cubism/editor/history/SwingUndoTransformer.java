@@ -351,6 +351,20 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
         final ClassWriter writer = AdapterBytecode.newFrameWriter(reader, loader);
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -369,11 +383,12 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
                         }
                         if (methodTarget != null) {
                             patchedMethodEntries[0]++;
-                            mv = new MethodReturnVisitor(mv, classTarget, methodTarget);
+                            mv = new MethodReturnVisitor(mv, classVersion, classTarget, methodTarget);
                         }
                         if (callSiteTargets != null) {
                             final int baseLocal = scan.maxLocalsByEnclosingKey().getOrDefault(key, 0);
-                            mv = new CallSiteVisitor(mv, key, callSiteTargets, baseLocal, patchedCallSites);
+                            mv = new CallSiteVisitor(
+                                    mv, classVersion, key, callSiteTargets, baseLocal, patchedCallSites);
                         }
                         return mv;
                     }
@@ -520,12 +535,17 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
 
     private final class MethodReturnVisitor extends MethodVisitor {
 
+        private final int classVersion;
         private final CompiledClassTarget classTarget;
         private final MethodTarget target;
 
         private MethodReturnVisitor(
-                final MethodVisitor delegate, final CompiledClassTarget classTarget, final MethodTarget target) {
+                final MethodVisitor delegate,
+                final int classVersion,
+                final CompiledClassTarget classTarget,
+                final MethodTarget target) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.classTarget = classTarget;
             this.target = target;
         }
@@ -560,7 +580,7 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
             final Label failure = new Label();
             visitTryCatchBlock(start, end, failure, "java/lang/Throwable");
             visitLabel(start);
-            SlotBridgeEmitter.emitTypedConsult(mv, callbackKey, BI_CONSUMER_OWNER, fallback);
+            SlotBridgeEmitter.emitTypedConsult(mv, classVersion, callbackKey, BI_CONSUMER_OWNER, fallback);
             // arg0 = this (the host undo manager instance), arg1 = edit argument
             visitVarInsn(Opcodes.ALOAD, 0);
             visitVarInsn(Opcodes.ALOAD, 1);
@@ -586,7 +606,7 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
             final Label failure = new Label();
             visitTryCatchBlock(start, end, failure, "java/lang/Throwable");
             visitLabel(start);
-            SlotBridgeEmitter.emitTypedConsult(mv, callbackKey, BI_CONSUMER_OWNER, fallback);
+            SlotBridgeEmitter.emitTypedConsult(mv, classVersion, callbackKey, BI_CONSUMER_OWNER, fallback);
             // arg0 = this (the host undo manager instance), arg1 = operation token
             visitVarInsn(Opcodes.ALOAD, 0);
             visitLdcInsn(target.operationToken());
@@ -610,6 +630,7 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
 
     private final class CallSiteVisitor extends MethodVisitor {
 
+        private final int classVersion;
         private final String enclosingKey;
         private final Map<String, CallSiteTarget> callSiteTargets;
         private final int baseLocal;
@@ -617,11 +638,13 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
 
         private CallSiteVisitor(
                 final MethodVisitor delegate,
+                final int classVersion,
                 final String enclosingKey,
                 final Map<String, CallSiteTarget> callSiteTargets,
                 final int baseLocal,
                 final Set<String> patchedCallSites) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.enclosingKey = enclosingKey;
             this.callSiteTargets = callSiteTargets;
             this.baseLocal = baseLocal;
@@ -677,7 +700,7 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
             final Label failure = new Label();
             visitTryCatchBlock(start, end, failure, "java/lang/Throwable");
             visitLabel(start);
-            SlotBridgeEmitter.emitTypedConsult(mv, callbackKey, BI_CONSUMER_OWNER, fallback);
+            SlotBridgeEmitter.emitTypedConsult(mv, classVersion, callbackKey, BI_CONSUMER_OWNER, fallback);
             visitVarInsn(Opcodes.ALOAD, localMgr);
             visitVarInsn(Opcodes.ALOAD, localEdit);
             visitMethodInsn(
@@ -713,7 +736,7 @@ public final class SwingUndoTransformer implements TargetedClassFileTransformer 
             final Label failure = new Label();
             visitTryCatchBlock(start, end, failure, "java/lang/Throwable");
             visitLabel(start);
-            SlotBridgeEmitter.emitTypedConsult(mv, callbackKey, BI_CONSUMER_OWNER, fallback);
+            SlotBridgeEmitter.emitTypedConsult(mv, classVersion, callbackKey, BI_CONSUMER_OWNER, fallback);
             visitVarInsn(Opcodes.ALOAD, localMgr);
             visitLdcInsn(operationToken);
             visitMethodInsn(

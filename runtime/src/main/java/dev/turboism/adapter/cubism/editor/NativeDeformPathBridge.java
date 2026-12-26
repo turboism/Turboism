@@ -8,6 +8,7 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.sdk.cubism.deformpath.DeformPathService;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.io.IOException;
@@ -45,6 +46,9 @@ import org.objectweb.asm.Opcodes;
  * {@link EditorAuthoringWriter} and {@link EditorAuthoringTransactionCoordinator}.
  */
 public final class NativeDeformPathBridge implements DeformPathService {
+
+    private static final String CONTRACT_ID = "deform-path-bridge";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     private static final String APP = "com.live2d.cubism.CEAppCtrl";
     private static final String MODEL = "com.live2d.cubism.doc.model.CModel";
@@ -352,8 +356,10 @@ public final class NativeDeformPathBridge implements DeformPathService {
                             invoke(setLineWidth, curve, request.lineWidth());
                             invoke(setLineHardness, curve, request.lineHardnessPercent());
 
+                            // Reflective host getter returns the mutable control-point List<Object>.
                             @SuppressWarnings("unchecked")
                             final List<Object> allPoints = (List<Object>) call(extension, GET_CONTROL_POINTS);
+                            // Reflective host getter returns the mutable control-curve List<Object>.
                             @SuppressWarnings("unchecked")
                             final List<Object> allCurves = (List<Object>) call(extension, GET_CONTROL_CURVES);
 

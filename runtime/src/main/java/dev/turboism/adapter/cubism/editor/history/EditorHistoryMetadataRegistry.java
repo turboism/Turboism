@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalInt;
 
 /** Process-local, weakly held metadata for native Undo entries. */
 public final class EditorHistoryMetadataRegistry {
@@ -36,6 +37,7 @@ public final class EditorHistoryMetadataRegistry {
                         Optional.of(Objects.requireNonNull(action, "action")),
                         current.detail(),
                         current.observedDetail(),
+                        current.observedNativeGroupCount(),
                         current.observedSwing()));
     }
 
@@ -51,6 +53,7 @@ public final class EditorHistoryMetadataRegistry {
                         current.action(),
                         Optional.of(Objects.requireNonNull(detail, "detail")),
                         current.observedDetail(),
+                        current.observedNativeGroupCount(),
                         current.observedSwing()));
     }
 
@@ -74,6 +77,7 @@ public final class EditorHistoryMetadataRegistry {
                         trustedAction.isPresent() ? trustedAction : current.action(),
                         Optional.of(trustedDetail),
                         current.observedDetail(),
+                        current.observedNativeGroupCount(),
                         current.observedSwing()));
     }
 
@@ -86,7 +90,26 @@ public final class EditorHistoryMetadataRegistry {
      * detail.</p>
      */
     public static synchronized void registerObserved(final Object nativeEntry, final HistoryEntryDetail detail) {
+        registerObserved(nativeEntry, detail, OptionalInt.empty());
+    }
+
+    /**
+     * Associates a detail decoded at commit time and its unfiltered native group child count with
+     * a native Undo entry.
+     *
+     * @param nativeEntry native Undo entry keyed weakly by reference identity
+     * @param detail commit-time observed detail
+     * @param observedNativeGroupCount unfiltered native child count observed for a group entry
+     */
+    public static synchronized void registerObserved(
+            final Object nativeEntry, final HistoryEntryDetail detail, final OptionalInt observedNativeGroupCount) {
         final Object entry = Objects.requireNonNull(nativeEntry, "nativeEntry");
+        final HistoryEntryDetail observedDetail = Objects.requireNonNull(detail, "detail");
+        final OptionalInt nativeGroupCount =
+                Objects.requireNonNull(observedNativeGroupCount, "observedNativeGroupCount");
+        if (nativeGroupCount.isPresent() && nativeGroupCount.getAsInt() < 0) {
+            throw new IllegalArgumentException("observedNativeGroupCount must not be negative");
+        }
         final EntryMetadata current = metadataLocked(entry);
         ENTRIES.put(
                 new IdentityReference(entry, null),
@@ -95,7 +118,8 @@ public final class EditorHistoryMetadataRegistry {
                         current.transactionId(),
                         current.action(),
                         current.detail(),
-                        Optional.of(Objects.requireNonNull(detail, "detail")),
+                        Optional.of(observedDetail),
+                        nativeGroupCount,
                         current.observedSwing()));
     }
 
@@ -122,15 +146,27 @@ public final class EditorHistoryMetadataRegistry {
                         current.action(),
                         current.detail(),
                         Optional.of(result.detail()),
+                        current.observedNativeGroupCount(),
                         Optional.of(result)));
     }
 
-    /** Caches a Swing decode result on projection miss without overwriting an observed detail. */
+    /**
+     * Caches a Swing decode result on projection miss, refreshing {@code observedDetail} when it
+     * originated from an earlier Swing observation while preserving independently registered
+     * observed details.
+     */
     static synchronized void cacheSwingDecode(
             final Object swingEdit, final SwingUndoDecoderRegistry.SwingDecodeResult decoded) {
         final Object entry = Objects.requireNonNull(swingEdit, "swingEdit");
         final SwingUndoDecoderRegistry.SwingDecodeResult result = Objects.requireNonNull(decoded, "decoded");
         final EntryMetadata current = metadataLocked(entry);
+        final Optional<HistoryEntryDetail> updatedObservedDetail = current.observedSwing()
+                        .filter(previous -> current.observedDetail()
+                                .map(previous.detail()::equals)
+                                .orElse(false))
+                        .isPresent()
+                ? Optional.of(result.detail())
+                : current.observedDetail();
         ENTRIES.put(
                 new IdentityReference(entry, null),
                 new EntryMetadata(
@@ -138,7 +174,8 @@ public final class EditorHistoryMetadataRegistry {
                         current.transactionId(),
                         current.action(),
                         current.detail(),
-                        current.observedDetail(),
+                        updatedObservedDetail,
+                        current.observedNativeGroupCount(),
                         Optional.of(result)));
     }
 
@@ -154,6 +191,7 @@ public final class EditorHistoryMetadataRegistry {
                         current.action(),
                         current.detail(),
                         current.observedDetail(),
+                        current.observedNativeGroupCount(),
                         current.observedSwing()));
     }
 
@@ -180,6 +218,7 @@ public final class EditorHistoryMetadataRegistry {
                         trustedAction.isPresent() ? trustedAction : current.action(),
                         Optional.of(trustedDetail),
                         current.observedDetail(),
+                        current.observedNativeGroupCount(),
                         current.observedSwing()));
     }
 
@@ -309,6 +348,7 @@ public final class EditorHistoryMetadataRegistry {
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
+                OptionalInt.empty(),
                 Optional.empty());
         ENTRIES.put(new IdentityReference(nativeEntry, COLLECTED), created);
         return created;
@@ -335,6 +375,7 @@ public final class EditorHistoryMetadataRegistry {
             Optional<HistoryAction> action,
             Optional<HistoryEntryDetail> detail,
             Optional<HistoryEntryDetail> observedDetail,
+            OptionalInt observedNativeGroupCount,
             Optional<SwingUndoDecoderRegistry.SwingDecodeResult> observedSwing) {
         EntryMetadata {
             Objects.requireNonNull(entryId, "entryId");
@@ -342,6 +383,7 @@ public final class EditorHistoryMetadataRegistry {
             action = Objects.requireNonNull(action, "action");
             detail = Objects.requireNonNull(detail, "detail");
             observedDetail = Objects.requireNonNull(observedDetail, "observedDetail");
+            observedNativeGroupCount = Objects.requireNonNull(observedNativeGroupCount, "observedNativeGroupCount");
             observedSwing = Objects.requireNonNull(observedSwing, "observedSwing");
         }
     }

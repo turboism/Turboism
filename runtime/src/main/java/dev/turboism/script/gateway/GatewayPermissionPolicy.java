@@ -1,7 +1,10 @@
 package dev.turboism.script.gateway;
 
+import dev.turboism.core.event.EventSubscriptionPermissionCatalog;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.permissions.BoundaryNarrowingPolicy;
 import dev.turboism.permissions.PermissionChecker;
+import dev.turboism.permissions.SdkBoundaryNarrowable;
 import dev.turboism.permissions.ServiceGate;
 import dev.turboism.permissions.ServiceGateInstaller;
 import dev.turboism.sdk.action.ActionCatalogService;
@@ -40,7 +43,11 @@ import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.cubism.warp.WarpAltMirrorParticipation;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeService;
 import dev.turboism.sdk.diagnostics.DiagnosticReport;
+import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventPriority;
+import dev.turboism.sdk.event.EventThreadAffinity;
+import dev.turboism.sdk.event.PluginCustomEvent;
 import dev.turboism.sdk.hostread.AsyncHostReadService;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.io.BoundedLineReader;
@@ -99,6 +106,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 /**
  * Explicit, fail-closed permission enforcement and context-narrowing policy for
@@ -406,6 +416,10 @@ final class GatewayPermissionPolicy {
         final boolean eventPayload = EventBus.TurboismEvent.class.isAssignableFrom(concreteClass);
         final boolean cubismEventPayload =
                 eventPayload && concreteClass.getName().startsWith(CUBISM_SDK_PACKAGE_PREFIX);
+        final Set<String> eventRequiredPermissions = eventPayload
+                ? EventSubscriptionPermissionCatalog.requiredPermissions(
+                        concreteClass.asSubclass(EventBus.TurboismEvent.class))
+                : Set.of();
 
         final boolean unprivilegedSdkValueType;
         if (isRecord) {
@@ -430,6 +444,7 @@ final class GatewayPermissionPolicy {
         final boolean canReceivePropagatedScope = !publicSdkTypes.isEmpty() && !topLevelService;
 
         return new ClassPermissionMetadata(
+                concreteClass,
                 publicSdkTypes,
                 primarySdkTypeName,
                 List.copyOf(serviceGates),
@@ -447,6 +462,7 @@ final class GatewayPermissionPolicy {
                 autoCloseable,
                 eventPayload,
                 cubismEventPayload,
+                eventRequiredPermissions,
                 Set.copyOf(publicSdkZeroArgTerminals));
     }
 
@@ -765,6 +781,14 @@ final class GatewayPermissionPolicy {
                     requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_EVENT_PUBLISH);
                     yield SCOPE_EVENT_PUBLISH;
                 }
+                if ("subscribe".equals(memberName) || "subscribeCustom".equals(memberName)) {
+                    requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_EVENT_SUBSCRIBE);
+                    yield SCOPE_EVENT_SUBSCRIBE;
+                }
+                if (narrowed) {
+                    throw new CubismPermissionException(
+                            "Narrowed script session denied unmapped EventBus method: " + memberName);
+                }
                 requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_EVENT_SUBSCRIBE);
                 yield SCOPE_EVENT_SUBSCRIBE;
             }
@@ -1033,11 +1057,29 @@ final class GatewayPermissionPolicy {
         if (memberName == null || memberName.isEmpty()) {
             return HandleCapabilityScope.unprivilegedReadOnly();
         }
-        final boolean isMutator = memberName.startsWith("set") || memberName.startsWith("replace");
+        final boolean isMutator =
+                "cancel".equals(memberName) || memberName.startsWith("set") || memberName.startsWith("replace");
         if (!isMutator) {
             return HandleCapabilityScope.unprivilegedReadOnly();
         }
-        if (metadata.cubismEventPayload()) {
+        final Set<String> requiredPermissions = metadata.eventRequiredPermissions();
+        if (!requiredPermissions.isEmpty()) {
+            for (final String requiredPermission : requiredPermissions) {
+                if (PermissionIds.TURBOISM_CUBISM_MODEL_INTERCEPT.equals(requiredPermission)) {
+                    requireAnyPermission(
+                            grantedPermissionIds,
+                            PermissionIds.TURBOISM_CUBISM_MODEL_INTERCEPT,
+                            PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+                } else {
+                    requirePermission(grantedPermissionIds, requiredPermission);
+                }
+            }
+        } else if (CancellableEvent.class.isAssignableFrom(metadata.concreteClass())) {
+            throw new CubismPermissionException("Unmapped CancellableEvent mutation denied: "
+                    + metadata.concreteClass().getName()
+                    + "#"
+                    + memberName);
+        } else if (metadata.cubismEventPayload()) {
             requireAnyPermission(
                     grantedPermissionIds,
                     PermissionIds.TURBOISM_CUBISM_MODEL_INTERCEPT,
@@ -1182,69 +1224,117 @@ final class GatewayPermissionPolicy {
     // Narrowed PluginContext & PluginServiceDirectory
     // -----------------------------------------------------------------------
 
+    private static final Map<Class<?>, Map<String, ServiceGate>> NARROWED_SERVICE_GATE_TABLES =
+            buildNarrowedServiceGateTables();
+
     static PluginContext narrowContext(final PluginContext delegate, final Set<String> scriptPermissions) {
+        Objects.requireNonNull(delegate, "delegate");
+        Objects.requireNonNull(scriptPermissions, "scriptPermissions");
         final List<PluginPermission> filteredPermissions = delegate.permissions().stream()
                 .filter(p -> scriptPermissions.contains(p.id()))
                 .toList();
-        final PermissionChecker narrowedChecker = PermissionChecker.from(filteredPermissions);
-        final PluginServiceDirectory narrowedDirectory =
-                narrowServiceDirectory(delegate.services(), scriptPermissions, narrowedChecker);
+        final Set<String> effectivePermissionIds =
+                filteredPermissions.stream().map(PluginPermission::id).collect(Collectors.toUnmodifiableSet());
+        final PermissionChecker narrowedChecker = checkerForPermissionIds(effectivePermissionIds);
+        final AtomicReference<NarrowedEventBus> narrowedEventBusRef = new AtomicReference<>();
+        final BoundaryNarrowingPolicy narrowingPolicy = new BoundaryNarrowingPolicy(
+                filteredPermissions,
+                serviceType -> isServicePermittedInNarrowedSession(serviceType, scriptPermissions),
+                narrowedChecker,
+                NARROWED_SERVICE_GATE_TABLES,
+                methodName -> unavailableContextAccessor(methodName, scriptPermissions),
+                delegateEventBus -> {
+                    final NarrowedEventBus cached = narrowedEventBusRef.get();
+                    if (cached != null && cached.delegate == delegateEventBus) {
+                        return cached;
+                    }
+                    final NarrowedEventBus wrapped = new NarrowedEventBus(delegateEventBus, narrowedChecker);
+                    if (narrowedEventBusRef.compareAndSet(cached, wrapped)) {
+                        return wrapped;
+                    }
+                    final NarrowedEventBus winner = narrowedEventBusRef.get();
+                    return winner != null && winner.delegate == delegateEventBus ? winner : wrapped;
+                });
+        if (delegate instanceof SdkBoundaryNarrowable narrowable) {
+            return narrowable.narrow(narrowingPolicy);
+        }
+        if (Proxy.isProxyClass(delegate.getClass())
+                && Proxy.getInvocationHandler(delegate) instanceof SdkBoundaryNarrowable narrowable) {
+            return narrowable.narrow(narrowingPolicy);
+        }
+        return narrowStandaloneContext(delegate, narrowingPolicy);
+    }
+
+    private static Object unavailableContextAccessor(final String methodName, final Set<String> scriptPermissions) {
+        return switch (methodName) {
+            case "userFiles" ->
+                hasAnyPermission(
+                                scriptPermissions,
+                                PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST,
+                                PermissionIds.TURBOISM_FILE_READ,
+                                PermissionIds.TURBOISM_FILE_WRITE)
+                        ? null
+                        : UserFileAccessService.unavailable();
+            case "config" ->
+                hasAnyPermission(
+                                scriptPermissions,
+                                PermissionIds.TURBOISM_CONFIG_PLUGIN_READ,
+                                PermissionIds.TURBOISM_CONFIG_PLUGIN_WRITE)
+                        ? null
+                        : PluginConfigRegistry.unavailable();
+            case "storage" ->
+                hasAnyPermission(scriptPermissions, PermissionIds.TURBOISM_FILE_READ, PermissionIds.TURBOISM_FILE_WRITE)
+                        ? null
+                        : PluginStorage.unavailable();
+            case "hostReads" ->
+                scriptPermissions.contains(PermissionIds.TURBOISM_CUBISM_PROJECT_READ)
+                        ? null
+                        : AsyncHostReadService.unavailable();
+            case "selectionQuery" ->
+                hasAnyCubismReadPermission(scriptPermissions) ? null : SelectionQueryService.unavailable();
+            case "modelHierarchyQuery" ->
+                hasAnyCubismReadPermission(scriptPermissions) ? null : ModelHierarchyQueryService.unavailable();
+            case "cubismRead" ->
+                hasAnyCubismReadPermission(scriptPermissions) ? null : CubismReadCapabilityService.unavailable();
+            case "modelObjects" ->
+                hasAnyPermission(
+                                scriptPermissions,
+                                PermissionIds.TURBOISM_CUBISM_MODEL_READ,
+                                PermissionIds.TURBOISM_CUBISM_MODEL_WRITE)
+                        ? null
+                        : ModelObjectService.unavailable();
+            default -> null;
+        };
+    }
+
+    private static PluginContext narrowStandaloneContext(
+            final PluginContext delegate, final BoundaryNarrowingPolicy narrowingPolicy) {
+        final PluginServiceDirectory narrowedDirectory = narrowServiceDirectory(delegate.services(), narrowingPolicy);
         return (PluginContext) Proxy.newProxyInstance(
                 PluginContext.class.getClassLoader(), new Class<?>[] {PluginContext.class}, (proxy, method, args) -> {
+                    if (method.getDeclaringClass() == Object.class) {
+                        return switch (method.getName()) {
+                            case "equals" -> proxy == args[0];
+                            case "hashCode" -> System.identityHashCode(proxy);
+                            case "toString" ->
+                                "NarrowedPluginContext[" + delegate.getClass().getName() + "]";
+                            default -> throw new IllegalStateException("Unexpected Object method: " + method);
+                        };
+                    }
                     final int argCount = args == null ? 0 : args.length;
                     if (argCount == 0) {
-                        switch (method.getName()) {
-                            case "permissions":
-                                return filteredPermissions;
-                            case "services":
-                                return narrowedDirectory;
-                            case "userFiles":
-                                return hasAnyPermission(
-                                                scriptPermissions,
-                                                PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST,
-                                                PermissionIds.TURBOISM_FILE_READ,
-                                                PermissionIds.TURBOISM_FILE_WRITE)
-                                        ? invokeContextMethod(delegate, method, args)
-                                        : UserFileAccessService.unavailable();
-                            case "config":
-                                return hasAnyPermission(
-                                                scriptPermissions,
-                                                PermissionIds.TURBOISM_CONFIG_PLUGIN_READ,
-                                                PermissionIds.TURBOISM_CONFIG_PLUGIN_WRITE)
-                                        ? invokeContextMethod(delegate, method, args)
-                                        : PluginConfigRegistry.unavailable();
-                            case "storage":
-                                return hasAnyPermission(
-                                                scriptPermissions,
-                                                PermissionIds.TURBOISM_FILE_READ,
-                                                PermissionIds.TURBOISM_FILE_WRITE)
-                                        ? invokeContextMethod(delegate, method, args)
-                                        : PluginStorage.unavailable();
-                            case "hostReads":
-                                return scriptPermissions.contains(PermissionIds.TURBOISM_CUBISM_PROJECT_READ)
-                                        ? invokeContextMethod(delegate, method, args)
-                                        : AsyncHostReadService.unavailable();
-                            case "selectionQuery":
-                                return hasAnyCubismReadPermission(scriptPermissions)
-                                        ? invokeContextMethod(delegate, method, args)
-                                        : SelectionQueryService.unavailable();
-                            case "modelHierarchyQuery":
-                                return hasAnyCubismReadPermission(scriptPermissions)
-                                        ? invokeContextMethod(delegate, method, args)
-                                        : ModelHierarchyQueryService.unavailable();
-                            case "cubismRead":
-                                return hasAnyCubismReadPermission(scriptPermissions)
-                                        ? invokeContextMethod(delegate, method, args)
-                                        : CubismReadCapabilityService.unavailable();
-                            case "modelObjects":
-                                return hasAnyPermission(
-                                                scriptPermissions,
-                                                PermissionIds.TURBOISM_CUBISM_MODEL_READ,
-                                                PermissionIds.TURBOISM_CUBISM_MODEL_WRITE)
-                                        ? invokeContextMethod(delegate, method, args)
-                                        : ModelObjectService.unavailable();
-                            default:
-                                break;
+                        if ("permissions".equals(method.getName())) {
+                            return narrowingPolicy.filteredPermissions();
+                        }
+                        if ("services".equals(method.getName())) {
+                            return narrowedDirectory;
+                        }
+                        if ("eventBus".equals(method.getName())) {
+                            return narrowingPolicy.narrowEventBus(delegate.eventBus());
+                        }
+                        final Object unavailable = narrowingPolicy.unavailableContextAccessor(method.getName());
+                        if (unavailable != null) {
+                            return unavailable;
                         }
                     }
                     try {
@@ -1257,16 +1347,164 @@ final class GatewayPermissionPolicy {
                 });
     }
 
+    static PermissionChecker checkerForPermissionIds(final Set<String> grantedPermissionIds) {
+        final Set<String> granted = Set.copyOf(Objects.requireNonNull(grantedPermissionIds, "grantedPermissionIds"));
+        return (permissionId, operation) -> {
+            if (granted.contains(permissionId)) {
+                return;
+            }
+            throw new CubismPermissionException("Missing required permission " + permissionId + " for " + operation);
+        };
+    }
+
+    static void checkEventSubscriptionPermissions(
+            final Class<? extends EventBus.TurboismEvent> eventType, final PermissionChecker permissionChecker) {
+        Objects.requireNonNull(permissionChecker, "permissionChecker");
+        permissionChecker.check(PermissionIds.TURBOISM_EVENT_SUBSCRIBE, "event.subscribe");
+        EventSubscriptionPermissionCatalog.check(eventType, permissionChecker);
+    }
+
+    static EventBus ensureNarrowedEventBus(final EventBus delegate, final PermissionChecker narrowedChecker) {
+        Objects.requireNonNull(delegate, "delegate");
+        Objects.requireNonNull(narrowedChecker, "narrowedChecker");
+        if (delegate instanceof NarrowedEventBus) {
+            return delegate;
+        }
+        return narrowEventBus(delegate, narrowedChecker);
+    }
+
+    static EventBus narrowEventBus(final EventBus delegate, final PermissionChecker narrowedChecker) {
+        return new NarrowedEventBus(delegate, narrowedChecker);
+    }
+
+    private static final class NarrowedEventBus implements EventBus {
+
+        private final EventBus delegate;
+        private final PermissionChecker narrowedChecker;
+
+        private NarrowedEventBus(final EventBus delegate, final PermissionChecker narrowedChecker) {
+            this.delegate = Objects.requireNonNull(delegate, "delegate");
+            this.narrowedChecker = Objects.requireNonNull(narrowedChecker, "narrowedChecker");
+        }
+
+        @Override
+        public <T extends TurboismEvent> Registration subscribe(final Class<T> type, final Consumer<T> listener) {
+            checkEventSubscriptionPermissions(type, narrowedChecker);
+            return delegate.subscribe(type, filterListener(listener));
+        }
+
+        @Override
+        public <T extends TurboismEvent> Registration subscribe(
+                final Class<T> type, final EventPriority priority, final Consumer<T> listener) {
+            checkEventSubscriptionPermissions(type, narrowedChecker);
+            return delegate.subscribe(type, Objects.requireNonNull(priority, "priority"), filterListener(listener));
+        }
+
+        @Override
+        public <T extends TurboismEvent> Registration subscribe(
+                final Class<T> type, final EventThreadAffinity threadAffinity, final Consumer<T> listener) {
+            checkEventSubscriptionPermissions(type, narrowedChecker);
+            return delegate.subscribe(
+                    type, Objects.requireNonNull(threadAffinity, "threadAffinity"), filterListener(listener));
+        }
+
+        @Override
+        public <T extends TurboismEvent> Registration subscribe(
+                final Class<T> type,
+                final EventPriority priority,
+                final EventThreadAffinity threadAffinity,
+                final Consumer<T> listener) {
+            checkEventSubscriptionPermissions(type, narrowedChecker);
+            return delegate.subscribe(
+                    type,
+                    Objects.requireNonNull(priority, "priority"),
+                    Objects.requireNonNull(threadAffinity, "threadAffinity"),
+                    filterListener(listener));
+        }
+
+        @Override
+        public <T extends TurboismEvent> void publish(final T event) {
+            narrowedChecker.check(PermissionIds.TURBOISM_EVENT_PUBLISH, "event.publish");
+            delegate.publish(event);
+        }
+
+        @Override
+        public void publishCustom(final String eventId, final Map<String, ?> payload) {
+            narrowedChecker.check(PermissionIds.TURBOISM_EVENT_PUBLISH, "event.publish");
+            delegate.publishCustom(eventId, payload);
+        }
+
+        @Override
+        public Registration subscribeCustom(
+                final String providerId, final String eventId, final Consumer<PluginCustomEvent> listener) {
+            narrowedChecker.check(PermissionIds.TURBOISM_EVENT_SUBSCRIBE, "event.subscribe");
+            return delegate.subscribeCustom(providerId, eventId, Objects.requireNonNull(listener, "listener"));
+        }
+
+        @Override
+        public Registration subscribeCustom(
+                final String providerId,
+                final String eventId,
+                final EventPriority priority,
+                final Consumer<PluginCustomEvent> listener) {
+            narrowedChecker.check(PermissionIds.TURBOISM_EVENT_SUBSCRIBE, "event.subscribe");
+            return delegate.subscribeCustom(
+                    providerId,
+                    eventId,
+                    Objects.requireNonNull(priority, "priority"),
+                    Objects.requireNonNull(listener, "listener"));
+        }
+
+        @Override
+        public Registration subscribeCustom(
+                final String providerId,
+                final String eventId,
+                final EventThreadAffinity threadAffinity,
+                final Consumer<PluginCustomEvent> listener) {
+            narrowedChecker.check(PermissionIds.TURBOISM_EVENT_SUBSCRIBE, "event.subscribe");
+            return delegate.subscribeCustom(
+                    providerId,
+                    eventId,
+                    Objects.requireNonNull(threadAffinity, "threadAffinity"),
+                    Objects.requireNonNull(listener, "listener"));
+        }
+
+        @Override
+        public Registration subscribeCustom(
+                final String providerId,
+                final String eventId,
+                final EventPriority priority,
+                final EventThreadAffinity threadAffinity,
+                final Consumer<PluginCustomEvent> listener) {
+            narrowedChecker.check(PermissionIds.TURBOISM_EVENT_SUBSCRIBE, "event.subscribe");
+            return delegate.subscribeCustom(
+                    providerId,
+                    eventId,
+                    Objects.requireNonNull(priority, "priority"),
+                    Objects.requireNonNull(threadAffinity, "threadAffinity"),
+                    Objects.requireNonNull(listener, "listener"));
+        }
+
+        private <T extends TurboismEvent> Consumer<T> filterListener(final Consumer<T> listener) {
+            final Consumer<T> callback = Objects.requireNonNull(listener, "listener");
+            return event -> {
+                if (event != null
+                        && EventSubscriptionPermissionCatalog.isPermitted(
+                                event.getClass().asSubclass(EventBus.TurboismEvent.class), narrowedChecker)) {
+                    callback.accept(event);
+                }
+            };
+        }
+    }
+
     private static PluginServiceDirectory narrowServiceDirectory(
-            final PluginServiceDirectory delegate,
-            final Set<String> scriptPermissions,
-            final PermissionChecker narrowedChecker) {
+            final PluginServiceDirectory delegate, final BoundaryNarrowingPolicy narrowingPolicy) {
         return new PluginServiceDirectory() {
             @Override
             public Set<PluginService> installed() {
                 final EnumSet<PluginService> filtered = EnumSet.noneOf(PluginService.class);
                 for (final PluginService service : delegate.installed()) {
-                    if (isServicePermittedInNarrowedSession(service.type(), scriptPermissions)) {
+                    if (narrowingPolicy.isServicePermitted(service.type())) {
                         filtered.add(service);
                     }
                 }
@@ -1276,37 +1514,52 @@ final class GatewayPermissionPolicy {
             @Override
             public <T> Optional<T> find(final Class<T> serviceType) {
                 Objects.requireNonNull(serviceType, "serviceType");
-                if (!isServicePermittedInNarrowedSession(serviceType, scriptPermissions)) {
+                if (!narrowingPolicy.isServicePermitted(serviceType)) {
                     return Optional.empty();
                 }
                 final Optional<T> found = delegate.find(serviceType);
                 if (found.isEmpty()) {
                     return Optional.empty();
                 }
-                if (SERVICE_GATE_ROWS_BY_API.containsKey(serviceType)) {
-                    return Optional.of(wrapNarrowedServiceGate(serviceType, found.orElseThrow(), narrowedChecker));
+                final Map<String, ServiceGate> narrowedTable = narrowingPolicy.serviceGateTable(serviceType);
+                if (narrowedTable != null) {
+                    final T rawOrInstalled = found.orElseThrow();
+                    final ServiceGateInstaller.InstalledGate installed =
+                            ServiceGateInstaller.unwrapInstalled(rawOrInstalled);
+                    final T realDelegate = installed != null ? serviceType.cast(installed.delegate()) : rawOrInstalled;
+                    final List<ServiceGate> effectiveRows = List.copyOf(narrowedTable.values());
+                    return Optional.of(ServiceGateInstaller.install(
+                            serviceType,
+                            realDelegate,
+                            narrowingPolicy.narrowedChecker(),
+                            installed != null ? installed.scope() : null,
+                            installed != null ? installed.scopeActive() : null,
+                            effectiveRows));
                 }
                 return found;
             }
         };
     }
 
-    private static <T> T wrapNarrowedServiceGate(
-            final Class<T> api, final T delegate, final PermissionChecker narrowedChecker) {
-        final List<ServiceGate> baseRows = ServiceGateInstaller.rowsFor(api);
-        final List<ServiceGate> effectiveRows = new ArrayList<>(baseRows.size());
-        for (final ServiceGate row : baseRows) {
-            if (row.permissionId() == null && row.access() == ServiceGate.Access.WRITE) {
-                final String capabilityPermission = capabilityWritePermissionFor(api);
-                if (capabilityPermission != null) {
-                    effectiveRows.add(new ServiceGate(
-                            row.api(), row.method(), capabilityPermission, row.operationId(), row.access()));
-                    continue;
+    private static Map<Class<?>, Map<String, ServiceGate>> buildNarrowedServiceGateTables() {
+        final Map<Class<?>, Map<String, ServiceGate>> tables = new LinkedHashMap<>();
+        for (final Class<?> api : SERVICE_GATE_ROWS_BY_API.keySet()) {
+            final List<ServiceGate> baseRows = ServiceGateInstaller.rowsFor(api);
+            final List<ServiceGate> effectiveRows = new ArrayList<>(baseRows.size());
+            for (final ServiceGate row : baseRows) {
+                if (row.permissionId() == null && row.access() == ServiceGate.Access.WRITE) {
+                    final String capabilityPermission = capabilityWritePermissionFor(api);
+                    if (capabilityPermission != null) {
+                        effectiveRows.add(new ServiceGate(
+                                row.api(), row.method(), capabilityPermission, row.operationId(), row.access()));
+                        continue;
+                    }
                 }
+                effectiveRows.add(row);
             }
-            effectiveRows.add(row);
+            tables.put(api, ServiceGateInstaller.admitTable(api, List.copyOf(effectiveRows)));
         }
-        return ServiceGateInstaller.install(api, delegate, narrowedChecker, null, null, List.copyOf(effectiveRows));
+        return Map.copyOf(tables);
     }
 
     @SuppressWarnings(
@@ -1589,6 +1842,7 @@ final class GatewayPermissionPolicy {
     }
 
     record ClassPermissionMetadata(
+            Class<?> concreteClass,
             List<Class<?>> publicSdkTypes,
             String primarySdkTypeName,
             List<ServiceGateBinding> serviceGates,
@@ -1606,5 +1860,6 @@ final class GatewayPermissionPolicy {
             boolean autoCloseable,
             boolean eventPayload,
             boolean cubismEventPayload,
+            Set<String> eventRequiredPermissions,
             Set<String> publicSdkZeroArgTerminals) {}
 }

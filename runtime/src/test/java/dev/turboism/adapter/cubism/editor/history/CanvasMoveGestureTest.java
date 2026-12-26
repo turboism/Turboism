@@ -74,6 +74,16 @@ class CanvasMoveGestureTest {
 
             ingress.setDemandEnabled(true);
             assertTrue(ingress.isCanvasMoveGestureAttached());
+
+            ingress.setDemand(true, false);
+            assertTrue(
+                    ingress.isCanvasMoveGestureAttached(),
+                    "commit-capture demand must keep CanvasMoveGesture attached without event subscribers");
+
+            ingress.setDemand(false, false);
+            assertFalse(
+                    ingress.isCanvasMoveGestureAttached(),
+                    "disabling both commit-capture and event-publication demand must detach CanvasMoveGesture");
         } finally {
             ingress.close();
         }

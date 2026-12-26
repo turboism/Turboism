@@ -4,6 +4,7 @@ import static org.objectweb.asm.Opcodes.*;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.HashSet;
 import java.util.Set;
 import org.objectweb.asm.ClassReader;
@@ -19,6 +20,9 @@ import org.objectweb.asm.Type;
  * {@code exporter/b$a} byte-array handoff across all supported Cubism versions.
  */
 final class MocBuilderPatcher {
+
+    private static final String CONTRACT_ID = "export-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final String UTIL_BYTE_STREAM_TARGET = OptimizationHostNames.UTIL_BYTE_STREAM_TARGET;
     private static final String EXPORTER_PKG_PREFIX = "com/live2d/cubism/doc/model/exporter/";

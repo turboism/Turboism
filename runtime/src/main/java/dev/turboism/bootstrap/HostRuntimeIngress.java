@@ -25,7 +25,10 @@ public final class HostRuntimeIngress implements AutoCloseable {
 
     /** Production path: always uses the pinned verified project/workspace connector. */
     public HostRuntimeIngress() {
-        this(dev.turboism.i18n.CubismHostLocale::resolve, null, dev.turboism.kernel.RecentPreviewDiagnostics::emit);
+        this(
+                dev.turboism.i18n.CubismHostLocale::resolve,
+                null,
+                dev.turboism.diagnostics.RecentPreviewDiagnostics::emit);
     }
 
     /** Production composition with the locale fixed for this runtime startup. */
@@ -33,7 +36,7 @@ public final class HostRuntimeIngress implements AutoCloseable {
         this(
                 () -> Objects.requireNonNull(effectiveLocale, "effectiveLocale"),
                 null,
-                dev.turboism.kernel.RecentPreviewDiagnostics::emit);
+                dev.turboism.diagnostics.RecentPreviewDiagnostics::emit);
     }
 
     /**
@@ -41,7 +44,7 @@ public final class HostRuntimeIngress implements AutoCloseable {
      * host-verified re-resolution after the session's creation is honored downstream.
      */
     public HostRuntimeIngress(final java.util.function.Supplier<Locale> effectiveLocale) {
-        this(effectiveLocale, null, dev.turboism.kernel.RecentPreviewDiagnostics::emit);
+        this(effectiveLocale, null, dev.turboism.diagnostics.RecentPreviewDiagnostics::emit);
     }
 
     /**
@@ -55,7 +58,7 @@ public final class HostRuntimeIngress implements AutoCloseable {
         this(
                 () -> Objects.requireNonNull(effectiveLocale, "effectiveLocale"),
                 textureAtlasSelectionPersistence,
-                dev.turboism.kernel.RecentPreviewDiagnostics::emit);
+                dev.turboism.diagnostics.RecentPreviewDiagnostics::emit);
     }
 
     /**
@@ -66,7 +69,10 @@ public final class HostRuntimeIngress implements AutoCloseable {
             final java.util.function.Supplier<Locale> effectiveLocale,
             final dev.turboism.adapter.cubism.textureatlas.TextureAtlasAutoLayoutSelection.Persistence
                     textureAtlasSelectionPersistence) {
-        this(effectiveLocale, textureAtlasSelectionPersistence, dev.turboism.kernel.RecentPreviewDiagnostics::emit);
+        this(
+                effectiveLocale,
+                textureAtlasSelectionPersistence,
+                dev.turboism.diagnostics.RecentPreviewDiagnostics::emit);
     }
 
     private HostRuntimeIngress(

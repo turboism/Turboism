@@ -84,6 +84,7 @@ final class McpDocumentLifecycleDomain {
         }
     }
 
+    // Document inventory state map stores project metadata as Map<String, Object>.
     @SuppressWarnings("unchecked")
     static void checkCapacity(Map<String, Object> state) {
         if (state.get("project") == null) {

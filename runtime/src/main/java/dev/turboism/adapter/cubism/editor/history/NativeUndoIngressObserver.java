@@ -92,6 +92,7 @@ public final class NativeUndoIngressObserver implements AutoCloseable {
     private final Object manager;
     private final Consumer<Event> sink;
     private final Runnable onNotification;
+    private final Object baselineLock = new Object();
     private final AtomicBoolean pending = new AtomicBoolean();
     private final AtomicBoolean closed = new AtomicBoolean();
     private final AtomicBoolean baselineResyncPending = new AtomicBoolean();
@@ -157,20 +158,41 @@ public final class NativeUndoIngressObserver implements AutoCloseable {
      * <p>When disabled, the native listener stays attached so
      * {@link ExtendedInterpolationSetupBridge#invalidateNativeEditIntent()} still runs on every
      * undo-state change, while {@code onNotification} and {@link #drain()} are skipped. When
-     * transitioning from disabled back to enabled, a baseline resynchronization is marked pending
-     * until {@link #syncBaseline()} runs on the host event thread.</p>
+     * transitioning from completely dormant ({@code false}) back to active ({@code true}), the
+     * wakeup baseline barrier is captured synchronously before enabling notifications so any edit
+     * committed after subscription registration is classified rather than absorbed by a deferred
+     * resync. If the synchronous host read is unavailable, {@link #baselineResyncPending} falls
+     * back to deferred resynchronization on the host event thread.</p>
      *
-     * @param enabled {@code true} when at least one observer requires undo classification
+     * @param enabled {@code true} when commit-capture or event-publication demand requires undo
+     *     classification
      */
     public void setDemandEnabled(final boolean enabled) {
         if (!enabled) {
-            demandEnabled = false;
-            pending.set(false);
-            baselineResyncPending.set(false);
+            synchronized (baselineLock) {
+                demandEnabled = false;
+                pending.set(false);
+                baselineResyncPending.set(false);
+            }
             return;
         }
-        if (!demandEnabled) {
-            baselineResyncPending.set(true);
+        if (demandEnabled) {
+            return;
+        }
+        synchronized (baselineLock) {
+            if (demandEnabled) {
+                return;
+            }
+            if (!closed.get()) {
+                try {
+                    captureBaselineLocked();
+                    baselineResyncPending.set(false);
+                } catch (RuntimeException unavailable) {
+                    baselineResyncPending.set(true);
+                }
+            } else {
+                baselineResyncPending.set(false);
+            }
             pending.set(false);
             demandEnabled = true;
         }
@@ -181,18 +203,38 @@ public final class NativeUndoIngressObserver implements AutoCloseable {
         return demandEnabled;
     }
 
+    /** {@return whether a deferred baseline resynchronization is still pending} */
+    boolean isBaselineResyncPending() {
+        return baselineResyncPending.get();
+    }
+
     /**
      * Resynchronizes the cached undo-stack baseline ({@code lastSize}, {@code lastPosition},
-     * {@code lastTip}, and {@code redoTarget}) against the live manager on the host event thread.
+     * {@code lastTip}, and {@code redoTarget}) against the live manager on the host event thread
+     * only when a deferred baseline resync is still pending and no post-wakeup notification has
+     * already been queued.
      */
     public void syncBaseline() {
         if (closed.get()) return;
-        baselineResyncPending.set(false);
-        pending.set(false);
-        captureBaseline();
+        synchronized (baselineLock) {
+            if (closed.get()) return;
+            if (!baselineResyncPending.compareAndSet(true, false)) {
+                return;
+            }
+            if (pending.get()) {
+                return;
+            }
+            captureBaselineLocked();
+        }
     }
 
     private void captureBaseline() {
+        synchronized (baselineLock) {
+            captureBaselineLocked();
+        }
+    }
+
+    private void captureBaselineLocked() {
         final Object entries = this.resolver.invoke("cubism.editor-history.manager.entries", this.manager);
         final Object index = this.resolver.invoke("cubism.editor-history.manager.position", this.manager);
         if (entries instanceof List<?> values
@@ -237,15 +279,21 @@ public final class NativeUndoIngressObserver implements AutoCloseable {
     public int drain() {
         if (closed.get() || !demandEnabled) return 0;
         if (baselineResyncPending.compareAndSet(true, false)) {
-            pending.set(false);
-            captureBaseline();
-            return 0;
+            synchronized (baselineLock) {
+                if (!pending.get()) {
+                    captureBaselineLocked();
+                    return 0;
+                }
+            }
         }
         int count = 0;
         for (int round = 0; round < MAX_DRAIN_ROUNDS; round++) {
             if (!pending.compareAndSet(true, false)) break;
             if (closed.get()) break;
-            final Optional<Event> event = classify();
+            final Optional<Event> event;
+            synchronized (baselineLock) {
+                event = classify();
+            }
             if (event.isPresent()) {
                 count++;
                 emitted.increment();
@@ -388,11 +436,15 @@ public final class NativeUndoIngressObserver implements AutoCloseable {
     }
 
     int entryCount() {
-        return lastSize;
+        synchronized (baselineLock) {
+            return lastSize;
+        }
     }
 
     int position() {
-        return lastPosition;
+        synchronized (baselineLock) {
+            return lastPosition;
+        }
     }
 
     private static Optional<Object> entryAt(final List<?> values, final int position) {

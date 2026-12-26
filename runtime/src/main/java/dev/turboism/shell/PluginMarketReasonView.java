@@ -152,17 +152,70 @@ final class PluginMarketReasonView {
                 .toList();
     }
 
+    /** Builds a concise risk-tiered text summary of declared permissions for inline confirmation banners. */
+    static String formatPermissionSummary(final PluginLocalization i18n, final List<CatalogPermission> permissions) {
+        if (permissions == null || permissions.isEmpty()) {
+            return i18n.text("market.permissions.none");
+        }
+        final StringBuilder summary = new StringBuilder();
+        for (CatalogPermission permission : sortByRisk(permissions)) {
+            if (summary.length() > 0) {
+                summary.append(" · ");
+            }
+            final PermissionRiskLevel risk = classifyRisk(permission.id());
+            summary.append('[')
+                    .append(riskLabel(i18n, risk))
+                    .append("] ")
+                    .append(localizePermissionName(i18n, permission.id()));
+        }
+        return summary.toString();
+    }
+
+    /** Renders the permission confirmation view including plugin identity, trust source, and target version. */
     static JEditorPane permissions(
             final PluginLocalization i18n,
+            final String pluginName,
+            final boolean official,
             final CatalogRelease release,
             final String readmeUrl,
             final Consumer<String> openUrl) {
+        final String safeName = pluginName == null ? "" : pluginName;
         return dynamicHtmlPane(
                 dark -> {
-                    final StringBuilder body = new StringBuilder("<p>")
-                            .append(escape(i18n.text("market.permission.confirm.message")))
-                            .append("</p>");
-                    appendPermissionList(body, i18n, release.permissions(), readmeUrl, dark, true);
+                    final StringBuilder body = new StringBuilder();
+                    final ShellThemeTokens.BadgeColors trustColors =
+                            official ? ShellThemeTokens.officialBadge(dark) : ShellThemeTokens.thirdPartyBadge(dark);
+                    final ShellThemeTokens.BadgeColors versionColors = ShellThemeTokens.neutralBadge(dark);
+                    final String trustText = official ? i18n.text("market.official") : i18n.text("market.third-party");
+                    body.append("<p style='margin-top:0;margin-bottom:6px;'>");
+                    if (!safeName.isBlank()) {
+                        body.append("<b>").append(escape(safeName)).append("</b> ");
+                    }
+                    body.append("<span style='background-color:")
+                            .append(ShellThemeTokens.toHex(trustColors.background()))
+                            .append(";color:")
+                            .append(ShellThemeTokens.toHex(trustColors.foreground()))
+                            .append(";font-weight:bold;'>&nbsp;")
+                            .append(escape(trustText))
+                            .append("&nbsp;</span> ");
+                    body.append("<span style='background-color:")
+                            .append(ShellThemeTokens.toHex(versionColors.background()))
+                            .append(";color:")
+                            .append(ShellThemeTokens.toHex(versionColors.foreground()))
+                            .append(";'>&nbsp;v")
+                            .append(escape(release.version()))
+                            .append("&nbsp;</span></p>");
+                    if (release.permissions() == null || release.permissions().isEmpty()) {
+                        body.append("<p>")
+                                .append(escape(i18n.text("market.permissions.none")))
+                                .append("</p>");
+                    } else {
+                        final String introKey = official
+                                ? "market.permission.confirm.message.official"
+                                : "market.permission.confirm.message";
+                        body.append("<p>").append(escape(i18n.text(introKey))).append("</p>");
+                        appendPermissionList(body, i18n, release.permissions(), readmeUrl, dark, true);
+                    }
                     return body.toString();
                 },
                 Set.of(readmeUrl),
@@ -190,6 +243,67 @@ final class PluginMarketReasonView {
 
     /** One third-party plugin release whose permissions require confirmation in a bulk update. */
     record BulkPermissionItem(String pluginName, String version, CatalogRelease release, String readmeUrl) {}
+
+    /** One prerequisite dependency entry listed in a merged dependency install confirmation dialog. */
+    record DependencyInstallItem(String pluginName, String pluginId, String version, boolean official) {}
+
+    /**
+     * Builds a combined scrollable confirmation view listing auto-resolved required dependencies
+     * and any non-official plugin permissions to review before installing.
+     */
+    static JEditorPane dependencyInstallConfirmation(
+            final PluginLocalization i18n,
+            final String targetName,
+            final String targetVersion,
+            final List<DependencyInstallItem> dependencies,
+            final List<BulkPermissionItem> permissionItems,
+            final Consumer<String> openUrl) {
+        final Set<String> allowedUrls = new HashSet<>();
+        if (permissionItems != null) {
+            for (BulkPermissionItem item : permissionItems) {
+                allowedUrls.add(item.readmeUrl());
+            }
+        }
+        return dynamicHtmlPane(
+                dark -> {
+                    final String mutedHex = ShellThemeTokens.toHex(ShellThemeTokens.mutedForeground(dark));
+                    final StringBuilder body = new StringBuilder("<p>")
+                            .append(escape(
+                                    i18n.format("market.dependencies.confirm.message", targetName, targetVersion)))
+                            .append("</p>");
+                    body.append("<ul style='margin-top:4px;margin-bottom:8px;padding-left:18px;'>");
+                    for (DependencyInstallItem dep : dependencies) {
+                        body.append("<li style='margin-bottom:4px;'><b>")
+                                .append(escape(dep.pluginName()))
+                                .append("</b> (v")
+                                .append(escape(dep.version()))
+                                .append(") <span style='color:")
+                                .append(mutedHex)
+                                .append(";'><code>")
+                                .append(escape(dep.pluginId()))
+                                .append("</code></span></li>");
+                    }
+                    body.append("</ul>");
+                    if (permissionItems != null && !permissionItems.isEmpty()) {
+                        body.append("<p>")
+                                .append(escape(i18n.text("market.dependencies.confirm.permissions")))
+                                .append("</p>");
+                        for (BulkPermissionItem item : permissionItems) {
+                            body.append("<h3>")
+                                    .append(escape(item.pluginName()))
+                                    .append(" (v")
+                                    .append(escape(item.version()))
+                                    .append(")</h3>");
+                            appendPermissionList(
+                                    body, i18n, item.release().permissions(), item.readmeUrl(), dark, true);
+                        }
+                    }
+                    return body.toString();
+                },
+                allowedUrls,
+                openUrl,
+                UIManager.getColor("Panel.background"));
+    }
 
     /** Builds a combined scrollable permission summary for all third-party updates in a bulk batch. */
     static JEditorPane bulkPermissions(

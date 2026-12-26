@@ -71,6 +71,8 @@ tasks.register<Exec>("checkSuppressWarnings") {
         fileTree("core/event-processor/src/main/java") { include("**/*.java") },
         fileTree("bootstrap/src/main/java") { include("**/*.java") },
         fileTree("runtime/src/main/java") { include("**/*.java") },
+        fileTree("runtime/src/tooling/java") { include("**/*.java") },
+        fileTree("plugins") { include("**/src/main/java/**/*.java") },
     )
     VerificationStamps.apply(this)
     commandLine(

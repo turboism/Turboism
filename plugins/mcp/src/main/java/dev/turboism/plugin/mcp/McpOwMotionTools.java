@@ -1,6 +1,10 @@
 package dev.turboism.plugin.mcp;
 
 import static dev.turboism.plugin.mcp.McpSchemas.*;
+import static dev.turboism.plugin.mcp.McpToolArgParsers.optionalBoolean;
+import static dev.turboism.plugin.mcp.McpToolArgParsers.optionalNonNegativeInt;
+import static dev.turboism.plugin.mcp.McpToolArgParsers.optionalNullableBoolean;
+import static dev.turboism.plugin.mcp.McpToolArgParsers.requiredTrimmedText;
 import static dev.turboism.plugin.mcp.McpWriteResults.envelope;
 
 import dev.turboism.sdk.cubism.CubismFacade;
@@ -111,7 +115,7 @@ final class McpOwMotionTools {
     }
 
     private Map<String, Object> dispatch(final Map<String, Object> args) {
-        final String action = requiredText(args, ARG_ACTION);
+        final String action = requiredTrimmedText(args, ARG_ACTION, MAX_NAME_LENGTH);
         try {
             return switch (action) {
                 case ACTION_LIST_GROUPS -> {
@@ -134,13 +138,13 @@ final class McpOwMotionTools {
                     yield envelope(motionListPayload(action, motions));
                 }
                 case ACTION_GET -> {
-                    final String motionId = requiredText(args, ARG_MOTION_ID);
+                    final String motionId = requiredTrimmedText(args, ARG_MOTION_ID, MAX_NAME_LENGTH);
                     final MotionSnapshot motion = execution.ui(() -> service().motion(motionId));
                     yield envelope(motionPayload(action, motion));
                 }
                 case ACTION_IMPORT -> {
                     final String groupName = optionalRawString(args, ARG_GROUP_NAME);
-                    final String grantId = requiredText(args, ARG_GRANT_ID);
+                    final String grantId = requiredTrimmedText(args, ARG_GRANT_ID, MAX_NAME_LENGTH);
                     final String session = McpRequestRegistry.currentSessionId();
                     try (McpFileGrantDomain.Lease lease =
                             grants.consumeAllowedExtensions(session, grantId, UserFileMode.READ, MOTION3_EXTENSIONS)) {
@@ -150,14 +154,14 @@ final class McpOwMotionTools {
                     }
                 }
                 case ACTION_ASSIGN_GROUP -> {
-                    final String motionId = requiredText(args, ARG_MOTION_ID);
+                    final String motionId = requiredTrimmedText(args, ARG_MOTION_ID, MAX_NAME_LENGTH);
                     final String targetGroup = optionalRawString(args, ARG_TARGET_GROUP_NAME);
                     final MotionSnapshot updated =
                             execution.ui(() -> service().assignGroup(motionId, targetGroup == null ? "" : targetGroup));
                     yield envelope(motionPayload(action, updated));
                 }
                 case ACTION_UPDATE_SETTINGS -> {
-                    final String motionId = requiredText(args, ARG_MOTION_ID);
+                    final String motionId = requiredTrimmedText(args, ARG_MOTION_ID, MAX_NAME_LENGTH);
                     final MotionSettingsUpdateRequest request = new MotionSettingsUpdateRequest(
                             motionId,
                             optionalNullableBoolean(args, ARG_LOOP),
@@ -170,8 +174,8 @@ final class McpOwMotionTools {
                     yield envelope(motionPayload(action, updated));
                 }
                 case ACTION_BIND_AUDIO -> {
-                    final String motionId = requiredText(args, ARG_MOTION_ID);
-                    final String grantId = requiredText(args, ARG_GRANT_ID);
+                    final String motionId = requiredTrimmedText(args, ARG_MOTION_ID, MAX_NAME_LENGTH);
+                    final String grantId = requiredTrimmedText(args, ARG_GRANT_ID, MAX_NAME_LENGTH);
                     final String session = McpRequestRegistry.currentSessionId();
                     try (McpFileGrantDomain.Lease lease =
                             grants.consumeAllowedExtensions(session, grantId, UserFileMode.READ, AUDIO_EXTENSIONS)) {
@@ -181,18 +185,18 @@ final class McpOwMotionTools {
                     }
                 }
                 case ACTION_CLEAR_AUDIO -> {
-                    final String motionId = requiredText(args, ARG_MOTION_ID);
+                    final String motionId = requiredTrimmedText(args, ARG_MOTION_ID, MAX_NAME_LENGTH);
                     final MotionSnapshot updated = execution.ui(() -> service().clearAudio(motionId));
                     yield envelope(motionPayload(action, updated));
                 }
                 case ACTION_DELETE -> {
-                    final String motionId = requiredText(args, ARG_MOTION_ID);
+                    final String motionId = requiredTrimmedText(args, ARG_MOTION_ID, MAX_NAME_LENGTH);
                     final List<MotionSnapshot> remaining =
                             execution.ui(() -> service().deleteMotion(motionId));
                     yield envelope(motionListPayload(action, remaining));
                 }
                 case ACTION_PREVIEW_PLAY -> {
-                    final String motionId = requiredText(args, ARG_MOTION_ID);
+                    final String motionId = requiredTrimmedText(args, ARG_MOTION_ID, MAX_NAME_LENGTH);
                     final MotionPreviewState state =
                             execution.ui(() -> service().previewPlay(motionId));
                     yield envelope(previewPayload(action, state));
@@ -203,7 +207,7 @@ final class McpOwMotionTools {
                     yield envelope(previewPayload(action, state));
                 }
                 case ACTION_LIST_EVENTS -> {
-                    final String motionId = requiredText(args, ARG_MOTION_ID);
+                    final String motionId = requiredTrimmedText(args, ARG_MOTION_ID, MAX_NAME_LENGTH);
                     final List<MotionEventSnapshot> events =
                             execution.ui(() -> service().listEvents(motionId));
                     final Map<String, Object> out = new LinkedHashMap<>();
@@ -310,14 +314,6 @@ final class McpOwMotionTools {
         return out;
     }
 
-    private static String requiredText(final Map<String, Object> args, final String key) {
-        final String raw = optionalRawString(args, key);
-        if (raw == null || raw.isBlank()) {
-            throw new IllegalArgumentException(key + " is required");
-        }
-        return raw.trim();
-    }
-
     private static String optionalRawString(final Map<String, Object> args, final String key) {
         final Object raw = args.get(key);
         if (raw == null) {
@@ -330,37 +326,6 @@ final class McpOwMotionTools {
             throw new IllegalArgumentException(key + " exceeds maximum length " + MAX_NAME_LENGTH);
         }
         return text;
-    }
-
-    private static boolean optionalBoolean(final Map<String, Object> args, final String key, final boolean fallback) {
-        final Boolean value = optionalNullableBoolean(args, key);
-        return value == null ? fallback : value.booleanValue();
-    }
-
-    private static Boolean optionalNullableBoolean(final Map<String, Object> args, final String key) {
-        final Object raw = args.get(key);
-        if (raw == null) {
-            return null;
-        }
-        if (raw instanceof Boolean b) {
-            return b;
-        }
-        throw new IllegalArgumentException(key + " must be a boolean");
-    }
-
-    private static Integer optionalNonNegativeInt(final Map<String, Object> args, final String key, final int max) {
-        final Object raw = args.get(key);
-        if (raw == null) {
-            return null;
-        }
-        if (!(raw instanceof Number number)) {
-            throw new IllegalArgumentException(key + " must be an integer");
-        }
-        final int value = number.intValue();
-        if (value < 0 || value > max) {
-            throw new IllegalArgumentException(key + " must be between 0 and " + max);
-        }
-        return value;
     }
 
     private static Map<String, Object> inputSchema() {
