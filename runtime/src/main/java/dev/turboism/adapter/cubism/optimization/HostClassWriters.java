@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import java.util.function.BiFunction;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
@@ -203,6 +204,32 @@ public final class HostClassWriters {
     }
 
     /**
+     * Rewrites a single exact-selector method with a frame-computing writer and
+     * {@link ClassReader#EXPAND_FRAMES}, preserving Java 25 major version 69 headers on output,
+     * passing the captured classfile version to {@code methodVisitorFactory}, and returning
+     * {@code null} when {@code shouldEmit} fails.
+     *
+     * @param classfileBuffer raw classfile bytes
+     * @param loader loader that supplies hierarchy metadata, or {@code null} for the runtime loader
+     * @param methodName exact target method name
+     * @param methodDescriptor exact target JVM method descriptor
+     * @param methodVisitorFactory factory wrapping the matched method's delegate visitor with the
+     *     captured classfile version
+     * @param shouldEmit predicate checked after visiting; {@code false} suppresses output
+     * @return transformed bytecode, or {@code null} when {@code shouldEmit} returns {@code false}
+     */
+    public static byte[] rewriteMethod(
+            final byte[] classfileBuffer,
+            final ClassLoader loader,
+            final String methodName,
+            final String methodDescriptor,
+            final BiFunction<MethodVisitor, Integer, MethodVisitor> methodVisitorFactory,
+            final BooleanSupplier shouldEmit) {
+        return AdapterBytecode.rewriteMethod(
+                classfileBuffer, loader, methodName, methodDescriptor, methodVisitorFactory, shouldEmit);
+    }
+
+    /**
      * Rewrites a single exact-selector method on an already-opened {@link ClassReader} with a
      * frame-computing writer and {@link ClassReader#EXPAND_FRAMES}.
      *
@@ -220,6 +247,31 @@ public final class HostClassWriters {
             final String methodName,
             final String methodDescriptor,
             final UnaryOperator<MethodVisitor> methodVisitorFactory,
+            final BooleanSupplier shouldEmit) {
+        return AdapterBytecode.rewriteMethod(
+                reader, loader, methodName, methodDescriptor, methodVisitorFactory, shouldEmit);
+    }
+
+    /**
+     * Rewrites a single exact-selector method on an already-opened {@link ClassReader} with a
+     * frame-computing writer and {@link ClassReader#EXPAND_FRAMES}, passing the captured classfile
+     * version to {@code methodVisitorFactory}.
+     *
+     * @param reader parsed class reader
+     * @param loader loader that supplies hierarchy metadata, or {@code null} for the runtime loader
+     * @param methodName exact target method name
+     * @param methodDescriptor exact target JVM method descriptor
+     * @param methodVisitorFactory factory wrapping the matched method's delegate visitor with the
+     *     captured classfile version
+     * @param shouldEmit predicate checked after visiting; {@code false} suppresses output
+     * @return transformed bytecode, or {@code null} when {@code shouldEmit} returns {@code false}
+     */
+    public static byte[] rewriteMethod(
+            final ClassReader reader,
+            final ClassLoader loader,
+            final String methodName,
+            final String methodDescriptor,
+            final BiFunction<MethodVisitor, Integer, MethodVisitor> methodVisitorFactory,
             final BooleanSupplier shouldEmit) {
         return AdapterBytecode.rewriteMethod(
                 reader, loader, methodName, methodDescriptor, methodVisitorFactory, shouldEmit);

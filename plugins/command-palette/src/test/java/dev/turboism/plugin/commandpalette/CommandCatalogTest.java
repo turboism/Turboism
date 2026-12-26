@@ -10,6 +10,9 @@ import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
 import dev.turboism.sdk.cubism.command.EditorFileCommandRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
+import dev.turboism.sdk.cubism.recentfile.RecentFileId;
+import dev.turboism.sdk.cubism.recentfile.RecentFileService;
+import dev.turboism.sdk.cubism.recentfile.RecentFileSummary;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.test.plugin.FakePluginContext;
 import dev.turboism.test.plugin.FakePluginDescriptor;
@@ -154,12 +157,62 @@ class CommandCatalogTest {
         assertTrue(CommandCatalog.actions(denied).isEmpty());
     }
 
+    @Test
+    void projectsIndexRecentModelsAndAnimationsAndMergeIntoEntries() {
+        final List<RecentFileSummary> recentFiles = List.of(
+                new RecentFileSummary(
+                        new RecentFileId("1"), "Haru.cmo3", Optional.empty(), Optional.of("/workspace/Haru.cmo3")),
+                new RecentFileSummary(
+                        new RecentFileId("2"), "Dance.can3", Optional.empty(), Optional.of("/workspace/Dance.can3")));
+        final StubContext context = new StubContext(Set.of(EditorCommand.UNDO), List.of(), recentFiles, false);
+
+        final List<CommandMatcher.Entry> projects = CommandCatalog.projects(context);
+        assertEquals(2, projects.size());
+        assertEquals(CommandMatcher.Kind.PROJECT, projects.get(0).kind());
+        assertEquals("project:1", projects.get(0).id());
+        assertEquals("Haru.cmo3", projects.get(0).name());
+        assertEquals("/workspace/Haru.cmo3", projects.get(0).path());
+        assertEquals(".cmo3", projects.get(0).shortcut());
+        assertEquals(new RecentFileId("1"), projects.get(0).recentFileId());
+        assertEquals("project:2", projects.get(1).id());
+        assertEquals(".can3", projects.get(1).shortcut());
+
+        final List<CommandMatcher.Entry> all = CommandCatalog.entries(context);
+        assertEquals(3, all.size());
+        assertEquals(
+                2,
+                all.stream()
+                        .filter(e -> e.kind() == CommandMatcher.Kind.PROJECT)
+                        .count());
+    }
+
+    @Test
+    void missingOrThrowingRecentFileServiceFailsClosed() {
+        // Unavailable sentinel yields empty project list
+        assertTrue(CommandCatalog.projects(new StubContext(Set.of(), List.of(), null, false))
+                .isEmpty());
+
+        // Throwing service (e.g. permission denied or runtime error) yields empty project list without failing entries
+        final StubContext throwing = new StubContext(Set.of(EditorCommand.SAVE), List.of(), List.of(), true);
+        assertTrue(CommandCatalog.projects(throwing).isEmpty());
+        assertEquals(1, CommandCatalog.entries(throwing).size());
+    }
+
     private static final class StubContext extends FakePluginContext {
         private final EditorCommandService commands;
         private final ActionCatalogService catalog;
+        private final RecentFileService recentFiles;
         private final DisposableScope scope = new DisposableScope();
 
         StubContext(final Set<EditorCommand> availableCommands, final List<ActionDescriptor> actionDescriptors) {
+            this(availableCommands, actionDescriptors, null, false);
+        }
+
+        StubContext(
+                final Set<EditorCommand> availableCommands,
+                final List<ActionDescriptor> actionDescriptors,
+                final List<RecentFileSummary> recentFileEntries,
+                final boolean throwOnRecentList) {
             super(FakePluginContext.builder());
             commands = new EditorCommandService() {
                 @Override
@@ -193,6 +246,22 @@ class CommandCatalogTest {
                         @Override
                         public void invoke(final String pluginId, final String actionId) {}
                     };
+            recentFiles = recentFileEntries == null && !throwOnRecentList
+                    ? RecentFileService.unavailable()
+                    : new RecentFileService() {
+                        @Override
+                        public List<RecentFileSummary> list() {
+                            if (throwOnRecentList) {
+                                throw new SecurityException("permission denied");
+                            }
+                            return recentFileEntries;
+                        }
+
+                        @Override
+                        public boolean open(final RecentFileId id) {
+                            return true;
+                        }
+                    };
         }
 
         @Override
@@ -218,6 +287,7 @@ class CommandCatalogTest {
             return dev.turboism.sdk.plugin.PluginServices.builder()
                     .supply(dev.turboism.sdk.cubism.command.EditorCommandService.class, () -> this.editorCommands())
                     .supply(dev.turboism.sdk.action.ActionCatalogService.class, () -> this.actionCatalog())
+                    .supply(RecentFileService.class, () -> this.recentFiles)
                     .fallback(dev.turboism.sdk.plugin.PluginServices.of(this))
                     .build();
         }

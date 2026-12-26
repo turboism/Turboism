@@ -159,10 +159,10 @@ final class DeformerLocalEpochGatingTest {
             final Map<String, MethodAdapterFactory> acFormAdapters = new LinkedHashMap<>();
             acFormAdapters.put(
                     WarpDeformEditTarget.SET_UPDATED_METHOD + WarpDeformEditTarget.SET_UPDATED_DESCRIPTOR,
-                    mv -> new EditSubtreeMethodWeavers.AcFormMutationAdapter(mv, false));
+                    (mv, v) -> new EditSubtreeMethodWeavers.AcFormMutationAdapter(mv, v, false));
             acFormAdapters.put(
                     WarpDeformEditTarget.REINIT_METHOD + "()V",
-                    mv -> new EditSubtreeMethodWeavers.AcFormMutationAdapter(mv, true));
+                    (mv, v) -> new EditSubtreeMethodWeavers.AcFormMutationAdapter(mv, v, true));
             wovenClasses.put(WarpDeformEditTarget.ACFORM_OWNER, weave(emitAcFormStub(), acFormAdapters));
 
             // 2. ACParameterControllable (recover -> unguarded by fastMeshTransformThread)
@@ -175,7 +175,8 @@ final class DeformerLocalEpochGatingTest {
                                     List.of(new MethodSpec(WarpDeformEditTarget.RECOVER_METHOD, "()V"))),
                             Map.of(
                                     "recover()V",
-                                    mv -> new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(mv, false))));
+                                    (mv, v) -> new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(
+                                            mv, v, false))));
 
             // 3. ACDeformer (setDirtyDeformedForm, setCopiedUpdateVersion -> guarded)
             wovenClasses.put(
@@ -190,9 +191,10 @@ final class DeformerLocalEpochGatingTest {
                                                     WarpDeformEditTarget.SET_COPIED_UPDATE_VERSION_METHOD, "(I)V"))),
                             Map.of(
                                     "setDirtyDeformedForm(Z)V",
-                                    mv -> new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(mv, true),
+                                    (mv, v) -> new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(mv, v, true),
                                     "setCopiedUpdateVersion(I)V",
-                                    mv -> new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(mv, true))));
+                                    (mv, v) ->
+                                            new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(mv, v, true))));
 
             // 4. CWarpDeformer & CRotationDeformer (setAnimatedForm/setLocalAnimatedForm unguarded;
             //    setInterpolatedForm/setDeformedForm guarded)
@@ -201,16 +203,16 @@ final class DeformerLocalEpochGatingTest {
                 final Map<String, MethodAdapterFactory> adapters = new LinkedHashMap<>();
                 adapters.put(
                         "setAnimatedForm(Ljava/lang/Object;)V",
-                        mv -> new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(mv, false));
+                        (mv, v) -> new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(mv, v, false));
                 adapters.put(
                         "setLocalAnimatedForm(Ljava/lang/Object;)V",
-                        mv -> new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(mv, false));
+                        (mv, v) -> new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(mv, v, false));
                 adapters.put(
                         "setInterpolatedForm(Ljava/lang/Object;)V",
-                        mv -> new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(mv, true));
+                        (mv, v) -> new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(mv, v, true));
                 adapters.put(
                         "setDeformedForm(Ljava/lang/Object;)V",
-                        mv -> new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(mv, true));
+                        (mv, v) -> new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(mv, v, true));
                 wovenClasses.put(
                         defOwner,
                         weave(
@@ -651,7 +653,7 @@ final class DeformerLocalEpochGatingTest {
 
     @FunctionalInterface
     private interface MethodAdapterFactory {
-        MethodVisitor wrap(MethodVisitor delegate);
+        MethodVisitor wrap(MethodVisitor delegate, int classVersion);
     }
 
     private static byte[] emitAcFormStub() {
@@ -742,6 +744,20 @@ final class DeformerLocalEpochGatingTest {
         final ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -751,7 +767,7 @@ final class DeformerLocalEpochGatingTest {
                             final String[] exceptions) {
                         final MethodVisitor out = super.visitMethod(access, name, descriptor, signature, exceptions);
                         final MethodAdapterFactory factory = adapters.get(name + descriptor);
-                        return factory == null ? out : factory.wrap(out);
+                        return factory == null ? out : factory.wrap(out, classVersion);
                     }
                 },
                 ClassReader.EXPAND_FRAMES);

@@ -73,21 +73,49 @@ final class TextureAtlasOutlineExtractor {
      * {@code null} so the caller can fall back to the item bounds.
      */
     static Extraction extract(final List<? extends Shape> shapes) {
+        return extractFromArea(union(shapes));
+    }
+
+    /**
+     * Combines all non-empty shapes via balanced pairwise {@link Area} union so
+     * merging {@code N} polygons scales near-linearly instead of {@code O(N^2)}.
+     */
+    static Area union(final List<? extends Shape> shapes) {
         if (shapes == null || shapes.isEmpty()) {
             return null;
         }
-        Area union = null;
+        final List<Area> current = new ArrayList<>(shapes.size());
         for (final Shape shape : shapes) {
             if (shape == null) {
                 continue;
             }
-            final Area part = new Area(shape);
-            if (union == null) {
-                union = part;
-            } else {
-                union.add(part);
+            final Area part = shape instanceof Area existing ? existing : new Area(shape);
+            if (!part.isEmpty()) {
+                current.add(part);
             }
         }
+        if (current.isEmpty()) {
+            return null;
+        }
+        int count = current.size();
+        while (count > 1) {
+            int nextCount = 0;
+            for (int i = 0; i < count; i += 2) {
+                if (i + 1 < count) {
+                    final Area left = current.get(i);
+                    left.add(current.get(i + 1));
+                    current.set(nextCount++, left);
+                } else {
+                    current.set(nextCount++, current.get(i));
+                }
+            }
+            count = nextCount;
+        }
+        return current.get(0);
+    }
+
+    /** Extracts outer rings from a pre-unioned {@link Area}. */
+    static Extraction extractFromArea(final Area union) {
         if (union == null || union.isEmpty()) {
             return null;
         }
@@ -106,6 +134,23 @@ final class TextureAtlasOutlineExtractor {
         if (ringInfos.size() == 1) {
             return new Extraction(new TextureAtlasOutline(List.<double[][]>of(ringInfos.get(0).vertices)), false, 1);
         }
+        return classifyRings(ringInfos);
+    }
+
+    /** Removes any ring strictly contained inside a larger ring (e.g. an island inside a filled hole). */
+    static List<double[][]> removeContainedRings(final List<double[][]> rings) {
+        if (rings.size() <= 1) {
+            return rings;
+        }
+        final List<RingInfo> ringInfos = new ArrayList<>(rings.size());
+        for (final double[][] ring : rings) {
+            ringInfos.add(new RingInfo(ring, Math.abs(signedArea(ring))));
+        }
+        final Extraction classified = classifyRings(ringInfos);
+        return classified == null ? List.of() : classified.outline().rings();
+    }
+
+    private static Extraction classifyRings(final List<RingInfo> ringInfos) {
         // classify by containment rather than winding convention: a ring whose
         // interior lies inside another ring is a hole (conservative, does not
         // rely on Area's orientation output). Pre-filter by AABB containment and
