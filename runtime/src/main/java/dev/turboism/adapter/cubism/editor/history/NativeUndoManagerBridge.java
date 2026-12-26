@@ -1,13 +1,9 @@
 package dev.turboism.adapter.cubism.editor.history;
 
-import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
 import java.lang.ref.WeakReference;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Queue;
-import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiPredicate;
@@ -38,9 +34,9 @@ public final class NativeUndoManagerBridge {
     static final String OP_UNDO_REDO_TO = "undoRedoTo";
 
     /** Bound on queued events; reaching it drops the newest event and increments overflow. */
-    static final int MAX_PENDING = 128;
+    static final int MAX_PENDING = BoundedUndoBridgeQueue.DEFAULT_MAX_PENDING;
 
-    private static final int MAX_DRAIN = 128;
+    private static final int MAX_DRAIN = BoundedUndoBridgeQueue.DEFAULT_MAX_DRAIN;
 
     /** Classified {@code CUndoManager} state-mutation hook operation. */
     public enum Operation {
@@ -101,25 +97,12 @@ public final class NativeUndoManagerBridge {
         }
     }
 
-    private record RawEvent(WeakReference<Object> managerRef, Operation operation, WeakReference<Object> editRef) {}
-
     private static final BiPredicate<Object, Object> INGRESS = NativeUndoManagerBridge::decide;
-
-    private static final Queue<RawEvent> PENDING = new ConcurrentLinkedQueue<>();
-    private static final AtomicInteger PENDING_COUNT = new AtomicInteger();
-    private static final AtomicReference<Runnable> DRAIN_REQUEST = new AtomicReference<>();
+    private static final BoundedUndoBridgeQueue<Operation> QUEUE = new BoundedUndoBridgeQueue<>(MAX_PENDING, MAX_DRAIN);
     private static final AtomicReference<HistoryVeto> VETO = new AtomicReference<>();
     private static final AtomicReference<WeakReference<Object>> PRIMARY_MANAGER = new AtomicReference<>();
-    private static final AtomicLong NOTIFICATIONS = new AtomicLong();
     private static final AtomicLong PRIMARY_SKIPPED = new AtomicLong();
-    private static final AtomicLong DRAINED = new AtomicLong();
-    private static final AtomicLong UNBOUND = new AtomicLong();
-    private static final AtomicLong OVERFLOWED = new AtomicLong();
-    private static final AtomicLong EXPIRED = new AtomicLong();
-    private static final AtomicLong FAILURES = new AtomicLong();
     private static final AtomicLong VETOED = new AtomicLong();
-
-    private static volatile boolean closed;
 
     private NativeUndoManagerBridge() {}
 
@@ -148,7 +131,7 @@ public final class NativeUndoManagerBridge {
      * @param drainRequest callback invoked to schedule draining queued events
      */
     public static void bind(final Runnable drainRequest) {
-        DRAIN_REQUEST.set(Objects.requireNonNull(drainRequest, "drainRequest"));
+        QUEUE.bind(drainRequest);
     }
 
     /**
@@ -175,16 +158,16 @@ public final class NativeUndoManagerBridge {
 
     /** Releases the active drain scheduler, entry veto, primary identity, and queued weak references. */
     public static void unbind() {
-        DRAIN_REQUEST.set(null);
         VETO.set(null);
         PRIMARY_MANAGER.set(null);
-        clearPending();
+        QUEUE.unbind();
     }
 
     /** Terminal shutdown: subsequent notifications are ignored. */
     public static void close() {
-        closed = true;
-        unbind();
+        VETO.set(null);
+        PRIMARY_MANAGER.set(null);
+        QUEUE.close();
     }
 
     /**
@@ -195,78 +178,25 @@ public final class NativeUndoManagerBridge {
      * @return {@code true} when a subscriber vetoed the entry
      */
     static boolean decide(final Object manager, final Object payload) {
-        NOTIFICATIONS.incrementAndGet();
-        try {
-            if (closed || manager == null) {
-                return false;
-            }
-            final Operation operation = operationOf(payload);
-            if (operation == null) {
-                FAILURES.incrementAndGet();
-                return false;
-            }
-            if (isVetoed(operation)) {
-                VETOED.incrementAndGet();
-                return true;
-            }
-            observe(manager, operation, payload);
-            return false;
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            FAILURES.incrementAndGet();
-            return false;
-        }
+        return QUEUE.decide(
+                manager,
+                payload,
+                NativeUndoManagerBridge::consultVeto,
+                NativeUndoManagerBridge::skipIfPrimaryManager,
+                Operation.ADD_EDIT,
+                NativeUndoManagerBridge::parseOperation);
     }
 
-    private static boolean isVetoed(final Operation operation) {
+    private static boolean consultVeto(final Operation operation) {
         final HistoryVeto veto = VETO.get();
         if (veto == null) {
             return false;
         }
-        try {
-            return veto.vetoed(kindOf(operation), targetPositionOf(operation));
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            FAILURES.incrementAndGet();
-            return false;
+        if (veto.vetoed(kindOf(operation), targetPositionOf(operation))) {
+            VETOED.incrementAndGet();
+            return true;
         }
-    }
-
-    private static void observe(final Object manager, final Operation operation, final Object payload) {
-        if (isPrimaryManager(manager)) {
-            PRIMARY_SKIPPED.incrementAndGet();
-            return;
-        }
-        final Runnable drainRequest = DRAIN_REQUEST.get();
-        if (drainRequest == null) {
-            UNBOUND.incrementAndGet();
-            return;
-        }
-        if (PENDING_COUNT.get() >= MAX_PENDING) {
-            OVERFLOWED.incrementAndGet();
-            return;
-        }
-        final Object edit = operation == Operation.ADD_EDIT ? payload : null;
-        if (!tryReservePendingSlot()) {
-            OVERFLOWED.incrementAndGet();
-            return;
-        }
-        boolean enqueued = false;
-        try {
-            PENDING.add(new RawEvent(
-                    new WeakReference<>(manager), operation, edit == null ? null : new WeakReference<>(edit)));
-            enqueued = true;
-        } finally {
-            if (!enqueued) {
-                decrementPendingCount();
-            }
-        }
-        try {
-            drainRequest.run();
-        } catch (Throwable failure) {
-            FatalErrors.rethrowIfFatal(failure);
-            FAILURES.incrementAndGet();
-        }
+        return false;
     }
 
     /**
@@ -277,34 +207,20 @@ public final class NativeUndoManagerBridge {
      */
     public static int drain(final Consumer<DrainedEvent> sink) {
         Objects.requireNonNull(sink, "sink");
-        int count = 0;
-        while (count < MAX_DRAIN) {
-            final RawEvent raw = PENDING.poll();
-            if (raw == null) {
-                break;
-            }
-            decrementPendingCount();
-            final Object manager = raw.managerRef().get();
-            if (manager == null) {
-                EXPIRED.incrementAndGet();
-                continue;
-            }
-            final Object edit = raw.editRef() == null ? null : raw.editRef().get();
-            count++;
-            DRAINED.incrementAndGet();
-            try {
-                sink.accept(new DrainedEvent(manager, raw.operation(), Optional.ofNullable(edit)));
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                FAILURES.incrementAndGet();
-            }
-        }
-        return count;
+        return QUEUE.drain((manager, operation, edit) -> sink.accept(new DrainedEvent(manager, operation, edit)));
     }
 
     static boolean isPrimaryManager(final Object manager) {
         final WeakReference<Object> ref = PRIMARY_MANAGER.get();
         return ref != null && ref.get() == manager;
+    }
+
+    private static boolean skipIfPrimaryManager(final Object manager) {
+        if (isPrimaryManager(manager)) {
+            PRIMARY_SKIPPED.incrementAndGet();
+            return true;
+        }
+        return false;
     }
 
     /**
@@ -336,10 +252,6 @@ public final class NativeUndoManagerBridge {
         return operation == Operation.CLEAR ? Optional.of(0) : Optional.empty();
     }
 
-    private static Operation operationOf(final Object payload) {
-        return payload instanceof String token ? parseOperation(token) : Operation.ADD_EDIT;
-    }
-
     private static Operation parseOperation(final String token) {
         return switch (token) {
             case OP_ADD_EDIT -> Operation.ADD_EDIT;
@@ -352,41 +264,16 @@ public final class NativeUndoManagerBridge {
         };
     }
 
-    private static boolean tryReservePendingSlot() {
-        while (true) {
-            final int current = PENDING_COUNT.get();
-            if (current >= MAX_PENDING) {
-                return false;
-            }
-            if (PENDING_COUNT.compareAndSet(current, current + 1)) {
-                return true;
-            }
-        }
-    }
-
-    private static void decrementPendingCount() {
-        PENDING_COUNT.updateAndGet(current -> current > 0 ? current - 1 : 0);
-    }
-
-    private static void clearPending() {
-        while (PENDING.poll() != null) {
-            decrementPendingCount();
-        }
-        if (PENDING.isEmpty()) {
-            PENDING_COUNT.set(0);
-        }
-    }
-
     static boolean hasPending() {
-        return !PENDING.isEmpty();
+        return QUEUE.hasPending();
     }
 
     static int pendingCount() {
-        return PENDING_COUNT.get();
+        return QUEUE.pendingCount();
     }
 
     static long notificationCount() {
-        return NOTIFICATIONS.get();
+        return QUEUE.notificationCount();
     }
 
     static long primarySkippedCount() {
@@ -394,19 +281,19 @@ public final class NativeUndoManagerBridge {
     }
 
     static long drainedCount() {
-        return DRAINED.get();
+        return QUEUE.drainedCount();
     }
 
     static long unboundCount() {
-        return UNBOUND.get();
+        return QUEUE.unboundCount();
     }
 
     static long overflowCount() {
-        return OVERFLOWED.get();
+        return QUEUE.overflowCount();
     }
 
     static long failureCount() {
-        return FAILURES.get();
+        return QUEUE.failureCount();
     }
 
     static long vetoedCount() {
@@ -415,19 +302,10 @@ public final class NativeUndoManagerBridge {
 
     /** Resets bridge state and counters. Intended for tests only. */
     static void reset() {
-        DRAIN_REQUEST.set(null);
+        QUEUE.reset();
         VETO.set(null);
         PRIMARY_MANAGER.set(null);
-        PENDING.clear();
-        PENDING_COUNT.set(0);
-        NOTIFICATIONS.set(0L);
         PRIMARY_SKIPPED.set(0L);
-        DRAINED.set(0L);
-        UNBOUND.set(0L);
-        OVERFLOWED.set(0L);
-        EXPIRED.set(0L);
-        FAILURES.set(0L);
         VETOED.set(0L);
-        closed = false;
     }
 }

@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.warpalt;
 
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -19,6 +20,8 @@ import org.objectweb.asm.Type;
 
 /** Reads the dispatcher's view without probing obfuscated, potentially mutating event methods. */
 final class WarpAltMirrorActionContext {
+    private static final String CONTRACT_ID = "warp-alt-mirror-native-method";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final MethodType VIEW_GETTER_TYPE = MethodType.methodType(Object.class, Object.class);
     private final WarpAltMirrorHostProfile profile;
     private final ClassValue<Optional<MethodHandle>> getters = new ClassValue<>() {

@@ -47,7 +47,17 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                 "cubism.editor-model.glue-form.class",
                 "cubism.editor-history.semantic.glue-form.source",
                 EditorHistorySemanticSelectorContract.GLUE_FORM_REQUIRED_ALIASES,
-                "GLUE");
+                "GLUE"),
+        PART(
+                "cubism.editor-model.part-form.class",
+                "cubism.editor-history.semantic.part-form.source",
+                EditorHistorySemanticSelectorContract.PART_FORM_REQUIRED_ALIASES,
+                "PART"),
+        ALIAS(
+                "cubism.editor-model.alias-form.class",
+                "cubism.editor-history.semantic.alias-form.source",
+                EditorHistorySemanticSelectorContract.ALIAS_FORM_REQUIRED_ALIASES,
+                "ALIAS");
 
         private final String classAlias;
         private final String sourceAlias;
@@ -91,14 +101,27 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
         final VerifiedMemberResolver resolver = context.resolver();
         final Object undoValue = resolver.invoke("cubism.editor-history.semantic.list.undo", entry);
         final Object redoValue = resolver.invoke("cubism.editor-history.semantic.list.redo", entry);
-        if (!(undoValue instanceof List<?> undoForms) || redoValue == null) {
+        if (!(undoValue instanceof List<?> undoForms)) {
             return NativeHistoryDecodeResult.unsupported(POST_STATE_UNAVAILABLE);
         }
-        if (!(redoValue instanceof List<?> redoForms)) {
+        if (undoForms.size() > NativeHistoryDecodeContext.MAX_NODES) {
+            return NativeHistoryDecodeResult.unsupported("history.detail.node-or-depth-limit");
+        }
+        final Object afterValue;
+        if (redoValue != null) {
+            afterValue = redoValue;
+        } else if (context.mayReadLiveTarget(entry)) {
+            afterValue = resolver.invoke("cubism.editor-history.semantic.list.target", entry);
+            if (afterValue == null) {
+                return formsWithoutPostState(resolver, context.boundedLabel(label), undoForms);
+            }
+        } else {
+            return formsWithoutPostState(resolver, context.boundedLabel(label), undoForms);
+        }
+        if (!(afterValue instanceof List<?> redoForms)) {
             return NativeHistoryDecodeResult.unsupported("history.detail.value-unsupported");
         }
-        if (undoForms.size() > NativeHistoryDecodeContext.MAX_NODES
-                || redoForms.size() > NativeHistoryDecodeContext.MAX_NODES) {
+        if (redoForms.size() > NativeHistoryDecodeContext.MAX_NODES) {
             return NativeHistoryDecodeResult.unsupported("history.detail.node-or-depth-limit");
         }
         for (final FormFamily family : FormFamily.values()) {
@@ -228,10 +251,50 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                 Optional.of(POST_STATE_UNAVAILABLE)));
     }
 
+    /** Keeps resolved form owners when a list entry's historical post state is unavailable. */
+    private static NativeHistoryDecodeResult formsWithoutPostState(
+            final VerifiedMemberResolver resolver, final String label, final List<?> undoForms) {
+        for (final FormFamily family : FormFamily.values()) {
+            if (!NativeHistoryDecoderRegistry.authorized(resolver, family.requiredAliases)
+                    || !allForms(resolver, undoForms, family)) {
+                continue;
+            }
+            final java.util.LinkedHashSet<HistoryTarget> targets = new java.util.LinkedHashSet<>();
+            for (final Object form : undoForms) {
+                final Object source = resolver.invoke(family.sourceAlias, form);
+                if (source == null) {
+                    continue;
+                }
+                final HistoryTarget target = formTarget(resolver, source, family);
+                if (target.id().isPresent()) {
+                    targets.add(target);
+                }
+            }
+            if (!targets.isEmpty()) {
+                return NativeHistoryDecodeResult.decoded(new HistoryEntryDetail(
+                        label,
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.copyOf(targets),
+                        List.of(),
+                        Optional.empty(),
+                        Optional.of(POST_STATE_UNAVAILABLE)));
+            }
+        }
+        return NativeHistoryDecodeResult.unsupported(POST_STATE_UNAVAILABLE);
+    }
+
     private static HistoryTarget formTarget(
             final VerifiedMemberResolver resolver, final Object source, final FormFamily family) {
-        final Object id = resolver.invoke("cubism.editor-model.parameter-controllable-source.id", source);
-        final Object idValue = id == null ? null : resolver.invoke("cubism.editor-model.id.value", id);
+        final Object id;
+        final Object idValue;
+        if (family == FormFamily.PART) {
+            id = resolver.invoke("cubism.editor-model.part-source.id", source);
+            idValue = id == null ? null : resolver.invoke("cubism.editor-model.part-id.value", id);
+        } else {
+            id = resolver.invoke("cubism.editor-model.parameter-controllable-source.id", source);
+            idValue = id == null ? null : resolver.invoke("cubism.editor-model.id.value", id);
+        }
         final Object nameValue =
                 resolver.invoke("cubism.editor-model.parameter-controllable-source.local-name", source);
         final String targetId = semanticString(idValue);
@@ -494,7 +557,97 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                         changes,
                         "intensity",
                         "cubism.editor-model.glue-form.intensity");
+            case PART -> comparePartForm(resolver, before, after, context, changes);
+            case ALIAS -> compareAliasForm(resolver, before, after, context, changes);
         };
+    }
+
+    private static String comparePartForm(
+            final VerifiedMemberResolver resolver,
+            final Object before,
+            final Object after,
+            final HistoryEditContext context,
+            final List<HistoryChange> changes) {
+        String degradation = addIntegerChange(
+                resolver, before, after, context, changes, "drawOrder", "cubism.editor-model.part-form.draw-order");
+        if (resolver.hasAlias("cubism.editor-model.part-form.opacity")) {
+            degradation = first(
+                    degradation,
+                    addNumberChange(
+                            resolver,
+                            before,
+                            after,
+                            context,
+                            changes,
+                            "opacity",
+                            "cubism.editor-model.part-form.opacity"));
+        }
+        if (resolver.hasAlias("cubism.editor-model.part-form.multiply-color")) {
+            degradation = first(
+                    degradation,
+                    addColorChange(
+                            resolver,
+                            before,
+                            after,
+                            context,
+                            changes,
+                            "multiplyColor",
+                            "cubism.editor-model.part-form.multiply-color"));
+        }
+        if (resolver.hasAlias("cubism.editor-model.part-form.screen-color")) {
+            degradation = first(
+                    degradation,
+                    addColorChange(
+                            resolver,
+                            before,
+                            after,
+                            context,
+                            changes,
+                            "screenColor",
+                            "cubism.editor-model.part-form.screen-color"));
+        }
+        return degradation;
+    }
+
+    private static String compareAliasForm(
+            final VerifiedMemberResolver resolver,
+            final Object before,
+            final Object after,
+            final HistoryEditContext context,
+            final List<HistoryChange> changes) {
+        String degradation = addIntegerChange(
+                resolver, before, after, context, changes, "drawOrder", "cubism.editor-model.alias-form.draw-order");
+        degradation = first(
+                degradation,
+                addNumberChange(
+                        resolver,
+                        before,
+                        after,
+                        context,
+                        changes,
+                        "opacity",
+                        "cubism.editor-model.alias-form.opacity"));
+        degradation = first(
+                degradation,
+                addColorChange(
+                        resolver,
+                        before,
+                        after,
+                        context,
+                        changes,
+                        "multiplyColor",
+                        "cubism.editor-model.alias-form.multiply-color"));
+        degradation = first(
+                degradation,
+                addColorChange(
+                        resolver,
+                        before,
+                        after,
+                        context,
+                        changes,
+                        "screenColor",
+                        "cubism.editor-model.alias-form.screen-color"));
+        return degradation;
     }
 
     /**

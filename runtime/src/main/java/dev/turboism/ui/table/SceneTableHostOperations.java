@@ -763,6 +763,7 @@ public final class SceneTableHostOperations
         return live == null ? new ArrayList<>() : new ArrayList<>(live);
     }
 
+    // instanceof List<?> verifies the host scene-docs list before narrowing to List<Object>.
     @SuppressWarnings("unchecked")
     private List<Object> liveAuthoritativeDocuments() {
         if (palette == null || bindings == null) return null;
@@ -772,6 +773,7 @@ public final class SceneTableHostOperations
         return value instanceof List<?> list ? (List<Object>) list : null;
     }
 
+    // instanceof List<?> verifies the host table-data list before narrowing to List<Object>.
     @SuppressWarnings("unchecked")
     private List<Object> tableData() {
         if (palette == null || bindings == null) return null;
@@ -1126,6 +1128,7 @@ public final class SceneTableHostOperations
             return null;
         }
 
+        // instanceof List<?> verifies the host animation-scenes list before narrowing to List<Object>.
         @SuppressWarnings("unchecked")
         private static List<Object> resolveAnimationScenes(final Object content) {
             final Object animation = invokeNoArg(content, METHOD_GET_ANIMATION);

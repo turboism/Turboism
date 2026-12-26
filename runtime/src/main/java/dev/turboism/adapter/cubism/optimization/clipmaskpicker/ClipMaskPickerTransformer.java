@@ -4,6 +4,7 @@ import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -24,6 +25,9 @@ import org.objectweb.asm.Opcodes;
  * generation off the EDT, and eliminate redundant per-cell component re-attachment.
  */
 public final class ClipMaskPickerTransformer implements ClassFileTransformer {
+
+    private static final String CONTRACT_ID = "clip-mask-picker";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     /** Total number of instrumentation sites required across all three rewritten classes. */
     public static final int EXPECTED_SITES = ClipMaskPickerTarget.EXPECTED_SITES;

@@ -512,6 +512,7 @@ final class NativePhysicsParameterSurfaceSupport {
             }
         }
 
+        // Swing Container deduplication intentionally compares component instance identity.
         @SuppressWarnings("ReferenceEquality")
         private void attachContainerListener(final Container container) {
             for (final Container existing : observedContainers) {
@@ -545,6 +546,7 @@ final class NativePhysicsParameterSurfaceSupport {
             }
         }
 
+        // Swing Window rebinding intentionally compares window instance identity.
         @SuppressWarnings("ReferenceEquality")
         private void rebindWindowOnEdt() {
             if (closedSupplier.getAsBoolean() || observedComponent == null) {
@@ -564,6 +566,7 @@ final class NativePhysicsParameterSurfaceSupport {
             }
         }
 
+        // AWT event filtering intentionally compares target window instance identity.
         @SuppressWarnings("ReferenceEquality")
         private void handleAwtEvent(final AWTEvent event) {
             if (closedSupplier.getAsBoolean() || !awtEventFilter.getAsBoolean()) {

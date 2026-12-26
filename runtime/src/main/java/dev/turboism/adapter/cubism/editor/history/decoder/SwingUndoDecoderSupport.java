@@ -5,6 +5,7 @@ import dev.turboism.mapping.verification.EditorSwingHistorySliceLoader;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.awt.Color;
 import java.awt.GradientPaint;
 import java.awt.Paint;
@@ -157,7 +158,10 @@ final class SwingUndoDecoderSupport {
         if (value instanceof Number number) {
             return Optional.of(formatNumber(number));
         }
-        if (value instanceof Boolean || value instanceof Enum<?>) {
+        if (value instanceof Boolean flag) {
+            return Optional.of(HistoryVocabulary.encodeBoolean(flag));
+        }
+        if (value instanceof Enum<?>) {
             return Optional.of(value.toString());
         }
         if (value instanceof CharSequence) {
@@ -183,19 +187,21 @@ final class SwingUndoDecoderSupport {
             return scalar;
         }
         if (value instanceof BufferedImage image) {
-            return Optional.of("image[" + image.getWidth() + "x" + image.getHeight() + "]");
+            return Optional.of(HistoryVocabulary.encodeValueToken(
+                    "IMAGE_SIZE", Integer.toString(image.getWidth()), Integer.toString(image.getHeight())));
         }
         if (value instanceof File file) {
             return optionalText(file.getName(), MAX_VALUE_LENGTH);
         }
         if (value.getClass().isArray()) {
-            return Optional.of("items[" + Array.getLength(value) + "]");
+            return Optional.of(
+                    HistoryVocabulary.encodeValueToken("ITEM_COUNT", Integer.toString(Array.getLength(value))));
         }
         if (value instanceof Collection<?> collection) {
-            return Optional.of("items[" + collection.size() + "]");
+            return Optional.of(HistoryVocabulary.encodeValueToken("ITEM_COUNT", Integer.toString(collection.size())));
         }
         if (value instanceof Map<?, ?> map) {
-            return Optional.of("entries[" + map.size() + "]");
+            return Optional.of(HistoryVocabulary.encodeValueToken("ENTRY_COUNT", Integer.toString(map.size())));
         }
         if (resolver != null && depth < 2) {
             return formatHostObjectSummary(resolver, value, depth);
@@ -231,7 +237,8 @@ final class SwingUndoDecoderSupport {
                 readSummaryMember(resolver, group, "count", value)
                         .filter(Number.class::isInstance)
                         .map(Number.class::cast)
-                        .map(count -> "textures[" + count.intValue() + "]");
+                        .map(count -> HistoryVocabulary.encodeValueToken(
+                                "TEXTURE_COUNT", Integer.toString(count.intValue())));
             case "affine-transform" -> formatAffineTransform(value);
             case "paint-xs" -> formatPaintXs(resolver, group, value, depth);
             case "param-def-set" ->
@@ -303,7 +310,8 @@ final class SwingUndoDecoderSupport {
         if (hasDimensions) {
             final int w = ((Number) width.orElseThrow()).intValue();
             final int h = ((Number) height.orElseThrow()).intValue();
-            return Optional.of("image[" + w + "x" + h + "]");
+            return Optional.of(
+                    HistoryVocabulary.encodeValueToken("IMAGE_SIZE", Integer.toString(w), Integer.toString(h)));
         }
         return Optional.empty();
     }
@@ -316,7 +324,8 @@ final class SwingUndoDecoderSupport {
                 && height.isPresent()
                 && width.orElseThrow() instanceof Number w
                 && height.orElseThrow() instanceof Number h) {
-            return Optional.of("image[" + w.intValue() + "x" + h.intValue() + "]");
+            return Optional.of(HistoryVocabulary.encodeValueToken(
+                    "IMAGE_SIZE", Integer.toString(w.intValue()), Integer.toString(h.intValue())));
         }
         return Optional.empty();
     }

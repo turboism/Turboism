@@ -242,6 +242,7 @@ public final class VerifiedObjectContextMenuNativeAccess
             final Object item,
             final dev.turboism.sdk.ui.context.ContextMenuRegistry.Placement placement) {
         if (menu instanceof List<?> raw) {
+            // instanceof List<?> verifies the host menu list before inserting the item.
             @SuppressWarnings("unchecked")
             final List<Object> items = (List<Object>) raw;
             placeInList(items, item, placement);
@@ -256,6 +257,7 @@ public final class VerifiedObjectContextMenuNativeAccess
         if (!(value instanceof List<?> raw)) {
             throw new IllegalStateException("context-menu items are unavailable");
         }
+        // Verified host menu backing list is narrowed to mutable List<Object>.
         @SuppressWarnings("unchecked")
         final List<Object> items = (List<Object>) raw;
         placeInList(items, item, placement);

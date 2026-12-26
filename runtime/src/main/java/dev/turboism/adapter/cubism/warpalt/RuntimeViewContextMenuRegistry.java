@@ -538,6 +538,7 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
         return Math.min(firstContributed + rank, group.size());
     }
 
+    // instanceof List<?> verifies the strip group field before narrowing to List<Object>.
     @SuppressWarnings("unchecked")
     static List<Object> groupList(final Object stripInstance) throws ReflectiveOperationException {
         final Field groupField = groupField(stripInstance.getClass());

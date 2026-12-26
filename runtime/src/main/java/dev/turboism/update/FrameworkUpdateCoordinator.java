@@ -162,6 +162,7 @@ public final class FrameworkUpdateCoordinator implements AutoCloseable {
         synchronized (lock) {
             if (closed) return CompletableFuture.completedFuture(status);
             if (status.state() == State.DOWNLOADING && inFlight != null) {
+                // inFlight stores CompletableFuture<Status> whenever state is DOWNLOADING.
                 @SuppressWarnings("unchecked")
                 final var joined = (CompletableFuture<Status>) inFlight;
                 return joined;
@@ -218,6 +219,7 @@ public final class FrameworkUpdateCoordinator implements AutoCloseable {
                         }
                     },
                     io);
+            // inFlight was just assigned a CompletableFuture<Status> under lock.
             @SuppressWarnings("unchecked")
             final var result = (CompletableFuture<Status>) inFlight;
             return result;

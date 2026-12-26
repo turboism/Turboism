@@ -303,6 +303,7 @@ final class McpDomainSupport {
             if (!(item instanceof Map<?, ?> raw)) {
                 throw new IllegalArgumentException("Each operation must be an object");
             }
+            // Validated MCP operation JSON objects always have String keys.
             @SuppressWarnings("unchecked")
             final Map<String, Object> op = (Map<String, Object>) raw;
             ops.add(op);

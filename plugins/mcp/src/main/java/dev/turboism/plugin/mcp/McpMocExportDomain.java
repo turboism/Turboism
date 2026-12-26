@@ -3,6 +3,9 @@ package dev.turboism.plugin.mcp;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.core.*;
 import dev.turboism.sdk.cubism.export.RuntimeAnimationExportSettings;
+import dev.turboism.sdk.cubism.export.RuntimeExportPreflightEngine;
+import dev.turboism.sdk.cubism.export.RuntimeExportPreflightOptions;
+import dev.turboism.sdk.cubism.export.RuntimeExportPreflightReport;
 import dev.turboism.sdk.cubism.model.*;
 import dev.turboism.sdk.ui.*;
 import java.io.IOException;
@@ -210,25 +213,37 @@ final class McpMocExportDomain implements AutoCloseable {
                     budget,
                     request,
                     clock.getAsLong());
-            var output = Map.<String, Object>of(
-                    "ok",
-                    true,
-                    "snapshotId",
-                    id,
-                    "sourceState",
-                    current.binding(),
-                    "source",
-                    source,
-                    "sourceHash",
-                    McpWriteResults.digest(source),
-                    "settings",
-                    McpMocPackage.project(settings),
-                    "executeRequest",
-                    request,
-                    "writeAdmission",
-                    "NOT_CHECKED",
-                    "fullCharacterDelivery",
-                    false);
+            final var output = new LinkedHashMap<String, Object>();
+            output.put("ok", true);
+            output.put("snapshotId", id);
+            output.put("sourceState", current.binding());
+            output.put("source", source);
+            output.put("sourceHash", McpWriteResults.digest(source));
+            output.put("settings", McpMocPackage.project(settings));
+            output.put("executeRequest", request);
+            output.put("writeAdmission", "NOT_CHECKED");
+            output.put("fullCharacterDelivery", false);
+            if (Boolean.TRUE.equals(args.get("includePreflight"))) {
+                final RuntimeExportPreflightOptions preflightOpts = new RuntimeExportPreflightOptions(
+                        settings.targetFormat(),
+                        Set.of(),
+                        RuntimeExportPreflightOptions.DEFAULT_MAX_FINDINGS,
+                        budget.pixels(),
+                        RuntimeExportPreflightOptions.DEFAULT_MAX_TEXTURE_DIMENSION,
+                        false,
+                        Optional.of(settings),
+                        Optional.empty(),
+                        Optional.empty(),
+                        includePhysics || settings.includePhysicsJson(),
+                        !expressions.isEmpty(),
+                        includePose,
+                        settings.includeUserDataJson(),
+                        settings.includeHitAreas(),
+                        settings.includeArtMeshDisplayInfo());
+                final RuntimeExportPreflightReport preflightReport =
+                        RuntimeExportPreflightEngine.evaluate(cubism, preflightOpts, () -> false);
+                output.put("preflight", McpExportPreflightDomain.compactSummary(preflightReport));
+            }
             McpAtlasLayout.budget(output);
             synchronized (this) {
                 if (coordinator.isClosed()) return error("UNAVAILABLE");
