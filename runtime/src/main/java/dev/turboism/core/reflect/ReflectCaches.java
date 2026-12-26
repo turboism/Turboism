@@ -1,8 +1,9 @@
 package dev.turboism.core.reflect;
 
 import java.lang.ref.SoftReference;
+import java.lang.ref.WeakReference;
+import java.util.Arrays;
 import java.util.Objects;
-import java.util.WeakHashMap;
 import java.util.function.Function;
 
 /**
@@ -11,7 +12,7 @@ import java.util.function.Function;
  *
  * <p>Adapters and optimization bridges use these helpers to cache composite host-member binding
  * records per {@link Class} or per {@link ClassLoader} without hand-rolling {@link ClassValue}
- * subclasses or synchronized {@link WeakHashMap} boilerplate. All entries are reclaimed
+ * subclasses or synchronized {@link java.util.WeakHashMap} boilerplate. All entries are reclaimed
  * automatically when their owning class or class loader is unloaded, with no polling threads or
  * timers.</p>
  */
@@ -114,8 +115,9 @@ public final class ReflectCaches {
     }
 
     /**
-     * Thread-safe cache keyed by {@link ClassLoader}, backed by a {@link WeakHashMap} of
-     * {@link SoftReference} values.
+     * Thread-safe cache keyed by {@link ClassLoader}, backed by a copy-on-write immutable snapshot
+     * of weak-{@link ClassLoader} / soft-value entries so read hits execute lock-free while writes,
+     * invalidations, and stale-entry compaction remain serialized.
      *
      * <p>A {@code null} {@link ClassLoader} (bootstrap loader) is supported.</p>
      *
@@ -123,11 +125,19 @@ public final class ReflectCaches {
      */
     public static final class PerClassLoaderCache<T> {
 
+        private static final Entry<?>[] EMPTY_SNAPSHOT = new Entry<?>[0];
+
         private final Function<ClassLoader, T> resolver;
-        private final WeakHashMap<ClassLoader, SoftReference<T>> entries = new WeakHashMap<>();
+        private final Object writeLock = new Object();
+        private volatile Entry<T>[] snapshot = emptySnapshot();
 
         private PerClassLoaderCache(final Function<ClassLoader, T> resolver) {
             this.resolver = resolver;
+        }
+
+        @SuppressWarnings("unchecked")
+        private static <T> Entry<T>[] emptySnapshot() {
+            return (Entry<T>[]) EMPTY_SNAPSHOT;
         }
 
         /**
@@ -138,10 +148,15 @@ public final class ReflectCaches {
          * @return the cached value, or {@code null} if the resolver returned {@code null}
          */
         public T get(final ClassLoader loader) {
-            if (resolver == null) {
-                return getOrNull(loader);
+            final T existing = getOrNull(loader);
+            if (existing != null || resolver == null) {
+                return existing;
             }
-            return getOrCompute(loader, resolver::apply);
+            final T computed = resolver.apply(loader);
+            if (computed == null) {
+                return null;
+            }
+            return putIfAbsent(loader, computed);
         }
 
         /**
@@ -151,10 +166,13 @@ public final class ReflectCaches {
          * @return the cached value, or {@code null} when absent or cleared
          */
         public T getOrNull(final ClassLoader loader) {
-            synchronized (entries) {
-                final SoftReference<T> ref = entries.get(loader);
-                return ref == null ? null : ref.get();
+            final Entry<T>[] entries = snapshot;
+            for (final Entry<T> entry : entries) {
+                if (entry.matches(loader)) {
+                    return entry.value();
+                }
             }
+            return null;
         }
 
         /**
@@ -190,13 +208,31 @@ public final class ReflectCaches {
          */
         public T putIfAbsent(final ClassLoader loader, final T value) {
             Objects.requireNonNull(value, "value");
-            synchronized (entries) {
-                final SoftReference<T> existingRef = entries.get(loader);
-                final T existing = existingRef == null ? null : existingRef.get();
-                if (existing != null) {
-                    return existing;
+            synchronized (writeLock) {
+                final Entry<T>[] current = snapshot;
+                int liveCount = 0;
+                for (final Entry<T> entry : current) {
+                    if (entry.matches(loader)) {
+                        final T existing = entry.value();
+                        if (existing != null) {
+                            return existing;
+                        }
+                        continue;
+                    }
+                    if (entry.isLiveKey() && entry.value() != null) {
+                        liveCount++;
+                    }
                 }
-                entries.put(loader, new SoftReference<>(value));
+                @SuppressWarnings("unchecked")
+                final Entry<T>[] next = (Entry<T>[]) new Entry<?>[liveCount + 1];
+                int index = 0;
+                for (final Entry<T> entry : current) {
+                    if (!entry.matches(loader) && entry.isLiveKey() && entry.value() != null) {
+                        next[index++] = entry;
+                    }
+                }
+                next[index] = new Entry<>(loader, value);
+                snapshot = index + 1 == next.length ? next : Arrays.copyOf(next, index + 1);
                 return value;
             }
         }
@@ -207,8 +243,52 @@ public final class ReflectCaches {
          * @param loader the class loader key to evict
          */
         public void invalidate(final ClassLoader loader) {
-            synchronized (entries) {
-                entries.remove(loader);
+            synchronized (writeLock) {
+                final Entry<T>[] current = snapshot;
+                if (current.length == 0) {
+                    return;
+                }
+                @SuppressWarnings("unchecked")
+                final Entry<T>[] next = (Entry<T>[]) new Entry<?>[current.length];
+                int index = 0;
+                boolean changed = false;
+                for (final Entry<T> entry : current) {
+                    if (entry.matches(loader) || !entry.isLiveKey() || entry.value() == null) {
+                        changed = true;
+                        continue;
+                    }
+                    next[index++] = entry;
+                }
+                if (!changed) {
+                    return;
+                }
+                snapshot = index == 0 ? emptySnapshot() : Arrays.copyOf(next, index);
+            }
+        }
+
+        private static final class Entry<T> extends WeakReference<ClassLoader> {
+            private final boolean bootstrap;
+            private final SoftReference<T> valueRef;
+
+            private Entry(final ClassLoader loader, final T value) {
+                super(loader);
+                this.bootstrap = loader == null;
+                this.valueRef = new SoftReference<>(value);
+            }
+
+            private boolean matches(final ClassLoader loader) {
+                if (bootstrap) {
+                    return loader == null;
+                }
+                return loader != null && get() == loader;
+            }
+
+            private boolean isLiveKey() {
+                return bootstrap || get() != null;
+            }
+
+            private T value() {
+                return valueRef.get();
             }
         }
     }
