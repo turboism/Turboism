@@ -79620,6 +79620,26 @@
               "has_default": true,
               "order": 0
             },
+            "sync_expand_state": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 6
+            },
+            "sync_filter": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5
+            },
+            "sync_scroll_position": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3
+            },
+            "sync_selection": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4
+            },
             "toolbar_id": {
               "annotation": "str",
               "has_default": true,
