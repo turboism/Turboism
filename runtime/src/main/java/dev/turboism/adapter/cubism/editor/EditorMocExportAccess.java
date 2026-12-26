@@ -442,6 +442,7 @@ public final class EditorMocExportAccess {
         resolver.invoke(MODEL_JSON_SET_MOC, builder, baseName + ".moc3");
         final Object rawTextures = resolver.invoke(MODEL_JSON_TEXTURES, builder);
         if (rawTextures instanceof List<?> textureList) {
+            // Host texture name list is a verified List<String> from the MOC export model.
             @SuppressWarnings("unchecked")
             final List<String> names = (List<String>) textureList;
             final CubismMocExportType exportType = settings.exportType().orElse(CubismMocExportType.SDK);

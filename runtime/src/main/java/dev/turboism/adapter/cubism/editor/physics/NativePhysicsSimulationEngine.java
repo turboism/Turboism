@@ -833,6 +833,7 @@ final class NativePhysicsSimulationEngine {
 
     private static Object newNativeList(final ClassLoader loader, final List<Object> values) {
         final Object list = newInstance(type(loader, ARRAY_LIST_CLASS), new Class<?>[0]);
+        // Reflectively constructed host ArrayList is populated as List<Object>.
         @SuppressWarnings("unchecked")
         final List<Object> target = (List<Object>) list;
         target.addAll(values);

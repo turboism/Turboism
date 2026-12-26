@@ -276,6 +276,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
      * @param admission installer-owned gate controlling live execution
      * @throws ReflectiveOperationException when any required host member is absent or closed
      */
+    // Compiled bytecode accessor implements the functional interfaces bound in this constructor.
     @SuppressWarnings("unchecked")
     public MatrixScratchBridge(final ClassLoader loader, final AtomicBoolean admission)
             throws ReflectiveOperationException {
@@ -850,10 +851,13 @@ public final class MatrixScratchBridge implements AutoCloseable {
                     cameraType,
                     matrixType);
             if (compiled != null) {
+                // Generated render-accessor class explicitly implements BiPredicate<Object, Object>.
                 @SuppressWarnings("unchecked")
                 final var rendererProbe = (BiPredicate<Object, Object>) compiled;
+                // Generated render-accessor class explicitly implements Function<Object, Object>.
                 @SuppressWarnings("unchecked")
                 final var matrixDataReader = (Function<Object, Object>) compiled;
+                // Generated render-accessor class explicitly implements BiFunction<Object, Object, Object>.
                 @SuppressWarnings("unchecked")
                 final var cameraOrInvert = (BiFunction<Object, Object, Object>) compiled;
                 return new RenderAccessors(

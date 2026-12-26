@@ -516,6 +516,7 @@ public final class EdtDispatch {
     }
 
     /** Rethrows a checked task failure without a wrapper for {@code callExact} dispatches. */
+    // Type-erased rethrow propagates checked task failures without wrapping.
     @SuppressWarnings("unchecked")
     private static <E extends Throwable> void throwChecked(final Throwable failure) throws E {
         throw (E) failure;

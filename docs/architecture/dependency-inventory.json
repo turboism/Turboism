@@ -692,6 +692,7 @@
         "dev.turboism.automesh",
         "dev.turboism.config",
         "dev.turboism.core",
+        "dev.turboism.graal",
         "dev.turboism.home",
         "dev.turboism.hostread",
         "dev.turboism.i18n",
@@ -786,6 +787,10 @@
       [
         "dev.turboism.config",
         "dev.turboism.failure"
+      ],
+      [
+        "dev.turboism.config",
+        "dev.turboism.graal"
       ],
       [
         "dev.turboism.config",
@@ -933,6 +938,10 @@
       ],
       [
         "dev.turboism.kernel",
+        "dev.turboism.filechooser"
+      ],
+      [
+        "dev.turboism.kernel",
         "dev.turboism.home"
       ],
       [
@@ -949,7 +958,15 @@
       ],
       [
         "dev.turboism.kernel",
+        "dev.turboism.keybinding"
+      ],
+      [
+        "dev.turboism.kernel",
         "dev.turboism.mapping"
+      ],
+      [
+        "dev.turboism.kernel",
+        "dev.turboism.mcp"
       ],
       [
         "dev.turboism.kernel",
@@ -958,6 +975,10 @@
       [
         "dev.turboism.kernel",
         "dev.turboism.permissions"
+      ],
+      [
+        "dev.turboism.kernel",
+        "dev.turboism.pluginmanagement"
       ],
       [
         "dev.turboism.kernel",
@@ -997,7 +1018,15 @@
       ],
       [
         "dev.turboism.kernel",
+        "dev.turboism.update"
+      ],
+      [
+        "dev.turboism.kernel",
         "dev.turboism.userfile"
+      ],
+      [
+        "dev.turboism.kernel",
+        "dev.turboism.worktime"
       ],
       [
         "dev.turboism.keybinding",
@@ -1081,11 +1110,11 @@
       ],
       [
         "dev.turboism.pluginmanagement",
-        "dev.turboism.kernel"
+        "dev.turboism.runtime"
       ],
       [
         "dev.turboism.pluginmanagement",
-        "dev.turboism.runtime"
+        "dev.turboism.script"
       ],
       [
         "dev.turboism.pluginmanagement",
@@ -1145,7 +1174,23 @@
       ],
       [
         "dev.turboism.runtime",
+        "dev.turboism.diagnostics"
+      ],
+      [
+        "dev.turboism.runtime",
+        "dev.turboism.i18n"
+      ],
+      [
+        "dev.turboism.runtime",
         "dev.turboism.internal"
+      ],
+      [
+        "dev.turboism.runtime",
+        "dev.turboism.mapping"
+      ],
+      [
+        "dev.turboism.runtime",
+        "dev.turboism.ui"
       ],
       [
         "dev.turboism.screenshot",
@@ -1201,10 +1246,6 @@
       ],
       [
         "dev.turboism.shell",
-        "dev.turboism.kernel"
-      ],
-      [
-        "dev.turboism.shell",
         "dev.turboism.keybinding"
       ],
       [
@@ -1218,6 +1259,10 @@
       [
         "dev.turboism.shell",
         "dev.turboism.runtime"
+      ],
+      [
+        "dev.turboism.shell",
+        "dev.turboism.script"
       ],
       [
         "dev.turboism.shell",

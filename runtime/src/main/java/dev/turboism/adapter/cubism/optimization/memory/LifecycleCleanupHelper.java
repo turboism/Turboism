@@ -189,6 +189,7 @@ final class LifecycleCleanupHelper {
         try {
             final int configuredLimit = ((Number) undoLimitField.get(undoManager)).intValue();
             final int limit = configuredLimit > 0 ? configuredLimit : DEFAULT_UNDO_LIMIT_FALLBACK;
+            // Verified host undo-manager field stores List<Object>.
             @SuppressWarnings("unchecked")
             final List<Object> undoList = (List<Object>) undoListField.get(undoManager);
             final int currentPos = ((Number) undoPosField.get(undoManager)).intValue();

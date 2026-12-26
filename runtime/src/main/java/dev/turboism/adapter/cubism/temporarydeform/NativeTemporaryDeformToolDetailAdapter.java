@@ -200,6 +200,7 @@ final class NativeTemporaryDeformToolDetailAdapter {
         panels.clear();
     }
 
+    // Host JComboBox uses erased item type in Swing model mutation.
     @SuppressWarnings("unchecked")
     private static void reconcileDropdown(
             final PanelState state, final List<ToolDetailEntry> tools, final String activeQualifiedId) {

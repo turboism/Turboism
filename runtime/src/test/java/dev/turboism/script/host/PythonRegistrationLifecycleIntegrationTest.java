@@ -17,7 +17,6 @@ import dev.turboism.test.plugin.FakePluginContext;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -33,6 +32,9 @@ import org.junit.jupiter.api.io.TempDir;
 final class PythonRegistrationLifecycleIntegrationTest {
 
     private static final String PLUGIN_ID = "test.py.registration-lifecycle";
+
+    private static final Set<String> PLUGIN_PERMISSIONS =
+            Set.of(PermissionIds.TURBOISM_EVENT_SUBSCRIBE, PermissionIds.TURBOISM_PLUGIN_LIFECYCLE_OBSERVE);
 
     /** Plugin that subscribes programmatically in {@code enable()} and never closes it itself. */
     private static final String PLUGIN_SOURCE = """
@@ -98,8 +100,8 @@ final class PythonRegistrationLifecycleIntegrationTest {
         final PluginContext context = pluginContext(broker, scope);
 
         try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
-            final PythonHostManager.PluginSession session = host.initPlugin(
-                    PLUGIN_ID, entry, "", Set.of(PermissionIds.TURBOISM_EVENT_SUBSCRIBE), context, scope);
+            final PythonHostManager.PluginSession session =
+                    host.initPlugin(PLUGIN_ID, entry, "", PLUGIN_PERMISSIONS, context, scope);
             host.enablePlugin(session);
 
             assertTrue(
@@ -146,8 +148,8 @@ final class PythonRegistrationLifecycleIntegrationTest {
 
         try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
             host.setPluginCrashListener((pluginId, reason) -> crashLatch.countDown());
-            final PythonHostManager.PluginSession session = host.initPlugin(
-                    PLUGIN_ID, entry, "", Set.of(PermissionIds.TURBOISM_EVENT_SUBSCRIBE), context, scope);
+            final PythonHostManager.PluginSession session =
+                    host.initPlugin(PLUGIN_ID, entry, "", PLUGIN_PERMISSIONS, context, scope);
             host.enablePlugin(session);
             assertTrue(broker.hasObserversFor(PluginLifecycleEvent.On.class));
             assertEquals(1, session.gatewaySession().liveRegistrationCount());
@@ -175,8 +177,8 @@ final class PythonRegistrationLifecycleIntegrationTest {
         final PluginContext context = pluginContext(broker, scope);
 
         try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
-            final PythonHostManager.PluginSession session = host.initPlugin(
-                    PLUGIN_ID, entry, "", Set.of(PermissionIds.TURBOISM_EVENT_SUBSCRIBE), context, scope);
+            final PythonHostManager.PluginSession session =
+                    host.initPlugin(PLUGIN_ID, entry, "", PLUGIN_PERMISSIONS, context, scope);
 
             assertThrows(Exception.class, () -> host.enablePlugin(session));
             assertFalse(
@@ -207,7 +209,9 @@ final class PythonRegistrationLifecycleIntegrationTest {
         return FakePluginContext.builder()
                 .disposableScope(scope)
                 .eventBus(bus)
-                .permissions(List.of(permission(PermissionIds.TURBOISM_EVENT_SUBSCRIBE)))
+                .permissions(PLUGIN_PERMISSIONS.stream()
+                        .map(PythonRegistrationLifecycleIntegrationTest::permission)
+                        .toList())
                 .build();
     }
 

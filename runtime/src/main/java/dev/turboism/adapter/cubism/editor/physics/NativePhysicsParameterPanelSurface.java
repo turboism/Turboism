@@ -336,6 +336,7 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
         }
     }
 
+    // SlotAttachment identity checks guard against detaching a newer attachment.
     @SuppressWarnings("ReferenceEquality")
     private void detachAttachment(final SlotAttachment attachment) {
         final boolean shouldClear;
@@ -473,6 +474,7 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
                 selectedGroupName, List.copyOf(inputParameterIds), List.copyOf(outputParameterIds));
     }
 
+    // SlotAttachment identity check skips stale renders after slot rebinding.
     @SuppressWarnings("ReferenceEquality")
     private void renderAttachmentSafely(final SlotAttachment attachment) {
         if (closed) {

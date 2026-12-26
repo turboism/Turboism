@@ -1476,6 +1476,7 @@ public final class TriangulationSpatialIndex {
             }
         }
 
+        // Spatial index operates on verified host edge ArrayList elements.
         @SuppressWarnings("unchecked")
         void ensureEdgeGrid(final ArrayList<?> list) throws Throwable {
             final int size = list.size();

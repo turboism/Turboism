@@ -1140,6 +1140,7 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
         }
     }
 
+    // instanceof List verifies the host parameter collection before narrowing to List<Object>.
     @SuppressWarnings("unchecked")
     private static List<Object> castParameters(final Object parameters) {
         return parameters instanceof List ? (List<Object>) parameters : null;
