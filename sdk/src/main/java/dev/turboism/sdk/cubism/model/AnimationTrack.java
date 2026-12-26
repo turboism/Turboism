@@ -418,6 +418,33 @@ public interface AnimationTrack {
     }
 
     /**
+     * Current typography, color, and stroke style snapshot for {@link AnimationTrackKind#TEXT}
+     * tracks.
+     *
+     * @return current text style when this is a text track with a text layer and verified host
+     *     evidence, or empty otherwise
+     */
+    default Optional<AnimationTextStyle> textStyle() {
+        return Optional.empty();
+    }
+
+    /**
+     * Updates all typography, color, and stroke style properties on this
+     * {@link AnimationTrackKind#TEXT} track inside a single host undo step and marks the text layer
+     * and track dirty for repaint.
+     *
+     * @param style non-null typed text style to apply
+     * @throws NullPointerException when {@code style} is {@code null}
+     * @throws IllegalStateException when this track is not a {@link AnimationTrackKind#TEXT} track
+     * @throws UnsupportedOperationException when text style writes lack exact verified host evidence
+     */
+    default void setTextStyle(final AnimationTextStyle style) {
+        Objects.requireNonNull(style, "style");
+        throw new UnsupportedOperationException(
+                "Animation text style writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
      * Adds a new child track of {@code kind} named {@code name} under this group track and binds
      * {@code assetBinding} to it inside a single host undo step.
      *

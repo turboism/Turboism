@@ -141,6 +141,7 @@ public final class RuntimeExportSettingsContributionRegistry
      * invokes plugin code outside {@code lifecycleLock}, and rechecks the registration under
      * that lock. Every selected result is still rejected in this slice.</p>
      */
+    // Reference equality checks whether the active contribution snapshot changed under lock.
     @SuppressWarnings("ReferenceEquality")
     ExportSettingsDecision invoke(
             final String optionId,

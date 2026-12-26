@@ -1,7 +1,5 @@
-package dev.turboism.kernel;
+package dev.turboism.script.host;
 
-import dev.turboism.script.host.PythonHostConfiguration;
-import dev.turboism.script.host.PythonVersionSpec;
 import dev.turboism.sdk.io.BoundedInput;
 import java.io.IOException;
 import java.io.InputStream;

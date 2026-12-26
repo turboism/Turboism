@@ -485,6 +485,7 @@ final class NativeMirrorSyncEngine {
             if (appCtrl == null) {
                 return;
             }
+            // Verified host handle returns List<Object> of open model documents.
             @SuppressWarnings("unchecked")
             final List<Object> docs = (List<Object>) handles.appCtrlGetAllModelDocs.invokeExact(appCtrl);
             if (docs == null) {
@@ -698,6 +699,7 @@ final class NativeMirrorSyncEngine {
     private ObjectSnapshot captureObjectSnapshot(
             final Object obj, final MirrorObjectKind kind, final ObjectSnapshot previous) throws Throwable {
         final Map<String, FormSnapshot> forms = new LinkedHashMap<>();
+        // Verified host handle returns List<Object> of controllable keyforms.
         @SuppressWarnings("unchecked")
         final List<Object> keyforms = (List<Object>) handles.controllableGetKeyforms.invokeExact(obj);
         if (keyforms != null) {
@@ -786,6 +788,7 @@ final class NativeMirrorSyncEngine {
         if (obj == null || snapshot == null) {
             return;
         }
+        // Verified host handle returns List<Object> of controllable keyforms.
         @SuppressWarnings("unchecked")
         final List<Object> keyforms = (List<Object>) handles.controllableGetKeyforms.invokeExact(obj);
         if (keyforms == null) {
@@ -835,12 +838,14 @@ final class NativeMirrorSyncEngine {
         final StringBuilder sb = new StringBuilder();
         final Object grid = handles.controllableGetKeyformGridSource.invokeExact(obj);
         if (grid != null) {
+            // Verified host handle returns List<Object> of grid parameter bindings.
             @SuppressWarnings("unchecked")
             final List<Object> bindings = (List<Object>) handles.gridGetBindings.invokeExact(grid);
             if (bindings != null) {
                 for (final Object binding : bindings) {
                     sb.append(handles.uuidString(handles.bindingGetParamGuid.invokeExact(binding)))
                             .append(':');
+                    // Verified host handle returns List<Float> of binding key values.
                     @SuppressWarnings("unchecked")
                     final List<Float> keys = (List<Float>) handles.bindingGetKeys.invokeExact(binding);
                     if (keys != null) {
@@ -855,6 +860,7 @@ final class NativeMirrorSyncEngine {
         final Object morphSet = handles.controllableGetKeyformMorphTargetSet.invokeExact(obj);
         if (morphSet != null) {
             sb.append('|');
+            // Verified host handle returns List<Object> of morph targets.
             @SuppressWarnings("unchecked")
             final List<Object> targets = (List<Object>) handles.morphSetGetTargets.invokeExact(morphSet);
             if (targets != null) {
@@ -879,6 +885,7 @@ final class NativeMirrorSyncEngine {
         if (updateManager == null) {
             return Set.of();
         }
+        // Verified host handle returns List<Object> of selected object GUIDs.
         @SuppressWarnings("unchecked")
         final List<Object> guids = (List<Object>) handles.updateManagerGetSelectionGuids.invokeExact(updateManager);
         if (guids == null || guids.isEmpty()) {

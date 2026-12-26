@@ -101,6 +101,7 @@ public final class ExternalMutationVersion {
         }
     }
 
+    // AtomicLong slot ownership intentionally compares instance identity.
     @SuppressWarnings("ReferenceEquality")
     private static AtomicLong acquireLocked(final Properties properties) {
         synchronized (SLOTS) {
@@ -131,6 +132,7 @@ public final class ExternalMutationVersion {
         }
     }
 
+    // AtomicLong slot release intentionally compares instance identity.
     @SuppressWarnings("ReferenceEquality")
     private static void releaseLocked(final Properties properties) {
         synchronized (SLOTS) {

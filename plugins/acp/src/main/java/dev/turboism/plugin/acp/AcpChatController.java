@@ -1480,6 +1480,7 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         }
     }
 
+    // LoadTransaction reference identity guards against completing a superseded load.
     @SuppressWarnings("ReferenceEquality")
     private boolean completeLoadTransaction(
             final LoadTransaction load, final AcpSession restored, final Runnable onComplete) {
@@ -2295,6 +2296,7 @@ final class AcpChatController implements AutoCloseable, AcpListener {
      * Drains queued UI tasks on the EDT, coalescing consecutive same-session stream chunks into a
      * single view call so rapid token bursts trigger one Swing layout pass instead of many.
      */
+    // Runnable identity checks coalesce and bound queued UI drain tasks.
     @SuppressWarnings("ReferenceEquality")
     private void drainUi() {
         while (true) {
@@ -2338,6 +2340,7 @@ final class AcpChatController implements AutoCloseable, AcpListener {
         }
     }
 
+    // StreamCoalesceKey source identity ensures only chunks from the same stream merge.
     @SuppressWarnings("ReferenceEquality")
     private static ReplayEvent mergeStreamEvents(final StreamCoalesceKey prev, final StreamCoalesceKey incoming) {
         if (prev.source() != incoming.source()

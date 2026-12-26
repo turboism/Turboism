@@ -752,6 +752,7 @@ final class NativePhysicsWindowController {
         if (!(value instanceof List<?> list)) {
             throw new UnsupportedOperationException(NativePhysicsSimulatorBridge.UNAVAILABLE);
         }
+        // Verified host list is narrowed to mutable List<Object>.
         @SuppressWarnings("unchecked")
         final List<Object> mutable = (List<Object>) list;
         return mutable;
@@ -991,6 +992,7 @@ final class NativePhysicsWindowController {
                     case Y_REVERSED -> AXIS_Y_REVERSED;
                     default -> AXIS_NONE;
                 };
+        // Host TrackCursorType enum is resolved reflectively for Enum.valueOf lookup.
         @SuppressWarnings({"rawtypes", "unchecked"})
         final Object resolved = Enum.valueOf(
                 (Class<? extends Enum>) type(loader, TRACK_CURSOR_TYPE_CLASS), constant.toUpperCase(Locale.ROOT));
