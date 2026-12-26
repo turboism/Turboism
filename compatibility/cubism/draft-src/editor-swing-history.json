@@ -2816,6 +2816,30 @@
         "template": 1
       }
     ],
+    "cubism.editor-swing-history.summary.affine-transform.create-inverse": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.base-creator-ent.base-data-creator": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.base-creator-ent.base-data-id": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.base-creator-ent.opacity": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-swing-history.summary.base-data-creator.local-name": [
       {
         "versions": "5.0.00-5.3.05",
@@ -2876,6 +2900,18 @@
         "template": 1
       }
     ],
+    "cubism.editor-swing-history.summary.paint-xs.get-paint": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.param-def-set.param-def-list": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-swing-history.summary.parts-data.local-name": [
       {
         "versions": "5.0.00-5.3.05",
@@ -2894,7 +2930,49 @@
         "template": 1
       }
     ],
+    "cubism.editor-swing-history.summary.point-shape-fill-point.parent": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.point-shape-fill-point.weight": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.point-shape-fill.stroke-opacity": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.point-shape-fill.to-string": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-swing-history.summary.source-image.combo-box-text": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.source-region-psd-layer.layer-image": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.source-region-psd-layer.source-image": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-swing-history.summary.source-region-psd-layer.to-string": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
