@@ -114,11 +114,25 @@ final class DeformerColorTransformer implements TargetedClassFileTransformer {
         final var writer = AdapterBytecode.newMaxsWriter(reader);
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            int version,
+                            int access,
+                            String name,
+                            String signature,
+                            String superName,
+                            String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             int access, String name, String desc, String signature, String[] exceptions) {
                         final var delegate = super.visitMethod(access, name, desc, signature, exceptions);
-                        return new PaintVisitor(delegate, owner, name, desc, palette);
+                        return new PaintVisitor(delegate, classVersion, owner, name, desc, palette);
                     }
                 },
                 ClassReader.EXPAND_FRAMES);
@@ -126,6 +140,7 @@ final class DeformerColorTransformer implements TargetedClassFileTransformer {
     }
 
     private final class PaintVisitor extends MethodVisitor {
+        private final int classVersion;
         private final String owner;
         private final String method;
         private final String descriptor;
@@ -134,11 +149,13 @@ final class DeformerColorTransformer implements TargetedClassFileTransformer {
 
         PaintVisitor(
                 MethodVisitor delegate,
+                int classVersion,
                 String owner,
                 String method,
                 String descriptor,
                 Map<DeformerPart, Integer> palette) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.owner = owner;
             this.method = method;
             this.descriptor = descriptor;
@@ -219,7 +236,7 @@ final class DeformerColorTransformer implements TargetedClassFileTransformer {
         }
 
         private void snapshot(DeformerPart part) {
-            SlotBridgeEmitter.emitGetSlot(mv, SLOT + part.key());
+            SlotBridgeEmitter.emitGetSlot(mv, classVersion, SLOT + part.key());
             mv.visitTypeInsn(Opcodes.CHECKCAST, REFERENCE);
             mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, REFERENCE, GET, READ, false);
             mv.visitTypeInsn(Opcodes.CHECKCAST, FLOATS);

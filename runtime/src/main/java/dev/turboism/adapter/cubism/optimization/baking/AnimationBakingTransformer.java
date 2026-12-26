@@ -501,6 +501,20 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
         final ClassWriter writer = HostClassWriters.newResourceFrameWriter(reader, loader);
         final int[] sites = {0};
         final ClassVisitor visitor = new ClassVisitor(Opcodes.ASM9, writer) {
+            private int classVersion;
+
+            @Override
+            public void visit(
+                    final int version,
+                    final int access,
+                    final String name,
+                    final String signature,
+                    final String superName,
+                    final String[] interfaces) {
+                this.classVersion = version;
+                super.visit(version, access, name, signature, superName, interfaces);
+            }
+
             @Override
             public MethodVisitor visitMethod(
                     final int access,
@@ -515,22 +529,23 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
                 if (isSessionEntryMethod(owner, name, descriptor)) {
                     sites[0]++;
                     return new SessionWrappingVisitor(
-                            access, descriptor, findNextLocalSlot(bytes, name, descriptor), delegate);
+                            access, descriptor, findNextLocalSlot(bytes, name, descriptor), classVersion, delegate);
                 }
                 if (isRepaintSuppressionMethod(owner, name, descriptor)) {
                     sites[0]++;
                     if (AnimationBakingTarget.VIEWPORT_DISPLAY_OWNER.equals(owner)) {
                         return new RepaintSuppressionVisitor(
                                 delegate,
+                                classVersion,
                                 owner,
                                 AnimationBakingTarget.VIEWPORT_CANVAS_FIELD,
                                 AnimationBakingTarget.VIEWPORT_CANVAS_FIELD_DESCRIPTOR);
                     }
-                    return new RepaintSuppressionVisitor(delegate);
+                    return new RepaintSuppressionVisitor(delegate, classVersion);
                 }
                 if (isFormAnimationMethod(owner, name)) {
                     sites[0]++;
-                    return new StructuralInvalidationVisitor(delegate);
+                    return new StructuralInvalidationVisitor(delegate, classVersion);
                 }
                 if (isParamTrackLookupMethod(owner, name, descriptor)) {
                     sites[0]++;
@@ -539,6 +554,7 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
                             AnimationBakingBridge.SLOT_CACHE_PARAMETER_TRACK,
                             Type.getReturnType(descriptor).getInternalName(),
                             findNextLocalSlot(bytes, name, descriptor),
+                            classVersion,
                             delegate);
                 }
                 if (isCurveBuilderLookupMethod(owner, name, descriptor)) {
@@ -548,6 +564,7 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
                             AnimationBakingBridge.SLOT_CACHE_CURVE_BUILDER,
                             Type.getReturnType(descriptor).getInternalName(),
                             findNextLocalSlot(bytes, name, descriptor),
+                            classVersion,
                             delegate);
                 }
                 if (isParameterSetCopyMethod(owner, name, descriptor)) {
@@ -557,7 +574,7 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
                     final int hostMaxLocals = DynamicLocalAllocator.scanMaxLocals(bytes, name, descriptor);
                     final DynamicLocalAllocator allocator =
                             DynamicLocalAllocator.above(hostMaxLocals, contract.scratchSlots());
-                    return new DirtyParameterSetVisitor(allocator, delegate);
+                    return new DirtyParameterSetVisitor(allocator, classVersion, delegate);
                 }
                 return delegate;
             }
@@ -700,13 +717,20 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
         private final Label catchHandler = new Label();
         private final int tokenLocal;
         private final int exceptionLocal;
+        private final int classVersion;
 
-        SessionWrappingVisitor(final int access, final String descriptor, final int nextLocal, final MethodVisitor mv) {
+        SessionWrappingVisitor(
+                final int access,
+                final String descriptor,
+                final int nextLocal,
+                final int classVersion,
+                final MethodVisitor mv) {
             super(Opcodes.ASM9, mv);
             this.isStatic = (access & Opcodes.ACC_STATIC) != 0;
             this.argTypes = Type.getArgumentTypes(descriptor);
             this.tokenLocal = nextLocal;
             this.exceptionLocal = nextLocal + 1;
+            this.classVersion = classVersion;
         }
 
         @Override
@@ -720,7 +744,8 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
             // Object enter = System.getProperties().get(SLOT_ENTER_SESSION);
             final Label enterFallback = new Label();
             final Label enterDone = new Label();
-            SlotBridgeEmitter.emitFunctionConsult(mv, AnimationBakingBridge.SLOT_ENTER_SESSION, enterFallback);
+            SlotBridgeEmitter.emitFunctionConsult(
+                    mv, classVersion, AnimationBakingBridge.SLOT_ENTER_SESSION, enterFallback);
             pushContextArgument();
             SlotBridgeEmitter.emitApply(mv);
             mv.visitVarInsn(Opcodes.ASTORE, tokenLocal);
@@ -768,7 +793,7 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
         private void emitExitSession() {
             final Label exitFallback = new Label();
             final Label exitDone = new Label();
-            SlotBridgeEmitter.emitGetSlot(mv, AnimationBakingBridge.SLOT_EXIT_SESSION);
+            SlotBridgeEmitter.emitGetSlot(mv, classVersion, AnimationBakingBridge.SLOT_EXIT_SESSION);
             mv.visitInsn(Opcodes.DUP);
             mv.visitTypeInsn(Opcodes.INSTANCEOF, CONSUMER_OWNER);
             mv.visitJumpInsn(Opcodes.IFEQ, exitFallback);
@@ -785,17 +810,23 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
 
     /** Prepends a repaint suppression early-return guard to a void UI paint/display method. */
     private static final class RepaintSuppressionVisitor extends MethodVisitor {
+        private final int classVersion;
         private final String fieldOwner;
         private final String fieldName;
         private final String fieldDescriptor;
 
-        RepaintSuppressionVisitor(final MethodVisitor mv) {
-            this(mv, null, null, null);
+        RepaintSuppressionVisitor(final MethodVisitor mv, final int classVersion) {
+            this(mv, classVersion, null, null, null);
         }
 
         RepaintSuppressionVisitor(
-                final MethodVisitor mv, final String fieldOwner, final String fieldName, final String fieldDescriptor) {
+                final MethodVisitor mv,
+                final int classVersion,
+                final String fieldOwner,
+                final String fieldName,
+                final String fieldDescriptor) {
             super(Opcodes.ASM9, mv);
+            this.classVersion = classVersion;
             this.fieldOwner = fieldOwner;
             this.fieldName = fieldName;
             this.fieldDescriptor = fieldDescriptor;
@@ -806,7 +837,8 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
             super.visitCode();
             final Label fallback = new Label();
             final Label proceed = new Label();
-            SlotBridgeEmitter.emitPredicateConsult(mv, AnimationBakingBridge.SLOT_SUPPRESS_REPAINT, fallback);
+            SlotBridgeEmitter.emitPredicateConsult(
+                    mv, classVersion, AnimationBakingBridge.SLOT_SUPPRESS_REPAINT, fallback);
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             if (fieldOwner != null) {
                 mv.visitFieldInsn(Opcodes.GETFIELD, fieldOwner, fieldName, fieldDescriptor);
@@ -823,8 +855,11 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
 
     /** Prepends structural/form-animation invalidation notification to {@code updateTrackInstance_testImpl_forFA}. */
     private static final class StructuralInvalidationVisitor extends MethodVisitor {
-        StructuralInvalidationVisitor(final MethodVisitor mv) {
+        private final int classVersion;
+
+        StructuralInvalidationVisitor(final MethodVisitor mv, final int classVersion) {
             super(Opcodes.ASM9, mv);
+            this.classVersion = classVersion;
         }
 
         @Override
@@ -832,7 +867,7 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
             super.visitCode();
             final Label fallback = new Label();
             final Label proceed = new Label();
-            SlotBridgeEmitter.emitGetSlot(mv, AnimationBakingBridge.SLOT_INVALIDATE_STRUCTURE);
+            SlotBridgeEmitter.emitGetSlot(mv, classVersion, AnimationBakingBridge.SLOT_INVALIDATE_STRUCTURE);
             mv.visitInsn(Opcodes.DUP);
             mv.visitTypeInsn(Opcodes.INSTANCEOF, CONSUMER_OWNER);
             mv.visitJumpInsn(Opcodes.IFEQ, fallback);
@@ -856,18 +891,21 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
         private final String cacheSlot;
         private final String returnInternalName;
         private final int cachedLocal;
+        private final int classVersion;
 
         LookupCachingVisitor(
                 final String lookupSlot,
                 final String cacheSlot,
                 final String returnInternalName,
                 final int cachedLocal,
+                final int classVersion,
                 final MethodVisitor mv) {
             super(Opcodes.ASM9, mv);
             this.lookupSlot = lookupSlot;
             this.cacheSlot = cacheSlot;
             this.returnInternalName = returnInternalName;
             this.cachedLocal = cachedLocal;
+            this.classVersion = classVersion;
         }
 
         @Override
@@ -879,7 +917,7 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
             mv.visitVarInsn(Opcodes.ALOAD, 1);
             mv.visitJumpInsn(Opcodes.IFNULL, miss);
 
-            SlotBridgeEmitter.emitMethodHandleConsult(mv, lookupSlot, lookupFallback);
+            SlotBridgeEmitter.emitMethodHandleConsult(mv, classVersion, lookupSlot, lookupFallback);
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitVarInsn(Opcodes.ALOAD, 1);
             mv.visitVarInsn(Opcodes.ALOAD, 0);
@@ -910,7 +948,7 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
                 mv.visitVarInsn(Opcodes.ALOAD, 1);
                 mv.visitJumpInsn(Opcodes.IFNULL, cacheDone);
 
-                SlotBridgeEmitter.emitMethodHandleConsult(mv, cacheSlot, cacheFallback);
+                SlotBridgeEmitter.emitMethodHandleConsult(mv, classVersion, cacheSlot, cacheFallback);
                 mv.visitVarInsn(Opcodes.ALOAD, 0);
                 mv.visitVarInsn(Opcodes.ALOAD, 1);
                 mv.visitVarInsn(Opcodes.ALOAD, cachedLocal);
@@ -935,12 +973,15 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
      * semantics completely intact with zero heap allocation and zero lock acquisition.</p>
      */
     private static final class DirtyParameterSetVisitor extends MethodVisitor {
+        private final int classVersion;
         private final int bakingActiveLocal;
         private final int dstParamLocal;
         private final int newValueLocal;
 
-        DirtyParameterSetVisitor(final DynamicLocalAllocator allocator, final MethodVisitor mv) {
+        DirtyParameterSetVisitor(
+                final DynamicLocalAllocator allocator, final int classVersion, final MethodVisitor mv) {
             super(Opcodes.ASM9, mv);
+            this.classVersion = classVersion;
             this.bakingActiveLocal = allocator.allocateInt();
             this.dstParamLocal = allocator.allocateRef();
             this.newValueLocal = allocator.allocateFloat();
@@ -958,7 +999,11 @@ public final class AnimationBakingTransformer implements ModuleClassFileTransfor
 
             // Cache baking-active state once per copy call; zero allocation and lock-free.
             SlotBridgeEmitter.emitTypedConsult(
-                    mv, AnimationBakingBridge.SLOT_IS_BAKING_ACTIVE, BOOLEAN_SUPPLIER_OWNER, activeFallback);
+                    mv,
+                    classVersion,
+                    AnimationBakingBridge.SLOT_IS_BAKING_ACTIVE,
+                    BOOLEAN_SUPPLIER_OWNER,
+                    activeFallback);
             mv.visitMethodInsn(
                     Opcodes.INVOKEINTERFACE, BOOLEAN_SUPPLIER_OWNER, GET_AS_BOOLEAN, GET_AS_BOOLEAN_DESC, true);
             mv.visitVarInsn(Opcodes.ISTORE, bakingActiveLocal);

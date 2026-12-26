@@ -115,6 +115,64 @@ final class SlotBridgeEmitterTest {
     }
 
     @Test
+    void slotBridgeEmitterContainsNoAsmInternalReflection() throws IOException {
+        final Path emitterPath =
+                Path.of("src/main/java/dev/turboism/adapter/cubism/optimization/SlotBridgeEmitter.java");
+        assertTrue(
+                Files.isRegularFile(emitterPath), "expected SlotBridgeEmitter.java at " + emitterPath.toAbsolutePath());
+        final String source = Files.readString(emitterPath);
+        assertFalse(source.contains("privateLookupIn"), "SlotBridgeEmitter must not use MethodHandles.privateLookupIn");
+        assertFalse(source.contains("MethodWriter"), "SlotBridgeEmitter must not reference ASM MethodWriter internals");
+        assertFalse(source.contains("SymbolTable"), "SlotBridgeEmitter must not reference ASM SymbolTable internals");
+    }
+
+    @Test
+    void explicitClassVersionControlsCondyOnCustomNonMethodWriterVisitor() {
+        final String key = "test.slot-bridge.emitter.custom-visitor";
+        final int java25 = 69;
+        final int[] condyVersions = {Opcodes.V11, Opcodes.V17, java25, Opcodes.V_PREVIEW | Opcodes.V17};
+        for (final int version : condyVersions) {
+            final RecordingMethodVisitor slotVisitor = new RecordingMethodVisitor();
+            SlotBridgeEmitter.emitGetSlot(slotVisitor, version, key);
+            assertTrue(
+                    slotVisitor.sawCondyForKey(key),
+                    "classVersion " + version + " must emit ConstantDynamic on non-MethodWriter MethodVisitor");
+            assertFalse(
+                    slotVisitor.sawGetProperties,
+                    "classVersion " + version
+                            + " must not emit System.getProperties() on non-MethodWriter MethodVisitor");
+
+            final RecordingMethodVisitor propsVisitor = new RecordingMethodVisitor();
+            SlotBridgeEmitter.emitGetSystemProperties(propsVisitor, version);
+            assertTrue(
+                    propsVisitor.sawAnyCondy,
+                    "classVersion " + version + " emitGetSystemProperties must emit ConstantDynamic");
+            assertFalse(
+                    propsVisitor.sawGetProperties,
+                    "classVersion " + version + " emitGetSystemProperties must not emit System.getProperties()");
+        }
+
+        final int[] fallbackVersions = {Opcodes.V1_8, 0};
+        for (final int version : fallbackVersions) {
+            final RecordingMethodVisitor slotVisitor = new RecordingMethodVisitor();
+            SlotBridgeEmitter.emitGetSlot(slotVisitor, version, key);
+            assertFalse(slotVisitor.sawAnyCondy, "classVersion " + version + " must not emit ConstantDynamic");
+            assertTrue(
+                    slotVisitor.sawGetProperties && slotVisitor.sawPropertiesGet && slotVisitor.sawRawKey(key),
+                    "classVersion " + version + " must fall back to System.getProperties().get(key)");
+
+            final RecordingMethodVisitor propsVisitor = new RecordingMethodVisitor();
+            SlotBridgeEmitter.emitGetSystemProperties(propsVisitor, version);
+            assertFalse(
+                    propsVisitor.sawAnyCondy,
+                    "classVersion " + version + " emitGetSystemProperties must not emit ConstantDynamic");
+            assertTrue(
+                    propsVisitor.sawGetProperties,
+                    "classVersion " + version + " emitGetSystemProperties must fall back to System.getProperties()");
+        }
+    }
+
+    @Test
     void matchesSlotLdcMatchesRawStringAndConstantDynamicKey() {
         final String key = "test.slot.marker";
         assertTrue(SlotBridgeEmitter.matchesSlotLdc(key, key));
@@ -144,7 +202,7 @@ final class SlotBridgeEmitterTest {
         final MethodVisitor mv =
                 writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "read", "()Ljava/lang/Object;", null, null);
         mv.visitCode();
-        SlotBridgeEmitter.emitGetSlot(mv, key);
+        SlotBridgeEmitter.emitGetSlot(mv, classVersion, key);
         mv.visitInsn(Opcodes.ARETURN);
         mv.visitMaxs(0, 0);
         mv.visitEnd();
@@ -158,7 +216,7 @@ final class SlotBridgeEmitterTest {
         final MethodVisitor mv = writer.visitMethod(
                 Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "read", "()Ljava/util/Properties;", null, null);
         mv.visitCode();
-        SlotBridgeEmitter.emitGetSystemProperties(mv);
+        SlotBridgeEmitter.emitGetSystemProperties(mv, classVersion);
         mv.visitInsn(Opcodes.ARETURN);
         mv.visitMaxs(0, 0);
         mv.visitEnd();
@@ -173,7 +231,7 @@ final class SlotBridgeEmitterTest {
                 writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "consult", "()Z", null, null);
         mv.visitCode();
         final Label fallback = new Label();
-        SlotBridgeEmitter.emitTypedConsult(mv, key, "java/util/function/BooleanSupplier", fallback);
+        SlotBridgeEmitter.emitTypedConsult(mv, classVersion, key, "java/util/function/BooleanSupplier", fallback);
         mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, "java/util/function/BooleanSupplier", "getAsBoolean", "()Z", true);
         mv.visitInsn(Opcodes.IRETURN);
         mv.visitLabel(fallback);
@@ -243,6 +301,55 @@ final class SlotBridgeEmitterTest {
                         },
                         0);
         return found.get();
+    }
+
+    private static final class RecordingMethodVisitor extends MethodVisitor {
+        private final List<Object> ldcValues = new ArrayList<>();
+        private boolean sawAnyCondy;
+        private boolean sawGetProperties;
+        private boolean sawPropertiesGet;
+
+        RecordingMethodVisitor() {
+            super(Opcodes.ASM9);
+        }
+
+        @Override
+        public void visitLdcInsn(final Object value) {
+            ldcValues.add(value);
+            if (value instanceof ConstantDynamic) {
+                sawAnyCondy = true;
+            }
+        }
+
+        @Override
+        public void visitMethodInsn(
+                final int opcode,
+                final String owner,
+                final String name,
+                final String descriptor,
+                final boolean isInterface) {
+            if (opcode == Opcodes.INVOKESTATIC
+                    && "java/lang/System".equals(owner)
+                    && "getProperties".equals(name)
+                    && "()Ljava/util/Properties;".equals(descriptor)) {
+                sawGetProperties = true;
+            }
+            if (opcode == Opcodes.INVOKEVIRTUAL
+                    && "java/util/Properties".equals(owner)
+                    && "get".equals(name)
+                    && "(Ljava/lang/Object;)Ljava/lang/Object;".equals(descriptor)) {
+                sawPropertiesGet = true;
+            }
+        }
+
+        boolean sawCondyForKey(final String key) {
+            return ldcValues.stream()
+                    .anyMatch(v -> v instanceof ConstantDynamic && SlotBridgeEmitter.matchesSlotLdc(v, key));
+        }
+
+        boolean sawRawKey(final String key) {
+            return ldcValues.stream().anyMatch(key::equals);
+        }
     }
 
     private static final class ByteLoader extends ClassLoader {

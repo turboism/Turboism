@@ -78,6 +78,23 @@ final class McpExpectedState {
         return new Snapshot(document.documentId(), model.modelId(), history.generation(), history.revision());
     }
 
+    static Snapshot captureOptional(final CubismFacade cubism) {
+        try {
+            return capture(cubism);
+        } catch (ValidationException unavailable) {
+            return null;
+        }
+    }
+
+    static Snapshot fromBinding(final Map<String, Object> binding) {
+        Objects.requireNonNull(binding, "binding");
+        final String documentId = requireId(binding.get("documentId"), "documentId");
+        final String modelId = requireId(binding.get("modelId"), "modelId");
+        final long generation = requireNonNegativeLong(binding.get("historyGeneration"), "historyGeneration");
+        final long revision = requireNonNegativeLong(binding.get("historyRevision"), "historyRevision");
+        return new Snapshot(documentId, modelId, generation, revision);
+    }
+
     static Snapshot parseRequired(final Object raw) {
         if (!(raw instanceof Map<?, ?> map)) {
             throw new ValidationException("INVALID_ARGUMENT", "expectedState must be an object");
@@ -103,15 +120,32 @@ final class McpExpectedState {
     }
 
     static Snapshot verify(final CubismFacade cubism, final Object rawExpectedState) {
-        final Snapshot expected = parseRequired(rawExpectedState);
+        return verify(cubism, parseRequired(rawExpectedState), null);
+    }
+
+    static Snapshot verify(final CubismFacade cubism, final Snapshot expected, final String staleHint) {
+        Objects.requireNonNull(expected, "expected");
         final Snapshot actual = capture(cubism);
+        return verifyActual(actual, expected, staleHint);
+    }
+
+    static Snapshot verifyBinding(final Map<String, Object> binding, final Snapshot expected, final String staleHint) {
+        Objects.requireNonNull(expected, "expected");
+        final Snapshot actual = fromBinding(binding);
+        return verifyActual(actual, expected, staleHint);
+    }
+
+    private static Snapshot verifyActual(final Snapshot actual, final Snapshot expected, final String staleHint) {
+        final String suffix = staleHint == null || staleHint.isBlank() ? "" : " " + staleHint;
         if (!actual.documentId().equals(expected.documentId())
                 || !actual.modelId().equals(expected.modelId())) {
-            throw new ValidationException("STALE_STATE", "Expected state targets a different document or model");
+            throw new ValidationException(
+                    "STALE_STATE", "Expected state targets a different document or model." + suffix);
         }
         if (actual.historyGeneration() != expected.historyGeneration()
                 || actual.historyRevision() != expected.historyRevision()) {
-            throw new ValidationException("STALE_STATE", "Expected state generation/revision no longer matches");
+            throw new ValidationException(
+                    "STALE_STATE", "Expected state generation/revision no longer matches." + suffix);
         }
         return actual;
     }

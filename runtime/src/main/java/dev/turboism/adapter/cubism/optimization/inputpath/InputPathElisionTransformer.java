@@ -128,6 +128,20 @@ public final class InputPathElisionTransformer implements ClassFileTransformer {
             final boolean[] applied = {false};
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                final int version,
+                                final int access,
+                                final String name,
+                                final String signature,
+                                final String superName,
+                                final String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, name, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 final int access,
@@ -140,7 +154,13 @@ public final class InputPathElisionTransformer implements ClassFileTransformer {
                             if (InputPathElisionTarget.CURSOR_METHOD.equals(method)
                                     && InputPathElisionTarget.CURSOR_DESCRIPTOR.equals(descriptor)) {
                                 return new EntryVisitor(
-                                        visitor, applied, 0, InputPathElisionBridge.CURSOR_PROPERTY, BIPREDICATE, true);
+                                        visitor,
+                                        classVersion,
+                                        applied,
+                                        0,
+                                        InputPathElisionBridge.CURSOR_PROPERTY,
+                                        BIPREDICATE,
+                                        true);
                             }
                             return visitor;
                         }
@@ -199,6 +219,20 @@ public final class InputPathElisionTransformer implements ClassFileTransformer {
             final boolean[] applied = {false, false};
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                final int version,
+                                final int access,
+                                final String name,
+                                final String signature,
+                                final String superName,
+                                final String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, name, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 final int access,
@@ -211,12 +245,24 @@ public final class InputPathElisionTransformer implements ClassFileTransformer {
                             if (InputPathElisionTarget.FOCUS_METHOD.equals(method)
                                     && InputPathElisionTarget.FOCUS_DESCRIPTOR.equals(descriptor)) {
                                 return new EntryVisitor(
-                                        visitor, applied, 0, InputPathElisionBridge.FOCUS_PROPERTY, PREDICATE, false);
+                                        visitor,
+                                        classVersion,
+                                        applied,
+                                        0,
+                                        InputPathElisionBridge.FOCUS_PROPERTY,
+                                        PREDICATE,
+                                        false);
                             }
                             if (InputPathElisionTarget.CURSOR_METHOD.equals(method)
                                     && InputPathElisionTarget.CURSOR_DESCRIPTOR.equals(descriptor)) {
                                 return new EntryVisitor(
-                                        visitor, applied, 1, InputPathElisionBridge.CURSOR_PROPERTY, BIPREDICATE, true);
+                                        visitor,
+                                        classVersion,
+                                        applied,
+                                        1,
+                                        InputPathElisionBridge.CURSOR_PROPERTY,
+                                        BIPREDICATE,
+                                        true);
                             }
                             return visitor;
                         }
@@ -247,6 +293,7 @@ public final class InputPathElisionTransformer implements ClassFileTransformer {
      * empty operand stack, so every exit is frame-consistent.
      */
     private static final class EntryVisitor extends MethodVisitor {
+        private final int classVersion;
         private final boolean[] applied;
         private final int index;
         private final String property;
@@ -255,12 +302,14 @@ public final class InputPathElisionTransformer implements ClassFileTransformer {
 
         EntryVisitor(
                 final MethodVisitor visitor,
+                final int classVersion,
                 final boolean[] applied,
                 final int index,
                 final String property,
                 final String slotType,
                 final boolean binary) {
             super(Opcodes.ASM9, visitor);
+            this.classVersion = classVersion;
             this.applied = applied;
             this.index = index;
             this.property = property;
@@ -275,7 +324,7 @@ public final class InputPathElisionTransformer implements ClassFileTransformer {
             final Label discard = new Label(), resume = new Label();
             super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
             super.visitLabel(start);
-            SlotBridgeEmitter.emitGetSlot(this, property);
+            SlotBridgeEmitter.emitGetSlot(this, classVersion, property);
             this.visitInsn(Opcodes.DUP);
             this.visitTypeInsn(Opcodes.INSTANCEOF, slotType);
             super.visitJumpInsn(Opcodes.IFEQ, discard);

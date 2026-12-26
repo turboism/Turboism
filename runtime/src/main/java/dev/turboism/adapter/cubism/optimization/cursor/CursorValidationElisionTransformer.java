@@ -164,6 +164,20 @@ public final class CursorValidationElisionTransformer implements ClassFileTransf
         final int[] localSites = {0};
         reader.accept(
                 HostClassWriters.preservingClassVersion(bytes, new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -175,11 +189,11 @@ public final class CursorValidationElisionTransformer implements ClassFileTransf
                                 super.visitMethod(access, methodName, descriptor, signature, exceptions);
                         if (CursorValidationElisionTarget.VALIDATE_METHOD.equals(methodName)
                                 && CursorValidationElisionTarget.VALIDATE_DESCRIPTOR.equals(descriptor)) {
-                            return wrapValidate(mv, localSites);
+                            return wrapValidate(mv, classVersion, localSites);
                         }
                         if (CursorValidationElisionTarget.GET_MOUSE_POSITION_METHOD.equals(methodName)
                                 && CursorValidationElisionTarget.GET_MOUSE_POSITION_DESCRIPTOR.equals(descriptor)) {
-                            return wrapGetMousePosition(mv, localSites);
+                            return wrapGetMousePosition(mv, classVersion, localSites);
                         }
                         return mv;
                     }
@@ -230,6 +244,20 @@ public final class CursorValidationElisionTransformer implements ClassFileTransf
         final int[] localSites = {0};
         reader.accept(
                 HostClassWriters.preservingClassVersion(bytes, new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -250,7 +278,7 @@ public final class CursorValidationElisionTransformer implements ClassFileTransf
                             return mv;
                         }
                         localSites[0]++;
-                        return wrapDirtyNotifier(mv);
+                        return wrapDirtyNotifier(mv, classVersion);
                     }
                 }),
                 ClassReader.EXPAND_FRAMES);
@@ -263,7 +291,8 @@ public final class CursorValidationElisionTransformer implements ClassFileTransf
         return writer.toByteArray();
     }
 
-    private static MethodVisitor wrapValidate(final MethodVisitor downstream, final int[] localSites) {
+    private static MethodVisitor wrapValidate(
+            final MethodVisitor downstream, final int classVersion, final int[] localSites) {
         return new MethodVisitor(Opcodes.ASM9, downstream) {
             @Override
             public void visitMethodInsn(
@@ -278,7 +307,7 @@ public final class CursorValidationElisionTransformer implements ClassFileTransf
                         && CursorValidationElisionTarget.UPDATE_CURSOR_DESCRIPTOR.equals(descriptor)) {
                     localSites[0]++;
                     // Container receiver stays on stack so Predicate receives target container directly.
-                    SlotBridgeEmitter.emitGetSlot(mv, CursorValidationElisionBridge.VALIDATE_PROPERTY);
+                    SlotBridgeEmitter.emitGetSlot(mv, classVersion, CursorValidationElisionBridge.VALIDATE_PROPERTY);
                     super.visitInsn(Opcodes.DUP);
                     super.visitTypeInsn(Opcodes.INSTANCEOF, PREDICATE);
                     final Label fallback = new Label();
@@ -305,7 +334,8 @@ public final class CursorValidationElisionTransformer implements ClassFileTransf
         };
     }
 
-    private static MethodVisitor wrapGetMousePosition(final MethodVisitor downstream, final int[] localSites) {
+    private static MethodVisitor wrapGetMousePosition(
+            final MethodVisitor downstream, final int classVersion, final int[] localSites) {
         return new MethodVisitor(Opcodes.ASM9, downstream) {
             private static final String MOUSE_INFO_OWNER = "java/awt/MouseInfo";
             private static final String GET_POINTER_INFO_METHOD = "getPointerInfo";
@@ -345,7 +375,7 @@ public final class CursorValidationElisionTransformer implements ClassFileTransf
             private void emitOutsideFastNull() {
                 injected = true;
                 localSites[0]++;
-                SlotBridgeEmitter.emitGetSlot(mv, CursorValidationElisionBridge.OUTSIDE_PROPERTY);
+                SlotBridgeEmitter.emitGetSlot(mv, classVersion, CursorValidationElisionBridge.OUTSIDE_PROPERTY);
                 super.visitInsn(Opcodes.DUP);
                 super.visitTypeInsn(Opcodes.INSTANCEOF, PREDICATE);
                 final Label fallback = new Label();
@@ -365,12 +395,12 @@ public final class CursorValidationElisionTransformer implements ClassFileTransf
         };
     }
 
-    private static MethodVisitor wrapDirtyNotifier(final MethodVisitor downstream) {
+    private static MethodVisitor wrapDirtyNotifier(final MethodVisitor downstream, final int classVersion) {
         return new MethodVisitor(Opcodes.ASM9, downstream) {
             @Override
             public void visitCode() {
                 super.visitCode();
-                SlotBridgeEmitter.emitGetSlot(mv, CursorValidationElisionBridge.DIRTY_PROPERTY);
+                SlotBridgeEmitter.emitGetSlot(mv, classVersion, CursorValidationElisionBridge.DIRTY_PROPERTY);
                 super.visitInsn(Opcodes.DUP);
                 super.visitTypeInsn(Opcodes.INSTANCEOF, RUNNABLE);
                 final Label skip = new Label();

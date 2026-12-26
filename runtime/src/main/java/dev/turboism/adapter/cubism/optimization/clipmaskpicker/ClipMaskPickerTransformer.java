@@ -114,6 +114,20 @@ public final class ClipMaskPickerTransformer implements ClassFileTransformer {
         final AtomicInteger classSites = new AtomicInteger();
 
         final ClassVisitor visitor = new ClassVisitor(Opcodes.ASM9, writer) {
+            private int classVersion;
+
+            @Override
+            public void visit(
+                    final int version,
+                    final int access,
+                    final String name,
+                    final String signature,
+                    final String superName,
+                    final String[] interfaces) {
+                this.classVersion = version;
+                super.visit(version, access, name, signature, superName, interfaces);
+            }
+
             @Override
             public MethodVisitor visitMethod(
                     final int access,
@@ -125,7 +139,7 @@ public final class ClipMaskPickerTransformer implements ClassFileTransformer {
                 if (className.equals(target.popupOwner())
                         && CTOR_NAME.equals(name)
                         && descriptor.startsWith(ClipMaskPickerTarget.POPUP_CTOR_DESCRIPTOR_PREFIX)) {
-                    return new PopupCtorVisitor(delegate, target.popupOwner(), classSites);
+                    return new PopupCtorVisitor(delegate, classVersion, target.popupOwner(), classSites);
                 }
                 if (className.equals(target.openedOwner())) {
                     return new OpenedExpandVisitor(delegate, target.treeNodeChildrenMethod(), classSites);
@@ -133,7 +147,7 @@ public final class ClipMaskPickerTransformer implements ClassFileTransformer {
                 if (className.equals(target.rendererOwner())
                         && ClipMaskPickerTarget.RENDERER_METHOD.equals(name)
                         && ClipMaskPickerTarget.RENDERER_DESCRIPTOR.equals(descriptor)) {
-                    return new RendererMethodVisitor(delegate, classSites);
+                    return new RendererMethodVisitor(delegate, classVersion, classSites);
                 }
                 return delegate;
             }
@@ -151,11 +165,17 @@ public final class ClipMaskPickerTransformer implements ClassFileTransformer {
 
     private static final class PopupCtorVisitor extends MethodVisitor {
 
+        private final int classVersion;
         private final String popupOwner;
         private final AtomicInteger classSites;
 
-        PopupCtorVisitor(final MethodVisitor delegate, final String popupOwner, final AtomicInteger classSites) {
+        PopupCtorVisitor(
+                final MethodVisitor delegate,
+                final int classVersion,
+                final String popupOwner,
+                final AtomicInteger classSites) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.popupOwner = popupOwner;
             this.classSites = classSites;
         }
@@ -164,7 +184,7 @@ public final class ClipMaskPickerTransformer implements ClassFileTransformer {
         public void visitInsn(final int opcode) {
             if (opcode == Opcodes.RETURN) {
                 final Label skip = new Label();
-                SlotBridgeEmitter.emitGetSlot(mv, ClipMaskPickerBridge.TREE_INIT_SLOT_KEY);
+                SlotBridgeEmitter.emitGetSlot(mv, classVersion, ClipMaskPickerBridge.TREE_INIT_SLOT_KEY);
                 mv.visitInsn(Opcodes.DUP);
                 mv.visitTypeInsn(Opcodes.INSTANCEOF, METHOD_HANDLE_OWNER);
                 mv.visitJumpInsn(Opcodes.IFEQ, skip);
@@ -249,10 +269,12 @@ public final class ClipMaskPickerTransformer implements ClassFileTransformer {
 
     private static final class RendererMethodVisitor extends MethodVisitor {
 
+        private final int classVersion;
         private final AtomicInteger classSites;
 
-        RendererMethodVisitor(final MethodVisitor delegate, final AtomicInteger classSites) {
+        RendererMethodVisitor(final MethodVisitor delegate, final int classVersion, final AtomicInteger classSites) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.classSites = classSites;
         }
 
@@ -270,7 +292,7 @@ public final class ClipMaskPickerTransformer implements ClassFileTransformer {
                 // Stack: [source]
                 final Label fallback = new Label();
                 final Label done = new Label();
-                SlotBridgeEmitter.emitGetSlot(mv, ClipMaskPickerBridge.ICON_SLOT_KEY);
+                SlotBridgeEmitter.emitGetSlot(mv, classVersion, ClipMaskPickerBridge.ICON_SLOT_KEY);
                 mv.visitInsn(Opcodes.DUP);
                 mv.visitTypeInsn(Opcodes.INSTANCEOF, METHOD_HANDLE_OWNER);
                 mv.visitJumpInsn(Opcodes.IFEQ, fallback);

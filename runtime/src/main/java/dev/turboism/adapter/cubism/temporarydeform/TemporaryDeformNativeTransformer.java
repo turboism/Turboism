@@ -111,6 +111,20 @@ public final class TemporaryDeformNativeTransformer implements ClassFileTransfor
                     classfileBuffer,
                     loader,
                     writer -> new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                final int version,
+                                final int access,
+                                final String name,
+                                final String signature,
+                                final String superName,
+                                final String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, name, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 final int access,
@@ -126,24 +140,31 @@ public final class TemporaryDeformNativeTransformer implements ClassFileTransfor
                             if (isManager) {
                                 if (UNBIND_METHOD.equals(name) && UNBIND_DESCRIPTOR.equals(descriptor)) {
                                     matched[0]++;
-                                    return headProbeVisitor(delegate, NativeTemporaryDeformBridge.ON_UNBIND_PROPERTY);
+                                    return headProbeVisitor(
+                                            delegate, classVersion, NativeTemporaryDeformBridge.ON_UNBIND_PROPERTY);
                                 }
                                 if (SWITCH_METHOD.equals(name) && switchMethodDescriptor.equals(descriptor)) {
                                     matched[0]++;
                                     return headProbeVisitor(
-                                            delegate, NativeTemporaryDeformBridge.ON_SWITCH_NATIVE_PROPERTY);
+                                            delegate,
+                                            classVersion,
+                                            NativeTemporaryDeformBridge.ON_SWITCH_NATIVE_PROPERTY);
                                 }
                                 return delegate;
                             }
                             if (TOOL_DETAIL_METHOD.equals(name) && TOOL_DETAIL_INIT_DESCRIPTOR.equals(descriptor)) {
                                 matched[0]++;
                                 return tailProbeVisitor(
-                                        delegate, NativeTemporaryDeformBridge.ON_TOOL_DETAIL_INIT_PROPERTY);
+                                        delegate,
+                                        classVersion,
+                                        NativeTemporaryDeformBridge.ON_TOOL_DETAIL_INIT_PROPERTY);
                             }
                             if (TOOL_DETAIL_METHOD.equals(name) && TOOL_DETAIL_REFRESH_DESCRIPTOR.equals(descriptor)) {
                                 matched[0]++;
                                 return tailProbeVisitor(
-                                        delegate, NativeTemporaryDeformBridge.ON_TOOL_DETAIL_REFRESH_PROPERTY);
+                                        delegate,
+                                        classVersion,
+                                        NativeTemporaryDeformBridge.ON_TOOL_DETAIL_REFRESH_PROPERTY);
                             }
                             return delegate;
                         }
@@ -161,29 +182,31 @@ public final class TemporaryDeformNativeTransformer implements ClassFileTransfor
         }
     }
 
-    private static MethodVisitor headProbeVisitor(final MethodVisitor delegate, final String propertyKey) {
+    private static MethodVisitor headProbeVisitor(
+            final MethodVisitor delegate, final int classVersion, final String propertyKey) {
         return new MethodVisitor(Opcodes.ASM9, delegate) {
             @Override
             public void visitCode() {
                 super.visitCode();
-                emitBiConsumerProbe(delegate, propertyKey);
+                emitBiConsumerProbe(delegate, classVersion, propertyKey);
             }
         };
     }
 
-    private static MethodVisitor tailProbeVisitor(final MethodVisitor delegate, final String propertyKey) {
+    private static MethodVisitor tailProbeVisitor(
+            final MethodVisitor delegate, final int classVersion, final String propertyKey) {
         return new MethodVisitor(Opcodes.ASM9, delegate) {
             @Override
             public void visitInsn(final int opcode) {
                 if (opcode == Opcodes.RETURN) {
-                    emitBiConsumerProbe(delegate, propertyKey);
+                    emitBiConsumerProbe(delegate, classVersion, propertyKey);
                 }
                 super.visitInsn(opcode);
             }
         };
     }
 
-    private static void emitBiConsumerProbe(final MethodVisitor out, final String propertyKey) {
+    private static void emitBiConsumerProbe(final MethodVisitor out, final int classVersion, final String propertyKey) {
         final Label tryStart = new Label();
         final Label tryEnd = new Label();
         final Label catchHandler = new Label();
@@ -192,7 +215,7 @@ public final class TemporaryDeformNativeTransformer implements ClassFileTransfor
 
         out.visitTryCatchBlock(tryStart, tryEnd, catchHandler, THROWABLE_CLASS);
         out.visitLabel(tryStart);
-        SlotBridgeEmitter.emitGetSlot(out, propertyKey);
+        SlotBridgeEmitter.emitGetSlot(out, classVersion, propertyKey);
         out.visitInsn(Opcodes.DUP);
         out.visitTypeInsn(Opcodes.INSTANCEOF, BICONSUMER);
         out.visitJumpInsn(Opcodes.IFEQ, skip);

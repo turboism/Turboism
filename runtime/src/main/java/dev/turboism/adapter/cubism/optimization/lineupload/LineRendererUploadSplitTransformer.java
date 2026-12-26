@@ -100,6 +100,20 @@ public final class LineRendererUploadSplitTransformer implements ClassFileTransf
             final boolean[] applied = {false};
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                final int version,
+                                final int access,
+                                final String name,
+                                final String signature,
+                                final String superName,
+                                final String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, name, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 final int access,
@@ -127,7 +141,7 @@ public final class LineRendererUploadSplitTransformer implements ClassFileTransf
                                     visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
                                     visitLabel(start);
                                     SlotBridgeEmitter.emitGetSlot(
-                                            this, LineRendererUploadSplitBridge.PREDICATE_PROPERTY);
+                                            this, classVersion, LineRendererUploadSplitBridge.PREDICATE_PROPERTY);
                                     visitInsn(Opcodes.DUP);
                                     visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/Predicate");
                                     visitJumpInsn(Opcodes.IFEQ, discard);

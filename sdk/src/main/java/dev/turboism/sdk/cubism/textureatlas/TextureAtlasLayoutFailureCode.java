@@ -23,5 +23,10 @@ public enum TextureAtlasLayoutFailureCode {
     /** The host attempted the apply and errored partway. */
     PROVIDER_FAILED,
     /** The runtime was shutting down or already closed when the apply was requested. */
-    RUNTIME_CLOSED
+    RUNTIME_CLOSED,
+    /**
+     * A subscriber of {@code TextureAtlasLifecycleEvent.BeforeVeto} cancelled this apply, so the
+     * atlas layout was deliberately left unchanged.
+     */
+    VETOED
 }

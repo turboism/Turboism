@@ -15,6 +15,8 @@ import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
+import dev.turboism.kernel.context.BoundaryPolicy;
+import dev.turboism.kernel.context.SdkBoundaryProxy;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.action.ActionInvocationEvent;
 import dev.turboism.sdk.config.PluginConfigChangedEvent;
@@ -97,6 +99,29 @@ final class GatewayEventBusPermissionTest {
         assertNotSame(hostBus, narrowedBus, "narrowContext must not pass through host PluginEventBus");
         assertFalse(narrowedBus instanceof PluginEventBus, "narrowed EventBus must be a proxy wrapper");
         assertSame(narrowedBus, narrowed.eventBus(), "repeated eventBus() calls should return the same narrowed proxy");
+    }
+
+    @Test
+    void narrowContextThroughSdkBoundaryNarrowableAlsoNarrowsEventBus() {
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler());
+        final PluginEventBus hostBus = createHostEventBus(broker);
+        final PluginContext boundaryContext =
+                new SdkBoundaryProxy(BoundaryPolicy.create(null, null)).wrap(hostContext(hostBus), PluginContext.class);
+
+        final PluginContext narrowed =
+                GatewayPermissionPolicy.narrowContext(boundaryContext, Set.of(PermissionIds.TURBOISM_EVENT_SUBSCRIBE));
+
+        final EventBus narrowedBus = narrowed.eventBus();
+        assertNotSame(hostBus, narrowedBus, "SdkBoundaryNarrowable narrowing must not pass through host EventBus");
+        assertNotSame(
+                hostBus,
+                SdkBoundaryProxy.unwrap(narrowedBus),
+                "unwrapping narrowed SdkBoundaryProxy EventBus must not expose raw host PluginEventBus");
+        assertSame(narrowedBus, narrowed.eventBus(), "repeated eventBus() calls should return the same narrowed proxy");
+        assertThrows(
+                CubismPermissionException.class,
+                () -> narrowedBus.subscribe(ProjectFileLifecycleEvent.BeforeVeto.class, e -> {}),
+                "narrowed SdkBoundaryProxy EventBus must reject unauthorized BeforeVeto subscriptions");
     }
 
     @Test

@@ -64,6 +64,21 @@ $messages = @{
         LaunchCanceled = "Launch canceled."
         ProtocolUriInvalid = "Invalid Turboism protocol link: {0}. Expected turboism://plugin/<plugin-id>."
         ProtocolForwarded = "Opened plugin '{0}' in the running Turboism instance."
+        ProjectContextLabel = "Project: {0}"
+        ProjectPinnedNotice = "Pinned to Cubism {0} ({1})."
+        ProjectPinMissingNotice = "Pinned Cubism {0} ({1}) is no longer installed. Choose a Cubism version to continue."
+        PinForProjectOption = "Pin this Cubism version for this project"
+        PinForDirectoryOption = "Pin to project folder ({0})"
+        PinScopeFile = "file"
+        PinScopeDirectory = "folder"
+        UpgradeWarningTitle = "Turboism - Cross-Version Upgrade Warning"
+        UpgradeWarningBody = "Project '{0}' is pinned to Cubism {1}. Opening and saving it in newer Cubism {2} may irreversibly upgrade the project format so older Cubism versions cannot open it."
+        UpgradeUsePinnedButton = "Use pinned Cubism {0}"
+        UpgradeAndUpdatePinButton = "Launch Cubism {0} and update pin"
+        UpgradeOnceButton = "Launch Cubism {0} once"
+        UpgradeConsolePrompt = "Choose action (1-{0})"
+        UpgradeBlockedNonInteractive = "Blocked non-interactive launch: target Cubism {0} is newer than pinned Cubism {1} for project '{2}'."
+        PinnedMissingNonInteractive = "Blocked non-interactive launch: pinned Cubism {0} ({1}) for project '{2}' is not in managed installations."
     }
     zh = @{
         HomeMissing = "Turboism home 不存在：{0}"
@@ -100,7 +115,22 @@ $messages = @{
         CrashRecoveryNotice = "上次启动未能正常完成，已为您预先勾选安全模式以便排查恢复。"
         LaunchCanceled = "已取消启动。"
         ProtocolUriInvalid = "无效的 Turboism 协议链接：{0}。格式应为 turboism://plugin/<plugin-id>。"
-        ProtocolForwarded = "已在运行中的 Turboism 实例中打开插件“{0}”。"
+        ProtocolForwarded = "已在运行中的 Turboism 实例中打开插件「{0}」。"
+        ProjectContextLabel = "当前工程：{0}"
+        ProjectPinnedNotice = "已锁定为 Cubism {0}（{1}）。"
+        ProjectPinMissingNotice = "此工程锁定的 Cubism {0}（{1}）已卸载或不在托管列表中。请重新选择要使用的 Cubism 版本。"
+        PinForProjectOption = "为当前项目锁定此 Cubism 版本"
+        PinForDirectoryOption = "锁定到所在目录（{0}）"
+        PinScopeFile = "文件"
+        PinScopeDirectory = "目录"
+        UpgradeWarningTitle = "Turboism - 跨版本升版告警"
+        UpgradeWarningBody = "工程「{0}」已锁定为 Cubism {1}。使用更高版本的 Cubism {2} 打开并保存后，可能导致工程格式不可逆升级，使旧版 Cubism 无法再打开该工程。"
+        UpgradeUsePinnedButton = "改用已锁定的 Cubism {0} 启动"
+        UpgradeAndUpdatePinButton = "仍以 Cubism {0} 启动并更新锁定版本"
+        UpgradeOnceButton = "仅本次以 Cubism {0} 启动"
+        UpgradeConsolePrompt = "请选择操作（1-{0}）"
+        UpgradeBlockedNonInteractive = "已中止非交互启动：目标版本 Cubism {0} 高于工程「{2}」锁定的 Cubism {1}。"
+        PinnedMissingNonInteractive = "已中止非交互启动：工程「{2}」锁定的 Cubism {0}（{1}）已不在托管安装列表中。"
     }
     ja = @{
         HomeMissing = "Turboism home が存在しません：{0}"
@@ -138,6 +168,21 @@ $messages = @{
         LaunchCanceled = "起動をキャンセルしました。"
         ProtocolUriInvalid = "無効な Turboism プロトコルリンクです：{0}。turboism://plugin/<plugin-id> 形式で指定してください。"
         ProtocolForwarded = "実行中の Turboism インスタンスでプラグイン「{0}」を開きました。"
+        ProjectContextLabel = "プロジェクト：{0}"
+        ProjectPinnedNotice = "Cubism {0} に固定されています（{1}）。"
+        ProjectPinMissingNotice = "このプロジェクトに固定された Cubism {0}（{1}）は管理対象インストールに見つかりません。続行する Cubism バージョンを選択してください。"
+        PinForProjectOption = "このプロジェクトにこの Cubism バージョンを固定する"
+        PinForDirectoryOption = "所属フォルダに固定する（{0}）"
+        PinScopeFile = "ファイル"
+        PinScopeDirectory = "フォルダ"
+        UpgradeWarningTitle = "Turboism - クロスバージョン昇格の警告"
+        UpgradeWarningBody = "プロジェクト「{0}」は Cubism {1} に固定されています。新しい Cubism {2} で開いて保存すると、プロジェクト形式が不可逆的にアップグレードされ、旧バージョンで開けなくなる可能性があります。"
+        UpgradeUsePinnedButton = "固定済みの Cubism {0} で起動"
+        UpgradeAndUpdatePinButton = "Cubism {0} で起動して固定を更新"
+        UpgradeOnceButton = "今回のみ Cubism {0} で起動"
+        UpgradeConsolePrompt = "操作を選択してください（1-{0}）"
+        UpgradeBlockedNonInteractive = "非対話起動を中止しました：対象 Cubism {0} はプロジェクト「{2}」の固定バージョン Cubism {1} より新しいです。"
+        PinnedMissingNonInteractive = "非対話起動を中止しました：プロジェクト「{2}」の固定バージョン Cubism {0}（{1}）が管理対象インストールに存在しません。"
     }
     ko = @{
         HomeMissing = "Turboism 홈이 존재하지 않습니다: {0}"
@@ -175,6 +220,21 @@ $messages = @{
         LaunchCanceled = "시작이 취소되었습니다."
         ProtocolUriInvalid = "유효하지 않은 Turboism 프로토콜 링크입니다: {0}. turboism://plugin/<plugin-id> 형식이어야 합니다."
         ProtocolForwarded = "실행 중인 Turboism 인스턴스에서 '{0}' 플러그인을 열었습니다."
+        ProjectContextLabel = "프로젝트: {0}"
+        ProjectPinnedNotice = "Cubism {0}에 고정됨 ({1})."
+        ProjectPinMissingNotice = "이 프로젝트에 고정된 Cubism {0}({1})이(가) 관리형 설치 목록에 없습니다. 계속할 Cubism 버전을 선택하세요."
+        PinForProjectOption = "이 프로젝트에 이 Cubism 버전 고정"
+        PinForDirectoryOption = "프로젝트 폴더에 고정 ({0})"
+        PinScopeFile = "파일"
+        PinScopeDirectory = "폴더"
+        UpgradeWarningTitle = "Turboism - 상위 버전 업그레이드 경고"
+        UpgradeWarningBody = "프로젝트 '{0}'은(는) Cubism {1}에 고정되어 있습니다. 상위 버전 Cubism {2}에서 열어 저장하면 프로젝트 형식이 되돌릴 수 없이 업그레이드되어 이전 버전에서 열 수 없게 될 수 있습니다."
+        UpgradeUsePinnedButton = "고정된 Cubism {0}로 시작"
+        UpgradeAndUpdatePinButton = "Cubism {0}로 시작하고 고정 업데이트"
+        UpgradeOnceButton = "이번만 Cubism {0}로 시작"
+        UpgradeConsolePrompt = "작업을 선택하세요 (1-{0})"
+        UpgradeBlockedNonInteractive = "비대화형 시작이 중단되었습니다: 대상 Cubism {0}은(는) 프로젝트 '{2}'의 고정 버전 Cubism {1}보다 높습니다."
+        PinnedMissingNonInteractive = "비대화형 시작이 중단되었습니다: 프로젝트 '{2}'의 고정 버전 Cubism {0}({1})이(가) 관리형 설치 목록에 없습니다."
     }
 }
 if (-not $messages.ContainsKey($uiLang)) { $uiLang = "en" }
@@ -297,15 +357,20 @@ function Show-TurboismLauncherDialog {
         [object]$Preferences,
         [object]$SyncResult = $null,
         [bool]$InitialSafeMode = $false,
-        [bool]$CrashRecovery = $false
+        [bool]$CrashRecovery = $false,
+        [string]$TargetProjectPath = "",
+        [object]$PinResolution = $null,
+        [object]$InitialCandidate = $null
     )
-    # Presents a minimal WinForms version selector with remember and skip-UI controls.
+    # Presents a minimal WinForms version selector with remember, skip-UI, and project pin controls.
     [System.Windows.Forms.Application]::EnableVisualStyles()
+    $hasProject = -not [string]::IsNullOrWhiteSpace($TargetProjectPath)
+    $dialogHeight = if ($hasProject) { $script:LauncherDialogHeight + 78 } else { $script:LauncherDialogHeight }
     $form = New-Object System.Windows.Forms.Form
     $formIcon = $null
     try {
         $form.Text = $M.LauncherTitle
-        $form.ClientSize = New-Object System.Drawing.Size($script:LauncherDialogWidth, $script:LauncherDialogHeight)
+        $form.ClientSize = New-Object System.Drawing.Size($script:LauncherDialogWidth, $dialogHeight)
         $form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::FixedDialog
         $form.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen
         $form.MaximizeBox = $false
@@ -325,24 +390,44 @@ function Show-TurboismLauncherDialog {
             catch { }
         }
 
+        $yOffset = 0
+        if ($hasProject) {
+            $projectFileName = [System.IO.Path]::GetFileName($TargetProjectPath)
+            $projectLabel = New-Object System.Windows.Forms.Label
+            $projectLabel.Text = ($M.ProjectContextLabel -f $projectFileName)
+            $projectLabel.Location = New-Object System.Drawing.Point(16, 14)
+            $projectLabel.Size = New-Object System.Drawing.Size(($script:LauncherDialogWidth - 32), 20)
+            $projectLabel.AutoEllipsis = $true
+            $form.Controls.Add($projectLabel)
+            $yOffset = 22
+        }
+
         $versionLabel = New-Object System.Windows.Forms.Label
         $versionLabel.Text = $M.SelectVersionLabel
-        $versionLabel.Location = New-Object System.Drawing.Point(16, 18)
+        $versionLabel.Location = New-Object System.Drawing.Point(16, (18 + $yOffset))
         $versionLabel.AutoSize = $true
         $form.Controls.Add($versionLabel)
 
         $combo = New-Object System.Windows.Forms.ComboBox
         $combo.DropDownStyle = [System.Windows.Forms.ComboBoxStyle]::DropDownList
-        $combo.Location = New-Object System.Drawing.Point(16, 42)
+        $combo.Location = New-Object System.Drawing.Point(16, (42 + $yOffset))
         $combo.Size = New-Object System.Drawing.Size(($script:LauncherDialogWidth - 32), 28)
         foreach ($candidate in $Candidates) {
             [void]$combo.Items.Add(("Cubism {0}  ({1})" -f $candidate.Version, $candidate.CanonicalRoot))
         }
         $initialIndex = 0
-        $remembered = Resolve-CubismRememberedCandidate -Candidates $Candidates -Preferences $Preferences
-        if ($null -ne $remembered) {
+        $preferredCandidate = if ($null -ne $InitialCandidate) {
+            $InitialCandidate
+        }
+        elseif ($null -ne $PinResolution -and $PinResolution.Matched -and $null -ne $PinResolution.Candidate) {
+            $PinResolution.Candidate
+        }
+        else {
+            Resolve-CubismRememberedCandidate -Candidates $Candidates -Preferences $Preferences
+        }
+        if ($null -ne $preferredCandidate) {
             for ($i = 0; $i -lt $Candidates.Count; $i++) {
-                if ($Candidates[$i].Key -eq $remembered.Key) { $initialIndex = $i; break }
+                if ($Candidates[$i].Key -eq $preferredCandidate.Key) { $initialIndex = $i; break }
             }
         }
         if ($combo.Items.Count -gt 0) { $combo.SelectedIndex = $initialIndex }
@@ -350,14 +435,14 @@ function Show-TurboismLauncherDialog {
 
         $rememberCheck = New-Object System.Windows.Forms.CheckBox
         $rememberCheck.Text = $M.RememberSelection
-        $rememberCheck.Location = New-Object System.Drawing.Point(16, 82)
+        $rememberCheck.Location = New-Object System.Drawing.Point(16, (82 + $yOffset))
         $rememberCheck.AutoSize = $true
         $rememberCheck.Checked = if ($null -ne $Preferences -and $Preferences.Valid) { [bool]$Preferences.RememberSelection } else { $true }
         $form.Controls.Add($rememberCheck)
 
         $skipCheck = New-Object System.Windows.Forms.CheckBox
         $skipCheck.Text = $M.SkipUiNextTime
-        $skipCheck.Location = New-Object System.Drawing.Point(16, 108)
+        $skipCheck.Location = New-Object System.Drawing.Point(16, (108 + $yOffset))
         $skipCheck.AutoSize = $true
         $skipCheck.Checked = if ($null -ne $Preferences -and $Preferences.Valid -and $rememberCheck.Checked) { [bool]$Preferences.SkipUi } else { $false }
         $skipCheck.Enabled = $rememberCheck.Checked
@@ -375,14 +460,52 @@ function Show-TurboismLauncherDialog {
 
         $safeModeCheck = New-Object System.Windows.Forms.CheckBox
         $safeModeCheck.Text = $M.SafeModeOption
-        $safeModeCheck.Location = New-Object System.Drawing.Point(16, 134)
+        $safeModeCheck.Location = New-Object System.Drawing.Point(16, (134 + $yOffset))
         $safeModeCheck.AutoSize = $true
         $safeModeCheck.Checked = ($InitialSafeMode -or $CrashRecovery)
         $form.Controls.Add($safeModeCheck)
 
+        $pinProjectCheck = $null
+        $pinDirectoryCheck = $null
+        $afterControlsY = 162 + $yOffset
+        if ($hasProject) {
+            $projectParentDir = Split-Path -Parent $TargetProjectPath
+            $projectDirName = if (-not [string]::IsNullOrWhiteSpace($projectParentDir)) {
+                $leaf = Split-Path -Leaf $projectParentDir
+                if ([string]::IsNullOrWhiteSpace($leaf)) { $projectParentDir } else { $leaf }
+            }
+            else { "" }
+
+            $pinProjectCheck = New-Object System.Windows.Forms.CheckBox
+            $pinProjectCheck.Text = $M.PinForProjectOption
+            $pinProjectCheck.Location = New-Object System.Drawing.Point(16, (160 + $yOffset))
+            $pinProjectCheck.AutoSize = $true
+            $pinProjectCheck.Checked = ($null -ne $PinResolution -and $PinResolution.Matched -and -not $PinResolution.IsMissing)
+            $form.Controls.Add($pinProjectCheck)
+
+            $pinDirectoryCheck = New-Object System.Windows.Forms.CheckBox
+            $pinDirectoryCheck.Text = ($M.PinForDirectoryOption -f $projectDirName)
+            $pinDirectoryCheck.Location = New-Object System.Drawing.Point(34, (186 + $yOffset))
+            $pinDirectoryCheck.AutoSize = $true
+            $pinDirectoryCheck.Checked = ($pinProjectCheck.Checked -and $null -ne $PinResolution -and $PinResolution.Scope -eq "directory")
+            $pinDirectoryCheck.Enabled = $pinProjectCheck.Checked
+            $form.Controls.Add($pinDirectoryCheck)
+
+            $pinProjectCheck.Add_CheckedChanged({
+                if (-not $pinProjectCheck.Checked) {
+                    $pinDirectoryCheck.Checked = $false
+                    $pinDirectoryCheck.Enabled = $false
+                }
+                else {
+                    $pinDirectoryCheck.Enabled = $true
+                }
+            })
+            $afterControlsY = 214 + $yOffset
+        }
+
         $hintLabel = New-Object System.Windows.Forms.Label
         $hintLabel.Text = $M.ShowUiHint
-        $hintLabel.Location = New-Object System.Drawing.Point(16, 162)
+        $hintLabel.Location = New-Object System.Drawing.Point(16, $afterControlsY)
         $hintLabel.Size = New-Object System.Drawing.Size(($script:LauncherDialogWidth - 32), 20)
         $hintLabel.ForeColor = [System.Drawing.SystemColors]::GrayText
         $form.Controls.Add($hintLabel)
@@ -392,6 +515,20 @@ function Show-TurboismLauncherDialog {
         if ($CrashRecovery) {
             $noticeText = $M.CrashRecoveryNotice
             $noticeColor = [System.Drawing.Color]::DarkRed
+        }
+        if ($null -ne $PinResolution -and $PinResolution.Matched) {
+            if ($PinResolution.IsMissing) {
+                $missingVersionText = if (-not [string]::IsNullOrWhiteSpace($PinResolution.PinnedVersion)) { $PinResolution.PinnedVersion } else { "unknown" }
+                $pinNotice = $M.ProjectPinMissingNotice -f $missingVersionText, $PinResolution.Entry.CubismRoot
+                $noticeText = if ([string]::IsNullOrWhiteSpace($noticeText)) { $pinNotice } else { $noticeText + " " + $pinNotice }
+                $noticeColor = [System.Drawing.Color]::DarkRed
+            }
+            else {
+                $scopeLabel = if ($PinResolution.Scope -eq "directory") { $M.PinScopeDirectory } else { $M.PinScopeFile }
+                $pinNotice = $M.ProjectPinnedNotice -f $PinResolution.PinnedVersion, $scopeLabel
+                $noticeText = if ([string]::IsNullOrWhiteSpace($noticeText)) { $pinNotice } else { $noticeText + " " + $pinNotice }
+                if ($noticeColor -ne [System.Drawing.Color]::DarkRed) { $noticeColor = [System.Drawing.Color]::DarkBlue }
+            }
         }
         if ($null -ne $SyncResult -and @($SyncResult.AddedCandidates).Count -gt 0) {
             $autoNotice = $M.AutoDiscoveredNotice -f @($SyncResult.AddedCandidates).Count
@@ -403,13 +540,13 @@ function Show-TurboismLauncherDialog {
         if (-not [string]::IsNullOrWhiteSpace($noticeText)) {
             $noticeLabel = New-Object System.Windows.Forms.Label
             $noticeLabel.Text = $noticeText
-            $noticeLabel.Location = New-Object System.Drawing.Point(16, 186)
+            $noticeLabel.Location = New-Object System.Drawing.Point(16, ($afterControlsY + 24))
             $noticeLabel.Size = New-Object System.Drawing.Size(($script:LauncherDialogWidth - 32), 46)
             $noticeLabel.ForeColor = $noticeColor
             $form.Controls.Add($noticeLabel)
         }
 
-        $buttonY = $script:LauncherDialogHeight - 44
+        $buttonY = $dialogHeight - 44
         $configuratorPath = Join-Path $turboismHome $script:CubismConfiguratorScriptName
         if (-not (Test-CubismNormalFile $configuratorPath)) {
             $configuratorPath = Join-Path $scriptDir $script:CubismConfiguratorScriptName
@@ -455,12 +592,134 @@ function Show-TurboismLauncherDialog {
             RememberSelection = [bool]$rememberCheck.Checked
             SkipUi = [bool]$skipCheck.Checked
             SafeMode = [bool]$safeModeCheck.Checked
+            PinForProject = [bool]($null -ne $pinProjectCheck -and $pinProjectCheck.Checked)
+            PinScope = if ($null -ne $pinDirectoryCheck -and $pinDirectoryCheck.Checked) { "directory" } else { "file" }
         }
     }
     finally {
         $form.Dispose()
         if ($null -ne $formIcon) { $formIcon.Dispose() }
     }
+}
+
+function Show-TurboismUpgradeWarningDialog {
+    param(
+        [Parameter(Mandatory = $true)][string]$ProjectPath,
+        [object]$PinnedCandidate = $null,
+        [string]$PinnedVersion = "",
+        [Parameter(Mandatory = $true)][object]$TargetCandidate
+    )
+    # Prompts the user before launching a newer Cubism version on a project pinned to an older version.
+    [System.Windows.Forms.Application]::EnableVisualStyles()
+    $width = 560
+    $actions = New-Object System.Collections.Generic.List[object]
+    if ($null -ne $PinnedCandidate) {
+        [void]$actions.Add([pscustomobject]@{ Key = "use-pinned"; Text = ($M.UpgradeUsePinnedButton -f $PinnedVersion) })
+    }
+    [void]$actions.Add([pscustomobject]@{ Key = "upgrade-and-update-pin"; Text = ($M.UpgradeAndUpdatePinButton -f $TargetCandidate.Version) })
+    [void]$actions.Add([pscustomobject]@{ Key = "upgrade-once"; Text = ($M.UpgradeOnceButton -f $TargetCandidate.Version) })
+    [void]$actions.Add([pscustomobject]@{ Key = "cancel"; Text = $M.CancelButton })
+
+    $height = 122 + ($actions.Count * 38) + 14
+    $form = New-Object System.Windows.Forms.Form
+    $formIcon = $null
+    $chosen = [ref]"cancel"
+    try {
+        $form.Text = $M.UpgradeWarningTitle
+        $form.ClientSize = New-Object System.Drawing.Size($width, $height)
+        $form.FormBorderStyle = [System.Windows.Forms.FormBorderStyle]::FixedDialog
+        $form.StartPosition = [System.Windows.Forms.FormStartPosition]::CenterScreen
+        $form.MaximizeBox = $false
+        $form.MinimizeBox = $false
+
+        $iconPath = Join-Path $turboismHome "turboism.ico"
+        if (Test-CubismNormalFile $iconPath) {
+            try {
+                $iconStream = [System.IO.File]::Open($iconPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+                try {
+                    $loadedIcon = New-Object System.Drawing.Icon($iconStream)
+                    try { $formIcon = $loadedIcon.Clone(); $form.Icon = $formIcon }
+                    finally { $loadedIcon.Dispose() }
+                }
+                finally { $iconStream.Dispose() }
+            }
+            catch { }
+        }
+
+        $bodyLabel = New-Object System.Windows.Forms.Label
+        $bodyLabel.Text = ($M.UpgradeWarningBody -f [System.IO.Path]::GetFileName($ProjectPath), $PinnedVersion, $TargetCandidate.Version)
+        $bodyLabel.Location = New-Object System.Drawing.Point(16, 16)
+        $bodyLabel.Size = New-Object System.Drawing.Size(($width - 32), 88)
+        $bodyLabel.ForeColor = [System.Drawing.Color]::DarkRed
+        $form.Controls.Add($bodyLabel)
+
+        $btnY = 114
+        foreach ($action in $actions) {
+            $btn = New-Object System.Windows.Forms.Button
+            $btn.Text = $action.Text
+            $btn.Tag = $action.Key
+            $btn.Location = New-Object System.Drawing.Point(16, $btnY)
+            $btn.Size = New-Object System.Drawing.Size(($width - 32), 30)
+            $btn.Add_Click({
+                param($sender, $eventArgs)
+                $chosen.Value = [string]$sender.Tag
+                $form.DialogResult = [System.Windows.Forms.DialogResult]::OK
+                $form.Close()
+            })
+            if ($action.Key -eq "cancel") {
+                $form.CancelButton = $btn
+            }
+            elseif ($action.Key -eq "use-pinned") {
+                $form.AcceptButton = $btn
+            }
+            $form.Controls.Add($btn)
+            $btnY += 38
+        }
+
+        [void]$form.ShowDialog()
+        return [string]$chosen.Value
+    }
+    finally {
+        $form.Dispose()
+        if ($null -ne $formIcon) { $formIcon.Dispose() }
+    }
+}
+
+function Resolve-CubismUpgradeDecision {
+    param(
+        [Parameter(Mandatory = $true)][string]$ProjectPath,
+        [Parameter(Mandatory = $true)][object]$TargetCandidate,
+        [Parameter(Mandatory = $true)][object]$PinResolution,
+        [bool]$GuiAvailable = $false
+    )
+    $pinnedVersion = if (-not [string]::IsNullOrWhiteSpace($PinResolution.PinnedVersion)) { $PinResolution.PinnedVersion } else { "unknown" }
+    if ($GuiAvailable) {
+        return (Show-TurboismUpgradeWarningDialog `
+            -ProjectPath $ProjectPath `
+            -PinnedCandidate $PinResolution.Candidate `
+            -PinnedVersion $pinnedVersion `
+            -TargetCandidate $TargetCandidate)
+    }
+    if (-not $NoGui -and (Test-TurboismInteractiveSession)) {
+        Write-Warning ($M.UpgradeWarningBody -f [System.IO.Path]::GetFileName($ProjectPath), $pinnedVersion, $TargetCandidate.Version)
+        $options = New-Object System.Collections.Generic.List[object]
+        if ($null -ne $PinResolution.Candidate) {
+            [void]$options.Add([pscustomobject]@{ Key = "use-pinned"; Label = ($M.UpgradeUsePinnedButton -f $pinnedVersion) })
+        }
+        [void]$options.Add([pscustomobject]@{ Key = "upgrade-and-update-pin"; Label = ($M.UpgradeAndUpdatePinButton -f $TargetCandidate.Version) })
+        [void]$options.Add([pscustomobject]@{ Key = "upgrade-once"; Label = ($M.UpgradeOnceButton -f $TargetCandidate.Version) })
+        [void]$options.Add([pscustomobject]@{ Key = "cancel"; Label = $M.CancelButton })
+        for ($i = 0; $i -lt $options.Count; $i++) {
+            Write-Host (("  {0}. {1}" -f ($i + 1), $options[$i].Label))
+        }
+        $answer = Read-Host ($M.UpgradeConsolePrompt -f $options.Count)
+        $number = 0
+        if ([int]::TryParse($answer, [ref]$number) -and $number -ge 1 -and $number -le $options.Count) {
+            return [string]$options[$number - 1].Key
+        }
+        return "cancel"
+    }
+    throw ($M.UpgradeBlockedNonInteractive -f $TargetCandidate.Version, $pinnedVersion, $ProjectPath)
 }
 
 Write-TurboismLauncherBanner
@@ -478,14 +737,74 @@ if (-not $SkipAutoDiscovery -and (Test-TurboismInteractiveSession)) {
     catch { }
 }
 
+function Get-ManagedSelectableCandidatesBestEffort {
+    $candidates = @()
+    try {
+        $state = Read-CubismInstallationState -StatePath $statePath
+        if (-not $state.Valid) { return @() }
+        foreach ($entry in @($state.Installations | Where-Object { $_.Selected })) {
+            $candidate = New-CubismInstallationCandidate -Root $entry.Root -Source "managed" -TurboismHome $turboismHome
+            if ($candidate.Selectable) { $candidates += $candidate }
+        }
+    }
+    catch { return @() }
+    return $candidates
+}
+
 function Resolve-SelectedCandidate {
+    param(
+        [string]$TargetProjectPath = "",
+        [object]$ProjectPins = $null
+    )
+    $guiAvailable = Test-TurboismGuiAvailable
     if (-not [string]::IsNullOrWhiteSpace($CubismRoot)) {
         $requested = $CubismRoot.Trim()
         if ([System.IO.Path]::GetExtension($requested) -ieq ".bat") { $requested = Split-Path -Parent $requested }
         $candidate = New-CubismInstallationCandidate -Root $requested -Source "explicit" -TurboismHome $turboismHome
         if (-not $candidate.Selectable) { throw ($M.RootInvalid -f $requested) }
+
+        if (-not [string]::IsNullOrWhiteSpace($TargetProjectPath) -and $null -ne $ProjectPins -and $ProjectPins.Valid) {
+            $managedCandidates = @(Get-ManagedSelectableCandidatesBestEffort)
+            $pinResolution = Resolve-CubismProjectVersionPin -ProjectPath $TargetProjectPath -Pins $ProjectPins -Candidates $managedCandidates
+            if (Test-CubismVersionUpgrade -TargetCandidate $candidate -PinResolution $pinResolution) {
+                $decision = Resolve-CubismUpgradeDecision `
+                    -ProjectPath $TargetProjectPath `
+                    -TargetCandidate $candidate `
+                    -PinResolution $pinResolution `
+                    -GuiAvailable:$guiAvailable
+                switch ($decision) {
+                    "use-pinned" {
+                        if ($null -ne $pinResolution.Candidate) { return $pinResolution.Candidate }
+                        Write-Host $M.LaunchCanceled
+                        return $null
+                    }
+                    "upgrade-and-update-pin" {
+                        if (-not $ProbeOnly) {
+                            try {
+                                Set-CubismProjectVersionPin `
+                                    -TurboismHome $turboismHome `
+                                    -TargetPath $pinResolution.MatchedPath `
+                                    -Scope $pinResolution.Scope `
+                                    -CubismRoot $candidate.CanonicalRoot `
+                                    -CubismVersion $candidate.Version
+                            }
+                            catch { }
+                        }
+                        return $candidate
+                    }
+                    "upgrade-once" {
+                        return $candidate
+                    }
+                    default {
+                        Write-Host $M.LaunchCanceled
+                        return $null
+                    }
+                }
+            }
+        }
         return $candidate
     }
+
     $state = Read-CubismInstallationState -StatePath $statePath
     if (-not $state.Valid) { throw (($M.StateInvalid -f $state.Error) + " " + ($M.StatePath -f $statePath)) }
 
@@ -503,10 +822,22 @@ function Resolve-SelectedCandidate {
     $ordered = @($selected | Sort-Object -Descending @{Expression={ if ($_.Version) { [version]$_.Version } else { [version]"0.0.0" } }}, @{Expression={ $_.CanonicalRoot.ToUpperInvariant() }})
     $preferences = Read-CubismLauncherPreferences -TurboismHome $turboismHome
     $remembered = Resolve-CubismRememberedCandidate -Candidates $ordered -Preferences $preferences
+    $pinResolution = if (-not [string]::IsNullOrWhiteSpace($TargetProjectPath)) {
+        Resolve-CubismProjectVersionPin -ProjectPath $TargetProjectPath -Pins $ProjectPins -Candidates $ordered
+    }
+    else { $null }
 
-    $guiAvailable = Test-TurboismGuiAvailable
     $forceShowUi = [bool]$ShowLauncher -or $script:PreviousStartupIncomplete -or ($guiAvailable -and (Test-TurboismShiftKeyHeld))
-    if ($null -ne $remembered -and $preferences.SkipUi -and -not $forceShowUi) {
+    if ($null -ne $pinResolution -and $pinResolution.Matched) {
+        if ($pinResolution.IsMissing) {
+            # Never silently fall back to a higher global version when a pinned version is missing.
+            $forceShowUi = $true
+        }
+        elseif ($preferences.SkipUi -and -not $forceShowUi) {
+            return $pinResolution.Candidate
+        }
+    }
+    elseif ($null -ne $remembered -and $preferences.SkipUi -and -not $forceShowUi) {
         return $remembered
     }
 
@@ -516,25 +847,88 @@ function Resolve-SelectedCandidate {
             -Preferences $preferences `
             -SyncResult $script:AutoDiscoveryResult `
             -InitialSafeMode:$script:EffectiveSafeMode `
-            -CrashRecovery:$script:PreviousStartupIncomplete
+            -CrashRecovery:$script:PreviousStartupIncomplete `
+            -TargetProjectPath $TargetProjectPath `
+            -PinResolution $pinResolution
         if ($null -eq $dialogOutcome) {
             Write-Host $M.LaunchCanceled
             return $null
         }
-        $script:EffectiveSafeMode = [bool]$dialogOutcome.SafeMode
-        try {
-            Write-CubismLauncherPreferences `
-                -TurboismHome $turboismHome `
-                -SelectedRoot $dialogOutcome.Candidate.CanonicalRoot `
-                -RememberSelection $dialogOutcome.RememberSelection `
-                -SkipUi $dialogOutcome.SkipUi `
-                -Variant $Variant
+        $chosenCandidate = $dialogOutcome.Candidate
+        $shouldWritePin = [bool]$dialogOutcome.PinForProject
+        $pinScope = [string]$dialogOutcome.PinScope
+        $pinTargetPath = if ($pinScope -eq "directory") { Split-Path -Parent $TargetProjectPath } else { $TargetProjectPath }
+        $updateGlobalPreferences = $true
+
+        if (-not [string]::IsNullOrWhiteSpace($TargetProjectPath) -and (Test-CubismVersionUpgrade -TargetCandidate $chosenCandidate -PinResolution $pinResolution)) {
+            $decision = Resolve-CubismUpgradeDecision `
+                -ProjectPath $TargetProjectPath `
+                -TargetCandidate $chosenCandidate `
+                -PinResolution $pinResolution `
+                -GuiAvailable:$true
+            switch ($decision) {
+                "use-pinned" {
+                    if ($null -eq $pinResolution.Candidate) {
+                        Write-Host $M.LaunchCanceled
+                        return $null
+                    }
+                    $chosenCandidate = $pinResolution.Candidate
+                    $shouldWritePin = $false
+                    $updateGlobalPreferences = $false
+                }
+                "upgrade-and-update-pin" {
+                    $shouldWritePin = $true
+                    if (-not $dialogOutcome.PinForProject) {
+                        $pinScope = $pinResolution.Scope
+                        $pinTargetPath = $pinResolution.MatchedPath
+                    }
+                }
+                "upgrade-once" {
+                    $shouldWritePin = $false
+                }
+                default {
+                    Write-Host $M.LaunchCanceled
+                    return $null
+                }
+            }
         }
-        catch { }
-        return $dialogOutcome.Candidate
+
+        $script:EffectiveSafeMode = [bool]$dialogOutcome.SafeMode
+        if ($updateGlobalPreferences) {
+            try {
+                Write-CubismLauncherPreferences `
+                    -TurboismHome $turboismHome `
+                    -SelectedRoot $chosenCandidate.CanonicalRoot `
+                    -RememberSelection $dialogOutcome.RememberSelection `
+                    -SkipUi $dialogOutcome.SkipUi `
+                    -Variant $Variant
+            }
+            catch { }
+        }
+        if ($shouldWritePin -and -not $ProbeOnly -and -not [string]::IsNullOrWhiteSpace($pinTargetPath)) {
+            try {
+                Set-CubismProjectVersionPin `
+                    -TurboismHome $turboismHome `
+                    -TargetPath $pinTargetPath `
+                    -Scope $pinScope `
+                    -CubismRoot $chosenCandidate.CanonicalRoot `
+                    -CubismVersion $chosenCandidate.Version
+            }
+            catch { }
+        }
+        return $chosenCandidate
     }
 
-    if ($selected.Count -eq 1) { return $selected[0] }
+    if ($null -ne $pinResolution -and $pinResolution.Matched -and $pinResolution.IsMissing) {
+        $missingVersionText = if (-not [string]::IsNullOrWhiteSpace($pinResolution.PinnedVersion)) { $pinResolution.PinnedVersion } else { "unknown" }
+        if ($NoGui -or -not (Test-TurboismInteractiveSession)) {
+            throw ($M.PinnedMissingNonInteractive -f $missingVersionText, $pinResolution.Entry.CubismRoot, $TargetProjectPath)
+        }
+        Write-Warning ($M.ProjectPinMissingNotice -f $missingVersionText, $pinResolution.Entry.CubismRoot)
+    }
+    elseif ($selected.Count -eq 1) {
+        return $selected[0]
+    }
 
     Write-Host $M.Multiple
     for ($index = 0; $index -lt $selected.Count; $index++) {
@@ -545,10 +939,53 @@ function Resolve-SelectedCandidate {
     if (-not [int]::TryParse($answer, [ref]$number) -or $number -lt 1 -or $number -gt $selected.Count) {
         throw $M.ChoiceInvalid
     }
-    return $selected[$number - 1]
+    $consoleChoice = $selected[$number - 1]
+    if (-not [string]::IsNullOrWhiteSpace($TargetProjectPath) -and (Test-CubismVersionUpgrade -TargetCandidate $consoleChoice -PinResolution $pinResolution)) {
+        $decision = Resolve-CubismUpgradeDecision `
+            -ProjectPath $TargetProjectPath `
+            -TargetCandidate $consoleChoice `
+            -PinResolution $pinResolution `
+            -GuiAvailable:$false
+        switch ($decision) {
+            "use-pinned" {
+                if ($null -ne $pinResolution.Candidate) { return $pinResolution.Candidate }
+                Write-Host $M.LaunchCanceled
+                return $null
+            }
+            "upgrade-and-update-pin" {
+                if (-not $ProbeOnly) {
+                    try {
+                        Set-CubismProjectVersionPin `
+                            -TurboismHome $turboismHome `
+                            -TargetPath $pinResolution.MatchedPath `
+                            -Scope $pinResolution.Scope `
+                            -CubismRoot $consoleChoice.CanonicalRoot `
+                            -CubismVersion $consoleChoice.Version
+                    }
+                    catch { }
+                }
+                return $consoleChoice
+            }
+            "upgrade-once" { return $consoleChoice }
+            default {
+                Write-Host $M.LaunchCanceled
+                return $null
+            }
+        }
+    }
+    return $consoleChoice
 }
 
-$cubism = Resolve-SelectedCandidate
+if (-not [string]::IsNullOrWhiteSpace($ProjectPath) -and -not (Test-Path -LiteralPath $ProjectPath)) {
+    throw ($M.ProjectMissing -f $ProjectPath)
+}
+$targetProjectPath = Resolve-CubismTargetProjectPath -ProjectPath $ProjectPath -CubismArguments $CubismArguments
+$projectVersionPins = if (-not [string]::IsNullOrWhiteSpace($targetProjectPath)) {
+    Read-CubismProjectVersionPins -TurboismHome $turboismHome
+}
+else { $null }
+
+$cubism = Resolve-SelectedCandidate -TargetProjectPath $targetProjectPath -ProjectPins $projectVersionPins
 if ($null -eq $cubism) { exit $script:LauncherCancelExitCode }
 if ($Variant -eq "d3d") {
     if ([string]::IsNullOrWhiteSpace($cubism.D3DBat)) { throw ($M.D3DMissing -f $cubism.CanonicalRoot) }
