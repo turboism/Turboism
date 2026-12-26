@@ -64,6 +64,7 @@ public final class NativeModelingGuideBridge {
     private static volatile ModelingGuideHostProfile profile;
     private static volatile RuntimeModelingGuideState state;
     private static volatile Object currentView;
+    private static volatile Object lastOwner;
     private static volatile boolean installed;
 
     private NativeModelingGuideBridge() {}
@@ -73,6 +74,7 @@ public final class NativeModelingGuideBridge {
         profile = hostProfile;
         state = guideState;
         currentView = null;
+        lastOwner = null;
         installed = true;
     }
 
@@ -83,6 +85,7 @@ public final class NativeModelingGuideBridge {
         profile = null;
         state = null;
         currentView = null;
+        lastOwner = null;
         if (previous != null) {
             previous.resetSession();
         }
@@ -93,6 +96,12 @@ public final class NativeModelingGuideBridge {
         return installed;
     }
 
+    /** Reports whether any model currently has an active guide angle override. */
+    public static boolean hasAngleOverrides() {
+        final RuntimeModelingGuideState currentState = state;
+        return installed && currentState != null && currentState.hasAngleOverrides();
+    }
+
     /** Records the modeling view initialized by the native draw implementation. */
     public static void contextAttached(final Object owner) {
         if (!installed || owner == null) {
@@ -101,6 +110,7 @@ public final class NativeModelingGuideBridge {
         try {
             final Object view = invoke(owner, OWNER_VIEW_GETTER);
             if (view != null) {
+                lastOwner = owner;
                 currentView = view;
                 updateContext(view);
             }
@@ -111,14 +121,23 @@ public final class NativeModelingGuideBridge {
 
     /** Refreshes the cached guide snapshot before each native guide render pass. */
     public static void beforeGuidePass(final Object owner) {
-        if (!installed || owner == null) {
+        final RuntimeModelingGuideState currentState = state;
+        if (!installed || currentState == null || owner == null) {
+            return;
+        }
+        final boolean ownerChanged = owner != lastOwner;
+        final boolean needsRefresh = currentState.hasListeners() || currentState.isConstraintEnabled();
+        if (!ownerChanged && !needsRefresh) {
             return;
         }
         try {
             final Object view = invoke(owner, OWNER_VIEW_GETTER);
             if (view != null) {
+                lastOwner = owner;
                 currentView = view;
-                updateContext(view);
+                if (needsRefresh) {
+                    updateContext(view);
+                }
             }
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             // Keep the previous snapshot; rendering still uses native behavior.
@@ -149,39 +168,43 @@ public final class NativeModelingGuideBridge {
         }
         boolean drawn = false;
         try {
-            if (installed && owner != null) {
+            final RuntimeModelingGuideState currentState = state;
+            if (installed && currentState != null && owner != null && currentState.hasAngleOverrides()) {
                 final Object view = invoke(owner, OWNER_VIEW_GETTER);
                 if (view != null) {
                     final String modelId = modelId(view);
-                    final GuideOrientation orientation = orientationOf(invoke(guide, GUIDE_TYPE_GETTER));
-                    final float position = floatValue(guide, GUIDE_POSITION_GETTER);
-                    final String currentGuideId = guideId(guide);
-                    final float angle = angleFor(modelId, currentGuideId, orientation);
-                    final boolean rotated = modelId != null
-                            && !sameAngle(angle, ModelingGuideGeometry.defaultAngleDegrees(orientation));
-                    if (rotated) {
-                        final float[] canvas = canvasSize(view);
-                        final Point[] bounds = viewportBounds(view);
-                        if (canvas != null && bounds != null) {
-                            final Line line =
-                                    ModelingGuideGeometry.line(orientation, position, angle, canvas[0], canvas[1]);
-                            final ModelingGuideGeometry.Segment segment =
-                                    ModelingGuideGeometry.covering(line, bounds[0], bounds[1]);
-                            final Object rotatedStart = newVector(
-                                    start, segment.start().x(), segment.start().y());
-                            final Object rotatedEnd = newVector(
-                                    start, segment.end().x(), segment.end().y());
-                            drawLine(
-                                    drawer,
-                                    rotatedStart,
-                                    rotatedEnd,
-                                    color,
-                                    width,
-                                    depth,
-                                    flags,
-                                    defaults,
-                                    DRAW_LINE_METHOD);
-                            drawn = true;
+                    if (modelId != null && currentState.hasAngleOverridesForModel(modelId)) {
+                        final GuideOrientation orientation = orientationOf(invoke(guide, GUIDE_TYPE_GETTER));
+                        final float position = floatValue(guide, GUIDE_POSITION_GETTER);
+                        final String currentGuideId = guideId(guide);
+                        final float baseAngle = ModelingGuideGeometry.defaultAngleDegrees(orientation);
+                        final float angle = currentState.angleOverrideOrDefault(modelId, currentGuideId, baseAngle);
+                        if (!sameAngle(angle, baseAngle)) {
+                            final float[] canvas = canvasSize(view);
+                            final Point[] bounds = viewportBounds(view);
+                            if (canvas != null && bounds != null) {
+                                final Line line =
+                                        ModelingGuideGeometry.line(orientation, position, angle, canvas[0], canvas[1]);
+                                final ModelingGuideGeometry.Segment segment =
+                                        ModelingGuideGeometry.covering(line, bounds[0], bounds[1]);
+                                final Object rotatedStart = newVector(
+                                        start,
+                                        segment.start().x(),
+                                        segment.start().y());
+                                final Object rotatedEnd = newVector(
+                                        start, segment.end().x(), segment.end().y());
+                                drawLine(
+                                        drawer,
+                                        rotatedStart,
+                                        rotatedEnd,
+                                        color,
+                                        width,
+                                        depth,
+                                        flags,
+                                        defaults,
+                                        DRAW_LINE_METHOD);
+                                drawn = true;
+                            }
                         }
                     }
                 }
@@ -207,7 +230,8 @@ public final class NativeModelingGuideBridge {
                 || currentState == null
                 || selectionMode
                 || actionPack == null
-                || point == null) {
+                || point == null
+                || !currentState.hasAngleOverrides()) {
             return false;
         }
         try {
@@ -221,7 +245,7 @@ public final class NativeModelingGuideBridge {
                 return false;
             }
             final String modelId = modelId(view);
-            if (modelId == null) {
+            if (modelId == null || !currentState.hasAngleOverridesForModel(modelId)) {
                 return false;
             }
             final List<HostGuide> guides = readGuides(view);
@@ -244,7 +268,7 @@ public final class NativeModelingGuideBridge {
             for (final HostGuide guide : guides) {
                 final float baseAngle = ModelingGuideGeometry.defaultAngleDegrees(guide.orientation());
                 final float angle = ModelingGuide.normalizeAngleDegrees(
-                        currentState.angleOverride(modelId, guide.id()).orElse(baseAngle));
+                        currentState.angleOverrideOrDefault(modelId, guide.id(), baseAngle));
                 final boolean rotated = !sameAngle(angle, baseAngle);
                 final Line line =
                         ModelingGuideGeometry.line(guide.orientation(), guide.position(), angle, canvas[0], canvas[1]);
@@ -490,15 +514,6 @@ public final class NativeModelingGuideBridge {
             new Point(coordinate(topLeft, VECTOR_X_GETTER), coordinate(topLeft, VECTOR_Y_GETTER)),
             new Point(coordinate(bottomRight, VECTOR_X_GETTER), coordinate(bottomRight, VECTOR_Y_GETTER))
         };
-    }
-
-    private static float angleFor(final String modelId, final String guideId, final GuideOrientation orientation) {
-        final RuntimeModelingGuideState currentState = state;
-        final float base = ModelingGuideGeometry.defaultAngleDegrees(orientation);
-        if (currentState == null || modelId == null) {
-            return base;
-        }
-        return currentState.angleOverride(modelId, guideId).orElse(base);
     }
 
     private static boolean sameAngle(final float first, final float second) {

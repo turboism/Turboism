@@ -2,9 +2,13 @@ package dev.turboism.adapter.cubism.guide;
 
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Constructor;
+import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.util.Optional;
@@ -19,9 +23,41 @@ final class NativeModelingGuideReflectionOps {
     private static final String GUIDE_GUID_GETTER = hostSymbol("modelingGuide.guideGuidGetter");
     private static final String GUIDE_GUID_VALUE_METHOD = hostSymbol("modelingGuide.guideGuidValueMethod");
     private static final String DRAWER_CLASS = hostSymbol("modelingGuide.drawerClass");
+    private static final String DRAW_LINE_METHOD = hostSymbol("modelingGuide.drawLineMethod");
 
     private static final int DRAW_LINE_ARGUMENT_COUNT = 8;
-    private static final ConcurrentHashMap<DrawKey, Optional<Method>> DRAW_METHODS = new ConcurrentHashMap<>();
+    private static final Object[] EMPTY_ARGS = new Object[0];
+    private static final MethodType ZERO_ARG_TYPE = MethodType.methodType(Object.class, Object.class);
+    private static final MethodType FLOAT_GETTER_TYPE = MethodType.methodType(float.class, Object.class);
+    private static final MethodType DRAW_LINE_TYPE = MethodType.methodType(
+            void.class,
+            Object.class,
+            Object.class,
+            Object.class,
+            Object.class,
+            float.class,
+            float.class,
+            int.class,
+            Object.class);
+
+    private static final ConcurrentHashMap<Class<?>, Optional<MethodHandle>> DRAW_LINE_HANDLES =
+            new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<DrawKey, Optional<MethodHandle>> NAMED_DRAW_HANDLES =
+            new ConcurrentHashMap<>();
+    private static final ClassValue<ConcurrentHashMap<String, Optional<MethodHandle>>> ZERO_ARG_HANDLES =
+            new ClassValue<>() {
+                @Override
+                protected ConcurrentHashMap<String, Optional<MethodHandle>> computeValue(final Class<?> type) {
+                    return new ConcurrentHashMap<>();
+                }
+            };
+    private static final ClassValue<ConcurrentHashMap<String, Optional<MethodHandle>>> FLOAT_GETTER_HANDLES =
+            new ClassValue<>() {
+                @Override
+                protected ConcurrentHashMap<String, Optional<MethodHandle>> computeValue(final Class<?> type) {
+                    return new ConcurrentHashMap<>();
+                }
+            };
     private static final ConcurrentHashMap<Class<?>, Optional<Constructor<?>>> VECTOR_CONSTRUCTORS =
             new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<ClassLoader, Optional<Constructor<?>>> POINT_CONSTRUCTORS =
@@ -32,6 +68,30 @@ final class NativeModelingGuideReflectionOps {
     private record DrawKey(Class<?> drawerType, String methodName) {}
 
     private NativeModelingGuideReflectionOps() {}
+
+    static Object invoke(final Object target, final String name) throws ReflectiveOperationException {
+        if (target == null) {
+            throw new NoSuchMethodException(name);
+        }
+        final Class<?> type = target.getClass();
+        final ConcurrentHashMap<String, Optional<MethodHandle>> byName = ZERO_ARG_HANDLES.get(type);
+        Optional<MethodHandle> cached = byName.get(name);
+        if (cached == null) {
+            cached = byName.computeIfAbsent(name, key -> resolveZeroArgHandle(type, key));
+        }
+        if (cached.isPresent()) {
+            try {
+                return cached.get().invokeExact(target);
+            } catch (ReflectiveOperationException | RuntimeException failure) {
+                throw failure;
+            } catch (Error error) {
+                throw error;
+            } catch (Throwable failure) {
+                throw new InvocationTargetException(failure);
+            }
+        }
+        return invoke(target, name, EMPTY_ARGS);
+    }
 
     static Object invoke(final Object target, final String name, final Object... arguments)
             throws ReflectiveOperationException {
@@ -49,11 +109,31 @@ final class NativeModelingGuideReflectionOps {
     }
 
     static float floatValue(final Object target, final String name) throws ReflectiveOperationException {
+        if (target == null) {
+            throw new NoSuchMethodException(name);
+        }
+        final Class<?> type = target.getClass();
+        final ConcurrentHashMap<String, Optional<MethodHandle>> byName = FLOAT_GETTER_HANDLES.get(type);
+        Optional<MethodHandle> cached = byName.get(name);
+        if (cached == null) {
+            cached = byName.computeIfAbsent(name, key -> resolveFloatGetterHandle(type, key));
+        }
+        if (cached.isPresent()) {
+            try {
+                return (float) cached.get().invokeExact(target);
+            } catch (ReflectiveOperationException | RuntimeException failure) {
+                throw failure;
+            } catch (Error error) {
+                throw error;
+            } catch (Throwable failure) {
+                throw new InvocationTargetException(failure);
+            }
+        }
         return ((Number) invoke(target, name)).floatValue();
     }
 
     static float coordinate(final Object point, final String getter) throws ReflectiveOperationException {
-        return ((Number) invoke(point, getter)).floatValue();
+        return floatValue(point, getter);
     }
 
     static String text(final Object target, final String name) throws ReflectiveOperationException {
@@ -132,25 +212,73 @@ final class NativeModelingGuideReflectionOps {
         if (drawer == null || start == null || end == null) {
             throw new NoSuchMethodException(methodName);
         }
-        final Method method = DRAW_METHODS
-                .computeIfAbsent(new DrawKey(drawer.getClass(), methodName), key -> resolveDrawMethod(key))
-                .orElseThrow(() -> new NoSuchMethodException(drawer.getClass().getName() + "#" + methodName));
-        method.invoke(null, drawer, start, end, color, width, depth, flags, defaults);
+        final Class<?> drawerType = drawer.getClass();
+        final MethodHandle handle = resolveDrawHandleCached(drawerType, methodName)
+                .orElseThrow(() -> new NoSuchMethodException(drawerType.getName() + "#" + methodName));
+        try {
+            handle.invokeExact(drawer, start, end, color, width, depth, flags, defaults);
+        } catch (ReflectiveOperationException | RuntimeException failure) {
+            throw failure;
+        } catch (Error error) {
+            throw error;
+        } catch (Throwable failure) {
+            throw new InvocationTargetException(failure);
+        }
     }
 
-    private static Optional<Method> resolveDrawMethod(final DrawKey key) {
-        if (!DRAWER_CLASS.equals(key.drawerType().getName().replace('.', '/'))) {
+    private static Optional<MethodHandle> resolveDrawHandleCached(final Class<?> drawerType, final String methodName) {
+        if (DRAW_LINE_METHOD.equals(methodName)) {
+            final Optional<MethodHandle> cached = DRAW_LINE_HANDLES.get(drawerType);
+            if (cached != null) {
+                return cached;
+            }
+            return DRAW_LINE_HANDLES.computeIfAbsent(drawerType, type -> resolveDrawHandle(type, DRAW_LINE_METHOD));
+        }
+        return NAMED_DRAW_HANDLES.computeIfAbsent(
+                new DrawKey(drawerType, methodName), key -> resolveDrawHandle(key.drawerType(), key.methodName()));
+    }
+
+    private static Optional<MethodHandle> resolveZeroArgHandle(final Class<?> type, final String name) {
+        for (final Method candidate : MethodHandleCache.overloads(type, name, 0)) {
+            if (Modifier.isStatic(candidate.getModifiers())) {
+                continue;
+            }
+            try {
+                return Optional.of(HostHandles.virtual(candidate, ZERO_ARG_TYPE));
+            } catch (HostHandles.HostMemberRefused ignored) {
+                // Try the next overload or fall back to reflective invocation.
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<MethodHandle> resolveFloatGetterHandle(final Class<?> type, final String name) {
+        for (final Method candidate : MethodHandleCache.overloads(type, name, 0)) {
+            if (Modifier.isStatic(candidate.getModifiers()) || candidate.getReturnType() != float.class) {
+                continue;
+            }
+            try {
+                return Optional.of(HostHandles.virtual(candidate, FLOAT_GETTER_TYPE));
+            } catch (HostHandles.HostMemberRefused ignored) {
+                // Fall back to the boxed Number path.
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<MethodHandle> resolveDrawHandle(final Class<?> drawerType, final String methodName) {
+        if (!DRAWER_CLASS.equals(drawerType.getName().replace('.', '/'))) {
             return Optional.empty();
         }
+        final String vectorName = VECTOR_CLASS.replace('/', '.');
+        final String colorName = COLOR_CLASS.replace('/', '.');
         for (final Method candidate :
-                MethodHandleCache.declaredOverloads(key.drawerType(), key.methodName(), DRAW_LINE_ARGUMENT_COUNT)) {
+                MethodHandleCache.declaredOverloads(drawerType, methodName, DRAW_LINE_ARGUMENT_COUNT)) {
             if (!Modifier.isStatic(candidate.getModifiers())) {
                 continue;
             }
             final Class<?>[] parameters = candidate.getParameterTypes();
-            final String vectorName = VECTOR_CLASS.replace('/', '.');
-            final String colorName = COLOR_CLASS.replace('/', '.');
-            if (parameters[0].isAssignableFrom(key.drawerType())
+            if (parameters[0].isAssignableFrom(drawerType)
                     && parameters[1].getName().equals(vectorName)
                     && parameters[2].getName().equals(vectorName)
                     && parameters[3].getName().equals(colorName)
@@ -158,9 +286,8 @@ final class NativeModelingGuideReflectionOps {
                     && parameters[5] == float.class
                     && parameters[6] == int.class) {
                 try {
-                    ReflectAccess.open(candidate);
-                    return Optional.of(candidate);
-                } catch (RuntimeException ignored) {
+                    return Optional.of(HostHandles.unreflect(candidate).asType(DRAW_LINE_TYPE));
+                } catch (HostHandles.HostMemberRefused | RuntimeException ignored) {
                     return Optional.empty();
                 }
             }
