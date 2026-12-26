@@ -1480,6 +1480,15 @@ final class BackupPluginTest {
 
         assertTrue(restoreResult.success(), "restoreRemoteBackup must succeed: " + restoreResult.message());
         assertEquals("miku_rig_02-copy-1.cmo3", restoreResult.savedFileName());
+        assertEquals(restoredDir.toAbsolutePath().normalize().toString(), restoreResult.savedDirectory());
+        assertTrue(
+                restoreResult.message().contains("miku_rig_02-copy-1.cmo3"),
+                "restore message must contain saved filename: " + restoreResult.message());
+        assertTrue(
+                restoreResult
+                        .message()
+                        .contains(restoredDir.toAbsolutePath().normalize().toString()),
+                "restore message must contain saved directory path: " + restoreResult.message());
         assertEquals(
                 "existing-do-not-overwrite",
                 java.nio.file.Files.readString(restoredDir.resolve("miku_rig_02.cmo3")),
@@ -1498,6 +1507,65 @@ final class BackupPluginTest {
                         dev.turboism.sdk.storage.StorageRoot.DATA, "restored")),
                 ui.openedDirectories,
                 "restoreRemoteBackup must open the restored directory via UiHostCapabilityService.openDirectory");
+    }
+
+    @Test
+    void openRestoredDirectoryInvokesHostCapabilityAndFallsBackWithPathWhenUnavailable() throws Exception {
+        final SettingsHost ui = new SettingsHost();
+        final FakeContext context = new FakeContext(null, ui);
+        context.pluginDataDir = java.nio.file.Files.createTempDirectory("webdav-open-dir-");
+        final BackupPlugin plugin =
+                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        plugins.add(plugin);
+        plugin.init(context);
+        plugin.enable();
+
+        final java.nio.file.Path restoredDir = context.paths().dataDir().resolve("restored");
+        final String expectedPath = restoredDir.toAbsolutePath().normalize().toString();
+
+        final var okResult = plugin.openRestoredDirectory();
+        assertTrue(okResult.success(), "openRestoredDirectory should succeed when host supports openDirectory");
+        assertEquals(expectedPath, okResult.directoryPath());
+        assertTrue(java.nio.file.Files.isDirectory(restoredDir), "restored directory should be created if missing");
+        assertEquals(
+                List.of(new dev.turboism.sdk.storage.StoragePath(
+                        dev.turboism.sdk.storage.StorageRoot.DATA, "restored")),
+                ui.openedDirectories);
+
+        // Now verify unavailable host falls back with localized path guidance.
+        final dev.turboism.test.ui.RecordingUiHost failingUi = new dev.turboism.test.ui.RecordingUiHost() {
+            @Override
+            public dev.turboism.sdk.plugin.Registration contributeSettings(
+                    final dev.turboism.sdk.ui.settings.SettingsContribution contribution) {
+                return () -> {};
+            }
+
+            @Override
+            public void openDirectory(final dev.turboism.sdk.storage.StoragePath directory) {
+                throw new UnsupportedOperationException("no desktop environment");
+            }
+        };
+        final FakeContext failingContext = new FakeContext(null, failingUi);
+        failingContext.pluginDataDir = java.nio.file.Files.createTempDirectory("webdav-open-dir-fail-");
+        final BackupPlugin failingPlugin =
+                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        plugins.add(failingPlugin);
+        failingPlugin.init(failingContext);
+        failingPlugin.enable();
+
+        final String failingExpectedPath = failingContext
+                .paths()
+                .dataDir()
+                .resolve("restored")
+                .toAbsolutePath()
+                .normalize()
+                .toString();
+        final var failResult = failingPlugin.openRestoredDirectory();
+        assertFalse(failResult.success(), "openRestoredDirectory must report failure when host throws");
+        assertEquals(failingExpectedPath, failResult.directoryPath());
+        assertTrue(
+                failResult.message().contains(failingExpectedPath),
+                "fallback message must include directory path: " + failResult.message());
     }
 
     /** Live threads owned by plugin worker executors. */
