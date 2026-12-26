@@ -158,10 +158,11 @@ final class AnimationMethodEmitters {
     private AnimationMethodEmitters() {}
 
     /** Emits active-gate check targeting {@code fallback} when disabled or unbridged. */
-    static void emitActiveGate(final MethodVisitor mv, final Label fallback) {
+    static void emitActiveGate(final MethodVisitor mv, final int classVersion, final Label fallback) {
         final Label popAndFallback = new Label();
         final Label active = new Label();
-        SlotBridgeEmitter.emitPredicateConsult(mv, AnimationAccelerationBridge.ACTIVE_PROPERTY, popAndFallback);
+        SlotBridgeEmitter.emitPredicateConsult(
+                mv, classVersion, AnimationAccelerationBridge.ACTIVE_PROPERTY, popAndFallback);
         mv.visitVarInsn(Opcodes.ALOAD, 0);
         SlotBridgeEmitter.emitTest(mv);
         mv.visitJumpInsn(Opcodes.IFNE, active);
@@ -173,11 +174,12 @@ final class AnimationMethodEmitters {
     }
 
     /** Emits guarded {@link MethodHandle} invocation returning a {@code String} with fallback label. */
-    static void emitSubframeFastPath(final MethodVisitor mv, final boolean negateNegative, final Label fallback) {
+    static void emitSubframeFastPath(
+            final MethodVisitor mv, final int classVersion, final boolean negateNegative, final Label fallback) {
         final Label popAndFallback = new Label();
-        emitActiveGate(mv, fallback);
+        emitActiveGate(mv, classVersion, fallback);
         SlotBridgeEmitter.emitMethodHandleConsult(
-                mv, AnimationAccelerationBridge.SUBFRAME_FORMAT_PROPERTY, popAndFallback);
+                mv, classVersion, AnimationAccelerationBridge.SUBFRAME_FORMAT_PROPERTY, popAndFallback);
         mv.visitVarInsn(Opcodes.ALOAD, 0);
         mv.visitVarInsn(Opcodes.ILOAD, 1);
         mv.visitMethodInsn(
@@ -197,14 +199,16 @@ final class AnimationMethodEmitters {
     }
 
     /** Emits fast path replacing {@code DecimalFormat.format(D)} using thread-local cache. */
-    static void emitDecimalFormatCall(final MethodVisitor mv, final int tmpDfLocal, final int tmpDoubleLocal) {
+    static void emitDecimalFormatCall(
+            final MethodVisitor mv, final int classVersion, final int tmpDfLocal, final int tmpDoubleLocal) {
         final Label fallback = new Label();
         final Label popFallback = new Label();
         final Label done = new Label();
         mv.visitVarInsn(Opcodes.DSTORE, tmpDoubleLocal);
         mv.visitVarInsn(Opcodes.ASTORE, tmpDfLocal);
-        emitActiveGate(mv, fallback);
-        SlotBridgeEmitter.emitMethodHandleConsult(mv, AnimationAccelerationBridge.DECIMAL_FORMAT_PROPERTY, popFallback);
+        emitActiveGate(mv, classVersion, fallback);
+        SlotBridgeEmitter.emitMethodHandleConsult(
+                mv, classVersion, AnimationAccelerationBridge.DECIMAL_FORMAT_PROPERTY, popFallback);
         mv.visitVarInsn(Opcodes.ALOAD, tmpDfLocal);
         mv.visitVarInsn(Opcodes.DLOAD, tmpDoubleLocal);
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, METHOD_HANDLE_OWNER, INVOKE_EXACT, DECIMAL_MH_DESC, false);
@@ -222,6 +226,7 @@ final class AnimationMethodEmitters {
     /** Emits fast path for timeline status bar timecode + zero-padded frame formatting. */
     static void emitTimelineStatusTimecodeFastPath(
             final MethodVisitor mv,
+            final int classVersion,
             final UtilsTimecodeShape shape,
             final DynamicLocalAllocator locals,
             final Label fallback) {
@@ -239,10 +244,12 @@ final class AnimationMethodEmitters {
         final int locTimeStr = locals.allocateRef();
         final int locFrameStr = locals.allocateRef();
 
-        emitActiveGate(mv, fallback);
-        SlotBridgeEmitter.emitMethodHandleConsult(mv, AnimationAccelerationBridge.TIMECODE_PREFIX_PROPERTY, popTc);
+        emitActiveGate(mv, classVersion, fallback);
+        SlotBridgeEmitter.emitMethodHandleConsult(
+                mv, classVersion, AnimationAccelerationBridge.TIMECODE_PREFIX_PROPERTY, popTc);
         mv.visitVarInsn(Opcodes.ASTORE, locTcHandle);
-        SlotBridgeEmitter.emitMethodHandleConsult(mv, AnimationAccelerationBridge.FRAME_PAD_PROPERTY, popPad);
+        SlotBridgeEmitter.emitMethodHandleConsult(
+                mv, classVersion, AnimationAccelerationBridge.FRAME_PAD_PROPERTY, popPad);
         mv.visitVarInsn(Opcodes.ASTORE, locPadHandle);
 
         mv.visitVarInsn(Opcodes.ALOAD, 0);
@@ -361,6 +368,7 @@ final class AnimationMethodEmitters {
     /** Emits indexed {@code CArrayList} loop replacing iterator allocation in {@code CMvTrack_Group_Instance}. */
     static void emitGroupIndexedLoop(
             final MethodVisitor mv,
+            final int classVersion,
             final AnimationAccelerationTarget target,
             final boolean forFa,
             final DynamicLocalAllocator locals,
@@ -374,7 +382,7 @@ final class AnimationMethodEmitters {
         final Label nextItem = new Label();
 
         mv.visitVarInsn(Opcodes.ASTORE, locList);
-        emitActiveGate(mv, fallback);
+        emitActiveGate(mv, classVersion, fallback);
 
         mv.visitInsn(Opcodes.ICONST_0);
         mv.visitVarInsn(Opcodes.ISTORE, locIdx);
@@ -515,6 +523,7 @@ final class AnimationMethodEmitters {
     /** Emits binary-searched horizontal viewport culling for {@code GraphEditor.drawCurve}. */
     static void emitGraphCurveCulledFastPath(
             final MethodVisitor mv,
+            final int classVersion,
             final AnimationAccelerationTarget target,
             final GraphDrawCurveShape shape,
             final BytecodeContractTable.MethodContract drawCurveContract,
@@ -791,6 +800,7 @@ final class AnimationMethodEmitters {
 
         emitDrawVisibleDot(
                 mv,
+                classVersion,
                 host,
                 shape,
                 locIdx,
@@ -1531,6 +1541,7 @@ final class AnimationMethodEmitters {
 
     private static void emitDrawVisibleDot(
             final MethodVisitor mv,
+            final int classVersion,
             final DrawCurveHostSlots host,
             final GraphDrawCurveShape shape,
             final int locIdx,
@@ -1768,7 +1779,7 @@ final class AnimationMethodEmitters {
                 AnimationAccelerationTarget.GRAPH_DECIMAL_FORMAT_FIELD,
                 "L" + DECIMAL_FORMAT_OWNER + ";");
         mv.visitVarInsn(Opcodes.DLOAD, locDispVal);
-        emitDecimalFormatCall(mv, locDfTmp, locDfValTmp);
+        emitDecimalFormatCall(mv, classVersion, locDfTmp, locDfValTmp);
         mv.visitVarInsn(Opcodes.ASTORE, locFmtStr);
 
         mv.visitLdcInsn(EMPTY_STRING);
@@ -1837,16 +1848,19 @@ final class AnimationMethodEmitters {
      * Replaces {@code "-0:" + sub} string concatenation inside {@code HeaderRowEditPanel.paint_exe}.
      *
      * @param mv downstream method visitor
+     * @param classVersion classfile version reported to {@link org.objectweb.asm.ClassVisitor#visit}
      * @param strLocal temp slot holding the sub-frame string
      * @param origFallback runnable emitting original invokedynamic instruction on fallback
      */
-    static void emitRulerNegZeroConcat(final MethodVisitor mv, final int strLocal, final Runnable origFallback) {
+    static void emitRulerNegZeroConcat(
+            final MethodVisitor mv, final int classVersion, final int strLocal, final Runnable origFallback) {
         final Label fallback = new Label();
         final Label popFallback = new Label();
         final Label done = new Label();
         mv.visitVarInsn(Opcodes.ASTORE, strLocal);
-        emitActiveGate(mv, fallback);
-        SlotBridgeEmitter.emitMethodHandleConsult(mv, AnimationAccelerationBridge.RULER_TIMECODE_PROPERTY, popFallback);
+        emitActiveGate(mv, classVersion, fallback);
+        SlotBridgeEmitter.emitMethodHandleConsult(
+                mv, classVersion, AnimationAccelerationBridge.RULER_TIMECODE_PROPERTY, popFallback);
         mv.visitInsn(Opcodes.ICONST_M1);
         mv.visitInsn(Opcodes.ICONST_0);
         mv.visitInsn(Opcodes.ICONST_1);
@@ -1865,19 +1879,25 @@ final class AnimationMethodEmitters {
      * Replaces {@code sec + ":" + sub} string concatenation inside {@code HeaderRowEditPanel.paint_exe}.
      *
      * @param mv downstream method visitor
+     * @param classVersion classfile version reported to {@link org.objectweb.asm.ClassVisitor#visit}
      * @param secLocal temp slot holding display seconds
      * @param strLocal temp slot holding sub-frame string
      * @param origFallback runnable emitting original invokedynamic instruction on fallback
      */
     static void emitRulerSecSubConcat(
-            final MethodVisitor mv, final int secLocal, final int strLocal, final Runnable origFallback) {
+            final MethodVisitor mv,
+            final int classVersion,
+            final int secLocal,
+            final int strLocal,
+            final Runnable origFallback) {
         final Label fallback = new Label();
         final Label popFallback = new Label();
         final Label done = new Label();
         mv.visitVarInsn(Opcodes.ASTORE, strLocal);
         mv.visitVarInsn(Opcodes.ISTORE, secLocal);
-        emitActiveGate(mv, fallback);
-        SlotBridgeEmitter.emitMethodHandleConsult(mv, AnimationAccelerationBridge.RULER_TIMECODE_PROPERTY, popFallback);
+        emitActiveGate(mv, classVersion, fallback);
+        SlotBridgeEmitter.emitMethodHandleConsult(
+                mv, classVersion, AnimationAccelerationBridge.RULER_TIMECODE_PROPERTY, popFallback);
         mv.visitInsn(Opcodes.ICONST_0);
         mv.visitVarInsn(Opcodes.ILOAD, secLocal);
         mv.visitInsn(Opcodes.ICONST_0);
@@ -1897,16 +1917,19 @@ final class AnimationMethodEmitters {
      * Replaces integer display-frame stringification inside {@code HeaderRowEditPanel.paint_exe}.
      *
      * @param mv downstream method visitor
+     * @param classVersion classfile version reported to {@link org.objectweb.asm.ClassVisitor#visit}
      * @param frameLocal temp slot holding display frame number
      * @param origFallback runnable emitting original invokedynamic instruction on fallback
      */
-    static void emitRulerFrameConcat(final MethodVisitor mv, final int frameLocal, final Runnable origFallback) {
+    static void emitRulerFrameConcat(
+            final MethodVisitor mv, final int classVersion, final int frameLocal, final Runnable origFallback) {
         final Label fallback = new Label();
         final Label popFallback = new Label();
         final Label done = new Label();
         mv.visitVarInsn(Opcodes.ISTORE, frameLocal);
-        emitActiveGate(mv, fallback);
-        SlotBridgeEmitter.emitMethodHandleConsult(mv, AnimationAccelerationBridge.RULER_FRAME_PROPERTY, popFallback);
+        emitActiveGate(mv, classVersion, fallback);
+        SlotBridgeEmitter.emitMethodHandleConsult(
+                mv, classVersion, AnimationAccelerationBridge.RULER_FRAME_PROPERTY, popFallback);
         mv.visitVarInsn(Opcodes.ILOAD, frameLocal);
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, METHOD_HANDLE_OWNER, INVOKE_EXACT, RULER_FRAME_MH_DESC, false);
         mv.visitJumpInsn(Opcodes.GOTO, done);

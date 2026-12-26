@@ -36,9 +36,15 @@ private val productionDependencyConfigurations =
         "compileOnly",
         "compileOnlyApi",
         "implementation",
+        "pluginShared",
         "runtimeOnly",
         "annotationProcessor",
     )
+
+private fun isSharedPluginLibrary(path: String): Boolean = path.startsWith(":plugins:shared:")
+
+private fun isDeployablePlugin(path: String): Boolean =
+    path.startsWith(":plugins:") && path != ":plugins:shared" && !isSharedPluginLibrary(path)
 
 tasks.register("checkModuleBoundaries") {
     group = "verification"
@@ -666,7 +672,35 @@ private fun checkProjectDependencies(subproject: Project, state: BoundaryState) 
         subproject.path == ":runtime" -> {
             checkRuntimePluginDependencies(subproject, config, state)
         }
-        subproject.path.startsWith(":plugins:") -> {
+        subproject.path == ":plugins:shared" -> {
+            checkDeclaredBoundaryDependencies(
+                subproject,
+                emptySet(),
+                "Plugin-shared container",
+                state,
+            )
+            checkResolvedBoundaryComponents(
+                config,
+                subproject,
+                setOf(subproject.path),
+                state,
+            )
+        }
+        isSharedPluginLibrary(subproject.path) -> {
+            checkDeclaredBoundaryDependencies(
+                subproject,
+                setOf(":sdk"),
+                "Shared plugin library",
+                state,
+            )
+            checkResolvedBoundaryComponents(
+                config,
+                subproject,
+                setOf(subproject.path, ":sdk"),
+                state,
+            )
+        }
+        isDeployablePlugin(subproject.path) -> {
             checkDeclaredBoundaryDependencies(
                 subproject,
                 setOf(":sdk", ":event-processor"),
@@ -678,6 +712,7 @@ private fun checkProjectDependencies(subproject: Project, state: BoundaryState) 
                 subproject,
                 setOf(subproject.path, ":sdk"),
                 state,
+                allowSharedPluginLibraries = true,
             )
         }
     }
@@ -756,9 +791,14 @@ private fun checkDeclaredBoundaryDependencies(
                         ownerLabel == "Plugin" &&
                             configuration.name == "annotationProcessor" &&
                             path == ":event-processor"
+                    val admittedSharedLibrary =
+                        ownerLabel == "Plugin" &&
+                            configuration.name == "pluginShared" &&
+                            isSharedPluginLibrary(path)
                     val admitted =
-                        path in allowedProjectPaths &&
-                            (path != ":event-processor" || admittedProcessor)
+                        admittedSharedLibrary ||
+                            (path in allowedProjectPaths &&
+                                (path != ":event-processor" || admittedProcessor))
                     if (!admitted) {
                         state.reject(
                             "$ownerLabel ${project.path} may not depend on project component $path " +
@@ -786,13 +826,17 @@ private fun checkResolvedBoundaryComponents(
     project: Project,
     allowedProjectPaths: Set<String>,
     state: BoundaryState,
+    allowSharedPluginLibraries: Boolean = false,
 ) {
     if (state.failed) return
     try {
         configuration.incoming.resolutionResult.allComponents.forEach { component ->
             val id = component.id
             if (id is ProjectComponentIdentifier) {
-                if (id.projectPath !in allowedProjectPaths) {
+                val admitted =
+                    id.projectPath in allowedProjectPaths ||
+                        (allowSharedPluginLibraries && isSharedPluginLibrary(id.projectPath))
+                if (!admitted) {
                     state.reject(
                         "${project.path} resolved forbidden project component ${id.projectPath}"
                     )
@@ -1643,8 +1687,7 @@ private val pluginBoundaryAllowedRoots =
         "plugin", // the plugin's own dev.turboism.plugin.* classes
     )
 
-private val pluginBoundaryProjects =
-    rootProject.subprojects.filter { it.path.startsWith(":plugins:") }
+private val pluginBoundaryProjects = rootProject.subprojects.filter { isDeployablePlugin(it.path) }
 
 /**
  * Per-plugin boundary extras, kept as data inside this single mechanism the same way
@@ -1761,11 +1804,16 @@ private fun checkPluginDependencyScopes(plugin: Project, state: BoundaryState) {
             configuration.dependencies.forEach { dependency ->
                 if (dependency is ProjectDependency) {
                     val path = dependency.dependencyProject.path
-                    if (path !in pluginDependencyScopes[configuration.name].orEmpty()) {
+                    val admittedSharedLibrary =
+                        configuration.name == "pluginShared" && isSharedPluginLibrary(path)
+                    if (
+                        !admittedSharedLibrary &&
+                            path !in pluginDependencyScopes[configuration.name].orEmpty()
+                    ) {
                         state.reject(
                             "Plugin ${plugin.path} may not depend on $path from " +
-                                "${configuration.name}; plugins take :sdk as compileOnly " +
-                                "and :event-processor as annotationProcessor"
+                                "${configuration.name}; plugins take :sdk as compileOnly, " +
+                                ":event-processor as annotationProcessor, and :plugins:shared:* as pluginShared"
                         )
                     }
                 } else if (

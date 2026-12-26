@@ -343,6 +343,20 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
     private ClassVisitor createClassVisitor(
             final String ownerName, final ClassVisitor delegate, final int[] localSites) {
         return new ClassVisitor(Opcodes.ASM9, delegate) {
+            private int classVersion;
+
+            @Override
+            public void visit(
+                    final int version,
+                    final int access,
+                    final String name,
+                    final String signature,
+                    final String superName,
+                    final String[] interfaces) {
+                this.classVersion = version;
+                super.visit(version, access, name, signature, superName, interfaces);
+            }
+
             @Override
             public MethodVisitor visitMethod(
                     final int access,
@@ -354,54 +368,54 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
                 if (AtlasInteractiveRenderTarget.EDIT_LAYER_OWNER.equals(ownerName)
                         && AtlasInteractiveRenderTarget.DRAW_EXE_METHOD.equals(methodName)
                         && AtlasInteractiveRenderTarget.DRAW_EXE_DESCRIPTOR.equals(descriptor)) {
-                    return wrapDrawExe(mv, localSites);
+                    return wrapDrawExe(mv, classVersion, localSites);
                 }
                 if (AtlasInteractiveRenderTarget.EDIT_LAYER_OWNER.equals(ownerName)
                         && generation.editLayerShapeRebuildMethod().equals(methodName)
                         && generation.editLayerShapeRebuildDescriptor().equals(descriptor)) {
-                    return wrapSetupEditLayer(mv, localSites);
+                    return wrapSetupEditLayer(mv, classVersion, localSites);
                 }
                 if (AtlasInteractiveRenderTarget.EDIT_LAYER_OWNER.equals(ownerName)
                         && generation.editLayerShapeSetterMethod().equals(methodName)
                         && generation.editLayerShapeSetterDescriptor().equals(descriptor)) {
-                    return wrapSetDrawDataShapes(mv, localSites);
+                    return wrapSetDrawDataShapes(mv, classVersion, localSites);
                 }
                 if (generation.canvasOwner().equals(ownerName)
                         && AtlasInteractiveRenderTarget.CANVAS_PAINT_METHOD.equals(methodName)
                         && AtlasInteractiveRenderTarget.CANVAS_PAINT_DESCRIPTOR.equals(descriptor)) {
-                    return wrapCanvasPaint(mv, localSites);
+                    return wrapCanvasPaint(mv, classVersion, localSites);
                 }
                 if (generation.canvasOwner().equals(ownerName)
                         && AtlasInteractiveRenderTarget.CANVAS_RENDER_METHOD.equals(methodName)
                         && AtlasInteractiveRenderTarget.CANVAS_RENDER_DESCRIPTOR.equals(descriptor)) {
-                    return wrapCanvasRender(mv, localSites);
+                    return wrapCanvasRender(mv, classVersion, localSites);
                 }
                 if (generation.unitPanelOwner().equals(ownerName)
                         && AtlasInteractiveRenderTarget.UNIT_LAYER_UPDATED_METHOD.equals(methodName)
                         && AtlasInteractiveRenderTarget.UNIT_LAYER_UPDATED_DESCRIPTOR.equals(descriptor)) {
-                    return wrapUnitLayerUpdated(mv, localSites);
+                    return wrapUnitLayerUpdated(mv, classVersion, localSites);
                 }
                 if (generation.cameraOwner().equals(ownerName)
                         && generation.wheelZoomMethod().equals(methodName)
                         && generation.wheelZoomDescriptor().equals(descriptor)) {
-                    return wrapWheelZoom(mv, localSites);
+                    return wrapWheelZoom(mv, classVersion, localSites);
                 }
                 if (generation.scrollDragOwner().equals(ownerName)
                         && AtlasInteractiveRenderTarget.MOUSE_DRAGGED_METHOD.equals(methodName)
                         && AtlasInteractiveRenderTarget.MOUSE_DRAGGED_DESCRIPTOR.equals(descriptor)) {
-                    return wrapScrollDrag(mv, localSites);
+                    return wrapScrollDrag(mv, classVersion, localSites);
                 }
                 if (AtlasInteractiveRenderTarget.INSPECTOR_OWNER.equals(ownerName)
                         && generation.inspectorSyncMethod().equals(methodName)
                         && AtlasInteractiveRenderTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
-                    return wrapInspectorSync(mv, localSites);
+                    return wrapInspectorSync(mv, classVersion, localSites);
                 }
                 return mv;
             }
         };
     }
 
-    private MethodVisitor wrapDrawExe(final MethodVisitor delegate, final int[] localSites) {
+    private MethodVisitor wrapDrawExe(final MethodVisitor delegate, final int classVersion, final int[] localSites) {
         return new MethodVisitor(Opcodes.ASM9, delegate) {
             private int gSlot = -1;
             private int txSlot = -1;
@@ -493,7 +507,7 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
                     skipShapesTargetLabel = new Label();
 
                     SlotBridgeEmitter.emitPredicateConsult(
-                            mv, AtlasInteractiveRenderBridge.OVERLAY_RENDER_PROPERTY, fallbackRaw);
+                            mv, classVersion, AtlasInteractiveRenderBridge.OVERLAY_RENDER_PROPERTY, fallbackRaw);
                     mv.visitInsn(Opcodes.ICONST_4);
                     mv.visitTypeInsn(Opcodes.ANEWARRAY, OBJECT_OWNER);
                     mv.visitInsn(Opcodes.DUP);
@@ -528,7 +542,8 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
         };
     }
 
-    private MethodVisitor wrapSetupEditLayer(final MethodVisitor delegate, final int[] localSites) {
+    private MethodVisitor wrapSetupEditLayer(
+            final MethodVisitor delegate, final int classVersion, final int[] localSites) {
         return new MethodVisitor(Opcodes.ASM9, delegate) {
             private boolean emitted;
 
@@ -537,14 +552,15 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
                 super.visitCode();
                 if (!emitted) {
                     emitted = true;
-                    emitSlotTestIgnoreResult(mv, AtlasInteractiveRenderBridge.GEOMETRY_DIRTY_PROPERTY, 0);
+                    emitSlotTestIgnoreResult(mv, classVersion, AtlasInteractiveRenderBridge.GEOMETRY_DIRTY_PROPERTY, 0);
                     localSites[0]++;
                 }
             }
         };
     }
 
-    private MethodVisitor wrapSetDrawDataShapes(final MethodVisitor delegate, final int[] localSites) {
+    private MethodVisitor wrapSetDrawDataShapes(
+            final MethodVisitor delegate, final int classVersion, final int[] localSites) {
         return new MethodVisitor(Opcodes.ASM9, delegate) {
             private boolean emitted;
 
@@ -552,7 +568,7 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
             public void visitInsn(final int opcode) {
                 if (opcode == Opcodes.RETURN && !emitted) {
                     emitted = true;
-                    emitSlotTestIgnoreResult(mv, AtlasInteractiveRenderBridge.GEOMETRY_DIRTY_PROPERTY, 0);
+                    emitSlotTestIgnoreResult(mv, classVersion, AtlasInteractiveRenderBridge.GEOMETRY_DIRTY_PROPERTY, 0);
                     localSites[0]++;
                 }
                 super.visitInsn(opcode);
@@ -560,7 +576,8 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
         };
     }
 
-    private MethodVisitor wrapCanvasPaint(final MethodVisitor delegate, final int[] localSites) {
+    private MethodVisitor wrapCanvasPaint(
+            final MethodVisitor delegate, final int classVersion, final int[] localSites) {
         return new MethodVisitor(Opcodes.ASM9, delegate) {
             private boolean sawTrailingTimerKey;
 
@@ -590,7 +607,10 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
                     final Label after = new Label();
 
                     SlotBridgeEmitter.emitPredicateConsult(
-                            mv, AtlasInteractiveRenderBridge.ELIDE_TRAILING_REPAINT_PROPERTY, fallbackRaw);
+                            mv,
+                            classVersion,
+                            AtlasInteractiveRenderBridge.ELIDE_TRAILING_REPAINT_PROPERTY,
+                            fallbackRaw);
                     mv.visitVarInsn(Opcodes.ALOAD, 0);
                     SlotBridgeEmitter.emitTest(mv);
                     mv.visitJumpInsn(Opcodes.IFEQ, runOriginal);
@@ -612,7 +632,8 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
         };
     }
 
-    private MethodVisitor wrapCanvasRender(final MethodVisitor delegate, final int[] localSites) {
+    private MethodVisitor wrapCanvasRender(
+            final MethodVisitor delegate, final int classVersion, final int[] localSites) {
         return new MethodVisitor(Opcodes.ASM9, delegate) {
             @Override
             public void visitMethodInsn(
@@ -634,7 +655,12 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
                     mv.visitInsn(Opcodes.POP);
                     mv.visitInsn(Opcodes.POP);
                     mv.visitInsn(Opcodes.DUP2);
-                    emitTypedConsult(mv, AtlasInteractiveRenderBridge.CLIP_BG_PROPERTY, BIPREDICATE_OWNER, fallbackRaw);
+                    emitTypedConsult(
+                            mv,
+                            classVersion,
+                            AtlasInteractiveRenderBridge.CLIP_BG_PROPERTY,
+                            BIPREDICATE_OWNER,
+                            fallbackRaw);
                     mv.visitInsn(Opcodes.DUP_X2);
                     mv.visitInsn(Opcodes.POP);
                     mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, BIPREDICATE_OWNER, "test", BIPREDICATE_TEST_DESC, true);
@@ -660,7 +686,8 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
         };
     }
 
-    private MethodVisitor wrapUnitLayerUpdated(final MethodVisitor delegate, final int[] localSites) {
+    private MethodVisitor wrapUnitLayerUpdated(
+            final MethodVisitor delegate, final int classVersion, final int[] localSites) {
         return new MethodVisitor(Opcodes.ASM9, delegate) {
             private final Label ourTryStart = new Label();
             private final Label ourTryEnd = new Label();
@@ -680,7 +707,8 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
                         && KOTLIN_INTRINSICS_OWNER.equals(owner)
                         && "checkNotNullParameter".equals(name)) {
                     super.visitMethodInsn(opcode, owner, name, descriptor, itf);
-                    emitSlotTestIgnoreResult(mv, AtlasInteractiveRenderBridge.ENTER_DRAG_SYNC_PROPERTY, 1);
+                    emitSlotTestIgnoreResult(
+                            mv, classVersion, AtlasInteractiveRenderBridge.ENTER_DRAG_SYNC_PROPERTY, 1);
                     // Register after host Exception handler so Exception catch still runs first.
                     mv.visitTryCatchBlock(ourTryStart, ourTryEnd, ourFinallyHandler, null);
                     mv.visitLabel(ourTryStart);
@@ -700,7 +728,7 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
 
                     mv.visitInsn(Opcodes.DUP);
                     SlotBridgeEmitter.emitPredicateConsult(
-                            mv, AtlasInteractiveRenderBridge.SKIP_DRAG_TABLE_PROPERTY, fallbackRaw);
+                            mv, classVersion, AtlasInteractiveRenderBridge.SKIP_DRAG_TABLE_PROPERTY, fallbackRaw);
                     mv.visitInsn(Opcodes.SWAP);
                     SlotBridgeEmitter.emitTest(mv);
                     mv.visitJumpInsn(Opcodes.IFEQ, runOriginal);
@@ -725,12 +753,12 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
                 if (opcode == Opcodes.RETURN && enterEmitted && !exitEmitted) {
                     exitEmitted = true;
                     mv.visitLabel(ourTryEnd);
-                    emitSlotTestIgnoreResult(mv, AtlasInteractiveRenderBridge.EXIT_DRAG_SYNC_PROPERTY, 0);
+                    emitSlotTestIgnoreResult(mv, classVersion, AtlasInteractiveRenderBridge.EXIT_DRAG_SYNC_PROPERTY, 0);
                     super.visitInsn(opcode);
 
                     mv.visitLabel(ourFinallyHandler);
                     mv.visitVarInsn(Opcodes.ASTORE, FINALLY_THROWABLE_LOCAL_SLOT);
-                    emitSlotTestIgnoreResult(mv, AtlasInteractiveRenderBridge.EXIT_DRAG_SYNC_PROPERTY, 0);
+                    emitSlotTestIgnoreResult(mv, classVersion, AtlasInteractiveRenderBridge.EXIT_DRAG_SYNC_PROPERTY, 0);
                     mv.visitVarInsn(Opcodes.ALOAD, FINALLY_THROWABLE_LOCAL_SLOT);
                     mv.visitInsn(Opcodes.ATHROW);
 
@@ -745,7 +773,8 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
         };
     }
 
-    private MethodVisitor wrapInspectorSync(final MethodVisitor delegate, final int[] localSites) {
+    private MethodVisitor wrapInspectorSync(
+            final MethodVisitor delegate, final int classVersion, final int[] localSites) {
         return new MethodVisitor(Opcodes.ASM9, delegate) {
             @Override
             public void visitMethodInsn(
@@ -760,6 +789,7 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
                         && AtlasInteractiveRenderTarget.SET_TRANSFORM_TO_PARENT_DESCRIPTOR.equals(descriptor)) {
                     emitTwoArgSkip(
                             mv,
+                            classVersion,
                             AtlasInteractiveRenderBridge.SKIP_DRAG_TRANSFORM_PROPERTY,
                             () -> super.visitMethodInsn(opcode, owner, name, descriptor, itf));
                     localSites[0]++;
@@ -775,7 +805,11 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
 
                     mv.visitInsn(Opcodes.DUP2);
                     emitTypedConsult(
-                            mv, AtlasInteractiveRenderBridge.APPLY_TEXT_PROPERTY, BIPREDICATE_OWNER, fallbackRaw);
+                            mv,
+                            classVersion,
+                            AtlasInteractiveRenderBridge.APPLY_TEXT_PROPERTY,
+                            BIPREDICATE_OWNER,
+                            fallbackRaw);
                     mv.visitInsn(Opcodes.DUP_X2);
                     mv.visitInsn(Opcodes.POP);
                     mv.visitMethodInsn(Opcodes.INVOKEINTERFACE, BIPREDICATE_OWNER, "test", BIPREDICATE_TEST_DESC, true);
@@ -798,6 +832,7 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
                         && AtlasInteractiveRenderTarget.VOID_METHOD_DESCRIPTOR.equals(descriptor)) {
                     emitOneArgReceiverSkip(
                             mv,
+                            classVersion,
                             AtlasInteractiveRenderBridge.SKIP_DRAG_ICON_PROPERTY,
                             0,
                             () -> super.visitMethodInsn(opcode, owner, name, descriptor, itf));
@@ -809,7 +844,7 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
         };
     }
 
-    private MethodVisitor wrapWheelZoom(final MethodVisitor delegate, final int[] localSites) {
+    private MethodVisitor wrapWheelZoom(final MethodVisitor delegate, final int classVersion, final int[] localSites) {
         return new MethodVisitor(Opcodes.ASM9, delegate) {
             private Label awtTryStart;
             private Label skipRobotLabel;
@@ -845,7 +880,7 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
                     final Label runOriginal = new Label();
 
                     SlotBridgeEmitter.emitPredicateConsult(
-                            mv, AtlasInteractiveRenderBridge.WHEEL_ZERO_ROBOT_PROPERTY, fallbackRaw);
+                            mv, classVersion, AtlasInteractiveRenderBridge.WHEEL_ZERO_ROBOT_PROPERTY, fallbackRaw);
                     mv.visitInsn(Opcodes.ICONST_4);
                     mv.visitTypeInsn(Opcodes.ANEWARRAY, OBJECT_OWNER);
                     mv.visitInsn(Opcodes.DUP);
@@ -945,7 +980,7 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
                         final Label runOriginal = new Label();
 
                         SlotBridgeEmitter.emitPredicateConsult(
-                                mv, AtlasInteractiveRenderBridge.DEFER_LINKED_ZOOM_PROPERTY, fallbackRaw);
+                                mv, classVersion, AtlasInteractiveRenderBridge.DEFER_LINKED_ZOOM_PROPERTY, fallbackRaw);
                         mv.visitInsn(Opcodes.ICONST_3);
                         mv.visitTypeInsn(Opcodes.ANEWARRAY, OBJECT_OWNER);
                         mv.visitInsn(Opcodes.DUP);
@@ -992,7 +1027,7 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
         };
     }
 
-    private MethodVisitor wrapScrollDrag(final MethodVisitor delegate, final int[] localSites) {
+    private MethodVisitor wrapScrollDrag(final MethodVisitor delegate, final int classVersion, final int[] localSites) {
         return new MethodVisitor(Opcodes.ASM9, delegate) {
             private boolean awaitPointStore;
             private int targetPtSlot = -1;
@@ -1016,7 +1051,7 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
 
                     mv.visitInsn(Opcodes.DUP);
                     SlotBridgeEmitter.emitPredicateConsult(
-                            mv, AtlasInteractiveRenderBridge.REPAINT_VIEWPORT_ONLY_PROPERTY, fallbackRaw);
+                            mv, classVersion, AtlasInteractiveRenderBridge.REPAINT_VIEWPORT_ONLY_PROPERTY, fallbackRaw);
                     mv.visitInsn(Opcodes.SWAP);
                     SlotBridgeEmitter.emitTest(mv);
                     mv.visitJumpInsn(Opcodes.IFEQ, runOriginal);
@@ -1060,7 +1095,7 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
                         final Label runOriginal = new Label();
 
                         SlotBridgeEmitter.emitPredicateConsult(
-                                mv, AtlasInteractiveRenderBridge.DEFER_LINKED_PAN_PROPERTY, fallbackRaw);
+                                mv, classVersion, AtlasInteractiveRenderBridge.DEFER_LINKED_PAN_PROPERTY, fallbackRaw);
                         mv.visitInsn(Opcodes.ICONST_2);
                         mv.visitTypeInsn(Opcodes.ANEWARRAY, OBJECT_OWNER);
                         mv.visitInsn(Opcodes.DUP);
@@ -1094,8 +1129,12 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
     }
 
     private static void emitTypedConsult(
-            final MethodVisitor mv, final String propertyKey, final String expectedType, final Label fallback) {
-        SlotBridgeEmitter.emitGetSlot(mv, propertyKey);
+            final MethodVisitor mv,
+            final int classVersion,
+            final String propertyKey,
+            final String expectedType,
+            final Label fallback) {
+        SlotBridgeEmitter.emitGetSlot(mv, classVersion, propertyKey);
         mv.visitInsn(Opcodes.DUP);
         mv.visitTypeInsn(Opcodes.INSTANCEOF, expectedType);
         mv.visitJumpInsn(Opcodes.IFEQ, fallback);
@@ -1103,10 +1142,10 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
     }
 
     private static void emitSlotTestIgnoreResult(
-            final MethodVisitor mv, final String propertyKey, final int argLocalSlot) {
+            final MethodVisitor mv, final int classVersion, final String propertyKey, final int argLocalSlot) {
         final Label fallback = new Label();
         final Label done = new Label();
-        SlotBridgeEmitter.emitPredicateConsult(mv, propertyKey, fallback);
+        SlotBridgeEmitter.emitPredicateConsult(mv, classVersion, propertyKey, fallback);
         mv.visitVarInsn(Opcodes.ALOAD, argLocalSlot);
         SlotBridgeEmitter.emitTest(mv);
         mv.visitInsn(Opcodes.POP);
@@ -1116,12 +1155,13 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
         mv.visitLabel(done);
     }
 
-    private static void emitTwoArgSkip(final MethodVisitor mv, final String propertyKey, final Runnable originalInsn) {
+    private static void emitTwoArgSkip(
+            final MethodVisitor mv, final int classVersion, final String propertyKey, final Runnable originalInsn) {
         final Label fallbackRaw = new Label();
         final Label runOriginal = new Label();
         final Label after = new Label();
 
-        SlotBridgeEmitter.emitPredicateConsult(mv, propertyKey, fallbackRaw);
+        SlotBridgeEmitter.emitPredicateConsult(mv, classVersion, propertyKey, fallbackRaw);
         mv.visitVarInsn(Opcodes.ALOAD, 0);
         SlotBridgeEmitter.emitTest(mv);
         mv.visitJumpInsn(Opcodes.IFEQ, runOriginal);
@@ -1136,12 +1176,16 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
     }
 
     private static void emitOneArgReceiverSkip(
-            final MethodVisitor mv, final String propertyKey, final int receiverSlot, final Runnable originalInsn) {
+            final MethodVisitor mv,
+            final int classVersion,
+            final String propertyKey,
+            final int receiverSlot,
+            final Runnable originalInsn) {
         final Label fallbackRaw = new Label();
         final Label runOriginal = new Label();
         final Label after = new Label();
 
-        SlotBridgeEmitter.emitPredicateConsult(mv, propertyKey, fallbackRaw);
+        SlotBridgeEmitter.emitPredicateConsult(mv, classVersion, propertyKey, fallbackRaw);
         mv.visitVarInsn(Opcodes.ALOAD, receiverSlot);
         SlotBridgeEmitter.emitTest(mv);
         mv.visitJumpInsn(Opcodes.IFEQ, runOriginal);

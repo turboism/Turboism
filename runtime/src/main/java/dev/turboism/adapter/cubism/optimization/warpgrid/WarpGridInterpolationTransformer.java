@@ -334,10 +334,23 @@ public final class WarpGridInterpolationTransformer implements ClassFileTransfor
 
     private static final class WarpGridClassVisitor extends ClassVisitor {
         private final boolean[] applied;
+        private int classVersion;
 
         private WarpGridClassVisitor(final ClassVisitor delegate, final boolean[] applied) {
             super(Opcodes.ASM9, delegate);
             this.applied = applied;
+        }
+
+        @Override
+        public void visit(
+                final int version,
+                final int access,
+                final String name,
+                final String signature,
+                final String superName,
+                final String[] interfaces) {
+            this.classVersion = version;
+            super.visit(version, access, name, signature, superName, interfaces);
         }
 
         @Override
@@ -353,15 +366,17 @@ public final class WarpGridInterpolationTransformer implements ClassFileTransfor
                 return visitor;
             }
             applied[0] = true;
-            return new FastPathEntryVisitor(visitor);
+            return new FastPathEntryVisitor(visitor, classVersion);
         }
     }
 
     private static final class FastPathEntryVisitor extends MethodVisitor {
+        private final int classVersion;
         private final List<TryCatchBlock> handlers = new ArrayList<>();
 
-        private FastPathEntryVisitor(final MethodVisitor delegate) {
+        private FastPathEntryVisitor(final MethodVisitor delegate, final int classVersion) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
         }
 
         @Override
@@ -445,7 +460,7 @@ public final class WarpGridInterpolationTransformer implements ClassFileTransfor
             visitVarInsn(Opcodes.ALOAD, LOCAL_PT);
             visitJumpInsn(Opcodes.IFNULL, fallback);
 
-            SlotBridgeEmitter.emitGetSlot(this, WarpGridInterpolationBridge.OOB_PROPERTY);
+            SlotBridgeEmitter.emitGetSlot(this, classVersion, WarpGridInterpolationBridge.OOB_PROPERTY);
             visitVarInsn(Opcodes.ASTORE, LOCAL_BRIDGE_SLOT);
             visitVarInsn(Opcodes.ALOAD, LOCAL_BRIDGE_SLOT);
             visitTypeInsn(Opcodes.INSTANCEOF, METHOD_HANDLE_INTERNAL);
@@ -1257,10 +1272,23 @@ public final class WarpGridInterpolationTransformer implements ClassFileTransfor
 
     private static final class BorderGridClassVisitor extends ClassVisitor {
         private final boolean[] applied;
+        private int classVersion;
 
         private BorderGridClassVisitor(final ClassVisitor delegate, final boolean[] applied) {
             super(Opcodes.ASM9, delegate);
             this.applied = applied;
+        }
+
+        @Override
+        public void visit(
+                final int version,
+                final int access,
+                final String name,
+                final String signature,
+                final String superName,
+                final String[] interfaces) {
+            this.classVersion = version;
+            super.visit(version, access, name, signature, superName, interfaces);
         }
 
         @Override
@@ -1275,7 +1303,7 @@ public final class WarpGridInterpolationTransformer implements ClassFileTransfor
                     || !WarpGridInterpolationTarget.BORDER_GRID_DESCRIPTOR.equals(descriptor)) {
                 return visitor;
             }
-            return new BorderGridMethodAdapter(visitor, applied);
+            return new BorderGridMethodAdapter(visitor, classVersion, applied);
         }
     }
 
@@ -1288,11 +1316,13 @@ public final class WarpGridInterpolationTransformer implements ClassFileTransfor
         private static final String IS_EMPTY_METHOD = "isEmpty";
         private static final String BOOLEAN_NO_ARG_DESCRIPTOR = "()Z";
 
+        private final int classVersion;
         private final boolean[] applied;
         private boolean hooked;
 
-        private BorderGridMethodAdapter(final MethodVisitor delegate, final boolean[] applied) {
+        private BorderGridMethodAdapter(final MethodVisitor delegate, final int classVersion, final boolean[] applied) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.applied = applied;
         }
 
@@ -1321,7 +1351,7 @@ public final class WarpGridInterpolationTransformer implements ClassFileTransfor
                 mv.visitMethodInsn(
                         Opcodes.INVOKEVIRTUAL, ARRAY_LIST_INTERNAL, IS_EMPTY_METHOD, BOOLEAN_NO_ARG_DESCRIPTOR, false);
                 mv.visitJumpInsn(Opcodes.IFNE, fallbackNoPop);
-                SlotBridgeEmitter.emitGetSlot(mv, WarpGridInterpolationBridge.BORDER_GRID_PROPERTY);
+                SlotBridgeEmitter.emitGetSlot(mv, classVersion, WarpGridInterpolationBridge.BORDER_GRID_PROPERTY);
                 mv.visitInsn(Opcodes.DUP);
                 mv.visitJumpInsn(Opcodes.IFNULL, fallbackPop);
                 mv.visitTypeInsn(Opcodes.CHECKCAST, METHOD_HANDLE_INTERNAL);

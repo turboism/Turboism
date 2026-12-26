@@ -146,10 +146,23 @@ public final class SortingInfoCacheTransformer implements ClassFileTransformer {
      */
     private static final class SortingVisitor extends ClassVisitor {
         private final boolean[] applied;
+        private int classVersion;
 
         SortingVisitor(final ClassVisitor delegate, final boolean[] applied) {
             super(Opcodes.ASM9, delegate);
             this.applied = applied;
+        }
+
+        @Override
+        public void visit(
+                final int version,
+                final int access,
+                final String name,
+                final String signature,
+                final String superName,
+                final String[] interfaces) {
+            this.classVersion = version;
+            super.visit(version, access, name, signature, superName, interfaces);
         }
 
         @Override
@@ -165,16 +178,18 @@ public final class SortingInfoCacheTransformer implements ClassFileTransformer {
                 return visitor;
             }
             applied[0] = true;
-            return new EntryVisitor(visitor);
+            return new EntryVisitor(visitor, classVersion);
         }
     }
 
     /** Emits the fail-closed entry guard in front of the untouched host body. */
     private static final class EntryVisitor extends MethodVisitor {
+        private final int classVersion;
         private final List<Handler> handlers = new ArrayList<>();
 
-        EntryVisitor(final MethodVisitor delegate) {
+        EntryVisitor(final MethodVisitor delegate, final int classVersion) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
         }
 
         @Override
@@ -231,7 +246,7 @@ public final class SortingInfoCacheTransformer implements ClassFileTransformer {
             super.visitJumpInsn(Opcodes.IFLT, nativePath);
 
             // slot = System.getProperties().get(MODEL_UPDATE_SKIPPED_FRAME)
-            SlotBridgeEmitter.emitGetSlot(this, OptimizationProperties.MODEL_UPDATE_SKIPPED_FRAME);
+            SlotBridgeEmitter.emitGetSlot(this, classVersion, OptimizationProperties.MODEL_UPDATE_SKIPPED_FRAME);
             this.visitInsn(Opcodes.DUP);
             this.visitTypeInsn(Opcodes.INSTANCEOF, "java/util/concurrent/atomic/AtomicBoolean");
             super.visitJumpInsn(Opcodes.IFEQ, discard);

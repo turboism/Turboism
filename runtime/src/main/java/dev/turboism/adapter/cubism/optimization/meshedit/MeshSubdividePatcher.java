@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.Set;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -18,6 +19,9 @@ import org.objectweb.asm.Opcodes;
  * original host bytecode when the accelerator declines.</p>
  */
 final class MeshSubdividePatcher {
+
+    private static final String CONTRACT_ID = "meshedit-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     private static final String ACTION_MESH_EDITOR_PREFIX = "com/live2d/cubism/view/context/action/action_meshEditor/";
     static final Set<String> SUPPORTED_INTERNAL_NAMES = Set.of(

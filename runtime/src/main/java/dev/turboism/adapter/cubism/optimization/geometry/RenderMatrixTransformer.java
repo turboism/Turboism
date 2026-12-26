@@ -233,6 +233,20 @@ public final class RenderMatrixTransformer implements ClassFileTransformer {
         final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
         reader.accept(
                 HostClassWriters.preservingClassVersion(bytes, new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -243,10 +257,10 @@ public final class RenderMatrixTransformer implements ClassFileTransformer {
                         final MethodVisitor downstream =
                                 super.visitMethod(access, method, descriptor, signature, exceptions);
                         if (SORTING_Z_METHOD.equals(method) && SORTING_Z_DESCRIPTOR.equals(descriptor)) {
-                            return new SortingZVisitor(downstream, sortingLocalBase);
+                            return new SortingZVisitor(downstream, classVersion, sortingLocalBase);
                         }
                         if (RENDER_METHOD.equals(method) && RENDER_DESCRIPTOR.equals(descriptor)) {
-                            return new RenderLocalMatrixVisitor(downstream, meshRenderLocalBase);
+                            return new RenderLocalMatrixVisitor(downstream, classVersion, meshRenderLocalBase);
                         }
                         return downstream;
                     }
@@ -272,6 +286,20 @@ public final class RenderMatrixTransformer implements ClassFileTransformer {
         final ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
         reader.accept(
                 HostClassWriters.preservingClassVersion(bytes, new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -282,7 +310,7 @@ public final class RenderMatrixTransformer implements ClassFileTransformer {
                         final MethodVisitor downstream =
                                 super.visitMethod(access, method, descriptor, signature, exceptions);
                         return RENDER_METHOD.equals(method) && RENDER_DESCRIPTOR.equals(descriptor)
-                                ? new RenderLocalMatrixVisitor(downstream, lineRenderLocalBase)
+                                ? new RenderLocalMatrixVisitor(downstream, classVersion, lineRenderLocalBase)
                                 : downstream;
                     }
                 }),
@@ -374,6 +402,7 @@ public final class RenderMatrixTransformer implements ClassFileTransformer {
 
     private static void emitGateBridgeLookup(
             final MethodVisitor mv,
+            final int classVersion,
             final String callbackProperty,
             final int bridgeSlot,
             final List<TryCatchBlock> deferredHandlers) {
@@ -388,7 +417,7 @@ public final class RenderMatrixTransformer implements ClassFileTransformer {
 
         mv.visitTryCatchBlock(start, end, failed, THROWABLE);
         mv.visitLabel(start);
-        SlotBridgeEmitter.emitGetSlot(mv, MatrixScratchTransformer.ADMISSION_PROPERTY);
+        SlotBridgeEmitter.emitGetSlot(mv, classVersion, MatrixScratchTransformer.ADMISSION_PROPERTY);
         mv.visitInsn(Opcodes.DUP);
         mv.visitTypeInsn(Opcodes.INSTANCEOF, ATOMIC_BOOLEAN);
         mv.visitJumpInsn(Opcodes.IFEQ, popAdmissionAndEnd);
@@ -396,7 +425,7 @@ public final class RenderMatrixTransformer implements ClassFileTransformer {
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, ATOMIC_BOOLEAN, ATOMIC_GET, ATOMIC_GET_DESC, false);
         mv.visitJumpInsn(Opcodes.IFEQ, end);
 
-        SlotBridgeEmitter.emitGetSlot(mv, callbackProperty);
+        SlotBridgeEmitter.emitGetSlot(mv, classVersion, callbackProperty);
         mv.visitVarInsn(Opcodes.ASTORE, bridgeSlot);
         mv.visitJumpInsn(Opcodes.GOTO, end);
 
@@ -417,12 +446,14 @@ public final class RenderMatrixTransformer implements ClassFileTransformer {
 
     private static final class SortingZVisitor extends MethodVisitor {
 
+        private final int classVersion;
         private final int bridgeSlot;
         private final int resultSlot;
         private final List<TryCatchBlock> nativeHandlers = new ArrayList<>();
 
-        SortingZVisitor(final MethodVisitor downstream, final int localBase) {
+        SortingZVisitor(final MethodVisitor downstream, final int classVersion, final int localBase) {
             super(Opcodes.ASM9, downstream);
+            this.classVersion = classVersion;
             this.bridgeSlot = localBase;
             this.resultSlot = localBase;
         }
@@ -430,7 +461,8 @@ public final class RenderMatrixTransformer implements ClassFileTransformer {
         @Override
         public void visitCode() {
             super.visitCode();
-            emitGateBridgeLookup(mv, MatrixScratchBridge.SORTING_CALLBACK_PROPERTY, bridgeSlot, nativeHandlers);
+            emitGateBridgeLookup(
+                    mv, classVersion, MatrixScratchBridge.SORTING_CALLBACK_PROPERTY, bridgeSlot, nativeHandlers);
 
             final Label nativePath = new Label();
             super.visitVarInsn(Opcodes.ALOAD, bridgeSlot);
@@ -473,12 +505,14 @@ public final class RenderMatrixTransformer implements ClassFileTransformer {
 
     private static final class RenderLocalMatrixVisitor extends MethodVisitor {
 
+        private final int classVersion;
         private final int bridgeSlot;
         private final int transformSlot;
         private final List<TryCatchBlock> nativeHandlers = new ArrayList<>();
 
-        RenderLocalMatrixVisitor(final MethodVisitor downstream, final int localBase) {
+        RenderLocalMatrixVisitor(final MethodVisitor downstream, final int classVersion, final int localBase) {
             super(Opcodes.ASM9, downstream);
+            this.classVersion = classVersion;
             this.bridgeSlot = localBase;
             this.transformSlot = localBase + 1;
         }
@@ -488,7 +522,8 @@ public final class RenderMatrixTransformer implements ClassFileTransformer {
             super.visitCode();
             super.visitInsn(Opcodes.ACONST_NULL);
             super.visitVarInsn(Opcodes.ASTORE, transformSlot);
-            emitGateBridgeLookup(mv, MatrixScratchBridge.RENDER_CALLBACK_PROPERTY, bridgeSlot, nativeHandlers);
+            emitGateBridgeLookup(
+                    mv, classVersion, MatrixScratchBridge.RENDER_CALLBACK_PROPERTY, bridgeSlot, nativeHandlers);
         }
 
         @Override

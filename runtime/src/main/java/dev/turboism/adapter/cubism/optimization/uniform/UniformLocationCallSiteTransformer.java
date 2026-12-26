@@ -191,13 +191,27 @@ public final class UniformLocationCallSiteTransformer implements ClassFileTransf
             ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                int version,
+                                int access,
+                                String className,
+                                String signature,
+                                String superName,
+                                String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, className, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 int access, String method, String descriptor, String signature, String[] exceptions) {
                             MethodVisitor original =
                                     super.visitMethod(access, method, descriptor, signature, exceptions);
                             return METHOD.equals(method) && DESCRIPTOR.equals(descriptor)
-                                    ? new QueryVisitor(original, base, composed ? seam : null, sites)
+                                    ? new QueryVisitor(original, classVersion, base, composed ? seam : null, sites)
                                     : original;
                         }
                     },
@@ -247,13 +261,15 @@ public final class UniformLocationCallSiteTransformer implements ClassFileTransf
     }
 
     private static final class QueryVisitor extends MethodVisitor {
+        private final int classVersion;
         private final int gl, program, name, result;
         private final List<Handler> nativeHandlers = new ArrayList<>();
         private final ComposedSeam seam;
         private final int[] sites;
 
-        QueryVisitor(MethodVisitor visitor, int base, ComposedSeam seam, int[] sites) {
+        QueryVisitor(MethodVisitor visitor, int classVersion, int base, ComposedSeam seam, int[] sites) {
             super(Opcodes.ASM9, visitor);
+            this.classVersion = classVersion;
             gl = base;
             program = base + 1;
             name = base + 2;
@@ -337,7 +353,7 @@ public final class UniformLocationCallSiteTransformer implements ClassFileTransf
             Label start = new Label(), end = new Label(), failure = new Label(), discard = new Label();
             super.visitTryCatchBlock(start, end, failure, "java/lang/Throwable");
             super.visitLabel(start);
-            SlotBridgeEmitter.emitGetSlot(this, LOOKUP_PROPERTY);
+            SlotBridgeEmitter.emitGetSlot(this, classVersion, LOOKUP_PROPERTY);
             super.visitInsn(Opcodes.DUP);
             super.visitTypeInsn(Opcodes.INSTANCEOF, "java/lang/invoke/MethodHandle");
             super.visitJumpInsn(Opcodes.IFEQ, discard);
@@ -371,7 +387,7 @@ public final class UniformLocationCallSiteTransformer implements ClassFileTransf
                     done = new Label();
             super.visitTryCatchBlock(start, end, failure, "java/lang/Throwable");
             super.visitLabel(start);
-            SlotBridgeEmitter.emitGetSlot(this, RECORD_PROPERTY);
+            SlotBridgeEmitter.emitGetSlot(this, classVersion, RECORD_PROPERTY);
             super.visitInsn(Opcodes.DUP);
             super.visitTypeInsn(Opcodes.INSTANCEOF, "java/lang/invoke/MethodHandle");
             super.visitJumpInsn(Opcodes.IFEQ, discard);

@@ -8,6 +8,7 @@ import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.security.ProtectionDomain;
 import java.util.Set;
 import org.objectweb.asm.ClassReader;
@@ -22,6 +23,9 @@ import org.objectweb.asm.MethodVisitor;
  * requiring dynamic attach or retransformation.
  */
 public final class TriangulationSpatialIndexTransformer implements TargetedClassFileTransformer {
+
+    private static final String CONTRACT_ID = "triangulation-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final String TRIANGULATION_PKG = "com/live2d/graphics3d/editableMesh/triangulation/";
     public static final String TARGET_LIST_INTERNAL_NAME = TRIANGULATION_PKG + "TriangleList";
     public static final String TARGET_EDGE_SET_INTERNAL_NAME =

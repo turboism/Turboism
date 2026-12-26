@@ -1,0 +1,116 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "export-optimization",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
+  "methods": {
+    "cArrayListAdd": {
+      "owner": "com/live2d/type/CArrayList",
+      "method": "add",
+      "descriptor": "(Ljava/lang/Object;)Z",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "cArrayListSubList": {
+      "owner": "com/live2d/type/CArrayList",
+      "method": "subList",
+      "descriptor": "(II)Ljava/util/List;",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "exportDiskWriteCallback": {
+      "owner": "com/live2d/cubism/doc/model/exporter/c",
+      "method": "@targetTable:optimization-persistence-host-names#exportMethodName",
+      "descriptor": "@targetTable:optimization-persistence-host-names#exportMethodDesc",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "utilByteStreamWriteByte": {
+      "owner": "@targetTable:optimization-persistence-host-names#utilByteStreamTarget",
+      "method": "@targetTable:optimization-persistence-host-names#descWriteByteMethodA",
+      "descriptor": "(B)V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "modelSourceAllArtMeshes": {
+      "owner": "com/live2d/cubism/doc/model/CModelSource",
+      "method": "getAllArtMeshes",
+      "descriptor": "()Ljava/util/List;",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "artMeshGetGuid": {
+      "owner": "com/live2d/cubism/doc/model/drawable/ACDrawableSource",
+      "method": "getGuid",
+      "descriptor": "()Lcom/live2d/type/CDrawableGuid;",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "deformerGetGuid": {
+      "owner": "com/live2d/cubism/doc/model/deformer/ACDeformerSource",
+      "method": "getGuid",
+      "descriptor": "()Lcom/live2d/type/CDeformerGuid;",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "modelExporterEntry": {
+      "owner": "@targetTable:optimization-persistence-host-names#modelExporterTarget",
+      "method": "@targetTable:optimization-persistence-host-names#methodName2",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Lcom/live2d/util/a/a;)Lcom/live2d/cubism/doc/model/exporter/di;",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "overrides": {
+        "5.0.05..5.1.03": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Lcom/live2d/util/a/a;)Lcom/live2d/cubism/doc/model/exporter/dj;"
+        },
+        "5.3.00..5.3.04": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Lcom/live2d/util/a/a;)Lcom/live2d/cubism/doc/model/exporter/dD;"
+        },
+        "5.3.05": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/CModelSource;Lcom/live2d/util/a/a;)Lcom/live2d/cubism/doc/model/exporter/dE;"
+        }
+      }
+    },
+    "pngExportPageLoop": {
+      "owner": "@targetTable:optimization-persistence-host-names#pngExportTarget",
+      "method": "@targetTable:optimization-persistence-host-names#methodName2",
+      "descriptor": "(Ljava/lang/String;Lcom/live2d/cubism/doc/model/CModelSource;Lcom/live2d/cubism/doc/model/exporter/di;Lcom/live2d/cubism/doc/model/exporter/CModelJsonFormat;IZZZZZZZLcom/live2d/cubism/doc/model/exporter/b$b;)Ljava/util/List;",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "overrides": {
+        "5.0.05..5.1.03": {
+          "descriptor": "(Ljava/lang/String;Lcom/live2d/cubism/doc/model/CModelSource;Lcom/live2d/cubism/doc/model/exporter/dj;Lcom/live2d/cubism/doc/model/exporter/CModelJsonFormat;IZZZZZZZLcom/live2d/cubism/doc/model/exporter/b$b;)Ljava/util/List;"
+        },
+        "5.3.00..5.3.04": {
+          "descriptor": "(Ljava/lang/String;Lcom/live2d/cubism/doc/model/CModelSource;Lcom/live2d/cubism/doc/model/exporter/dD;Lcom/live2d/cubism/doc/model/exporter/CModelJsonFormat;IZZZZZZZLcom/live2d/cubism/doc/model/exporter/b$b;)Ljava/util/List;"
+        },
+        "5.3.05": {
+          "descriptor": "(Ljava/lang/String;Lcom/live2d/cubism/doc/model/CModelSource;Lcom/live2d/cubism/doc/model/exporter/dE;Lcom/live2d/cubism/doc/model/exporter/CModelJsonFormat;IZZZZZZZZLcom/live2d/cubism/doc/model/exporter/b$b;)Ljava/util/List;"
+        }
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.optimization.export",
+    "description": "Reviewed bytecode contracts for export optimization patchers (CArrayList mutation epoch, disk write batching, MOC3 builder and inline indexOf rewriter, motion3/physics3 export, and parallel PNG export)."
+  }
+}

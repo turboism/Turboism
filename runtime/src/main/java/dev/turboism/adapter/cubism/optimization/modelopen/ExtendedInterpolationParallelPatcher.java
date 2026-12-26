@@ -12,6 +12,7 @@ import static org.objectweb.asm.Opcodes.RETURN;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -30,6 +31,9 @@ import org.objectweb.asm.Type;
  * threads.</p>
  */
 final class ExtendedInterpolationParallelPatcher {
+
+    private static final String CONTRACT_ID = "modelopen-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final String GAME_MOTION_SET = "com/live2d/cubism/doc/gameData/motions/CGameMotionSet";
     static final String EXT_INTERP_EXTENSION =

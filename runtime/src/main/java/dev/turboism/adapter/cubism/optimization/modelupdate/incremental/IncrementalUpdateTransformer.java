@@ -188,6 +188,20 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
             final int[] counter = {0};
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                final int version,
+                                final int access,
+                                final String className,
+                                final String signature,
+                                final String superName,
+                                final String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, className, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 final int access,
@@ -215,7 +229,7 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
                                     throw new IllegalStateException(failure);
                                 }
                                 counter[0]++;
-                                return inject(visitor, i, name, descriptor);
+                                return inject(visitor, classVersion, i, name, descriptor);
                             }
                             return visitor;
                         }
@@ -237,13 +251,17 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
     }
 
     private MethodVisitor inject(
-            final MethodVisitor visitor, final int site, final String owner, final String descriptor) {
+            final MethodVisitor visitor,
+            final int classVersion,
+            final int site,
+            final String owner,
+            final String descriptor) {
         return switch (site) {
-            case 0 -> new CoreVisitor(visitor, descriptor);
-            case 1 -> new MarkDirtyVisitor(visitor, descriptor);
-            case 2 -> new DeformVisitor(visitor, descriptor);
-            case 6 -> new EntryVisitor(visitor, IncrementalUpdateBridge.REINIT_PROPERTY, 1);
-            default -> new EntryVisitor(visitor, IncrementalUpdateBridge.FORM_PROPERTY, 0);
+            case 0 -> new CoreVisitor(visitor, classVersion, descriptor);
+            case 1 -> new MarkDirtyVisitor(visitor, classVersion, descriptor);
+            case 2 -> new DeformVisitor(visitor, classVersion, descriptor);
+            case 6 -> new EntryVisitor(visitor, classVersion, IncrementalUpdateBridge.REINIT_PROPERTY, 1);
+            default -> new EntryVisitor(visitor, classVersion, IncrementalUpdateBridge.FORM_PROPERTY, 0);
         };
     }
 
@@ -288,8 +306,12 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
 
     /** {@code System.getProperties().get(key)} duplicated + instanceof-checked. */
     private static void emitGuardHead(
-            final MethodVisitor mv, final String property, final String iface, final Label miss) {
-        SlotBridgeEmitter.emitGetSlot(mv, property);
+            final MethodVisitor mv,
+            final int classVersion,
+            final String property,
+            final String iface,
+            final Label miss) {
+        SlotBridgeEmitter.emitGetSlot(mv, classVersion, property);
         mv.visitInsn(Opcodes.DUP);
         mv.visitTypeInsn(Opcodes.INSTANCEOF, iface);
         mv.visitJumpInsn(Opcodes.IFEQ, miss);
@@ -327,14 +349,16 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
      * {@code end} with {@code null} before rethrowing the original {@code Throwable}.
      */
     private final class CoreVisitor extends MethodVisitor {
+        private final int classVersion;
         private final List<Handler> handlers = new ArrayList<>();
         private final Label bodyStart = new Label();
         private final Label bodyEnd = new Label();
         private final Label exceptionalExit = new Label();
         private final int modelSlot, ctxSlot, minExtraLocal;
 
-        CoreVisitor(final MethodVisitor visitor, final String descriptor) {
+        CoreVisitor(final MethodVisitor visitor, final int classVersion, final String descriptor) {
             super(Opcodes.ASM9, visitor);
+            this.classVersion = classVersion;
             final int[] slots = argSlots(descriptor);
             int model = -1, ctx = -1, nextLocal = 1;
             final Type[] args = Type.getArgumentTypes(descriptor);
@@ -399,7 +423,7 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
             final Label miss = new Label(), done = new Label();
             super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
             super.visitLabel(start);
-            emitGuardHead(mv, property, "java/util/function/Consumer", miss);
+            emitGuardHead(mv, classVersion, property, "java/util/function/Consumer", miss);
             if (passPair) {
                 emitObjectArray(mv, modelSlot, ctxSlot);
             } else {
@@ -426,12 +450,14 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
      * replays the original mark. The site must be found exactly once.
      */
     private final class MarkDirtyVisitor extends MethodVisitor {
+        private final int classVersion;
         private final Deque<Pending> pending = new ArrayDeque<>(8);
         private final int modelSlot;
         private int rewritten;
 
-        MarkDirtyVisitor(final MethodVisitor visitor, final String descriptor) {
+        MarkDirtyVisitor(final MethodVisitor visitor, final int classVersion, final String descriptor) {
             super(Opcodes.ASM9, visitor);
+            this.classVersion = classVersion;
             modelSlot = argSlots(descriptor)[0];
         }
 
@@ -596,7 +622,8 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
             final Label miss = new Label(), nativ = new Label(), done = new Label();
             super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
             super.visitLabel(start);
-            emitGuardHead(mv, IncrementalUpdateBridge.MARK_PROPERTY, "java/util/function/BiConsumer", miss);
+            emitGuardHead(
+                    mv, classVersion, IncrementalUpdateBridge.MARK_PROPERTY, "java/util/function/BiConsumer", miss);
             super.visitVarInsn(Opcodes.ALOAD, deformerSlot);
             super.visitVarInsn(Opcodes.ALOAD, modelSlot);
             super.visitMethodInsn(
@@ -631,12 +658,14 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
      * the original sequence. The site must be found exactly once.
      */
     private final class DeformVisitor extends MethodVisitor {
+        private final int classVersion;
         private final Deque<Pending> pending = new ArrayDeque<>(8);
         private final int meshSlot;
         private int rewritten;
 
-        DeformVisitor(final MethodVisitor visitor, final String descriptor) {
+        DeformVisitor(final MethodVisitor visitor, final int classVersion, final String descriptor) {
             super(Opcodes.ASM9, visitor);
+            this.classVersion = classVersion;
             final int[] slots = argSlots(descriptor);
             int mesh = -1;
             final Type[] args = Type.getArgumentTypes(descriptor);
@@ -810,7 +839,8 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
             final Label miss = new Label(), nativ = new Label(), done = new Label();
             super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
             super.visitLabel(start);
-            emitGuardHead(mv, IncrementalUpdateBridge.DEFORM_PROPERTY, "java/util/function/Function", miss);
+            emitGuardHead(
+                    mv, classVersion, IncrementalUpdateBridge.DEFORM_PROPERTY, "java/util/function/Function", miss);
             emitObjectArray(mv, preDeformSlot, targetSlot, outSlot, meshSlot);
             super.visitMethodInsn(
                     Opcodes.INVOKEINTERFACE,
@@ -851,11 +881,13 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
 
     /** Injects a guarded consumer at interpolation or source rebuild entry. */
     private final class EntryVisitor extends MethodVisitor {
+        private final int classVersion;
         private final String property;
         private final int slot;
 
-        EntryVisitor(final MethodVisitor visitor, final String property, final int slot) {
+        EntryVisitor(final MethodVisitor visitor, final int classVersion, final String property, final int slot) {
             super(Opcodes.ASM9, visitor);
+            this.classVersion = classVersion;
             this.property = property;
             this.slot = slot;
         }
@@ -867,7 +899,7 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
             final Label miss = new Label(), done = new Label();
             super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
             super.visitLabel(start);
-            emitGuardHead(mv, property, "java/util/function/Consumer", miss);
+            emitGuardHead(mv, classVersion, property, "java/util/function/Consumer", miss);
             super.visitVarInsn(Opcodes.ALOAD, slot);
             super.visitMethodInsn(
                     Opcodes.INVOKEINTERFACE, "java/util/function/Consumer", "accept", "(Ljava/lang/Object;)V", true);

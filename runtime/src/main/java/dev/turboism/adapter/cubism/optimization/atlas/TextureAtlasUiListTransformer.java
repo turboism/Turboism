@@ -5,6 +5,7 @@ import static org.objectweb.asm.Opcodes.*;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.security.ProtectionDomain;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -19,6 +20,9 @@ import org.objectweb.asm.Type;
  * {@code atlasEditor.impl.g}, and {@code doc.model.texture.r}.
  */
 public final class TextureAtlasUiListTransformer implements ModuleClassFileTransformer {
+
+    private static final String CONTRACT_ID = "atlas-ui-list";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     public static final String EDIT_LAYER_MODEL_IMAGE =
             "com/live2d/cubism/doc/modeling/ui/atlasEditor/impl/TAE__EditLayer_ModelImage";

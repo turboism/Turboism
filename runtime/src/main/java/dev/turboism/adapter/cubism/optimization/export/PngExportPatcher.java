@@ -4,6 +4,7 @@ import static org.objectweb.asm.Opcodes.*;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -23,6 +24,9 @@ import org.objectweb.asm.Type;
  * stack-map frames therefore stay valid on every reviewed release.</p>
  */
 final class PngExportPatcher {
+
+    private static final String CONTRACT_ID = "export-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final String TARGET = OptimizationPersistenceHostNames.PNG_EXPORT_TARGET;
     static final String MODEL_EXPORTER_TARGET = OptimizationPersistenceHostNames.MODEL_EXPORTER_TARGET;

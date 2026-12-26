@@ -6,6 +6,7 @@ import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.security.ProtectionDomain;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -19,6 +20,9 @@ import org.objectweb.asm.Type;
  * triangle edges in {@code O(E + T)}.
  */
 public final class TextureAtlasMeshSolverTransformer implements ModuleClassFileTransformer {
+
+    private static final String CONTRACT_ID = "atlas-mesh-solver";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final String MESH_PACKAGE = "com/live2d/graphics3d/editableMesh/";
     static final String MESH_OPS = MESH_PACKAGE + OptimizationAtlasHostNames.MESH_OPS;

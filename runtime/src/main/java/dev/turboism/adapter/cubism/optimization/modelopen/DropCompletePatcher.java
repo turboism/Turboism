@@ -8,6 +8,7 @@ import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -18,6 +19,9 @@ import org.objectweb.asm.MethodVisitor;
  * after {@code Transferable.getTransferData} copies the payload.
  */
 public final class DropCompletePatcher {
+
+    private static final String CONTRACT_ID = "modelopen-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     /** Internal JVM name of Cubism's shared drop-payload helper class. */
     public static final String EVENT_DROP_HELPER = OptimizationModelHostNames.EVENT_DROP_HELPER;

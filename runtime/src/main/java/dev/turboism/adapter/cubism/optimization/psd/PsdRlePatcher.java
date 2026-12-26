@@ -13,6 +13,7 @@ import static org.objectweb.asm.Opcodes.POP;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -26,6 +27,9 @@ import org.objectweb.asm.MethodVisitor;
  * {@code null}.
  */
 final class PsdRlePatcher {
+
+    private static final String CONTRACT_ID = "psd-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final String TARGET_INTERNAL_NAME = OptimizationAtlasHostNames.TARGET_INTERNAL_NAME4;
 

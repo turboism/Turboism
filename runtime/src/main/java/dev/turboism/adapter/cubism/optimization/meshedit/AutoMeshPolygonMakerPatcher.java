@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -16,6 +17,9 @@ import org.objectweb.asm.Opcodes;
  * <p>Preserves full fallback into the host method if the accelerator declines.</p>
  */
 final class AutoMeshPolygonMakerPatcher {
+
+    private static final String CONTRACT_ID = "meshedit-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final String POLYGON_MAKER_TARGET_INTERNAL = OptimizationMeshHostNames.POLYGON_MAKER_TARGET_INTERNAL;
 

@@ -1,0 +1,49 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "meshedit-optimization",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
+  "methods": {
+    "contourBuildMask": {
+      "owner": "@targetTable:optimization-mesh-host-names#contourTargetInternal",
+      "method": "@targetTable:optimization-mesh-host-names#buildMaskName",
+      "descriptor": "@targetTable:optimization-mesh-host-names#buildMaskDesc",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "thinningApply": {
+      "owner": "@targetTable:optimization-mesh-host-names#thinningTargetInternal",
+      "method": "@targetTable:optimization-mesh-host-names#targetMethodName",
+      "descriptor": "(Ljava/awt/image/BufferedImage;)Ljava/awt/image/BufferedImage;",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "artMeshFormSetPositions": {
+      "owner": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm",
+      "method": "setPositions",
+      "descriptor": "([F)V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "subdivisionBuild": {
+      "owner": "com/live2d/cubism/doc/model/drawable/artMesh/subdivision/SubdivisionUtils",
+      "method": "@targetTable:optimization-mesh-host-names#buildMethodName",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource;Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMesh;Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshForm;Lcom/live2d/graphics3d/mesh/a;I)V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.optimization.meshedit",
+    "description": "Verified host target contracts for mesh-edit optimization patchers."
+  }
+}

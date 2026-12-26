@@ -245,12 +245,13 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
                 AnimationAccelerationTarget.TRACK_GROUP_INSTANCE_OWNER,
                 AnimationAccelerationTarget.updateTrackInstanceForFaMethod(),
                 target.updateTrackInstanceForFaDescriptor(),
-                (delegate, locals, applied) -> new GroupTrackMethodVisitor(delegate, target, true, locals, applied));
+                (delegate, classVersion, locals, applied) ->
+                        new GroupTrackMethodVisitor(delegate, classVersion, target, true, locals, applied));
     }
 
     @FunctionalInterface
     private interface ComposedMethodVisitorFactory {
-        MethodVisitor create(MethodVisitor delegate, DynamicLocalAllocator locals, int[] applied);
+        MethodVisitor create(MethodVisitor delegate, int classVersion, DynamicLocalAllocator locals, int[] applied);
     }
 
     private static List<String> deriveComposedShape(
@@ -276,6 +277,20 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
             final int[] applied = {0};
             final ClassVisitor visitor =
                     HostClassWriters.preservingClassVersion(reference, new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                final int version,
+                                final int access,
+                                final String name,
+                                final String signature,
+                                final String superName,
+                                final String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, name, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 final int access,
@@ -286,7 +301,7 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
                             final MethodVisitor delegate =
                                     super.visitMethod(access, name, descriptor, signature, exceptions);
                             if (methodName.equals(name) && methodDescriptor.equals(descriptor)) {
-                                return visitorFactory.create(delegate, locals, applied);
+                                return visitorFactory.create(delegate, classVersion, locals, applied);
                             }
                             return delegate;
                         }
@@ -342,6 +357,20 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
         final int expectedSitesForOwner = expectedSitesForOwner(owner);
         final ClassVisitor visitor =
                 HostClassWriters.preservingClassVersion(bytes, new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -351,7 +380,7 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
                             final String[] exceptions) {
                         final MethodVisitor delegate =
                                 super.visitMethod(access, name, descriptor, signature, exceptions);
-                        return adaptMethod(owner, name, descriptor, delegate, bytes, applied);
+                        return adaptMethod(owner, name, descriptor, delegate, classVersion, bytes, applied);
                     }
                 });
         reader.accept(visitor, ClassReader.EXPAND_FRAMES);
@@ -368,30 +397,42 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
             final String name,
             final String descriptor,
             final MethodVisitor delegate,
+            final int classVersion,
             final byte[] ownerBytes,
             final int[] applied) {
         if (AnimationAccelerationTarget.TRACK_GROUP_INSTANCE_OWNER.equals(owner)) {
             if (AnimationAccelerationTarget.updateTrackInstanceTestImplMethod().equals(name)
                     && target.updateTrackInstanceTestImplDescriptor().equals(descriptor)) {
                 return new GroupTrackMethodVisitor(
-                        delegate, target, false, scratchAllocator(ownerBytes, name, descriptor, "groupTrack"), applied);
+                        delegate,
+                        classVersion,
+                        target,
+                        false,
+                        scratchAllocator(ownerBytes, name, descriptor, "groupTrack"),
+                        applied);
             }
             if (AnimationAccelerationTarget.updateTrackInstanceForFaMethod().equals(name)
                     && target.updateTrackInstanceForFaDescriptor().equals(descriptor)) {
                 return new GroupTrackMethodVisitor(
-                        delegate, target, true, scratchAllocator(ownerBytes, name, descriptor, "groupTrack"), applied);
+                        delegate,
+                        classVersion,
+                        target,
+                        true,
+                        scratchAllocator(ownerBytes, name, descriptor, "groupTrack"),
+                        applied);
             }
         }
         if (AnimationAccelerationTarget.MOVIE_INFO_OWNER.equals(owner)
                 && AnimationAccelerationTarget.getDisplaySubframeMethod().equals(name)
                 && AnimationAccelerationTarget.getDisplaySubframeDescriptor().equals(descriptor)) {
-            return new MovieInfoSubframeMethodVisitor(delegate, movieInfoNegateSubframe, applied);
+            return new MovieInfoSubframeMethodVisitor(delegate, classVersion, movieInfoNegateSubframe, applied);
         }
         if (target.timelineUtilsOwner().equals(owner)
                 && utilsTimecodeShape.methodName().equals(name)
                 && "()V".equals(descriptor)) {
             return new UtilsTimecodeMethodVisitor(
                     delegate,
+                    classVersion,
                     utilsTimecodeShape,
                     scratchAllocator(ownerBytes, name, descriptor, "timelineStatusTimecode"),
                     applied);
@@ -400,18 +441,19 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
                 && AnimationAccelerationTarget.paintExeMethod().equals(name)
                 && AnimationAccelerationTarget.paintExeDescriptor().equals(descriptor)) {
             return new HeaderRowEditMethodVisitor(
-                    delegate, scratchAllocator(ownerBytes, name, descriptor, "headerRowEdit"), applied);
+                    delegate, classVersion, scratchAllocator(ownerBytes, name, descriptor, "headerRowEdit"), applied);
         }
         if (AnimationAccelerationTarget.GRAPH_EDITOR_OWNER.equals(owner)) {
             if (AnimationAccelerationTarget.paintExeMethod().equals(name)
                     && AnimationAccelerationTarget.paintExeDescriptor().equals(descriptor)) {
                 return new GraphPaintMethodVisitor(
-                        delegate, scratchAllocator(ownerBytes, name, descriptor, "graphPaint"), applied);
+                        delegate, classVersion, scratchAllocator(ownerBytes, name, descriptor, "graphPaint"), applied);
             }
             if (AnimationAccelerationTarget.drawCurveMethod().equals(name)
                     && AnimationAccelerationTarget.drawCurveDescriptor().equals(descriptor)) {
                 return new GraphDrawCurveMethodVisitor(
                         delegate,
+                        classVersion,
                         target,
                         graphDrawCurveShape,
                         CONTRACT.method("drawCurve"),
@@ -726,6 +768,7 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
     }
 
     private static final class GroupTrackMethodVisitor extends MethodVisitor {
+        private final int classVersion;
         private final AnimationAccelerationTarget target;
         private final boolean forFa;
         private final DynamicLocalAllocator locals;
@@ -738,11 +781,13 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
 
         GroupTrackMethodVisitor(
                 final MethodVisitor delegate,
+                final int classVersion,
                 final AnimationAccelerationTarget target,
                 final boolean forFa,
                 final DynamicLocalAllocator locals,
                 final int[] applied) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.target = target;
             this.forFa = forFa;
             this.locals = locals;
@@ -758,7 +803,7 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
                     && FIELD_TRACK_CHILDREN.equals(name)) {
                 injected = true;
                 fastExitBridge = new Label();
-                AnimationMethodEmitters.emitGroupIndexedLoop(mv, target, forFa, locals, fastExitBridge);
+                AnimationMethodEmitters.emitGroupIndexedLoop(mv, classVersion, target, forFa, locals, fastExitBridge);
             }
         }
 
@@ -792,12 +837,17 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
     }
 
     private static final class MovieInfoSubframeMethodVisitor extends MethodVisitor {
+        private final int classVersion;
         private final boolean negateNegative;
         private final int[] applied;
 
         MovieInfoSubframeMethodVisitor(
-                final MethodVisitor delegate, final boolean negateNegative, final int[] applied) {
+                final MethodVisitor delegate,
+                final int classVersion,
+                final boolean negateNegative,
+                final int[] applied) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.negateNegative = negateNegative;
             this.applied = applied;
         }
@@ -806,23 +856,26 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
         public void visitCode() {
             super.visitCode();
             final Label fallback = new Label();
-            AnimationMethodEmitters.emitSubframeFastPath(mv, negateNegative, fallback);
+            AnimationMethodEmitters.emitSubframeFastPath(mv, classVersion, negateNegative, fallback);
             mv.visitLabel(fallback);
             applied[0]++;
         }
     }
 
     private static final class UtilsTimecodeMethodVisitor extends MethodVisitor {
+        private final int classVersion;
         private final AnimationMethodEmitters.UtilsTimecodeShape shape;
         private final DynamicLocalAllocator locals;
         private final int[] applied;
 
         UtilsTimecodeMethodVisitor(
                 final MethodVisitor delegate,
+                final int classVersion,
                 final AnimationMethodEmitters.UtilsTimecodeShape shape,
                 final DynamicLocalAllocator locals,
                 final int[] applied) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.shape = shape;
             this.locals = locals;
             this.applied = applied;
@@ -832,13 +885,14 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
         public void visitCode() {
             super.visitCode();
             final Label fallback = new Label();
-            AnimationMethodEmitters.emitTimelineStatusTimecodeFastPath(mv, shape, locals, fallback);
+            AnimationMethodEmitters.emitTimelineStatusTimecodeFastPath(mv, classVersion, shape, locals, fallback);
             mv.visitLabel(fallback);
             applied[0]++;
         }
     }
 
     private static final class HeaderRowEditMethodVisitor extends MethodVisitor {
+        private final int classVersion;
         private final int primaryLocal;
         private final int secondaryLocal;
         private final int[] applied;
@@ -846,8 +900,12 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
         private boolean counted;
 
         HeaderRowEditMethodVisitor(
-                final MethodVisitor delegate, final DynamicLocalAllocator locals, final int[] applied) {
+                final MethodVisitor delegate,
+                final int classVersion,
+                final DynamicLocalAllocator locals,
+                final int[] applied) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.primaryLocal = locals.allocateSingle();
             this.secondaryLocal = locals.allocateSingle();
             this.applied = applied;
@@ -876,6 +934,7 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
                 if (DESC_STR_TO_STR.equals(descriptor) && RECIPE_NEG_ZERO.equals(recipe)) {
                     AnimationMethodEmitters.emitRulerNegZeroConcat(
                             mv,
+                            classVersion,
                             primaryLocal,
                             () -> super.visitInvokeDynamicInsn(
                                     name, descriptor, bootstrapMethodHandle, bootstrapMethodArguments));
@@ -885,6 +944,7 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
                 if (DESC_INT_STR_TO_STR.equals(descriptor) && RECIPE_SEC_SUB.equals(recipe)) {
                     AnimationMethodEmitters.emitRulerSecSubConcat(
                             mv,
+                            classVersion,
                             primaryLocal,
                             secondaryLocal,
                             () -> super.visitInvokeDynamicInsn(
@@ -895,6 +955,7 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
                 if (prevDisplayFrame && DESC_INT_TO_STR.equals(descriptor) && RECIPE_FRAME.equals(recipe)) {
                     AnimationMethodEmitters.emitRulerFrameConcat(
                             mv,
+                            classVersion,
                             primaryLocal,
                             () -> super.visitInvokeDynamicInsn(
                                     name, descriptor, bootstrapMethodHandle, bootstrapMethodArguments));
@@ -962,13 +1023,19 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
     }
 
     private static final class GraphPaintMethodVisitor extends MethodVisitor {
+        private final int classVersion;
         private final int dfLocal;
         private final int doubleLocal;
         private final int[] applied;
         private boolean counted;
 
-        GraphPaintMethodVisitor(final MethodVisitor delegate, final DynamicLocalAllocator locals, final int[] applied) {
+        GraphPaintMethodVisitor(
+                final MethodVisitor delegate,
+                final int classVersion,
+                final DynamicLocalAllocator locals,
+                final int[] applied) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.dfLocal = locals.allocateRef();
             this.doubleLocal = locals.allocateDouble();
             this.applied = applied;
@@ -981,7 +1048,7 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
                     && AnimationMethodEmitters.DECIMAL_FORMAT_OWNER.equals(owner)
                     && AnimationMethodEmitters.DECIMAL_FORMAT_METHOD.equals(name)
                     && AnimationMethodEmitters.DECIMAL_FORMAT_DESC.equals(descriptor)) {
-                AnimationMethodEmitters.emitDecimalFormatCall(mv, dfLocal, doubleLocal);
+                AnimationMethodEmitters.emitDecimalFormatCall(mv, classVersion, dfLocal, doubleLocal);
                 if (!counted) {
                     counted = true;
                     applied[0]++;
@@ -993,6 +1060,7 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
     }
 
     private static final class GraphDrawCurveMethodVisitor extends MethodVisitor {
+        private final int classVersion;
         private final AnimationAccelerationTarget target;
         private final AnimationMethodEmitters.GraphDrawCurveShape shape;
         private final BytecodeContractTable.MethodContract drawCurveContract;
@@ -1010,12 +1078,14 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
 
         GraphDrawCurveMethodVisitor(
                 final MethodVisitor delegate,
+                final int classVersion,
                 final AnimationAccelerationTarget target,
                 final AnimationMethodEmitters.GraphDrawCurveShape shape,
                 final BytecodeContractTable.MethodContract drawCurveContract,
                 final DynamicLocalAllocator locals,
                 final int[] applied) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.target = target;
             this.shape = shape;
             this.drawCurveContract = drawCurveContract;
@@ -1041,9 +1111,9 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
                 enteredBlock = true;
                 final Label fallbackStart = new Label();
                 fastDotExitBridge = new Label();
-                AnimationMethodEmitters.emitActiveGate(mv, fallbackStart);
+                AnimationMethodEmitters.emitActiveGate(mv, classVersion, fallbackStart);
                 AnimationMethodEmitters.emitGraphCurveCulledFastPath(
-                        mv, target, shape, drawCurveContract, locals, fastDotExitBridge);
+                        mv, classVersion, target, shape, drawCurveContract, locals, fastDotExitBridge);
                 mv.visitLabel(fallbackStart);
             }
             super.visitTypeInsn(opcode, type);
@@ -1056,7 +1126,7 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
                     && AnimationMethodEmitters.DECIMAL_FORMAT_OWNER.equals(owner)
                     && AnimationMethodEmitters.DECIMAL_FORMAT_METHOD.equals(name)
                     && AnimationMethodEmitters.DECIMAL_FORMAT_DESC.equals(descriptor)) {
-                AnimationMethodEmitters.emitDecimalFormatCall(mv, fallbackDfLocal, fallbackDoubleLocal);
+                AnimationMethodEmitters.emitDecimalFormatCall(mv, classVersion, fallbackDfLocal, fallbackDoubleLocal);
                 return;
             }
             if (enteredBlock

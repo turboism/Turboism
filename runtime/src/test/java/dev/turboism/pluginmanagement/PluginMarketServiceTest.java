@@ -1930,4 +1930,196 @@ class PluginMarketServiceTest {
             }
         }
     }
+
+    @Test
+    void resolveInstallPlanCollectsMissingTransitiveAndOutOfRangeDependenciesInTopologicalOrder() throws Exception {
+        // B requires C; A (recent-project-board) requires B (recent-preview).
+        final CatalogPlugin pluginC = createPluginWithDependencies("dev.turboism.plugin.dep-c", "1.0.0", List.of());
+        final CatalogPlugin pluginB = createPluginWithDependencies(
+                "dev.turboism.plugin.recent-preview",
+                "1.2.0",
+                List.of(requiredDep("dev.turboism.plugin.dep-c", "[1.0.0,2.0.0)")));
+        final CatalogPlugin pluginA = createPluginWithDependencies(
+                "dev.turboism.plugin.recent-project-board",
+                "1.0.0",
+                List.of(requiredDep("dev.turboism.plugin.recent-preview", "[1.0.0,2.0.0)")));
+
+        final PluginCatalog catalog = new PluginCatalog(
+                PluginCatalog.FORMAT,
+                2,
+                1L,
+                Instant.now(),
+                "0".repeat(64),
+                "test-key",
+                List.of(pluginA, pluginB, pluginC));
+
+        final PendingPluginOperations pending = new PendingPluginOperations(home);
+        try (var mgmt = new RuntimePluginManagementService(home, Optional::empty, List::of);
+                var market = new PluginMarketService(
+                        home,
+                        new PluginCatalogClient(),
+                        new PluginCatalogVerifier(),
+                        new PluginCatalogStateStore(home),
+                        pending,
+                        mgmt,
+                        Optional::empty,
+                        dev.turboism.core.FrameworkBuildInfo.current().apiVersion(),
+                        ignored -> {},
+                        offlineMetricsClient())) {
+            // Prime currentCatalog via snapshot()
+            market.snapshot(catalog).toCompletableFuture().get(5, TimeUnit.SECONDS);
+
+            // 1. All dependencies missing -> topological order [dep-c, recent-preview, recent-project-board]
+            final PluginMarketService.InstallPlan plan = market.resolveInstallPlan(
+                            pluginA, pluginA.releases().get(0))
+                    .toCompletableFuture()
+                    .get(5, TimeUnit.SECONDS);
+            assertTrue(plan.resolved(), () -> "Expected resolved plan, got: " + plan.failureMessage());
+            assertEquals(
+                    List.of(
+                            "dev.turboism.plugin.dep-c",
+                            "dev.turboism.plugin.recent-preview",
+                            "dev.turboism.plugin.recent-project-board"),
+                    plan.steps().stream().map(s -> s.plugin().id()).toList());
+            assertTrue(plan.steps().get(0).dependency());
+            assertTrue(plan.steps().get(1).dependency());
+            assertFalse(plan.steps().get(2).dependency());
+
+            // 2. Install dep-c 1.0.0 (satisfied) and recent-preview 0.5.0 (out-of-range) locally
+            installPluginJar(home, "dev.turboism.plugin.dep-c", "1.0.0");
+            installPluginJar(home, "dev.turboism.plugin.recent-preview", "0.5.0");
+
+            final PluginMarketService.InstallPlan upgradePlan = market.resolveInstallPlan(
+                            pluginA, pluginA.releases().get(0))
+                    .toCompletableFuture()
+                    .get(5, TimeUnit.SECONDS);
+            assertTrue(
+                    upgradePlan.resolved(),
+                    () -> "Expected resolved upgrade plan, got: " + upgradePlan.failureMessage());
+            assertEquals(
+                    List.of("dev.turboism.plugin.recent-preview", "dev.turboism.plugin.recent-project-board"),
+                    upgradePlan.steps().stream().map(s -> s.plugin().id()).toList());
+            assertEquals("1.2.0", upgradePlan.steps().get(0).release().version());
+        }
+    }
+
+    @Test
+    void resolveInstallPlanDetectsCircularAndUnresolvableDependenciesWithStructuredDetail() throws Exception {
+        final CatalogPlugin cycleA = createPluginWithDependencies(
+                "dev.cycle.a", "1.0.0", List.of(requiredDep("dev.cycle.b", "[1.0.0,2.0.0)")));
+        final CatalogPlugin cycleB = createPluginWithDependencies(
+                "dev.cycle.b", "1.0.0", List.of(requiredDep("dev.cycle.a", "[1.0.0,2.0.0)")));
+        final CatalogPlugin missingDepPlugin = createPluginWithDependencies(
+                "dev.missing.target", "1.0.0", List.of(requiredDep("dev.nonexistent.dep", "[1.0.0,2.0.0)")));
+        final CatalogPlugin oldDep = createPluginWithDependencies("dev.old.dep", "1.0.0", List.of());
+        final CatalogPlugin mismatchTarget = createPluginWithDependencies(
+                "dev.mismatch.target", "1.0.0", List.of(requiredDep("dev.old.dep", "[2.0.0,3.0.0)")));
+
+        final PluginCatalog catalog = new PluginCatalog(
+                PluginCatalog.FORMAT,
+                2,
+                1L,
+                Instant.now(),
+                "0".repeat(64),
+                "test-key",
+                List.of(cycleA, cycleB, missingDepPlugin, oldDep, mismatchTarget));
+
+        final PendingPluginOperations pending = new PendingPluginOperations(home);
+        try (var mgmt = new RuntimePluginManagementService(home, Optional::empty, List::of);
+                var market = new PluginMarketService(
+                        home,
+                        new PluginCatalogClient(),
+                        new PluginCatalogVerifier(),
+                        new PluginCatalogStateStore(home),
+                        pending,
+                        mgmt,
+                        Optional::empty,
+                        dev.turboism.core.FrameworkBuildInfo.current().apiVersion(),
+                        ignored -> {},
+                        offlineMetricsClient())) {
+            market.snapshot(catalog).toCompletableFuture().get(5, TimeUnit.SECONDS);
+
+            final PluginMarketService.InstallPlan cyclePlan = market.resolveInstallPlan(
+                            cycleA, cycleA.releases().get(0))
+                    .toCompletableFuture()
+                    .get(5, TimeUnit.SECONDS);
+            assertFalse(cyclePlan.resolved());
+            assertTrue(cyclePlan.failureDetail().isPresent());
+            assertEquals(
+                    "DEPENDENCY_CYCLE", cyclePlan.failureDetail().orElseThrow().code());
+            assertEquals(
+                    PluginReleaseCompatibility.Rejection.DEPENDENCY,
+                    cyclePlan.failureDetail().orElseThrow().rejection());
+
+            final PluginMarketService.InstallPlan missingPlan = market.resolveInstallPlan(
+                            missingDepPlugin, missingDepPlugin.releases().get(0))
+                    .toCompletableFuture()
+                    .get(5, TimeUnit.SECONDS);
+            assertFalse(missingPlan.resolved());
+            assertTrue(missingPlan.failureDetail().isPresent());
+            assertEquals(
+                    "DEPENDENCY_MISSING",
+                    missingPlan.failureDetail().orElseThrow().code());
+            assertEquals(
+                    Optional.of("dev.nonexistent.dep"),
+                    missingPlan.failureDetail().orElseThrow().dependencyId());
+
+            final PluginMarketService.InstallPlan mismatchPlan = market.resolveInstallPlan(
+                            mismatchTarget, mismatchTarget.releases().get(0))
+                    .toCompletableFuture()
+                    .get(5, TimeUnit.SECONDS);
+            assertFalse(mismatchPlan.resolved());
+            assertTrue(mismatchPlan.failureDetail().isPresent());
+            assertEquals(
+                    "DEPENDENCY_VERSION_MISMATCH",
+                    mismatchPlan.failureDetail().orElseThrow().code());
+            assertEquals(
+                    Optional.of("dev.old.dep"),
+                    mismatchPlan.failureDetail().orElseThrow().dependencyId());
+        }
+    }
+
+    private static PluginCatalog.CatalogDependency requiredDep(final String id, final String versionRange) {
+        return new PluginCatalog.CatalogDependency(id, versionRange, "required", "before", Optional.empty());
+    }
+
+    private static CatalogPlugin createPluginWithDependencies(
+            final String id, final String version, final List<PluginCatalog.CatalogDependency> dependencies) {
+        final CatalogArtifact artifact = new CatalogArtifact(
+                "application/java-archive",
+                id + "-" + version + ".jar",
+                "https://github.com/turboism/" + id + "/releases/download/v" + version + "/" + id + ".jar",
+                "0".repeat(64),
+                "1".repeat(64),
+                1024L);
+        final CatalogRelease release = new CatalogRelease(
+                version,
+                "stable",
+                "active",
+                Instant.now(),
+                "workflow",
+                List.of(),
+                "[0.67.0,1.0.0)",
+                false,
+                List.of(),
+                List.of("windows-x64", "linux-x64", "macos-arm64"),
+                dependencies,
+                List.of(),
+                "https://github.com/turboism/" + id + "/releases/tag/v" + version,
+                Optional.empty(),
+                artifact,
+                false);
+        return new CatalogPlugin(
+                id,
+                id,
+                id,
+                "Summary for " + id,
+                "official",
+                "Turboism",
+                "MIT",
+                "https://github.com/turboism/" + id,
+                "https://github.com/turboism/" + id + "/issues",
+                Map.of(),
+                List.of(release));
+    }
 }

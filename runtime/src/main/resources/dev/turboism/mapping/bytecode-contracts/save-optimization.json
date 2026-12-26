@@ -1,0 +1,49 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "save-optimization",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
+  "methods": {
+    "floatArrayCreateElement": {
+      "owner": "@targetTable:optimization-persistence-host-names#floatSerializer",
+      "method": "createElement",
+      "descriptor": "(Ljava/lang/String;Ljava/lang/Object;Lcom/live2d/serialize/XmlWriter;)Lorg/jdom/Element;",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "intArrayCreateElement": {
+      "owner": "@targetTable:optimization-persistence-host-names#intSerializer",
+      "method": "createElement",
+      "descriptor": "(Ljava/lang/String;Ljava/lang/Object;Lcom/live2d/serialize/XmlWriter;)Lorg/jdom/Element;",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "uuSerializeExe": {
+      "owner": "com/live2d/serialize/UUSerialize",
+      "method": "serialize_exe",
+      "descriptor": "(Ljava/lang/Object;ZLcom/live2d/serialize/CompressOption;Lcom/live2d/graphics/CWritableImage;Ljava/util/HashMap;ZI)Lcom/live2d/serialize/XmlWriter;",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "utImageSaveExe": {
+      "owner": "@targetTable:optimization-persistence-host-names#utImagePngTarget",
+      "method": "saveImage_exe",
+      "descriptor": "@targetTable:optimization-persistence-host-names#saveImageExeDesc",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.optimization.save",
+    "description": "Reviewed bytecode contracts for save optimization patchers (primitive array serializer, streaming XML archive, and fast UtImage PNG writer)."
+  }
+}

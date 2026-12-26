@@ -7,6 +7,7 @@ import dev.turboism.adapter.cubism.optimization.BufferedRandomAccessPatchScaffol
 import dev.turboism.adapter.cubism.optimization.BufferedRandomAccessPatchScaffold.PatchSpec;
 import dev.turboism.adapter.cubism.optimization.BufferedRandomAccessPatchScaffold.ReturnKind;
 import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.List;
 import java.util.Set;
 
@@ -15,6 +16,9 @@ import java.util.Set;
  * {@link BufferedRandomAccessReader} across Cubism {@code 5.0.00} through {@code 5.3.05}.
  */
 final class BufferedRandomAccessReadPatcher {
+
+    private static final String CONTRACT_ID = "modelopen-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final String TARGET = OptimizationModelHostNames.BUFFERED_RANDOM_ACCESS_READ_TARGET;
 

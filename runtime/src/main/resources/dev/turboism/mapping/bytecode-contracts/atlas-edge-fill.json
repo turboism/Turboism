@@ -1,0 +1,22 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "atlas-edge-fill",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
+  "methods": {
+    "edgeFill": {
+      "owner": "@targetTable:optimization-atlas-host-names#textureAtlasEdgeFillTarget",
+      "method": "@targetTable:optimization-atlas-host-names#edgeFillMethod",
+      "descriptor": "(Ljava/awt/image/BufferedImage;I)V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.optimization.atlas.TextureAtlasEdgeFillTransformer",
+    "description": "Verified host target contract for TextureAtlasEdgeFillTransformer."
+  }
+}

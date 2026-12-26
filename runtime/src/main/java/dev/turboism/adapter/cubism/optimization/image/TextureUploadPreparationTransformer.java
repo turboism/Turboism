@@ -123,12 +123,26 @@ public final class TextureUploadPreparationTransformer implements ClassFileTrans
             ClassWriter writer = HostClassWriters.newFrameWriter(reader, expectedLoader);
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                int version,
+                                int access,
+                                String name,
+                                String signature,
+                                String superName,
+                                String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, name, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 int access, String name, String desc, String signature, String[] exceptions) {
                             MethodVisitor original = super.visitMethod(access, name, desc, signature, exceptions);
                             return name.equals(OptimizationRenderHostNames.METHOD_A4) && desc.equals(METHOD_DESCRIPTOR)
-                                    ? new Preparation(original, locals[0])
+                                    ? new Preparation(original, classVersion, locals[0])
                                     : original;
                         }
                     },
@@ -160,11 +174,13 @@ public final class TextureUploadPreparationTransformer implements ClassFileTrans
     }
 
     private static final class Preparation extends MethodVisitor {
+        final int classVersion;
         final int base;
         final List<Handler> handlers = new ArrayList<>();
 
-        Preparation(MethodVisitor original, int base) {
+        Preparation(MethodVisitor original, int classVersion, int base) {
             super(Opcodes.ASM9, original);
+            this.classVersion = classVersion;
             this.base = base;
         }
 
@@ -190,7 +206,7 @@ public final class TextureUploadPreparationTransformer implements ClassFileTrans
                     invoke = new Label();
             super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
             super.visitLabel(start);
-            SlotBridgeEmitter.emitGetSlot(this, TextureUploadPreparationBridge.CALLBACK_PROPERTY);
+            SlotBridgeEmitter.emitGetSlot(this, classVersion, TextureUploadPreparationBridge.CALLBACK_PROPERTY);
             this.visitInsn(Opcodes.DUP);
             this.visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/BiFunction");
             super.visitJumpInsn(Opcodes.IFEQ, discard);

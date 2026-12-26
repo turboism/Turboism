@@ -1,0 +1,30 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "atlas-mesh-solver",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
+  "methods": {
+    "apply": {
+      "owner": "com/live2d/graphics3d/editableMesh/b",
+      "method": "@targetTable:optimization-common-host-names#applyMethod",
+      "descriptor": "(Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;Ljava/util/List;ZLcom/live2d/util/j/a;)V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      },
+      "overrides": {
+        "5.0.00..5.0.02": {
+          "descriptor": "(Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;Ljava/util/List;ZLcom/live2d/util/h/a;)V"
+        },
+        "5.0.03..5.2.03": {
+          "descriptor": "(Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;Ljava/util/List;ZLcom/live2d/util/i/a;)V"
+        }
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.optimization.atlas.TextureAtlasMeshSolverTransformer",
+    "description": "Verified host target contract for TextureAtlasMeshSolverTransformer."
+  }
+}

@@ -52,6 +52,7 @@ PRODUCTION_CONFIGURATIONS = frozenset(
         "implementation",
         "compileOnly",
         "compileOnlyApi",
+        "pluginShared",
         "runtimeOnly",
         "annotationProcessor",
     }

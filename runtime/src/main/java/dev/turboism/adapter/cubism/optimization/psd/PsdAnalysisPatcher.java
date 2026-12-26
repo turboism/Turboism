@@ -14,6 +14,7 @@ import static org.objectweb.asm.Opcodes.POP;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.Set;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -26,6 +27,9 @@ import org.objectweb.asm.MethodVisitor;
  * {@code Step003_EdgeBlur_A} to use direct buffer downscaling and unrolled 3x3 convolutions.
  */
 final class PsdAnalysisPatcher {
+
+    private static final String CONTRACT_ID = "psd-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final String STEP001_PREANALYZE = "com/live2d/cubism/process/psd/algorithm/Step001_PreAnalyze";
     static final String EDGE_FILTER = OptimizationAtlasHostNames.EDGE_FILTER;

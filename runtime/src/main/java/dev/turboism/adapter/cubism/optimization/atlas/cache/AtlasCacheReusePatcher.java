@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.atlas.cache;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import org.objectweb.asm.ClassReader;
@@ -43,6 +44,9 @@ import org.objectweb.asm.Type;
  * rewrite, and the delegate declines reuse for any input it cannot fully read.</p>
  */
 public final class AtlasCacheReusePatcher {
+
+    private static final String CONTRACT_ID = "atlas-cache-reuse";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final String METHOD_NAME = "updateTexture";
     static final String METHOD_DESC = OptimizationAtlasHostNames.METHOD_DESC;

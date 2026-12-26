@@ -14,6 +14,7 @@ import static org.objectweb.asm.Opcodes.RETURN;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -26,6 +27,9 @@ import org.objectweb.asm.MethodVisitor;
  * document open.
  */
 final class ModelOpenFlowPatcher {
+
+    private static final String CONTRACT_ID = "modelopen-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final String MODEL_SOURCE = "com/live2d/cubism/doc/model/CModelSource";
     static final String MODEL_SOURCE_COMPANION = OptimizationModelHostNames.MODEL_SOURCE_COMPANION;

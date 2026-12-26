@@ -21,6 +21,7 @@ import static org.objectweb.asm.Opcodes.RETURN;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.ArrayList;
 import java.util.List;
 import org.objectweb.asm.ClassReader;
@@ -35,6 +36,9 @@ import org.objectweb.asm.MethodVisitor;
  * {@code com/live2d/graphics/e}, and {@code com/live2d/serialize/b}.
  */
 final class ArchiveReadPatcher {
+
+    private static final String CONTRACT_ID = "modelopen-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final String ARCHIVE_READER = "com/live2d/serialize/archiver/ArchiveReader";
     static final String GRAPHICS_READ_LAMBDA = OptimizationModelHostNames.GRAPHICS_READ_LAMBDA;

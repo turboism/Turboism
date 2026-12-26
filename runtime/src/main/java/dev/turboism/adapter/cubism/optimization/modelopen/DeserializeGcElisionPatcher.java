@@ -8,6 +8,7 @@ import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
 import dev.turboism.adapter.cubism.optimization.SingleTargetPatchTracker;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -18,6 +19,9 @@ import org.objectweb.asm.MethodVisitor;
  * deserialization entry points and modeling document open controllers.
  */
 final class DeserializeGcElisionPatcher {
+
+    private static final String CONTRACT_ID = "modelopen-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final String TARGET_INTERNAL_NAME = "com/live2d/serialize/UUSerialize";
     static final String APP_CTRL_IMPL_PREFIX = "com/live2d/cubism/appCtrlImpl/";

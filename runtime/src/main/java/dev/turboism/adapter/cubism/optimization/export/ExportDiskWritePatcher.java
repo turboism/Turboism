@@ -5,6 +5,7 @@ import static org.objectweb.asm.Opcodes.*;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.adapter.cubism.optimization.SingleTargetPatchTracker;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import org.objectweb.asm.ClassReader;
@@ -34,6 +35,9 @@ import org.objectweb.asm.Type;
  * a {@code (File, byte[])} byte sink matches.</p>
  */
 public final class ExportDiskWritePatcher {
+
+    private static final String CONTRACT_ID = "export-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     private static final String EXPORTER_PKG_PREFIX = "com/live2d/cubism/doc/model/exporter/";
     private static final String EXPORT_METHOD_NAME = OptimizationPersistenceHostNames.EXPORT_METHOD_NAME;

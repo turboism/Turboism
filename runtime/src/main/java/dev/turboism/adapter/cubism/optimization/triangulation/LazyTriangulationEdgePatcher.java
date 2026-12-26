@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.triangulation;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
@@ -13,6 +14,9 @@ import org.objectweb.asm.*;
 
 /** Reviewed lazy-edge stencil with an operation lease and unchanged native fallback. */
 final class LazyTriangulationEdgePatcher implements Opcodes {
+
+    private static final String CONTRACT_ID = "triangulation-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final String P = "com/live2d/graphics3d/editableMesh/triangulation/";
     private static final String H = P + OptimizationMeshHostNames.LAZY_TRIANGULATION_EDGE_H,
             J = P + OptimizationMeshHostNames.LAZY_TRIANGULATION_EDGE_J,

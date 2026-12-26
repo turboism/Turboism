@@ -804,12 +804,7 @@ def check_no_timers(root: Path) -> list[str]:
     candidates: list[Path] = []
     for relative in PRODUCTION_ROOTS:
         candidates.extend(java_sources(root, relative))
-    plugin_root = root / PLUGIN_ROOT
-    if plugin_root.is_dir():
-        for plugin_dir in sorted(plugin_root.iterdir()):
-            src_main = plugin_dir / "src" / "main" / "java"
-            if src_main.is_dir():
-                candidates.extend(sorted(src_main.rglob("*.java")))
+    candidates.extend(java_sources(root, PLUGIN_ROOT))
 
     matched_allowlisted: set[str] = set()
     failures: list[str] = []
@@ -1199,12 +1194,7 @@ def check_host_mapping_externalization(root: Path) -> list[str]:
     candidates: list[Path] = []
     for relative in PRODUCTION_ROOTS:
         candidates.extend(java_sources(root, relative))
-    plugin_root = root / PLUGIN_ROOT
-    if plugin_root.is_dir():
-        for plugin_dir in sorted(plugin_root.iterdir()):
-            src_main = plugin_dir / "src" / "main" / "java"
-            if src_main.is_dir():
-                candidates.extend(sorted(src_main.rglob("*.java")))
+    candidates.extend(java_sources(root, PLUGIN_ROOT))
 
     matched_allowlisted: set[str] = set()
     failures: list[str] = []

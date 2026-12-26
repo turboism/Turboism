@@ -14,6 +14,7 @@ import static org.objectweb.asm.Opcodes.POP;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -25,6 +26,9 @@ import org.objectweb.asm.MethodVisitor;
  * through {@link ImageSaveFastPngSupport}, coexisting with read-path patches on {@code UtImage}.
  */
 public final class UtImagePngPatcher {
+
+    private static final String CONTRACT_ID = "save-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     public static final String TARGET = OptimizationPersistenceHostNames.UT_IMAGE_PNG_TARGET;
 
