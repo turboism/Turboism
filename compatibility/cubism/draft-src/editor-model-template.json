@@ -137,9 +137,8 @@
           "selectorCount": "${selectorCount}",
           "verificationId": "${verificationId}"
         },
-        "packId": "cubism-${version}-editor-model-template",
-        "profileId": "cubism-${version}",
         "schemaVersion": 1,
+        "source": "derived-from-verified-record",
         "status": "DRAFT"
       }
     }
