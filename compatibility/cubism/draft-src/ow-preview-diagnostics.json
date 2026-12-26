@@ -1,0 +1,222 @@
+{
+  "family": "ow-preview-diagnostics",
+  "releases": [
+    "5.0.00",
+    "5.0.01",
+    "5.0.02",
+    "5.0.03",
+    "5.0.04",
+    "5.0.05",
+    "5.0.06",
+    "5.1.00",
+    "5.1.01",
+    "5.1.02",
+    "5.1.03",
+    "5.2.00",
+    "5.2.01",
+    "5.2.02",
+    "5.2.03",
+    "5.3.00",
+    "5.3.01",
+    "5.3.02",
+    "5.3.03",
+    "5.3.04",
+    "5.3.05"
+  ],
+  "templates": [
+    {
+      "annotations": {
+        "confidence": "high",
+        "owner": "ow-preview-diagnostics",
+        "source": "derived-from-verified-record",
+        "stability": "experimental",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": false
+    },
+    {
+      "annotations": {
+        "confidence": "high",
+        "owner": "ow-preview-diagnostics",
+        "source": "derived-from-verified-record",
+        "stability": "experimental",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": true
+    }
+  ],
+  "entries": {
+    "ow.preview-diagnostics.preview.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "ow.preview-diagnostics.preview.clear-mouse-motion": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "ow.preview-diagnostics.preview.set-translucent": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "ow.preview-diagnostics.preview.set-normal-bg": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "ow.preview-diagnostics.preview.set-translucent-bg": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "ow.preview-diagnostics.preview.get-current-bg": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "ow.preview-diagnostics.preview.camera-scale-control": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "ow.preview-diagnostics.preview.v2.show-full-model": [
+      {
+        "versions": "5.2.03-5.3.05",
+        "template": 1
+      }
+    ],
+    "ow.preview-diagnostics.preview.v2.center-camera": [
+      {
+        "versions": "5.2.03-5.3.05",
+        "template": 1
+      }
+    ],
+    "ow.preview-diagnostics.preview.v2.set-fps": [
+      {
+        "versions": "5.2.03-5.3.05",
+        "template": 1
+      }
+    ],
+    "ow.preview-diagnostics.preview.v2.set-on-camera-scale-changed": [
+      {
+        "versions": "5.2.03-5.3.05",
+        "template": 1
+      }
+    ],
+    "ow.preview-diagnostics.preview.v2.get-camera-scale": [
+      {
+        "versions": "5.3.05-5.3.05",
+        "template": 1
+      }
+    ],
+    "ow.preview-diagnostics.camera-manager.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "ow.preview-diagnostics.camera-manager.center-canvas": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "ow.preview-diagnostics.color.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "ow.preview-diagnostics.project.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "ow.preview-diagnostics.project.get-model3-name": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "ow.preview-diagnostics.project.is-dirty": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "ow.preview-diagnostics.project.set-dirty": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "ow.preview-diagnostics.project.save-exe": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "ow.preview-diagnostics.model-sdk.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "ow.preview-diagnostics.statistics.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "ow.preview-diagnostics.statistics.get-statistics": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "ow.preview-diagnostics.statistics.get-offscreen-depth": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "ow.preview-diagnostics.render-order.class": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "ow.preview-diagnostics.render-order.get-table-data": [
+      {
+        "versions": "5.3.00-5.3.05",
+        "template": 1
+      }
+    ]
+  },
+  "envelopes": [
+    {
+      "versions": "5.0.00-5.3.05",
+      "value": {
+        "cubismVersion": "${version}",
+        "format": "turboism.mapping.pack",
+        "schemaVersion": 1,
+        "source": "derived-from-verified-record",
+        "status": "DRAFT"
+      }
+    }
+  ]
+}
