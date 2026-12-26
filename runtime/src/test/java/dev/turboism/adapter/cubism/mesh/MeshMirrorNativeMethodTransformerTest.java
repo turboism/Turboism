@@ -290,10 +290,200 @@ final class MeshMirrorNativeMethodTransformerTest {
             final byte[] transformed =
                     transformer.transform(null, null, "fixture/Guide", null, null, legacyFixture(callDescriptor));
             assertNotNull(transformed, "ordinal=" + ordinal);
-            assertEquals(List.of("legacyAxisDraw"), bridgeCalls(transformed), "ordinal=" + ordinal);
+            assertEquals(
+                    List.of("isLegacyAxisOverrideActive", "legacyAxisDraw"),
+                    bridgeCalls(transformed),
+                    "ordinal=" + ordinal);
             final List<String> remaining = drawerCalls(transformed, callDescriptor);
-            assertEquals(List.of("draw"), remaining, "ordinal=" + ordinal);
+            assertEquals(List.of("draw", "draw"), remaining, "ordinal=" + ordinal);
         }
+    }
+
+    @Test
+    void legacyAxisDrawFastPathBypassesBridgeWhenInactiveAndRoutesWhenActive() throws Exception {
+        final String owner = "fixture/GuideFastPath";
+        final String drawerOwner = LegacyFastPathDrawer.class.getName().replace('.', '/');
+        final String callDescriptor =
+                "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;FFILjava/lang/Object;)V";
+        final MeshMirrorHostProfile shared = MeshMirrorHostProfile.reviewed52And53();
+        final MeshMirrorHostProfile profile = new MeshMirrorHostProfile(
+                shared.meshEditorOwner(),
+                shared.mirrorPointMethod(),
+                shared.mirrorAxisPointMethod(),
+                shared.mirrorPointDescriptor(),
+                shared.mirrorHitMethod(),
+                shared.mirrorHitDescriptor(),
+                shared.mirrorWidgetOwner(),
+                shared.mirrorWidgetMethod(),
+                shared.mirrorWidgetDescriptor(),
+                null,
+                null,
+                null,
+                new MeshMirrorHostProfile.LegacyAxisDraw(owner, "C", "()V", drawerOwner, "a", callDescriptor, 1),
+                null,
+                null,
+                null);
+
+        final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, owner, null, "java/lang/Object", null);
+        final MethodVisitor ctor = writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "()V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        ctor.visitInsn(Opcodes.RETURN);
+        ctor.visitMaxs(0, 0);
+        ctor.visitEnd();
+
+        final MethodVisitor pass = writer.visitMethod(Opcodes.ACC_PUBLIC, "C", "()V", null, null);
+        pass.visitCode();
+        for (int i = 0; i < 2; i++) {
+            pass.visitFieldInsn(Opcodes.GETSTATIC, drawerOwner, "INSTANCE", "L" + drawerOwner + ";");
+            pass.visitFieldInsn(Opcodes.GETSTATIC, drawerOwner, "START", "Ljava/lang/Object;");
+            pass.visitFieldInsn(Opcodes.GETSTATIC, drawerOwner, "END", "Ljava/lang/Object;");
+            pass.visitLdcInsn(i == 0 ? "first" : "axis");
+            pass.visitLdcInsn(2.0f);
+            pass.visitLdcInsn(3.0f);
+            pass.visitIntInsn(Opcodes.BIPUSH, 7);
+            pass.visitInsn(Opcodes.ACONST_NULL);
+            pass.visitMethodInsn(Opcodes.INVOKESTATIC, drawerOwner, "a", callDescriptor, false);
+        }
+        pass.visitInsn(Opcodes.RETURN);
+        pass.visitMaxs(0, 0);
+        pass.visitEnd();
+        writer.visitEnd();
+
+        final MeshMirrorNativeMethodTransformer transformer = new MeshMirrorNativeMethodTransformer(profile, null);
+        final byte[] transformed = transformer.transform(null, null, owner, null, null, writer.toByteArray());
+        assertNotNull(transformed);
+
+        final byte[] gVectorBytes = gVector2Fixture();
+        final ClassLoader loader = new ClassLoader(getClass().getClassLoader()) {
+            @Override
+            protected Class<?> findClass(final String name) throws ClassNotFoundException {
+                if (name.equals(owner.replace('/', '.'))) {
+                    return defineClass(name, transformed, 0, transformed.length);
+                }
+                if (name.equals("com.live2d.graphics3d.type.GVector2")) {
+                    return defineClass(name, gVectorBytes, 0, gVectorBytes.length);
+                }
+                return super.findClass(name);
+            }
+        };
+        final Class<?> vectorClass = loader.loadClass("com.live2d.graphics3d.type.GVector2");
+        LegacyFastPathDrawer.START =
+                vectorClass.getConstructor(float.class, float.class).newInstance(0.0f, -100.0f);
+        LegacyFastPathDrawer.END =
+                vectorClass.getConstructor(float.class, float.class).newInstance(0.0f, 100.0f);
+        final Object guide =
+                loader.loadClass(owner.replace('/', '.')).getConstructor().newInstance();
+        final java.lang.reflect.Method runPass = guide.getClass().getMethod("C");
+
+        try {
+            // 1. Bridge uninstalled: both calls go directly to native draw with original coordinates.
+            LegacyFastPathDrawer.reset();
+            runPass.invoke(guide);
+            assertEquals(2, LegacyFastPathDrawer.calls.size());
+            assertEquals(0.0f, LegacyFastPathDrawer.calls.get(1).startX(), 0.001f);
+            assertEquals(-100.0f, LegacyFastPathDrawer.calls.get(1).startY(), 0.001f);
+
+            // 2. Bridge disabled with non-zero angle: fast path still bypasses bridge.
+            final RuntimeMeshMirrorAxisService disabledAxis = new RuntimeMeshMirrorAxisService();
+            disabledAxis.setCurrentAngleDegrees(90.0f);
+            NativeMeshMirrorBridge.install(disabledAxis, new RuntimeMeshEditUiService(), false);
+            LegacyFastPathDrawer.reset();
+            runPass.invoke(guide);
+            assertEquals(2, LegacyFastPathDrawer.calls.size());
+            assertEquals(0.0f, LegacyFastPathDrawer.calls.get(1).startX(), 0.001f);
+            NativeMeshMirrorBridge.uninstall();
+
+            // 3. Bridge enabled at 0° without handles: fast path bypasses bridge.
+            final RuntimeMeshMirrorAxisService activeAxis = new RuntimeMeshMirrorAxisService();
+            NativeMeshMirrorBridge.install(activeAxis, new RuntimeMeshEditUiService(), true);
+            LegacyFastPathDrawer.reset();
+            runPass.invoke(guide);
+            assertEquals(2, LegacyFastPathDrawer.calls.size());
+            assertEquals(0.0f, LegacyFastPathDrawer.calls.get(1).startX(), 0.001f);
+
+            // 4. Bridge enabled at 90°: ordinal 1 routes through legacyAxisDraw and rotates segment;
+            // ordinal 0 remains untouched.
+            activeAxis.setCurrentAngleDegrees(90.0f);
+            LegacyFastPathDrawer.reset();
+            runPass.invoke(guide);
+            assertEquals(2, LegacyFastPathDrawer.calls.size());
+            assertEquals(0.0f, LegacyFastPathDrawer.calls.get(0).startX(), 0.001f);
+            assertEquals(-100.0f, LegacyFastPathDrawer.calls.get(0).startY(), 0.001f);
+            assertEquals(0.0f, LegacyFastPathDrawer.calls.get(1).startY(), 0.001f);
+            assertEquals(0.0f, LegacyFastPathDrawer.calls.get(1).endY(), 0.001f);
+            assertTrue(Math.abs(LegacyFastPathDrawer.calls.get(1).endX()
+                            - LegacyFastPathDrawer.calls.get(1).startX())
+                    > 1.0f);
+        } finally {
+            NativeMeshMirrorBridge.uninstall();
+        }
+    }
+
+    private static byte[] gVector2Fixture() {
+        final String name = "com/live2d/graphics3d/type/GVector2";
+        final ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        writer.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, name, null, "java/lang/Object", null);
+        writer.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "x", "F", null, null)
+                .visitEnd();
+        writer.visitField(Opcodes.ACC_PRIVATE | Opcodes.ACC_FINAL, "y", "F", null, null)
+                .visitEnd();
+        final MethodVisitor ctor = writer.visitMethod(Opcodes.ACC_PUBLIC, "<init>", "(FF)V", null, null);
+        ctor.visitCode();
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitMethodInsn(Opcodes.INVOKESPECIAL, "java/lang/Object", "<init>", "()V", false);
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitVarInsn(Opcodes.FLOAD, 1);
+        ctor.visitFieldInsn(Opcodes.PUTFIELD, name, "x", "F");
+        ctor.visitVarInsn(Opcodes.ALOAD, 0);
+        ctor.visitVarInsn(Opcodes.FLOAD, 2);
+        ctor.visitFieldInsn(Opcodes.PUTFIELD, name, "y", "F");
+        ctor.visitInsn(Opcodes.RETURN);
+        ctor.visitMaxs(0, 0);
+        ctor.visitEnd();
+        for (String getter : List.of("getX", "getY")) {
+            final MethodVisitor mv = writer.visitMethod(Opcodes.ACC_PUBLIC, getter, "()F", null, null);
+            mv.visitCode();
+            mv.visitVarInsn(Opcodes.ALOAD, 0);
+            mv.visitFieldInsn(Opcodes.GETFIELD, name, getter.equals("getX") ? "x" : "y", "F");
+            mv.visitInsn(Opcodes.FRETURN);
+            mv.visitMaxs(0, 0);
+            mv.visitEnd();
+        }
+        writer.visitEnd();
+        return writer.toByteArray();
+    }
+
+    public static final class LegacyFastPathDrawer {
+        public static final LegacyFastPathDrawer INSTANCE = new LegacyFastPathDrawer();
+        public static Object START;
+        public static Object END;
+        static final List<RecordedLegacyCall> calls = new ArrayList<>();
+
+        static void reset() {
+            calls.clear();
+        }
+
+        public static void a(
+                final Object drawer,
+                final Object start,
+                final Object end,
+                final Object color,
+                final float first,
+                final float second,
+                final int flags,
+                final Object defaults)
+                throws Exception {
+            final float sx = NativeMeshMirrorReflectionOps.vectorX(start);
+            final float sy = NativeMeshMirrorReflectionOps.vectorY(start);
+            final float ex = NativeMeshMirrorReflectionOps.vectorX(end);
+            final float ey = NativeMeshMirrorReflectionOps.vectorY(end);
+            calls.add(new RecordedLegacyCall(sx, sy, ex, ey, color, flags));
+        }
+
+        record RecordedLegacyCall(float startX, float startY, float endX, float endY, Object color, int flags) {}
     }
 
     @Test
