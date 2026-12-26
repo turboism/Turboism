@@ -9,7 +9,14 @@ import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
+import dev.turboism.sdk.cubism.command.EditorFileCommand;
+import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
+import dev.turboism.ui.host.EdtDispatch;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -19,8 +26,13 @@ import javax.swing.JMenuItem;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class VerifiedEditorCommandAdapterTest {
+
+    @TempDir
+    Path tempDir;
+
     @AfterEach
     void clearHost() {
         Host.frame = null;
@@ -76,6 +88,48 @@ class VerifiedEditorCommandAdapterTest {
 
         assertEquals(EditorCommandResult.Status.FAILED, result.status());
         assertEquals(EditorCommand.NEXT_FRAME.id(), result.commandId());
+    }
+
+    @Test
+    void importMotionKeepsFileCommandWorkOffTheEdtAndTheNativeImportOnIt() throws Exception {
+        VerifiedEditorFileCommandOperationsTest.FakeHost fileHost =
+                new VerifiedEditorFileCommandOperationsTest.FakeHost();
+        fileHost.app.viewContext = fileHost.sceneDoc;
+        VerifiedEditorCommandAdapter adapter =
+                new VerifiedEditorCommandAdapter(null, null, fileHost.fileResolver("5.3.05"));
+
+        Path mtnFile = tempDir.resolve("adapter.mtn");
+        Files.writeString(mtnFile, "$fps=30\nPARAM_ANGLE_X=0,10,20\n", StandardCharsets.UTF_8);
+        VerifiedEditorFileCommandOperationsTest.FakeHost.FakeV5304MotionImporter.INSTANCE.lastImportOnEdt = null;
+        Map<String, long[]> baseline = EdtDispatch.labelSnapshot();
+
+        EditorCommandResult result = adapter.execute(new ResolvedEditorFileCommand(
+                EditorFileCommand.IMPORT_MOTION, mtnFile, EditorOverwritePolicy.REPLACE_EXISTING));
+
+        assertEquals(EditorCommandResult.Status.EXECUTED, result.status());
+        assertEquals(
+                Boolean.TRUE,
+                VerifiedEditorFileCommandOperationsTest.FakeHost.FakeV5304MotionImporter.INSTANCE.lastImportOnEdt,
+                "the native import must still run on the EDT");
+        assertFalse(
+                VerifiedEditorFileCommandOperationsTest.FakeHost.FakeV5304MotionImporter.INSTANCE.lastFile.exists(),
+                "the prepared temporary motion file must be removed after the native import");
+        // Both motion-import phases were dispatched from the caller: had the adapter wrapped the whole
+        // file command in one EDT hop, EdtDispatch would have run them inline and counted neither.
+        assertEquals(
+                1L,
+                dispatchedSince(baseline, VerifiedEditorFileCommandOperations.MOTION_IMPORT_SCENE_CHECK_LABEL),
+                "the scene pre-check must be a round trip from the calling thread, not an EDT wrapper");
+        assertEquals(
+                1L,
+                dispatchedSince(baseline, VerifiedEditorFileCommandOperations.MOTION_IMPORT_HOST_LABEL),
+                "the native import phase must be a round trip from the calling thread");
+    }
+
+    private static long dispatchedSince(final Map<String, long[]> baseline, final String label) {
+        long[] before = baseline.get(label);
+        long[] after = EdtDispatch.labelSnapshot().get(label);
+        return (after == null ? 0L : after[0]) - (before == null ? 0L : before[0]);
     }
 
     private static JMenuItem item(

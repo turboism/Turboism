@@ -1,7 +1,6 @@
 package dev.turboism.sdk.cubism.command;
 
 import dev.turboism.sdk.CubismEditor;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -60,11 +59,10 @@ public final class MtnMotionNormalizer {
     public static NormalizedMotion normalize(final String mtnText, final double simplificationThreshold) {
         Objects.requireNonNull(mtnText, "mtnText");
         validateSimplificationThreshold(simplificationThreshold);
-        final int byteLength = mtnText.getBytes(StandardCharsets.UTF_8).length;
-        if (byteLength == 0 || mtnText.isBlank()) {
+        if (mtnText.isEmpty() || mtnText.isBlank()) {
             throw new IllegalArgumentException("MTN content must not be blank");
         }
-        if (byteLength > MAX_MTN_BYTES) {
+        if (utf8LengthExceeds(mtnText, MAX_MTN_BYTES)) {
             throw new IllegalArgumentException("MTN content exceeds maximum size of " + MAX_MTN_BYTES + " bytes");
         }
 
@@ -75,67 +73,81 @@ public final class MtnMotionNormalizer {
         final Map<String, Double> curveFadeOutSeconds = new LinkedHashMap<>();
         final List<RawCurve> rawCurves = new ArrayList<>();
 
-        final String[] lines = mtnText.split("\\R");
-        for (int lineIdx = 0; lineIdx < lines.length; lineIdx++) {
-            final String trimmed = lines[lineIdx].trim();
-            if (trimmed.isEmpty() || trimmed.startsWith("#")) {
-                continue;
-            }
-            final int eq = trimmed.indexOf('=');
-            if (eq <= 0) {
-                throw new IllegalArgumentException("Malformed MTN line " + (lineIdx + 1) + ": missing '='");
-            }
-            final String key = trimmed.substring(0, eq).trim();
-            final String rawValue = trimmed.substring(eq + 1).trim();
-            if (key.isEmpty()) {
-                throw new IllegalArgumentException("Malformed MTN line " + (lineIdx + 1) + ": empty key");
-            }
-
-            if (key.startsWith("$")) {
-                final String lowerKey = key.toLowerCase(Locale.ROOT);
-                if ("$fps".equals(lowerKey)) {
-                    fps = parsePositiveFinite(rawValue, "$fps", lineIdx + 1);
-                } else if ("$fadein".equals(lowerKey)) {
-                    globalFadeInSeconds = parseNonNegativeFinite(rawValue, "$fadein", lineIdx + 1) / 1000.0d;
-                } else if ("$fadeout".equals(lowerKey)) {
-                    globalFadeOutSeconds = parseNonNegativeFinite(rawValue, "$fadeout", lineIdx + 1) / 1000.0d;
-                } else if (lowerKey.startsWith(FADE_IN_PREFIX)) {
-                    final String targetId =
-                            key.substring(FADE_IN_PREFIX.length()).trim();
-                    if (!targetId.isEmpty()) {
-                        curveFadeInSeconds.put(targetId, parseNonNegativeFinite(rawValue, key, lineIdx + 1) / 1000.0d);
-                    }
-                } else if (lowerKey.startsWith(FADE_OUT_PREFIX)) {
-                    final String targetId =
-                            key.substring(FADE_OUT_PREFIX.length()).trim();
-                    if (!targetId.isEmpty()) {
-                        curveFadeOutSeconds.put(targetId, parseNonNegativeFinite(rawValue, key, lineIdx + 1) / 1000.0d);
-                    }
+        final int textLength = mtnText.length();
+        int lineIdx = 0;
+        int cursor = 0;
+        while (true) {
+            final int lineBreak = nextLineBreakIndex(mtnText, cursor, textLength);
+            final int contentStart = trimStartIndex(mtnText, cursor, lineBreak);
+            final int contentEnd = trimEndIndex(mtnText, contentStart, lineBreak);
+            if (contentEnd > contentStart && mtnText.charAt(contentStart) != '#') {
+                final String trimmed = mtnText.substring(contentStart, contentEnd);
+                final int eq = trimmed.indexOf('=');
+                if (eq <= 0) {
+                    throw new IllegalArgumentException("Malformed MTN line " + (lineIdx + 1) + ": missing '='");
                 }
-                continue;
-            }
+                final String key = trimmed.substring(0, eq).trim();
+                final String rawValue = trimmed.substring(eq + 1).trim();
+                if (key.isEmpty()) {
+                    throw new IllegalArgumentException("Malformed MTN line " + (lineIdx + 1) + ": empty key");
+                }
 
-            final String target;
-            final String id;
-            if (key.startsWith(VISIBLE_PREFIX)) {
-                target = "PartOpacity";
-                id = key.substring(VISIBLE_PREFIX.length()).trim();
-            } else if (key.startsWith(PARTS_PREFIX)) {
-                target = "PartOpacity";
-                id = key;
-            } else {
-                target = "Parameter";
-                id = key;
-            }
-            if (id.isEmpty()) {
-                throw new IllegalArgumentException("Malformed MTN line " + (lineIdx + 1) + ": empty curve id");
-            }
+                if (key.startsWith("$")) {
+                    final String lowerKey = key.toLowerCase(Locale.ROOT);
+                    if ("$fps".equals(lowerKey)) {
+                        fps = parsePositiveFinite(rawValue, "$fps", lineIdx + 1);
+                    } else if ("$fadein".equals(lowerKey)) {
+                        globalFadeInSeconds = parseNonNegativeFinite(rawValue, "$fadein", lineIdx + 1) / 1000.0d;
+                    } else if ("$fadeout".equals(lowerKey)) {
+                        globalFadeOutSeconds = parseNonNegativeFinite(rawValue, "$fadeout", lineIdx + 1) / 1000.0d;
+                    } else if (lowerKey.startsWith(FADE_IN_PREFIX)) {
+                        final String targetId =
+                                key.substring(FADE_IN_PREFIX.length()).trim();
+                        if (!targetId.isEmpty()) {
+                            curveFadeInSeconds.put(
+                                    targetId, parseNonNegativeFinite(rawValue, key, lineIdx + 1) / 1000.0d);
+                        }
+                    } else if (lowerKey.startsWith(FADE_OUT_PREFIX)) {
+                        final String targetId =
+                                key.substring(FADE_OUT_PREFIX.length()).trim();
+                        if (!targetId.isEmpty()) {
+                            curveFadeOutSeconds.put(
+                                    targetId, parseNonNegativeFinite(rawValue, key, lineIdx + 1) / 1000.0d);
+                        }
+                    }
+                } else {
+                    final String target;
+                    final String id;
+                    if (key.startsWith(VISIBLE_PREFIX)) {
+                        target = "PartOpacity";
+                        id = key.substring(VISIBLE_PREFIX.length()).trim();
+                    } else if (key.startsWith(PARTS_PREFIX)) {
+                        target = "PartOpacity";
+                        id = key;
+                    } else {
+                        target = "Parameter";
+                        id = key;
+                    }
+                    if (id.isEmpty()) {
+                        throw new IllegalArgumentException("Malformed MTN line " + (lineIdx + 1) + ": empty curve id");
+                    }
 
-            final double[] samples = parseSamples(rawValue, lineIdx + 1);
-            if (samples.length == 0) {
-                throw new IllegalArgumentException("Malformed MTN line " + (lineIdx + 1) + ": empty sample array");
+                    final double[] samples = parseSamples(rawValue, lineIdx + 1);
+                    if (samples.length == 0) {
+                        throw new IllegalArgumentException(
+                                "Malformed MTN line " + (lineIdx + 1) + ": empty sample array");
+                    }
+                    rawCurves.add(new RawCurve(target, id, samples));
+                }
             }
-            rawCurves.add(new RawCurve(target, id, samples));
+            if (lineBreak >= textLength) {
+                break;
+            }
+            final boolean crlf = mtnText.charAt(lineBreak) == '\r'
+                    && lineBreak + 1 < textLength
+                    && mtnText.charAt(lineBreak + 1) == '\n';
+            cursor = lineBreak + (crlf ? 2 : 1);
+            lineIdx++;
         }
 
         if (rawCurves.isEmpty()) {
@@ -166,6 +178,102 @@ public final class MtnMotionNormalizer {
         final String json = renderMotion3Json(
                 fps, duration, globalFadeInSeconds, globalFadeOutSeconds, simplifiedCurves, totalSegments, totalPoints);
         return new NormalizedMotion(json, fps, duration, simplifiedCurves.size(), totalPoints);
+    }
+
+    /**
+     * Reports whether the UTF-8 encoding of {@code text} exceeds {@code limit} without materializing
+     * that encoding, matching {@link String#getBytes(java.nio.charset.Charset)} for UTF-8 exactly:
+     * one byte for ASCII and for an unpaired surrogate (the encoder's {@code '?'} replacement), two
+     * for U+0080..U+07FF, three for the BMP above that, and four for a surrogate pair.
+     *
+     * @param text input text to measure
+     * @param limit inclusive byte bound
+     * @return {@code true} once the encoded length is known to be greater than {@code limit}
+     */
+    private static boolean utf8LengthExceeds(final String text, final int limit) {
+        int bytes = 0;
+        final int length = text.length();
+        for (int i = 0; i < length; i++) {
+            final char c = text.charAt(i);
+            if (c < 0x80) {
+                bytes += 1;
+            } else if (c < 0x800) {
+                bytes += 2;
+            } else if (Character.isHighSurrogate(c)) {
+                if (i + 1 < length && Character.isLowSurrogate(text.charAt(i + 1))) {
+                    bytes += 4;
+                    i++;
+                } else {
+                    bytes += 1;
+                }
+            } else if (Character.isLowSurrogate(c)) {
+                bytes += 1;
+            } else {
+                bytes += 3;
+            }
+            if (bytes > limit) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Returns the index of the first line-break character in {@code [from, to)}, mirroring the
+     * {@code \R} metacharacter the former {@code split} call used: CR, LF, vertical tab, form feed,
+     * NEL, LINE SEPARATOR, or PARAGRAPH SEPARATOR.
+     *
+     * @param text line-scanned text
+     * @param from first index of the current line
+     * @param to exclusive scan bound, usually {@code text.length()}
+     * @return the line-break index, or {@code to} when the line runs to the bound
+     */
+    private static int nextLineBreakIndex(final String text, final int from, final int to) {
+        for (int i = from; i < to; i++) {
+            final char c = text.charAt(i);
+            if (c == '\n'
+                    || c == '\r'
+                    || c == '\u000B'
+                    || c == '\f'
+                    || c == '\u0085'
+                    || c == '\u2028'
+                    || c == '\u2029') {
+                return i;
+            }
+        }
+        return to;
+    }
+
+    /**
+     * Returns the first index in {@code [start, end)} that {@link String#trim()} would keep.
+     *
+     * @param text line-scanned text
+     * @param start first index of the line
+     * @param end exclusive end of the line
+     * @return the first index of the trimmed line, or {@code end} when the line is blank
+     */
+    private static int trimStartIndex(final String text, final int start, final int end) {
+        int i = start;
+        while (i < end && text.charAt(i) <= ' ') {
+            i++;
+        }
+        return i;
+    }
+
+    /**
+     * Returns the exclusive end index in {@code [start, end)} that {@link String#trim()} would keep.
+     *
+     * @param text line-scanned text
+     * @param start first kept index of the trimmed line
+     * @param end exclusive end of the line
+     * @return the exclusive end of the trimmed line, or {@code start} when the line is blank
+     */
+    private static int trimEndIndex(final String text, final int start, final int end) {
+        int i = end;
+        while (i > start && text.charAt(i - 1) <= ' ') {
+            i--;
+        }
+        return i;
     }
 
     private static List<SamplePoint> buildPoints(
