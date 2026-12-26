@@ -4,26 +4,32 @@ import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasCacheReuseDelegate;
 import dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasCacheReusePatcher;
 import dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasPageScheduler;
+import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
+import java.awt.image.BufferedImage;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReferenceArray;
 
 /**
- * Coordinates safe 3-phase multi-page atlas rebuilds across {@code TextureManagerHandler} and
- * {@code TAE_DataModel} confirm flows: owner-thread prewarm, bounded parallel CPU rasterization
- * via {@link AtlasPageScheduler#parallel()}, and owner-thread resource/progress commit.
+ * Coordinates safe 3-phase atlas rebuilds (both single-page and multi-page) across
+ * {@code TextureManagerHandler} and {@code TAE_DataModel} confirm flows: owner-thread prewarm,
+ * off-EDT CPU rasterization via {@link AtlasPageScheduler#parallel()}, and owner-thread
+ * resource/progress commit.
  */
 public final class AtlasPageRebuildCoordinator {
 
-    private static final int MIN_PARALLEL_PAGES = 2;
     private static final int PROGRESS_UNIT = 1;
     private static final String CLASS_TEXTURE_ATLAS = "com.live2d.cubism.doc.model.texture.textureAtlas.CTextureAtlas";
     private static final String CLASS_TAE_DATA_MODEL =
@@ -34,44 +40,41 @@ public final class AtlasPageRebuildCoordinator {
 
     private static final ThreadLocal<List<ConfirmEntry>> CONFIRM_QUEUE = new ThreadLocal<>();
 
-    private static final ClassValue<Optional<HostCommitHandles>> COMMIT_HANDLES = new ClassValue<>() {
-        @Override
-        protected Optional<HostCommitHandles> computeValue(final Class<?> callerClass) {
-            return Optional.ofNullable(HostCommitHandles.resolve(callerClass));
-        }
-    };
+    private static final ReflectCaches.PerClassCache<Optional<HostCommitHandles>> COMMIT_HANDLES =
+            ReflectCaches.perClass(callerClass -> {
+                return Optional.ofNullable(HostCommitHandles.resolve(callerClass));
+            });
 
-    private static final ClassValue<Optional<ConfirmTaskHandles>> CONFIRM_HANDLES = new ClassValue<>() {
-        @Override
-        protected Optional<ConfirmTaskHandles> computeValue(final Class<?> taskClass) {
-            return Optional.ofNullable(ConfirmTaskHandles.resolve(taskClass));
-        }
-    };
+    private static final ReflectCaches.PerClassCache<Optional<ConfirmTaskHandles>> CONFIRM_HANDLES =
+            ReflectCaches.perClass(taskClass -> {
+                return Optional.ofNullable(ConfirmTaskHandles.resolve(taskClass));
+            });
 
     private AtlasPageRebuildCoordinator() {}
 
     /**
-     * Runs multi-page rebuilds for {@code TextureManagerHandler} ({@code doc.model.texture.G}) using
-     * bounded parallel CPU rasterization and strictly owner-thread resource/cache commits.
+     * Runs coordinated 3-phase rebuilds (both single-page and multi-page) for
+     * {@code TextureManagerHandler} ({@code doc.model.texture.G}) using off-EDT CPU rasterization
+     * and strictly owner-thread resource/cache commits.
      *
      * @param atlases ordered list of {@code CTextureAtlas} pages
      * @param progress host {@code com.live2d.util.a.a} progress reporter, possibly {@code null}
-     * @return {@code true} if handled; {@code false} for serial single-page fallback
+     * @return {@code true} if handled; {@code false} for host serial fallback
      */
     public static boolean runParallelTextureUpdates(final List<?> atlases, final Object progress) {
-        if (atlases == null || atlases.size() < MIN_PARALLEL_PAGES) {
+        if (atlases == null || atlases.isEmpty()) {
             return false;
         }
-        final Object firstAtlas = atlases.get(0);
-        if (firstAtlas == null) {
+        final List<PageWork> works = buildTextureUpdateEntries(atlases);
+        if (works.isEmpty()) {
             return false;
         }
-        final Class<?> atlasClass = firstAtlas.getClass();
+        final Class<?> atlasClass = works.get(0).atlas.getClass();
         final HostCommitHandles h = COMMIT_HANDLES.get(atlasClass).orElse(null);
         if (h == null) {
             return false;
         }
-        return executeThreePhaseRebuild(atlasClass, h, buildTextureUpdateEntries(atlases), progress);
+        return executeThreePhaseRebuild(atlasClass, h, works, progress);
     }
 
     /**
@@ -110,7 +113,7 @@ public final class AtlasPageRebuildCoordinator {
             return;
         }
         final HostCommitHandles h = COMMIT_HANDLES.get(callerClass).orElse(null);
-        if (h == null || queue.size() < MIN_PARALLEL_PAGES) {
+        if (h == null) {
             runSerialConfirmQueue(h, queue);
             return;
         }
@@ -154,18 +157,22 @@ public final class AtlasPageRebuildCoordinator {
             final HostCommitHandles h,
             final List<PageWork> pages,
             final Object outerProgress) {
-        if (pages.size() < MIN_PARALLEL_PAGES) {
+        if (pages.isEmpty()) {
             return false;
         }
         if (h.isCanceled(outerProgress)) {
             return true;
         }
 
+        final boolean singlePage = pages.size() == 1;
         final boolean cacheReuseActive = AtlasCacheReusePatcher.isPatched();
         final AtlasCacheReuseDelegate.BatchDigestCache digestCache =
                 cacheReuseActive ? AtlasCacheReuseDelegate.newBatchDigestCache() : null;
         final AtlasCacheReuseDelegate.BatchDigestCache postEdgeFillDigestCache =
                 cacheReuseActive ? AtlasCacheReuseDelegate.newBatchDigestCache() : null;
+        final Set<BufferedImage> batchEdgeFillModified = cacheReuseActive
+                ? Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<>()))
+                : null;
         final AtomicReferenceArray<AtlasCacheReuseDelegate.PreparedPageReuse> preparedReuses =
                 new AtomicReferenceArray<>(pages.size());
         final AtomicReferenceArray<Object> bakedBuffers = new AtomicReferenceArray<>(pages.size());
@@ -213,12 +220,15 @@ public final class AtlasPageRebuildCoordinator {
                             return;
                         }
                     }
-                    AtlasTilePageCompositor.enterMultiPageWorker();
+                    if (!singlePage) {
+                        AtlasTilePageCompositor.enterMultiPageWorker();
+                    }
                     try {
                         final Object baked = prewarmed != null
-                                ? AtlasTilePageCompositor.bakePrewarmedWritableImage(atlasClass, prewarmed, false)
+                                ? AtlasTilePageCompositor.bakePrewarmedWritableImage(
+                                        atlasClass, prewarmed, singlePage, batchEdgeFillModified)
                                 : AtlasTilePageCompositor.bakeAtlasWritableImage(
-                                        atlasClass, page.atlas, page.edgeFill, null, false);
+                                        atlasClass, page.atlas, page.edgeFill, null, singlePage, batchEdgeFillModified);
                         bakedBuffers.set(idx, baked);
                         if (baked != null && (batchClosed.get() || h.isCanceled(outerProgress))) {
                             final Object stale = bakedBuffers.getAndSet(idx, null);
@@ -227,7 +237,9 @@ public final class AtlasPageRebuildCoordinator {
                             }
                         }
                     } finally {
-                        AtlasTilePageCompositor.exitMultiPageWorker();
+                        if (!singlePage) {
+                            AtlasTilePageCompositor.exitMultiPageWorker();
+                        }
                     }
                 });
             }
@@ -244,6 +256,9 @@ public final class AtlasPageRebuildCoordinator {
                 final boolean reused = prep != null && prep.isReuse();
                 final Object baked = bakedBuffers.getAndSet(i, null);
                 if (prep != null) {
+                    if (baked != null && !reused && batchEdgeFillModified != null) {
+                        prep.recordEdgeFillMutations(batchEdgeFillModified);
+                    }
                     AtlasCacheReuseDelegate.beginPreparedCommit(prep, postEdgeFillDigestCache);
                 }
                 try {
@@ -345,7 +360,7 @@ public final class AtlasPageRebuildCoordinator {
                 if (foundAtlas == null || foundModel == null) {
                     return null;
                 }
-                final Method gMethod = taeClass.getMethod(OptimizationHostNames.G_METHOD);
+                final Method gMethod = ReflectAccess.publicMethod(taeClass, OptimizationHostNames.G_METHOD);
                 return new ConfirmTaskHandles(
                         foundAtlas, foundModel, MethodHandles.lookup().unreflect(gMethod));
             } catch (final ReflectiveOperationException | LinkageError failure) {
@@ -410,13 +425,14 @@ public final class AtlasPageRebuildCoordinator {
                 final Class<?> progressClass = Class.forName(CLASS_PROGRESS, false, loader);
                 final Class<?> function1Class = Class.forName(CLASS_FUNCTION1, false, loader);
                 final Class<?> unitClass = Class.forName(CLASS_UNIT, false, loader);
-                final Object unitInstance = unitClass.getField("INSTANCE").get(null);
+                final Object unitInstance =
+                        ReflectAccess.publicField(unitClass, "INSTANCE").get(null);
 
-                final Method updateTexM =
-                        atlasClass.getMethod("updateTexture", boolean.class, boolean.class, progressClass);
-                final Method cancelM = progressClass.getMethod(OptimizationHostNames.CANCEL_M);
-                final Method subTaskM =
-                        progressClass.getMethod(OptimizationHostNames.SUB_TASK_M, int.class, function1Class);
+                final Method updateTexM = ReflectAccess.publicMethod(
+                        atlasClass, "updateTexture", boolean.class, boolean.class, progressClass);
+                final Method cancelM = ReflectAccess.publicMethod(progressClass, OptimizationHostNames.CANCEL_M);
+                final Method subTaskM = ReflectAccess.publicMethod(
+                        progressClass, OptimizationHostNames.SUB_TASK_M, int.class, function1Class);
 
                 return new HostCommitHandles(
                         loader,

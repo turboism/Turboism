@@ -84,6 +84,7 @@ final class ParameterRowVisualSync {
         return copy;
     }
 
+    // Java forbids generic array creation; WeakReference<?>[] is narrowed after allocation.
     @SuppressWarnings("unchecked")
     private static WeakReference<Object>[] newWeakReferenceArray(final int length) {
         return (WeakReference<Object>[]) new WeakReference<?>[length];

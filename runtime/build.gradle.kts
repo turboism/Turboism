@@ -164,6 +164,12 @@ val generatedPythonSdkJavaRoot = layout.buildDirectory.dir("generated/sources/py
 val generatedPythonSdkJavaFile = generatedPythonSdkJavaRoot.map {
     it.file("dev/turboism/script/gateway/GeneratedSdkDispatcher.java")
 }
+// The generator also emits sibling literal-part classes next to the dispatcher once the admitted
+// SDK surface exceeds one class file's constant-pool budget, so the declared output is the package
+// directory rather than the single dispatcher file.
+val generatedPythonSdkJavaPackage = generatedPythonSdkJavaRoot.map {
+    it.dir("dev/turboism/script/gateway")
+}
 val generatedPythonSdkResourceRoot = layout.buildDirectory.dir("generated/resources/python-sdk")
 val generatedPythonSdkPackageDir = generatedPythonSdkResourceRoot.map {
     it.dir("META-INF/turboism/python")
@@ -201,7 +207,7 @@ val generatePythonSdkBindings by
         )
         inputs.property("sdkVersion", sdkVersion)
         inputs.property("javadocJavaHome", pythonSdkJavadocJavaHome)
-        outputs.file(generatedPythonSdkJavaFile)
+        outputs.dir(generatedPythonSdkJavaPackage)
         outputs.file(generatedPythonSdkJavadocCatalogFile)
         outputs.dir(generatedPythonSdkResourceRoot)
         outputs.dir(generatedPythonSdkPypiDistDir)
@@ -664,6 +670,14 @@ val admissionUnitTests by
         val buildMetadata = rootProject.extra["turboismBuildMetadata"] as Map<String, String>
         testClassesDirs = sourceSets.test.get().output.classesDirs
         classpath = sourceSets.test.get().runtimeClasspath
+        inputs.files(
+            rootProject.file("packaging/release-plugins.txt"),
+            rootProject.file("README.md"),
+            rootProject.file("docs/en/README.md"),
+            rootProject.file("docs/zh/README.md"),
+            rootProject.file("docs/ja/README.md"),
+            rootProject.file("docs/ko/README.md"),
+        )
         useJUnitPlatform()
         maxParallelForks = runtimeTestParallelForks
         // Host-structure AST inspection and CanonicalRgbaImage large-image tests exceed Gradle's

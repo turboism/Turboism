@@ -52,17 +52,17 @@ final class McpBindingInitializationDomain {
             boolean write = name.equals(APPLY);
             result.add(McpRegisteredTool.typed(
                     McpBindingInitializationSchemas.definition(name),
-                    write ? McpOperationEffect.TRANSACTION_CONTROL : McpOperationEffect.READ,
+                    write ? McpOperationEffect.UNDOABLE_WRITE : McpOperationEffect.READ,
                     name.equals(RESULT) ? McpExecutionAffinity.DIRECT : McpExecutionAffinity.UI_THREAD,
-                    !write,
+                    true,
                     McpVersionSupport.exact(
                             "cubism.editor-model.parameter-bindings",
                             versions,
                             List.of(
                                     McpVersionSupport.OperationSupport.available(
                                             write ? "initialize_ordinary_grid" : "observe_grid_plan_or_result",
-                                            write ? McpOperationEffect.TRANSACTION_CONTROL : McpOperationEffect.READ,
-                                            !write,
+                                            write ? McpOperationEffect.UNDOABLE_WRITE : McpOperationEffect.READ,
+                                            true,
                                             write
                                                     ? McpVersionSupport.UndoVerification.RUNTIME_VERIFIED
                                                     : McpVersionSupport.UndoVerification.NOT_APPLICABLE,
@@ -187,19 +187,30 @@ final class McpBindingInitializationDomain {
             verify(prepared, prepared.expected.nativeSnapshot(), true);
             beforeHash = hash(prepared, prepared.expected.nativeSnapshot());
             var transactions = cubism.authoringTransactions();
-            synchronized (operations) {
-                if (McpWriteResults.sessionEntryCount(operations, Key::session, key.session) >= MAX_OPERATIONS)
-                    return envelope(output(
-                            id, "NOT_APPLIED", "RESULT_STORE_FULL", null, null, beforeHash, null, false, List.of()));
-                operations.put(
-                        key,
-                        new Operation(
-                                fingerprint,
-                                output(id, "RUNNING", "RUNNING", null, null, beforeHash, null, false, List.of())));
-                reserved = true;
+            final boolean dryRun = McpTransactionDomain.isInDryRun();
+            if (!dryRun) {
+                synchronized (operations) {
+                    if (McpWriteResults.sessionEntryCount(operations, Key::session, key.session) >= MAX_OPERATIONS)
+                        return envelope(output(
+                                id,
+                                "NOT_APPLIED",
+                                "RESULT_STORE_FULL",
+                                null,
+                                null,
+                                beforeHash,
+                                null,
+                                false,
+                                List.of()));
+                    operations.put(
+                            key,
+                            new Operation(
+                                    fingerprint,
+                                    output(id, "RUNNING", "RUNNING", null, null, beforeHash, null, false, List.of())));
+                    reserved = true;
+                }
             }
-            var tx =
-                    transactions.execute(AuthoringTransactionOptions.of("MCP initialize ordinary binding grid"), () -> {
+            var tx = McpTransactionDomain.executeOrJoin(
+                    transactions, AuthoringTransactionOptions.of("MCP initialize ordinary binding grid"), () -> {
                         snapshots.get(prepared.expected.snapshotId(), prepared.session);
                         verify(prepared, prepared.expected.nativeSnapshot(), true);
                         var target = target(prepared.expected);
@@ -261,8 +272,10 @@ final class McpBindingInitializationDomain {
                     afterHash,
                     verified,
                     cells);
-            finish(key, output);
-            if (tx.successful()) snapshots.invalidate(prepared.expected.snapshotId());
+            if (!dryRun) {
+                finish(key, output);
+                if (tx.successful()) snapshots.invalidate(prepared.expected.snapshotId());
+            }
             return envelope(output);
         } catch (RuntimeException failure) {
             var output = output(
@@ -384,6 +397,7 @@ final class McpBindingInitializationDomain {
         var seen = new HashSet<String>();
         for (Object item : list) {
             if (!(item instanceof Map<?, ?> raw)) throw new IllegalArgumentException();
+            // JSON object maps in MCP parameter payloads always have String keys.
             @SuppressWarnings("unchecked")
             var row = (Map<String, Object>) raw;
             fields(row, "parameterId", "parameterGuid", "keys");

@@ -1050,13 +1050,515 @@ class McpAnimationDomainTest {
         assertTrue(properties.get("action").toString().contains("setSceneTrackSettings"));
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void batchWritesKeyframesWithEasingCurveToolsAndReadsIntervalCapabilities() {
+        final var fixture = new Fixture();
+
+        final var readWithCaps = fixture.call(McpAnimationDomain.READ, Map.of("includeCapabilities", true));
+        assertEquals(true, readWithCaps.get("ok"));
+        final var scenes = (List<Map<String, Object>>) readWithCaps.get("scenes");
+        final var tracks = (List<Map<String, Object>>) scenes.get(0).get("tracks");
+        final var attrs = (List<Map<String, Object>>) tracks.get(0).get("attributes");
+        final var caps = (Map<String, Object>) attrs.get(0).get("intervalCapabilities");
+        assertNotNull(caps);
+        assertEquals(true, caps.get("supportsInterpolation"));
+        assertEquals(true, caps.get("supportsEasingPreset"));
+        assertEquals(true, caps.get("supportsFrameStep"));
+        assertEquals(true, caps.get("supportsHandleTools"));
+
+        final List<Map<String, Object>> ops = List.of(
+                Map.of(
+                        "action",
+                        "setScalar",
+                        "attributeGuid",
+                        "attr-1",
+                        "frame",
+                        0,
+                        "value",
+                        0.0,
+                        "curveType",
+                        "BEZIER"),
+                Map.of("action", "setScalar", "attributeGuid", "attr-1", "frame", 30, "value", 10.0),
+                Map.of(
+                        "action",
+                        "applyEasingPreset",
+                        "attributeGuid",
+                        "attr-1",
+                        "startFrame",
+                        0,
+                        "endFrame",
+                        30,
+                        "preset",
+                        "CUBIC_IN_OUT"),
+                Map.of("action", "tidyHandles", "attributeGuid", "attr-1", "startFrame", 0, "endFrame", 30),
+                Map.of(
+                        "action",
+                        "applyFrameStep",
+                        "attributeGuid",
+                        "attr-1",
+                        "startFrame",
+                        0,
+                        "endFrame",
+                        30,
+                        "stepFrames",
+                        3),
+                Map.of("action", "setCurveType", "attributeGuid", "attr-1", "frame", 0, "curveType", "STEP"),
+                Map.of(
+                        "action",
+                        "setBezierHandles",
+                        "attributeGuid",
+                        "attr-1",
+                        "frame",
+                        0,
+                        "outHandle",
+                        Map.of("frame", 5.0, "value", 1.0, "corner", false)),
+                Map.of("action", "setPoint", "attributeGuid", "attr-1", "frame", 10, "x", 1.5, "y", -2.5),
+                Map.of("action", "remove", "attributeGuid", "attr-1", "frame", 10));
+
+        final Map<String, Object> batchReq = Map.of("operationId", "op-batch-1", "operations", ops);
+        final var batchRes = fixture.call(McpAnimationDomain.KEYFRAME_BATCH_WRITE, batchReq);
+        assertEquals(true, batchRes.get("ok"));
+        assertEquals(ops.size(), batchRes.get("appliedOperations"));
+        assertEquals(ops.size(), batchRes.get("affectedCount"));
+        assertEquals(ops.size(), batchRes.get("affectedAttributes"));
+        assertEquals(1, batchRes.get("materializedKeyframes"));
+        assertEquals(ops.size(), fixture.lastBatchOperations.size());
+        assertInstanceOf(AnimationKeyframeBatchOperation.ApplyEasingPreset.class, fixture.lastBatchOperations.get(2));
+        assertInstanceOf(AnimationKeyframeBatchOperation.TidyHandles.class, fixture.lastBatchOperations.get(3));
+        assertInstanceOf(AnimationKeyframeBatchOperation.ApplyFrameStep.class, fixture.lastBatchOperations.get(4));
+
+        // Idempotent replay with same operationId + payload returns cached response without re-invoking scene
+        final int callCountBeforeReplay = fixture.calls.size();
+        final var replayed = fixture.call(McpAnimationDomain.KEYFRAME_BATCH_WRITE, batchReq);
+        assertEquals(true, replayed.get("ok"));
+        assertEquals(callCountBeforeReplay, fixture.calls.size());
+
+        // Same operationId with different payload returns CONFLICT
+        final var conflict = fixture.call(
+                McpAnimationDomain.KEYFRAME_BATCH_WRITE,
+                Map.of(
+                        "operationId",
+                        "op-batch-1",
+                        "operations",
+                        List.of(Map.of("action", "remove", "attributeGuid", "attr-1", "frame", 0))));
+        assertEquals(false, conflict.get("ok"));
+        assertEquals("OPERATION_ID_CONFLICT", conflict.get("error"));
+
+        // Invalid preset rejected by schema validation before execution
+        assertThrows(
+                McpToolCatalog.SchemaMismatch.class,
+                () -> fixture.call(
+                        McpAnimationDomain.KEYFRAME_BATCH_WRITE,
+                        Map.of(
+                                "operationId",
+                                "op-batch-bad-preset",
+                                "operations",
+                                List.of(Map.of(
+                                        "action",
+                                        "applyEasingPreset",
+                                        "attributeGuid",
+                                        "attr-1",
+                                        "startFrame",
+                                        0,
+                                        "endFrame",
+                                        10,
+                                        "preset",
+                                        "NO_SUCH_PRESET")))));
+
+        // Schema registered
+        final var batchDef = fixture.catalog.definitions().stream()
+                .filter(entry -> McpAnimationDomain.KEYFRAME_BATCH_WRITE.equals(entry.get("name")))
+                .findFirst()
+                .orElseThrow();
+        final var batchProps =
+                (Map<String, Object>) ((Map<String, Object>) batchDef.get("inputSchema")).get("properties");
+        assertTrue(batchProps.containsKey("operations"));
+        assertTrue(batchProps.containsKey("operationId"));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void projectsAndWritesAnimationTextStyleViaMcp() {
+        final var fixture = new Fixture();
+
+        // 1. Read projects textStyle on the track
+        final var read = fixture.call(McpAnimationDomain.READ, Map.of());
+        assertEquals(true, read.get("ok"));
+        final var scenes = (List<Map<String, Object>>) read.get("scenes");
+        final var tracks = (List<Map<String, Object>>) scenes.get(0).get("tracks");
+        final var style = (Map<String, Object>) tracks.get(0).get("textStyle");
+        assertEquals("SansSerif", style.get("fontName"));
+        assertEquals(1, style.get("fontStyle"));
+        assertEquals(24.0, ((Number) style.get("fontSize")).doubleValue(), 0.001);
+        assertEquals(Map.of("red", 1.0F, "green", 1.0F, "blue", 1.0F, "alpha", 1.0F), style.get("fillColor"));
+        assertEquals(Map.of("red", 0.0F, "green", 0.0F, "blue", 0.0F, "alpha", 1.0F), style.get("strokeColor"));
+        assertEquals(2.0, ((Number) style.get("strokeWidth")).doubleValue(), 0.001);
+        assertEquals(110.0, ((Number) style.get("lineFeed")).doubleValue(), 0.001);
+        assertEquals(false, style.get("verticalLine"));
+        assertEquals("ALIGN_CENTER", style.get("textAlign"));
+        assertEquals(1, style.get("cap"));
+        assertEquals(1, style.get("join"));
+        assertEquals(-1.0, ((Number) style.get("miterLimit")).doubleValue(), 0.001);
+
+        final Map<String, Object> stylePayload = Map.ofEntries(
+                Map.entry("fontName", "Monospaced"),
+                Map.entry("fontStyle", 2),
+                Map.entry("fontSize", 42.0),
+                Map.entry("fillColor", Map.of("red", 0.5, "green", 0.25, "blue", 0.75, "alpha", 1.0)),
+                Map.entry("strokeColor", Map.of("red", 0.1, "green", 0.2, "blue", 0.3, "alpha", 0.9)),
+                Map.entry("strokeWidth", 3.5),
+                Map.entry("lineFeed", 130.0),
+                Map.entry("verticalLine", true),
+                Map.entry("textAlign", "ALIGN_RIGHT_OR_BOTTOM"),
+                Map.entry("cap", 2),
+                Map.entry("join", 2),
+                Map.entry("miterLimit", 8.0));
+
+        // 2. Dedicated setTextStyle action
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of(
+                                        "operationId",
+                                        "op-set-text-style",
+                                        "action",
+                                        "setTextStyle",
+                                        "trackGuid",
+                                        "track-1",
+                                        "textStyle",
+                                        stylePayload))
+                        .get("ok"));
+        assertTrue(fixture.calls.contains("track.setTextStyle:Monospaced:42.0:ALIGN_RIGHT_OR_BOTTOM"));
+
+        // 3. setTrackProperties with textStyle
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of(
+                                        "operationId",
+                                        "op-set-track-props-text-style",
+                                        "action",
+                                        "setTrackProperties",
+                                        "trackGuid",
+                                        "track-1",
+                                        "textStyle",
+                                        stylePayload))
+                        .get("ok"));
+        assertEquals(
+                2,
+                fixture.calls.stream()
+                        .filter("track.setTextStyle:Monospaced:42.0:ALIGN_RIGHT_OR_BOTTOM"::equals)
+                        .count());
+
+        // 4. bindTrackAsset with textContent + textStyle
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of(
+                                        "operationId",
+                                        "op-bind-text-styled",
+                                        "action",
+                                        "bindTrackAsset",
+                                        "trackGuid",
+                                        "track-1",
+                                        "textContent",
+                                        "Styled Caption",
+                                        "textStyle",
+                                        stylePayload))
+                        .get("ok"));
+        assertTrue(fixture.calls.contains("track.bindAsset:text:Styled Caption:Monospaced"));
+
+        // 5. addTrack and addChildTrack with textContent + textStyle
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of(
+                                        "operationId",
+                                        "op-add-track-styled",
+                                        "action",
+                                        "addTrack",
+                                        "trackKind",
+                                        "TEXT",
+                                        "name",
+                                        "Title",
+                                        "textContent",
+                                        "Hello",
+                                        "textStyle",
+                                        stylePayload))
+                        .get("ok"));
+        assertTrue(fixture.calls.contains("scene.addTrack:TEXT:Title:text:Hello:Monospaced"));
+
+        assertEquals(
+                true,
+                fixture.call(
+                                McpAnimationDomain.SCENE_WRITE,
+                                Map.of(
+                                        "operationId",
+                                        "op-add-child-track-styled",
+                                        "action",
+                                        "addChildTrack",
+                                        "trackGuid",
+                                        "track-1",
+                                        "trackKind",
+                                        "TEXT",
+                                        "name",
+                                        "Sub",
+                                        "textContent",
+                                        "World",
+                                        "textStyle",
+                                        stylePayload))
+                        .get("ok"));
+        assertTrue(fixture.calls.contains("track.addChildTrack:TEXT:Sub:text:World:Monospaced"));
+
+        // 6. Missing or invalid textStyle is rejected
+        final var missingStyle = fixture.call(
+                McpAnimationDomain.SCENE_WRITE,
+                Map.of("operationId", "op-set-text-style-missing", "action", "setTextStyle", "trackGuid", "track-1"));
+        assertEquals(false, missingStyle.get("ok"));
+        assertEquals("INVALID_ARGUMENT", missingStyle.get("error"));
+
+        assertThrows(
+                McpToolCatalog.SchemaMismatch.class,
+                () -> fixture.call(
+                        McpAnimationDomain.SCENE_WRITE,
+                        Map.of(
+                                "operationId",
+                                "op-set-text-style-bad-align",
+                                "action",
+                                "setTextStyle",
+                                "trackGuid",
+                                "track-1",
+                                "textStyle",
+                                Map.ofEntries(
+                                        Map.entry("fontName", "SansSerif"),
+                                        Map.entry("fontStyle", 0),
+                                        Map.entry("fontSize", 12.0),
+                                        Map.entry(
+                                                "fillColor",
+                                                Map.of("red", 1.0, "green", 1.0, "blue", 1.0, "alpha", 1.0)),
+                                        Map.entry(
+                                                "strokeColor",
+                                                Map.of("red", 0.0, "green", 0.0, "blue", 0.0, "alpha", 1.0)),
+                                        Map.entry("strokeWidth", 0.0),
+                                        Map.entry("lineFeed", 100.0),
+                                        Map.entry("verticalLine", false),
+                                        Map.entry("textAlign", "BOGUS_ALIGN"),
+                                        Map.entry("cap", 0),
+                                        Map.entry("join", 0),
+                                        Map.entry("miterLimit", -1.0)))));
+
+        // 7. Schema includes setTextStyle action and textStyle property
+        final var definition = fixture.catalog.definitions().stream()
+                .filter(entry -> McpAnimationDomain.SCENE_WRITE.equals(entry.get("name")))
+                .findFirst()
+                .orElseThrow();
+        final var properties =
+                (Map<String, Object>) ((Map<String, Object>) definition.get("inputSchema")).get("properties");
+        assertTrue(properties.containsKey("textStyle"));
+        assertTrue(properties.get("action").toString().contains("setTextStyle"));
+    }
+
+    @Test
+    void bookmarkToolsAdvertiseEveryReviewedVersionAndFailClosedWithoutABoundHost() {
+        final var fixture = new Fixture();
+        for (String toolName : List.of(McpAnimationDomain.BOOKMARK_READ, McpAnimationDomain.BOOKMARK_WRITE)) {
+            final var registration = fixture.catalog.registration(toolName);
+            assertEquals(McpExecutionAffinity.UI_THREAD, registration.affinity(), toolName + " affinity");
+            assertEquals(21, registration.versionSupport().supportedVersions().size(), toolName + " versions");
+            assertTrue(registration.versionSupport().supportedVersions().contains("5.0.00"), toolName);
+            assertTrue(registration.versionSupport().supportedVersions().contains("5.1.03"), toolName);
+            assertTrue(registration.versionSupport().supportedVersions().contains("5.2.00"), toolName);
+            assertTrue(registration.versionSupport().supportedVersions().contains("5.3.05"), toolName);
+        }
+        assertEquals(
+                "cubism.editor-model.animation-parameter-bookmark.read",
+                fixture.catalog
+                        .registration(McpAnimationDomain.BOOKMARK_READ)
+                        .versionSupport()
+                        .providerCapabilityId());
+        assertEquals(
+                "cubism.editor-model.animation-parameter-bookmark.write",
+                fixture.catalog
+                        .registration(McpAnimationDomain.BOOKMARK_WRITE)
+                        .versionSupport()
+                        .providerCapabilityId());
+        assertEquals(
+                McpOperationEffect.UNDOABLE_WRITE,
+                fixture.catalog.registration(McpAnimationDomain.BOOKMARK_WRITE).effect());
+
+        final var read = fixture.call(McpAnimationDomain.BOOKMARK_READ, Map.of());
+        assertEquals(Boolean.FALSE, read.get("ok"));
+        assertEquals("UNAVAILABLE", read.get("error"));
+
+        final var write = fixture.call(
+                McpAnimationDomain.BOOKMARK_WRITE,
+                Map.of(
+                        "operationId",
+                        "op-bookmark-1",
+                        "action",
+                        "createLabel",
+                        "trackGuid",
+                        "track-1",
+                        "title",
+                        "Face",
+                        "paramIds",
+                        List.of("ParamAngleX")));
+        assertEquals(Boolean.FALSE, write.get("ok"));
+        assertNotNull(write.get("error"));
+    }
+
+    @Test
+    void bookmarkReadAndCopyLabelsValidateInputAndOutputSchemas() {
+        final var fixture = new Fixture();
+        fixture.bookmarkService = new dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService() {
+            private ParameterBookmarkSceneSnapshot snapshot() {
+                return new ParameterBookmarkSceneSnapshot(
+                        "Scene1",
+                        "scene-1",
+                        List.of("track-1"),
+                        List.of(new ParameterBookmarkTrackSnapshot(
+                                "track-1",
+                                "Model",
+                                List.of(new ParameterBookmarkSnapshot(
+                                        0,
+                                        "Face",
+                                        List.of(new ParameterId("ParamAngleX")),
+                                        new ParameterBookmarkPosition(
+                                                new Point2(1F, 2F),
+                                                new Point2(3F, 4F),
+                                                new Point2(0.5F, 0.5F),
+                                                10,
+                                                20))))));
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot scene() {
+                return snapshot();
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot scene(final String sceneName) {
+                return snapshot();
+            }
+
+            @Override
+            public List<ParameterBookmarkSceneSnapshot> scenes() {
+                return List.of(snapshot());
+            }
+
+            @Override
+            public ParameterBookmarkSnapshot createLabel(final ParameterBookmarkCreateRequest request) {
+                fixture.calls.add("bookmark.create:" + request.trackGuid() + ":" + request.title());
+                return new ParameterBookmarkSnapshot(0, request.title(), request.paramIds(), request.position());
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot renameLabel(
+                    final String sceneName, final String trackGuid, final int labelIndex, final String title) {
+                return snapshot();
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot updateLabelParameters(
+                    final String sceneName,
+                    final String trackGuid,
+                    final int labelIndex,
+                    final List<ParameterId> paramIds) {
+                return snapshot();
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot updateLabelPosition(
+                    final String sceneName,
+                    final String trackGuid,
+                    final int labelIndex,
+                    final ParameterBookmarkPosition position) {
+                return snapshot();
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot deleteLabel(
+                    final String sceneName, final String trackGuid, final int labelIndex) {
+                return snapshot();
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot moveLabel(
+                    final String sceneName, final String trackGuid, final int fromIndex, final int toIndex) {
+                return snapshot();
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot moveCarrierTrack(
+                    final String sceneName, final String trackGuid, final int toIndex) {
+                return snapshot();
+            }
+
+            @Override
+            public ParameterBookmarkCopyResult copyLabels(final ParameterBookmarkCopyRequest request) {
+                fixture.calls.add("bookmark.copy:" + request.sourceTrackGuid() + ":" + request.targetTrackGuids());
+                return new ParameterBookmarkCopyResult(
+                        1,
+                        0,
+                        List.of(new ParameterBookmarkCopyTarget(
+                                "track-2", List.of("Face"), List.of(), List.of(new ParameterId("ParamMissing")))));
+            }
+        };
+
+        final var read = fixture.call(McpAnimationDomain.BOOKMARK_READ, Map.of("sceneGuid", "scene-1"));
+        assertEquals(Boolean.TRUE, read.get("ok"));
+        assertEquals(List.of("track-1"), read.get("carrierTrackGuids"));
+
+        final var create = fixture.call(
+                McpAnimationDomain.BOOKMARK_WRITE,
+                Map.of(
+                        "operationId",
+                        "op-bookmark-create-1",
+                        "action",
+                        "createLabel",
+                        "trackGuid",
+                        "track-1",
+                        "title",
+                        "Face",
+                        "paramIds",
+                        List.of("ParamAngleX")));
+        assertEquals(Boolean.TRUE, create.get("ok"));
+        assertTrue(fixture.calls.contains("bookmark.create:track-1:Face"));
+
+        final var copy = fixture.call(
+                McpAnimationDomain.BOOKMARK_WRITE,
+                Map.of(
+                        "operationId",
+                        "op-bookmark-copy-1",
+                        "action",
+                        "copyLabels",
+                        "sourceTrackGuid",
+                        "track-1",
+                        "targetTrackGuids",
+                        List.of("track-2"),
+                        "conflictPolicy",
+                        "SKIP_DUPLICATE_PARAMETERS"));
+        assertEquals(Boolean.TRUE, copy.get("ok"));
+        assertEquals(1, copy.get("affectedCount"));
+        assertEquals(0, copy.get("skippedCount"));
+        assertEquals(1, ((List<?>) copy.get("targets")).size());
+        assertTrue(fixture.calls.contains("bookmark.copy:track-1:[track-2]"));
+    }
+
     private static final class Fixture {
         final List<String> calls = new ArrayList<>();
         final List<PhysicsSettings.PhysicsBakeRequest> physicsBakeRequests = new ArrayList<>();
+        List<AnimationKeyframeBatchOperation> lastBatchOperations = List.of();
         int playhead = 0;
         boolean loopMotionEditAssistSupported = true;
         AnimationBezierHandle lastInHandle;
         AnimationBezierHandle lastOutHandle;
+        dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService bookmarkService;
         final McpAnimationDomain domain;
         final McpToolCatalog catalog;
 
@@ -1330,10 +1832,37 @@ class McpAnimationDomainTest {
                 }
 
                 @Override
+                public Optional<dev.turboism.sdk.cubism.model.AnimationTextStyle> textStyle() {
+                    return Optional.of(new dev.turboism.sdk.cubism.model.AnimationTextStyle(
+                            "SansSerif",
+                            dev.turboism.sdk.cubism.model.AnimationTextStyle.FONT_STYLE_BOLD,
+                            24.0F,
+                            new dev.turboism.sdk.cubism.model.Color(1.0F, 1.0F, 1.0F, 1.0F),
+                            new dev.turboism.sdk.cubism.model.Color(0.0F, 0.0F, 0.0F, 1.0F),
+                            2.0F,
+                            110.0F,
+                            false,
+                            dev.turboism.sdk.cubism.model.AnimationTextStyle.TextAlignment.ALIGN_CENTER,
+                            dev.turboism.sdk.cubism.model.AnimationTextStyle.CAP_ROUND,
+                            dev.turboism.sdk.cubism.model.AnimationTextStyle.JOIN_ROUND,
+                            dev.turboism.sdk.cubism.model.AnimationTextStyle.DEFAULT_MITER_LIMIT));
+                }
+
+                @Override
+                public void setTextStyle(final dev.turboism.sdk.cubism.model.AnimationTextStyle style) {
+                    calls.add("track.setTextStyle:" + style.fontName() + ":" + style.fontSize() + ":"
+                            + style.textAlign().name());
+                }
+
+                @Override
                 public void bindAsset(final dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding binding) {
                     if (binding
                             instanceof dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding.SceneReference scene) {
                         calls.add("track.bindAsset:scene:" + scene.sceneGuid() + ":" + scene.resetEffects());
+                    } else if (binding
+                            instanceof dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding.TextAsset text) {
+                        calls.add("track.bindAsset:text:" + text.text()
+                                + text.style().map(s -> ":" + s.fontName()).orElse(""));
                     } else {
                         calls.add("track.bindAsset:" + binding.getClass().getSimpleName());
                     }
@@ -1398,6 +1927,21 @@ class McpAnimationDomainTest {
                 @Override
                 public AnimationTrack addChildTrack(final AnimationTrackKind kind, final String name) {
                     calls.add("track.addChildTrack:" + kind + ":" + name);
+                    return stubGroupTrack("child-track-added-" + kind.name(), name);
+                }
+
+                @Override
+                public AnimationTrack addChildTrack(
+                        final AnimationTrackKind kind,
+                        final String name,
+                        final dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding binding) {
+                    if (binding instanceof dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding.TextAsset text) {
+                        calls.add("track.addChildTrack:" + kind + ":" + name + ":text:" + text.text()
+                                + text.style().map(s -> ":" + s.fontName()).orElse(""));
+                    } else {
+                        calls.add("track.addChildTrack:" + kind + ":" + name + ":"
+                                + binding.getClass().getSimpleName());
+                    }
                     return stubGroupTrack("child-track-added-" + kind.name(), name);
                 }
 
@@ -1793,6 +2337,21 @@ class McpAnimationDomainTest {
                 }
 
                 @Override
+                public AnimationTrack addTrack(
+                        final AnimationTrackKind kind,
+                        final String name,
+                        final dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding binding) {
+                    if (binding instanceof dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding.TextAsset text) {
+                        calls.add("scene.addTrack:" + kind + ":" + name + ":text:" + text.text()
+                                + text.style().map(s -> ":" + s.fontName()).orElse(""));
+                    } else {
+                        calls.add("scene.addTrack:" + kind + ":" + name + ":"
+                                + binding.getClass().getSimpleName());
+                    }
+                    return stubGroupTrack("track-added-" + kind.name(), name);
+                }
+
+                @Override
                 public void removeTrack(final String trackGuid) {
                     calls.add("scene.removeTrack:" + trackGuid);
                 }
@@ -1827,6 +2386,14 @@ class McpAnimationDomainTest {
                             "scene.applyTemplate:" + targetTrackGuid + ":" + targetStartFrame + ":" + replaceExisting);
                     return new AnimationTemplateApplyResult(
                             template.rows().size(), template.rows().size(), List.of());
+                }
+
+                @Override
+                public AnimationKeyframeBatchResult applyKeyframeBatch(
+                        final List<AnimationKeyframeBatchOperation> operations) {
+                    calls.add("scene.applyKeyframeBatch:" + operations.size());
+                    lastBatchOperations = List.copyOf(operations);
+                    return new AnimationKeyframeBatchResult(operations.size(), operations.size(), 1);
                 }
             };
             final AnimationDocument doc = new AnimationDocument() {
@@ -1918,6 +2485,9 @@ class McpAnimationDomainTest {
                     CubismFacade.class.getClassLoader(), new Class<?>[] {CubismFacade.class}, (proxy, method, args) -> {
                         if ("model".equals(method.getName())) {
                             return modelAccess;
+                        }
+                        if ("animationParameterBookmarks".equals(method.getName()) && bookmarkService != null) {
+                            return bookmarkService;
                         }
                         throw new UnsupportedOperationException(method.getName());
                     });

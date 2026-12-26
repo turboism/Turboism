@@ -64,6 +64,7 @@ final class McpWarpHeadVolumePlan {
         var result = new ArrayList<Map<String, Object>>();
         for (var target : seed) {
             double yaw = 0, pitch = 0, roll = 0;
+            // Validated head-volume target payload stores coordinates as List<Map<String, Object>>.
             @SuppressWarnings("unchecked")
             var coordinates = (List<Map<String, Object>>) target.get("coordinates");
             for (var c : coordinates) {

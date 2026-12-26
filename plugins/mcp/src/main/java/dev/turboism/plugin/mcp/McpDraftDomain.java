@@ -12,9 +12,11 @@ import dev.turboism.sdk.cubism.ModelSnapshot;
 import dev.turboism.sdk.cubism.ParameterSnapshot;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
+import dev.turboism.sdk.json.Json;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -39,9 +41,13 @@ final class McpDraftDomain {
 
     static final String DRAFT_CREATE = "turboism.draft.create";
     static final String DRAFT_STAGE = "turboism.draft.stage";
+    static final String DRAFT_RESET_FROM_BASELINE = "turboism.draft.reset_from_baseline";
     static final String DRAFT_PREVIEW = "turboism.draft.preview";
     static final String DRAFT_PUBLISH = "turboism.draft.publish";
     static final String DRAFT_CANCEL = "turboism.draft.cancel";
+
+    static final String PREVIEW_MODE_STRUCTURAL = "STRUCTURAL_NON_MUTATING";
+    static final String PREVIEW_MODE_EVALUATED_DRY_RUN = "EVALUATED_DRY_RUN";
 
     private static final int MAX_DRAFT_ID_LENGTH = 128;
     private static final List<String> TARGET_KEYS = List.of(
@@ -98,6 +104,13 @@ final class McpDraftDomain {
                         checked,
                         this::stage),
                 McpRegisteredTool.typed(
+                        resetFromBaselineDefinition(),
+                        McpOperationEffect.TRANSACTION_CONTROL,
+                        McpExecutionAffinity.DIRECT,
+                        false,
+                        checked,
+                        this::resetFromBaseline),
+                McpRegisteredTool.typed(
                         previewDefinition(),
                         McpOperationEffect.TRANSACTION_CONTROL,
                         McpExecutionAffinity.UI_THREAD,
@@ -125,6 +138,7 @@ final class McpDraftDomain {
         return switch (Objects.requireNonNull(name, "name")) {
             case DRAFT_CREATE -> create(args);
             case DRAFT_STAGE -> stage(args);
+            case DRAFT_RESET_FROM_BASELINE -> resetFromBaseline(args);
             case DRAFT_PREVIEW -> preview(args);
             case DRAFT_PUBLISH -> publish(args);
             case DRAFT_CANCEL -> cancel(args);
@@ -170,12 +184,14 @@ final class McpDraftDomain {
     // ---- stage --------------------------------------------------------------
 
     private Map<String, Object> stage(final Map<String, Object> arguments) {
+        String draftId = null;
         try {
             final Map<String, Object> checked = stringKeyedMap(arguments);
-            only(checked, "draftId", "steps");
-            final String draftId = requireDraftId(checked.get("draftId"));
+            only(checked, "draftId", "steps", "expectedDraftSequence");
+            draftId = requireDraftId(checked.get("draftId"));
+            final Long expectedSequence = optionalDraftSequence(checked.get("expectedDraftSequence"));
             final String sessionId = McpRequestRegistry.currentSessionId();
-            final McpDraftStore.Draft existing = drafts.get(draftId, sessionId);
+            final McpDraftStore.Draft existing = drafts.get(draftId, sessionId, expectedSequence);
             if (existing.stale()) {
                 return envelope(errorPayload(
                         "STALE_STATE", existing.staleReason() == null ? "Draft is stale" : existing.staleReason()));
@@ -183,7 +199,7 @@ final class McpDraftDomain {
             final List<McpTransactionDomain.StepPlan> added =
                     McpTransactionDomain.parseSteps(tools, checked.get("steps"), existing.steps());
             final int addedBytes = utf8Bytes(checked.get("steps"));
-            final McpDraftStore.Draft updated = drafts.stage(draftId, sessionId, added, addedBytes);
+            final McpDraftStore.Draft updated = drafts.stage(draftId, sessionId, added, addedBytes, expectedSequence);
             final List<String> stepIds = updated.steps().stream()
                     .map(McpTransactionDomain.StepPlan::id)
                     .toList();
@@ -198,6 +214,64 @@ final class McpDraftDomain {
                     entry("stale", updated.stale())));
         } catch (NoSuchElementException unknown) {
             return envelope(errorPayload("UNKNOWN_DRAFT", "Unknown or expired draft"));
+        } catch (McpDraftStore.StaleDraftSequenceException mismatch) {
+            return envelope(staleSequenceError(draftId, mismatch));
+        } catch (McpDraftStore.StaleDraftException stale) {
+            return envelope(errorPayload("STALE_STATE", safeMessage(stale)));
+        } catch (McpDraftStore.BudgetExceededException budget) {
+            return envelope(errorPayload("BUDGET_EXCEEDED", safeMessage(budget)));
+        } catch (McpTransactionDomain.RequestRejected rejected) {
+            return envelope(errorPayload(mapTransactionRejection(rejected.diagnosticId), rejected.diagnosticId));
+        } catch (IllegalArgumentException failure) {
+            return envelope(errorPayload("INVALID_ARGUMENT", safeMessage(failure)));
+        } catch (RuntimeException failure) {
+            return envelope(errorPayload("INTERNAL_FAILURE", safeMessage(failure)));
+        }
+    }
+
+    // ---- reset_from_baseline ------------------------------------------------
+
+    private Map<String, Object> resetFromBaseline(final Map<String, Object> arguments) {
+        String draftId = null;
+        try {
+            final Map<String, Object> checked = stringKeyedMap(arguments);
+            only(checked, "draftId", "steps", "expectedDraftSequence");
+            draftId = requireDraftId(checked.get("draftId"));
+            final Long expectedSequence = optionalDraftSequence(checked.get("expectedDraftSequence"));
+            final String sessionId = McpRequestRegistry.currentSessionId();
+            final McpDraftStore.Draft existing = drafts.get(draftId, sessionId, expectedSequence);
+            if (existing.stale()) {
+                return envelope(errorPayload(
+                        "STALE_STATE", existing.staleReason() == null ? "Draft is stale" : existing.staleReason()));
+            }
+            final List<McpTransactionDomain.StepPlan> replacement;
+            final int replacementBytes;
+            final Object rawSteps = checked.get("steps");
+            if (rawSteps == null || (rawSteps instanceof List<?> list && list.isEmpty())) {
+                replacement = List.of();
+                replacementBytes = 0;
+            } else {
+                replacement = McpTransactionDomain.parseSteps(tools, rawSteps, List.of());
+                replacementBytes = utf8Bytes(rawSteps);
+            }
+            final McpDraftStore.Draft updated =
+                    drafts.resetFromBaseline(draftId, sessionId, replacement, replacementBytes, expectedSequence);
+            final List<String> stepIds = updated.steps().stream()
+                    .map(McpTransactionDomain.StepPlan::id)
+                    .toList();
+            return envelope(immutableMap(
+                    entry("ok", true),
+                    entry("draftId", updated.draftId()),
+                    entry("draftSequence", updated.draftSequence()),
+                    entry("reset", true),
+                    entry("totalSteps", updated.steps().size()),
+                    entry("stepIds", stepIds),
+                    entry("encodedBytes", updated.encodedBytes()),
+                    entry("stale", updated.stale())));
+        } catch (NoSuchElementException unknown) {
+            return envelope(errorPayload("UNKNOWN_DRAFT", "Unknown or expired draft"));
+        } catch (McpDraftStore.StaleDraftSequenceException mismatch) {
+            return envelope(staleSequenceError(draftId, mismatch));
         } catch (McpDraftStore.StaleDraftException stale) {
             return envelope(errorPayload("STALE_STATE", safeMessage(stale)));
         } catch (McpDraftStore.BudgetExceededException budget) {
@@ -214,12 +288,23 @@ final class McpDraftDomain {
     // ---- preview ------------------------------------------------------------
 
     private Map<String, Object> preview(final Map<String, Object> arguments) {
+        String draftId = null;
         try {
             final Map<String, Object> checked = stringKeyedMap(arguments);
-            only(checked, "draftId");
-            final String draftId = requireDraftId(checked.get("draftId"));
+            only(checked, "draftId", "expectedDraftSequence", "mode", "readSteps");
+            draftId = requireDraftId(checked.get("draftId"));
+            final Long expectedSequence = optionalDraftSequence(checked.get("expectedDraftSequence"));
+            final String mode = optionalPreviewMode(checked.get("mode"));
+            final boolean hasReadSteps = checked.containsKey("readSteps") && checked.get("readSteps") != null;
+            if (PREVIEW_MODE_STRUCTURAL.equals(mode) && hasReadSteps) {
+                throw new IllegalArgumentException(
+                        "readSteps is only supported when mode is " + PREVIEW_MODE_EVALUATED_DRY_RUN);
+            }
             final String sessionId = McpRequestRegistry.currentSessionId();
-            final McpDraftStore.Draft draft = drafts.get(draftId, sessionId);
+            final McpDraftStore.Draft draft = drafts.get(draftId, sessionId, expectedSequence);
+            if (PREVIEW_MODE_EVALUATED_DRY_RUN.equals(mode)) {
+                return previewEvaluatedDryRun(draft, sessionId, checked.get("readSteps"));
+            }
 
             boolean stale = draft.stale();
             String staleReason = draft.staleReason();
@@ -290,7 +375,7 @@ final class McpDraftDomain {
                     entry("affectedTools", List.copyOf(affectedTools)),
                     entry("affectedTargets", List.copyOf(affectedTargets)),
                     entry("estimatedUndoEntries", writeSteps > 0 ? 1 : 0),
-                    entry("previewMode", "STRUCTURAL_NON_MUTATING"));
+                    entry("previewMode", PREVIEW_MODE_STRUCTURAL));
 
             final LinkedHashMap<String, Object> output = new LinkedHashMap<>();
             output.put("ok", true);
@@ -309,6 +394,10 @@ final class McpDraftDomain {
             return envelope(Collections.unmodifiableMap(output));
         } catch (NoSuchElementException unknown) {
             return envelope(errorPayload("UNKNOWN_DRAFT", "Unknown or expired draft"));
+        } catch (McpDraftStore.StaleDraftSequenceException mismatch) {
+            return envelope(staleSequenceError(draftId, mismatch));
+        } catch (McpTransactionDomain.RequestRejected rejected) {
+            return envelope(errorPayload(mapTransactionRejection(rejected.diagnosticId), rejected.diagnosticId));
         } catch (IllegalArgumentException failure) {
             return envelope(errorPayload("INVALID_ARGUMENT", safeMessage(failure)));
         } catch (RuntimeException failure) {
@@ -316,16 +405,234 @@ final class McpDraftDomain {
         }
     }
 
+    private Map<String, Object> previewEvaluatedDryRun(
+            final McpDraftStore.Draft draft, final String sessionId, final Object rawReadSteps) {
+        final String draftId = draft.draftId();
+        if (draft.stale()) {
+            return envelope(
+                    errorPayload("STALE_STATE", draft.staleReason() == null ? "Draft is stale" : draft.staleReason()));
+        }
+        try {
+            McpExpectedState.verify(cubism, draft.baseState().toMap());
+        } catch (McpExpectedState.ValidationException failure) {
+            if ("STALE_STATE".equals(failure.code())) {
+                drafts.markStale(draftId, sessionId, safeMessage(failure));
+            }
+            return envelope(errorPayload(failure.code(), safeMessage(failure)));
+        }
+
+        final List<McpTransactionDomain.StepPlan> readPlans;
+        if (rawReadSteps == null || (rawReadSteps instanceof List<?> list && list.isEmpty())) {
+            readPlans = List.of();
+        } else {
+            readPlans = McpTransactionDomain.parseReadOnlySteps(tools, rawReadSteps, draft.steps());
+        }
+
+        final List<McpTransactionDomain.StepPlan> combinedPlans =
+                new ArrayList<>(draft.steps().size() + readPlans.size());
+        combinedPlans.addAll(draft.steps());
+        combinedPlans.addAll(readPlans);
+
+        final String effectiveLabel =
+                draft.label() != null ? draft.label() : "MCP Draft Dry-Run #" + draft.draftSequence();
+        final AuthoringTransactionOptions options = AuthoringTransactionOptions.of(effectiveLabel);
+        final List<Map<String, Object>> executed = new ArrayList<>();
+        final List<Map<String, Object>> imageContents = new ArrayList<>();
+        final boolean[] staleInsideDryRun = new boolean[] {false};
+        final String[] staleMessageInsideDryRun = new String[] {null};
+
+        final AuthoringTransactionResult<List<Map<String, Object>>> result;
+        drafts.beginPreview(draftId);
+        try {
+            result = transactions.executeDryRun(options, () -> {
+                try {
+                    McpExpectedState.verify(cubism, draft.baseState().toMap());
+                } catch (McpExpectedState.ValidationException failure) {
+                    staleInsideDryRun[0] = true;
+                    staleMessageInsideDryRun[0] = safeMessage(failure);
+                    throw failure;
+                }
+                return McpTransactionDomain.runDryRunSteps(tools, combinedPlans, executed, imageContents);
+            });
+        } finally {
+            drafts.endPreview(draftId);
+        }
+
+        if (result.outcome() == AuthoringTransactionOutcome.RECOVERY_FAILED) {
+            final String reason = "Dry-run preview recovery failed; draft is unusable ("
+                    + result.diagnosticId().orElse("RECOVERY_FAILED") + ")";
+            drafts.markStale(draftId, sessionId, reason);
+            return envelope(dryRunError(
+                    "RECOVERY_FAILED",
+                    reason,
+                    draft,
+                    result.outcome().name(),
+                    result.receipt().orElse(null),
+                    result.diagnosticId().orElse("mcp.draft.dry_run_recovery_failed"),
+                    List.of(),
+                    List.of()));
+        }
+
+        if (result.receipt().isPresent()) {
+            final AuthoringTransactionReceipt receipt = result.receipt().get();
+            if (!receipt.historyBefore().equals(receipt.historyAfter())) {
+                final String reason = "Dry-run preview history snapshot mismatch; draft is unusable";
+                drafts.markStale(draftId, sessionId, reason);
+                return envelope(dryRunError(
+                        "RECOVERY_FAILED",
+                        reason,
+                        draft,
+                        AuthoringTransactionOutcome.RECOVERY_FAILED.name(),
+                        receipt,
+                        "mcp.draft.dry_run_history_mismatch",
+                        List.of(),
+                        List.of()));
+            }
+        }
+
+        if (staleInsideDryRun[0]) {
+            final String reason = staleMessageInsideDryRun[0] == null
+                    ? "Active state changed before dry-run preview"
+                    : staleMessageInsideDryRun[0];
+            drafts.markStale(draftId, sessionId, reason);
+            return envelope(dryRunError(
+                    "STALE_STATE",
+                    reason,
+                    draft,
+                    "REJECTED_STALE",
+                    result.receipt().orElse(null),
+                    "mcp.draft.stale_state",
+                    List.of(),
+                    List.of()));
+        }
+
+        final McpDraftStore.Draft afterDraft = drafts.get(draftId, sessionId);
+        if (afterDraft.stale()) {
+            final String reason = afterDraft.staleReason() == null
+                    ? "External document or history change occurred during dry-run preview"
+                    : afterDraft.staleReason();
+            return envelope(dryRunError(
+                    "STALE_STATE",
+                    reason,
+                    afterDraft,
+                    "REJECTED_STALE",
+                    result.receipt().orElse(null),
+                    "mcp.draft.stale_state",
+                    List.of(),
+                    List.of()));
+        }
+
+        final McpExpectedState.Snapshot afterState;
+        try {
+            afterState = McpExpectedState.capture(cubism);
+        } catch (McpExpectedState.ValidationException unavailable) {
+            drafts.markStale(draftId, sessionId, safeMessage(unavailable));
+            return envelope(dryRunError(
+                    unavailable.code(),
+                    safeMessage(unavailable),
+                    draft,
+                    "REJECTED_STALE",
+                    result.receipt().orElse(null),
+                    "mcp.draft.stale_state",
+                    List.of(),
+                    List.of()));
+        }
+        if (!sameState(draft.baseState(), afterState)) {
+            final String reason = "Active document, model, or history changed during dry-run preview";
+            drafts.markStale(draftId, sessionId, reason);
+            return envelope(dryRunError(
+                    "STALE_STATE",
+                    reason,
+                    draft,
+                    "REJECTED_STALE",
+                    result.receipt().orElse(null),
+                    "mcp.draft.stale_state",
+                    List.of(),
+                    List.of()));
+        }
+
+        final int stagedLimit = Math.min(executed.size(), draft.steps().size());
+        final List<Map<String, Object>> stagedResults = List.copyOf(executed.subList(0, stagedLimit));
+        final List<Map<String, Object>> readResults =
+                executed.size() > draft.steps().size()
+                        ? List.copyOf(executed.subList(draft.steps().size(), executed.size()))
+                        : List.of();
+
+        if (!result.successful()) {
+            final String code =
+                    switch (result.outcome()) {
+                        case REJECTED_STALE -> "STALE_STATE";
+                        case ROLLED_BACK -> "ROLLED_BACK";
+                        case REJECTED_SCOPE -> "REJECTED_SCOPE";
+                        case UNAVAILABLE -> "UNAVAILABLE";
+                        case RECOVERY_FAILED -> "RECOVERY_FAILED";
+                        default -> "DRY_RUN_FAILED";
+                    };
+            return envelope(dryRunError(
+                    code,
+                    result.diagnosticId()
+                            .orElse("Dry-run preview did not complete ("
+                                    + result.outcome().name() + ")"),
+                    draft,
+                    result.outcome().name(),
+                    result.receipt().orElse(null),
+                    result.diagnosticId().orElse(null),
+                    stagedResults,
+                    readResults));
+        }
+
+        final Set<String> affectedTools = new LinkedHashSet<>();
+        final Set<String> affectedTargets = new LinkedHashSet<>();
+        int stagedReadCount = 0;
+        int stagedWriteCount = 0;
+        for (McpTransactionDomain.StepPlan step : draft.steps()) {
+            if (step.descriptor().effect() == McpOperationEffect.UNDOABLE_WRITE) {
+                stagedWriteCount++;
+            } else {
+                stagedReadCount++;
+            }
+            affectedTools.add(step.tool());
+            affectedTargets.addAll(extractTargets(step.arguments()));
+        }
+
+        final Map<String, Object> summary = immutableMap(
+                entry("totalSteps", draft.steps().size()),
+                entry("readSteps", stagedReadCount + readPlans.size()),
+                entry("writeSteps", stagedWriteCount),
+                entry("affectedTools", List.copyOf(affectedTools)),
+                entry("affectedTargets", List.copyOf(affectedTargets)),
+                entry("estimatedUndoEntries", 0),
+                entry("previewMode", PREVIEW_MODE_EVALUATED_DRY_RUN));
+
+        final LinkedHashMap<String, Object> output = new LinkedHashMap<>();
+        output.put("ok", true);
+        output.put("draftId", draft.draftId());
+        output.put("draftSequence", draft.draftSequence());
+        output.put("baseState", draft.baseState().toMap());
+        output.put("currentState", afterState.toMap());
+        output.put("stale", false);
+        output.put("previewMode", PREVIEW_MODE_EVALUATED_DRY_RUN);
+        output.put("outcome", result.outcome().name());
+        output.put("rolledBack", true);
+        output.put("summary", summary);
+        output.put("stagedSteps", stagedResults);
+        output.put("readSteps", readResults);
+        result.receipt().ifPresent(receipt -> output.put("receipt", McpTransactionDomain.receiptPayload(receipt)));
+        return envelopeWithImages(Collections.unmodifiableMap(output), imageContents);
+    }
+
     // ---- publish ------------------------------------------------------------
 
     private Map<String, Object> publish(final Map<String, Object> arguments) {
+        String draftId = null;
         try {
             final Map<String, Object> checked = stringKeyedMap(arguments);
-            only(checked, "draftId", "label");
-            final String draftId = requireDraftId(checked.get("draftId"));
+            only(checked, "draftId", "label", "expectedDraftSequence");
+            draftId = requireDraftId(checked.get("draftId"));
             final String overrideLabel = optionalLabel(checked.get("label"));
+            final Long expectedSequence = optionalDraftSequence(checked.get("expectedDraftSequence"));
             final String sessionId = McpRequestRegistry.currentSessionId();
-            final McpDraftStore.Draft draft = drafts.get(draftId, sessionId);
+            final McpDraftStore.Draft draft = drafts.get(draftId, sessionId, expectedSequence);
 
             if (draft.stale()) {
                 return envelope(publishError(
@@ -452,6 +759,20 @@ final class McpDraftDomain {
                     List.of(),
                     null,
                     "mcp.draft.unknown"));
+        } catch (McpDraftStore.StaleDraftSequenceException mismatch) {
+            final LinkedHashMap<String, Object> payload = new LinkedHashMap<>();
+            payload.put("ok", false);
+            payload.put("outcome", "REJECTED_STALE");
+            payload.put("code", "STALE_DRAFT_SEQUENCE");
+            payload.put("message", safeMessage(mismatch));
+            if (draftId != null) {
+                payload.put("draftId", draftId);
+            }
+            payload.put("draftSequence", mismatch.actualSequence());
+            payload.put("expectedDraftSequence", mismatch.expectedSequence());
+            payload.put("steps", List.of());
+            payload.put("diagnosticId", "mcp.draft.stale_sequence");
+            return envelope(Collections.unmodifiableMap(payload));
         } catch (IllegalArgumentException failure) {
             return envelope(publishError(
                     "REJECTED_REQUEST",
@@ -805,6 +1126,66 @@ final class McpDraftDomain {
         return immutableMap(entry("ok", false), entry("code", code), entry("message", message));
     }
 
+    private static Map<String, Object> staleSequenceError(
+            final String draftId, final McpDraftStore.StaleDraftSequenceException mismatch) {
+        final LinkedHashMap<String, Object> payload = new LinkedHashMap<>();
+        payload.put("ok", false);
+        payload.put("code", "STALE_DRAFT_SEQUENCE");
+        payload.put("message", safeMessage(mismatch));
+        if (draftId != null) {
+            payload.put("draftId", draftId);
+        }
+        payload.put("draftSequence", mismatch.actualSequence());
+        payload.put("expectedDraftSequence", mismatch.expectedSequence());
+        return Collections.unmodifiableMap(payload);
+    }
+
+    private static Map<String, Object> dryRunError(
+            final String code,
+            final String message,
+            final McpDraftStore.Draft draft,
+            final String outcome,
+            final AuthoringTransactionReceipt receipt,
+            final String diagnosticId,
+            final List<Map<String, Object>> stagedResults,
+            final List<Map<String, Object>> readResults) {
+        final LinkedHashMap<String, Object> payload = new LinkedHashMap<>();
+        payload.put("ok", false);
+        payload.put("code", code);
+        payload.put("message", message);
+        payload.put("previewMode", PREVIEW_MODE_EVALUATED_DRY_RUN);
+        payload.put("outcome", outcome);
+        if (draft != null) {
+            payload.put("draftId", draft.draftId());
+            payload.put("draftSequence", draft.draftSequence());
+            payload.put("baseState", draft.baseState().toMap());
+        }
+        payload.put("stagedSteps", List.copyOf(stagedResults));
+        payload.put("readSteps", List.copyOf(readResults));
+        if (receipt != null) {
+            payload.put("receipt", McpTransactionDomain.receiptPayload(receipt));
+        }
+        if (diagnosticId != null && !diagnosticId.isBlank()) {
+            payload.put("diagnosticId", diagnosticId);
+        }
+        return Collections.unmodifiableMap(payload);
+    }
+
+    private static Map<String, Object> envelopeWithImages(
+            final Map<String, Object> output, final List<Map<String, Object>> imageContents) {
+        if (imageContents == null || imageContents.isEmpty()) {
+            return envelope(output);
+        }
+        final Map<String, Object> safe = McpJsonSupport.encodable(output);
+        final List<Map<String, Object>> content = new ArrayList<>(1 + imageContents.size());
+        content.add(immutableMap(entry("type", "text"), entry("text", Json.stringify(safe))));
+        content.addAll(imageContents);
+        return immutableMap(
+                entry("content", List.copyOf(content)),
+                entry("structuredContent", safe),
+                entry("isError", !Boolean.TRUE.equals(safe.get("ok"))));
+    }
+
     private static Map<String, Object> publishError(
             final String outcome,
             final String code,
@@ -874,6 +1255,33 @@ final class McpDraftDomain {
         return text;
     }
 
+    private static Long optionalDraftSequence(final Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        if (!(raw instanceof Number number)) {
+            throw new IllegalArgumentException("expectedDraftSequence must be a positive integer");
+        }
+        final double asDouble = number.doubleValue();
+        final long value = number.longValue();
+        if (!Double.isFinite(asDouble) || Math.rint(asDouble) != asDouble || value < 1L) {
+            throw new IllegalArgumentException("expectedDraftSequence must be a positive integer");
+        }
+        return value;
+    }
+
+    private static String optionalPreviewMode(final Object raw) {
+        if (raw == null) {
+            return PREVIEW_MODE_STRUCTURAL;
+        }
+        if (!(raw instanceof String text)
+                || (!PREVIEW_MODE_STRUCTURAL.equals(text) && !PREVIEW_MODE_EVALUATED_DRY_RUN.equals(text))) {
+            throw new IllegalArgumentException(
+                    "mode must be " + PREVIEW_MODE_STRUCTURAL + " or " + PREVIEW_MODE_EVALUATED_DRY_RUN);
+        }
+        return text;
+    }
+
     private static int utf8Bytes(final Object value) {
         return McpJsonSupport.stringify(Map.of("v", value)).getBytes(StandardCharsets.UTF_8).length;
     }
@@ -914,8 +1322,8 @@ final class McpDraftDomain {
                                 entry("idempotentHint", false))));
     }
 
-    private static Map<String, Object> stageDefinition() {
-        final Map<String, Object> step = immutableMap(
+    private static Map<String, Object> stepInputSchema() {
+        return immutableMap(
                 entry("type", "object"),
                 entry(
                         "properties",
@@ -929,13 +1337,17 @@ final class McpDraftDomain {
                                 entry("arguments", immutableMap(entry("type", "object"))))),
                 entry("required", List.of("id", "tool")),
                 entry("additionalProperties", false));
+    }
+
+    private static Map<String, Object> stageDefinition() {
+        final Map<String, Object> step = stepInputSchema();
         return immutableMap(
                 entry("name", DRAFT_STAGE),
                 entry("title", "Stage steps into MCP draft"),
                 entry(
                         "description",
                         "Validates and appends transaction-eligible MCP steps to an open session-owned draft "
-                                + "without mutating Cubism state or recording Undo entries."),
+                                + "without mutating Cubism state or recording Undo entries. Increments draftSequence by 1."),
                 entry(
                         "inputSchema",
                         immutableMap(
@@ -949,6 +1361,9 @@ final class McpDraftDomain {
                                                                 entry("type", "string"),
                                                                 entry("minLength", 1),
                                                                 entry("maxLength", MAX_DRAFT_ID_LENGTH))),
+                                                entry(
+                                                        "expectedDraftSequence",
+                                                        immutableMap(entry("type", "integer"), entry("minimum", 1))),
                                                 entry(
                                                         "steps",
                                                         immutableMap(
@@ -967,26 +1382,93 @@ final class McpDraftDomain {
                                 entry("idempotentHint", false))));
     }
 
-    private static Map<String, Object> previewDefinition() {
+    private static Map<String, Object> resetFromBaselineDefinition() {
+        final Map<String, Object> step = stepInputSchema();
         return immutableMap(
-                entry("name", DRAFT_PREVIEW),
-                entry("title", "Preview staged MCP draft diffs"),
+                entry("name", DRAFT_RESET_FROM_BASELINE),
+                entry("title", "Reset staged MCP draft from baseline"),
                 entry(
                         "description",
-                        "Computes non-mutating before/expected-after candidate diff summaries for an open "
-                                + "session-owned draft without modifying live Cubism state or Undo history."),
+                        "Clears or atomically replaces all staged steps of an open session-owned draft back to "
+                                + "its pinned baseState without mutating Cubism state or recording Undo entries. "
+                                + "Increments draftSequence by 1."),
                 entry(
                         "inputSchema",
                         immutableMap(
                                 entry("type", "object"),
                                 entry(
                                         "properties",
-                                        immutableMap(entry(
-                                                "draftId",
-                                                immutableMap(
-                                                        entry("type", "string"),
-                                                        entry("minLength", 1),
-                                                        entry("maxLength", MAX_DRAFT_ID_LENGTH))))),
+                                        immutableMap(
+                                                entry(
+                                                        "draftId",
+                                                        immutableMap(
+                                                                entry("type", "string"),
+                                                                entry("minLength", 1),
+                                                                entry("maxLength", MAX_DRAFT_ID_LENGTH))),
+                                                entry(
+                                                        "expectedDraftSequence",
+                                                        immutableMap(entry("type", "integer"), entry("minimum", 1))),
+                                                entry(
+                                                        "steps",
+                                                        immutableMap(
+                                                                entry("type", "array"),
+                                                                entry("minItems", 0),
+                                                                entry("maxItems", McpDraftStore.MAX_STEPS_PER_DRAFT),
+                                                                entry("items", step))))),
+                                entry("required", List.of("draftId")),
+                                entry("additionalProperties", false))),
+                entry("outputSchema", resetOutputSchema()),
+                entry(
+                        "annotations",
+                        immutableMap(
+                                entry("readOnlyHint", false),
+                                entry("destructiveHint", false),
+                                entry("idempotentHint", false))));
+    }
+
+    private static Map<String, Object> previewDefinition() {
+        final Map<String, Object> step = stepInputSchema();
+        return immutableMap(
+                entry("name", DRAFT_PREVIEW),
+                entry("title", "Preview staged MCP draft diffs or evaluated dry-run"),
+                entry(
+                        "description",
+                        "Computes non-mutating before/expected-after candidate diff summaries (default "
+                                + "STRUCTURAL_NON_MUTATING) or runs an isolated mandatory-rollback EVALUATED_DRY_RUN "
+                                + "with optional read-only query, validation, and render steps while preserving live "
+                                + "Cubism state and Undo history."),
+                entry(
+                        "inputSchema",
+                        immutableMap(
+                                entry("type", "object"),
+                                entry(
+                                        "properties",
+                                        immutableMap(
+                                                entry(
+                                                        "draftId",
+                                                        immutableMap(
+                                                                entry("type", "string"),
+                                                                entry("minLength", 1),
+                                                                entry("maxLength", MAX_DRAFT_ID_LENGTH))),
+                                                entry(
+                                                        "expectedDraftSequence",
+                                                        immutableMap(entry("type", "integer"), entry("minimum", 1))),
+                                                entry(
+                                                        "mode",
+                                                        immutableMap(
+                                                                entry("type", "string"),
+                                                                entry(
+                                                                        "enum",
+                                                                        List.of(
+                                                                                PREVIEW_MODE_STRUCTURAL,
+                                                                                PREVIEW_MODE_EVALUATED_DRY_RUN)))),
+                                                entry(
+                                                        "readSteps",
+                                                        immutableMap(
+                                                                entry("type", "array"),
+                                                                entry("minItems", 0),
+                                                                entry("maxItems", McpDraftStore.MAX_STEPS_PER_DRAFT),
+                                                                entry("items", step))))),
                                 entry("required", List.of("draftId")),
                                 entry("additionalProperties", false))),
                 entry("outputSchema", previewOutputSchema()),
@@ -1020,6 +1502,9 @@ final class McpDraftDomain {
                                                                 entry("type", "string"),
                                                                 entry("minLength", 1),
                                                                 entry("maxLength", MAX_DRAFT_ID_LENGTH))),
+                                                entry(
+                                                        "expectedDraftSequence",
+                                                        immutableMap(entry("type", "integer"), entry("minimum", 1))),
                                                 entry(
                                                         "label",
                                                         immutableMap(
@@ -1099,7 +1584,33 @@ final class McpDraftDomain {
                                 entry("ok", immutableMap(entry("type", "boolean"))),
                                 entry("draftId", immutableMap(entry("type", "string"))),
                                 entry("draftSequence", immutableMap(entry("type", "integer"))),
+                                entry("expectedDraftSequence", immutableMap(entry("type", "integer"))),
                                 entry("stagedSteps", immutableMap(entry("type", "integer"))),
+                                entry("totalSteps", immutableMap(entry("type", "integer"))),
+                                entry(
+                                        "stepIds",
+                                        immutableMap(
+                                                entry("type", "array"),
+                                                entry("items", immutableMap(entry("type", "string"))))),
+                                entry("encodedBytes", immutableMap(entry("type", "integer"))),
+                                entry("stale", immutableMap(entry("type", "boolean"))),
+                                entry("code", immutableMap(entry("type", "string"))),
+                                entry("message", immutableMap(entry("type", "string"))))),
+                entry("required", List.of("ok")),
+                entry("additionalProperties", false));
+    }
+
+    private static Map<String, Object> resetOutputSchema() {
+        return immutableMap(
+                entry("type", "object"),
+                entry(
+                        "properties",
+                        immutableMap(
+                                entry("ok", immutableMap(entry("type", "boolean"))),
+                                entry("draftId", immutableMap(entry("type", "string"))),
+                                entry("draftSequence", immutableMap(entry("type", "integer"))),
+                                entry("expectedDraftSequence", immutableMap(entry("type", "integer"))),
+                                entry("reset", immutableMap(entry("type", "boolean"))),
                                 entry("totalSteps", immutableMap(entry("type", "integer"))),
                                 entry(
                                         "stepIds",
@@ -1145,6 +1656,42 @@ final class McpDraftDomain {
                                 entry("changes", immutableMap(entry("type", "array"), entry("items", change))))),
                 entry("required", List.of("id", "tool", "effect", "mutatesState", "targets", "changes")),
                 entry("additionalProperties", false));
+        final Map<String, Object> executedStep = immutableMap(
+                entry("type", "object"),
+                entry(
+                        "properties",
+                        immutableMap(
+                                entry("id", immutableMap(entry("type", "string"))),
+                                entry("tool", immutableMap(entry("type", "string"))),
+                                entry("output", immutableMap(entry("type", "object"))),
+                                entry("diagnosticId", immutableMap(entry("type", "string"))))),
+                entry("required", List.of("id", "tool", "output")),
+                entry("additionalProperties", false));
+        final Map<String, Object> history = immutableMap(
+                entry("type", "object"),
+                entry(
+                        "properties",
+                        immutableMap(
+                                entry("availability", immutableMap(entry("type", "string"))),
+                                entry("generation", immutableMap(entry("type", "integer"))),
+                                entry("revision", immutableMap(entry("type", "integer"))),
+                                entry("position", immutableMap(entry("type", "integer"))),
+                                entry("canUndo", immutableMap(entry("type", "boolean"))),
+                                entry("canRedo", immutableMap(entry("type", "boolean"))))),
+                entry("required", List.of("availability", "generation", "revision", "position", "canUndo", "canRedo")),
+                entry("additionalProperties", false));
+        final Map<String, Object> receipt = immutableMap(
+                entry("type", "object"),
+                entry(
+                        "properties",
+                        immutableMap(
+                                entry("transactionId", immutableMap(entry("type", "string"))),
+                                entry("label", immutableMap(entry("type", "string"))),
+                                entry("historyBefore", history),
+                                entry("historyAfter", history),
+                                entry("historyEntryId", immutableMap(entry("type", "string"))))),
+                entry("required", List.of("transactionId", "label", "historyBefore", "historyAfter")),
+                entry("additionalProperties", false));
         final Map<String, Object> summary = immutableMap(
                 entry("type", "object"),
                 entry(
@@ -1184,12 +1731,22 @@ final class McpDraftDomain {
                                 entry("ok", immutableMap(entry("type", "boolean"))),
                                 entry("draftId", immutableMap(entry("type", "string"))),
                                 entry("draftSequence", immutableMap(entry("type", "integer"))),
+                                entry("expectedDraftSequence", immutableMap(entry("type", "integer"))),
                                 entry("baseState", McpExpectedState.schema()),
                                 entry("currentState", McpExpectedState.schema()),
                                 entry("stale", immutableMap(entry("type", "boolean"))),
                                 entry("staleReason", immutableMap(entry("type", "string"))),
+                                entry("previewMode", immutableMap(entry("type", "string"))),
+                                entry("outcome", immutableMap(entry("type", "string"))),
+                                entry("rolledBack", immutableMap(entry("type", "boolean"))),
                                 entry("summary", summary),
                                 entry("steps", immutableMap(entry("type", "array"), entry("items", step))),
+                                entry(
+                                        "stagedSteps",
+                                        immutableMap(entry("type", "array"), entry("items", executedStep))),
+                                entry("readSteps", immutableMap(entry("type", "array"), entry("items", executedStep))),
+                                entry("receipt", receipt),
+                                entry("diagnosticId", immutableMap(entry("type", "string"))),
                                 entry("code", immutableMap(entry("type", "string"))),
                                 entry("message", immutableMap(entry("type", "string"))))),
                 entry("required", List.of("ok")),
@@ -1244,6 +1801,7 @@ final class McpDraftDomain {
                                 entry("message", immutableMap(entry("type", "string"))),
                                 entry("draftId", immutableMap(entry("type", "string"))),
                                 entry("draftSequence", immutableMap(entry("type", "integer"))),
+                                entry("expectedDraftSequence", immutableMap(entry("type", "integer"))),
                                 entry("baseState", McpExpectedState.schema()),
                                 entry("postState", McpExpectedState.schema()),
                                 entry("steps", immutableMap(entry("type", "array"), entry("items", step))),

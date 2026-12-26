@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.startup;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.config.RuntimeStartupConfig;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.Objects;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -10,6 +11,9 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 final class StartupSuppressionTransformer {
+
+    private static final String CONTRACT_ID = "startup-suppression";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     private final StartupSuppressionProfile profile;
     private final RuntimeStartupConfig policy;

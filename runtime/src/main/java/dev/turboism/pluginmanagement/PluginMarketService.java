@@ -1,6 +1,7 @@
 package dev.turboism.pluginmanagement;
 
 import dev.turboism.core.FrameworkBuildInfo;
+import dev.turboism.core.plugin.PluginHotReloadPort;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.core.version.PluginVersion;
 import dev.turboism.core.version.VersionRange;
@@ -9,7 +10,6 @@ import dev.turboism.distribution.PreparedPluginJar;
 import dev.turboism.internal.core.CorePluginManagement.OperationResult;
 import dev.turboism.internal.core.CorePluginManagement.PluginDetails;
 import dev.turboism.internal.core.CorePluginManagement.PluginInfo;
-import dev.turboism.kernel.PluginHotReloadCoordinator;
 import dev.turboism.pluginmanagement.PluginCatalog.CatalogPlugin;
 import dev.turboism.pluginmanagement.PluginCatalog.CatalogRelease;
 import dev.turboism.pluginmanagement.PluginCatalogClient.CatalogFetchResult;
@@ -26,11 +26,13 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CancellationException;
@@ -137,6 +139,93 @@ public final class PluginMarketService implements AutoCloseable {
         }
     }
 
+    /**
+     * One ordered step in a resolved market installation plan.
+     *
+     * @param plugin catalog plugin to install or update
+     * @param release compatible catalog release to apply
+     * @param dependency {@code true} when auto-resolved as a required prerequisite; {@code false} for the requested target
+     */
+    public record InstallPlanStep(CatalogPlugin plugin, CatalogRelease release, boolean dependency) {
+        /**
+         * Validates required step fields.
+         *
+         * @param plugin catalog plugin to install or update
+         * @param release compatible catalog release to apply
+         * @param dependency whether this step is an auto-resolved dependency
+         */
+        public InstallPlanStep {
+            plugin = Objects.requireNonNull(plugin, "plugin");
+            release = Objects.requireNonNull(release, "release");
+        }
+    }
+
+    /**
+     * Outcome of resolving required dependencies for a market installation.
+     *
+     * @param steps topologically ordered install steps (required dependencies first, requested target last)
+     * @param failureDetail structured incompatibility metadata when resolution failed
+     * @param failureMessage human-readable diagnostic reason when resolution failed
+     */
+    public record InstallPlan(
+            List<InstallPlanStep> steps,
+            Optional<PluginReleaseCompatibility.CompatibilityDetail> failureDetail,
+            Optional<String> failureMessage) {
+        /**
+         * Defensively copies plan fields.
+         *
+         * @param steps ordered install steps
+         * @param failureDetail structured incompatibility metadata
+         * @param failureMessage diagnostic failure message
+         */
+        public InstallPlan {
+            steps = steps == null ? List.of() : List.copyOf(steps);
+            failureDetail = failureDetail == null ? Optional.empty() : failureDetail;
+            failureMessage = failureMessage == null ? Optional.empty() : failureMessage;
+        }
+
+        /**
+         * Creates a resolved installation plan.
+         *
+         * @param steps topologically ordered install steps
+         * @return resolved plan
+         */
+        public static InstallPlan resolved(final List<InstallPlanStep> steps) {
+            return new InstallPlan(steps, Optional.empty(), Optional.empty());
+        }
+
+        /**
+         * Creates a failed installation plan with structured compatibility metadata.
+         *
+         * @param detail structured failure detail for localized UI presentation
+         * @param message diagnostic failure reason
+         * @return failed plan
+         */
+        public static InstallPlan failed(
+                final PluginReleaseCompatibility.CompatibilityDetail detail, final String message) {
+            return new InstallPlan(
+                    List.of(), Optional.of(Objects.requireNonNull(detail, "detail")), Optional.ofNullable(message));
+        }
+
+        /**
+         * Reports whether dependency resolution succeeded.
+         *
+         * @return {@code true} when all required dependencies were resolved without cycles
+         */
+        public boolean resolved() {
+            return failureDetail.isEmpty();
+        }
+
+        /**
+         * Returns only the auto-resolved prerequisite dependency steps in topological order.
+         *
+         * @return immutable list of dependency steps
+         */
+        public List<InstallPlanStep> dependencySteps() {
+            return steps.stream().filter(InstallPlanStep::dependency).toList();
+        }
+    }
+
     private static final class MarketFuture<T> extends CompletableFuture<T> {
         private volatile MarketTask<T> task;
 
@@ -203,8 +292,9 @@ public final class PluginMarketService implements AutoCloseable {
                 }
             });
 
-    private volatile PluginHotReloadCoordinator hotReloadCoordinator;
+    private volatile PluginHotReloadPort hotReloadCoordinator;
     private volatile PluginCatalog currentCatalog;
+    private volatile PluginCatalog lastSnapshotCatalog;
     /** Runtime load failures by plugin id; empty until the runtime binds its report. */
     private volatile Supplier<Map<String, String>> loadFailures = Map::of;
 
@@ -395,7 +485,7 @@ public final class PluginMarketService implements AutoCloseable {
      *
      * @param coordinator the active hot-reload coordinator
      */
-    public void bindHotReloadCoordinator(final PluginHotReloadCoordinator coordinator) {
+    public void bindHotReloadCoordinator(final PluginHotReloadPort coordinator) {
         this.hotReloadCoordinator = coordinator;
     }
 
@@ -427,6 +517,7 @@ public final class PluginMarketService implements AutoCloseable {
     }
 
     private MarketSnapshot executeSnapshot(final PluginCatalog catalog) {
+        lastSnapshotCatalog = catalog;
         final List<PluginInfo> installed = List.copyOf(managementService.plugins());
         final Map<String, PluginInfo> byId = new LinkedHashMap<>();
         installed.forEach(plugin -> byId.put(plugin.id(), plugin));
@@ -859,8 +950,9 @@ public final class PluginMarketService implements AutoCloseable {
     /**
      * Highest catalog release of each plugin whose environment rules pass in this installation.
      *
-     * <p>A required dependency that is absent locally but installable from the market still
-     * satisfies the requirement, so users are never blocked from a two-step install.</p>
+     * <p>A required dependency that is absent locally but installable from the market satisfies
+     * catalog compatibility evaluation so the install planner can automatically include and order
+     * that dependency ahead of the target plugin.</p>
      */
     private Map<String, PluginVersion> catalogTargets(
             final PluginCatalog catalog, final Optional<String> activeCubism) {
@@ -954,6 +1046,223 @@ public final class PluginMarketService implements AutoCloseable {
             }
         }
         return List.copyOf(broken);
+    }
+
+    /**
+     * Asynchronously resolves missing or out-of-range {@code required} dependencies for installing
+     * {@code targetRelease} of {@code targetPlugin} using the current verified catalog and local
+     * installation state.
+     *
+     * <p>Runs on the read executor without holding filesystem or journal locks, detects dependency
+     * cycles, and returns steps ordered with prerequisites first and {@code targetPlugin} last.</p>
+     *
+     * @param targetPlugin target catalog plugin to install or update
+     * @param targetRelease target catalog release to install or update
+     * @return completion stage yielding the resolved plan or structured compatibility failure
+     */
+    public CompletionStage<InstallPlan> resolveInstallPlan(
+            final CatalogPlugin targetPlugin, final CatalogRelease targetRelease) {
+        Objects.requireNonNull(targetPlugin, "targetPlugin");
+        Objects.requireNonNull(targetRelease, "targetRelease");
+        return submitReadTask(() -> resolveInstallPlanSync(
+                targetPlugin,
+                targetRelease,
+                currentCatalog != null ? currentCatalog : lastSnapshotCatalog,
+                managementService.plugins(),
+                cubismVersionSupplier.get()));
+    }
+
+    InstallPlan resolveInstallPlanSync(
+            final CatalogPlugin targetPlugin,
+            final CatalogRelease targetRelease,
+            final PluginCatalog catalog,
+            final List<PluginInfo> installed,
+            final Optional<String> activeCubism) {
+        Objects.requireNonNull(targetPlugin, "targetPlugin");
+        Objects.requireNonNull(targetRelease, "targetRelease");
+        final FrameworkBuildInfo.Channel activeChannel =
+                Objects.requireNonNull(frameworkChannelSupplier.get(), "frameworkChannel");
+
+        final PluginReleaseCompatibility.Verdict targetEnv = PluginReleaseCompatibility.evaluate(
+                targetRelease, turboismApiVersion, activeChannel, activeCubism, home);
+        if (!targetEnv.compatible()) {
+            final PluginReleaseCompatibility.CompatibilityDetail detail = targetEnv
+                    .structuredDetail()
+                    .orElseGet(() -> new PluginReleaseCompatibility.CompatibilityDetail(
+                            targetEnv.rejection().orElse(PluginReleaseCompatibility.Rejection.TURBOISM_API),
+                            targetEnv.rejection().map(Enum::name).orElse("PLUGIN_INCOMPATIBLE"),
+                            Optional.empty(),
+                            Optional.empty(),
+                            Optional.empty()));
+            return InstallPlan.failed(detail, targetEnv.detail().orElse("Release is incompatible"));
+        }
+
+        final Map<String, PluginVersion> installedVersions = new LinkedHashMap<>();
+        if (installed != null) {
+            for (PluginInfo entry : installed) {
+                if (StatusType.NOT_INSTALLED.name().equalsIgnoreCase(entry.effectiveState())) {
+                    continue;
+                }
+                try {
+                    installedVersions.put(entry.id(), PluginVersion.parse(entry.version()));
+                } catch (IllegalArgumentException ignored) {
+                    // Unparsable local version cannot satisfy a range.
+                }
+            }
+        }
+
+        final Map<String, CatalogPlugin> catalogById = new LinkedHashMap<>();
+        if (catalog != null) {
+            for (CatalogPlugin entry : catalog.plugins()) {
+                catalogById.put(entry.id(), entry);
+            }
+        }
+
+        final Set<String> visiting = new LinkedHashSet<>();
+        final Map<String, InstallPlanStep> plannedById = new LinkedHashMap<>();
+        final InstallPlan failure = collectInstallPlan(
+                targetPlugin,
+                targetRelease,
+                false,
+                catalogById,
+                installedVersions,
+                activeChannel,
+                activeCubism,
+                visiting,
+                plannedById);
+        if (failure != null) {
+            return failure;
+        }
+        return InstallPlan.resolved(List.copyOf(plannedById.values()));
+    }
+
+    private InstallPlan collectInstallPlan(
+            final CatalogPlugin plugin,
+            final CatalogRelease release,
+            final boolean isDependency,
+            final Map<String, CatalogPlugin> catalogById,
+            final Map<String, PluginVersion> installedVersions,
+            final FrameworkBuildInfo.Channel activeChannel,
+            final Optional<String> activeCubism,
+            final Set<String> visiting,
+            final Map<String, InstallPlanStep> plannedById) {
+        visiting.add(plugin.id());
+        for (PluginCatalog.CatalogDependency dep : release.dependencies()) {
+            if (!dep.isRequired()) {
+                continue;
+            }
+            final VersionRange range;
+            try {
+                range = VersionRange.parse(dep.version());
+            } catch (IllegalArgumentException invalid) {
+                return InstallPlan.failed(
+                        new PluginReleaseCompatibility.CompatibilityDetail(
+                                PluginReleaseCompatibility.Rejection.DEPENDENCY,
+                                "DEPENDENCY_INVALID_RANGE",
+                                Optional.of(dep.version()),
+                                Optional.empty(),
+                                Optional.of(dep.id())),
+                        "Dependency " + dep.id() + " declares an invalid range " + dep.version());
+            }
+
+            if (visiting.contains(dep.id())) {
+                return InstallPlan.failed(
+                        new PluginReleaseCompatibility.CompatibilityDetail(
+                                PluginReleaseCompatibility.Rejection.DEPENDENCY,
+                                "DEPENDENCY_CYCLE",
+                                Optional.of(dep.version()),
+                                Optional.empty(),
+                                Optional.of(dep.id())),
+                        "Circular required dependency detected involving " + dep.id());
+            }
+
+            final InstallPlanStep alreadyPlanned = plannedById.get(dep.id());
+            if (alreadyPlanned != null) {
+                final PluginVersion plannedVer =
+                        PluginVersion.parse(alreadyPlanned.release().version());
+                if (!range.contains(plannedVer)) {
+                    return InstallPlan.failed(
+                            new PluginReleaseCompatibility.CompatibilityDetail(
+                                    PluginReleaseCompatibility.Rejection.DEPENDENCY,
+                                    "DEPENDENCY_VERSION_MISMATCH",
+                                    Optional.of(dep.version()),
+                                    Optional.of(plannedVer.toString()),
+                                    Optional.of(dep.id())),
+                            "Requires plugin " + dep.id() + " " + dep.version() + " (planned is " + plannedVer + ")");
+                }
+                continue;
+            }
+
+            final PluginVersion localVer = installedVersions.get(dep.id());
+            if (localVer != null && range.contains(localVer)) {
+                continue;
+            }
+
+            final CatalogPlugin depPlugin = catalogById.get(dep.id());
+            if (depPlugin == null) {
+                final String code = localVer != null ? "DEPENDENCY_VERSION_MISMATCH" : "DEPENDENCY_MISSING";
+                return InstallPlan.failed(
+                        new PluginReleaseCompatibility.CompatibilityDetail(
+                                PluginReleaseCompatibility.Rejection.DEPENDENCY,
+                                code,
+                                Optional.of(dep.version()),
+                                Optional.ofNullable(localVer).map(PluginVersion::toString),
+                                Optional.of(dep.id())),
+                        "Requires plugin " + dep.id() + " " + dep.version());
+            }
+
+            final Optional<CatalogRelease> candidate = depPlugin.releases().stream()
+                    .filter(CatalogRelease::isActive)
+                    .filter(candidateRelease -> {
+                        try {
+                            return range.contains(PluginVersion.parse(candidateRelease.version()));
+                        } catch (IllegalArgumentException ignored) {
+                            return false;
+                        }
+                    })
+                    .filter(candidateRelease -> PluginReleaseCompatibility.evaluate(
+                                    candidateRelease, turboismApiVersion, activeChannel, activeCubism, home)
+                            .compatible())
+                    .max(Comparator.comparing((CatalogRelease r) -> PluginVersion.parse(r.version())));
+
+            if (candidate.isEmpty()) {
+                final Optional<String> highestAvailable = depPlugin.releases().stream()
+                        .filter(CatalogRelease::isActive)
+                        .filter(r -> PluginReleaseCompatibility.evaluate(
+                                        r, turboismApiVersion, activeChannel, activeCubism, home)
+                                .compatible())
+                        .max(Comparator.comparing((CatalogRelease r) -> PluginVersion.parse(r.version())))
+                        .map(CatalogRelease::version);
+                final Optional<String> actual =
+                        highestAvailable.or(() -> Optional.ofNullable(localVer).map(PluginVersion::toString));
+                final String code = actual.isPresent() ? "DEPENDENCY_VERSION_MISMATCH" : "DEPENDENCY_MISSING";
+                return InstallPlan.failed(
+                        new PluginReleaseCompatibility.CompatibilityDetail(
+                                PluginReleaseCompatibility.Rejection.DEPENDENCY,
+                                code,
+                                Optional.of(dep.version()),
+                                actual,
+                                Optional.of(dep.id())),
+                        "No compatible release found for required dependency " + dep.id() + " " + dep.version());
+            }
+
+            final InstallPlan nestedFailure = collectInstallPlan(
+                    depPlugin,
+                    candidate.orElseThrow(),
+                    true,
+                    catalogById,
+                    installedVersions,
+                    activeChannel,
+                    activeCubism,
+                    visiting,
+                    plannedById);
+            if (nestedFailure != null) {
+                return nestedFailure;
+            }
+        }
+        visiting.remove(plugin.id());
+        plannedById.put(plugin.id(), new InstallPlanStep(plugin, release, isDependency));
+        return null;
     }
 
     /**
@@ -1194,7 +1503,7 @@ public final class PluginMarketService implements AutoCloseable {
                 }
                 if (hotReloadCoordinator.isHotReloadSafe(candidateArtifact)) {
                     Files.createDirectories(pluginsDirectory);
-                    final PluginHotReloadCoordinator.HotReloadResult result;
+                    final PluginHotReloadPort.HotReloadResult result;
                     if (updateExisting) {
                         result = hotReloadCoordinator.hotReplace(pluginId, candidateArtifact, targetPath);
                     } else if (isPythonZip) {

@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.command-palette
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
 category: workflow
 tags: launcher, commands, shortcut
-turboismApi: "[0.68.1,)"
+turboismApi: "[0.70.0,)"
 requiresCubism: true
 interface: swing
 ---
@@ -20,7 +20,7 @@ Opens a Ctrl+K launcher over the Editor's supported menu commands and other plug
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.8` |
+| Version | `0.68.9` |
 | Plugin ID | `dev.turboism.plugin.command-palette` |
 | Category | `workflow` |
 | Tags | launcher, commands, shortcut |
@@ -42,7 +42,7 @@ Opens a Ctrl+K launcher over the Editor's supported menu commands and other plug
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.68.1,)`.
+- **SDK API range:** `[0.70.0,)`.
 - **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts `5.2.03`, `5.3.02`, and `5.3.03`; this plugin exposes each host-facing feature only when its declared services and capabilities are available.
 - **Interface mode:** `swing`.
 - **Plugin dependencies:** None declared.
@@ -80,6 +80,7 @@ Bundled with the official Turboism distribution. Select it in the installer or e
 | `turboism.ui.menu.contribute` | `application` | Adds the Command Palette entry to the Turboism top-level menu. |
 | `turboism.cubism.model.read` | `application` | Executes read-tier Editor commands chosen in the palette. |
 | `turboism.cubism.model.write` | `application` | Executes write-tier Editor commands chosen in the palette. |
+| `turboism.cubism.recent-file.read` | `application` | Indexes recently opened Cubism projects in the Command Palette and opens the selected project. |
 | `turboism.file.read` | `application` | Loads recently executed commands from plugin storage. |
 | `turboism.file.write` | `application` | Allows the SAVE Editor command and persists recently executed commands in plugin storage. |
 | `turboism.network.fetch` | `application` | Allows the palette to launch Editor commands that open Live2D web pages. |
@@ -119,6 +120,11 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | A command or action does not run on Enter | Check the host log; the result status is logged when execution is denied or fails, and action invocations are audited with this plugin's identity. |
 
 ## Changelog
+
+### 0.68.9
+
+- Index recent `.cmo3` and `.can3` projects in the Command Palette with fuzzy display-name and path matching, pinning (`Alt+P`), and one-step launch.
+- Raise the minimum Turboism API to `[0.70.0,)` for `RecentFileService.open(RecentFileId)`.
 
 ### 0.68.8
 

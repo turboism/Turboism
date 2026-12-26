@@ -178,7 +178,30 @@ public final class EditorAnimationTimelineReadSelectorContract {
             "cubism.editor-model.selected-attr-row-info.bezier-handles",
             "cubism.editor-model.selected-attr-row-info.range-min",
             "cubism.editor-model.selected-attr-row-info.range-max",
-            "cubism.editor-model.selected-attr-row-info.order-number");
+            "cubism.editor-model.selected-attr-row-info.order-number",
+            "cubism.editor-model.movie-info.center",
+            "cubism.editor-model.track-source.visual-effect",
+            "cubism.editor-model.track-source.sound-effect",
+            "cubism.editor-model.track-guide-image.guide-image-effect",
+            "cubism.editor-model.effect-visual-default.class",
+            "cubism.editor-model.effect-sound-default.class",
+            "cubism.editor-model.effect-guide-image-default.class",
+            "cubism.editor-model.ld-color.class",
+            "cubism.editor-model.ld-color.red01",
+            "cubism.editor-model.ld-color.green01",
+            "cubism.editor-model.ld-color.blue01",
+            "cubism.editor-model.ld-color.alpha01",
+            "cubism.editor-model.text-layer.font",
+            "cubism.editor-model.text-layer.font-size",
+            "cubism.editor-model.text-layer.fill-color",
+            "cubism.editor-model.text-layer.draw-color",
+            "cubism.editor-model.text-layer.stroke-width",
+            "cubism.editor-model.text-layer.line-feed",
+            "cubism.editor-model.text-layer.vertical-line",
+            "cubism.editor-model.text-layer.text-align",
+            "cubism.editor-model.text-layer.cap",
+            "cubism.editor-model.text-layer.join",
+            "cubism.editor-model.text-layer.miter-limit");
 
     /** Aliases already carried by earlier Editor-model read contracts. */
     private static final Set<String> SHARED_ALIASES = Set.of(

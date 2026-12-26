@@ -154,6 +154,20 @@ public final class ClipMaskDeduplicationTransformer implements ClassFileTransfor
             final int[] woven = {0};
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                final int version,
+                                final int access,
+                                final String name,
+                                final String signature,
+                                final String superName,
+                                final String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, name, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 final int access,
@@ -167,17 +181,17 @@ public final class ClipMaskDeduplicationTransformer implements ClassFileTransfor
                             if (method.equals(ClipMaskDeduplicationTarget.MASK_PASS_METHOD)
                                     && descriptor.equals(ClipMaskDeduplicationTarget.MASK_PASS_DESCRIPTOR)) {
                                 woven[0]++;
-                                return new MaskPassVisitor(delegate, maskPassMaxLocals);
+                                return new MaskPassVisitor(delegate, classVersion, maskPassMaxLocals);
                             }
                             if (method.equals(ClipMaskDeduplicationTarget.END_CLIPPING_METHOD)
                                     && descriptor.equals(ClipMaskDeduplicationTarget.END_CLIPPING_DESCRIPTOR)) {
                                 woven[0]++;
-                                return new EndClippingVisitor(delegate);
+                                return new EndClippingVisitor(delegate, classVersion);
                             }
                             if (method.equals(ClipMaskDeduplicationTarget.RENDER_METHOD)
                                     && descriptor.equals(renderMethodDescriptor)) {
                                 woven[0]++;
-                                return new FrameBoundaryVisitor(delegate);
+                                return new FrameBoundaryVisitor(delegate, classVersion);
                             }
                             return delegate;
                         }
@@ -239,8 +253,9 @@ public final class ClipMaskDeduplicationTransformer implements ClassFileTransfor
     }
 
     /** Emits a slot read and the guard that skips the call when the slot holds another type. */
-    private static void emitSlot(final MethodVisitor visitor, final String property, final String interfaceType) {
-        SlotBridgeEmitter.emitGetSlot(visitor, property);
+    private static void emitSlot(
+            final MethodVisitor visitor, final int classVersion, final String property, final String interfaceType) {
+        SlotBridgeEmitter.emitGetSlot(visitor, classVersion, property);
         // Keep the resolved value on the stack: one Hashtable read serves both the
         // instanceof guard and the cast, instead of reading the slot twice per site.
         visitor.visitInsn(Opcodes.DUP);
@@ -253,13 +268,15 @@ public final class ClipMaskDeduplicationTransformer implements ClassFileTransfor
      */
     private static final class MaskPassVisitor extends MethodVisitor {
 
+        private final int classVersion;
         private final int tempGl;
         private final int tempMask;
         private final int tempRestore;
         private final int tempThrowable;
 
-        MaskPassVisitor(final MethodVisitor delegate, final int maskPassMaxLocals) {
+        MaskPassVisitor(final MethodVisitor delegate, final int classVersion, final int maskPassMaxLocals) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             tempGl = maskPassMaxLocals;
             tempMask = maskPassMaxLocals + 1;
             tempRestore = maskPassMaxLocals + 2;
@@ -273,7 +290,7 @@ public final class ClipMaskDeduplicationTransformer implements ClassFileTransfor
             final Label proceed = new Label();
             super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
             super.visitLabel(start);
-            emitSlot(this, ClipMaskDeduplicationBridge.DEDUPE_PROPERTY, "java/util/function/BiPredicate");
+            emitSlot(this, classVersion, ClipMaskDeduplicationBridge.DEDUPE_PROPERTY, "java/util/function/BiPredicate");
             super.visitJumpInsn(Opcodes.IFEQ, skip);
             super.visitTypeInsn(Opcodes.CHECKCAST, "java/util/function/BiPredicate");
             super.visitVarInsn(Opcodes.ALOAD, 0); // renderSystem
@@ -346,7 +363,11 @@ public final class ClipMaskDeduplicationTransformer implements ClassFileTransfor
                 final Label skip = new Label(), done = new Label();
                 super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
                 super.visitLabel(start);
-                emitSlot(this, ClipMaskDeduplicationBridge.RECORD_PROPERTY, "java/util/function/BiConsumer");
+                emitSlot(
+                        this,
+                        classVersion,
+                        ClipMaskDeduplicationBridge.RECORD_PROPERTY,
+                        "java/util/function/BiConsumer");
                 super.visitJumpInsn(Opcodes.IFEQ, skip);
                 super.visitTypeInsn(Opcodes.CHECKCAST, "java/util/function/BiConsumer");
                 super.visitVarInsn(Opcodes.ALOAD, 0);
@@ -379,7 +400,7 @@ public final class ClipMaskDeduplicationTransformer implements ClassFileTransfor
             final Label skip = new Label(), done = new Label();
             super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
             super.visitLabel(start);
-            emitSlot(this, ClipMaskScissorBridge.CLEAR_PROPERTY, "java/util/function/Function");
+            emitSlot(this, classVersion, ClipMaskScissorBridge.CLEAR_PROPERTY, "java/util/function/Function");
             super.visitJumpInsn(Opcodes.IFEQ, skip);
             super.visitTypeInsn(Opcodes.CHECKCAST, "java/util/function/Function");
             super.visitVarInsn(Opcodes.ALOAD, 2); // render context
@@ -430,8 +451,11 @@ public final class ClipMaskDeduplicationTransformer implements ClassFileTransfor
      */
     private static final class EndClippingVisitor extends MethodVisitor {
 
-        EndClippingVisitor(final MethodVisitor delegate) {
+        private final int classVersion;
+
+        EndClippingVisitor(final MethodVisitor delegate, final int classVersion) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
         }
 
         @Override
@@ -441,7 +465,7 @@ public final class ClipMaskDeduplicationTransformer implements ClassFileTransfor
             final Label skip = new Label(), proceed = new Label();
             super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
             super.visitLabel(start);
-            emitSlot(this, ClipMaskDeduplicationBridge.RELEASE_PROPERTY, "java/util/function/Predicate");
+            emitSlot(this, classVersion, ClipMaskDeduplicationBridge.RELEASE_PROPERTY, "java/util/function/Predicate");
             super.visitJumpInsn(Opcodes.IFEQ, skip);
             super.visitTypeInsn(Opcodes.CHECKCAST, "java/util/function/Predicate");
             super.visitVarInsn(Opcodes.ALOAD, 0); // renderSystem
@@ -465,12 +489,14 @@ public final class ClipMaskDeduplicationTransformer implements ClassFileTransfor
      */
     private static final class FrameBoundaryVisitor extends MethodVisitor {
 
+        private final int classVersion;
         private final Label bodyStart = new Label();
         private final Label bodyEnd = new Label();
         private final Label throwableHandler = new Label();
 
-        FrameBoundaryVisitor(final MethodVisitor delegate) {
+        FrameBoundaryVisitor(final MethodVisitor delegate, final int classVersion) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
         }
 
         @Override
@@ -506,7 +532,7 @@ public final class ClipMaskDeduplicationTransformer implements ClassFileTransfor
             final Label skip = new Label(), done = new Label();
             super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
             super.visitLabel(start);
-            emitSlot(this, property, "java/lang/Runnable");
+            emitSlot(this, classVersion, property, "java/lang/Runnable");
             super.visitJumpInsn(Opcodes.IFEQ, skip);
             super.visitTypeInsn(Opcodes.CHECKCAST, "java/lang/Runnable");
             super.visitMethodInsn(Opcodes.INVOKEINTERFACE, "java/lang/Runnable", "run", "()V", true);

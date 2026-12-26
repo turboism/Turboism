@@ -3,6 +3,8 @@ package dev.turboism.adapter.cubism.optimization.triangulation;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.TextureAtlasLoadingState;
 import dev.turboism.core.reflect.CodeSources;
+import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -44,28 +46,25 @@ public final class TextureAtlasTriangleSet extends LinkedHashSet<Object> {
     private static final MethodType AXIS_TYPE = MethodType.methodType(float.class, Object.class);
     private static final MethodType CORNER_TYPE = MethodType.methodType(Object.class, Object.class);
 
-    private static final ClassValue<Optional<CornerHash>> HASHES = new ClassValue<>() {
-        @Override
-        protected Optional<CornerHash> computeValue(final Class<?> owner) {
-            try {
-                if (owner.getModule().isNamed()) return Optional.empty();
-                final ClassLoader loader = owner.getClassLoader();
-                final Path hostArtifact = CodeSources.pathOf(owner.getProtectionDomain());
-                if (loader == null
-                        || hostArtifact == null
-                        || !ReviewedHostArtifacts.isReviewed(HostArtifactDigest.cached(hostArtifact))) {
-                    return Optional.empty();
-                }
-                final Class<?> triangle = Class.forName(TRIANGLE, false, loader);
-                final Class<?> point = Class.forName(POINT, false, loader);
-                final Class<?> vector = Class.forName(VECTOR, false, loader);
-                if (!sharesOrigin(loader, hostArtifact, triangle, point, vector)) return Optional.empty();
-                return cornerHash(triangle, point, vector);
-            } catch (ReflectiveOperationException | IOException | LinkageError | SecurityException unsupported) {
+    private static final ReflectCaches.PerClassCache<Optional<CornerHash>> HASHES = ReflectCaches.perClass(owner -> {
+        try {
+            if (owner.getModule().isNamed()) return Optional.empty();
+            final ClassLoader loader = owner.getClassLoader();
+            final Path hostArtifact = CodeSources.pathOf(owner.getProtectionDomain());
+            if (loader == null
+                    || hostArtifact == null
+                    || !ReviewedHostArtifacts.isReviewed(HostArtifactDigest.cached(hostArtifact))) {
                 return Optional.empty();
             }
+            final Class<?> triangle = Class.forName(TRIANGLE, false, loader);
+            final Class<?> point = Class.forName(POINT, false, loader);
+            final Class<?> vector = Class.forName(VECTOR, false, loader);
+            if (!sharesOrigin(loader, hostArtifact, triangle, point, vector)) return Optional.empty();
+            return cornerHash(triangle, point, vector);
+        } catch (ReflectiveOperationException | IOException | LinkageError | SecurityException unsupported) {
+            return Optional.empty();
         }
-    };
+    });
 
     private final LinkedHashMap<Key, Object> values = new LinkedHashMap<>();
     private final ToIntFunction<Object> hash;
@@ -216,28 +215,30 @@ public final class TextureAtlasTriangleSet extends LinkedHashSet<Object> {
             return false;
         }
         for (final String corner : CORNER_GETTERS) {
-            if (triangle.getDeclaredField(corner).getType() != point) return false;
-            final Method getter = triangle.getDeclaredMethod(corner);
+            if (ReflectAccess.declaredField(triangle, corner).getType() != point) return false;
+            final Method getter = ReflectAccess.declaredMethod(triangle, corner);
             if (!Modifier.isPublic(getter.getModifiers())
                     || !Modifier.isFinal(getter.getModifiers())
                     || getter.getReturnType() != point) {
                 return false;
             }
         }
-        if (triangle.getDeclaredMethod(EQUALS_METHOD, Object.class).getReturnType() != boolean.class
-                || triangle.getDeclaredMethod(HASH_CODE_METHOD).getReturnType() != int.class
-                || point.getDeclaredMethod(EQUALS_METHOD, Object.class).getReturnType() != boolean.class
-                || point.getDeclaredMethod(HASH_CODE_METHOD).getReturnType() != int.class) {
+        if (ReflectAccess.declaredMethod(triangle, EQUALS_METHOD, Object.class).getReturnType() != boolean.class
+                || ReflectAccess.declaredMethod(triangle, HASH_CODE_METHOD).getReturnType() != int.class
+                || ReflectAccess.declaredMethod(point, EQUALS_METHOD, Object.class)
+                                .getReturnType()
+                        != boolean.class
+                || ReflectAccess.declaredMethod(point, HASH_CODE_METHOD).getReturnType() != int.class) {
             return false;
         }
-        final Method indexGetter = point.getDeclaredMethod(INDEX_GETTER);
+        final Method indexGetter = ReflectAccess.declaredMethod(point, INDEX_GETTER);
         if (!Modifier.isPublic(indexGetter.getModifiers())
                 || !Modifier.isFinal(indexGetter.getModifiers())
                 || indexGetter.getReturnType() != int.class) {
             return false;
         }
         for (final String axis : new String[] {X_GETTER, Y_GETTER}) {
-            final Method getter = vector.getDeclaredMethod(axis);
+            final Method getter = ReflectAccess.declaredMethod(vector, axis);
             if (!Modifier.isPublic(getter.getModifiers())
                     || !Modifier.isFinal(getter.getModifiers())
                     || getter.getReturnType() != float.class) {

@@ -24,6 +24,7 @@ import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.FieldVisitor;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
+import org.objectweb.asm.Type;
 
 /**
  * Static verifier that checks every resolved class entry and value binding in
@@ -75,6 +76,17 @@ final class HostTableJarVerifier {
         }
     }
 
+    /** Declared local-variable slot layout parsed from a method body via ASM9. */
+    record MethodLocalLayout(
+            boolean hasCode, int access, int maxLocals, int paramSlotCount, Set<Integer> accessedSlots) {
+        MethodLocalLayout {
+            accessedSlots = Collections.unmodifiableSet(new LinkedHashSet<>(accessedSlots));
+        }
+    }
+
+    /** Method name + descriptor key for {@link MethodLocalLayout} lookup. */
+    record MethodKey(String name, String descriptor) {}
+
     /**
      * Class inventory and optional ASM bytecode member reader for a single Cubism host JAR.
      */
@@ -83,26 +95,40 @@ final class HostTableJarVerifier {
         private final JarFile jarFile;
         private final boolean memberInspectionEnabled;
         private final Map<String, ClassMembers> memberCache;
+        private final Map<String, byte[]> syntheticBytecode;
+        private final Map<String, Map<MethodKey, MethodLocalLayout>> methodLayoutCache;
 
         private JarInventory(
                 final Set<String> classes,
                 final JarFile jarFile,
                 final boolean memberInspectionEnabled,
-                final Map<String, ClassMembers> initialMembers) {
+                final Map<String, ClassMembers> initialMembers,
+                final Map<String, byte[]> syntheticBytecode) {
             this.classes = Collections.unmodifiableSet(new LinkedHashSet<>(classes));
             this.jarFile = jarFile;
             this.memberInspectionEnabled = memberInspectionEnabled;
             this.memberCache = new HashMap<>(initialMembers);
+            this.syntheticBytecode = new HashMap<>(syntheticBytecode);
+            this.methodLayoutCache = new HashMap<>();
         }
 
         /** Creates a class-only inventory without bytecode member inspection. */
         static JarInventory fromClasses(final Set<String> classes) {
-            return new JarInventory(classes, null, false, Map.of());
+            return new JarInventory(classes, null, false, Map.of(), Map.of());
         }
 
         /** Creates an offline synthetic inventory with explicit class and member definitions. */
         static JarInventory fromClassesAndMembers(final Set<String> classes, final Map<String, ClassMembers> members) {
-            return new JarInventory(classes, null, true, members);
+            return new JarInventory(classes, null, true, members, Map.of());
+        }
+
+        /** Creates an offline synthetic inventory backed by raw class bytecode for full member and slot checks. */
+        static JarInventory fromClassesAndBytecode(final Set<String> classes, final Map<String, byte[]> classBytes) {
+            final Map<String, ClassMembers> members = new LinkedHashMap<>();
+            for (final Map.Entry<String, byte[]> entry : classBytes.entrySet()) {
+                members.put(entry.getKey(), parseClassMembers(entry.getValue()));
+            }
+            return new JarInventory(classes, null, true, members, classBytes);
         }
 
         /** Opens a real JAR file and enables lazy, cached ASM9 bytecode member inspection. */
@@ -118,7 +144,7 @@ final class HostTableJarVerifier {
                         classes.add(name.substring(0, name.length() - CLASS_SUFFIX.length()));
                     }
                 }
-                return new JarInventory(classes, jar, true, Map.of());
+                return new JarInventory(classes, jar, true, Map.of(), Map.of());
             } catch (RuntimeException failure) {
                 jar.close();
                 throw failure;
@@ -137,18 +163,49 @@ final class HostTableJarVerifier {
             if (memberCache.containsKey(internalClassName)) {
                 return memberCache.get(internalClassName);
             }
+            final byte[] bytes = readClassBytes(internalClassName);
+            if (bytes == null) {
+                memberCache.put(internalClassName, null);
+                return null;
+            }
+            final ClassMembers parsed = parseClassMembers(bytes);
+            memberCache.put(internalClassName, parsed);
+            return parsed;
+        }
+
+        /**
+         * Lazily parses and caches method local-slot layouts ({@code maxLocals}, parameter slot
+         * width, and accessed local indices) for the specified method without slowing down
+         * {@link #readMembers(String)}.
+         */
+        MethodLocalLayout readMethodLocalLayout(
+                final String internalClassName, final String methodName, final String descriptor) throws IOException {
+            Map<MethodKey, MethodLocalLayout> layouts = methodLayoutCache.get(internalClassName);
+            if (layouts == null && !methodLayoutCache.containsKey(internalClassName)) {
+                final byte[] bytes = readClassBytes(internalClassName);
+                layouts = bytes == null ? null : parseClassMethodLayouts(bytes);
+                methodLayoutCache.put(internalClassName, layouts);
+            }
+            if (layouts == null) {
+                return null;
+            }
+            return layouts.get(new MethodKey(methodName, descriptor));
+        }
+
+        private byte[] readClassBytes(final String internalClassName) throws IOException {
+            final byte[] synthetic = syntheticBytecode.get(internalClassName);
+            if (synthetic != null) {
+                return synthetic;
+            }
             if (jarFile == null) {
                 return null;
             }
             final JarEntry entry = jarFile.getJarEntry(internalClassName + CLASS_SUFFIX);
             if (entry == null) {
-                memberCache.put(internalClassName, null);
                 return null;
             }
             try (InputStream input = jarFile.getInputStream(entry)) {
-                final ClassMembers parsed = parseClassMembers(input.readAllBytes());
-                memberCache.put(internalClassName, parsed);
-                return parsed;
+                return input.readAllBytes();
             }
         }
 
@@ -193,6 +250,64 @@ final class HostTableJarVerifier {
                 },
                 ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
         return new ClassMembers(fields, methods);
+    }
+
+    /**
+     * Parses method local-variable slot layouts ({@code maxLocals}, parameter slot count, and
+     * slots accessed by {@code visitVarInsn}/{@code visitIincInsn}) from raw class bytecode.
+     */
+    static Map<MethodKey, MethodLocalLayout> parseClassMethodLayouts(final byte[] bytecode) {
+        final Map<MethodKey, MethodLocalLayout> layouts = new LinkedHashMap<>();
+        final ClassReader reader = new ClassReader(bytecode);
+        reader.accept(
+                new ClassVisitor(Opcodes.ASM9) {
+                    @Override
+                    public MethodVisitor visitMethod(
+                            final int access,
+                            final String name,
+                            final String descriptor,
+                            final String signature,
+                            final String[] exceptions) {
+                        final int argsAndRet = Type.getArgumentsAndReturnSizes(descriptor);
+                        final int paramSlots =
+                                (access & Opcodes.ACC_STATIC) == 0 ? (argsAndRet >> 2) : (argsAndRet >> 2) - 1;
+                        final MethodKey key = new MethodKey(name, descriptor);
+                        return new MethodVisitor(Opcodes.ASM9) {
+                            private boolean hasCode;
+                            private int maxLocals;
+                            private final Set<Integer> accessedSlots = new LinkedHashSet<>();
+
+                            @Override
+                            public void visitCode() {
+                                hasCode = true;
+                            }
+
+                            @Override
+                            public void visitVarInsn(final int opcode, final int varIndex) {
+                                accessedSlots.add(varIndex);
+                            }
+
+                            @Override
+                            public void visitIincInsn(final int varIndex, final int increment) {
+                                accessedSlots.add(varIndex);
+                            }
+
+                            @Override
+                            public void visitMaxs(final int maxStack, final int maxLocals) {
+                                this.maxLocals = maxLocals;
+                            }
+
+                            @Override
+                            public void visitEnd() {
+                                layouts.put(
+                                        key,
+                                        new MethodLocalLayout(hasCode, access, maxLocals, paramSlots, accessedSlots));
+                            }
+                        };
+                    }
+                },
+                ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        return Collections.unmodifiableMap(layouts);
     }
 
     record MissingEntry(String tableName, String entryKey, String className, List<String> missingVersions) {

@@ -1122,6 +1122,10 @@ public final class EditorDocumentTestFixtures {
             this.workspaceEnd = value;
         }
 
+        public GVector2 center() {
+            return new GVector2(width / 2.0F, height / 2.0F);
+        }
+
         Object snapshot() {
             return new Object[] {startFrame, duration, fps, width, height, loopMotion, workspaceStart, workspaceEnd};
         }
@@ -1155,6 +1159,10 @@ public final class EditorDocumentTestFixtures {
         final EffectManager effectManager;
         HashMap<Integer, String> userData = new LinkedHashMap<>();
         TrackSource parent;
+        SceneSource sceneSource;
+        VisualDefaultEffect visualEffect;
+        SoundDefaultEffect soundEffect;
+        boolean dirty;
 
         TrackSource(final String guid, final String name, final int[] keyFrames, final EffectManager effectManager) {
             this.guid = new Id(guid);
@@ -1280,6 +1288,36 @@ public final class EditorDocumentTestFixtures {
             return parent;
         }
 
+        public void setup(final SceneSource scene) {
+            this.sceneSource = scene;
+        }
+
+        public void setupVisualHandler(final GVector2 pos, final GVector2 rot, final GVector2 scale) {
+            if (this.visualEffect == null) {
+                this.visualEffect = new VisualDefaultEffect(pos, rot, scale);
+                effectManager.addEffect(this.visualEffect);
+            }
+        }
+
+        public void setupSoundHandler() {
+            if (this.soundEffect == null) {
+                this.soundEffect = new SoundDefaultEffect();
+                effectManager.addEffect(this.soundEffect);
+            }
+        }
+
+        public VisualDefaultEffect visualEffect() {
+            return visualEffect;
+        }
+
+        public SoundDefaultEffect soundEffect() {
+            return soundEffect;
+        }
+
+        public void setDirty() {
+            this.dirty = true;
+        }
+
         Object snapshot() {
             return new Object[] {
                 name,
@@ -1291,7 +1329,10 @@ public final class EditorDocumentTestFixtures {
                 repeat,
                 new LinkedHashMap<>(userData),
                 soloSwitch,
-                internalOffset
+                internalOffset,
+                visualEffect,
+                soundEffect,
+                dirty
             };
         }
 
@@ -1308,6 +1349,9 @@ public final class EditorDocumentTestFixtures {
             this.userData = new LinkedHashMap<>((Map<Integer, String>) arr[7]);
             this.soloSwitch = (Boolean) arr[8];
             this.internalOffset = (Integer) arr[9];
+            this.visualEffect = (VisualDefaultEffect) arr[10];
+            this.soundEffect = (SoundDefaultEffect) arr[11];
+            this.dirty = (Boolean) arr[12];
         }
     }
 
@@ -1666,6 +1710,10 @@ public final class EditorDocumentTestFixtures {
     public static final class ResourceLinkedGuideImages {
         final java.io.File file;
 
+        public ResourceLinkedGuideImages() {
+            this.file = null;
+        }
+
         public ResourceLinkedGuideImages(final java.io.File file) {
             this.file = file;
         }
@@ -1687,8 +1735,51 @@ public final class EditorDocumentTestFixtures {
         }
     }
 
+    public static final class LDColor {
+        final int r;
+        final int g;
+        final int b;
+        final int a;
+
+        public LDColor(final int r, final int g, final int b, final int a) {
+            this.r = Math.max(0, Math.min(255, r));
+            this.g = Math.max(0, Math.min(255, g));
+            this.b = Math.max(0, Math.min(255, b));
+            this.a = Math.max(0, Math.min(255, a));
+        }
+
+        public float red01() {
+            return r / 255.0F;
+        }
+
+        public float green01() {
+            return g / 255.0F;
+        }
+
+        public float blue01() {
+            return b / 255.0F;
+        }
+
+        public float alpha01() {
+            return a / 255.0F;
+        }
+    }
+
     public static final class TextLayer {
         String text = "";
+        java.awt.Font font = new java.awt.Font("Dialog", java.awt.Font.PLAIN, 12);
+        float fontSize = 12.0F;
+        LDColor fillColor = new LDColor(255, 255, 255, 255);
+        LDColor drawColor = new LDColor(0, 0, 0, 255);
+        float strokeWidth = 0.0F;
+        float lineFeed = 100.0F;
+        boolean verticalLine = false;
+        int textAlign = 0;
+        int cap = 0;
+        int join = 0;
+        float miterLimit = -1.0F;
+        boolean dirty = false;
+        final List<String> callOrder = new ArrayList<>();
 
         public static TextLayer createSample(final String text) {
             final TextLayer layer = new TextLayer();
@@ -1702,6 +1793,135 @@ public final class EditorDocumentTestFixtures {
 
         public void setText(final String text) {
             this.text = text;
+        }
+
+        public java.awt.Font font() {
+            return font;
+        }
+
+        public void setFont(final java.awt.Font font) {
+            callOrder.add("setFont");
+            this.font = font == null ? null : font.deriveFont(this.fontSize);
+        }
+
+        public float fontSize() {
+            return fontSize;
+        }
+
+        public void setFontSize(final float fontSize) {
+            callOrder.add("setFontSize");
+            this.fontSize = fontSize;
+        }
+
+        public LDColor fillColor() {
+            return fillColor;
+        }
+
+        public void setFillColor(final LDColor fillColor) {
+            this.fillColor = fillColor;
+        }
+
+        public LDColor drawColor() {
+            return drawColor;
+        }
+
+        public void setDrawColor(final LDColor drawColor) {
+            this.drawColor = drawColor;
+        }
+
+        public float strokeWidth() {
+            return strokeWidth;
+        }
+
+        public void setStrokeWidth(final float strokeWidth) {
+            this.strokeWidth = strokeWidth;
+        }
+
+        public float lineFeed() {
+            return lineFeed;
+        }
+
+        public void setLineFeed(final float lineFeed) {
+            this.lineFeed = lineFeed;
+        }
+
+        public boolean verticalLine() {
+            return verticalLine;
+        }
+
+        public void setVerticalLine(final boolean verticalLine) {
+            this.verticalLine = verticalLine;
+        }
+
+        public int textAlign() {
+            return textAlign;
+        }
+
+        public void setTextAlign(final int textAlign) {
+            this.textAlign = textAlign;
+        }
+
+        public int cap() {
+            return cap;
+        }
+
+        public void setCap(final int cap) {
+            this.cap = cap;
+        }
+
+        public int join() {
+            return join;
+        }
+
+        public void setJoin(final int join) {
+            this.join = join;
+        }
+
+        public float miterLimit() {
+            return miterLimit;
+        }
+
+        public void setMiterLimit(final float miterLimit) {
+            this.miterLimit = miterLimit;
+        }
+
+        public void setDirty() {
+            this.dirty = true;
+        }
+
+        Object snapshot() {
+            return new Object[] {
+                text,
+                font,
+                fontSize,
+                fillColor,
+                drawColor,
+                strokeWidth,
+                lineFeed,
+                verticalLine,
+                textAlign,
+                cap,
+                join,
+                miterLimit,
+                dirty
+            };
+        }
+
+        void restore(final Object snap) {
+            final Object[] arr = (Object[]) snap;
+            this.text = (String) arr[0];
+            this.font = (java.awt.Font) arr[1];
+            this.fontSize = (Float) arr[2];
+            this.fillColor = (LDColor) arr[3];
+            this.drawColor = (LDColor) arr[4];
+            this.strokeWidth = (Float) arr[5];
+            this.lineFeed = (Float) arr[6];
+            this.verticalLine = (Boolean) arr[7];
+            this.textAlign = (Integer) arr[8];
+            this.cap = (Integer) arr[9];
+            this.join = (Integer) arr[10];
+            this.miterLimit = (Float) arr[11];
+            this.dirty = (Boolean) arr[12];
         }
     }
 
@@ -1890,41 +2110,103 @@ public final class EditorDocumentTestFixtures {
 
     public static class ImageTrack extends TrackSource {
         ResourceLinkedImage resource;
+        boolean setImageCalled;
+        boolean replaceResourceCalled;
 
         public ImageTrack() {
             super("image-track", "", new int[0], new EffectManager());
+            this.duration = 0;
         }
 
         ImageTrack(final String guid, final String name, final int[] keyFrames, final EffectManager effectManager) {
             super(guid, name, keyFrames, effectManager);
+            setupVisualHandler(new GVector2(0.0F, 0.0F), new GVector2(0.0F, 0.0F), new GVector2(1.0F, 1.0F));
+        }
+
+        public void setImage(final ResourceLinkedImage resource, final MovieInfo movieInfo, final GVector2 center) {
+            this.resource = resource;
+            this.setImageCalled = true;
+            setupVisualHandler(center, new GVector2(0.0F, 0.0F), new GVector2(1.0F, 1.0F));
+            this.duration = Math.max(1, (int) Math.round(movieInfo.fps() * 5.0));
         }
 
         public void replaceResource(final ResourceLinkedImage resource) {
             this.resource = resource;
+            this.replaceResourceCalled = true;
         }
     }
 
     public static final class GuideImageTrack extends TrackSource {
         ResourceLinkedGuideImages resource;
+        GuideImageDefaultEffect guideImageEffect;
+        boolean setGuideImagesCalled;
+        boolean replaceResourceCalled;
 
         public GuideImageTrack() {
             super("guide-image-track", "", new int[0], new EffectManager());
+            this.duration = 0;
         }
 
         GuideImageTrack(final String guid, final String name) {
             super(guid, name, new int[0], new EffectManager());
+            this.resource = new ResourceLinkedGuideImages();
+            setupVisualHandler(new GVector2(0.0F, 0.0F), new GVector2(0.0F, 0.0F), new GVector2(1.0F, 1.0F));
+            this.guideImageEffect = new GuideImageDefaultEffect(this);
+            effectManager.addEffect(this.guideImageEffect);
+        }
+
+        public void setGuideImages(
+                final ResourceLinkedGuideImages resource, final MovieInfo movieInfo, final GVector2 center) {
+            this.resource = resource;
+            this.setGuideImagesCalled = true;
+            setupVisualHandler(center, new GVector2(0.0F, 0.0F), new GVector2(1.0F, 1.0F));
+            this.duration = Math.max(1, (int) Math.round(movieInfo.fps() * 5.0));
         }
 
         public void replaceResource(final ResourceLinkedGuideImages resource) {
             this.resource = resource;
+            this.replaceResourceCalled = true;
+        }
+
+        public GuideImageDefaultEffect guideImageEffect() {
+            return guideImageEffect;
+        }
+
+        public void setGuideImageEffect(final GuideImageDefaultEffect effect) {
+            this.guideImageEffect = effect;
+        }
+
+        public void simulateReinit() {
+            if (resource == null) {
+                throw new NullPointerException("GuideImageTrack resource is null during reinit");
+            }
+            if (guideImageEffect == null) {
+                throw new NullPointerException("GuideImageTrack guideImageEffect is null during reinit");
+            }
+        }
+
+        @Override
+        Object snapshot() {
+            return new Object[] {super.snapshot(), resource, guideImageEffect};
+        }
+
+        @Override
+        void restore(final Object snap) {
+            final Object[] arr = (Object[]) snap;
+            super.restore(arr[0]);
+            this.resource = (ResourceLinkedGuideImages) arr[1];
+            this.guideImageEffect = (GuideImageDefaultEffect) arr[2];
         }
     }
 
     public static final class TextTrack extends TrackSource {
-        TextLayer textLayer = new TextLayer();
+        TextLayer textLayer;
+        boolean setLayoutCalled;
 
         public TextTrack() {
-            this("text-track", "", new int[0], new EffectManager());
+            super("text-track", "", new int[0], new EffectManager());
+            this.duration = 0;
+            this.textLayer = null;
         }
 
         TextTrack(final String guid, final String name, final int[] keyFrames) {
@@ -1933,6 +2215,8 @@ public final class EditorDocumentTestFixtures {
 
         TextTrack(final String guid, final String name, final int[] keyFrames, final EffectManager effectManager) {
             super(guid, name, keyFrames, effectManager);
+            this.textLayer = new TextLayer();
+            setupVisualHandler(new GVector2(0.0F, 0.0F), new GVector2(0.0F, 0.0F), new GVector2(1.0F, 1.0F));
         }
 
         public TextLayer textLayer() {
@@ -1941,6 +2225,39 @@ public final class EditorDocumentTestFixtures {
 
         public void setTextLayer(final TextLayer textLayer) {
             this.textLayer = textLayer;
+        }
+
+        public void setLayout(final MovieInfo movieInfo, final GVector2 center) {
+            this.setLayoutCalled = true;
+            setupVisualHandler(center, new GVector2(0.0F, 0.0F), new GVector2(1.0F, 1.0F));
+            this.duration = Math.max(1, (int) Math.round(movieInfo.fps() * 5.0));
+        }
+
+        public void simulateCreateTrackInstance() {
+            if (textLayer == null) {
+                throw new NullPointerException("TextTrack textLayer is null during CMvTrack_Text_Instance.<init>");
+            }
+            if (visualEffect == null) {
+                throw new NullPointerException("TextTrack visualEffect is null during CMvTrack_Text_Instance.<init>");
+            }
+        }
+
+        @Override
+        Object snapshot() {
+            return new Object[] {
+                super.snapshot(), textLayer, textLayer == null ? null : textLayer.snapshot(), setLayoutCalled
+            };
+        }
+
+        @Override
+        void restore(final Object snap) {
+            final Object[] arr = (Object[]) snap;
+            super.restore(arr[0]);
+            this.textLayer = (TextLayer) arr[1];
+            if (this.textLayer != null && arr[2] != null) {
+                this.textLayer.restore(arr[2]);
+            }
+            this.setLayoutCalled = (Boolean) arr[3];
         }
     }
 
@@ -1962,17 +2279,62 @@ public final class EditorDocumentTestFixtures {
 
     public static final class SoundTrack extends TrackSource {
         ResourceLinkedSound resource;
+        boolean setMovieCalled;
+        boolean replaceResourceCalled;
+        int resourceDurationFrames = 75;
 
         public SoundTrack() {
             super("sound-track", "", new int[0], new EffectManager());
+            this.duration = 0;
         }
 
         SoundTrack(final String guid, final String name, final int[] keyFrames) {
             super(guid, name, keyFrames, new EffectManager());
+            setupSoundHandler();
+        }
+
+        public void setMovie(final ResourceLinkedSound resource, final MovieInfo movieInfo, final GVector2 center) {
+            this.resource = resource;
+            this.setMovieCalled = true;
+            setupSoundHandler();
+            this.duration = resourceDuration(movieInfo);
+        }
+
+        public int resourceDuration(final MovieInfo movieInfo) {
+            return resourceDurationFrames;
         }
 
         public void replaceResource(final ResourceLinkedSound resource) {
             this.resource = resource;
+            this.replaceResourceCalled = true;
+        }
+    }
+
+    public static final class VisualDefaultEffect extends Effect {
+        final GVector2 pos;
+        final GVector2 rot;
+        final GVector2 scale;
+
+        VisualDefaultEffect(final GVector2 pos, final GVector2 rot, final GVector2 scale) {
+            super("effect-visual-default", "Visual");
+            this.pos = pos;
+            this.rot = rot;
+            this.scale = scale;
+        }
+    }
+
+    public static final class SoundDefaultEffect extends Effect {
+        SoundDefaultEffect() {
+            super("effect-sound-default", "Sound");
+        }
+    }
+
+    public static final class GuideImageDefaultEffect extends Effect {
+        final GuideImageTrack track;
+
+        public GuideImageDefaultEffect(final GuideImageTrack track) {
+            super("effect-guide-image-default", "GuideImage");
+            this.track = track;
         }
     }
 
@@ -1987,7 +2349,7 @@ public final class EditorDocumentTestFixtures {
             return effects.toArray(new Effect[0]);
         }
 
-        void addEffect(final Effect effect) {
+        public void addEffect(final Effect effect) {
             effects.add(effect);
         }
 

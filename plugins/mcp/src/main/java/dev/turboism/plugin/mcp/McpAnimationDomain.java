@@ -2,11 +2,15 @@ package dev.turboism.plugin.mcp;
 
 import dev.turboism.sdk.cubism.CubismEditorApiUnavailableException;
 import dev.turboism.sdk.cubism.CubismFacade;
+import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
+import dev.turboism.sdk.cubism.model.AnimationBezierHandlePair;
+import dev.turboism.sdk.cubism.model.AnimationCurveTools;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
 import dev.turboism.sdk.cubism.model.AnimationDocument;
+import dev.turboism.sdk.cubism.model.AnimationEasingPreset;
 import dev.turboism.sdk.cubism.model.AnimationEyeBlinkEffect;
 import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
 import dev.turboism.sdk.cubism.model.AnimationFormEditEffect;
@@ -14,7 +18,10 @@ import dev.turboism.sdk.cubism.model.AnimationFormKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationFormObjectTrack;
 import dev.turboism.sdk.cubism.model.AnimationFormPoint;
 import dev.turboism.sdk.cubism.model.AnimationFormScope;
+import dev.turboism.sdk.cubism.model.AnimationIntervalCapabilities;
 import dev.turboism.sdk.cubism.model.AnimationKeyframe;
+import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchOperation;
+import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchResult;
 import dev.turboism.sdk.cubism.model.AnimationLipSyncEffect;
 import dev.turboism.sdk.cubism.model.AnimationResourceEntry;
 import dev.turboism.sdk.cubism.model.AnimationResourceGroup;
@@ -25,9 +32,11 @@ import dev.turboism.sdk.cubism.model.AnimationSceneTrackSettings;
 import dev.turboism.sdk.cubism.model.AnimationTemplate;
 import dev.turboism.sdk.cubism.model.AnimationTemplateApplyResult;
 import dev.turboism.sdk.cubism.model.AnimationTemplateRow;
+import dev.turboism.sdk.cubism.model.AnimationTextStyle;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
+import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.PhysicsSettings;
 import dev.turboism.sdk.cubism.model.Point2;
@@ -60,12 +69,15 @@ final class McpAnimationDomain {
     static final String READ = "turboism.animation.read";
     static final String SCENE_WRITE = "turboism.animation.scene.write";
     static final String KEYFRAME_WRITE = "turboism.animation.keyframe.write";
+    static final String KEYFRAME_BATCH_WRITE = "turboism.animation.keyframe.batch_write";
     static final String PLAYBACK = "turboism.animation.playback";
     static final String BAKE = "turboism.animation.bake";
     static final String FORM_READ = "turboism.animation.form.read";
     static final String FORM_WRITE = "turboism.animation.form.write";
     static final String EFFECTS_READ = "turboism.animation.effects.read";
     static final String EFFECTS_WRITE = "turboism.animation.effects.write";
+    static final String BOOKMARK_READ = "turboism.animation.bookmark.read";
+    static final String BOOKMARK_WRITE = "turboism.animation.bookmark.write";
     static final String TEMPLATE_READ = "turboism.animation.template.read";
     static final String TEMPLATE_APPLY = "turboism.animation.template.apply";
     static final String RESOURCE_READ = "turboism.animation.resource.read";
@@ -150,6 +162,24 @@ final class McpAnimationDomain {
                                                 "Mutates animation keyframes, curve types, Bezier handles, and attribute flags inside the scene's native Undo envelope."))),
                         execution,
                         this::keyframeWrite),
+                McpRegisteredTool.typed(
+                        McpAnimationSchemas.keyframeBatchWriteDefinition(),
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        McpExecutionAffinity.UI_THREAD,
+                        false,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.animation-timeline.write",
+                                allReviewedVersions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "animation_keyframe_batch_write",
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                false,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                allReviewedVersions,
+                                                "Atomically applies up to 4096 multi-track keyframe, curve type, Bezier handle, easing preset, handle tidying, and frame-step operations in a single scene Undo transaction."))),
+                        execution,
+                        this::keyframeBatchWrite),
                 McpRegisteredTool.typed(
                         McpAnimationSchemas.playbackDefinition(),
                         McpOperationEffect.EXTERNAL_SIDE_EFFECT,
@@ -263,6 +293,42 @@ final class McpAnimationDomain {
                                                 "Updates timeline EyeBlink or LipSync effect on a Live2D model track inside a single native Undo step."))),
                         execution,
                         this::effectsWrite),
+                McpRegisteredTool.typed(
+                        McpAnimationSchemas.bookmarkReadDefinition(),
+                        McpOperationEffect.READ,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.animation-parameter-bookmark.read",
+                                allReviewedVersions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "animation_bookmark_read",
+                                                McpOperationEffect.READ,
+                                                true,
+                                                McpVersionSupport.UndoVerification.NOT_APPLICABLE,
+                                                allReviewedVersions,
+                                                "Reads Animator parameter bookmark carrier tracks, titles, parameter lists, and label coordinates."))),
+                        execution,
+                        this::bookmarkRead),
+                McpRegisteredTool.typed(
+                        McpAnimationSchemas.bookmarkWriteDefinition(),
+                        McpOperationEffect.UNDOABLE_WRITE,
+                        McpExecutionAffinity.UI_THREAD,
+                        true,
+                        McpVersionSupport.exact(
+                                "cubism.editor-model.animation-parameter-bookmark.write",
+                                allReviewedVersions,
+                                List.of(
+                                        McpVersionSupport.OperationSupport.available(
+                                                "animation_bookmark_write",
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
+                                                McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
+                                                allReviewedVersions,
+                                                "Creates, edits, reorders, deletes, and cross-track copies Animator parameter bookmarks inside a single native Undo step."))),
+                        execution,
+                        this::bookmarkWrite),
                 McpRegisteredTool.typed(
                         McpAnimationSchemas.templateReadDefinition(),
                         McpOperationEffect.READ,
@@ -472,12 +538,13 @@ final class McpAnimationDomain {
             final String sceneGuid = optionalText(args.get("sceneGuid"));
             final boolean includeKeyframes = !Boolean.FALSE.equals(args.get("includeKeyframes"));
             final boolean includeFormAnimation = Boolean.TRUE.equals(args.get("includeFormAnimation"));
+            final boolean includeCapabilities = Boolean.TRUE.equals(args.get("includeCapabilities"));
             final List<Map<String, Object>> scenes = new ArrayList<>();
             for (AnimationScene scene : document.scenes()) {
                 if (sceneGuid != null && !sceneGuid.equals(scene.guid())) {
                     continue;
                 }
-                scenes.add(projectScene(scene, includeKeyframes, includeFormAnimation));
+                scenes.add(projectScene(scene, includeKeyframes, includeFormAnimation, includeCapabilities));
             }
             if (sceneGuid != null && scenes.isEmpty()) {
                 return error("NOT_FOUND");
@@ -621,6 +688,15 @@ final class McpAnimationDomain {
                                 args,
                                 binding ->
                                         scene.addTrack(kind, trackName, binding).guid());
+                    } else if (args.get("textStyle") != null) {
+                        if (kind != AnimationTrackKind.TEXT) {
+                            throw new IllegalArgumentException("textStyle is only supported for TEXT tracks");
+                        }
+                        createdGuid = scene.addTrack(
+                                        kind,
+                                        trackName,
+                                        AnimationTrackAssetBinding.ofText("", parseTextStyle(args.get("textStyle"))))
+                                .guid();
                     } else {
                         createdGuid = scene.addTrack(kind, trackName).guid();
                     }
@@ -677,6 +753,10 @@ final class McpAnimationDomain {
                         track.setOriginPoint(parseOriginPoint(args.get("originPoint")));
                         updated = true;
                     }
+                    if (args.get("textStyle") != null) {
+                        track.setTextStyle(parseTextStyle(args.get("textStyle")));
+                        updated = true;
+                    }
                     if (!updated) {
                         throw new IllegalArgumentException("setTrackProperties requires at least one track property");
                     }
@@ -698,6 +778,15 @@ final class McpAnimationDomain {
                                 args,
                                 binding -> track.addChildTrack(childKind, childName, binding)
                                         .guid());
+                    } else if (args.get("textStyle") != null) {
+                        if (childKind != AnimationTrackKind.TEXT) {
+                            throw new IllegalArgumentException("textStyle is only supported for TEXT tracks");
+                        }
+                        createdGuid = track.addChildTrack(
+                                        childKind,
+                                        childName,
+                                        AnimationTrackAssetBinding.ofText("", parseTextStyle(args.get("textStyle"))))
+                                .guid();
                     } else {
                         createdGuid = track.addChildTrack(childKind, childName).guid();
                     }
@@ -753,10 +842,129 @@ final class McpAnimationDomain {
                         track.setTimeRemapped(timeRemapped);
                     }
                 }
+                case "setTextStyle" -> {
+                    final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
+                    final AnimationTrack track = resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
+                    track.setTextStyle(parseTextStyle(args.get("textStyle")));
+                }
                 default -> throw new IllegalArgumentException("Unsupported scene action: " + action);
             }
             return writeResult(requireText(args.get("operationId"), "operationId"), action, null, createdGuid);
         });
+    }
+
+    private Map<String, Object> keyframeBatchWrite(final Map<String, Object> args) {
+        return idempotentWrite(KEYFRAME_BATCH_WRITE, args, () -> {
+            final AnimationDocument document = requireAnimationDocument();
+            final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
+            final List<AnimationKeyframeBatchOperation> operations = parseBatchOperations(args.get("operations"));
+            final AnimationKeyframeBatchResult result = scene.applyKeyframeBatch(operations);
+            final Map<String, Object> out = new LinkedHashMap<>();
+            out.put("ok", true);
+            out.put("operationId", requireText(args.get("operationId"), "operationId"));
+            out.put("action", "batchWrite");
+            out.put("affectedCount", result.appliedOperations());
+            out.put("appliedOperations", result.appliedOperations());
+            out.put("affectedAttributes", result.affectedAttributes());
+            out.put("materializedKeyframes", result.materializedKeyframes());
+            return McpWriteResults.envelope(out);
+        });
+    }
+
+    private static List<AnimationKeyframeBatchOperation> parseBatchOperations(final Object raw) {
+        if (!(raw instanceof List<?> list)) {
+            throw new IllegalArgumentException("operations must be an array");
+        }
+        if (list.size() > AnimationScene.MAX_KEYFRAME_BATCH_OPERATIONS) {
+            throw new IllegalArgumentException("operations size (" + list.size() + ") exceeds maximum of "
+                    + AnimationScene.MAX_KEYFRAME_BATCH_OPERATIONS);
+        }
+        final List<AnimationKeyframeBatchOperation> parsed = new ArrayList<>(list.size());
+        int materializedBudget = 0;
+        for (int i = 0; i < list.size(); i++) {
+            final Object entry = list.get(i);
+            if (!(entry instanceof Map<?, ?> map)) {
+                throw new IllegalArgumentException("operations[" + i + "] must be an object");
+            }
+            final String action = requireText(map.get("action"), "operations[" + i + "].action");
+            final String attributeGuid = requireText(map.get("attributeGuid"), "operations[" + i + "].attributeGuid");
+            switch (action) {
+                case "setScalar" -> {
+                    final int frame = requireInt(map.get("frame"), "operations[" + i + "].frame");
+                    final double value = requireDouble(map.get("value"), "operations[" + i + "].value");
+                    final Optional<AnimationCurveType> curveType = map.get("curveType") == null
+                            ? Optional.empty()
+                            : Optional.of(parseCurveType(map.get("curveType")));
+                    parsed.add(new AnimationKeyframeBatchOperation.SetScalar(attributeGuid, frame, value, curveType));
+                }
+                case "setPoint" -> {
+                    final int frame = requireInt(map.get("frame"), "operations[" + i + "].frame");
+                    final float x = (float) requireDouble(map.get("x"), "operations[" + i + "].x");
+                    final float y = (float) requireDouble(map.get("y"), "operations[" + i + "].y");
+                    parsed.add(new AnimationKeyframeBatchOperation.SetPoint(attributeGuid, frame, x, y));
+                }
+                case "remove" -> {
+                    final int frame = requireInt(map.get("frame"), "operations[" + i + "].frame");
+                    parsed.add(new AnimationKeyframeBatchOperation.RemoveKeyframe(attributeGuid, frame));
+                }
+                case "setCurveType" -> {
+                    final int frame = requireInt(map.get("frame"), "operations[" + i + "].frame");
+                    final AnimationCurveType curveType = parseCurveType(map.get("curveType"));
+                    parsed.add(new AnimationKeyframeBatchOperation.SetCurveType(attributeGuid, frame, curveType));
+                }
+                case "setBezierHandles" -> {
+                    final int frame = requireInt(map.get("frame"), "operations[" + i + "].frame");
+                    final AnimationBezierHandle inHandle = optionalHandle(map.get("inHandle"));
+                    final AnimationBezierHandle outHandle = optionalHandle(map.get("outHandle"));
+                    parsed.add(new AnimationKeyframeBatchOperation.SetBezierHandles(
+                            attributeGuid, frame, Optional.ofNullable(inHandle), Optional.ofNullable(outHandle)));
+                }
+                case "applyEasingPreset" -> {
+                    final int startFrame = requireInt(map.get("startFrame"), "operations[" + i + "].startFrame");
+                    final int endFrame = requireInt(map.get("endFrame"), "operations[" + i + "].endFrame");
+                    final AnimationEasingPreset preset = parseEasingPreset(map.get("preset"));
+                    final AnimationBezierHandlePair preview = preset.mapHandles(startFrame, 0.0, endFrame, 1.0);
+                    if (preview.outHandle().frame() < startFrame
+                            || preview.outHandle().frame() > endFrame
+                            || preview.inHandle().frame() < startFrame
+                            || preview.inHandle().frame() > endFrame) {
+                        throw new IllegalArgumentException("Out-of-bounds easing handles for preset: " + preset);
+                    }
+                    materializedBudget++;
+                    parsed.add(new AnimationKeyframeBatchOperation.ApplyEasingPreset(
+                            attributeGuid, startFrame, endFrame, preset));
+                }
+                case "tidyHandles" -> {
+                    final int startFrame = requireInt(map.get("startFrame"), "operations[" + i + "].startFrame");
+                    final int endFrame = requireInt(map.get("endFrame"), "operations[" + i + "].endFrame");
+                    materializedBudget++;
+                    parsed.add(new AnimationKeyframeBatchOperation.TidyHandles(attributeGuid, startFrame, endFrame));
+                }
+                case "applyFrameStep" -> {
+                    final int startFrame = requireInt(map.get("startFrame"), "operations[" + i + "].startFrame");
+                    final int endFrame = requireInt(map.get("endFrame"), "operations[" + i + "].endFrame");
+                    final int stepFrames = requireInt(map.get("stepFrames"), "operations[" + i + "].stepFrames");
+                    materializedBudget += AnimationCurveTools.frameStepSampleCount(startFrame, endFrame, stepFrames);
+                    parsed.add(new AnimationKeyframeBatchOperation.ApplyFrameStep(
+                            attributeGuid, startFrame, endFrame, stepFrames));
+                }
+                default -> throw new IllegalArgumentException("Unsupported batch keyframe action: " + action);
+            }
+            if (materializedBudget > AnimationScene.MAX_KEYFRAME_BATCH_OPERATIONS) {
+                throw new IllegalArgumentException("materialized keyframe budget (" + materializedBudget
+                        + ") exceeds maximum of " + AnimationScene.MAX_KEYFRAME_BATCH_OPERATIONS);
+            }
+        }
+        return List.copyOf(parsed);
+    }
+
+    private static AnimationEasingPreset parseEasingPreset(final Object raw) {
+        final String name = requireText(raw, "preset");
+        try {
+            return AnimationEasingPreset.valueOf(name);
+        } catch (IllegalArgumentException failure) {
+            throw new IllegalArgumentException("Invalid easing preset: " + name, failure);
+        }
     }
 
     private Map<String, Object> keyframeWrite(final Map<String, Object> args) {
@@ -1036,7 +1244,15 @@ final class McpAnimationDomain {
             }
         }
         if (rawTextContent != null) {
-            return consumer.apply(AnimationTrackAssetBinding.ofText(requireString(rawTextContent, "textContent")));
+            final String text = requireString(rawTextContent, "textContent");
+            final Object rawTextStyle = args.get("textStyle");
+            if (rawTextStyle != null) {
+                return consumer.apply(AnimationTrackAssetBinding.ofText(text, parseTextStyle(rawTextStyle)));
+            }
+            return consumer.apply(AnimationTrackAssetBinding.ofText(text));
+        }
+        if (args.get("textStyle") != null) {
+            throw new IllegalArgumentException("textStyle cannot be combined with assetGrantId or linkedSceneGuid");
         }
         return consumer.apply(AnimationTrackAssetBinding.ofScene(
                 linkedSceneGuid, McpDomainSupport.optionalBoolean(args, "resetEffects", true)));
@@ -1093,7 +1309,7 @@ final class McpAnimationDomain {
         out.put(
                 "timeRemapping",
                 formAnim.timeRemappingAttribute(track.objectGuid(), track.scope())
-                        .map(attr -> projectAttribute(attr, true))
+                        .map(attr -> projectAttribute(attr, true, false))
                         .orElse(null));
         if (sampleFrame != null) {
             out.put(
@@ -1383,7 +1599,10 @@ final class McpAnimationDomain {
     }
 
     private static Map<String, Object> projectScene(
-            final AnimationScene scene, final boolean includeKeyframes, final boolean includeFormAnimation) {
+            final AnimationScene scene,
+            final boolean includeKeyframes,
+            final boolean includeFormAnimation,
+            final boolean includeCapabilities) {
         final Map<String, Object> out = new LinkedHashMap<>();
         out.put("guid", scene.guid());
         out.put("name", scene.name());
@@ -1420,7 +1639,7 @@ final class McpAnimationDomain {
         out.put(
                 "tracks",
                 scene.tracks().stream()
-                        .map(track -> projectTrack(track, includeKeyframes, includeFormAnimation))
+                        .map(track -> projectTrack(track, includeKeyframes, includeFormAnimation, includeCapabilities))
                         .toList());
         return out;
     }
@@ -1443,7 +1662,10 @@ final class McpAnimationDomain {
     }
 
     private static Map<String, Object> projectTrack(
-            final AnimationTrack track, final boolean includeKeyframes, final boolean includeFormAnimation) {
+            final AnimationTrack track,
+            final boolean includeKeyframes,
+            final boolean includeFormAnimation,
+            final boolean includeCapabilities) {
         final Map<String, Object> out = new LinkedHashMap<>();
         out.put("guid", track.guid());
         out.put("name", track.name());
@@ -1470,6 +1692,9 @@ final class McpAnimationDomain {
         out.put("linkedModelGuid", track.linkedModelGuid().orElse(null));
         out.put("linkedSceneGuid", track.linkedSceneGuid().orElse(null));
         out.put("textContent", track.textContent().orElse(null));
+        out.put(
+                "textStyle",
+                track.textStyle().map(McpAnimationDomain::projectTextStyle).orElse(null));
         final Map<String, String> userDataEvents = new LinkedHashMap<>();
         track.userDataEvents().entrySet().stream()
                 .sorted(Map.Entry.comparingByKey())
@@ -1501,18 +1726,18 @@ final class McpAnimationDomain {
         out.put(
                 "attributes",
                 track.attributes().stream()
-                        .map(attr -> projectAttribute(attr, includeKeyframes))
+                        .map(attr -> projectAttribute(attr, includeKeyframes, includeCapabilities))
                         .toList());
         out.put(
                 "children",
                 track.children().stream()
-                        .map(child -> projectTrack(child, includeKeyframes, includeFormAnimation))
+                        .map(child -> projectTrack(child, includeKeyframes, includeFormAnimation, includeCapabilities))
                         .toList());
         return out;
     }
 
     private static Map<String, Object> projectAttribute(
-            final AnimationAttribute attribute, final boolean includeKeyframes) {
+            final AnimationAttribute attribute, final boolean includeKeyframes, final boolean includeCapabilities) {
         final Map<String, Object> out = new LinkedHashMap<>();
         out.put("guid", attribute.guid());
         out.put("id", attribute.id());
@@ -1531,6 +1756,9 @@ final class McpAnimationDomain {
                 attribute.fadeOutMillis().isPresent()
                         ? attribute.fadeOutMillis().getAsInt()
                         : null);
+        if (includeCapabilities) {
+            out.put("intervalCapabilities", projectIntervalCapabilities(attribute.intervalCapabilities()));
+        }
         if (includeKeyframes) {
             out.put(
                     "keyframes",
@@ -1538,6 +1766,16 @@ final class McpAnimationDomain {
                             .map(McpAnimationDomain::projectKeyframe)
                             .toList());
         }
+        return out;
+    }
+
+    private static Map<String, Object> projectIntervalCapabilities(final AnimationIntervalCapabilities capabilities) {
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("supportsInterpolation", capabilities.supportsInterpolation());
+        out.put("supportsEasingPreset", capabilities.supportsEasingPreset());
+        out.put("supportsFrameStep", capabilities.supportsFrameStep());
+        out.put("supportsHandleTools", capabilities.supportsHandleTools());
+        out.put("readOnlyReason", capabilities.readOnlyReason().orElse(null));
         return out;
     }
 
@@ -1745,6 +1983,215 @@ final class McpAnimationDomain {
         });
     }
 
+    private Map<String, Object> bookmarkRead(final Map<String, Object> args) {
+        try {
+            final AnimationDocument document = requireAnimationDocument();
+            final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
+            final AnimationParameterBookmarkService.ParameterBookmarkSceneSnapshot snapshot =
+                    cubism.animationParameterBookmarks().scene(scene.name());
+            final Map<String, Object> out = new LinkedHashMap<>();
+            out.put("ok", true);
+            out.put("sceneName", scene.name());
+            out.put("sceneGuid", scene.guid());
+            out.put("carrierTrackGuids", snapshot.carrierTrackGuids());
+            out.put(
+                    "tracks",
+                    snapshot.tracks().stream()
+                            .map(McpAnimationDomain::projectBookmarkTrack)
+                            .toList());
+            return McpWriteResults.envelope(out);
+        } catch (RuntimeException failure) {
+            return error(errorCode(failure));
+        }
+    }
+
+    private Map<String, Object> bookmarkWrite(final Map<String, Object> args) {
+        return idempotentWrite(BOOKMARK_WRITE, args, () -> {
+            final AnimationDocument document = requireAnimationDocument();
+            final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
+            final String action = requireText(args.get("action"), "action");
+            final String operationId = requireText(args.get("operationId"), "operationId");
+            final AnimationParameterBookmarkService bookmarks = cubism.animationParameterBookmarks();
+            final String sceneName = scene.name();
+            switch (action) {
+                case "createLabel" ->
+                    bookmarks.createLabel(new AnimationParameterBookmarkService.ParameterBookmarkCreateRequest(
+                            sceneName,
+                            requireText(args.get("trackGuid"), "trackGuid"),
+                            requireString(args.get("title"), "title"),
+                            parseParameterIds(args.get("paramIds")),
+                            parseBookmarkPosition(args)));
+                case "renameLabel" ->
+                    bookmarks.renameLabel(
+                            sceneName,
+                            requireText(args.get("trackGuid"), "trackGuid"),
+                            requireInt(args.get("labelIndex"), "labelIndex"),
+                            requireString(args.get("title"), "title"));
+                case "updateParameters" ->
+                    bookmarks.updateLabelParameters(
+                            sceneName,
+                            requireText(args.get("trackGuid"), "trackGuid"),
+                            requireInt(args.get("labelIndex"), "labelIndex"),
+                            parseParameterIds(args.get("paramIds")));
+                case "updatePosition" ->
+                    bookmarks.updateLabelPosition(
+                            sceneName,
+                            requireText(args.get("trackGuid"), "trackGuid"),
+                            requireInt(args.get("labelIndex"), "labelIndex"),
+                            parseBookmarkPosition(args));
+                case "deleteLabel" ->
+                    bookmarks.deleteLabel(
+                            sceneName,
+                            requireText(args.get("trackGuid"), "trackGuid"),
+                            requireInt(args.get("labelIndex"), "labelIndex"));
+                case "moveLabel" ->
+                    bookmarks.moveLabel(
+                            sceneName,
+                            requireText(args.get("trackGuid"), "trackGuid"),
+                            requireInt(args.get("labelIndex"), "labelIndex"),
+                            requireInt(args.get("toIndex"), "toIndex"));
+                case "moveCarrierTrack" ->
+                    bookmarks.moveCarrierTrack(
+                            sceneName,
+                            requireText(args.get("trackGuid"), "trackGuid"),
+                            requireInt(args.get("toIndex"), "toIndex"));
+                case "copyLabels" -> {
+                    final AnimationParameterBookmarkService.ParameterBookmarkCopyResult copied =
+                            bookmarks.copyLabels(new AnimationParameterBookmarkService.ParameterBookmarkCopyRequest(
+                                    sceneName,
+                                    requireText(args.get("sourceTrackGuid"), "sourceTrackGuid"),
+                                    requireTextList(args.get("targetTrackGuids"), "targetTrackGuids"),
+                                    parseIntegerList(args.get("labelIndices")),
+                                    parseConflictPolicy(args.get("conflictPolicy"))));
+                    final Map<String, Object> copyOut = new LinkedHashMap<>();
+                    copyOut.put("ok", true);
+                    copyOut.put("operationId", operationId);
+                    copyOut.put("action", action);
+                    copyOut.put("affectedCount", copied.copiedCount());
+                    copyOut.put("skippedCount", copied.skippedCount());
+                    copyOut.put(
+                            "targets",
+                            copied.targets().stream()
+                                    .map(McpAnimationDomain::projectBookmarkCopyTarget)
+                                    .toList());
+                    return McpWriteResults.envelope(copyOut);
+                }
+                default -> throw new IllegalArgumentException("Unsupported bookmark action: " + action);
+            }
+            return writeResult(operationId, action, 1, null);
+        });
+    }
+
+    private static Map<String, Object> projectBookmarkTrack(
+            final AnimationParameterBookmarkService.ParameterBookmarkTrackSnapshot track) {
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("trackGuid", track.trackGuid());
+        out.put("trackName", track.trackName());
+        out.put(
+                "labels",
+                track.labels().stream()
+                        .map(McpAnimationDomain::projectBookmarkLabel)
+                        .toList());
+        return out;
+    }
+
+    private static Map<String, Object> projectBookmarkLabel(
+            final AnimationParameterBookmarkService.ParameterBookmarkSnapshot label) {
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("index", label.index());
+        out.put("title", label.title());
+        out.put("paramIds", label.paramIds().stream().map(ParameterId::value).toList());
+        out.put("trackPosition", projectPoint(label.position().trackPosition()));
+        out.put("canvasPosition", projectPoint(label.position().canvasPosition()));
+        out.put("viewPosition", projectPoint(label.position().viewPosition()));
+        out.put("windowX", label.position().windowX());
+        out.put("windowY", label.position().windowY());
+        return out;
+    }
+
+    private static Map<String, Object> projectBookmarkCopyTarget(
+            final AnimationParameterBookmarkService.ParameterBookmarkCopyTarget target) {
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("trackGuid", target.trackGuid());
+        out.put("copiedTitles", target.copiedTitles());
+        out.put("skippedReasons", target.skippedReasons());
+        out.put(
+                "missingParameters",
+                target.missingParameters().stream().map(ParameterId::value).toList());
+        return out;
+    }
+
+    private static Map<String, Object> projectPoint(final Point2 point) {
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("x", point.x());
+        out.put("y", point.y());
+        return out;
+    }
+
+    private static AnimationParameterBookmarkService.ParameterBookmarkPosition parseBookmarkPosition(
+            final Map<String, Object> args) {
+        return new AnimationParameterBookmarkService.ParameterBookmarkPosition(
+                parsePoint(args.get("trackPosition")),
+                parsePoint(args.get("canvasPosition")),
+                parsePoint(args.get("viewPosition")),
+                optionalIntOrZero(args.get("windowX")),
+                optionalIntOrZero(args.get("windowY")));
+    }
+
+    private static Point2 parsePoint(final Object raw) {
+        if (raw == null) {
+            return null;
+        }
+        if (!(raw instanceof Map<?, ?> map)) {
+            throw new IllegalArgumentException("Label coordinates must be objects with x and y");
+        }
+        return new Point2((float) requireDouble(map.get("x"), "x"), (float) requireDouble(map.get("y"), "y"));
+    }
+
+    private static int optionalIntOrZero(final Object raw) {
+        return raw == null ? 0 : requireInt(raw, "windowPosition");
+    }
+
+    private static List<String> requireTextList(final Object raw, final String name) {
+        if (!(raw instanceof List<?> list) || list.isEmpty()) {
+            throw new IllegalArgumentException(name + " must be a non-empty array");
+        }
+        final List<String> values = new ArrayList<>(list.size());
+        for (final Object item : list) {
+            values.add(requireText(item, name + "[]"));
+        }
+        return List.copyOf(values);
+    }
+
+    private static List<Integer> parseIntegerList(final Object raw) {
+        if (raw == null) {
+            return List.of();
+        }
+        if (!(raw instanceof List<?> list)) {
+            throw new IllegalArgumentException("labelIndices must be an array");
+        }
+        final List<Integer> values = new ArrayList<>(list.size());
+        for (final Object item : list) {
+            values.add(requireInt(item, "labelIndices[]"));
+        }
+        return List.copyOf(values);
+    }
+
+    private static AnimationParameterBookmarkService.ParameterBookmarkConflictPolicy parseConflictPolicy(
+            final Object raw) {
+        if (raw == null) {
+            return AnimationParameterBookmarkService.ParameterBookmarkConflictPolicy.SKIP_DUPLICATE_PARAMETERS;
+        }
+        final String name = requireText(raw, "conflictPolicy");
+        for (final AnimationParameterBookmarkService.ParameterBookmarkConflictPolicy policy :
+                AnimationParameterBookmarkService.ParameterBookmarkConflictPolicy.values()) {
+            if (policy.name().equals(name)) {
+                return policy;
+            }
+        }
+        throw new IllegalArgumentException("Unsupported conflictPolicy: " + name);
+    }
+
     private static Map<String, Object> projectEyeBlink(final AnimationEyeBlinkEffect effect) {
         final Map<String, Object> out = new LinkedHashMap<>();
         out.put("active", effect.active());
@@ -1847,6 +2294,83 @@ final class McpAnimationDomain {
             rows.add(new AnimationTemplateRow(attrId, keyframes, rangeMin, rangeMax, orderNumber));
         }
         return new AnimationTemplate(startFrame, endFrame, rows);
+    }
+
+    private static Map<String, Object> projectTextStyle(final AnimationTextStyle style) {
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("fontName", style.fontName());
+        out.put("fontStyle", style.fontStyle());
+        out.put("fontSize", style.fontSize());
+        out.put("fillColor", projectRgbaColor(style.fillColor()));
+        out.put("strokeColor", projectRgbaColor(style.strokeColor()));
+        out.put("strokeWidth", style.strokeWidth());
+        out.put("lineFeed", style.lineFeed());
+        out.put("verticalLine", style.verticalLine());
+        out.put("textAlign", style.textAlign().name());
+        out.put("cap", style.cap());
+        out.put("join", style.join());
+        out.put("miterLimit", style.miterLimit());
+        return out;
+    }
+
+    private static Map<String, Object> projectRgbaColor(final Color color) {
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("red", color.red());
+        out.put("green", color.green());
+        out.put("blue", color.blue());
+        out.put("alpha", color.alpha());
+        return out;
+    }
+
+    private static AnimationTextStyle parseTextStyle(final Object raw) {
+        if (!(raw instanceof Map<?, ?> map)) {
+            throw new IllegalArgumentException("textStyle must be an object");
+        }
+        final String fontName = requireText(map.get("fontName"), "textStyle.fontName");
+        final int fontStyle = requireInt(map.get("fontStyle"), "textStyle.fontStyle");
+        final float fontSize = (float) requireDouble(map.get("fontSize"), "textStyle.fontSize");
+        final Color fillColor = parseRgbaColor(map.get("fillColor"), "textStyle.fillColor");
+        final Color strokeColor = parseRgbaColor(map.get("strokeColor"), "textStyle.strokeColor");
+        final float strokeWidth = (float) requireDouble(map.get("strokeWidth"), "textStyle.strokeWidth");
+        final float lineFeed = (float) requireDouble(map.get("lineFeed"), "textStyle.lineFeed");
+        final boolean verticalLine = requireBool(map.get("verticalLine"), "textStyle.verticalLine");
+        final AnimationTextStyle.TextAlignment textAlign = parseTextAlignment(map.get("textAlign"));
+        final int cap = requireInt(map.get("cap"), "textStyle.cap");
+        final int join = requireInt(map.get("join"), "textStyle.join");
+        final float miterLimit = (float) requireDouble(map.get("miterLimit"), "textStyle.miterLimit");
+        return new AnimationTextStyle(
+                fontName,
+                fontStyle,
+                fontSize,
+                fillColor,
+                strokeColor,
+                strokeWidth,
+                lineFeed,
+                verticalLine,
+                textAlign,
+                cap,
+                join,
+                miterLimit);
+    }
+
+    private static Color parseRgbaColor(final Object raw, final String name) {
+        if (!(raw instanceof Map<?, ?> map)) {
+            throw new IllegalArgumentException(name + " must be an object with red, green, blue, and alpha");
+        }
+        final float red = (float) requireDouble(map.get("red"), name + ".red");
+        final float green = (float) requireDouble(map.get("green"), name + ".green");
+        final float blue = (float) requireDouble(map.get("blue"), name + ".blue");
+        final float alpha = (float) requireDouble(map.get("alpha"), name + ".alpha");
+        return new Color(red, green, blue, alpha);
+    }
+
+    private static AnimationTextStyle.TextAlignment parseTextAlignment(final Object raw) {
+        final String name = requireText(raw, "textStyle.textAlign");
+        try {
+            return AnimationTextStyle.TextAlignment.valueOf(name);
+        } catch (final IllegalArgumentException failure) {
+            throw new IllegalArgumentException("Invalid textStyle.textAlign: " + name, failure);
+        }
     }
 
     private static Point2 parseOriginPoint(final Object raw) {

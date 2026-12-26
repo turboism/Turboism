@@ -2,7 +2,9 @@ package dev.turboism.adapter.cubism.optimization.drag;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
@@ -32,6 +34,7 @@ import java.util.function.BooleanSupplier;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.JComboBox;
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -471,6 +474,181 @@ final class EditDragResponsivenessTest {
         final MouseEvent sameMsMoved = new MouseEvent(
                 canvas, MouseEvent.MOUSE_DRAGGED, 204L, InputEvent.BUTTON1_DOWN_MASK, 41, 40, 1, false, 0);
         assertFalse(bridge.shouldCoalesceDrag(canvasListener, sameMsMoved));
+    }
+
+    @Test
+    void shortCircuitsEventQueueBoundaryScansWhenEmptyNoDragOrBoundaryAtHead() {
+        final Object canvasListener = new Object();
+        final Object canvasWidget = new Object();
+        final JPanel canvas = new JPanel();
+        host.canvasListener = canvasListener;
+        host.canvasWidget = canvasWidget;
+        host.openDragSession = true;
+
+        final MouseEvent press =
+                new MouseEvent(canvas, MouseEvent.MOUSE_PRESSED, 300L, InputEvent.BUTTON1_DOWN_MASK, 10, 10, 1, false);
+        final MouseEvent drag1 = new MouseEvent(
+                canvas, MouseEvent.MOUSE_DRAGGED, 301L, InputEvent.BUTTON1_DOWN_MASK, 15, 15, 1, false, 0);
+        final MouseEvent drag2 = new MouseEvent(
+                canvas, MouseEvent.MOUSE_DRAGGED, 302L, InputEvent.BUTTON1_DOWN_MASK, 25, 25, 1, false, 0);
+        final MouseEvent release =
+                new MouseEvent(canvas, MouseEvent.MOUSE_RELEASED, 303L, 0, 25, 25, 1, false, MouseEvent.BUTTON1);
+        final KeyEvent keyPressed = new KeyEvent(canvas, KeyEvent.KEY_PRESSED, 303L, 0, KeyEvent.VK_Z, 'z');
+
+        bridge.onMousePressed(canvasListener, press);
+        assertFalse(bridge.shouldCoalesceDrag(canvasListener, drag1));
+
+        // 1. Empty queue: zero peekEvent(int) scans for both pre-render pump and drag coalescing.
+        queue.resetPeekCounts();
+        assertFalse(bridge.pumpLatestDragBeforeRender(canvasWidget));
+        assertEquals(0, queue.peekByIdCalls);
+        assertFalse(bridge.shouldCoalesceDrag(canvasListener, drag1));
+        assertEquals(0, queue.peekByIdCalls);
+
+        // 2. Boundary event at queue head: zero peekEvent(int) scans.
+        queue.postEvent(release);
+        queue.postEvent(drag2);
+        queue.resetPeekCounts();
+        assertFalse(bridge.pumpLatestDragBeforeRender(canvasWidget));
+        assertEquals(0, queue.peekByIdCalls);
+        assertFalse(bridge.shouldCoalesceDrag(canvasListener, drag1));
+        assertEquals(0, queue.peekByIdCalls);
+        drainQueue(queue);
+
+        queue.postEvent(keyPressed);
+        queue.postEvent(drag2);
+        queue.resetPeekCounts();
+        assertFalse(bridge.pumpLatestDragBeforeRender(canvasWidget));
+        assertEquals(0, queue.peekByIdCalls);
+        assertFalse(bridge.shouldCoalesceDrag(canvasListener, drag1));
+        assertEquals(0, queue.peekByIdCalls);
+        drainQueue(queue);
+
+        // 3. Non-boundary head event with no MOUSE_DRAGGED queued: only 1 peekEvent(MOUSE_DRAGGED), no 10-ID scan.
+        queue.postEvent(new InvocationEvent(canvas, () -> {}));
+        queue.postEvent(new PaintEvent(canvas, PaintEvent.PAINT, new Rectangle(0, 0, 32, 32)));
+        queue.resetPeekCounts();
+        assertFalse(bridge.pumpLatestDragBeforeRender(canvasWidget));
+        assertEquals(1, queue.peekByIdCalls);
+        queue.resetPeekCounts();
+        assertFalse(bridge.shouldCoalesceDrag(canvasListener, drag1));
+        assertEquals(1, queue.peekByIdCalls);
+        drainQueue(queue);
+
+        // 4. Non-boundary head event with already-covered drag behind it: skips 10-ID boundary scan.
+        queue.postEvent(new InvocationEvent(canvas, () -> {}));
+        queue.postEvent(drag1);
+        queue.resetPeekCounts();
+        assertFalse(bridge.pumpLatestDragBeforeRender(canvasWidget));
+        assertEquals(1, queue.peekByIdCalls);
+        drainQueue(queue);
+
+        // 5. Pumpable head drag followed by trailing boundary event must NOT drain head drag or dispatch.
+        queue.postEvent(drag2);
+        queue.postEvent(keyPressed);
+        assertFalse(bridge.pumpLatestDragBeforeRender(canvasWidget));
+        assertTrue(host.draggedDispatched.isEmpty());
+        assertSame(drag2, queue.peekEvent());
+        drainQueue(queue);
+
+        // 6. Non-head drag followed by trailing KEY_PRESSED still blocks coalescing.
+        queue.postEvent(new InvocationEvent(canvas, () -> {}));
+        queue.postEvent(drag2);
+        queue.postEvent(keyPressed);
+        assertFalse(bridge.shouldCoalesceDrag(canvasListener, drag1));
+        drainQueue(queue);
+    }
+
+    @Test
+    void reusesWeakReferencesForRepeatedSameListenerDragAndDeferralsAndFallsBackForNewListener() {
+        final Object canvasListener1 = new Object();
+        final Object canvasListener2 = new Object();
+        final JPanel canvas = new JPanel();
+        host.canvasListener = canvasListener1;
+        host.openDragSession = true;
+
+        final MouseEvent press =
+                new MouseEvent(canvas, MouseEvent.MOUSE_PRESSED, 400L, InputEvent.BUTTON1_DOWN_MASK, 10, 10, 1, false);
+        final MouseEvent drag1 = new MouseEvent(
+                canvas, MouseEvent.MOUSE_DRAGGED, 401L, InputEvent.BUTTON1_DOWN_MASK, 15, 15, 1, false, 0);
+        final MouseEvent drag2 = new MouseEvent(
+                canvas, MouseEvent.MOUSE_DRAGGED, 402L, InputEvent.BUTTON1_DOWN_MASK, 20, 20, 1, false, 0);
+
+        bridge.onMousePressed(canvasListener1, press);
+        assertEquals(1, host.isCanvasListenerCalls);
+        final WeakReference<Object> listenerRefAfterPress = bridge.activeCanvasListenerRef();
+        assertSame(canvasListener1, listenerRefAfterPress.get());
+
+        // Consecutive drags on the same listener reuse activeCanvasListener and skip host.isCanvasListener().
+        queue.postEvent(drag2);
+        assertTrue(bridge.shouldCoalesceDrag(canvasListener1, drag1));
+        assertSame(listenerRefAfterPress, bridge.activeCanvasListenerRef());
+        assertEquals(1, host.isCanvasListenerCalls);
+        drainQueue(queue);
+
+        assertFalse(bridge.shouldCoalesceDrag(canvasListener1, drag2));
+        assertSame(listenerRefAfterPress, bridge.activeCanvasListenerRef());
+        assertEquals(1, host.isCanvasListenerCalls);
+
+        // Repeated deferrals for the same controller reuse their WeakReference instances.
+        final Object inspectorCtrl = new Object();
+        final Object deformerCtrl = new Object();
+        assertTrue(bridge.shouldDeferInspector(inspectorCtrl));
+        final WeakReference<Object> inspectorRef = bridge.pendingInspectorCtrlRef();
+        assertTrue(bridge.shouldDeferInspector(inspectorCtrl));
+        assertSame(inspectorRef, bridge.pendingInspectorCtrlRef());
+
+        assertTrue(bridge.shouldDeferDeformerPalette(deformerCtrl, 1));
+        final WeakReference<Object> deformerRef = bridge.pendingDeformerCtrlRef();
+        assertTrue(bridge.shouldDeferDeformerPalette(deformerCtrl, 2));
+        assertSame(deformerRef, bridge.pendingDeformerCtrlRef());
+
+        // Switching to a new canvas listener without a prior mousePressed falls back to host.isCanvasListener().
+        host.canvasListener = canvasListener2;
+        assertFalse(bridge.shouldCoalesceDrag(canvasListener2, drag2));
+        assertEquals(2, host.isCanvasListenerCalls);
+        assertNotSame(listenerRefAfterPress, bridge.activeCanvasListenerRef());
+        assertSame(canvasListener2, bridge.activeCanvasListenerRef().get());
+    }
+
+    @Test
+    void dragTimeoutInPreRenderPumpAndDeferCallbacksFlushesDeferredUpdatesOutsideLock() throws Exception {
+        final Object canvasListener = new Object();
+        final Object canvasWidget = new Object();
+        final Object inspectorCtrl = new Object();
+        final Object deformerCtrl = new Object();
+        final Object selectorFactory = new Object();
+        host.canvasListener = canvasListener;
+        host.canvasWidget = canvasWidget;
+        host.openDragSession = true;
+
+        // 1. Timeout detected by pumpLatestDragBeforeRender clears session and flushes deferred updates.
+        bridge.onMousePressed(canvasListener, new Object());
+        assertTrue(bridge.shouldDeferInspector(inspectorCtrl));
+        assertTrue(bridge.shouldDeferDeformerPalette(deformerCtrl, 2));
+        nowNanos.addAndGet(35_000_000_000L);
+        assertFalse(bridge.pumpLatestDragBeforeRender(canvasWidget));
+        assertFalse(bridge.isCanvasDragging());
+        SwingUtilities.invokeAndWait(() -> {});
+        assertEquals(List.of("ctrl:0"), host.inspectorCtrlUpdates);
+        assertEquals(List.of("sync=true,skip=false"), host.deformerUpdates);
+
+        // 2. Timeout detected by shouldDefer* clears session and flushes other deferred panels.
+        host.inspectorCtrlUpdates.clear();
+        host.deformerUpdates.clear();
+        host.selectorUpdates.clear();
+        bridge.onMousePressed(canvasListener, new Object());
+        assertTrue(bridge.shouldDeferInspector(inspectorCtrl));
+        assertTrue(bridge.shouldDeferDeformerSelector(selectorFactory));
+        assertTrue(bridge.shouldDeferDeformerPalette(deformerCtrl, 1));
+        nowNanos.addAndGet(35_000_000_000L);
+        // Inspector update itself will run immediately (returns false), while deformer palette flushes.
+        assertFalse(bridge.shouldDeferInspector(inspectorCtrl));
+        assertFalse(bridge.isCanvasDragging());
+        SwingUtilities.invokeAndWait(() -> {});
+        assertEquals(List.of(), host.inspectorCtrlUpdates);
+        assertEquals(List.of("updated"), host.selectorUpdates);
+        assertEquals(List.of("sync=false,skip=true"), host.deformerUpdates);
     }
 
     @Test
@@ -1056,6 +1234,13 @@ final class EditDragResponsivenessTest {
 
     private static final class FifoEventQueue extends EventQueue {
         private final Deque<AWTEvent> events = new ArrayDeque<>();
+        int peekHeadCalls;
+        int peekByIdCalls;
+
+        void resetPeekCounts() {
+            peekHeadCalls = 0;
+            peekByIdCalls = 0;
+        }
 
         @Override
         public void postEvent(final AWTEvent event) {
@@ -1064,11 +1249,13 @@ final class EditDragResponsivenessTest {
 
         @Override
         public AWTEvent peekEvent() {
+            peekHeadCalls++;
             return events.peekFirst();
         }
 
         @Override
         public AWTEvent peekEvent(final int id) {
+            peekByIdCalls++;
             for (final AWTEvent event : events) {
                 if (event.getID() == id) {
                     return event;
@@ -1088,6 +1275,7 @@ final class EditDragResponsivenessTest {
         Object canvasListener;
         Object canvasWidget;
         boolean openDragSession;
+        int isCanvasListenerCalls;
         Component widgetComponent;
         final java.util.Map<Object, Component> widgetComponents = new java.util.IdentityHashMap<>();
         Cursor cursorToReturn;
@@ -1101,6 +1289,7 @@ final class EditDragResponsivenessTest {
 
         @Override
         public boolean isCanvasListener(final Object listener) {
+            isCanvasListenerCalls++;
             return listener != null && listener == canvasListener;
         }
 

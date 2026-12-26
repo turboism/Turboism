@@ -105,6 +105,8 @@ final class McpBatchHelp {
             options.add(RESPONSE);
             output.put(ONE_OF, List.copyOf(options));
             result.put(OUTPUT, Map.copyOf(output));
+        } else if (!output.isEmpty()) {
+            result.put(OUTPUT, Map.of(ONE_OF, List.of(Map.copyOf(output), RESPONSE)));
         }
         return Map.copyOf(result);
     }

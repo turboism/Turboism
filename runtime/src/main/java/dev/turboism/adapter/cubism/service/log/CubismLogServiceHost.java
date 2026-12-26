@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.service.log;
 import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.reflect.MethodHandleCache;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.RuntimeTimerHandle;
 import dev.turboism.core.runtime.RuntimeTimerSubmission;
@@ -161,17 +162,17 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
         }
         try {
             final Class<?> logManager = Class.forName("org.apache.logging.log4j.LogManager", true, hostClassLoader);
-            final Object context =
-                    logManager.getMethod("getContext", boolean.class).invoke(null, false);
+            final Object context = ReflectAccess.publicMethod(logManager, "getContext", boolean.class)
+                    .invoke(null, false);
             final Class<?> loggerContextClass =
                     Class.forName("org.apache.logging.log4j.core.LoggerContext", true, hostClassLoader);
-            final Object configuration =
-                    loggerContextClass.getMethod("getConfiguration").invoke(context);
+            final Object configuration = ReflectAccess.publicMethod(loggerContextClass, "getConfiguration")
+                    .invoke(context);
             final Class<?> configurationClass = configuration.getClass();
-            final Object rootLoggerConfig =
-                    configurationClass.getMethod("getRootLogger").invoke(configuration);
-            final Object appenders =
-                    rootLoggerConfig.getClass().getMethod("getAppenders").invoke(rootLoggerConfig);
+            final Object rootLoggerConfig = ReflectAccess.publicMethod(configurationClass, "getRootLogger")
+                    .invoke(configuration);
+            final Object appenders = ReflectAccess.publicMethod(rootLoggerConfig.getClass(), "getAppenders")
+                    .invoke(rootLoggerConfig);
             final String topology = describeAppenders(appenders);
             RuntimeDiagnostics.debug("cubism-log", "Appender topology: " + topology);
             final Object logPaneAppender = appenders instanceof java.util.Map<?, ?> map ? map.get("CTextPane") : null;
@@ -244,13 +245,14 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
                         }
                     }
                 });
-        rootLoggerConfig.getClass().getMethod("removeAppender", String.class).invoke(rootLoggerConfig, "CTextPane");
+        ReflectAccess.publicMethod(rootLoggerConfig.getClass(), "removeAppender", String.class)
+                .invoke(rootLoggerConfig, "CTextPane");
         final java.lang.reflect.Method addAppender = findAddAppender(rootLoggerConfig.getClass(), appenderInterface);
         addAppender.invoke(rootLoggerConfig, proxy, null, null);
         // Commit the configuration change; without this log4j2 keeps routing to the removed appender.
         final Class<?> loggerContextClass =
                 Class.forName("org.apache.logging.log4j.core.LoggerContext", true, hostClassLoader);
-        loggerContextClass.getMethod("updateLoggers").invoke(loggerContext);
+        ReflectAccess.publicMethod(loggerContextClass, "updateLoggers").invoke(loggerContext);
         wrappedAppender = proxy;
         originalAppender = original;
         RuntimeDiagnostics.debug("cubism-log", "Native log appender wrapped for pre-render filtering");
@@ -615,24 +617,23 @@ public final class CubismLogServiceHost implements CubismLogService, AutoCloseab
         if (wrappedAppender != null && originalAppender != null && hostClassLoader != null) {
             try {
                 final Class<?> logManager = Class.forName("org.apache.logging.log4j.LogManager", true, hostClassLoader);
-                final Object context =
-                        logManager.getMethod("getContext", boolean.class).invoke(null, false);
+                final Object context = ReflectAccess.publicMethod(logManager, "getContext", boolean.class)
+                        .invoke(null, false);
                 final Class<?> loggerContextClass =
                         Class.forName("org.apache.logging.log4j.core.LoggerContext", true, hostClassLoader);
-                final Object configuration =
-                        loggerContextClass.getMethod("getConfiguration").invoke(context);
-                final Object rootLoggerConfig =
-                        configuration.getClass().getMethod("getRootLogger").invoke(configuration);
-                final Object appenders =
-                        rootLoggerConfig.getClass().getMethod("getAppenders").invoke(rootLoggerConfig);
+                final Object configuration = ReflectAccess.publicMethod(loggerContextClass, "getConfiguration")
+                        .invoke(context);
+                final Object rootLoggerConfig = ReflectAccess.publicMethod(configuration.getClass(), "getRootLogger")
+                        .invoke(configuration);
+                final Object appenders = ReflectAccess.publicMethod(rootLoggerConfig.getClass(), "getAppenders")
+                        .invoke(rootLoggerConfig);
                 if (appenders instanceof java.util.Map<?, ?> map && map.get("CTextPane") == wrappedAppender) {
-                    rootLoggerConfig
-                            .getClass()
-                            .getMethod("removeAppender", String.class)
+                    ReflectAccess.publicMethod(rootLoggerConfig.getClass(), "removeAppender", String.class)
                             .invoke(rootLoggerConfig, "CTextPane");
                     findAddAppender(rootLoggerConfig.getClass(), appenderInterface(hostClassLoader))
                             .invoke(rootLoggerConfig, originalAppender, null, null);
-                    loggerContextClass.getMethod("updateLoggers").invoke(context);
+                    ReflectAccess.publicMethod(loggerContextClass, "updateLoggers")
+                            .invoke(context);
                 }
             } catch (ReflectiveOperationException | LinkageError ignored) {
                 // Restore is best-effort on close.

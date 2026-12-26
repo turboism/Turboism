@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutAlgorithm;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutAlgorithmRegistry;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasLayoutQuality;
@@ -180,7 +181,7 @@ public final class TextureAtlasAutoLayoutDialogContributor {
         algorithmCombo.setSelectedIndex(initialIndex);
         algorithmCombo.setToolTipText(bundle.getString("dialog.algorithm.tooltip"));
         if (current.algorithmId() != null) {
-            System.getProperties().put(ALGORITHM_KEY, current.algorithmId());
+            HostSlotRegistry.put(ALGORITHM_KEY, current.algorithmId());
         }
 
         final TextureAtlasRotationMode[] rotations = TextureAtlasRotationMode.values();
@@ -251,8 +252,8 @@ public final class TextureAtlasAutoLayoutDialogContributor {
                             algorithmId, parallelCheck.isSelected());
             selection.select(next);
             // Mirror the runtime-owned selection onto the bridge keys for host-side observers.
-            System.getProperties().put(ALGORITHM_KEY, algorithmId);
-            System.getProperties().put(PARALLEL_KEY, String.valueOf(next.parallel()));
+            HostSlotRegistry.put(ALGORITHM_KEY, algorithmId);
+            HostSlotRegistry.put(PARALLEL_KEY, String.valueOf(next.parallel()));
         };
 
         final Runnable syncControls = () -> {
@@ -287,20 +288,18 @@ public final class TextureAtlasAutoLayoutDialogContributor {
         });
         parallelCheck.addActionListener(event -> publishSelection.run());
         rotationCombo.addActionListener(
-                event -> System.getProperties().put(ROTATION_KEY, rotations[rotationCombo.getSelectedIndex()].name()));
+                event -> HostSlotRegistry.put(ROTATION_KEY, rotations[rotationCombo.getSelectedIndex()].name()));
         qualityCombo.addActionListener(
-                event -> System.getProperties().put(QUALITY_KEY, qualities[qualityCombo.getSelectedIndex()].name()));
+                event -> HostSlotRegistry.put(QUALITY_KEY, qualities[qualityCombo.getSelectedIndex()].name()));
         lockCombo.addActionListener(
-                event -> System.getProperties().put(LOCK_PRESET_KEY, LOCK_PRESETS[lockCombo.getSelectedIndex()]));
+                event -> HostSlotRegistry.put(LOCK_PRESET_KEY, LOCK_PRESETS[lockCombo.getSelectedIndex()]));
         scaleModeCombo.addActionListener(event -> {
-            System.getProperties()
-                    .put(
-                            AUTO_SCALE_KEY,
-                            SCALE_MODES[scaleModeCombo.getSelectedIndex()].equals("auto") ? "true" : "false");
+            HostSlotRegistry.put(
+                    AUTO_SCALE_KEY, SCALE_MODES[scaleModeCombo.getSelectedIndex()].equals("auto") ? "true" : "false");
             syncControls.run();
         });
         kernelCombo.addActionListener(
-                event -> System.getProperties().put(KERNEL_KEY, KERNELS[kernelCombo.getSelectedIndex()]));
+                event -> HostSlotRegistry.put(KERNEL_KEY, KERNELS[kernelCombo.getSelectedIndex()]));
         wireIntField(fixedScaleField, FIXED_SCALE_PERCENT_KEY, 1, MAX_FIXED_SCALE_PERCENT);
         wireToleranceField(toleranceField);
         wireIntField(maxTryField, AUTO_SCALE_MAX_TRY_KEY, 0, MAX_AUTO_SCALE_TRY);
@@ -400,7 +399,7 @@ public final class TextureAtlasAutoLayoutDialogContributor {
             try {
                 final int value = Integer.parseInt(field.getText().trim());
                 if (value >= min && value <= max) {
-                    System.getProperties().put(key, String.valueOf(value));
+                    HostSlotRegistry.put(key, String.valueOf(value));
                     return;
                 }
             } catch (NumberFormatException ignored) {
@@ -422,8 +421,7 @@ public final class TextureAtlasAutoLayoutDialogContributor {
             try {
                 final double value = Double.parseDouble(field.getText().trim());
                 if (value > 0 && value <= 1 && Double.isFinite(value)) {
-                    System.getProperties()
-                            .put(AUTO_SCALE_TOLERANCE_KEY, String.valueOf((int) Math.round(value * 1000)));
+                    HostSlotRegistry.put(AUTO_SCALE_TOLERANCE_KEY, String.valueOf((int) Math.round(value * 1000)));
                     return;
                 }
             } catch (NumberFormatException ignored) {
@@ -454,10 +452,11 @@ public final class TextureAtlasAutoLayoutDialogContributor {
     }
 
     private static void notifyValidationObserver(final DialogObservation observation) {
-        final Object registered = System.getProperties().get(VALIDATION_OBSERVER_KEY);
+        final Object registered = HostSlotRegistry.get(VALIDATION_OBSERVER_KEY);
         if (!(registered instanceof java.util.function.Consumer<?> consumer)) {
             return;
         }
+        // Verified host dialog observer is a Consumer<Object> accepting observation snapshots.
         @SuppressWarnings("unchecked")
         final java.util.function.Consumer<Object> observer = (java.util.function.Consumer<Object>) consumer;
         try {

@@ -302,6 +302,136 @@ final class PythonSdkSyncContractDispatchTest {
     }
 
     @Test
+    void allFourBeforeVetoEventsDispatchSynchronouslyWithinCallbackScopeAndRejectPostCloseCancel() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket("owner-veto-sync", scope);
+            final List<AsyncCall> asyncCalls = new CopyOnWriteArrayList<>();
+            final AtomicInteger syncCalls = new AtomicInteger();
+            final AtomicReference<Thread> callbackThread = new AtomicReference<>();
+            final AtomicReference<dev.turboism.sdk.event.CancellableEvent> capturedEvent = new AtomicReference<>();
+            final AtomicReference<String> cancelReasonToApply = new AtomicReference<>();
+
+            final PythonSdkGatewaySession.CallbackSender sender = new PythonSdkGatewaySession.CallbackSender() {
+                @Override
+                public void sendAsyncCallback(
+                        final int callbackId, final long rootContextHandleId, final List<Object> wireArgs) {
+                    asyncCalls.add(new AsyncCall(callbackId, null, null, 0L));
+                }
+
+                @Override
+                public Object sendSyncCallback(
+                        final int callbackId,
+                        final String methodName,
+                        final long rootContextHandleId,
+                        final List<Object> wireArgs,
+                        final Duration timeout) {
+                    syncCalls.incrementAndGet();
+                    callbackThread.set(Thread.currentThread());
+                    final Map<?, ?> ref = (Map<?, ?>) wireArgs.get(0);
+                    final long handleId = ((Number) ref.get("$h")).longValue();
+                    final dev.turboism.sdk.event.CancellableEvent event =
+                            (dev.turboism.sdk.event.CancellableEvent) handles.resolve("owner-veto-sync", handleId);
+                    capturedEvent.set(event);
+                    event.cancel(cancelReasonToApply.get());
+                    return null;
+                }
+            };
+
+            final PluginContext context = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .permissions(List.of())
+                    .build();
+            final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                    "owner-veto-sync",
+                    context,
+                    Set.of(),
+                    handles,
+                    GeneratedSdkDispatcher.INSTANCE,
+                    null,
+                    sender,
+                    Duration.ofSeconds(3),
+                    Duration.ofMillis(250));
+
+            @SuppressWarnings("unchecked")
+            final Consumer<EventBus.TurboismEvent> consumer = session.fromWire(Map.of("$cb", 901), Consumer.class);
+
+            final List<Class<? extends EventBus.TurboismEvent>> vetoTypes = List.of(
+                    dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.BeforeVeto.class,
+                    dev.turboism.sdk.cubism.event.EditorExitEvent.BeforeVeto.class,
+                    BackupLifecycleEvent.BeforeVeto.class,
+                    ActionInvocationEvent.BeforeVeto.class);
+            for (final Class<? extends EventBus.TurboismEvent> vetoType : vetoTypes) {
+                assertTrue(
+                        RuntimeEventContractCatalog.isSynchronousEventType(vetoType),
+                        () -> "Expected synchronous classification for " + vetoType.getName());
+            }
+
+            final Thread callerThread = Thread.currentThread();
+
+            // 1. ProjectFileLifecycleEvent.BeforeVeto
+            final var projectOp = new dev.turboism.sdk.cubism.ProjectFileOperation(
+                    dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
+                    dev.turboism.sdk.cubism.ProjectFileOperationType.SAVE,
+                    Optional.empty(),
+                    "ModelA",
+                    Optional.empty());
+            cancelReasonToApply.set("project-save-vetoed");
+            try (var cb = dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.BeforeVeto.openCallback(projectOp)) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("project-save-vetoed"), cb.event().cancellationReason());
+            }
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // 2. EditorExitEvent.BeforeVeto
+            final var editorSnapshot =
+                    new dev.turboism.sdk.cubism.EditorLifecycleSnapshot("test-host", java.time.Instant.EPOCH);
+            cancelReasonToApply.set("editor-exit-vetoed");
+            try (var cb = dev.turboism.sdk.cubism.event.EditorExitEvent.BeforeVeto.openCallback(editorSnapshot)) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("editor-exit-vetoed"), cb.event().cancellationReason());
+            }
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // 3. BackupLifecycleEvent.BeforeVeto
+            cancelReasonToApply.set("backup-pass-vetoed");
+            try (var cb = BackupLifecycleEvent.BeforeVeto.openCallback("backupNow")) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("backup-pass-vetoed"), cb.event().cancellationReason());
+            }
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            // 4. ActionInvocationEvent.BeforeVeto
+            final var actionInvocation =
+                    new ActionInvocationEvent("dev.example.p", "act.1", Optional.empty(), false, false);
+            cancelReasonToApply.set("action-invoke-vetoed");
+            try (var cb = ActionInvocationEvent.BeforeVeto.openCallback(actionInvocation)) {
+                consumer.accept(cb.event());
+                assertEquals(callerThread, callbackThread.get());
+                assertTrue(cb.event().isCancelled());
+                assertEquals(Optional.of("action-invoke-vetoed"), cb.event().cancellationReason());
+            }
+            org.junit.jupiter.api.Assertions.assertThrows(
+                    IllegalStateException.class, () -> capturedEvent.get().cancel("too-late"));
+
+            assertEquals(4, syncCalls.get(), "All 4 BeforeVeto events must dispatch synchronously");
+            assertEquals(0, asyncCalls.size(), "BeforeVeto events must never dispatch asynchronously");
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
     void eventSubscriberCallbackDispatchesReadOnlyBeforeEventsAsynchronouslyWithTelemetryAndAllowsNestedEdtDispatch()
             throws Exception {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();

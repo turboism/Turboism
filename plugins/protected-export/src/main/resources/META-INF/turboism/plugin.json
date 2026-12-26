@@ -6,7 +6,7 @@
   "version": "0.68.7",
   "description": "Optional protected runtime-model export: works on a task-owned copy, flattens Warp/Rotation deformers, obfuscates identities, merges compatible ArtMeshes, scrambles texture atlases, embeds dual-channel invisible forensic watermarks, validates the staged output, then publishes atomically. Includes an offline watermark inspector.",
   "entrypoints": [ "dev.turboism.plugin.protectedexport.ProtectedExportPlugin" ],
-  "turboismApi": "[0.70.0,)",
+  "turboismApi": "[0.70.20,)",
   "authors": [ {
     "name": "Turboism Contributors"
   } ],
@@ -58,7 +58,7 @@
   "capabilities": [ "cubism.export.protected" ],
   "environment": {
     "requiresCubism": true,
-    "ui": "none"
+    "ui": "swing"
   },
   "lifecycle": {
     "hotReload": true

@@ -20,6 +20,7 @@ import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.script.host.PythonHostConfiguration;
 import dev.turboism.script.host.PythonHostManager;
+import dev.turboism.script.host.PythonPluginSpec;
 import dev.turboism.sdk.cubism.CubismPlugin;
 import dev.turboism.sdk.cubism.ProjectContentKind;
 import dev.turboism.sdk.cubism.ProjectFileOperation;

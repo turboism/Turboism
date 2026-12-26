@@ -60,13 +60,13 @@ public final class TextureAtlasDataModelTransformer implements TargetedClassFile
                 loader,
                 methodName,
                 descriptor,
-                delegate -> {
+                (delegate, classVersion) -> {
                     transformed[0] = true;
                     return new MethodVisitor(Opcodes.ASM9, delegate) {
                         @Override
                         public void visitInsn(final int opcode) {
                             if (opcode == Opcodes.RETURN) {
-                                SlotBridgeEmitter.emitGetSystemProperties(mv);
+                                SlotBridgeEmitter.emitGetSystemProperties(mv, classVersion);
                                 visitLdcInsn(captureKey);
                                 visitVarInsn(Opcodes.ALOAD, 0);
                                 visitMethodInsn(

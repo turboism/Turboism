@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.MotionSyncSettings;
@@ -517,11 +518,11 @@ public final class NativeMotionSyncServiceBridge {
     private Object instantiatePreset(final ClassLoader loader, final MotionSyncService.CreatePresetRequest request) {
         try {
             final Class<?> presetIdClass = loadHostClass(profile.presetIdClass(), loader);
-            final Constructor<?> idCtor = presetIdClass.getConstructor(String.class);
+            final Constructor<?> idCtor = ReflectAccess.publicConstructor(presetIdClass, String.class);
             final Object presetId = idCtor.newInstance(request.id());
 
             final Class<?> presetClass = loadHostClass(profile.presetClass(), loader);
-            final Constructor<?> presetCtor = presetClass.getConstructor(presetIdClass, String.class);
+            final Constructor<?> presetCtor = ReflectAccess.publicConstructor(presetClass, presetIdClass, String.class);
             final Object preset = presetCtor.newInstance(presetId, request.name());
             if (request.mapping().isPresent()) {
                 final Object nativeMapping =
@@ -764,15 +765,17 @@ public final class NativeMotionSyncServiceBridge {
         }
         try {
             final Class<?> managerClass = loadHostClass(profile.presetManagerClass(), hostLoader);
-            final Method defaultUrlGetter = managerClass.getDeclaredMethod(profile.presetManagerDefaultUrlGetter());
+            final Method defaultUrlGetter =
+                    ReflectAccess.declaredMethod(managerClass, profile.presetManagerDefaultUrlGetter());
             defaultUrlGetter.setAccessible(true);
             final URL defaultUrl = (URL) defaultUrlGetter.invoke(null);
 
-            final Method userFileGetter = managerClass.getDeclaredMethod(profile.presetManagerUserFileGetter());
+            final Method userFileGetter =
+                    ReflectAccess.declaredMethod(managerClass, profile.presetManagerUserFileGetter());
             userFileGetter.setAccessible(true);
             final File userFile = (File) userFileGetter.invoke(null);
 
-            final Constructor<?> ctor = managerClass.getConstructor(URL.class, File.class);
+            final Constructor<?> ctor = ReflectAccess.publicConstructor(managerClass, URL.class, File.class);
             final Object instance = ctor.newInstance(defaultUrl, userFile);
             CACHED_PRESET_MANAGER.set(new CachedPresetManager(profile.version(), hostLoader, instance));
             return instance;
@@ -850,7 +853,7 @@ public final class NativeMotionSyncServiceBridge {
     private static Object invokeWithSignature(
             final Object target, final String methodName, final Class<?>[] paramTypes, final Object[] args) {
         try {
-            final Method method = target.getClass().getMethod(methodName, paramTypes);
+            final Method method = ReflectAccess.publicMethod(target.getClass(), methodName, paramTypes);
             method.setAccessible(true);
             return method.invoke(target, args);
         } catch (InvocationTargetException invocation) {

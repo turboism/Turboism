@@ -93,14 +93,14 @@ class HostCodeSourceTest {
     @Test
     void slotLookupEmitsTheBridgeProtocol() {
         final RecordingVisitor visitor = new RecordingVisitor();
-        SlotBridgeEmitter.emitGetSlot(visitor, SLOT_KEY);
+        SlotBridgeEmitter.emitGetSlot(visitor, Opcodes.V1_8, SLOT_KEY);
         assertEquals(GET_SLOT_TRACE, visitor.trace());
     }
 
     @Test
     void typedConsultGuardsWithInstanceOfAndCheckcast() {
         final RecordingVisitor visitor = new RecordingVisitor();
-        SlotBridgeEmitter.emitPredicateConsult(visitor, SLOT_KEY, new Label());
+        SlotBridgeEmitter.emitPredicateConsult(visitor, Opcodes.V1_8, SLOT_KEY, new Label());
         assertEquals(
                 GET_SLOT_TRACE + " | op:" + Opcodes.DUP + " | INSTANCEOF " + PREDICATE_TYPE + " | IFEQ | CHECKCAST "
                         + PREDICATE_TYPE,
@@ -128,7 +128,7 @@ class HostCodeSourceTest {
     @Test
     void methodHandleConsultGuardsWithoutIssuingTheCall() {
         final RecordingVisitor visitor = new RecordingVisitor();
-        SlotBridgeEmitter.emitMethodHandleConsult(visitor, SLOT_KEY, new Label());
+        SlotBridgeEmitter.emitMethodHandleConsult(visitor, Opcodes.V1_8, SLOT_KEY, new Label());
         assertEquals(
                 GET_SLOT_TRACE + " | op:" + Opcodes.DUP
                         + " | INSTANCEOF java/lang/invoke/MethodHandle | IFEQ | CHECKCAST java/lang/invoke/MethodHandle",
@@ -241,7 +241,7 @@ class HostCodeSourceTest {
         final MethodVisitor mv =
                 writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "read", "()Ljava/lang/Object;", null, null);
         mv.visitCode();
-        SlotBridgeEmitter.emitGetSlot(mv, key);
+        SlotBridgeEmitter.emitGetSlot(mv, version, key);
         mv.visitInsn(Opcodes.ARETURN);
         mv.visitMaxs(0, 0);
         mv.visitEnd();

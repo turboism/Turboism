@@ -3,6 +3,9 @@ package dev.turboism.plugin.mcp;
 import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.core.*;
 import dev.turboism.sdk.cubism.export.RuntimeAnimationExportSettings;
+import dev.turboism.sdk.cubism.export.RuntimeExportPreflightEngine;
+import dev.turboism.sdk.cubism.export.RuntimeExportPreflightOptions;
+import dev.turboism.sdk.cubism.export.RuntimeExportPreflightReport;
 import dev.turboism.sdk.cubism.model.*;
 import dev.turboism.sdk.ui.*;
 import java.io.IOException;
@@ -22,13 +25,10 @@ final class McpMocExportDomain implements AutoCloseable {
     private final McpFileGrantDomain grants;
     private final McpExecutionBridge execution;
     private final Supplier<McpStoredAuthoringDomain.Context> context;
-    private final ExecutorService worker;
     private final LongSupplier clock;
-    private final Consumer<McpJobEvent> jobObserver;
     private final Map<String, Plan> plans = new LinkedHashMap<>();
-    private final Map<Key, Job> jobs = new HashMap<>();
+    private final McpAsyncJobCoordinator<Job> coordinator;
     private Job active;
-    private boolean closed;
 
     McpMocExportDomain(
             CubismFacade cubism,
@@ -87,8 +87,13 @@ final class McpMocExportDomain implements AutoCloseable {
         this.execution = Objects.requireNonNull(execution);
         this.context = Objects.requireNonNull(context);
         this.clock = Objects.requireNonNull(clock);
-        this.worker = Objects.requireNonNull(worker);
-        this.jobObserver = Objects.requireNonNull(jobObserver);
+        this.coordinator = new McpAsyncJobCoordinator<>(
+                this,
+                worker,
+                jobObserver,
+                this::output,
+                session -> plans.values().removeIf(plan -> plan.session.equals(session)),
+                plans::clear);
     }
 
     McpToolCatalog tools() {
@@ -208,28 +213,40 @@ final class McpMocExportDomain implements AutoCloseable {
                     budget,
                     request,
                     clock.getAsLong());
-            var output = Map.<String, Object>of(
-                    "ok",
-                    true,
-                    "snapshotId",
-                    id,
-                    "sourceState",
-                    current.binding(),
-                    "source",
-                    source,
-                    "sourceHash",
-                    McpWriteResults.digest(source),
-                    "settings",
-                    McpMocPackage.project(settings),
-                    "executeRequest",
-                    request,
-                    "writeAdmission",
-                    "NOT_CHECKED",
-                    "fullCharacterDelivery",
-                    false);
+            final var output = new LinkedHashMap<String, Object>();
+            output.put("ok", true);
+            output.put("snapshotId", id);
+            output.put("sourceState", current.binding());
+            output.put("source", source);
+            output.put("sourceHash", McpWriteResults.digest(source));
+            output.put("settings", McpMocPackage.project(settings));
+            output.put("executeRequest", request);
+            output.put("writeAdmission", "NOT_CHECKED");
+            output.put("fullCharacterDelivery", false);
+            if (Boolean.TRUE.equals(args.get("includePreflight"))) {
+                final RuntimeExportPreflightOptions preflightOpts = new RuntimeExportPreflightOptions(
+                        settings.targetFormat(),
+                        Set.of(),
+                        RuntimeExportPreflightOptions.DEFAULT_MAX_FINDINGS,
+                        budget.pixels(),
+                        RuntimeExportPreflightOptions.DEFAULT_MAX_TEXTURE_DIMENSION,
+                        false,
+                        Optional.of(settings),
+                        Optional.empty(),
+                        Optional.empty(),
+                        includePhysics || settings.includePhysicsJson(),
+                        !expressions.isEmpty(),
+                        includePose,
+                        settings.includeUserDataJson(),
+                        settings.includeHitAreas(),
+                        settings.includeArtMeshDisplayInfo());
+                final RuntimeExportPreflightReport preflightReport =
+                        RuntimeExportPreflightEngine.evaluate(cubism, preflightOpts, () -> false);
+                output.put("preflight", McpExportPreflightDomain.compactSummary(preflightReport));
+            }
             McpAtlasLayout.budget(output);
             synchronized (this) {
-                if (closed) return error("UNAVAILABLE");
+                if (coordinator.isClosed()) return error("UNAVAILABLE");
                 prune();
                 while (plans.size() >= 16)
                     plans.remove(plans.keySet().iterator().next());
@@ -242,21 +259,21 @@ final class McpMocExportDomain implements AutoCloseable {
     }
 
     private synchronized Map<String, Object> start(Map<String, Object> args) {
-        if (closed) return error("UNAVAILABLE");
+        if (coordinator.isClosed()) return error("UNAVAILABLE");
         String session = McpRequestRegistry.currentSessionId();
         if (session.isBlank()) return error("SESSION_REQUIRED");
-        var key = new Key(session, (String) args.get("operationId"));
+        var key = new McpAsyncJobCoordinator.JobKey(session, (String) args.get("operationId"));
         String fingerprint = McpWriteResults.digest(args);
-        var prior = jobs.get(key);
+        var prior = coordinator.get(key);
         if (prior != null)
             return fingerprint.equals(prior.fingerprint) ? output(prior) : error("OPERATION_ID_CONFLICT");
         if (active != null) return error("EXPORT_BUSY");
-        if (McpWriteResults.sessionEntryCount(jobs, Key::session, session) >= 128) return error("RESULT_STORE_FULL");
+        if (coordinator.sessionJobCount(session) >= 128) return error("RESULT_STORE_FULL");
         var job = new Job(key, fingerprint, Map.copyOf(args));
-        jobs.put(key, job);
+        coordinator.put(key, job);
         active = job;
         try {
-            worker.execute(() -> perform(job));
+            coordinator.execute(() -> perform(job));
         } catch (RejectedExecutionException unavailable) {
             finish(job, "NOT_WRITTEN", "WORKER_UNAVAILABLE");
         }
@@ -266,7 +283,7 @@ final class McpMocExportDomain implements AutoCloseable {
     private void perform(Job job) {
         try {
             var exported = McpRequestRegistry.inSession(
-                    job.key.session,
+                    job.key.session(),
                     () -> execution.ui(() -> {
                         check(job);
                         var plan = get(job);
@@ -341,7 +358,7 @@ final class McpMocExportDomain implements AutoCloseable {
                     exported.assets.poseJson());
             check(job);
             McpRequestRegistry.inSession(
-                    job.key.session,
+                    job.key.session(),
                     () -> execution.ui(() -> {
                         var plan = get(job);
                         verify(plan.binding, plan.source, plan.budget);
@@ -349,7 +366,7 @@ final class McpMocExportDomain implements AutoCloseable {
                             check(job);
                             job.phase = "WRITE_PENDING";
                             job.lease = grants.consume(
-                                    job.key.session, (String) job.request.get("grantId"), UserFileMode.WRITE, "zip");
+                                    job.key.session(), (String) job.request.get("grantId"), UserFileMode.WRITE, "zip");
                             // Grant consumption cannot stop an admitted file operation. Serialize final cancellation
                             // with actual submission and retain the lease/global slot until real completion.
                             check(job);
@@ -484,7 +501,7 @@ final class McpMocExportDomain implements AutoCloseable {
         check(job);
         prune();
         var plan = plans.get(job.request.get("snapshotId"));
-        if (plan == null || !plan.session.equals(job.key.session)) throw new NoSuchElementException();
+        if (plan == null || !plan.session.equals(job.key.session())) throw new NoSuchElementException();
         if (!plan.request.equals(job.request)) throw new IllegalArgumentException();
         return plan;
     }
@@ -494,7 +511,7 @@ final class McpMocExportDomain implements AutoCloseable {
     }
 
     private synchronized void check(Job job) {
-        if (closed || job.cancelRequested || jobs.get(job.key) != job) throw new CancellationException();
+        if (coordinator.isStopped(job.key, job)) throw new CancellationException();
     }
 
     private synchronized void complete(Job job, UserFileWriteResult result, Throwable failure) {
@@ -521,79 +538,37 @@ final class McpMocExportDomain implements AutoCloseable {
             if (active == job) active = null;
             job.completed.complete(null);
             event = new McpJobEvent(
-                    job.key.session, "export.moc", job.key.id, job.outcome, job.code, "WRITTEN".equals(job.outcome));
+                    job.key.session(),
+                    "export.moc",
+                    job.key.id(),
+                    job.outcome,
+                    job.code,
+                    "WRITTEN".equals(job.outcome));
         }
-        emitJobEvent(event);
-    }
-
-    private void emitJobEvent(McpJobEvent event) {
-        if (event == null || event.sessionId().isBlank()) return;
-        try {
-            jobObserver.accept(event);
-        } catch (RuntimeException ignored) {
-            // Never let notification listeners disrupt MOC export completion.
-        }
+        coordinator.emitJobEvent(event);
     }
 
     private Map<String, Object> result(Map<String, Object> args) {
-        final int awaitTimeoutMs;
-        try {
-            awaitTimeoutMs = McpJobAwait.parseTimeoutMs(args);
-        } catch (IllegalArgumentException invalid) {
-            return error("INVALID_ARGUMENT");
-        }
-        final Key key = new Key(McpRequestRegistry.currentSessionId(), (String) args.get("operationId"));
-        final Job job;
-        synchronized (this) {
-            if (closed) return error("UNAVAILABLE");
-            job = jobs.get(key);
-            if (job == null) return error("NOT_FOUND");
-            if (awaitTimeoutMs <= 0 || job.completed.isDone()) {
-                return output(job);
-            }
-        }
-        McpJobAwait.await(job.completed, awaitTimeoutMs);
-        synchronized (this) {
-            if (closed) return error("UNAVAILABLE");
-            final Job current = jobs.get(key);
-            return current == null ? error("NOT_FOUND") : output(current);
-        }
+        return coordinator.result(args);
     }
 
-    private synchronized Map<String, Object> cancel(Map<String, Object> args) {
-        if (closed) return error("UNAVAILABLE");
-        var job = jobs.get(new Key(McpRequestRegistry.currentSessionId(), (String) args.get("operationId")));
-        if (job == null) return error("NOT_FOUND");
-        if (job.completedAt == null) job.cancelRequested = true;
-        return output(job);
+    private Map<String, Object> cancel(Map<String, Object> args) {
+        return coordinator.cancel(args);
     }
 
-    synchronized void dropSession(String session) {
-        plans.values().removeIf(plan -> plan.session.equals(session));
-        jobs.entrySet().removeIf(entry -> {
-            if (!entry.getKey().session.equals(session)) return false;
-            entry.getValue().cancelRequested = true;
-            entry.getValue().completed.complete(null);
-            return true;
-        });
+    void dropSession(String session) {
+        coordinator.dropSession(session);
     }
 
     @Override
-    public synchronized void close() {
-        if (closed) return;
-        closed = true;
-        plans.clear();
-        jobs.values().forEach(job -> {
-            job.cancelRequested = true;
-            job.completed.complete(null);
-        });
-        worker.shutdown();
+    public void close() {
+        coordinator.close();
     }
 
     private synchronized Map<String, Object> output(Job job) {
         var out = new LinkedHashMap<String, Object>();
         out.put("ok", Set.of("RUNNING", "WRITTEN").contains(job.outcome));
-        out.put("operationId", job.key.id);
+        out.put("operationId", job.key.id());
         out.put("phase", job.phase);
         out.put("outcome", job.outcome);
         out.put("code", job.code);
@@ -721,14 +696,12 @@ final class McpMocExportDomain implements AutoCloseable {
     private record Exported(
             Plan plan, CubismMocExport export, MocVersion mocVersion, McpMocPackage.BundledAssets assets) {}
 
-    private record Key(String session, String id) {}
-
     private static class EmptyAtlas extends RuntimeException {}
 
     private static class InvalidMoc extends RuntimeException {}
 
-    private static final class Job {
-        final Key key;
+    private static final class Job implements McpAsyncJobState {
+        final McpAsyncJobCoordinator.JobKey key;
         final String fingerprint, startedAt = Instant.now().toString();
         final CompletableFuture<Void> completed = new CompletableFuture<>();
         Map<String, Object> request, manifest;
@@ -737,10 +710,30 @@ final class McpMocExportDomain implements AutoCloseable {
         boolean exportAdmitted, writeAdmitted, cancelRequested, sourceVerified, fileWriteConfirmed;
         McpFileGrantDomain.Lease lease;
 
-        Job(Key key, String fingerprint, Map<String, Object> request) {
+        Job(McpAsyncJobCoordinator.JobKey key, String fingerprint, Map<String, Object> request) {
             this.key = key;
             this.fingerprint = fingerprint;
             this.request = request;
+        }
+
+        @Override
+        public CompletableFuture<Void> completed() {
+            return completed;
+        }
+
+        @Override
+        public boolean isCompleted() {
+            return completedAt != null;
+        }
+
+        @Override
+        public boolean isCancelRequested() {
+            return cancelRequested;
+        }
+
+        @Override
+        public void requestCancel() {
+            cancelRequested = true;
         }
     }
 }

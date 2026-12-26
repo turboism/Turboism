@@ -270,6 +270,7 @@ final class McpReferenceDomain {
         return new Reference(UUID.randomUUID().toString(), doc, spatial, structure);
     }
 
+    // Reader tool invocation always stores structured JSON content as Map<String, Object>.
     @SuppressWarnings("unchecked")
     private Map<String, Object> read(String tool, Map<String, Object> args) {
         var result = readers.registration(tool).invokeRaw(args);

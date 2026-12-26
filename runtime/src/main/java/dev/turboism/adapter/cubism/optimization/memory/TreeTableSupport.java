@@ -351,6 +351,7 @@ final class TreeTableSupport {
         if (!(rawList instanceof Collection<?>)) {
             return;
         }
+        // Verified host selection list is narrowed to mutable Collection<Object>.
         @SuppressWarnings("unchecked")
         final Collection<Object> selectionList = (Collection<Object>) rawList;
         selectionList.clear();

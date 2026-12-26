@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.mesh;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.lang.reflect.Method;
@@ -54,31 +55,28 @@ final class PopupMeshUndoContract {
             this.viewContext = vc;
             this.event = ev;
             this.position = pt;
-            this.mode = type.getMethod(HOST_MODE_ACCESSOR_METHOD);
-            this.entries = type.getMethod(HOST_ENTRIES_ACCESSOR_METHOD);
+            this.mode = ReflectAccess.publicMethod(type, HOST_MODE_ACCESSOR_METHOD);
+            this.entries = ReflectAccess.publicMethod(type, HOST_ENTRIES_ACCESSOR_METHOD);
             final Class<?> entryType = type.getClassLoader().loadClass(HOST_ENTRY_TYPE);
-            this.entryMesh = entryType.getMethod(HOST_ENTRY_MESH_ACCESSOR_METHOD);
+            this.entryMesh = ReflectAccess.publicMethod(entryType, HOST_ENTRY_MESH_ACCESSOR_METHOD);
         }
     }
 
-    private static final ClassValue<Access> ACCESS = new ClassValue<>() {
-        @Override
-        protected Access computeValue(final Class<?> type) {
-            if (!PACK.equals(type.getName())
-                    && !MODELING_PACK.equals(type.getName())
-                    && !MODELING_MAIN_PACK.equals(type.getName())) return null;
-            try {
-                final var source = type.getProtectionDomain().getCodeSource();
-                if (source == null) return null;
-                final var digest =
-                        HostArtifactDigest.cached(Path.of(source.getLocation().toURI()));
-                if (ReviewedHostArtifacts.cubismVersionOf(digest).isEmpty()) return null;
-                return new Access(type);
-            } catch (Exception failure) {
-                return null;
-            }
+    private static final ReflectCaches.PerClassCache<Access> ACCESS = ReflectCaches.perClass(type -> {
+        if (!PACK.equals(type.getName())
+                && !MODELING_PACK.equals(type.getName())
+                && !MODELING_MAIN_PACK.equals(type.getName())) return null;
+        try {
+            final var source = type.getProtectionDomain().getCodeSource();
+            if (source == null) return null;
+            final var digest =
+                    HostArtifactDigest.cached(Path.of(source.getLocation().toURI()));
+            if (ReviewedHostArtifacts.cubismVersionOf(digest).isEmpty()) return null;
+            return new Access(type);
+        } catch (Exception failure) {
+            return null;
         }
-    };
+    });
 
     private PopupMeshUndoContract() {}
 
@@ -96,9 +94,8 @@ final class PopupMeshUndoContract {
         final Object event = access.event.invoke(cached);
         final Object position = access.position.invoke(cached);
         if (event == null) return cached;
-        return viewContext
-                .getClass()
-                .getMethod(
+        return ReflectAccess.publicMethod(
+                        viewContext.getClass(),
                         "createActionPack",
                         loader.loadClass(HOST_EVENT_TYPE_CLASS),
                         loader.loadClass("com.live2d.type.CPoint"))
@@ -138,11 +135,12 @@ final class PopupMeshUndoContract {
         final Class<?> undoType = loader.loadClass("com.live2d.undo.SimpleUndo");
         final Class<?> undoBase = loader.loadClass("com.live2d.undo.ACUndoable");
         final Class<?> listenerType = loader.loadClass(HOST_LISTENER_TYPE);
-        final var constructor = undoType.getConstructor(String.class, copyable, copyContext, int.class, marker);
-        final var listener = listenerType.getDeclaredConstructor(meshType);
+        final var constructor =
+                ReflectAccess.publicConstructor(undoType, String.class, copyable, copyContext, int.class, marker);
+        final var listener = ReflectAccess.declaredConstructor(listenerType, meshType);
         ReflectAccess.open(listener);
-        final var addListener = undoType.getMethod("addUndoRedoListener", function);
-        final var addEdit = group.getClass().getMethod("addEdit", undoBase, boolean.class);
+        final var addListener = ReflectAccess.publicMethod(undoType, "addUndoRedoListener", function);
+        final var addEdit = ReflectAccess.publicMethod(group.getClass(), "addEdit", undoBase, boolean.class);
         // Construct all snapshots before registering any edit or mutating geometry.
         final List<Object> snapshots = new ArrayList<>();
         for (Object mesh : meshes) {

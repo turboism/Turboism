@@ -7,9 +7,9 @@ status: preview
 delivery: store-candidate
 category: workflow
 tags: export, protected, candidate
-turboismApi: "[0.70.0,)"
+turboismApi: "[0.70.20,)"
 requiresCubism: true
-interface: none
+interface: swing
 ---
 
 # Protected Export
@@ -25,7 +25,7 @@ interface: none
 | カテゴリ | `workflow` |
 | タグ | export, protected, candidate |
 | Cubism 必須 | はい |
-| インターフェース | `none` |
+| インターフェース | `swing` |
 | ライセンス | プロジェクトライセンス |
 
 ## 機能概要
@@ -37,10 +37,10 @@ interface: none
 
 ## 要件と互換性
 
-- **SDK API 範囲：**`[0.70.0,)`。
+- **SDK API 範囲：**`[0.70.20,)`。
 - **Cubism：**Cubism が必要です。審査済みの正確なエディターバージョン（現時点では `5.1.00`–`5.3.04`）ごとにアドミッションが記録され、未対応または未審査のホストはプリフライトでフェイルクローズします。
 - **モデル：**対象条件を満たすモデルのみが受け入れられます。未対応ファミリ、非保存キーフォーム、縮退ジオメトリ、欠落ペアを含むモデルは、部分的なエクスポートではなくブロッカー理由付きで拒否されます。
-- **インターフェースモード：**`none` —— プラグインはフレームワークアクションでエクスポートを駆動し、通知とログで結果を報告します。
+- **インターフェースモード：**`swing` —— プラグインはフレームワークアクションと Swing エクスポートプリフライトウィンドウを提供し、ダイアログ、通知、ログで結果を報告します。
 
 <!-- compatibility:begin -->
 **Cubism Editor バージョン対応（自動生成）：** 全審査済みバージョン（5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05、21 個の正確なバージョン）.

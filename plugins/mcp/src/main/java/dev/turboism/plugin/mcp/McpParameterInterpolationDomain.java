@@ -66,20 +66,20 @@ final class McpParameterInterpolationDomain {
                         this::read),
                 McpRegisteredTool.typed(
                         McpParameterInterpolationSchemas.applyDefinition(),
-                        McpOperationEffect.TRANSACTION_CONTROL,
+                        McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.art-mesh.parameter-interpolation.write",
                                 versions,
                                 List.of(
                                         McpVersionSupport.OperationSupport.available(
                                                 "parameter_interpolation_operations",
-                                                McpOperationEffect.TRANSACTION_CONTROL,
-                                                false,
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
-                                                "Batch writes or removes single-axis and multi-axis extended interpolation settings (LINEAR, ELLIPSE, SNS_CURVE) on ordinary and BlendShape parameters across ArtMeshes, ArtPaths, WarpDeformers, and RotationDeformers in one Undo transaction."))),
+                                                "Batch writes or removes single-axis and multi-axis extended interpolation settings (LINEAR, ELLIPSE, SNS_CURVE) on ordinary and BlendShape parameters across ArtMeshes, ArtPaths, WarpDeformers, and RotationDeformers in one Undo transaction or joined outer transaction."))),
                         execution,
                         this::apply)));
     }

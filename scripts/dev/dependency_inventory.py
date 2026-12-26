@@ -10,11 +10,12 @@ discovered late:
   3. the package dependency cycles inside `:runtime`, at leaf-package and at
      top-level-package granularity.
 
-What this is not: a type-aware dependency proof. Imports are a syntactic signal,
-so the authoritative checks stay `checkModuleBoundaries`,
-`checkResolvedBytecodeDependencyGraph` and the SDK ABI gates. A cycle that only
-existed through fully qualified references without imports would be missed here
-and is still caught by the module-boundary gate.
+What this is not: a type-aware dependency proof. Package declarations, imports,
+and comment/literal-stripped inline `dev.turboism.*` fully qualified references
+are syntactic signals, so the authoritative checks stay `checkModuleBoundaries`,
+`checkResolvedBytecodeDependencyGraph` and the SDK ABI gates. Reflected names,
+service wiring and classloader sharing remain outside this source scan and are
+still caught by the bytecode and module-boundary gates.
 
 Modes (exactly one):
   --write    regenerate `docs/architecture/dependency-inventory.json`
@@ -43,8 +44,24 @@ RUNTIME_SOURCES = ROOT / "runtime/src/main/java"
 FORMAT = "turboism-dependency-inventory-v1"
 PROJECT_GRAPH_FORMAT = "turboism-project-graph-v1"
 
-PACKAGE_DECLARATION = re.compile(r"^package\s+([\w.]+)\s*;", re.MULTILINE)
-IMPORT = re.compile(r"^import\s+(?:static\s+)?([\w.]+)\s*;", re.MULTILINE)
+PACKAGE_DECLARATION = re.compile(r"^\s*package\s+([\w.]+)\s*;", re.MULTILINE)
+IMPORT = re.compile(r"^\s*import\s+(?:static\s+)?([\w.]+(?:\.\*)?)\s*;", re.MULTILINE)
+PACKAGE_DECLARATION_STATEMENT = re.compile(r"\bpackage\s+[^;]+;")
+IMPORT_STATEMENT = re.compile(r"\bimport\s+(?:static\s+)?[^;]+;")
+JAVA_COMMENT_OR_LITERAL = re.compile(
+    r"//[^\r\n]*|/\*[\s\S]*?\*/|'(?:\\.|[^'\\])*'|\"\"\"[\s\S]*?\"\"\"|\"(?:\\.|[^\"\\])*\""
+)
+INLINE_FQN = re.compile(r"(?<![\w$.])(dev\s*\.\s*turboism(?:\s*\.\s*(?:[A-Za-z_$][\w$]*|\*))+)")
+
+
+def strip_comments_and_strings(text: str) -> str:
+    """Strip Java line/block comments and char/string/text-block literals, preserving newlines."""
+
+    def replace(match: re.Match[str]) -> str:
+        newlines = match.group(0).count("\n")
+        return "\n" * newlines if newlines else " "
+
+    return JAVA_COMMENT_OR_LITERAL.sub(replace, text)
 
 
 def read_project_graph(path: Path) -> dict[str, dict[str, list[str]]]:
@@ -76,7 +93,7 @@ def top_package(package: str) -> str:
 
 
 class RuntimeGraph:
-    """Leaf-package graph of `:runtime` built from package declarations and imports."""
+    """Leaf-package graph of `:runtime` built from package declarations, imports, and inline FQNs."""
 
     def __init__(self, sources: Path):
         self.packages: set[str] = set()
@@ -84,18 +101,25 @@ class RuntimeGraph:
         files = sorted(sources.rglob("*.java"))
         if not files:
             raise ValueError(f"no sources under {sources}")
-        declared: dict[Path, str] = {}
+        declared: dict[Path, tuple[str, str]] = {}
         for path in files:
             text = path.read_text(encoding="utf-8", errors="replace")
-            match = PACKAGE_DECLARATION.search(text)
+            stripped = strip_comments_and_strings(text)
+            match = PACKAGE_DECLARATION.search(stripped)
             if match is None:
                 continue
-            declared[path] = match.group(1)
-        self.packages = set(declared.values())
-        for path, package in declared.items():
-            text = path.read_text(encoding="utf-8", errors="replace")
-            for imported in IMPORT.findall(text):
+            declared[path] = (match.group(1), stripped)
+        self.packages = {package for package, _ in declared.values()}
+        for package, stripped in declared.values():
+            for imported in IMPORT.findall(stripped):
                 target = self.resolve(imported)
+                if target is None or target == package:
+                    continue
+                self.edges[(package, target)] += 1
+            body = IMPORT_STATEMENT.sub(" ", PACKAGE_DECLARATION_STATEMENT.sub(" ", stripped))
+            for match in INLINE_FQN.finditer(body):
+                referenced = re.sub(r"\s+", "", match.group(1))
+                target = self.resolve(referenced)
                 if target is None or target == package:
                     continue
                 self.edges[(package, target)] += 1

@@ -1,0 +1,40 @@
+{
+  "format": "turboism.bytecode.contract",
+  "schemaVersion": 1,
+  "contractId": "startup-suppression",
+  "status": "VERIFIED",
+  "cubismVersion": "5.0-5.3",
+  "methods": {
+    "startupEntry": {
+      "owner": "com/live2d/cubism/CECubismEditorApp",
+      "method": "@targetTable:optimization-host-names#startupMethod",
+      "descriptor": "([Ljava/lang/String;)V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "splashFactory": {
+      "owner": "com/live2d/cubism/CECubismEditorApp",
+      "method": "@targetTable:startup-suppression#splashMethod",
+      "descriptor": "@targetTable:startup-suppression#splashDescriptor",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "checkUpdateCall": {
+      "owner": "com/live2d/cubism/CEAppCtrl",
+      "method": "command_checkUpdate",
+      "descriptor": "()V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    }
+  },
+  "metadata": {
+    "transformer": "dev.turboism.adapter.cubism.optimization.startup.StartupSuppressionTransformer",
+    "description": "Reviewed bytecode contract for StartupSuppressionTransformer on CECubismEditorApp startup and splash methods and CEAppCtrl update check."
+  }
+}

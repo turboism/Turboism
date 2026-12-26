@@ -12,6 +12,9 @@ import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
 import dev.turboism.sdk.cubism.command.EditorFileCommandRequest;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
+import dev.turboism.sdk.cubism.recentfile.RecentFileId;
+import dev.turboism.sdk.cubism.recentfile.RecentFileService;
+import dev.turboism.sdk.cubism.recentfile.RecentFileSummary;
 import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginServiceDirectory;
@@ -412,10 +415,120 @@ class CommandPaletteDialogTest {
         }
     }
 
+    @Test
+    void recentProjectSearchPinOpenAndFailureInlineBanner() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless());
+        final InMemoryPluginStorage storage = new InMemoryPluginStorage();
+        final List<RecentFileId> opened = new ArrayList<>();
+        final List<RecentFileSummary> recentFiles = List.of(
+                new RecentFileSummary(
+                        new RecentFileId("1"),
+                        "Haru.cmo3",
+                        Optional.empty(),
+                        Optional.of("/workspace/models/Haru.cmo3")),
+                new RecentFileSummary(
+                        new RecentFileId("2"),
+                        "Missing.can3",
+                        Optional.empty(),
+                        Optional.of("/workspace/anim/Missing.can3")));
+        final RecentFileService recentFileService = new RecentFileService() {
+            @Override
+            public List<RecentFileSummary> list() {
+                return recentFiles;
+            }
+
+            @Override
+            public boolean open(final RecentFileId id) {
+                opened.add(id);
+                return "1".equals(id.value());
+            }
+        };
+        final TestContext context = new TestContext(
+                storage,
+                Set.of(EditorCommand.COPY),
+                List.of(),
+                cmd -> new EditorCommandResult(EditorCommandResult.Status.EXECUTED, cmd.id()),
+                null,
+                recentFileService);
+        final RecentCommandStore recentStore = new RecentCommandStore(storage, context.logger());
+        final PinnedCommandStore pinnedStore = new PinnedCommandStore(storage, context.logger());
+
+        final CommandPaletteDialog[] holder = new CommandPaletteDialog[1];
+        final AtomicReference<CompletableFuture<Void>> execution = new AtomicReference<>();
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                final CommandPaletteDialog palette = new CommandPaletteDialog(
+                        context, recentStore, pinnedStore, () -> "Search commands, Enter to run");
+                holder[0] = palette;
+                palette.show();
+
+                // Fuzzy search by path fragment matches Haru.cmo3
+                palette.inputField().setText("models/haru");
+                assertEquals(
+                        CommandMatcher.Kind.PROJECT, palette.selectedEntry().kind());
+                assertEquals("project:1", palette.selectedEntry().id());
+                assertTrue(palette.footerSelectionText().contains("Recent Model"));
+                assertTrue(palette.footerSelectionText().contains("/workspace/models/Haru.cmo3"));
+
+                // Alt+P pins the project entry
+                palette.inputField()
+                        .getActionMap()
+                        .get("togglePin")
+                        .actionPerformed(new ActionEvent(this, 0, "togglePin"));
+                assertTrue(pinnedStore.isPinned("project:1"));
+
+                // Clearing query displays Pinned section with the pinned project
+                palette.clearQuery();
+                assertEquals(
+                        "Pinned",
+                        assertInstanceOf(
+                                        PaletteRow.Header.class,
+                                        palette.listModel().getElementAt(0))
+                                .title());
+                assertEquals(
+                        "project:1",
+                        assertInstanceOf(
+                                        PaletteRow.Item.class,
+                                        palette.listModel().getElementAt(1))
+                                .match()
+                                .entry()
+                                .id());
+
+                // Search for failing animation project
+                palette.inputField().setText("Missing.can3");
+                assertTrue(palette.footerSelectionText().contains("Recent Animation"));
+                execution.set(palette.executeSelection());
+            });
+            execution.get().get(5, TimeUnit.SECONDS);
+            SwingUtilities.invokeAndWait(() -> {
+                final CommandPaletteDialog palette = holder[0];
+                assertTrue(palette.isShowing(), "palette should reopen when RecentFileService.open returns false");
+                assertTrue(palette.errorBanner().isVisible());
+                assertTrue(palette.errorMessage().contains("Missing.can3"));
+                assertTrue(recentStore.snapshot().isEmpty(), "failed open must not be recorded in recent history");
+
+                // Open succeeding model project -> closes palette and records recent history
+                palette.inputField().setText("Haru.cmo3");
+                execution.set(palette.executeSelection());
+            });
+            execution.get().get(5, TimeUnit.SECONDS);
+            SwingUtilities.invokeAndWait(() -> {
+                assertFalse(holder[0].isShowing());
+                assertEquals(List.of(new RecentFileId("2"), new RecentFileId("1")), opened);
+                assertEquals(List.of("project:1"), recentStore.snapshot());
+            });
+        } finally {
+            if (holder[0] != null) {
+                SwingUtilities.invokeAndWait(holder[0]::dispose);
+            }
+        }
+    }
+
     private static final class TestContext extends FakePluginContext {
         private final PluginStorage storage;
         private final EditorCommandService commandService;
         private final ActionCatalogService actionService;
+        private final RecentFileService recentFileService;
         private final DisposableScope scope = new DisposableScope();
 
         TestContext(
@@ -424,8 +537,19 @@ class CommandPaletteDialogTest {
                 final List<ActionDescriptor> actions,
                 final Function<EditorCommand, EditorCommandResult> executor,
                 final RuntimeException actionFailure) {
+            this(storage, commands, actions, executor, actionFailure, RecentFileService.unavailable());
+        }
+
+        TestContext(
+                final PluginStorage storage,
+                final Set<EditorCommand> commands,
+                final List<ActionDescriptor> actions,
+                final Function<EditorCommand, EditorCommandResult> executor,
+                final RuntimeException actionFailure,
+                final RecentFileService recentFileService) {
             super(FakePluginContext.builder());
             this.storage = storage;
+            this.recentFileService = recentFileService;
             this.commandService = new EditorCommandService() {
                 @Override
                 public Set<EditorCommand> available() {
@@ -482,6 +606,7 @@ class CommandPaletteDialogTest {
             return PluginServices.builder()
                     .supply(EditorCommandService.class, () -> commandService)
                     .supply(ActionCatalogService.class, () -> actionService)
+                    .supply(RecentFileService.class, () -> recentFileService)
                     .fallback(PluginServices.of(this))
                     .build();
         }

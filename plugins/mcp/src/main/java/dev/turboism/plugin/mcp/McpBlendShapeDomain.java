@@ -85,31 +85,31 @@ final class McpBlendShapeDomain {
                         this::read),
                 McpRegisteredTool.typed(
                         McpBlendShapeSchemas.applyDefinition(),
-                        McpOperationEffect.TRANSACTION_CONTROL,
+                        McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.objects.write",
                                 versions,
                                 List.of(
                                         McpVersionSupport.OperationSupport.available(
                                                 "blend_shape_operations",
-                                                McpOperationEffect.TRANSACTION_CONTROL,
-                                                false,
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
-                                                "Batch binds and writes BlendShape geometry, transforms, opacity, drawOrder, Glue intensity, colors, edit-base parameter snapshots, and weight limits in one Undo transaction."),
+                                                "Batch binds and writes BlendShape geometry, transforms, opacity, drawOrder, Glue intensity, colors, edit-base parameter snapshots, and weight limits in one Undo transaction or joined outer transaction."),
                                         McpVersionSupport.OperationSupport.available(
                                                 "blend_shape_part_extended_operations",
-                                                McpOperationEffect.TRANSACTION_CONTROL,
-                                                false,
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions53,
                                                 "Writes Part BlendShape opacity, multiplyColor, and screenColor on Cubism Editor 5.3.00+."),
                                         McpVersionSupport.OperationSupport.available(
                                                 "blend_shape_alias_operations",
-                                                McpOperationEffect.TRANSACTION_CONTROL,
-                                                false,
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions53,
                                                 "Binds and writes Alias BlendShape targets and attributes on Cubism Editor 5.3.00+."))),
@@ -360,6 +360,7 @@ final class McpBlendShapeDomain {
         }
         List<Point2> working = baseGeom.positions();
         if (hasTransform) {
+            // Schema-validated MCP transform argument is always a Map<String, Object>.
             @SuppressWarnings("unchecked")
             final Map<String, Object> transform = (Map<String, Object>) op.get("transform");
             working = McpGeometryTransforms.apply(working, transform);
