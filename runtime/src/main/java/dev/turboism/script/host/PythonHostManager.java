@@ -926,7 +926,15 @@ public final class PythonHostManager implements AutoCloseable {
         final Map<String, Object> frame = new LinkedHashMap<>();
         frame.put("t", "PL_ENABLE");
         frame.put("pluginKey", session.pluginKey);
-        sendLifecycleCall(session.worker, frame);
+        boolean enabled = false;
+        try {
+            sendLifecycleCall(session.worker, frame);
+            enabled = true;
+        } finally {
+            if (!enabled) {
+                session.gatewaySession().closeEnablePhaseRegistrations();
+            }
+        }
     }
 
     /**

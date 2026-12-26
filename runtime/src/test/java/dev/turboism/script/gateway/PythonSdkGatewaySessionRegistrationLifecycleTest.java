@@ -3,6 +3,7 @@ package dev.turboism.script.gateway;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.core.event.PluginEventBus;
@@ -240,12 +241,34 @@ final class PythonSdkGatewaySessionRegistrationLifecycleTest {
     }
 
     @Test
+    void registrationExportedAfterOwnerBucketReleaseIsClosedBeforeThrowing() {
+        final Harness harness = new Harness(new RecordingGatewayEventBus(), new RecordingDispatcher());
+        try {
+            harness.handles.releaseOwner(OWNER_ID);
+
+            final JournalledRegistration late = new JournalledRegistration("bucket-closed", harness.closeOrder);
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> harness.session.toWire(late),
+                    "registering against a released owner bucket must still fail");
+            assertEquals(
+                    1,
+                    late.closeCount(),
+                    "a registration exported after owner bucket release must be closed exactly once");
+            assertEquals(0, harness.session.liveRegistrationCount());
+        } finally {
+            harness.close();
+        }
+    }
+
+    @Test
     void concurrentExportDuringCloseNeverLeavesALiveRegistration() throws Exception {
         final Harness harness = new Harness(new RecordingGatewayEventBus(), new RecordingDispatcher());
         final int threadCount = 8;
-        final int exportsPerThread = 8;
+        final int exportsPerThread = 16;
         final List<JournalledRegistration> exported = new CopyOnWriteArrayList<>();
         final CountDownLatch start = new CountDownLatch(1);
+        final CountDownLatch firstExportStarted = new CountDownLatch(1);
         final CountDownLatch exportedAll = new CountDownLatch(threadCount);
         final List<Thread> threads = new CopyOnWriteArrayList<>();
         try {
@@ -258,6 +281,7 @@ final class PythonSdkGatewaySessionRegistrationLifecycleTest {
                                     final JournalledRegistration registration =
                                             new JournalledRegistration("concurrent", harness.closeOrder);
                                     exported.add(registration);
+                                    firstExportStarted.countDown();
                                     harness.session.toWire(registration);
                                 }
                             } catch (Exception failure) {
@@ -272,8 +296,9 @@ final class PythonSdkGatewaySessionRegistrationLifecycleTest {
                 worker.start();
             }
             start.countDown();
-            exportedAll.await();
+            firstExportStarted.await();
             harness.session.close();
+            exportedAll.await();
 
             assertEquals(threadCount * exportsPerThread, exported.size());
             for (JournalledRegistration registration : exported) {

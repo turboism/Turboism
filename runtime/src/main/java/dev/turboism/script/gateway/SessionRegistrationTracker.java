@@ -55,20 +55,24 @@ final class SessionRegistrationTracker {
     }
 
     /**
-     * Stops tracking {@code registration} after the guest closed it explicitly, so long-lived
+     * Stops tracking {@code registration} after an explicit close or failed export, so long-lived
      * sessions cannot accumulate references to closed handles.
      *
-     * @param registration explicitly closed registration handle, or {@code null}
+     * @param registration registration handle to remove, or {@code null}
+     * @return {@code true} if the handle was still tracked and removed; {@code false} if it was
+     *     already untracked or drained
      */
-    void untrack(final Registration registration) {
+    boolean untrack(final Registration registration) {
         if (registration == null) {
-            return;
+            return false;
         }
         synchronized (lock) {
             final Entry entry = entriesByRegistration.remove(registration);
             if (entry != null) {
                 entries.remove(entry);
+                return true;
             }
+            return false;
         }
     }
 
@@ -98,6 +102,7 @@ final class SessionRegistrationTracker {
                     entriesByRegistration.remove(entry.registration());
                 }
             }
+            enablePhaseSequence = -1L;
             return drained;
         }
     }

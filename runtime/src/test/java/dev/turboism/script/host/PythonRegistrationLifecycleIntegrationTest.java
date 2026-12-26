@@ -2,6 +2,7 @@ package dev.turboism.script.host;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.core.event.PluginEventBus;
@@ -51,6 +52,30 @@ final class PythonRegistrationLifecycleIntegrationTest {
                 _subscriptions.append(
                     _ctx.event_bus().subscribe(PluginLifecycleEvent.On, _on_lifecycle)
                 )
+
+            def disable():
+                pass
+
+            def shutdown():
+                pass
+            """;
+
+    /** Plugin whose {@code enable()} subscribes and then fails before completing. */
+    private static final String FAILING_ENABLE_PLUGIN_SOURCE = """
+            from turboism.runtime import PluginLifecycleEvent
+
+            _ctx = None
+
+            def _on_lifecycle(event):
+                pass
+
+            def init(ctx):
+                global _ctx
+                _ctx = ctx
+
+            def enable():
+                _ctx.event_bus().subscribe(PluginLifecycleEvent.On, _on_lifecycle)
+                raise RuntimeError("enable boom")
 
             def disable():
                 pass
@@ -139,10 +164,40 @@ final class PythonRegistrationLifecycleIntegrationTest {
         }
     }
 
+    @Test
+    void failedEnableRollsBackProgrammaticSubscriptions() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for registration lifecycle tests");
+
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final DisposableScope scope = new DisposableScope();
+        final Path entry = writePlugin("py-plugin-failing-enable", FAILING_ENABLE_PLUGIN_SOURCE);
+        final PluginContext context = pluginContext(broker, scope);
+
+        try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
+            final PythonHostManager.PluginSession session = host.initPlugin(
+                    PLUGIN_ID, entry, "", Set.of(PermissionIds.TURBOISM_EVENT_SUBSCRIBE), context, scope);
+
+            assertThrows(Exception.class, () -> host.enablePlugin(session));
+            assertFalse(
+                    broker.hasObserversFor(PluginLifecycleEvent.On.class),
+                    "a failed enable() must roll back programmatic subscriptions");
+            assertEquals(0, session.gatewaySession().liveRegistrationCount());
+
+            host.shutdownPlugin(session);
+        } finally {
+            scope.close();
+        }
+    }
+
     private Path writePlugin() throws Exception {
-        final Path pluginDir = Files.createDirectories(home.resolve("py-plugin"));
+        return writePlugin("py-plugin", PLUGIN_SOURCE);
+    }
+
+    private Path writePlugin(final String directoryName, final String source) throws Exception {
+        final Path pluginDir = Files.createDirectories(home.resolve(directoryName));
         final Path entry = pluginDir.resolve("main.py");
-        Files.writeString(entry, PLUGIN_SOURCE, StandardCharsets.UTF_8);
+        Files.writeString(entry, source, StandardCharsets.UTF_8);
         return entry;
     }
 

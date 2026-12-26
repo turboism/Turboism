@@ -2078,11 +2078,23 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         final String sdkType = typeMeta.primarySdkTypeName();
         final HandleCapabilityScope propagatedScope =
                 typeMeta.canReceivePropagatedScope() ? activeCapabilityScope.get() : null;
-        final long handleId = handles.register(ownerId, javaValue, sdkType, propagatedScope);
-        if (javaValue instanceof Registration registration && !trackedRegistrations.track(registration)) {
-            // The session closed while this handle was being exported: release it in place instead of
-            // leaving a live registration behind a closed session.
-            closeRegistrationDeterministically(registration);
+        final Registration registration = javaValue instanceof Registration reg ? reg : null;
+        boolean tracked = false;
+        if (registration != null) {
+            tracked = trackedRegistrations.track(registration);
+            if (!tracked) {
+                // Close immediately when the session has already drained to prevent orphaned registrations.
+                closeRegistrationDeterministically(registration);
+            }
+        }
+        final long handleId;
+        try {
+            handleId = handles.register(ownerId, javaValue, sdkType, propagatedScope);
+        } catch (RuntimeException failure) {
+            if (tracked && trackedRegistrations.untrack(registration)) {
+                closeRegistrationDeterministically(registration);
+            }
+            throw failure;
         }
         return Map.of("$h", handleId, "$t", sdkType);
     }
