@@ -6,6 +6,12 @@ palette.flyout.settings.group.format
 palette.flyout.settings.hidden
 palette.flyout.settings.newGroup
 palette.flyout.settings.note
+palette.flyout.settings.section.groups
+palette.flyout.settings.section.sync
+palette.flyout.settings.syncExpand
+palette.flyout.settings.syncFilter
+palette.flyout.settings.syncScroll
+palette.flyout.settings.syncSelection
 palette.flyout.settings.title
 plugin.description
 plugin.name
