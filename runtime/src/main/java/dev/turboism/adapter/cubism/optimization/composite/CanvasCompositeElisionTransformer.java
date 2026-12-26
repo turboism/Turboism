@@ -144,6 +144,20 @@ public final class CanvasCompositeElisionTransformer implements ClassFileTransfo
             final boolean[] applied = {false};
             reader.accept(
                     HostClassWriters.preservingClassVersion(bytes, new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                final int version,
+                                final int access,
+                                final String name2,
+                                final String signature,
+                                final String superName,
+                                final String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, name2, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 final int access,
@@ -157,6 +171,7 @@ public final class CanvasCompositeElisionTransformer implements ClassFileTransfo
                                 return paint
                                         ? new EntryVisitor(
                                                 visitor,
+                                                classVersion,
                                                 applied,
                                                 CanvasCompositeElisionBridge.PAINT_PROPERTY,
                                                 PREDICATE,
@@ -164,6 +179,7 @@ public final class CanvasCompositeElisionTransformer implements ClassFileTransfo
                                                 true)
                                         : new EntryVisitor(
                                                 visitor,
+                                                classVersion,
                                                 applied,
                                                 CanvasCompositeElisionBridge.FILL_PROPERTY,
                                                 BIPREDICATE,
@@ -195,6 +211,7 @@ public final class CanvasCompositeElisionTransformer implements ClassFileTransfo
      * {@code return false} (paint dispatcher) vs a bare {@code return} (fill).
      */
     private static final class EntryVisitor extends MethodVisitor {
+        private final int classVersion;
         private final boolean[] applied;
         private final String property;
         private final String slotType;
@@ -203,12 +220,14 @@ public final class CanvasCompositeElisionTransformer implements ClassFileTransfo
 
         EntryVisitor(
                 final MethodVisitor visitor,
+                final int classVersion,
                 final boolean[] applied,
                 final String property,
                 final String slotType,
                 final boolean binary,
                 final boolean returnsBoolean) {
             super(Opcodes.ASM9, visitor);
+            this.classVersion = classVersion;
             this.applied = applied;
             this.property = property;
             this.slotType = slotType;
@@ -223,7 +242,7 @@ public final class CanvasCompositeElisionTransformer implements ClassFileTransfo
             final Label discard = new Label(), resume = new Label();
             super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
             super.visitLabel(start);
-            SlotBridgeEmitter.emitGetSlot(this, property);
+            SlotBridgeEmitter.emitGetSlot(this, classVersion, property);
             this.visitInsn(Opcodes.DUP);
             this.visitTypeInsn(Opcodes.INSTANCEOF, slotType);
             super.visitJumpInsn(Opcodes.IFEQ, discard);

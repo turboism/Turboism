@@ -4722,6 +4722,14 @@
                 "return_annotation": "CubismRuntimeSnapshot"
               }
             ],
+            "shape_copy_paste": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_shapecopypaste.ShapeCopyPasteService"
+              }
+            ],
             "skinning": [
               {
                 "is_async": false,
@@ -5825,6 +5833,7 @@
         "recentpreview",
         "screenshot",
         "service",
+        "shapecopypaste",
         "skinning",
         "template",
         "temporarydeform",
@@ -18957,6 +18966,110 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "EditorClipboardLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "EditorClipboardLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "EditorClipboardLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "EditorClipboardLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  }
+                ],
+                "return_annotation": "EditorClipboardLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorClipboardLifecycleEvent.Operation"
+              }
+            ]
+          }
+        },
+        "EditorClipboardLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "EditorClipboardLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
+        },
         "EditorClipboardLifecycleEvent.On": {
           "bases": [
             "SdkRecord"
@@ -19290,6 +19403,130 @@
           },
           "is_dataclass": true,
           "methods": {}
+        },
+        "HistoryLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "HistoryLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "HistoryLifecycleEvent.Kind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  },
+                  {
+                    "annotation": "int | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_position"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "kind": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "HistoryLifecycleEvent.Kind"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "HistoryLifecycleEvent.Kind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  },
+                  {
+                    "annotation": "int | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_position"
+                  }
+                ],
+                "return_annotation": "HistoryLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "target_position": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int | None"
+              }
+            ]
+          }
+        },
+        "HistoryLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "HistoryLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
         },
         "HistoryLifecycleEvent.Kind": {
           "bases": [
@@ -20886,6 +21123,130 @@
           },
           "is_dataclass": true,
           "methods": {}
+        },
+        "TextureAtlasLifecycleEvent.BeforeVeto": {
+          "bases": [
+            "TextureAtlasLifecycleEvent",
+            "CancellableEvent"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "__init__": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "TextureAtlasLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "algorithm_id"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "algorithm_id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "cancel": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
+            "cancellation_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str | None"
+              }
+            ],
+            "is_cancelled": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "open_callback": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "TextureAtlasLifecycleEvent.Operation",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operation"
+                  },
+                  {
+                    "annotation": "str | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "algorithm_id"
+                  }
+                ],
+                "return_annotation": "TextureAtlasLifecycleEvent.BeforeVeto.Callback"
+              }
+            ],
+            "operation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "TextureAtlasLifecycleEvent.Operation"
+              }
+            ]
+          }
+        },
+        "TextureAtlasLifecycleEvent.BeforeVeto.Callback": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "event": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "TextureAtlasLifecycleEvent.BeforeVeto"
+              }
+            ]
+          }
         },
         "TextureAtlasLifecycleEvent.On": {
           "bases": [
@@ -61587,6 +61948,495 @@
       ],
       "functions": {}
     },
+    "turboism.cubism.shapecopypaste": {
+      "classes": {
+        "ShapeCopyPasteService": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "blend_paste": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ShapeCopyPasteService.ShapeBlendPasteRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "ShapeCopyPasteService.ShapeCopyPasteResult"
+              }
+            ],
+            "constraint_paste": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ShapeCopyPasteService.ShapeConstraintPasteRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "ShapeCopyPasteService.ShapeCopyPasteResult"
+              }
+            ],
+            "copy_shapes": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[str]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "object_ids"
+                  }
+                ],
+                "return_annotation": "ShapeCopyPasteService.ShapeCopySnapshot"
+              }
+            ],
+            "mapped_paste": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ShapeCopyPasteService.ShapeMappedPasteRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "ShapeCopyPasteService.ShapeCopyPasteResult"
+              }
+            ],
+            "paste_blend_settings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ShapeCopyPasteService.PasteBlendSettingsSnapshot"
+              }
+            ],
+            "release_session": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "session_id"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "ShapeCopyPasteService"
+              }
+            ],
+            "update_paste_blend_settings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "overwrite_keyform"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "blend_weight"
+                  }
+                ],
+                "return_annotation": "ShapeCopyPasteService.PasteBlendSettingsSnapshot"
+              }
+            ]
+          }
+        },
+        "ShapeCopyPasteService.PasteBlendSettingsSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "blend_weight": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1
+            },
+            "cubism_version": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            },
+            "overwrite_keyform": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "readback_verified": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ShapeCopyPasteService.ShapeBlendPasteRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "blend_weight": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            },
+            "overwrite_keyform": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3
+            },
+            "session_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "target_object_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ShapeCopyPasteService.ShapeConstraintPasteRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "overwrite_existing": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "source_object_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "target_object_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ShapeCopyPasteService.ShapeCopyEntry": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "object_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "object_kind": {
+              "annotation": "ShapeCopyPasteService.ShapeObjectKind",
+              "has_default": true,
+              "order": 1
+            },
+            "point_weight_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "vertex_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ShapeCopyPasteService.ShapeCopyPasteResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "affected_object_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 1
+            },
+            "applied_weight": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            },
+            "message": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 5
+            },
+            "overwrite_keyform": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3
+            },
+            "status": {
+              "annotation": "ShapeCopyPasteService.Status",
+              "has_default": true,
+              "order": 0
+            },
+            "undo_label": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 4
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "executed": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "ShapeCopyPasteService.ShapeCopySnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "cubism_version": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "entries": {
+              "annotation": "list[ShapeCopyPasteService.ShapeCopyEntry]",
+              "has_default": true,
+              "order": 1
+            },
+            "session_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ShapeCopyPasteService.ShapeMappedPastePair": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "source_object_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "target_object_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ShapeCopyPasteService.ShapeMappedPasteRequest": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "blend_weight": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            },
+            "mappings": {
+              "annotation": "list[ShapeCopyPasteService.ShapeMappedPastePair]",
+              "has_default": true,
+              "order": 1
+            },
+            "overwrite_keyform": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3
+            },
+            "session_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ShapeCopyPasteService.ShapeObjectKind": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ALIAS": {
+              "annotation": "ShapeCopyPasteService.ShapeObjectKind",
+              "has_default": false,
+              "order": 5
+            },
+            "ART_MESH": {
+              "annotation": "ShapeCopyPasteService.ShapeObjectKind",
+              "has_default": false,
+              "order": 0
+            },
+            "ART_PATH": {
+              "annotation": "ShapeCopyPasteService.ShapeObjectKind",
+              "has_default": false,
+              "order": 1
+            },
+            "PART": {
+              "annotation": "ShapeCopyPasteService.ShapeObjectKind",
+              "has_default": false,
+              "order": 4
+            },
+            "ROTATION_DEFORMER": {
+              "annotation": "ShapeCopyPasteService.ShapeObjectKind",
+              "has_default": false,
+              "order": 3
+            },
+            "WARP_DEFORMER": {
+              "annotation": "ShapeCopyPasteService.ShapeObjectKind",
+              "has_default": false,
+              "order": 2
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "ShapeCopyPasteService.Status": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "EXECUTED": {
+              "annotation": "ShapeCopyPasteService.Status",
+              "has_default": false,
+              "order": 0
+            },
+            "INVALID_ARGUMENT": {
+              "annotation": "ShapeCopyPasteService.Status",
+              "has_default": false,
+              "order": 4
+            },
+            "INVALID_STATE": {
+              "annotation": "ShapeCopyPasteService.Status",
+              "has_default": false,
+              "order": 3
+            },
+            "NOT_FOUND": {
+              "annotation": "ShapeCopyPasteService.Status",
+              "has_default": false,
+              "order": 6
+            },
+            "TYPE_MISMATCH": {
+              "annotation": "ShapeCopyPasteService.Status",
+              "has_default": false,
+              "order": 5
+            },
+            "UNAVAILABLE": {
+              "annotation": "ShapeCopyPasteService.Status",
+              "has_default": false,
+              "order": 1
+            },
+            "UNSUPPORTED_VERSION": {
+              "annotation": "ShapeCopyPasteService.Status",
+              "has_default": false,
+              "order": 2
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        }
+      },
+      "constants": {
+        "PasteBlendSettingsSnapshot": {
+          "annotation": null
+        },
+        "ShapeBlendPasteRequest": {
+          "annotation": null
+        },
+        "ShapeConstraintPasteRequest": {
+          "annotation": null
+        },
+        "ShapeCopyEntry": {
+          "annotation": null
+        },
+        "ShapeCopyPasteResult": {
+          "annotation": null
+        },
+        "ShapeCopySnapshot": {
+          "annotation": null
+        },
+        "ShapeMappedPastePair": {
+          "annotation": null
+        },
+        "ShapeMappedPasteRequest": {
+          "annotation": null
+        },
+        "ShapeObjectKind": {
+          "annotation": null
+        },
+        "Status": {
+          "annotation": null
+        }
+      },
+      "exports": [
+        "PasteBlendSettingsSnapshot",
+        "SdkEnum",
+        "SdkException",
+        "SdkObject",
+        "SdkRecord",
+        "ShapeBlendPasteRequest",
+        "ShapeConstraintPasteRequest",
+        "ShapeCopyEntry",
+        "ShapeCopyPasteResult",
+        "ShapeCopyPasteService",
+        "ShapeCopySnapshot",
+        "ShapeMappedPastePair",
+        "ShapeMappedPasteRequest",
+        "ShapeObjectKind",
+        "Status"
+      ],
+      "functions": {}
+    },
     "turboism.cubism.skinning": {
       "classes": {
         "SkinningService": {
@@ -64766,6 +65616,11 @@
               "annotation": "TextureAtlasLayoutFailureCode",
               "has_default": false,
               "order": 2
+            },
+            "VETOED": {
+              "annotation": "TextureAtlasLayoutFailureCode",
+              "has_default": false,
+              "order": 7
             }
           },
           "is_dataclass": false,
@@ -69529,17 +70384,17 @@
             "KNOWN_IDS": {
               "annotation": "Final[set[str] | list[str]]",
               "has_default": false,
-              "order": 55
+              "order": 58
             },
             "TURBOISM_ACTION_INVOCATION_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 40
+              "order": 43
             },
             "TURBOISM_ACTION_INVOCATION_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 39
+              "order": 42
             },
             "TURBOISM_ACTION_INVOKE": {
               "annotation": "Final[str]",
@@ -69564,12 +70419,17 @@
             "TURBOISM_CUBISM_BACKUP_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 34
+              "order": 37
             },
             "TURBOISM_CUBISM_BACKUP_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 33
+              "order": 36
+            },
+            "TURBOISM_CUBISM_CLIPBOARD_INTERCEPT": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 34
             },
             "TURBOISM_CUBISM_EDIT": {
               "annotation": "Final[str]",
@@ -69581,10 +70441,15 @@
               "has_default": false,
               "order": 24
             },
+            "TURBOISM_CUBISM_HISTORY_INTERCEPT": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 33
+            },
             "TURBOISM_CUBISM_LOG_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 37
+              "order": 40
             },
             "TURBOISM_CUBISM_MESH_AUTOMESH_CONTRIBUTE": {
               "annotation": "Final[str]",
@@ -69634,9 +70499,14 @@
             "TURBOISM_CUBISM_RECENT_FILE_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 42
+              "order": 45
             },
             "TURBOISM_CUBISM_SELECTION_OBSERVE": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 38
+            },
+            "TURBOISM_CUBISM_TEXTURE_ATLAS_INTERCEPT": {
               "annotation": "Final[str]",
               "has_default": false,
               "order": 35
@@ -69644,62 +70514,62 @@
             "TURBOISM_EVENT_PUBLISH": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 45
+              "order": 48
             },
             "TURBOISM_EVENT_SUBSCRIBE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 46
+              "order": 49
             },
             "TURBOISM_FILE_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 47
+              "order": 50
             },
             "TURBOISM_FILE_WRITE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 48
+              "order": 51
             },
             "TURBOISM_HOST_UNSAFE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 50
+              "order": 53
             },
             "TURBOISM_MCP_CONNECTION_PUBLISH": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 54
+              "order": 57
             },
             "TURBOISM_MCP_CONNECTION_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 53
+              "order": 56
             },
             "TURBOISM_NETWORK": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 51
+              "order": 54
             },
             "TURBOISM_PERFORMANCE_SAMPLE_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 38
+              "order": 41
             },
             "TURBOISM_PERFORMANCE_STATS_READ": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 49
+              "order": 52
             },
             "TURBOISM_PLUGIN_LIFECYCLE_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 41
+              "order": 44
             },
             "TURBOISM_PROCESS": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 52
+              "order": 55
             },
             "TURBOISM_UI_APPEARANCE_MODIFY": {
               "annotation": "Final[str]",
@@ -69759,17 +70629,17 @@
             "TURBOISM_UI_RECENT_PREVIEW_CONTRIBUTE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 43
+              "order": 46
             },
             "TURBOISM_UI_RECENT_PREVIEW_MANAGE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 44
+              "order": 47
             },
             "TURBOISM_UI_SCENE_TABLE_OBSERVE": {
               "annotation": "Final[str]",
               "has_default": false,
-              "order": 36
+              "order": 39
             },
             "TURBOISM_UI_SETTINGS_CONTRIBUTE": {
               "annotation": "Final[str]",

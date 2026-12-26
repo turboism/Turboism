@@ -137,8 +137,7 @@ final class PluginGenerationContent implements AdmittedGeneration.Content<LocalP
             runtime.transitionTo(PluginLifecycleState.CONSTRUCTED);
             profileMark("construct");
 
-            contextBundle =
-                    contextFactory.create(descriptor, classLoader, shared.scope, () -> !shared.guard.isFenced());
+            contextBundle = contextFactory.create(descriptor, classLoader, shared.scope, shared.guard.generationGate());
             shared.eventOwner = contextBundle.eventOwner();
             lifecycleEvents.phaseStarted(id(), admittedGeneration(), PluginLifecycleEvent.Phase.LOAD);
             final dev.turboism.sdk.plugin.PluginContext guardedContext = shared.guard.wrap(contextBundle.context());

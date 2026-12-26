@@ -38,7 +38,14 @@ public final class VerifiedShapeCopyPasteService implements ShapeCopyPasteServic
     /** Functional interface for marshalling work onto the UI thread. */
     @FunctionalInterface
     public interface UiRunner {
-        /** Executes {@code work} synchronously on the UI thread and returns its result. */
+        /**
+         * Executes {@code work} synchronously on the UI thread and returns its result.
+         *
+         * @param <T> result type
+         * @param label diagnostic operation label
+         * @param work supplier to execute on the UI thread
+         * @return result returned by {@code work}
+         */
         <T> T run(String label, Supplier<T> work);
     }
 

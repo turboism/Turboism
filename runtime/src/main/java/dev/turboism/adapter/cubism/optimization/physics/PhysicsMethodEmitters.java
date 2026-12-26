@@ -62,10 +62,11 @@ final class PhysicsMethodEmitters {
 
     private PhysicsMethodEmitters() {}
 
-    static void emitActiveGate(final MethodVisitor mv, final Label fallback) {
+    static void emitActiveGate(final MethodVisitor mv, final int classVersion, final Label fallback) {
         final Label popAndFallback = new Label();
         final Label active = new Label();
-        SlotBridgeEmitter.emitPredicateConsult(mv, PhysicsAccelerationBridge.ACTIVE_PROPERTY, popAndFallback);
+        SlotBridgeEmitter.emitPredicateConsult(
+                mv, classVersion, PhysicsAccelerationBridge.ACTIVE_PROPERTY, popAndFallback);
         mv.visitVarInsn(Opcodes.ALOAD, 0);
         SlotBridgeEmitter.emitTest(mv);
         mv.visitJumpInsn(Opcodes.IFNE, active);
@@ -86,8 +87,8 @@ final class PhysicsMethodEmitters {
         mv.visitLabel(ok);
     }
 
-    static void emitFindParameterFastPath(final MethodVisitor mv, final Label fallback) {
-        emitActiveGate(mv, fallback);
+    static void emitFindParameterFastPath(final MethodVisitor mv, final int classVersion, final Label fallback) {
+        emitActiveGate(mv, classVersion, fallback);
         emitNotNull(mv, 1);
         final Label nonNullGuid = new Label();
         mv.visitVarInsn(Opcodes.ALOAD, 2);
@@ -107,8 +108,11 @@ final class PhysicsMethodEmitters {
     }
 
     static void emitResetVerticesFastPath(
-            final MethodVisitor mv, final DynamicLocalAllocator allocator, final Label fallback) {
-        emitActiveGate(mv, fallback);
+            final MethodVisitor mv,
+            final int classVersion,
+            final DynamicLocalAllocator allocator,
+            final Label fallback) {
+        emitActiveGate(mv, classVersion, fallback);
         emitNotNull(mv, 1);
         emitNotNull(mv, 2);
 
@@ -229,6 +233,7 @@ final class PhysicsMethodEmitters {
 
     static void emitStepVerticesFastPath(
             final MethodVisitor mv,
+            final int classVersion,
             final PhysicsAccelerationTarget target,
             final BytecodeContractTable.MethodContract contract,
             final DynamicLocalAllocator allocator,
@@ -238,7 +243,7 @@ final class PhysicsMethodEmitters {
         final int pDeltaTime = contract.hostSlot("deltaTime");
         final int pThreshold = contract.hostSlot("threshold");
 
-        emitActiveGate(mv, fallback);
+        emitActiveGate(mv, classVersion, fallback);
         emitNotNull(mv, 1);
         emitNotNull(mv, 2);
         emitNotNull(mv, pGravity);
@@ -857,6 +862,7 @@ final class PhysicsMethodEmitters {
 
     static void emitEvaluateSourceFastPath(
             final MethodVisitor mv,
+            final int classVersion,
             final PhysicsAccelerationTarget target,
             final BytecodeContractTable.MethodContract contract,
             final DynamicLocalAllocator allocator,
@@ -869,7 +875,7 @@ final class PhysicsMethodEmitters {
         final int pViewerMask = contract.hostSlot("viewerMask");
         final int pOutputValues = contract.hostSlot("outputValues");
 
-        emitActiveGate(mv, fallback);
+        emitActiveGate(mv, classVersion, fallback);
         emitNotNull(mv, 1);
         emitNotNull(mv, 2);
         emitNotNull(mv, 3);

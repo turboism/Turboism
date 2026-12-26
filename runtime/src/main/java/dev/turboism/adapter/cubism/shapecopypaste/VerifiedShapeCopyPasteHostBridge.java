@@ -60,22 +60,51 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
 
     /** Callback seam for active-document modeling transactions and object lookup. */
     public interface ModelingSessionAccess {
-        /** Returns whether the canvas is currently editing. */
+        /**
+         * Returns whether the canvas is currently editing.
+         *
+         * @return {@code true} if the canvas is currently in an edit state
+         */
         boolean isCanvasEditing();
 
-        /** Resolves a host {@code ACParameterControllable} by ID. */
+        /**
+         * Resolves a host {@code ACParameterControllable} by ID.
+         *
+         * @param objectId stable model object identifier
+         * @return host object instance if found
+         */
         Optional<Object> findHostObject(String objectId);
 
-        /** Resolves the {@code MorphTargetBlendWeightConstraintSet} for a host object (5.3+). */
+        /**
+         * Resolves the {@code MorphTargetBlendWeightConstraintSet} for a host object (5.3+).
+         *
+         * @param hostObject opaque host model object
+         * @return host constraint set if available
+         */
         Optional<Object> constraintSetOf(Object hostObject);
 
-        /** Executes {@code body} inside a single atomic host Undo transaction with rollback on error. */
+        /**
+         * Executes {@code body} inside a single atomic host Undo transaction with rollback on error.
+         *
+         * @param undoLabel undo group label
+         * @param body transactional callback receiving the active host undo group
+         */
         void runInUndoGroup(String undoLabel, Function<Object, Void> body);
 
-        /** Reads effective host paste-blend settings. */
+        /**
+         * Reads effective host paste-blend settings.
+         *
+         * @return current paste-blend settings snapshot
+         */
         PasteBlendSettingsSnapshot readPasteBlendSettings();
 
-        /** Writes host paste-blend settings with readback verification and rollback on failure. */
+        /**
+         * Writes host paste-blend settings with readback verification and rollback on failure.
+         *
+         * @param overwriteKeyform whether paste-blend overwrites existing keyform values
+         * @param blendWeight finite blend weight in {@code [0.0, 1.0]}
+         * @return readback-verified settings snapshot
+         */
         PasteBlendSettingsSnapshot writePasteBlendSettings(boolean overwriteKeyform, float blendWeight);
     }
 
@@ -258,7 +287,13 @@ public final class VerifiedShapeCopyPasteHostBridge implements ShapeCopyPasteHos
         }
     }
 
-    /** Creates a live delegating service backed by a dynamic provider (fails closed when absent). */
+    /**
+     * Creates a live delegating service backed by a dynamic provider (fails closed when absent).
+     *
+     * @param provider dynamic supplier of the active host service
+     * @param hostPresent supplier indicating whether the Cubism host is currently present
+     * @return delegating {@link dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService}
+     */
     public static dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService createDelegating(
             final Supplier<Optional<dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService>> provider,
             final BooleanSupplier hostPresent) {

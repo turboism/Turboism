@@ -520,6 +520,20 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             final int[] matched = {0};
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                final int version,
+                                final int access,
+                                final String clsName,
+                                final String signature,
+                                final String superName,
+                                final String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, clsName, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 final int access,
@@ -533,7 +547,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                                 if (spec.name().equals(methodName)
                                         && spec.descriptor().equals(desc)) {
                                     matched[0]++;
-                                    return adaptMethod(name, methodName, desc, out, bytes);
+                                    return adaptMethod(name, methodName, desc, out, classVersion, bytes);
                                 }
                             }
                             return out;
@@ -558,17 +572,21 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             final String methodName,
             final String desc,
             final MethodVisitor out,
+            final int classVersion,
             final byte[] ownerBytes) {
         if (WarpDeformEditTarget.WARP_FORM_OWNER.equals(owner)) {
             if (WarpDeformEditTarget.FORM_IS_INSIDE_METHOD.equals(methodName)) {
                 return new EntrySlotIntBoolAdapter(
-                        out, BezierGridBridge.FORM_IS_INSIDE_PROPERTY, MH_FORM_IS_INSIDE_DESC, new int[] {0, 1});
+                        out, classVersion, BezierGridBridge.FORM_IS_INSIDE_PROPERTY, MH_FORM_IS_INSIDE_DESC, new int[] {
+                            0, 1
+                        });
             }
         }
         if (WarpDeformEditTarget.WARP_DEFORMER_OWNER.equals(owner)) {
             if (WarpDeformEditTarget.TRANSFORM_CANVAS_TO_LOCAL_METHOD.equals(methodName)) {
                 return new EntryVoidBoolGateAdapter(
                         out,
+                        classVersion,
                         BezierGridBridge.TRANSFORM_CANVAS_TO_LOCAL_PROPERTY,
                         MH_CANVAS_TO_LOCAL_DESC,
                         new int[] {0, 1, 2, 3},
@@ -576,36 +594,37 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             }
             final boolean guardFastTransform = WarpDeformEditTarget.SET_INTERPOLATED_FORM_METHOD.equals(methodName)
                     || WarpDeformEditTarget.SET_DEFORMED_FORM_METHOD.equals(methodName);
-            return new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(out, guardFastTransform);
+            return new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(out, classVersion, guardFastTransform);
         }
         if (WarpDeformEditTarget.ROT_DEFORMER_OWNER.equals(owner)) {
             final boolean guardFastTransform = WarpDeformEditTarget.SET_INTERPOLATED_FORM_METHOD.equals(methodName)
                     || WarpDeformEditTarget.SET_DEFORMED_FORM_METHOD.equals(methodName);
-            return new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(out, guardFastTransform);
+            return new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(out, classVersion, guardFastTransform);
         }
         if (WarpDeformEditTarget.AC_DEFORMER_OWNER.equals(owner)) {
-            return new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(out, true);
+            return new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(out, classVersion, true);
         }
         if (WarpDeformEditTarget.AC_PARAMETER_CONTROLLABLE_OWNER.equals(owner)) {
-            return new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(out, false, true);
+            return new EditSubtreeMethodWeavers.LocalDeformerEpochEntryAdapter(out, classVersion, false, true);
         }
         if (WarpDeformEditTarget.SIMPLE_GRID_OWNER.equals(owner)) {
-            return new Get01ExQuadAdapter(out);
+            return new Get01ExQuadAdapter(out, classVersion);
         }
         if (WarpDeformEditTarget.GRID_TRANSFORM_OWNER.equals(owner)) {
             if (WarpDeformEditTarget.INVERSE_TRANSFORM_3_3_QUAD_METHOD.equals(methodName)) {
-                return new InverseQuadAdapter(out);
+                return new InverseQuadAdapter(out, classVersion);
             }
             if (WarpDeformEditTarget.GRID_TRANSFORM_IS_INSIDE_METHOD.equals(methodName)) {
-                return new GridIsInsideAdapter(out);
+                return new GridIsInsideAdapter(out, classVersion);
             }
         }
         if (WarpDeformEditTarget.BEZIER_GRID_OWNER.equals(owner)) {
-            return new CreatePointsOnBezierAdapter(out);
+            return new CreatePointsOnBezierAdapter(out, classVersion);
         }
         if (WarpDeformEditTarget.EXTENSION_BEZIER_EVAL_OWNER.equals(owner)) {
             return new EntryNonNullResultAdapter(
                     out,
+                    classVersion,
                     BezierGridBridge.EXTENSION_BEZIER_DRAG_PROPERTY,
                     MH_EXT_BEZIER_DRAG_DESC,
                     new int[] {0, 1, 2, 3, 4, 5, 6},
@@ -624,6 +643,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             if (WarpDeformEditTarget.EXTENSION_COONS_EVAL_DESCRIPTOR.equals(desc)) {
                 return new EntryNonNullResultAdapter(
                         out,
+                        classVersion,
                         BezierGridBridge.EXTENSION_COONS_EVAL_PROPERTY,
                         MH_EXT_COONS_EVAL_DESC,
                         new int[] {0, 1, 2, 3, 4, 5},
@@ -635,6 +655,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             if (WarpDeformEditTarget.EXTENSION_COONS_INVERT_DESCRIPTOR.equals(desc)) {
                 return new EntryNonNullResultAdapter(
                         out,
+                        classVersion,
                         BezierGridBridge.EXTENSION_COONS_INVERT_PROPERTY,
                         MH_EXT_COONS_INVERT_DESC,
                         new int[] {0, 1, 2, 3, 4, 5, 6},
@@ -652,6 +673,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             if (WarpDeformEditTarget.EXTENSION_BICUBIC_EVAL_DESCRIPTOR.equals(desc)) {
                 return new EntryNonNullResultAdapter(
                         out,
+                        classVersion,
                         BezierGridBridge.EXTENSION_BICUBIC_EVAL_PROPERTY,
                         MH_EXT_BICUBIC_EVAL_DESC,
                         new int[] {0, 1, 2, 3, 4},
@@ -664,6 +686,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                 case WarpDeformEditTarget.DRAW_CORNER_TRIANGLE_METHOD ->
                     new EntryVoidBoolGateAdapter(
                             out,
+                            classVersion,
                             EditOverlayBridge.DRAW_CORNER_TRIANGLE_PROPERTY,
                             MH_CORNER_TRIANGLE_DESC,
                             new int[] {0, 1, 2, 3, 4, 5, 6},
@@ -679,6 +702,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                 case WarpDeformEditTarget.DRAW_MAJOR_LINES_METHOD ->
                     new EntryVoidBoolGateAdapter(
                             out,
+                            classVersion,
                             EditOverlayBridge.DRAW_MAJOR_LINES_PROPERTY,
                             MH_LINES_DESC,
                             new int[] {0, 1, 2, 3, 4, 5},
@@ -688,6 +712,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                 case WarpDeformEditTarget.DRAW_DETAIL_LINES_METHOD ->
                     new EntryVoidBoolGateAdapter(
                             out,
+                            classVersion,
                             EditOverlayBridge.DRAW_DETAIL_LINES_PROPERTY,
                             MH_LINES_DESC,
                             new int[] {0, 1, 2, 3, 4, 5},
@@ -696,21 +721,22 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                             });
                 case WarpDeformEditTarget.DRAW_SELECTED_POINT_METHOD ->
                     new DrawSelectedPointAdapter(
-                            out, scratchAllocator(ownerBytes, methodName, desc, "drawSelectedPoint"));
+                            out, classVersion, scratchAllocator(ownerBytes, methodName, desc, "drawSelectedPoint"));
                 case WarpDeformEditTarget.DRAW_SOFT_SELECTION_METHOD ->
                     new DrawSoftSelectionAdapter(
-                            out, softSelectionAnchor.selectionSlot(), softSelectionAnchor.colorSlot());
+                            out, classVersion, softSelectionAnchor.selectionSlot(), softSelectionAnchor.colorSlot());
                 default -> out;
             };
         }
         if (owner.startsWith(WarpDeformEditTarget.ACTION_PACKAGE_PREFIX)) {
             if (WarpDeformEditTarget.ACTION_DEFORM_LIST_TO_FLOATS_METHOD.equals(methodName)) {
                 return new ActionListToFloatsAdapter(
-                        out, scratchAllocator(ownerBytes, methodName, desc, "actionListToFloats"));
+                        out, classVersion, scratchAllocator(ownerBytes, methodName, desc, "actionListToFloats"));
             }
             if (WarpDeformEditTarget.ACTION_LEGACY_TRANSFORM_FLOATS_METHOD.equals(methodName)) {
                 return new ActionLegacyTransformAdapter(
                         out,
+                        classVersion,
                         owner,
                         actionAnchors,
                         scratchAllocator(ownerBytes, methodName, desc, "actionLegacyTransform"));
@@ -718,6 +744,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             if (WarpDeformEditTarget.ACTION_OFFSET_FLOATS_METHOD.equals(methodName)) {
                 return new ActionOffsetFloatsAdapter(
                         out,
+                        classVersion,
                         owner,
                         actionAnchors,
                         scratchAllocator(ownerBytes, methodName, desc, "actionOffsetFloats"));
@@ -725,34 +752,39 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
         }
         if (target.updaterOwner().equals(owner) && WarpDeformEditTarget.UPDATE_MODEL_METHOD.equals(methodName)) {
             if (target.coreUpdateDescriptor().equals(desc)) {
-                return EditSubtreeMethodWeavers.coreUpdateAdapter(out);
+                return EditSubtreeMethodWeavers.coreUpdateAdapter(out, classVersion);
             }
             if (target.artMeshAppearanceDescriptor().equals(desc)) {
-                return EditSubtreeMethodWeavers.artMeshAppearanceAdapter(out);
+                return EditSubtreeMethodWeavers.artMeshAppearanceAdapter(out, classVersion);
             }
         }
         if (WarpDeformEditTarget.WARP_SOURCE_OWNER.equals(owner)) {
             if (WarpDeformEditTarget.SET_KEYFORMS_METHOD.equals(methodName)) {
-                return new EditSubtreeMethodWeavers.DeformerSourceMutationAdapter(out);
+                return new EditSubtreeMethodWeavers.DeformerSourceMutationAdapter(out, classVersion);
             }
         }
         if (WarpDeformEditTarget.ROT_FORM_OWNER.equals(owner)
                 && WarpDeformEditTarget.ROT_TRANSFORM_EXE_METHOD.equals(methodName)) {
             return EditSubtreeMethodWeavers.rotationScratchAdapter(
                     out,
+                    classVersion,
                     CONTRACT.method("default").scratchSlots().slotGroup("rotTransform"),
                     rotTransformNextFreeLocal);
         }
         if (WarpDeformEditTarget.ROT_HELPER_OWNER.equals(owner)
                 && WarpDeformEditTarget.ROT_HELPER_METHOD.equals(methodName)) {
             return EditSubtreeMethodWeavers.rotationScratchAdapter(
-                    out, CONTRACT.method("default").scratchSlots().slotGroup("rotHelper"), rotHelperNextFreeLocal);
+                    out,
+                    classVersion,
+                    CONTRACT.method("default").scratchSlots().slotGroup("rotHelper"),
+                    rotHelperNextFreeLocal);
         }
         if (selectionViewOwner.equals(owner)
                 && resolvedSelectionDrawMethodName.equals(methodName)
                 && WarpDeformEditTarget.SELECTION_DRAW_DESCRIPTOR.equals(desc)) {
             return EditSubtreeMethodWeavers.selectionDrawAdapter(
                     out,
+                    classVersion,
                     selectionDrawScan.meshSlot(),
                     selectionDrawScan.packSlot(),
                     selectionDrawScan.selectedSlot(),
@@ -761,76 +793,83 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
         }
         if (WarpDeformEditTarget.ACFORM_OWNER.equals(owner)) {
             return new EditSubtreeMethodWeavers.AcFormMutationAdapter(
-                    out, WarpDeformEditTarget.REINIT_METHOD.equals(methodName));
+                    out, classVersion, WarpDeformEditTarget.REINIT_METHOD.equals(methodName));
         }
         if (WarpDeformEditTarget.AC_DEFORMER_SOURCE_OWNER.equals(owner)) {
             if (WarpDeformEditTarget.SET_TARGET_DEFORMER_GUID_METHOD.equals(methodName)) {
                 return new EditSubtreeMethodWeavers.EpochIncrementEntryAdapter(
-                        out, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY, false);
+                        out, classVersion, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY, false);
             }
             return new EditSubtreeMethodWeavers.DeformerSourceMutationAdapter(
-                    out, WarpDeformEditTarget.REINIT_METHOD.equals(methodName));
+                    out, classVersion, WarpDeformEditTarget.REINIT_METHOD.equals(methodName));
         }
         if (WarpDeformEditTarget.ART_MESH_OWNER.equals(owner)) {
             return new EditSubtreeMethodWeavers.LocalMeshEpochEntryAdapter(
-                    out, WarpDeformEditTarget.SET_DEFORMED_FORM_METHOD.equals(methodName), false, false);
+                    out, classVersion, WarpDeformEditTarget.SET_DEFORMED_FORM_METHOD.equals(methodName), false, false);
         }
         if (WarpDeformEditTarget.ART_MESH_SOURCE_OWNER.equals(owner)) {
             final boolean isKeyformMutation = WarpDeformEditTarget.SET_KEYFORMS_METHOD.equals(methodName)
                     || WarpDeformEditTarget.REINIT_METHOD.equals(methodName);
             return new EditSubtreeMethodWeavers.LocalMeshEpochEntryAdapter(
-                    out, false, isKeyformMutation, WarpDeformEditTarget.SET_POSITIONS_METHOD.equals(methodName));
+                    out,
+                    classVersion,
+                    false,
+                    isKeyformMutation,
+                    WarpDeformEditTarget.SET_POSITIONS_METHOD.equals(methodName));
         }
         if (WarpDeformEditTarget.CART_MESH_FORM_OWNER.equals(owner)
                 || WarpDeformEditTarget.AC_DRAWABLE_FORM_OWNER.equals(owner)) {
-            return new EditSubtreeMethodWeavers.LocalMeshEpochEntryAdapter(out, true, false, true);
+            return new EditSubtreeMethodWeavers.LocalMeshEpochEntryAdapter(out, classVersion, true, false, true);
         }
         if (WarpDeformEditTarget.AC_CONTROLLABLE_SOURCE_OWNER.equals(owner)) {
-            return new EditSubtreeMethodWeavers.LocalMeshEpochEntryAdapter(out, false, false, false, true);
+            return new EditSubtreeMethodWeavers.LocalMeshEpochEntryAdapter(
+                    out, classVersion, false, false, false, true);
         }
         if (WarpDeformEditTarget.GMESH_CONTAINER_OWNER.equals(owner)
                 || WarpDeformEditTarget.GMESH2_OWNER.equals(owner)) {
-            return new EditSubtreeMethodWeavers.LocalMeshEpochEntryAdapter(out, false, false, false);
+            return new EditSubtreeMethodWeavers.LocalMeshEpochEntryAdapter(out, classVersion, false, false, false);
         }
         if (WarpDeformEditTarget.GLUE_OWNER.equals(owner)) {
             final boolean guardFastTransform = WarpDeformEditTarget.SET_INTERPOLATED_FORM_METHOD.equals(methodName);
-            return new EditSubtreeMethodWeavers.LocalGlueEpochEntryAdapter(out, guardFastTransform, false);
+            return new EditSubtreeMethodWeavers.LocalGlueEpochEntryAdapter(
+                    out, classVersion, guardFastTransform, false);
         }
         if (WarpDeformEditTarget.GLUE_FORM_OWNER.equals(owner)) {
-            return new EditSubtreeMethodWeavers.LocalGlueEpochEntryAdapter(out, true, false);
+            return new EditSubtreeMethodWeavers.LocalGlueEpochEntryAdapter(out, classVersion, true, false);
         }
         if (WarpDeformEditTarget.GLUE_SOURCE_OWNER.equals(owner)) {
             final boolean isTopologyMethod = WarpDeformEditTarget.SET_TARGET_ARTMESH_A_GUID_METHOD.equals(methodName)
                     || WarpDeformEditTarget.SET_TARGET_ARTMESH_B_GUID_METHOD.equals(methodName)
                     || WarpDeformEditTarget.REINIT_METHOD.equals(methodName);
             final boolean guardFastTransform = WarpDeformEditTarget.REINIT_INSTANCE_METHOD.equals(methodName);
-            return new EditSubtreeMethodWeavers.LocalGlueEpochEntryAdapter(out, guardFastTransform, isTopologyMethod);
+            return new EditSubtreeMethodWeavers.LocalGlueEpochEntryAdapter(
+                    out, classVersion, guardFastTransform, isTopologyMethod);
         }
         if (WarpDeformEditTarget.isTopologyHookOwner(owner)) {
             return new EditSubtreeMethodWeavers.EpochIncrementEntryAdapter(
-                    out, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY, false);
+                    out, classVersion, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY, false);
         }
         if (WarpDeformEditTarget.KEYFORM_BINDING_SOURCE_OWNER.equals(owner)) {
             if (WarpDeformEditTarget.GET_KEY_INDICES_IN_RANGE_METHOD.equals(methodName)) {
-                return new EditSubtreeMethodWeavers.KeyIndicesInRangeAdapter(out);
+                return new EditSubtreeMethodWeavers.KeyIndicesInRangeAdapter(out, classVersion);
             }
             return new EditSubtreeMethodWeavers.EpochIncrementEntryAdapter(
-                    out, EditSubtreeBridge.GRID_MUTATION_EPOCH_PROPERTY, false);
+                    out, classVersion, EditSubtreeBridge.GRID_MUTATION_EPOCH_PROPERTY, false);
         }
         if (WarpDeformEditTarget.KEYFORM_GRID_SOURCE_OWNER.equals(owner)) {
             if (WarpDeformEditTarget.FIND_KEYFORM_METHOD.equals(methodName)) {
                 return new EditSubtreeMethodWeavers.FindKeyformAdapter(
-                        out, WarpDeformEditTarget.FIND_KEYFORM_SEARCH_DESCRIPTOR.equals(desc));
+                        out, classVersion, WarpDeformEditTarget.FIND_KEYFORM_SEARCH_DESCRIPTOR.equals(desc));
             }
             return new EditSubtreeMethodWeavers.EpochIncrementEntryAdapter(
-                    out, EditSubtreeBridge.GRID_MUTATION_EPOCH_PROPERTY, false);
+                    out, classVersion, EditSubtreeBridge.GRID_MUTATION_EPOCH_PROPERTY, false);
         }
         if (target.overlayOwner().equals(owner)
                 && resolvedOverlayMethodName.equals(methodName)
                 && target.overlayMethodDescriptor().equals(desc)) {
             return WarpDeformEditTarget.LEGACY_OVERLAY_VIEW_OWNER.equals(owner)
-                    ? EditSubtreeMethodWeavers.legacyOverlayViewAdapter(out)
-                    : EditSubtreeMethodWeavers.overlayHelperAdapter(out);
+                    ? EditSubtreeMethodWeavers.legacyOverlayViewAdapter(out, classVersion)
+                    : EditSubtreeMethodWeavers.overlayHelperAdapter(out, classVersion);
         }
         return out;
     }
@@ -1915,8 +1954,8 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
         return count[0];
     }
 
-    private static void emitActiveSlotCheck(final MethodVisitor out, final Label fallback) {
-        SlotBridgeEmitter.emitGetSlot(out, WarpDeformEditBridge.ACTIVE_PROPERTY);
+    private static void emitActiveSlotCheck(final MethodVisitor out, final int classVersion, final Label fallback) {
+        SlotBridgeEmitter.emitGetSlot(out, classVersion, WarpDeformEditBridge.ACTIVE_PROPERTY);
         out.visitInsn(Opcodes.DUP);
         out.visitTypeInsn(Opcodes.INSTANCEOF, ATOMIC_BOOLEAN_OWNER);
         final Label castOk = new Label();
@@ -1932,13 +1971,15 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
     private static final class ReinitAdapter extends MethodVisitor {
 
+        private final int classVersion;
         private final DynamicLocalAllocator locals;
         private final int srcLocal;
         private final int lenLocal;
         private final int dstLocal;
 
-        private ReinitAdapter(final MethodVisitor out, final DynamicLocalAllocator locals) {
+        private ReinitAdapter(final MethodVisitor out, final int classVersion, final DynamicLocalAllocator locals) {
             super(Opcodes.ASM9, out);
+            this.classVersion = classVersion;
             this.locals = locals;
             this.srcLocal = locals.allocateRef();
             this.lenLocal = locals.allocateInt();
@@ -1956,7 +1997,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                 final Label done = new Label();
                 super.visitVarInsn(Opcodes.ISTORE, lenLocal);
                 super.visitVarInsn(Opcodes.ASTORE, srcLocal);
-                emitActiveSlotCheck(mv, fallback);
+                emitActiveSlotCheck(mv, classVersion, fallback);
                 super.visitVarInsn(Opcodes.ALOAD, 0);
                 super.visitFieldInsn(
                         Opcodes.GETFIELD,
@@ -2004,13 +2045,19 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
     private static final class EntrySlotIntBoolAdapter extends MethodVisitor {
 
+        private final int classVersion;
         private final String slotKey;
         private final String mhDesc;
         private final int[] argSlots;
 
         private EntrySlotIntBoolAdapter(
-                final MethodVisitor out, final String slotKey, final String mhDesc, final int[] argSlots) {
+                final MethodVisitor out,
+                final int classVersion,
+                final String slotKey,
+                final String mhDesc,
+                final int[] argSlots) {
             super(Opcodes.ASM9, out);
+            this.classVersion = classVersion;
             this.slotKey = slotKey;
             this.mhDesc = mhDesc;
             this.argSlots = argSlots;
@@ -2027,7 +2074,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             final Label fallback = new Label();
             mv.visitTryCatchBlock(tryStart, tryEnd, handler, THROWABLE_OWNER);
             mv.visitLabel(tryStart);
-            SlotBridgeEmitter.emitMethodHandleConsult(mv, slotKey, notHandle);
+            SlotBridgeEmitter.emitMethodHandleConsult(mv, classVersion, slotKey, notHandle);
             for (final int slot : argSlots) {
                 mv.visitVarInsn(Opcodes.ALOAD, slot);
             }
@@ -2050,6 +2097,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
     private static final class EntryVoidBoolGateAdapter extends MethodVisitor {
 
+        private final int classVersion;
         private final String slotKey;
         private final String mhDesc;
         private final int[] argSlots;
@@ -2057,11 +2105,13 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
         private EntryVoidBoolGateAdapter(
                 final MethodVisitor out,
+                final int classVersion,
                 final String slotKey,
                 final String mhDesc,
                 final int[] argSlots,
                 final int[] loadOpcodes) {
             super(Opcodes.ASM9, out);
+            this.classVersion = classVersion;
             this.slotKey = slotKey;
             this.mhDesc = mhDesc;
             this.argSlots = argSlots;
@@ -2078,7 +2128,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             final Label fallback = new Label();
             mv.visitTryCatchBlock(tryStart, tryEnd, handler, THROWABLE_OWNER);
             mv.visitLabel(tryStart);
-            SlotBridgeEmitter.emitMethodHandleConsult(mv, slotKey, notHandle);
+            SlotBridgeEmitter.emitMethodHandleConsult(mv, classVersion, slotKey, notHandle);
             for (int i = 0; i < argSlots.length; i++) {
                 mv.visitVarInsn(loadOpcodes[i], argSlots[i]);
             }
@@ -2097,6 +2147,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
     private static final class EntryNonNullResultAdapter extends MethodVisitor {
 
+        private final int classVersion;
         private final String slotKey;
         private final String mhDesc;
         private final int[] argSlots;
@@ -2105,12 +2156,14 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
         private EntryNonNullResultAdapter(
                 final MethodVisitor out,
+                final int classVersion,
                 final String slotKey,
                 final String mhDesc,
                 final int[] argSlots,
                 final int[] loadOpcodes,
                 final String castOwner) {
             super(Opcodes.ASM9, out);
+            this.classVersion = classVersion;
             this.slotKey = slotKey;
             this.mhDesc = mhDesc;
             this.argSlots = argSlots;
@@ -2128,7 +2181,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             final Label fallback = new Label();
             mv.visitTryCatchBlock(tryStart, tryEnd, handler, THROWABLE_OWNER);
             mv.visitLabel(tryStart);
-            SlotBridgeEmitter.emitMethodHandleConsult(mv, slotKey, notHandle);
+            SlotBridgeEmitter.emitMethodHandleConsult(mv, classVersion, slotKey, notHandle);
             for (int i = 0; i < argSlots.length; i++) {
                 mv.visitVarInsn(loadOpcodes[i], argSlots[i]);
             }
@@ -2151,8 +2204,11 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
     private static final class Get01ExQuadAdapter extends MethodVisitor {
 
-        private Get01ExQuadAdapter(final MethodVisitor out) {
+        private final int classVersion;
+
+        private Get01ExQuadAdapter(final MethodVisitor out, final int classVersion) {
             super(Opcodes.ASM9, out);
+            this.classVersion = classVersion;
         }
 
         @Override
@@ -2168,7 +2224,8 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             final Label fallback = new Label();
             mv.visitTryCatchBlock(tryStart, tryEnd, handler, THROWABLE_OWNER);
             mv.visitLabel(tryStart);
-            SlotBridgeEmitter.emitMethodHandleConsult(mv, BezierGridBridge.GET01_EX_QUAD_PROPERTY, notHandle);
+            SlotBridgeEmitter.emitMethodHandleConsult(
+                    mv, classVersion, BezierGridBridge.GET01_EX_QUAD_PROPERTY, notHandle);
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitVarInsn(Opcodes.FLOAD, 1);
             mv.visitVarInsn(Opcodes.FLOAD, 2);
@@ -2193,8 +2250,11 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
     private static final class InverseQuadAdapter extends MethodVisitor {
 
-        private InverseQuadAdapter(final MethodVisitor out) {
+        private final int classVersion;
+
+        private InverseQuadAdapter(final MethodVisitor out, final int classVersion) {
             super(Opcodes.ASM9, out);
+            this.classVersion = classVersion;
         }
 
         @Override
@@ -2207,7 +2267,8 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             final Label fallback = new Label();
             mv.visitTryCatchBlock(tryStart, tryEnd, handler, THROWABLE_OWNER);
             mv.visitLabel(tryStart);
-            SlotBridgeEmitter.emitMethodHandleConsult(mv, BezierGridBridge.INVERSE_QUAD_PROPERTY, notHandle);
+            SlotBridgeEmitter.emitMethodHandleConsult(
+                    mv, classVersion, BezierGridBridge.INVERSE_QUAD_PROPERTY, notHandle);
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitVarInsn(Opcodes.ALOAD, 1);
             mv.visitVarInsn(Opcodes.ALOAD, 2);
@@ -2229,8 +2290,11 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
     private static final class GridIsInsideAdapter extends MethodVisitor {
 
-        private GridIsInsideAdapter(final MethodVisitor out) {
+        private final int classVersion;
+
+        private GridIsInsideAdapter(final MethodVisitor out, final int classVersion) {
             super(Opcodes.ASM9, out);
+            this.classVersion = classVersion;
         }
 
         @Override
@@ -2245,7 +2309,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             mv.visitTryCatchBlock(tryStart, tryEnd, handler, THROWABLE_OWNER);
             mv.visitLabel(tryStart);
             SlotBridgeEmitter.emitMethodHandleConsult(
-                    mv, BezierGridBridge.GRID_TRANSFORM_IS_INSIDE_PROPERTY, notHandle);
+                    mv, classVersion, BezierGridBridge.GRID_TRANSFORM_IS_INSIDE_PROPERTY, notHandle);
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitVarInsn(Opcodes.ALOAD, 1);
             mv.visitVarInsn(Opcodes.ILOAD, 2);
@@ -2269,8 +2333,11 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
     private static final class CreatePointsOnBezierAdapter extends MethodVisitor {
 
-        private CreatePointsOnBezierAdapter(final MethodVisitor out) {
+        private final int classVersion;
+
+        private CreatePointsOnBezierAdapter(final MethodVisitor out, final int classVersion) {
             super(Opcodes.ASM9, out);
+            this.classVersion = classVersion;
         }
 
         @Override
@@ -2283,7 +2350,8 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             final Label fallback = new Label();
             mv.visitTryCatchBlock(tryStart, tryEnd, handler, THROWABLE_OWNER);
             mv.visitLabel(tryStart);
-            SlotBridgeEmitter.emitMethodHandleConsult(mv, BezierGridBridge.CREATE_POINTS_ON_BEZIER_PROPERTY, notHandle);
+            SlotBridgeEmitter.emitMethodHandleConsult(
+                    mv, classVersion, BezierGridBridge.CREATE_POINTS_ON_BEZIER_PROPERTY, notHandle);
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitVarInsn(Opcodes.ILOAD, 1);
             mv.visitVarInsn(Opcodes.ILOAD, 2);
@@ -2304,6 +2372,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
     private static final class DrawSelectedPointAdapter extends MethodVisitor {
 
+        private final int classVersion;
         private final DynamicLocalAllocator locals;
         private final int rendererLocal;
         private final int bufferLocal;
@@ -2311,8 +2380,10 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
         private boolean pendingIsPositions;
         private boolean hasPendingKind;
 
-        private DrawSelectedPointAdapter(final MethodVisitor out, final DynamicLocalAllocator locals) {
+        private DrawSelectedPointAdapter(
+                final MethodVisitor out, final int classVersion, final DynamicLocalAllocator locals) {
             super(Opcodes.ASM9, out);
+            this.classVersion = classVersion;
             this.locals = locals;
             this.rendererLocal = locals.allocateRef();
             this.bufferLocal = locals.allocateRef();
@@ -2348,7 +2419,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                 super.visitTryCatchBlock(tryStart, tryEnd, handler, THROWABLE_OWNER);
                 super.visitLabel(tryStart);
                 SlotBridgeEmitter.emitMethodHandleConsult(
-                        mv, EditOverlayBridge.DRAW_SELECTED_POINT_UPLOAD_PROPERTY, notHandle);
+                        mv, classVersion, EditOverlayBridge.DRAW_SELECTED_POINT_UPLOAD_PROPERTY, notHandle);
                 super.visitVarInsn(Opcodes.ALOAD, bufferLocal);
                 super.visitVarInsn(Opcodes.ALOAD, rendererLocal);
                 super.visitInsn(pendingIsPositions ? Opcodes.ICONST_1 : Opcodes.ICONST_0);
@@ -2383,14 +2454,17 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
     private static final class DrawSoftSelectionAdapter extends MethodVisitor {
 
+        private final int classVersion;
         private final int selectionSlot;
         private final int colorSlot;
         private boolean sawWeightField;
         private boolean sawIcon1;
         private boolean injected;
 
-        private DrawSoftSelectionAdapter(final MethodVisitor out, final int selectionSlot, final int colorSlot) {
+        private DrawSoftSelectionAdapter(
+                final MethodVisitor out, final int classVersion, final int selectionSlot, final int colorSlot) {
             super(Opcodes.ASM9, out);
+            this.classVersion = classVersion;
             this.selectionSlot = selectionSlot;
             this.colorSlot = colorSlot;
         }
@@ -2433,7 +2507,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                 mv.visitTryCatchBlock(tryStart, tryEnd, handler, THROWABLE_OWNER);
                 mv.visitLabel(tryStart);
                 SlotBridgeEmitter.emitMethodHandleConsult(
-                        mv, EditOverlayBridge.DRAW_SOFT_SELECTION_PROPERTY, notHandle);
+                        mv, classVersion, EditOverlayBridge.DRAW_SOFT_SELECTION_PROPERTY, notHandle);
                 mv.visitVarInsn(Opcodes.ALOAD, 0);
                 mv.visitVarInsn(Opcodes.ALOAD, selectionSlot);
                 mv.visitVarInsn(Opcodes.ALOAD, colorSlot);
@@ -2459,14 +2533,17 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
     private static final class ActionListToFloatsAdapter extends MethodVisitor {
 
+        private final int classVersion;
         private final DynamicLocalAllocator locals;
         private final int sizeLocal;
         private final int outLocal;
         private final int indexLocal;
         private final int ptLocal;
 
-        private ActionListToFloatsAdapter(final MethodVisitor out, final DynamicLocalAllocator locals) {
+        private ActionListToFloatsAdapter(
+                final MethodVisitor out, final int classVersion, final DynamicLocalAllocator locals) {
             super(Opcodes.ASM9, out);
+            this.classVersion = classVersion;
             this.locals = locals;
             this.sizeLocal = locals.allocateInt();
             this.outLocal = locals.allocateRef();
@@ -2481,7 +2558,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             final Label loopStart = new Label();
             final Label loopEnd = new Label();
 
-            emitActiveSlotCheck(mv, fallback);
+            emitActiveSlotCheck(mv, classVersion, fallback);
             mv.visitVarInsn(Opcodes.ALOAD, 1);
             mv.visitTypeInsn(Opcodes.INSTANCEOF, RANDOM_ACCESS_OWNER);
             mv.visitJumpInsn(Opcodes.IFEQ, fallback);
@@ -2544,6 +2621,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
     private static final class ActionLegacyTransformAdapter extends MethodVisitor {
 
+        private final int classVersion;
         private final DynamicLocalAllocator locals;
         private final int srcLocal;
         private final int outLocal;
@@ -2555,10 +2633,12 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
         private ActionLegacyTransformAdapter(
                 final MethodVisitor out,
+                final int classVersion,
                 final String owner,
                 final ActionTransformAnchors anchors,
                 final DynamicLocalAllocator locals) {
             super(Opcodes.ASM9, out);
+            this.classVersion = classVersion;
             this.owner = owner;
             this.anchors = anchors;
             this.locals = locals;
@@ -2575,7 +2655,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             final Label loopStart = new Label();
             final Label loopEnd = new Label();
 
-            emitActiveSlotCheck(mv, fallback);
+            emitActiveSlotCheck(mv, classVersion, fallback);
             mv.visitFieldInsn(
                     Opcodes.GETSTATIC,
                     anchors.helperFieldOwner(),
@@ -2630,6 +2710,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
     private static final class ActionOffsetFloatsAdapter extends MethodVisitor {
 
+        private final int classVersion;
         private final DynamicLocalAllocator locals;
         private final int srcLocal;
         private final int lenLocal;
@@ -2643,10 +2724,12 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
 
         private ActionOffsetFloatsAdapter(
                 final MethodVisitor out,
+                final int classVersion,
                 final String owner,
                 final ActionTransformAnchors anchors,
                 final DynamicLocalAllocator locals) {
             super(Opcodes.ASM9, out);
+            this.classVersion = classVersion;
             this.owner = owner;
             this.anchors = anchors;
             this.locals = locals;
@@ -2666,7 +2749,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             final Label loopStart = new Label();
             final Label loopEnd = new Label();
 
-            emitActiveSlotCheck(mv, fallback);
+            emitActiveSlotCheck(mv, classVersion, fallback);
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitFieldInsn(
                     Opcodes.GETFIELD, anchors.offsetOwner(), anchors.offsetFieldName(), anchors.offsetFieldDesc());

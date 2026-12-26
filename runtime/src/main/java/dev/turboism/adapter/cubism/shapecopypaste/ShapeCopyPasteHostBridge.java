@@ -35,22 +35,48 @@ public interface ShapeCopyPasteHostBridge {
      */
     record CapturedShape(ResolvedObject source, Object hostCopyData) {}
 
-    /** Returns the active reviewed Cubism Editor version string. */
+    /**
+     * Returns the active reviewed Cubism Editor version string.
+     *
+     * @return active Cubism Editor version string
+     */
     String cubismVersion();
 
-    /** Returns {@code true} when multi-object mapped paste selectors are verified for this host. */
+    /**
+     * Returns {@code true} when multi-object mapped paste selectors are verified for this host.
+     *
+     * @return {@code true} if mapped paste is supported
+     */
     boolean supportsMappedPaste();
 
-    /** Returns {@code true} when constraint paste and extended object kinds (Part/Alias) are verified. */
+    /**
+     * Returns {@code true} when constraint paste and extended object kinds (Part/Alias) are verified.
+     *
+     * @return {@code true} if constraint paste is supported
+     */
     boolean supportsConstraintPaste();
 
-    /** Returns {@code true} when the host canvas is currently inside an active edit transaction. */
+    /**
+     * Returns {@code true} when the host canvas is currently inside an active edit transaction.
+     *
+     * @return {@code true} if the canvas is currently editing
+     */
     boolean isCanvasEditing();
 
-    /** Resolves a model object on the active modeling document by its stable ID. */
+    /**
+     * Resolves a model object on the active modeling document by its stable ID.
+     *
+     * @param objectId stable model object identifier
+     * @return resolved object metadata if found
+     */
     Optional<ResolvedObject> findObject(String objectId);
 
-    /** Captures a headless {@code AShapeCopyData} snapshot without touching the system clipboard. */
+    /**
+     * Captures a headless {@code AShapeCopyData} snapshot without touching the system clipboard.
+     *
+     * @param source resolved source object metadata
+     * @return captured host shape payload
+     */
     CapturedShape captureShape(ResolvedObject source);
 
     /**
@@ -94,7 +120,11 @@ public interface ShapeCopyPasteHostBridge {
     void applyConstraintPaste(
             ResolvedObject source, List<ResolvedObject> targets, boolean overwriteExisting, String undoLabel);
 
-    /** Reads the current effective host paste-blend settings. */
+    /**
+     * Reads the current effective host paste-blend settings.
+     *
+     * @return current paste-blend settings snapshot
+     */
     PasteBlendSettingsSnapshot readPasteBlendSettings();
 
     /**

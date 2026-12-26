@@ -48,16 +48,16 @@ Turboism は **Live2D Cubism Editor** 向けのランタイム拡張ツール兼
 
 ### ファーストパーティプラグイン
 
-標準パッケージには **38 個のファーストパーティプラグイン**が含まれます。`parameter-lock` など、標準パッケージに含まれないプラグインはプラグインマーケットからダウンロードできます。対応バージョンと実機テストの結果は[プラグイン互換性マトリクス](../../compatibility/cubism/plugins_ja.md)をご覧ください。
+標準パッケージには **42 個のファーストパーティプラグイン**が含まれます。`parameter-lock` など、標準パッケージに含まれないプラグインはプラグインマーケットからダウンロードできます。対応バージョンと実機テストの結果は[プラグイン互換性マトリクス](../../compatibility/cubism/plugins_ja.md)をご覧ください。
 
 | 用途 | 同梱プラグイン |
 | --- | --- |
 | メッシュの頂点配置、三角形分割、ブラシ選択 | `turbo-mesh`, `geometric-mesh-layout`, `selection-brush` |
-| アートメッシュとデフォーマのミラーリング、行・列の変形、一括リネーム | `artmesh-mirror`, `mesh-edit-mirror-axis-enhance`, `mirror-relation`, `boundingbox-warp-mirror`, `warp-deformer-alt-symmetry`, `warp-row-column-deform`, `deformer-batch-rename` |
-| パラメータの一括転送と同期、物理演算の設定、連番画像の読み込み | `parameter-batch-transfer`, `parameter-sync`, `physics-editor`, `frame-animation-import` |
+| アートメッシュとデフォーマのミラーリング、行・列の変形、一括リネーム、その場複製 | `artmesh-mirror`, `mesh-edit-mirror-axis-enhance`, `mirror-relation`, `boundingbox-warp-mirror`, `warp-deformer-alt-symmetry`, `warp-row-column-deform`, `deformer-batch-rename`, `paste-in-place` |
+| パラメータの一括転送と同期、物理演算の設定・録画、連番画像の読み込み | `parameter-batch-transfer`, `parameter-sync`, `physics-editor-group-batch`, `physics-gif-recorder`, `physics-runtime-parameter-monitor`, `frame-animation-import` |
 | PSD の外部編集、複数の PSD からのクリッピングマスクの読み込み、GLB・glTF・OBJ モデルの読み込み | `external-psd-edit`, `psd-clip-mask-import`, `model-import-3d` |
 | テクスチャアトラスの配置と使用率の確認 | `atlas-maxrects-bssf`, `atlas-dalsoo-polygon`, `atlas-bitmask-nesting`, `atlas-folder-layout`, `texture-atlas-stats` |
-| パネルのカスタマイズ、コマンド検索（`Ctrl+K`）、メインビューでの IME 制御 | `ui-theme`, `command-palette`, `main-view-ime-lock`, `cubism-tab-filter`, `palette-label-style`, `scene-palette-enhancer` |
+| パネルとフライアウトのカスタマイズ、コマンド検索（`Ctrl+K`）、メインビューでの IME 制御 | `ui-theme`, `command-palette`, `main-view-ime-lock`, `cubism-tab-filter`, `palette-flyout`, `palette-label-style`, `scene-palette-enhancer` |
 | 最近のプロジェクトの再表示、取り消し履歴、マスク、性能、作業時間の確認 | `recent-project-board`, `recent-preview`, `history-panel`, `clipmask-viewer`, `perf-stats`, `project-work-time` |
 | WebDAV バックアップと保護付き書き出し | `webdav-backup`, `protected-export` |
 | ローカル MCP サーバーによる編集の自動化と ACP エージェントとの対話 | `mcp`, `acp` |
