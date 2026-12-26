@@ -50,6 +50,10 @@
     "id": "turboism.event.publish",
     "scope": "application",
     "reason": "Publishes demo events."
+  }, {
+    "id": "turboism.cubism.export.observe",
+    "scope": "application",
+    "reason": "Observes export lifecycle events in the demo plugin."
   } ],
   "capabilities": [ ],
   "environment": {

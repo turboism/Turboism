@@ -1,9 +1,11 @@
 package dev.turboism.exportsettings;
 
+import dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator;
 import dev.turboism.core.io.Sha256;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
 import dev.turboism.runtime.exec.RuntimeThreads;
+import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.export.ProtectedExportCensus;
 import dev.turboism.sdk.cubism.export.ProtectedExportPlan;
 import dev.turboism.sdk.cubism.export.ProtectedExportPlanResult;
@@ -473,7 +475,42 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         refusalReporter = Objects.requireNonNull(reporter, "reporter");
     }
 
-    private boolean refuse(final String detail) {
+    /** Optional shared export lifecycle coordinator for publishing four-phase export events. */
+    private volatile ExportLifecycleCoordinator exportLifecycleCoordinator;
+
+    /**
+     * Installs the shared {@link ExportLifecycleCoordinator} so protected-export sessions
+     * publish {@link ExportLifecycleEvent} phases on admission, publication, failure, and
+     * cancellation.
+     *
+     * @param coordinator shared export lifecycle coordinator, or {@code null} to detach
+     */
+    public void exportLifecycleCoordinator(final ExportLifecycleCoordinator coordinator) {
+        exportLifecycleCoordinator = coordinator;
+    }
+
+    /**
+     * Reports whether {@code dialogOwner} belongs to this orchestrator's active inner re-drive
+     * export dialog so the outer native confirmation gate does not emit duplicate native events.
+     *
+     * @param dialogOwner native export dialog owner
+     * @return {@code true} when {@code dialogOwner} is an inner re-drive dialog
+     */
+    public boolean isInnerExportDialog(final Object dialogOwner) {
+        final Session session = armed.get();
+        if (session == null || dialogOwner == null) {
+            return false;
+        }
+        return exportWindow.get() || dialogOwner == session.innerDialogOwner.get();
+    }
+
+    private boolean refuse(final String detail, final ExportLifecycleCoordinator.Invocation invocation) {
+        final ExportLifecycleCoordinator coordinator = exportLifecycleCoordinator;
+        if (coordinator != null && invocation != null) {
+            final String summary =
+                    detail == null || detail.isBlank() ? NOT_ADMITTED_KEY : NOT_ADMITTED_KEY + ": " + detail;
+            coordinator.complete(invocation, false, Optional.of(summary));
+        }
         try {
             refusalReporter.accept(new ExportSettingsVetoDiagnostic(NOT_ADMITTED_KEY, detail));
         } catch (Throwable ignored) {
@@ -496,17 +533,47 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
      * @return {@code true} only when a session armed and will run
      */
     public boolean requestExport(final Object dialogOwner, final ProtectedExportPlanner planner) {
+        return requestExport(dialogOwner, planner, null);
+    }
+
+    /**
+     * Admits and arms a protected-export session, adopting an {@link ExportLifecycleCoordinator.Invocation}
+     * already begun by {@link RuntimeExportSettingsAuthority} when provided.
+     *
+     * @param dialogOwner the confirmed export dialog owner
+     * @param planner the planner contributed with the orchestrated option, or {@code null}
+     * @param outerInvocation optional lifecycle invocation started at the outer confirm gate
+     * @return {@code true} only when a session armed and will run
+     */
+    public boolean requestExport(
+            final Object dialogOwner,
+            final ProtectedExportPlanner planner,
+            final ExportLifecycleCoordinator.Invocation outerInvocation) {
+        ExportLifecycleCoordinator.Invocation activeInvocation = outerInvocation;
+        final ExportLifecycleCoordinator coordinator = exportLifecycleCoordinator;
+        if (activeInvocation == null && coordinator != null) {
+            activeInvocation = coordinator.begin(new ExportLifecycleEvent.Descriptor(
+                    ExportLifecycleEvent.Kind.EMBEDDED_MODEL,
+                    ExportLifecycleEvent.Origin.PROTECTED_EXPORT_ORCHESTRATOR,
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty(),
+                    Optional.empty()));
+            if (activeInvocation.isCancelled()) {
+                return refuse("event-vetoed", null);
+            }
+        }
         if (closed.get()) {
-            return refuse("orchestrator-closed");
+            return refuse("orchestrator-closed", activeInvocation);
         }
         if (planner == null) {
-            return refuse("planner-missing");
+            return refuse("planner-missing", activeInvocation);
         }
         if (!redirectSeamInstalled.getAsBoolean()) {
-            return refuse("redirect-seam-missing");
+            return refuse("redirect-seam-missing", activeInvocation);
         }
         if (dialogOwner == null || !host.isExportDialog(dialogOwner)) {
-            return refuse("not-export-dialog");
+            return refuse("not-export-dialog", activeInvocation);
         }
         final Object modelSource;
         final Object document;
@@ -517,19 +584,19 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
             sourceFile = document == null ? null : host.documentFile(document);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            return refuse("host-read-failed");
+            return refuse("host-read-failed", activeInvocation);
         }
         if (modelSource == null || document == null || sourceFile == null) {
-            return refuse("document-incomplete");
+            return refuse("document-incomplete", activeInvocation);
         }
         if (!host.isModelingDocument(document)) {
-            return refuse("not-modeling-document");
+            return refuse("not-modeling-document", activeInvocation);
         }
         if (host.currentDocument() != document) {
-            return refuse("document-not-active");
+            return refuse("document-not-active", activeInvocation);
         }
         if (!host.projectContains(document)) {
-            return refuse("document-not-in-project");
+            return refuse("document-not-in-project", activeInvocation);
         }
         final Session session = new Session(
                 sessionIds.incrementAndGet(),
@@ -538,16 +605,17 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
                 modelSource,
                 sourceFile,
                 hostGeneration.getAsLong(),
-                planner);
+                planner,
+                activeInvocation);
         if (!armed.compareAndSet(null, session)) {
-            return refuse("busy");
+            return refuse("busy", activeInvocation);
         }
         try {
             worker.execute(() -> run(session));
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             armed.compareAndSet(session, null);
-            return refuse("worker-rejected");
+            return refuse("worker-rejected", activeInvocation);
         }
         return true;
     }
@@ -2109,6 +2177,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         final File sourceFile;
         final long hostGeneration;
         final ProtectedExportPlanner planner;
+        final ExportLifecycleCoordinator.Invocation exportInvocation;
         final CountDownLatch completion = new CountDownLatch(1);
         final java.util.concurrent.CompletableFuture<Void> exportDone = new java.util.concurrent.CompletableFuture<>();
         final AtomicBoolean innerDialogSeen = new AtomicBoolean();
@@ -2196,7 +2265,8 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
                 final Object modelSource,
                 final File sourceFile,
                 final long hostGeneration,
-                final ProtectedExportPlanner planner) {
+                final ProtectedExportPlanner planner,
+                final ExportLifecycleCoordinator.Invocation exportInvocation) {
             this.id = id;
             this.dialogOwner = dialogOwner;
             this.document = document;
@@ -2204,6 +2274,7 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
             this.sourceFile = sourceFile;
             this.hostGeneration = hostGeneration;
             this.planner = planner;
+            this.exportInvocation = exportInvocation;
         }
 
         File stagingPick(final File realPick) {
@@ -2240,6 +2311,21 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
                     originalRestored,
                     cleanupErrors);
             reportDelivered.set(true);
+            final ExportLifecycleCoordinator coordinator = exportLifecycleCoordinator;
+            if (coordinator != null && exportInvocation != null) {
+                final Optional<String> targetName = ExportLifecycleCoordinator.sanitizeTargetName(realPick);
+                if (report.published()) {
+                    coordinator.complete(exportInvocation, true, Optional.empty(), targetName);
+                } else {
+                    final String failureKey =
+                            report.failureKey() != null ? report.failureKey() : "protected-export.failed";
+                    final String summary = report.failureDetail() != null
+                                    && !report.failureDetail().isBlank()
+                            ? failureKey + ": " + report.failureDetail()
+                            : failureKey;
+                    coordinator.complete(exportInvocation, false, Optional.of(summary), targetName);
+                }
+            }
             try {
                 reporter.accept(report);
             } catch (Throwable ignored) {

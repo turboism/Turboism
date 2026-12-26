@@ -149,6 +149,8 @@ final class KernelProtectedExportFactory {
                             effectiveLocale,
                             lifecycleSubscription);
             orchestrator.refusalReporter(vetoSurface);
+            orchestrator.exportLifecycleCoordinator(
+                    ingress.adapterAccess().editorObjectLifecycle().exportLifecycle());
             return orchestrator;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
