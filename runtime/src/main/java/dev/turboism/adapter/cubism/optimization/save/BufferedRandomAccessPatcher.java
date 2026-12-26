@@ -2,7 +2,6 @@ package dev.turboism.adapter.cubism.optimization.save;
 
 import dev.turboism.adapter.cubism.optimization.BufferedRandomAccessPatchScaffold;
 import dev.turboism.adapter.cubism.optimization.BufferedRandomAccessPatchScaffold.DelegatedMethod;
-import dev.turboism.adapter.cubism.optimization.BufferedRandomAccessPatchScaffold.FrameWriterMode;
 import dev.turboism.adapter.cubism.optimization.BufferedRandomAccessPatchScaffold.LocalLoad;
 import dev.turboism.adapter.cubism.optimization.BufferedRandomAccessPatchScaffold.PatchSpec;
 import dev.turboism.adapter.cubism.optimization.BufferedRandomAccessPatchScaffold.ReturnKind;
@@ -70,7 +69,6 @@ public final class BufferedRandomAccessPatcher {
                 RAF_FIELD,
                 BUFFERED_FIELD,
                 REQUIRED_METHODS,
-                FrameWriterMode.CLASSLOADER,
                 List.of(
                         new DelegatedMethod(
                                 METHOD_GET_RAF, DESC_GET_RAF, "flushAndGetFile", List.of(), ReturnKind.REFERENCE),
