@@ -40,7 +40,10 @@ import weakref
 from collections.abc import Callable, Generator, Iterator
 from dataclasses import fields, is_dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Generic, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, TypeVar
+
+if TYPE_CHECKING:
+    from typing import TypeGuard
 
 try:
     import fcntl as _fcntl
@@ -1071,7 +1074,7 @@ def register_generated_class(binary_name: str, cls: type[Any]) -> None:
 class SdkException(RuntimeError):
     """Base exception representing a typed host SDK failure."""
 
-    __turboism_type__ = "java.lang.Exception"
+    __turboism_type__: ClassVar[str] = "java.lang.Exception"
 
     def __init__(
         self,
@@ -1097,7 +1100,9 @@ class ScriptCancelledError(SdkException):
 
     def __init__(self, message: str = "Python script execution was cancelled.") -> None:
         super().__init__(
-            message, code="SCRIPT_CANCELLED", java_type="java.util.concurrent.CancellationException"
+            message,
+            code="SCRIPT_CANCELLED",
+            java_type="java.util.concurrent.CancellationException",
         )
 
 
@@ -1150,7 +1155,7 @@ def _invoke_value_receiver_overload(
 class SdkEnum:
     """Base class for generated SDK enum types and wire-aware enum constant tokens."""
 
-    __turboism_type__ = ""
+    __turboism_type__: ClassVar[str] = ""
 
     def __init__(self, enum_type: str, name: str) -> None:
         self.enum_type = enum_type
@@ -1274,7 +1279,7 @@ class SdkRecord:
 class SdkObject:
     """Remote proxy to a stateful Java SDK object owned by a host handle bucket."""
 
-    __turboism_type__ = "java.lang.Object"
+    __turboism_type__: ClassVar[str] = "java.lang.Object"
 
     def __init__(self, handle_id: int, connection: BridgeConnection | None = None) -> None:
         self._handle_id: int | None = int(handle_id)
@@ -1622,9 +1627,10 @@ class SdkFuture(Generic[_T]):
             if isinstance(raw_fields, dict)
             else None
         )
-        is_cancelled = code in ("FUTURE_CANCELLED", "SCRIPT_CANCELLED") or jtype.endswith(
-            "CancellationException"
-        )
+        is_cancelled = code in (
+            "FUTURE_CANCELLED",
+            "SCRIPT_CANCELLED",
+        ) or jtype.endswith("CancellationException")
         exc = _build_sdk_exception(code=code, msg=msg, jtype=jtype, fields=decoded_fields)
         self._complete_exception(exc, cancelled=is_cancelled)
 
@@ -1679,8 +1685,22 @@ def _build_sdk_exception(
     return SdkException(msg, code=code, java_type=jtype, fields=fields)
 
 
+def _is_handle_proxy_class(cls: object) -> TypeGuard[type[SdkObject]]:
+    """Return True if ``cls`` is a stateful remote handle proxy class (excluding value types)."""
+    return (
+        isinstance(cls, type)
+        and issubclass(cls, SdkObject)
+        and not issubclass(cls, (SdkEnum, SdkRecord))
+    )
+
+
+def _is_handle_proxy(obj: object) -> TypeGuard[SdkObject]:
+    """Return True if ``obj`` is a stateful remote handle proxy instance (excluding value types)."""
+    return isinstance(obj, SdkObject) and not isinstance(obj, (SdkEnum, SdkRecord))
+
+
 def _contains_uncommitted_tx_ref(val: Any) -> bool:
-    if isinstance(val, SdkObject) and not isinstance(val, SdkEnum):
+    if _is_handle_proxy(val):
         return val._is_uncommitted_tx_handle()
     if isinstance(val, (list, tuple, set)):
         return any(_contains_uncommitted_tx_ref(x) for x in val)
@@ -1824,7 +1844,7 @@ class SharedArrayView:
 
 
 def _extract_handle(obj: Any) -> int:
-    if isinstance(obj, SdkObject) and not isinstance(obj, SdkEnum):
+    if _is_handle_proxy(obj):
         if obj._handle_id is None:
             raise SdkException(
                 "Cannot extract live handle from uncommitted transaction handle before authoring_transaction exits and commits.",
@@ -1972,11 +1992,7 @@ class DeferredAuthoringTransaction:
         if not return_type:
             return None
         cls = _GENERATED_CLASSES.get(return_type)
-        target_cls = (
-            cls
-            if isinstance(cls, type) and issubclass(cls, SdkObject) and not issubclass(cls, SdkEnum)
-            else SdkObject
-        )
+        target_cls = cls if _is_handle_proxy_class(cls) else SdkObject
         pending = target_cls._create_pending(op_index, self)
         self._pending_handles.append((op_index, pending))
         return pending
@@ -2049,11 +2065,7 @@ class DeferredAuthoringTransaction:
             for op_idx, handle_obj in pending:
                 if op_idx < len(batch_values):
                     resolved = batch_values[op_idx]
-                    if (
-                        isinstance(resolved, SdkObject)
-                        and not isinstance(resolved, SdkEnum)
-                        and resolved._handle_id is not None
-                    ):
+                    if _is_handle_proxy(resolved) and resolved._handle_id is not None:
                         self._conn._transfer_handle_ownership(resolved, handle_obj)
                         batch_values[op_idx] = handle_obj
 
@@ -2504,7 +2516,7 @@ def register_event_subscribers(ctx: Any, target: Any) -> list[Any]:
         for member, event_type_name, priority, custom_topic in subscribers:
             if custom_topic is not None:
                 provider_id, event_id = custom_topic
-                if isinstance(bus, SdkObject):
+                if _is_handle_proxy(bus):
                     reg = _invoke_overload(
                         "dev.turboism.sdk.event.EventBus",
                         "subscribeCustom",
@@ -2513,7 +2525,7 @@ def register_event_subscribers(ctx: Any, target: Any) -> list[Any]:
                     )
                 else:
                     reg = bus.subscribe_custom(provider_id, event_id, priority, member)
-            elif isinstance(bus, SdkObject):
+            elif _is_handle_proxy(bus):
                 reg = _invoke_overload(
                     "dev.turboism.sdk.event.EventBus",
                     "subscribe",
@@ -2714,7 +2726,7 @@ class BridgeConnection:
         if isinstance(owner_id, str) and owner_id:
             frame["owner"] = owner_id
         ctx_obj = getattr(_THREAD_STATE, "context", None)
-        if isinstance(ctx_obj, SdkObject):
+        if _is_handle_proxy(ctx_obj):
             frame["ctx"] = ctx_obj._handle_id
         if op in ("INV", "OVL", "TXB", "FUT_CANCEL"):
             sync_cb_stack = getattr(_THREAD_STATE, "sync_callback_stack", None)
@@ -2769,7 +2781,10 @@ class BridgeConnection:
             evt.set()
 
     def invoke_method(
-        self, method_id: int, handle_id: int | dict[str, Any] | None, args: tuple[Any, ...]
+        self,
+        method_id: int,
+        handle_id: int | dict[str, Any] | None,
+        args: tuple[Any, ...],
     ) -> Any:
         """Invoke a compiled SDK method by numeric dispatch ID on the host."""
         return self.request(
@@ -2782,7 +2797,11 @@ class BridgeConnection:
         )
 
     def invoke_overload(
-        self, owner: str, member: str, handle_id: int | dict[str, Any] | None, args: tuple[Any, ...]
+        self,
+        owner: str,
+        member: str,
+        handle_id: int | dict[str, Any] | None,
+        args: tuple[Any, ...],
     ) -> Any:
         """Invoke an overloaded SDK method by owner class and Java method name on the host."""
         return self.request(
@@ -2857,7 +2876,10 @@ class BridgeConnection:
             return str(val)
         if isinstance(val, SdkEnum):
             return {"$e": val.enum_type, "v": val.name}
-        if isinstance(val, SdkObject):
+        if isinstance(val, SdkRecord) and is_dataclass(val):
+            fmap = {f.name: self.to_wire(getattr(val, f.name)) for f in fields(val)}
+            return {"$r": val.__turboism_type__, "f": fmap}
+        if _is_handle_proxy(val):
             if val._is_uncommitted_tx_handle():
                 return {"$tx_ref": val._tx_ref}
             return {"$h": val._handle_id, "$t": val.__turboism_type__}
@@ -2874,9 +2896,6 @@ class BridgeConnection:
             if isinstance(val, SdkException):
                 err_env["code"] = val._error_code
             return err_env
-        if isinstance(val, SdkRecord) and is_dataclass(val):
-            fmap = {f.name: self.to_wire(getattr(val, f.name)) for f in fields(val)}
-            return {"$r": val.__turboism_type__, "f": fmap}
         if isinstance(val, type) and hasattr(val, "__turboism_type__"):
             return {"$cls": val.__turboism_type__}
         if _np is not None and isinstance(val, _np.ndarray):
@@ -2991,11 +3010,7 @@ class BridgeConnection:
                     if existing is not None:
                         return existing
                     cls = _GENERATED_CLASSES.get(tname)
-                    if (
-                        isinstance(cls, type)
-                        and issubclass(cls, SdkObject)
-                        and not issubclass(cls, SdkEnum)
-                    ):
+                    if _is_handle_proxy_class(cls):
                         obj = cls.__new__(cls)
                         SdkObject.__init__(obj, hid, self)
                     else:
@@ -3142,7 +3157,12 @@ class BridgeConnection:
         if target is None:
             if not one_way and req_id is not None:
                 self.send_frame(
-                    {"t": "CBR", "id": req_id, "ok": False, "msg": f"Unknown callback {cb_id}"}
+                    {
+                        "t": "CBR",
+                        "id": req_id,
+                        "ok": False,
+                        "msg": f"Unknown callback {cb_id}",
+                    }
                 )
             return
         fn: Callable[..., Any] | None
@@ -3219,7 +3239,12 @@ class BridgeConnection:
         except Exception as exc:  # noqa: BLE001
             if not one_way and req_id is not None:
                 self.send_frame(
-                    {"t": "CBR", "id": req_id, "ok": False, "msg": f"{type(exc).__name__}: {exc}"}
+                    {
+                        "t": "CBR",
+                        "id": req_id,
+                        "ok": False,
+                        "msg": f"{type(exc).__name__}: {exc}",
+                    }
                 )
             else:
                 elapsed_ns = time.perf_counter_ns() - started_ns
@@ -3284,7 +3309,9 @@ class BridgeConnection:
 # ---------------------------------------------------------------------------
 
 
-def _connect_endpoint(endpoint: str) -> tuple[io.BufferedReader, io.BufferedWriter, Any]:
+def _connect_endpoint(
+    endpoint: str,
+) -> tuple[io.BufferedReader, io.BufferedWriter, Any]:
     if endpoint.startswith("unix://"):
         sock_path = endpoint[len("unix://") :]
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -3471,7 +3498,12 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                 if err_buf.getvalue():
                     combined_out = (combined_out + "\n" + err_buf.getvalue()).lstrip("\n")
                 conn.send_frame(
-                    {"t": "DONE", "execId": exec_id, "ok": True, "out": combined_out[:262144]}
+                    {
+                        "t": "DONE",
+                        "execId": exec_id,
+                        "ok": True,
+                        "out": combined_out[:262144],
+                    }
                 )
             except ScriptCancelledError as cancelled:
                 combined_out = (out_buf.getvalue() + "\n" + err_buf.getvalue()).strip()
@@ -3611,7 +3643,10 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     owner_id = str(frame.get("owner") or "") or None
                     ctx_handle = int(frame["ctx"])
                     ctx_obj = conn.from_wire(
-                        {"$h": ctx_handle, "$t": "dev.turboism.sdk.plugin.PluginContext"}
+                        {
+                            "$h": ctx_handle,
+                            "$t": "dev.turboism.sdk.plugin.PluginContext",
+                        }
                     )
                     _THREAD_STATE.context = ctx_obj
                     _THREAD_STATE.owner_id = owner_id
