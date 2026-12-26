@@ -78,10 +78,20 @@
 
 | API | 種別 | バージョン |
 |---|---|---|
+| `dev.turboism.sdk.cubism.CubismFacade#externalAppLink()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.command.EditorCreateYureRequest#EditorCreateYureRequest()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.command.EditorDisplayMultiPasteShapeDialogRequest#EditorDisplayMultiPasteShapeDialogRequest()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.command.EditorParamControllerDisplaySettingsRequest#EditorParamControllerDisplaySettingsRequest()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.command.EditorParameterGroupSettingRequest#EditorParameterGroupSettingRequest()` | method | 5.1.02–5.3.05 |
+| `dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent#ExternalAppLinkStateChangedEvent()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.externalapp.ExternalAppAuthState#ExternalAppAuthState()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.externalapp.ExternalAppAuthorizedClient#ExternalAppAuthorizedClient()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.externalapp.ExternalAppLinkConfig#ExternalAppLinkConfig()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.externalapp.ExternalAppLinkStatus#ExternalAppLinkStatus()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult#ExternalAppOperationResult()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.externalapp.ExternalAppSessionSummary#ExternalAppSessionSummary()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.externalapp.Status` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Alias` | type | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AliasAuthoringSnapshot#AliasAuthoringSnapshot()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AliasId#AliasId()` | method | 5.3.00–5.3.05 |

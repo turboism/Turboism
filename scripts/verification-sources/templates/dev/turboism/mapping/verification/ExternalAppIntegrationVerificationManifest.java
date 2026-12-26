@@ -219,10 +219,26 @@ public final class ExternalAppIntegrationVerificationManifest {
             "cubism.editor-command.external-app.auth-entry-origin",
             "cubism.editor-command.external-app.session-origin");
 
+    /**
+     * Returns the full set of verified selector aliases for the given reviewed Cubism version.
+     *
+     * @param cubismVersion reviewed Cubism version string (for example {@code 5.1.00} or {@code 5.2.03})
+     * @return immutable set of all verified aliases in the record for that version
+     */
+    public static Set<String> requiredAliasesForVersion(final String cubismVersion) {
+        final java.util.HashSet<String> aliases = new java.util.HashSet<>(LINK_SERVICE_COMMON_ALIASES);
+        if (CUBISM_VERSION_5_1_00.equals(cubismVersion) || CUBISM_VERSION_5_1_01.equals(cubismVersion)) {
+            aliases.addAll(AUTH_V1_ALIASES);
+        } else {
+            aliases.addAll(AUTH_V2_ALIASES);
+        }
+        return Set.copyOf(aliases);
+    }
+
     static PinnedVerifiedResolverWorkflow.Manifest forArtifact(final HostArtifactDigest artifact) {
         final ReviewedSliceRecord record =
                 ReviewedSliceRecord.requireReviewed(RECORDS, artifact, "external-app-integration");
-        return record.toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, REQUIRED_ALIASES);
+        return record.toManifest(ADAPTER_SLICE_ID, CAPABILITY_IDS, requiredAliasesForVersion(record.cubismVersion()));
     }
 
     /**

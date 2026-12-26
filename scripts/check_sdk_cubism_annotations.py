@@ -127,6 +127,18 @@ SDK_FAMILY_BOUNDARIES: tuple[tuple[str, tuple[str, ...]], ...] = (
         "dev.turboism.sdk.cubism.model.ModelObjectCreateRequest#ArtPath",
         ("cubism.editor-model.art-path-inspector.write",),
     ),
+    (
+        "dev.turboism.sdk.cubism.externalapp.",
+        ("cubism.integration.external-app.command",),
+    ),
+    (
+        "dev.turboism.sdk.cubism.CubismFacade#externalAppLink",
+        ("cubism.integration.external-app.command",),
+    ),
+    (
+        "dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent",
+        ("cubism.integration.external-app.command",),
+    ),
 )
 
 ANNOTATION = re.compile(r"@(?:dev\.turboism\.sdk\.)?CubismEditor\b")
