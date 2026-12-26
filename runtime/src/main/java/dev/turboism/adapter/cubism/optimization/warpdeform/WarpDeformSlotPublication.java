@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.util.Map;
 import java.util.Properties;
@@ -21,7 +22,7 @@ final class WarpDeformSlotPublication {
      * @return the {@link Properties} instance that received the slots
      */
     static Properties publish(final Map<String, Object> slots, final String slotPrefix) {
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         synchronized (properties) {
             for (final String key : slots.keySet()) {
                 if (properties.containsKey(key)) {

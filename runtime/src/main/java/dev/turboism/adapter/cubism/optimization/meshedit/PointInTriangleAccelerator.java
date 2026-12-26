@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -50,32 +51,25 @@ public final class PointInTriangleAccelerator {
     private static final WeakIdentityMap<int[], AtomicLong> MANAGED_INDICES_EPOCH = new WeakIdentityMap<>();
     private static final AtomicInteger FINGERPRINT_SCAN_COUNT = new AtomicInteger();
 
-    private static final ClassValue<VectorAccess> VECTOR_ACCESS = new ClassValue<>() {
-        @Override
-        protected VectorAccess computeValue(final Class<?> type) {
-            return VectorAccess.resolve(type);
-        }
-    };
-    private static final ClassValue<MethodHandle> DOUBLE_RESULT_CTOR = new ClassValue<>() {
-        @Override
-        protected MethodHandle computeValue(final Class<?> hostClass) {
-            return resolveResultCtor(
-                    hostClass.getClassLoader(),
-                    POINT_IN_TRIANGLE_D_CLASS,
-                    MethodType.methodType(
-                            void.class, int.class, double.class, int.class, double.class, int.class, double.class));
-        }
-    };
-    private static final ClassValue<MethodHandle> FLOAT_RESULT_CTOR = new ClassValue<>() {
-        @Override
-        protected MethodHandle computeValue(final Class<?> hostClass) {
-            return resolveResultCtor(
-                    hostClass.getClassLoader(),
-                    POINT_IN_TRIANGLE_CLASS,
-                    MethodType.methodType(
-                            void.class, int.class, float.class, int.class, float.class, int.class, float.class));
-        }
-    };
+    private static final ReflectCaches.PerClassCache<VectorAccess> VECTOR_ACCESS = ReflectCaches.perClass(type -> {
+        return VectorAccess.resolve(type);
+    });
+    private static final ReflectCaches.PerClassCache<MethodHandle> DOUBLE_RESULT_CTOR =
+            ReflectCaches.perClass(hostClass -> {
+                return resolveResultCtor(
+                        hostClass.getClassLoader(),
+                        POINT_IN_TRIANGLE_D_CLASS,
+                        MethodType.methodType(
+                                void.class, int.class, double.class, int.class, double.class, int.class, double.class));
+            });
+    private static final ReflectCaches.PerClassCache<MethodHandle> FLOAT_RESULT_CTOR =
+            ReflectCaches.perClass(hostClass -> {
+                return resolveResultCtor(
+                        hostClass.getClassLoader(),
+                        POINT_IN_TRIANGLE_CLASS,
+                        MethodType.methodType(
+                                void.class, int.class, float.class, int.class, float.class, int.class, float.class));
+            });
 
     private static final ThreadLocal<GridCacheEntry[]> GRID_CACHE =
             ThreadLocal.withInitial(() -> new GridCacheEntry[THREAD_CACHE_SLOTS]);

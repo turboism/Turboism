@@ -21,6 +21,7 @@ import dev.turboism.config.optimization.OptimizationCatalog;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -97,9 +98,11 @@ final class DeclarativeHooks {
                     .withPreference(NativeOptimizationPolicy::textureUploadPreparationEnabled),
             DeclarativeHook.verified(
                             OptimizationCatalog.WARP_POSITION_PROJECTION, VerifiedWarpPositionProjectionInstaller::new)
-                    .withPreference(NativeOptimizationPolicy::warpPositionProjectionEnabled),
+                    .withPreference(NativeOptimizationPolicy::warpPositionProjectionEnabled)
+                    .withPrecapture(VerifiedWarpPositionProjectionInstaller::precaptureTargets),
             DeclarativeHook.verified(OptimizationCatalog.MODEL_UPDATE_SKIP, VerifiedModelUpdateSkipInstaller::new)
-                    .withPreference(NativeOptimizationPolicy::modelUpdateSkipEnabled),
+                    .withPreference(NativeOptimizationPolicy::modelUpdateSkipEnabled)
+                    .withPrecapture(VerifiedModelUpdateSkipInstaller::precaptureTargets),
             DeclarativeHook.of(OptimizationCatalog.MODEL_INSTANCE_COALESCE, (environment, reporter) -> {
                         final InstallContext context = InstallContext.of(environment);
                         if (!VerifiedModelInstanceCoalesceInstaller.admitted(
@@ -114,9 +117,11 @@ final class DeclarativeHooks {
                                 + " stats=" + installer.snapshot());
                         return Outcome.installed(installer);
                     })
-                    .withPreference(NativeOptimizationPolicy::modelInstanceCoalesceEnabled),
+                    .withPreference(NativeOptimizationPolicy::modelInstanceCoalesceEnabled)
+                    .withPrecapture(VerifiedModelInstanceCoalesceInstaller::precaptureTargets),
             DeclarativeHook.verified(OptimizationCatalog.INCREMENTAL_UPDATE, VerifiedIncrementalUpdateInstaller::new)
-                    .withPreference(NativeOptimizationPolicy::incrementalUpdateEnabled),
+                    .withPreference(NativeOptimizationPolicy::incrementalUpdateEnabled)
+                    .withPrecapture(VerifiedIncrementalUpdateInstaller::precaptureTargets),
             DeclarativeHook.of(OptimizationCatalog.GL_GET_ERROR_ELISION, (environment, reporter) -> {
                 final InstallContext context = InstallContext.of(environment);
                 final VerifiedGlGetErrorElisionInstaller installer = new VerifiedGlGetErrorElisionInstaller(
@@ -161,7 +166,10 @@ final class DeclarativeHooks {
                             })
                     .withPreference(NativeOptimizationPolicy.validated(
                             SkippedFrameUploadElisionTransformer.ENABLE_PROPERTY,
-                            NativeOptimizationPolicy::uploadElisionEnabled)),
+                            NativeOptimizationPolicy::uploadElisionEnabled))
+                    .withValidatedPrecapture(
+                            SkippedFrameUploadElisionTransformer.ENABLE_PROPERTY,
+                            VerifiedSkippedFrameUploadElisionInstaller::precaptureTargets),
             DeclarativeHook.of(
                             OptimizationCatalog.UPLOAD_ELISION,
                             OptimizationCatalog.UPLOAD_ELISION.protocols().get(LINE_RENDERER_PROTOCOL),
@@ -205,7 +213,10 @@ final class DeclarativeHooks {
                     })
                     .withPreference(NativeOptimizationPolicy.validated(
                             NativeOptimizationPolicy.MESH_SETUP_ELISION_OVERRIDE,
-                            NativeOptimizationPolicy::meshSetupElisionEnabled)),
+                            NativeOptimizationPolicy::meshSetupElisionEnabled))
+                    .withValidatedPrecapture(
+                            NativeOptimizationPolicy.MESH_SETUP_ELISION_OVERRIDE,
+                            VerifiedSkippedFrameMeshSetupElisionInstaller::precaptureTargets),
             DeclarativeHook.of(OptimizationCatalog.INPUT_PATH_ELISION, (environment, reporter) -> {
                         final boolean validation =
                                 NativeOptimizationPolicy.validationMode(InputPathElisionTransformer.ENABLE_PROPERTY);
@@ -227,21 +238,26 @@ final class DeclarativeHooks {
                     })
                     .withPreference(NativeOptimizationPolicy.validated(
                             InputPathElisionTransformer.ENABLE_PROPERTY,
-                            NativeOptimizationPolicy::inputPathElisionEnabled)),
+                            NativeOptimizationPolicy::inputPathElisionEnabled))
+                    .withValidatedPrecapture(
+                            InputPathElisionTransformer.ENABLE_PROPERTY,
+                            VerifiedInputPathElisionInstaller::precaptureTargets),
             DeclarativeHook.of(OptimizationCatalog.CANVAS_COMPOSITE_ELISION, (environment, reporter) -> {
-                final InstallContext context = InstallContext.of(environment);
-                final VerifiedCanvasCompositeElisionInstaller installer = new VerifiedCanvasCompositeElisionInstaller(
-                        context.instrumentation(), context.artifact(), context.hostLoader());
-                installer.install();
-                reporter.infoAfterWeave(() -> "elision=ACTIVE sites=" + installer.sites()
-                        + " targets=" + CanvasCompositeElisionTarget.PAINT_OWNER + '.'
-                        + CanvasCompositeElisionTarget.PAINT_METHOD
-                        + CanvasCompositeElisionTarget.PAINT_DESCRIPTOR
-                        + '+' + CanvasCompositeElisionTarget.FILL_OWNER + '.'
-                        + CanvasCompositeElisionTarget.FILL_METHOD
-                        + CanvasCompositeElisionTarget.FILL_DESCRIPTOR);
-                return Outcome.installed(installer);
-            }),
+                        final InstallContext context = InstallContext.of(environment);
+                        final VerifiedCanvasCompositeElisionInstaller installer =
+                                new VerifiedCanvasCompositeElisionInstaller(
+                                        context.instrumentation(), context.artifact(), context.hostLoader());
+                        installer.install();
+                        reporter.infoAfterWeave(() -> "elision=ACTIVE sites=" + installer.sites()
+                                + " targets=" + CanvasCompositeElisionTarget.PAINT_OWNER + '.'
+                                + CanvasCompositeElisionTarget.PAINT_METHOD
+                                + CanvasCompositeElisionTarget.PAINT_DESCRIPTOR
+                                + '+' + CanvasCompositeElisionTarget.FILL_OWNER + '.'
+                                + CanvasCompositeElisionTarget.FILL_METHOD
+                                + CanvasCompositeElisionTarget.FILL_DESCRIPTOR);
+                        return Outcome.installed(installer);
+                    })
+                    .withPrecapture(VerifiedCanvasCompositeElisionInstaller::precaptureTargets),
             DeclarativeHook.of(OptimizationCatalog.UNIFORM_LOCATION_CACHE, (environment, reporter) -> {
                         final InstallContext context = InstallContext.of(environment);
                         if (!VerifiedUniformLocationInstaller.admitted(
@@ -267,7 +283,8 @@ final class DeclarativeHooks {
                             }
                         });
                     })
-                    .withPreference(NativeOptimizationPolicy::uniformLocationCacheEnabled),
+                    .withPreference(NativeOptimizationPolicy::uniformLocationCacheEnabled)
+                    .withPrecapture(VerifiedUniformLocationInstaller::precaptureTargets),
             DeclarativeHook.of(OptimizationCatalog.MESA_GL_THREAD, (environment, reporter) -> {
                         final boolean seamPublished = NativeOptimizationPolicy.uniformSeamPublished();
                         if (seamPublished) {
@@ -301,7 +318,8 @@ final class DeclarativeHooks {
                     })
                     .withPreference(NativeOptimizationPolicy::mesaGlThreadEnabled)
                     .withPreferenceRefusalDetail(
-                            "deferred=INACTIVE installation=NOT_ADMITTED reason=preference-disabled"),
+                            "deferred=INACTIVE installation=NOT_ADMITTED reason=preference-disabled")
+                    .withPrecapture(VerifiedDeferredGlErrorCheckInstaller::precaptureTargets),
             DeclarativeHook.of(OptimizationCatalog.REDUNDANT_STATE_ELISION, (environment, reporter) -> {
                 final InstallContext context = InstallContext.of(environment);
                 final VerifiedRedundantStateElisionInstaller installer = new VerifiedRedundantStateElisionInstaller(
@@ -338,7 +356,8 @@ final class DeclarativeHooks {
                             }
                         });
                     })
-                    .withPreference(NativeOptimizationPolicy::matrixScratchEnabled),
+                    .withPreference(NativeOptimizationPolicy::matrixScratchEnabled)
+                    .withPrecapture(VerifiedMatrixScratchInstaller::precaptureTargets),
             DeclarativeHook.verified(OptimizationCatalog.REINIT_PAIR_ELISION, VerifiedReinitPairElisionInstaller::new)
                     .withPreference(NativeOptimizationPolicy::reinitPairElisionEnabled),
             DeclarativeHook.of(OptimizationCatalog.CLIP_MASK_PROBE, (environment, reporter) -> {
@@ -596,13 +615,17 @@ final class DeclarativeHooks {
      * @param preference the launch gate, resolved by {@link NativeOptimizationPolicy}
      * @param preferenceRefusalDetail the evidence line the entry reports when its preference is off
      * @param installation the install step, which owns the entry's own admission gate
+     * @param precaptureGate side-effect-free launch gate evaluated before phase pre-capture
+     * @param precapture supplies reviewed verification classes to warm {@link LoadedBytesCache}
      */
     record DeclarativeHook(
             String reportId,
             String hookId,
             Predicate<HookEnvironment> preference,
             String preferenceRefusalDetail,
-            Installation installation) {
+            Installation installation,
+            Predicate<HookEnvironment> precaptureGate,
+            Function<HookEnvironment, Collection<Class<?>>> precapture) {
 
         /** Prefix every manifest token carries, so a token is visibly a declarative entry. */
         static final String TOKEN_PREFIX = "verified-";
@@ -697,12 +720,16 @@ final class DeclarativeHooks {
                 throw new IllegalArgumentException("declarative hook " + protocol + " exposes " + hookId
                         + " that its catalogue row does not declare");
             }
+            final Predicate<HookEnvironment> defaultGate =
+                    environment -> environment.plan().admitted(optimization);
             return new DeclarativeHook(
                     protocol,
                     hookId,
-                    environment -> environment.plan().admitted(optimization),
+                    defaultGate,
                     DEFAULT_REFUSAL_DETAIL,
-                    installation);
+                    installation,
+                    defaultGate,
+                    environment -> List.of());
         }
 
         /**
@@ -743,7 +770,8 @@ final class DeclarativeHooks {
          * @return this entry with the supplied gate
          */
         DeclarativeHook withPreference(final Predicate<HookEnvironment> preference) {
-            return new DeclarativeHook(reportId, hookId, preference, preferenceRefusalDetail, installation);
+            return new DeclarativeHook(
+                    reportId, hookId, preference, preferenceRefusalDetail, installation, precaptureGate, precapture);
         }
 
         /**
@@ -753,7 +781,40 @@ final class DeclarativeHooks {
          * @return this entry with the supplied refusal detail
          */
         DeclarativeHook withPreferenceRefusalDetail(final String detail) {
-            return new DeclarativeHook(reportId, hookId, preference, detail, installation);
+            return new DeclarativeHook(reportId, hookId, preference, detail, installation, precaptureGate, precapture);
+        }
+
+        /**
+         * Declares the read-only verification classes this entry wants pre-captured before the
+         * phase binds concurrently.
+         *
+         * @param precapture supplies verification target classes without mutating bridge state
+         * @return this entry with the supplied pre-capture target supplier
+         */
+        DeclarativeHook withPrecapture(final Function<HookEnvironment, Collection<Class<?>>> precapture) {
+            return new DeclarativeHook(
+                    reportId, hookId, preference, preferenceRefusalDetail, installation, precaptureGate, precapture);
+        }
+
+        /**
+         * Declares the read-only verification classes for a validation-mode-capable entry.
+         *
+         * @param validationProperty system property that enables validation mode for this hook
+         * @param precapture supplies verification target classes without mutating bridge state
+         * @return this entry with a validation-aware read-only pre-capture gate and target supplier
+         */
+        DeclarativeHook withValidatedPrecapture(
+                final String validationProperty, final Function<HookEnvironment, Collection<Class<?>>> precapture) {
+            final Predicate<HookEnvironment> baseGate = precaptureGate;
+            return new DeclarativeHook(
+                    reportId,
+                    hookId,
+                    preference,
+                    preferenceRefusalDetail,
+                    installation,
+                    environment ->
+                            NativeOptimizationPolicy.validationMode(validationProperty) || baseGate.test(environment),
+                    precapture);
         }
 
         /**

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.38
+version: 0.68.39
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.38` |
+| 版本 | `0.68.39` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
 | 公开目录 | 136 个工具 · 23 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
@@ -377,6 +377,10 @@ url = "http://127.0.0.1:43123/mcp"
 | 资源返回权限被拒绝 | 检查插件描述符授权以及上文命名的特定运行时权限。 |
 
 ## 更新日志
+
+### 0.68.39
+
+- 扩展 `turboism.parameter_controller.read` 与 `turboism.parameter_controller.write`，支持全部四种评估模式（`SINGLE_POINT_POSITION`、`DIRECTION`、`AIM`、`AREA_POSITION`）、接触钳制标志（`enablePreStartContact`、`enablePostEndContact`）、跨轨道 `targetTrackGuid`、标记 `pointColor` 以及 Cubism 5.3+ 的 `selectLock`。
 
 ### 0.68.38
 

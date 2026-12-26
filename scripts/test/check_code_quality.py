@@ -182,8 +182,25 @@ ALL_RULES = (
     "startup-dialogs",
     "no-timers",
     "host-mapping-externalization",
+    "adapter-reflection-guardrail",
     "python-runtime-docstrings",
     "validation-catalog",
+)
+
+ADAPTER_CUBISM_ROOT = "runtime/src/main/java/dev/turboism/adapter/cubism"
+ADAPTER_REFLECTION_GUARDRAIL_ALLOWLIST_PATH = (
+    "scripts/test/adapter-reflection-guardrail-allowlist.json"
+)
+ADAPTER_DIRECT_REFLECTION_PATTERN = re.compile(
+    r"\.\s*(getDeclaredMethod|getDeclaredField|getMethod|getField|getDeclaredConstructor|getConstructor)\s*\("
+)
+ADAPTER_CLASS_VALUE_PATTERN = re.compile(r"\bClassValue\b")
+ADAPTER_SYS_PROPERTIES_PATTERN = re.compile(r"\bSystem\.getProperties\s*\(")
+ADAPTER_CUSTOM_CLASSLOADER_PATTERN = re.compile(r"\bextends\s+ClassLoader\b")
+ADAPTER_WEAK_REFLECTION_CACHE_PATTERN = re.compile(
+    r"Map\s*<\s*ClassLoader\b[^>]*SoftReference"
+    r"|Map\s*<\s*ClassLoader\b[^>]*(?:Handles|Bridge|Api|Resolved|Binding|Method|Field|Constructor)[^>]*>[^;]*WeakHashMap"
+    r"|Map\s*<\s*Class\s*<[^>]*>[^>]*>[^;]*WeakHashMap"
 )
 
 PYTHON_RUNTIME_PATH = "scripts/python_sdk_template/_runtime.py"
@@ -366,7 +383,7 @@ JAVADOC_RUNTIME_MEMBER_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
     "update": 45,
     "config": 110,
     "mapping": 227,
-    "kernel": 14,
+    "kernel": 13,
     "runtime": 0,
     "script": 0,
     "other": 91,
@@ -380,7 +397,7 @@ JAVADOC_RUNTIME_TAG_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
     "update": 182,
     "config": 96,
     "mapping": 75,
-    "kernel": 88,
+    "kernel": 87,
     "runtime": 0,
     "script": 0,
     "other": 99,
@@ -1238,6 +1255,107 @@ def check_host_mapping_externalization(root: Path) -> list[str]:
     return sorted(failures)
 
 
+def _load_adapter_reflection_allowlist(root: Path) -> dict[str, dict]:
+    allowlist_file = root / ADAPTER_REFLECTION_GUARDRAIL_ALLOWLIST_PATH
+    if not allowlist_file.is_file():
+        return {}
+    try:
+        payload = json.loads(allowlist_file.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise QualityToolError(
+            f"failed to parse {ADAPTER_REFLECTION_GUARDRAIL_ALLOWLIST_PATH}: {error}"
+        ) from error
+    entries = payload.get("entries", {})
+    if not isinstance(entries, dict):
+        raise QualityToolError(
+            f"{ADAPTER_REFLECTION_GUARDRAIL_ALLOWLIST_PATH} must contain a JSON object 'entries'"
+        )
+    return entries
+
+
+def _find_adapter_reflection_violations(code: str) -> list[tuple[int, str]]:
+    """Return (1-based line, violation detail) for banned reflection/slot/loader patterns."""
+    hits: list[tuple[int, str]] = []
+    checks = (
+        (
+            ADAPTER_DIRECT_REFLECTION_PATTERN,
+            lambda m: (
+                f"direct reflection call '.{m.group(1)}(...)' (use dev.turboism.core.reflect.ReflectAccess or ReflectHandles)"
+            ),
+        ),
+        (
+            ADAPTER_CLASS_VALUE_PATTERN,
+            lambda m: (
+                "hand-rolled ClassValue cache (use dev.turboism.core.reflect.ReflectCaches.perClass)"
+            ),
+        ),
+        (
+            ADAPTER_WEAK_REFLECTION_CACHE_PATTERN,
+            lambda m: (
+                "hand-rolled WeakHashMap reflection cache (use dev.turboism.core.reflect.ReflectCaches.perClassLoader)"
+            ),
+        ),
+        (
+            ADAPTER_SYS_PROPERTIES_PATTERN,
+            lambda m: (
+                "direct System.getProperties() slot access (use dev.turboism.core.reflect.HostSlotRegistry)"
+            ),
+        ),
+        (
+            ADAPTER_CUSTOM_CLASSLOADER_PATTERN,
+            lambda m: (
+                "private extends ClassLoader subclass (use dev.turboism.core.reflect.HostAccessorFactory)"
+            ),
+        ),
+    )
+    for pattern, describe in checks:
+        for match in pattern.finditer(code):
+            line = code.count("\n", 0, match.start()) + 1
+            hits.append((line, describe(match)))
+    hits.sort(key=lambda item: (item[0], item[1]))
+    return hits
+
+
+def check_adapter_reflection_guardrail(root: Path) -> list[str]:
+    """Fail closed if adapter/cubism production sources bypass dev.turboism.core.reflect."""
+    allowlist = _load_adapter_reflection_allowlist(root)
+    candidates = java_sources(root, ADAPTER_CUBISM_ROOT)
+
+    matched_allowlisted: set[str] = set()
+    failures: list[str] = []
+    for source in sorted(set(candidates)):
+        relative_path = source.relative_to(root).as_posix()
+        code = _strip_java_comments_and_strings(source.read_text(encoding="utf-8"))
+        hits = _find_adapter_reflection_violations(code)
+        if not hits:
+            continue
+        if relative_path in allowlist:
+            matched_allowlisted.add(relative_path)
+            max_occurrences = allowlist[relative_path].get("maxOccurrences")
+            if isinstance(max_occurrences, int):
+                if len(hits) > max_occurrences:
+                    failures.append(
+                        f"adapter-reflection-guardrail violation count ({len(hits)}) exceeds "
+                        f"allowlisted maxOccurrences ({max_occurrences}) in {relative_path}"
+                    )
+                elif len(hits) < max_occurrences:
+                    failures.append(
+                        f"stale adapter-reflection-guardrail allowlist maxOccurrences in "
+                        f"{ADAPTER_REFLECTION_GUARDRAIL_ALLOWLIST_PATH}: {relative_path} has "
+                        f"{len(hits)} occurrence(s), lower maxOccurrences from {max_occurrences}"
+                    )
+            continue
+        line, detail = hits[0]
+        failures.append(f"adapter reflection guardrail: {detail}: {relative_path}:{line}")
+
+    for rel_path in sorted(set(allowlist) - matched_allowlisted):
+        failures.append(
+            f"stale adapter-reflection-guardrail allowlist entry (remove from "
+            f"{ADAPTER_REFLECTION_GUARDRAIL_ALLOWLIST_PATH}): {rel_path}"
+        )
+    return sorted(failures)
+
+
 def _javadoc_module_for_finding(finding: str) -> str:
     """Classify a formatted Javadoc finding into its owning module ratchet bucket."""
     path_part = finding.rsplit(": ", 1)[-1]
@@ -1402,6 +1520,7 @@ CHECKS = {
     "startup-dialogs": check_startup_dialogs,
     "no-timers": check_no_timers,
     "host-mapping-externalization": check_host_mapping_externalization,
+    "adapter-reflection-guardrail": check_adapter_reflection_guardrail,
     "python-runtime-docstrings": check_python_runtime_docstrings,
     "validation-catalog": check_validation_catalog,
 }

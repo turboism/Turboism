@@ -4617,6 +4617,14 @@
                 "return_annotation": "_sdk_cubism_expressionpose.NativeExpressionPoseService"
               }
             ],
+            "external_app_link": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_externalapp.ExternalAppLinkService"
+              }
+            ],
             "has_active_animation": [
               {
                 "is_async": false,
@@ -4697,6 +4705,14 @@
                 "return_annotation": "_sdk_cubism_motionsync.MotionSyncService"
               }
             ],
+            "ow_diagnostics": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_owdiagnostics.OwDiagnosticsService"
+              }
+            ],
             "ow_hit_areas": [
               {
                 "is_async": false,
@@ -4719,6 +4735,22 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "_sdk_cubism_owmotion.OwMotionService"
+              }
+            ],
+            "ow_preview": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_owpreview.OwPreviewService"
+              }
+            ],
+            "ow_project": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_owproject.OwProjectService"
               }
             ],
             "ow_user_data": [
@@ -5829,6 +5861,7 @@
         "event",
         "export",
         "expressionpose",
+        "externalapp",
         "filechooser",
         "guide",
         "history",
@@ -5839,9 +5872,12 @@
         "model",
         "modeling",
         "motionsync",
+        "owdiagnostics",
         "owhitarea",
         "owmodelsettings",
         "owmotion",
+        "owpreview",
+        "owproject",
         "owuserdata",
         "physics",
         "preview",
@@ -19441,6 +19477,31 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "ExternalAppLinkStateChangedEvent": {
+          "bases": [
+            "SdkRecord",
+            "TurboismEvent"
+          ],
+          "fields": {
+            "active_sessions": {
+              "annotation": "list[_sdk_cubism_externalapp.ExternalAppSessionSummary]",
+              "has_default": true,
+              "order": 1
+            },
+            "occurred_at": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            },
+            "status": {
+              "annotation": "_sdk_cubism_externalapp.ExternalAppLinkStatus",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "HistoryLifecycleEvent": {
           "bases": [
             "TurboismEvent"
@@ -21663,6 +21724,7 @@
         "EditorClipboardLifecycleEvent",
         "EditorExitEvent",
         "EditorStartupEvent",
+        "ExternalAppLinkStateChangedEvent",
         "HistoryLifecycleEvent",
         "Kind",
         "ModelUpdateEvent",
@@ -24237,10 +24299,20 @@
               "has_default": true,
               "order": 0
             },
+            "dirty": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 9
+            },
             "expression_count": {
               "annotation": "int",
               "has_default": true,
               "order": 6
+            },
+            "model3_json_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 8
             },
             "open": {
               "annotation": "bool",
@@ -24335,6 +24407,513 @@
         "SdkObject",
         "SdkRecord",
         "ViewerWindowState"
+      ],
+      "functions": {}
+    },
+    "turboism.cubism.externalapp": {
+      "classes": {
+        "ExternalAppAuthState": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "authorized": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "available": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "known": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "message": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "message"
+                  }
+                ],
+                "return_annotation": "ExternalAppAuthState"
+              }
+            ]
+          }
+        },
+        "ExternalAppAuthorizedClient": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "authorized": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3
+            },
+            "client_token": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "last_access_epoch_millis": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5
+            },
+            "masked_token": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "origin": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "unauthorized": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "mask_token": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "token"
+                  }
+                ],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "ExternalAppLinkConfig": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "MAX_PORT": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 3
+            },
+            "MIN_PORT": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 2
+            },
+            "allow_remote_connections": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "port": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ExternalAppLinkService": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "active_sessions": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[ExternalAppSessionSummary]"
+              }
+            ],
+            "clear_old_auth": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ExternalAppOperationResult"
+              }
+            ],
+            "get_auth": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "client_token"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "origin"
+                  }
+                ],
+                "return_annotation": "ExternalAppAuthState"
+              }
+            ],
+            "is_available": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "list_authorized_clients": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[ExternalAppAuthorizedClient]"
+              }
+            ],
+            "reset_auth": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ExternalAppOperationResult"
+              }
+            ],
+            "restart": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ExternalAppLinkConfig",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "config"
+                  }
+                ],
+                "return_annotation": "ExternalAppOperationResult"
+              }
+            ],
+            "revoke_auth": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "client_token"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "origin"
+                  }
+                ],
+                "return_annotation": "ExternalAppOperationResult"
+              }
+            ],
+            "save_auth": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ExternalAppOperationResult"
+              }
+            ],
+            "set_auth": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "client_token"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "origin"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "authorized"
+                  }
+                ],
+                "return_annotation": "ExternalAppOperationResult"
+              }
+            ],
+            "start": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ExternalAppLinkConfig",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "config"
+                  }
+                ],
+                "return_annotation": "ExternalAppOperationResult"
+              }
+            ],
+            "status": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ExternalAppLinkStatus"
+              }
+            ],
+            "stop": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ExternalAppOperationResult"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "ExternalAppLinkService"
+              }
+            ]
+          }
+        },
+        "ExternalAppLinkStatus": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "active_session_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4
+            },
+            "allow_remote_connections": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3
+            },
+            "available": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "connected": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "host_version": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 5
+            },
+            "port": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "ExternalAppLinkStatus"
+              }
+            ]
+          }
+        },
+        "ExternalAppOperationResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "message": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "snapshot": {
+              "annotation": "ExternalAppLinkStatus",
+              "has_default": true,
+              "order": 2
+            },
+            "status": {
+              "annotation": "ExternalAppOperationResult.Status",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "succeeded": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "message"
+                  }
+                ],
+                "return_annotation": "ExternalAppOperationResult"
+              }
+            ]
+          }
+        },
+        "ExternalAppOperationResult.Status": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ALREADY_CONNECTED": {
+              "annotation": "ExternalAppOperationResult.Status",
+              "has_default": false,
+              "order": 1
+            },
+            "FAILED": {
+              "annotation": "ExternalAppOperationResult.Status",
+              "has_default": false,
+              "order": 5
+            },
+            "NOT_CONNECTED": {
+              "annotation": "ExternalAppOperationResult.Status",
+              "has_default": false,
+              "order": 2
+            },
+            "OK": {
+              "annotation": "ExternalAppOperationResult.Status",
+              "has_default": false,
+              "order": 0
+            },
+            "UNAVAILABLE": {
+              "annotation": "ExternalAppOperationResult.Status",
+              "has_default": false,
+              "order": 3
+            },
+            "UNSUPPORTED_VERSION": {
+              "annotation": "ExternalAppOperationResult.Status",
+              "has_default": false,
+              "order": 4
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "ExternalAppSessionSummary": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "authorized": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4
+            },
+            "client_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "connected": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5
+            },
+            "masked_token": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "origin": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            },
+            "session_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        }
+      },
+      "constants": {
+        "Status": {
+          "annotation": null
+        }
+      },
+      "exports": [
+        "ExternalAppAuthState",
+        "ExternalAppAuthorizedClient",
+        "ExternalAppLinkConfig",
+        "ExternalAppLinkService",
+        "ExternalAppLinkStatus",
+        "ExternalAppOperationResult",
+        "ExternalAppSessionSummary",
+        "SdkEnum",
+        "SdkException",
+        "SdkObject",
+        "SdkRecord",
+        "Status"
       ],
       "functions": {}
     },
@@ -34073,6 +34652,33 @@
                 "return_annotation": "str"
               }
             ],
+            "interval_capabilities": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationIntervalCapabilities"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_frame"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_frame"
+                  }
+                ],
+                "return_annotation": "AnimationIntervalCapabilities"
+              }
+            ],
             "keyframes": [
               {
                 "is_async": false,
@@ -34491,6 +35097,270 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "AnimationBezierHandlePair": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "in_handle": {
+              "annotation": "AnimationBezierHandle",
+              "has_default": true,
+              "order": 1
+            },
+            "out_handle": {
+              "annotation": "AnimationBezierHandle",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationCurveTools": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "evaluate_scalar_segment": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_frame"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_value"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_frame"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_value"
+                  },
+                  {
+                    "annotation": "AnimationCurveType",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "curve_type"
+                  },
+                  {
+                    "annotation": "AnimationBezierHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "out_handle"
+                  },
+                  {
+                    "annotation": "AnimationBezierHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "in_handle"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frame"
+                  }
+                ],
+                "return_annotation": "float"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "AnimationKeyframe",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start"
+                  },
+                  {
+                    "annotation": "AnimationKeyframe",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frame"
+                  }
+                ],
+                "return_annotation": "float"
+              }
+            ],
+            "frame_step_sample_count": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_frame"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_frame"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "step_frames"
+                  }
+                ],
+                "return_annotation": "int"
+              }
+            ],
+            "sample_frame_step": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_frame"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_value"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_frame"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_value"
+                  },
+                  {
+                    "annotation": "AnimationCurveType",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "curve_type"
+                  },
+                  {
+                    "annotation": "AnimationBezierHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "out_handle"
+                  },
+                  {
+                    "annotation": "AnimationBezierHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "in_handle"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "step_frames"
+                  }
+                ],
+                "return_annotation": "list[AnimationKeyframe]"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "AnimationKeyframe",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start"
+                  },
+                  {
+                    "annotation": "AnimationKeyframe",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "step_frames"
+                  }
+                ],
+                "return_annotation": "list[AnimationKeyframe]"
+              }
+            ],
+            "tidy_handles": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_frame"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_value"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_frame"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_value"
+                  },
+                  {
+                    "annotation": "AnimationBezierHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "out_handle"
+                  },
+                  {
+                    "annotation": "AnimationBezierHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "in_handle"
+                  }
+                ],
+                "return_annotation": "AnimationBezierHandlePair"
+              }
+            ]
+          }
+        },
         "AnimationCurveType": {
           "bases": [
             "SdkEnum"
@@ -34782,6 +35652,214 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "list[AnimationScene]"
+              }
+            ]
+          }
+        },
+        "AnimationEasingPreset": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "CIRC_IN": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 22
+            },
+            "CIRC_IN_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 24
+            },
+            "CIRC_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 23
+            },
+            "CUBIC_IN": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 4
+            },
+            "CUBIC_IN_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 6
+            },
+            "CUBIC_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 5
+            },
+            "EASE": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 0
+            },
+            "EASE_IN": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 1
+            },
+            "EASE_IN_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 3
+            },
+            "EASE_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 2
+            },
+            "EXPO_IN": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 19
+            },
+            "EXPO_IN_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 21
+            },
+            "EXPO_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 20
+            },
+            "QUAD_IN": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 10
+            },
+            "QUAD_IN_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 12
+            },
+            "QUAD_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 11
+            },
+            "QUART_IN": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 13
+            },
+            "QUART_IN_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 15
+            },
+            "QUART_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 14
+            },
+            "QUINT_IN": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 16
+            },
+            "QUINT_IN_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 18
+            },
+            "QUINT_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 17
+            },
+            "SINE_IN": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 7
+            },
+            "SINE_IN_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 9
+            },
+            "SINE_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 8
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "family": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "map_handles": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_frame"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_value"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_frame"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_value"
+                  }
+                ],
+                "return_annotation": "AnimationBezierHandlePair"
+              }
+            ],
+            "x1": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "float"
+              }
+            ],
+            "x2": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "float"
+              }
+            ],
+            "y1": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "float"
+              }
+            ],
+            "y2": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "float"
               }
             ]
           }
@@ -35185,6 +36263,119 @@
           "is_dataclass": false,
           "methods": {}
         },
+        "AnimationIntervalCapabilities": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "read_only_reason": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 4
+            },
+            "supports_easing_preset": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "supports_frame_step": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "supports_handle_tools": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3
+            },
+            "supports_interpolation": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "evaluate": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "AnimationAttributeKind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "active"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "editable"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "mutable_sequence"
+                  }
+                ],
+                "return_annotation": "AnimationIntervalCapabilities"
+              }
+            ],
+            "evaluate_interval": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "AnimationAttributeKind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "active"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "editable"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "mutable_sequence"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_frame"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_frame"
+                  }
+                ],
+                "return_annotation": "AnimationIntervalCapabilities"
+              }
+            ]
+          }
+        },
         "AnimationKeyframe": {
           "bases": [
             "SdkObject"
@@ -35326,6 +36517,267 @@
               }
             ]
           }
+        },
+        "AnimationKeyframeBatchOperation": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "attribute_guid": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "AnimationKeyframeBatchOperation.ApplyEasingPreset": {
+          "bases": [
+            "SdkRecord",
+            "AnimationKeyframeBatchOperation"
+          ],
+          "fields": {
+            "attribute_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "end_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            },
+            "preset": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": true,
+              "order": 3
+            },
+            "start_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationKeyframeBatchOperation.ApplyFrameStep": {
+          "bases": [
+            "SdkRecord",
+            "AnimationKeyframeBatchOperation"
+          ],
+          "fields": {
+            "attribute_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "end_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            },
+            "start_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "step_frames": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationKeyframeBatchOperation.RemoveKeyframe": {
+          "bases": [
+            "SdkRecord",
+            "AnimationKeyframeBatchOperation"
+          ],
+          "fields": {
+            "attribute_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationKeyframeBatchOperation.SetBezierHandles": {
+          "bases": [
+            "SdkRecord",
+            "AnimationKeyframeBatchOperation"
+          ],
+          "fields": {
+            "attribute_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "in_handle": {
+              "annotation": "AnimationBezierHandle | None",
+              "has_default": true,
+              "order": 2
+            },
+            "out_handle": {
+              "annotation": "AnimationBezierHandle | None",
+              "has_default": true,
+              "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationKeyframeBatchOperation.SetCurveType": {
+          "bases": [
+            "SdkRecord",
+            "AnimationKeyframeBatchOperation"
+          ],
+          "fields": {
+            "attribute_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "curve_type": {
+              "annotation": "AnimationCurveType",
+              "has_default": true,
+              "order": 2
+            },
+            "frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationKeyframeBatchOperation.SetPoint": {
+          "bases": [
+            "SdkRecord",
+            "AnimationKeyframeBatchOperation"
+          ],
+          "fields": {
+            "attribute_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "x": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            },
+            "y": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationKeyframeBatchOperation.SetScalar": {
+          "bases": [
+            "SdkRecord",
+            "AnimationKeyframeBatchOperation"
+          ],
+          "fields": {
+            "attribute_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "curve_type": {
+              "annotation": "AnimationCurveType | None",
+              "has_default": true,
+              "order": 3
+            },
+            "frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationKeyframeBatchOperation.TidyHandles": {
+          "bases": [
+            "SdkRecord",
+            "AnimationKeyframeBatchOperation"
+          ],
+          "fields": {
+            "attribute_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "end_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            },
+            "start_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationKeyframeBatchResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "affected_attributes": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "applied_operations": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            },
+            "materialized_keyframes": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
         },
         "AnimationLipSyncEffect": {
           "bases": [
@@ -35569,7 +37021,13 @@
           "bases": [
             "SdkObject"
           ],
-          "fields": {},
+          "fields": {
+            "MAX_KEYFRAME_BATCH_OPERATIONS": {
+              "annotation": "Final[int]",
+              "has_default": false,
+              "order": 0
+            }
+          },
           "is_dataclass": false,
           "methods": {
             "activate": [
@@ -35639,6 +37097,21 @@
                   }
                 ],
                 "return_annotation": "AnimationTrack"
+              }
+            ],
+            "apply_keyframe_batch": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[AnimationKeyframeBatchOperation]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operations"
+                  }
+                ],
+                "return_annotation": "AnimationKeyframeBatchResult"
               }
             ],
             "apply_template": [
@@ -49917,6 +51390,35 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "ParameterControllerAssessorMode": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "AIM": {
+              "annotation": "ParameterControllerAssessorMode",
+              "has_default": false,
+              "order": 2
+            },
+            "AREA_POSITION": {
+              "annotation": "ParameterControllerAssessorMode",
+              "has_default": false,
+              "order": 3
+            },
+            "DIRECTION": {
+              "annotation": "ParameterControllerAssessorMode",
+              "has_default": false,
+              "order": 1
+            },
+            "SINGLE_POINT_POSITION": {
+              "annotation": "ParameterControllerAssessorMode",
+              "has_default": false,
+              "order": 0
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "ParameterControllerKind": {
           "bases": [
             "SdkEnum"
@@ -49975,12 +51477,28 @@
                 "return_annotation": "str"
               }
             ],
+            "point_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "Color | None"
+              }
+            ],
             "point_guids": [
               {
                 "is_async": false,
                 "kind": "method",
                 "params": [],
                 "return_annotation": "list[str]"
+              }
+            ],
+            "select_lock": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool | None"
               }
             ],
             "stand_alone": [
@@ -50069,10 +51587,30 @@
             "SdkRecord"
           ],
           "fields": {
+            "enable_post_end_contact": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4
+            },
+            "enable_pre_start_contact": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3
+            },
+            "mode": {
+              "annotation": "ParameterControllerAssessorMode",
+              "has_default": true,
+              "order": 2
+            },
             "target_controller_guid": {
               "annotation": "str",
               "has_default": true,
               "order": 0
+            },
+            "target_track_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 5
             },
             "weight": {
               "annotation": "float",
@@ -50406,6 +51944,11 @@
               "has_default": true,
               "order": 1
             },
+            "point_color": {
+              "annotation": "Color",
+              "has_default": true,
+              "order": 8
+            },
             "point_guids": {
               "annotation": "list[str]",
               "has_default": true,
@@ -50415,6 +51958,11 @@
               "annotation": "list[ParameterControllers.PointSpec]",
               "has_default": true,
               "order": 7
+            },
+            "select_lock": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 9
             },
             "stand_alone": {
               "annotation": "bool",
@@ -55642,6 +57190,12 @@
         }
       },
       "constants": {
+        "ApplyEasingPreset": {
+          "annotation": null
+        },
+        "ApplyFrameStep": {
+          "annotation": null
+        },
         "ArtMesh": {
           "annotation": null
         },
@@ -55792,6 +57346,9 @@
         "ReadScope": {
           "annotation": null
         },
+        "RemoveKeyframe": {
+          "annotation": null
+        },
         "ResolutionState": {
           "annotation": null
         },
@@ -55799,6 +57356,18 @@
           "annotation": null
         },
         "SceneSize": {
+          "annotation": null
+        },
+        "SetBezierHandles": {
+          "annotation": null
+        },
+        "SetCurveType": {
+          "annotation": null
+        },
+        "SetPoint": {
+          "annotation": null
+        },
+        "SetScalar": {
           "annotation": null
         },
         "Setting": {
@@ -55834,6 +57403,9 @@
         "TextureUvData": {
           "annotation": null
         },
+        "TidyHandles": {
+          "annotation": null
+        },
         "UseCaseType": {
           "annotation": null
         },
@@ -55855,8 +57427,11 @@
         "AnimationAttribute",
         "AnimationAttributeKind",
         "AnimationBezierHandle",
+        "AnimationBezierHandlePair",
+        "AnimationCurveTools",
         "AnimationCurveType",
         "AnimationDocument",
+        "AnimationEasingPreset",
         "AnimationEyeBlinkEffect",
         "AnimationFormAnimation",
         "AnimationFormEditEffect",
@@ -55864,7 +57439,10 @@
         "AnimationFormObjectTrack",
         "AnimationFormPoint",
         "AnimationFormScope",
+        "AnimationIntervalCapabilities",
         "AnimationKeyframe",
+        "AnimationKeyframeBatchOperation",
+        "AnimationKeyframeBatchResult",
         "AnimationLipSyncEffect",
         "AnimationResourceEntry",
         "AnimationResourceGroup",
@@ -55880,6 +57458,8 @@
         "AnimationTrack",
         "AnimationTrackAssetBinding",
         "AnimationTrackKind",
+        "ApplyEasingPreset",
+        "ApplyFrameStep",
         "ArtMesh",
         "ArtMeshAuthoringSnapshot",
         "ArtMeshEntry",
@@ -56033,6 +57613,7 @@
         "ParameterBindingTarget",
         "ParameterBindingTargetType",
         "ParameterBindingTransferPlan",
+        "ParameterControllerAssessorMode",
         "ParameterControllerKind",
         "ParameterControllerMarker",
         "ParameterControllerPoint",
@@ -56076,6 +57657,7 @@
         "RawLayerDetails",
         "RawTexture",
         "ReadScope",
+        "RemoveKeyframe",
         "ResolutionState",
         "Rotate3D",
         "Rotate3DBinding",
@@ -56097,6 +57679,10 @@
         "SdkException",
         "SdkObject",
         "SdkRecord",
+        "SetBezierHandles",
+        "SetCurveType",
+        "SetPoint",
+        "SetScalar",
         "Setting",
         "ShapeDetail",
         "Snapshot",
@@ -56113,6 +57699,7 @@
         "TextureSourceQuery",
         "TextureSourcesSnapshot",
         "TextureUvData",
+        "TidyHandles",
         "TriangleSurfacePoint",
         "UseCaseType",
         "UserFileBakeRequest",
@@ -57325,6 +58912,236 @@
       ],
       "functions": {}
     },
+    "turboism.cubism.owdiagnostics": {
+      "classes": {
+        "OwDiagnosticsService": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "capabilities": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwDiagnosticsService.DiagnosticsCapabilities"
+              }
+            ],
+            "read_render_order": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwDiagnosticsService.RenderOrderSnapshot"
+              }
+            ],
+            "read_statistics": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwDiagnosticsService.ModelStatisticsSnapshot"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "OwDiagnosticsService"
+              }
+            ]
+          }
+        },
+        "OwDiagnosticsService.DiagnosticsCapabilities": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "offscreen_depth_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "render_order_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "statistics_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "unavailable_reason": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "OwDiagnosticsService.ModelStatisticsSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "canvas_height": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            },
+            "canvas_width": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "drawable_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5
+            },
+            "max_offscreen_depth": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 7
+            },
+            "offscreen_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 6
+            },
+            "offscreen_depth_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 8
+            },
+            "parameter_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "part_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4
+            },
+            "statistics_text": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "OwDiagnosticsService.RenderOrderEntry": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "index": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            },
+            "render_order": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "type": {
+              "annotation": "OwDiagnosticsService.RenderOrderItemType",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "OwDiagnosticsService.RenderOrderItemType": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "DRAWABLE": {
+              "annotation": "OwDiagnosticsService.RenderOrderItemType",
+              "has_default": false,
+              "order": 0
+            },
+            "OFFSCREEN": {
+              "annotation": "OwDiagnosticsService.RenderOrderItemType",
+              "has_default": false,
+              "order": 1
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "OwDiagnosticsService.RenderOrderSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "entries": {
+              "annotation": "list[OwDiagnosticsService.RenderOrderEntry]",
+              "has_default": true,
+              "order": 1
+            },
+            "supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "unavailable_reason": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        }
+      },
+      "constants": {
+        "DiagnosticsCapabilities": {
+          "annotation": null
+        },
+        "ModelStatisticsSnapshot": {
+          "annotation": null
+        },
+        "RenderOrderEntry": {
+          "annotation": null
+        },
+        "RenderOrderItemType": {
+          "annotation": null
+        },
+        "RenderOrderSnapshot": {
+          "annotation": null
+        }
+      },
+      "exports": [
+        "DiagnosticsCapabilities",
+        "ModelStatisticsSnapshot",
+        "OwDiagnosticsService",
+        "RenderOrderEntry",
+        "RenderOrderItemType",
+        "RenderOrderSnapshot",
+        "SdkEnum",
+        "SdkException",
+        "SdkObject",
+        "SdkRecord"
+      ],
+      "functions": {}
+    },
     "turboism.cubism.owhitarea": {
       "classes": {
         "OwHitAreaService": {
@@ -58361,6 +60178,684 @@
         "MotionSettingsUpdateRequest",
         "MotionSnapshot",
         "OwMotionService",
+        "SdkEnum",
+        "SdkException",
+        "SdkObject",
+        "SdkRecord"
+      ],
+      "functions": {}
+    },
+    "turboism.cubism.owpreview": {
+      "classes": {
+        "OwPreviewService": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "capabilities": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwPreviewService.PreviewCapabilities"
+              }
+            ],
+            "center_camera": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwPreviewService.PreviewActionResult"
+              }
+            ],
+            "clear_mouse_motion": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwPreviewService.PreviewActionResult"
+              }
+            ],
+            "get_camera_scale": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwPreviewService.CameraScaleReadResult"
+              }
+            ],
+            "on_camera_scale_changed": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "OwPreviewService.CameraScaleListener",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "listener"
+                  }
+                ],
+                "return_annotation": "OwPreviewService.CameraScaleSubscription"
+              }
+            ],
+            "read_background_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwPreviewService.BackgroundColorSnapshot"
+              }
+            ],
+            "read_state": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwPreviewService.PreviewStateSnapshot"
+              }
+            ],
+            "set_background_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "OwPreviewService.ColorRgba",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "color"
+                  }
+                ],
+                "return_annotation": "OwPreviewService.BackgroundColorSnapshot"
+              }
+            ],
+            "set_camera_scale": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scale"
+                  }
+                ],
+                "return_annotation": "OwPreviewService.PreviewActionResult"
+              }
+            ],
+            "set_fps": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "fps"
+                  }
+                ],
+                "return_annotation": "OwPreviewService.PreviewActionResult"
+              }
+            ],
+            "set_translucent": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "translucent"
+                  }
+                ],
+                "return_annotation": "OwPreviewService.PreviewActionResult"
+              }
+            ],
+            "set_translucent_background_color": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "OwPreviewService.ColorRgba",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "color"
+                  }
+                ],
+                "return_annotation": "OwPreviewService.BackgroundColorSnapshot"
+              }
+            ],
+            "show_full_model": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwPreviewService.PreviewActionResult"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "OwPreviewService"
+              }
+            ]
+          }
+        },
+        "OwPreviewService.BackgroundColorSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "current_color": {
+              "annotation": "OwPreviewService.ColorRgba",
+              "has_default": true,
+              "order": 1
+            },
+            "normal_color": {
+              "annotation": "OwPreviewService.ColorRgba",
+              "has_default": true,
+              "order": 2
+            },
+            "supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "translucent_color": {
+              "annotation": "OwPreviewService.ColorRgba",
+              "has_default": true,
+              "order": 3
+            },
+            "unavailable_reason": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 4
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "OwPreviewService.CameraScaleListener": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "on_camera_scale_changed": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scale"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ]
+          }
+        },
+        "OwPreviewService.CameraScaleReadResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "scale": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 1
+            },
+            "supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "unavailable_reason": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "OwPreviewService.CameraScaleSubscription": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "active": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "close": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "None"
+              }
+            ],
+            "unavailable_reason": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "OwPreviewService.ColorRgba": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "alpha": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "blue": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            },
+            "green": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "red": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "rgb": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "red"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "green"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "blue"
+                  }
+                ],
+                "return_annotation": "OwPreviewService.ColorRgba"
+              }
+            ]
+          }
+        },
+        "OwPreviewService.PreviewActionResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "applied": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "unavailable_reason": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "ok": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "OwPreviewService.PreviewActionResult"
+              }
+            ],
+            "unsupported": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "reason"
+                  }
+                ],
+                "return_annotation": "OwPreviewService.PreviewActionResult"
+              }
+            ]
+          }
+        },
+        "OwPreviewService.PreviewCapabilities": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "background_color_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5
+            },
+            "camera_scale_listener_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 9
+            },
+            "camera_scale_read_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "camera_scale_write_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "center_camera_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3
+            },
+            "clear_mouse_motion_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4
+            },
+            "fps_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 8
+            },
+            "show_full_model_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "translucent_background_color_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 6
+            },
+            "translucent_mode_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 7
+            },
+            "unavailable_reason": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 10
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "OwPreviewService.PreviewStateSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "background_color": {
+              "annotation": "OwPreviewService.ColorRgba",
+              "has_default": true,
+              "order": 1
+            },
+            "camera_scale": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 0
+            },
+            "capabilities": {
+              "annotation": "OwPreviewService.PreviewCapabilities",
+              "has_default": true,
+              "order": 3
+            },
+            "translucent": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        }
+      },
+      "constants": {
+        "BackgroundColorSnapshot": {
+          "annotation": null
+        },
+        "CameraScaleListener": {
+          "annotation": null
+        },
+        "CameraScaleReadResult": {
+          "annotation": null
+        },
+        "CameraScaleSubscription": {
+          "annotation": null
+        },
+        "ColorRgba": {
+          "annotation": null
+        },
+        "PreviewActionResult": {
+          "annotation": null
+        },
+        "PreviewCapabilities": {
+          "annotation": null
+        },
+        "PreviewStateSnapshot": {
+          "annotation": null
+        }
+      },
+      "exports": [
+        "BackgroundColorSnapshot",
+        "CameraScaleListener",
+        "CameraScaleReadResult",
+        "CameraScaleSubscription",
+        "ColorRgba",
+        "OwPreviewService",
+        "PreviewActionResult",
+        "PreviewCapabilities",
+        "PreviewStateSnapshot",
+        "SdkEnum",
+        "SdkException",
+        "SdkObject",
+        "SdkRecord"
+      ],
+      "functions": {}
+    },
+    "turboism.cubism.owproject": {
+      "classes": {
+        "OwProjectService": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "capabilities": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwProjectService.ProjectCapabilities"
+              }
+            ],
+            "read_state": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwProjectService.ProjectStateSnapshot"
+              }
+            ],
+            "save_project": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "OwProjectService.ProjectStateSnapshot"
+              }
+            ],
+            "save_project_as": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_ui.UserFileHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_file"
+                  }
+                ],
+                "return_annotation": "OwProjectService.ProjectStateSnapshot"
+              }
+            ],
+            "set_dirty": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "dirty"
+                  }
+                ],
+                "return_annotation": "OwProjectService.ProjectStateSnapshot"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "OwProjectService"
+              }
+            ]
+          }
+        },
+        "OwProjectService.ProjectCapabilities": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "dirty_control_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3
+            },
+            "project_state_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "save_project_as_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "save_project_supported": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "unavailable_reason": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 4
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "OwProjectService.ProjectStateSnapshot": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "dirty": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3
+            },
+            "model3_json_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "project_loaded": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "project_path": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        }
+      },
+      "constants": {
+        "ProjectCapabilities": {
+          "annotation": null
+        },
+        "ProjectStateSnapshot": {
+          "annotation": null
+        }
+      },
+      "exports": [
+        "OwProjectService",
+        "ProjectCapabilities",
+        "ProjectStateSnapshot",
         "SdkEnum",
         "SdkException",
         "SdkObject",
@@ -67919,6 +70414,27 @@
                 "return_annotation": "AuthoringTransactionResult"
               }
             ],
+            "execute_dry_run": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AuthoringTransactionOptions",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "options"
+                  },
+                  {
+                    "annotation": "AuthoringTransactionWork",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "work"
+                  }
+                ],
+                "return_annotation": "AuthoringTransactionResult"
+              }
+            ],
             "unavailable": [
               {
                 "is_async": false,
@@ -67959,6 +70475,27 @@
               }
             ],
             "execute": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AuthoringTransactionOptions",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "options"
+                  },
+                  {
+                    "annotation": "AuthoringTransactionWork",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "work"
+                  }
+                ],
+                "return_annotation": "AuthoringTransactionResult"
+              }
+            ],
+            "execute_dry_run": [
               {
                 "is_async": false,
                 "kind": "method",

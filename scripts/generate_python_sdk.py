@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import heapq
+import json
 import keyword
 import math
 import re
@@ -1286,53 +1287,133 @@ _PURE_STATIC_FACTORIES = frozenset(
 )
 
 
-_READ_ONLY_OVERRIDES = frozenset(
+DEFAULT_READ_ONLY_MANIFEST_PATH = (
+    Path(__file__).resolve().parent / "python-sdk-read-only-manifest.json"
+)
+_CUBISM_INTERNAL_PREFIX = "dev/turboism/sdk/cubism/"
+_PURE_BUILDER_FORBIDDEN_PARAM_TYPES = frozenset(
     {
-        ("dev/turboism/sdk/cubism/CubismFacade", "edit"),
-        ("dev/turboism/sdk/cubism/model/AnimationScene", "captureTemplate"),
-        ("dev/turboism/sdk/cubism/model/AnimationScene", "exportMotionFile"),
-        ("dev/turboism/sdk/cubism/model/AnimationScene", "lockMarker"),
-        ("dev/turboism/sdk/cubism/model/AnimationScene", "startFrame"),
-        ("dev/turboism/sdk/cubism/model/AnimationTrack", "startFrame"),
-        ("dev/turboism/sdk/cubism/model/AutoYureConfig", "syncLeftRight"),
-        ("dev/turboism/sdk/cubism/model/BlendShapeOperations", "editBaseParameters"),
-        ("dev/turboism/sdk/cubism/model/CubismModel", "editLevel"),
-        ("dev/turboism/sdk/cubism/model/CubismModel", "exportExpressionJson"),
-        ("dev/turboism/sdk/cubism/model/CubismModel", "exportMoc"),
-        ("dev/turboism/sdk/cubism/model/CubismModel", "exportPoseJson"),
-        ("dev/turboism/sdk/cubism/model/CubismModel", "openReadScope"),
-        ("dev/turboism/sdk/cubism/model/ModelTextures", "exportRawImagePsd"),
-        ("dev/turboism/sdk/cubism/model/ParameterControllers", "exportJson"),
-        ("dev/turboism/sdk/cubism/model/Part", "editColor"),
-        ("dev/turboism/sdk/cubism/model/Part", "enableDrawOrderGroup"),
-        ("dev/turboism/sdk/cubism/model/YureDeformConfig", "scalePercentX"),
-        ("dev/turboism/sdk/cubism/model/YureDeformConfig", "scalePercentY"),
+        "java/nio/file/Path",
+        "java/io/File",
+        "java/io/InputStream",
+        "java/io/OutputStream",
+        "dev/turboism/sdk/ui/UserFileHandle",
+        "java/lang/Runnable",
+        "java/util/concurrent/Callable",
     }
 )
-
-_MUTATING_OVERRIDES = frozenset(
+_PURE_BUILDER_FORBIDDEN_PARAM_PREFIXES = ("java/util/function/",)
+_PURE_BUILDER_FORBIDDEN_RETURN_TYPES = frozenset(
     {
-        ("dev/turboism/sdk/cubism/CubismFacade", "controlModelTab"),
-        (
-            "dev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService",
-            "previewExpression",
-        ),
-        ("dev/turboism/sdk/cubism/model/Drawable", "autoConnectMesh"),
-        ("dev/turboism/sdk/cubism/model/Drawable", "fitMeshContour"),
-        (
-            "dev/turboism/sdk/cubism/model/ParameterControllers",
-            "convertToLineController",
-        ),
-        ("dev/turboism/sdk/cubism/model/ParameterControllers", "previewBake"),
-        (
-            "dev/turboism/sdk/cubism/model/ParameterControllers",
-            "reverseLineControllerDirection",
-        ),
-        ("dev/turboism/sdk/cubism/model/ParameterControllers", "upsertPoint"),
-        ("dev/turboism/sdk/ui/UiHostCapabilityService", "choose"),
-        ("dev/turboism/sdk/ui/UiHostCapabilityService", "confirmDialog"),
-        ("dev/turboism/sdk/ui/dialog/HostDialogAutomationService", "act"),
+        "dev/turboism/sdk/plugin/Registration",
+        "java/util/concurrent/CompletionStage",
+        "java/util/concurrent/CompletableFuture",
     }
+)
+_CLOSABLE_INTERNAL_NAMES = frozenset({"java/lang/AutoCloseable", "java/io/Closeable"})
+
+
+@dataclass(frozen=True)
+class ReadOnlyManifest:
+    """Declarative read-only classification manifest loaded from JSON."""
+
+    by_owner_method: dict[tuple[str, str], bool]
+    by_owner_method_descriptor: dict[tuple[str, str, str], bool]
+    source_path: Path | None = None
+
+    def lookup(
+        self,
+        owner_internal: str,
+        method_name: str,
+        descriptor: str | None = None,
+    ) -> tuple[bool | None, tuple[str, str, str | None] | None]:
+        if descriptor is not None:
+            exact_key = (owner_internal, method_name, descriptor)
+            if exact_key in self.by_owner_method_descriptor:
+                return self.by_owner_method_descriptor[exact_key], exact_key
+        base_key = (owner_internal, method_name)
+        if base_key in self.by_owner_method:
+            return self.by_owner_method[base_key], (owner_internal, method_name, None)
+        return None, None
+
+    def all_keys(self) -> set[tuple[str, str, str | None]]:
+        keys: set[tuple[str, str, str | None]] = {
+            (owner, method, None) for owner, method in self.by_owner_method
+        }
+        keys.update(self.by_owner_method_descriptor.keys())
+        return keys
+
+
+def load_read_only_manifest(
+    path: Path = DEFAULT_READ_ONLY_MANIFEST_PATH,
+) -> ReadOnlyManifest:
+    """Load and validate a declarative JSON read-only classification manifest."""
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError(f"Read-only manifest {path} must be a JSON object")
+    if raw.get("schemaVersion") != 1:
+        raise ValueError(
+            f"Unsupported read-only manifest schemaVersion in {path}: {raw.get('schemaVersion')!r}"
+        )
+    entries = raw.get("entries")
+    if not isinstance(entries, list):
+        raise ValueError(f"Read-only manifest {path} must contain an 'entries' array")
+
+    by_owner_method: dict[tuple[str, str], bool] = {}
+    by_owner_method_descriptor: dict[tuple[str, str, str], bool] = {}
+
+    for idx, entry in enumerate(entries):
+        if not isinstance(entry, dict):
+            raise ValueError(f"Manifest {path} entry #{idx} must be a JSON object")
+        owner = entry.get("owner")
+        method = entry.get("method")
+        read_only = entry.get("readOnly")
+        descriptor = entry.get("descriptor")
+        if not isinstance(owner, str) or not owner:
+            raise ValueError(f"Manifest {path} entry #{idx} has invalid 'owner': {owner!r}")
+        if not isinstance(method, str) or not method:
+            raise ValueError(f"Manifest {path} entry #{idx} has invalid 'method': {method!r}")
+        if not isinstance(read_only, bool):
+            raise ValueError(
+                f"Manifest {path} entry #{idx} has non-boolean 'readOnly': {read_only!r}"
+            )
+        if descriptor is not None:
+            if not isinstance(descriptor, str) or not descriptor.startswith("("):
+                raise ValueError(
+                    f"Manifest {path} entry #{idx} has invalid 'descriptor': {descriptor!r}"
+                )
+            exact_key = (owner, method, descriptor)
+            if exact_key in by_owner_method_descriptor:
+                raise ValueError(
+                    f"Duplicate manifest entry in {path}: {owner}#{method}{descriptor}"
+                )
+            by_owner_method_descriptor[exact_key] = read_only
+        else:
+            base_key = (owner, method)
+            if base_key in by_owner_method:
+                raise ValueError(f"Duplicate manifest entry in {path}: {owner}#{method}")
+            by_owner_method[base_key] = read_only
+
+    for owner, method, descriptor in by_owner_method_descriptor:
+        if (owner, method) in by_owner_method:
+            raise ValueError(
+                f"Ambiguous manifest entries in {path}: {owner}#{method} has both "
+                f"descriptor-less and descriptor-specific ({descriptor}) entries"
+            )
+
+    return ReadOnlyManifest(
+        by_owner_method=by_owner_method,
+        by_owner_method_descriptor=by_owner_method_descriptor,
+        source_path=path,
+    )
+
+
+_DEFAULT_READ_ONLY_MANIFEST = load_read_only_manifest(DEFAULT_READ_ONLY_MANIFEST_PATH)
+_READ_ONLY_OVERRIDES = frozenset(
+    key for key, value in _DEFAULT_READ_ONLY_MANIFEST.by_owner_method.items() if value
+)
+_MUTATING_OVERRIDES = frozenset(
+    key for key, value in _DEFAULT_READ_ONLY_MANIFEST.by_owner_method.items() if not value
 )
 
 # Nested class names that were previously unique in a Python module and therefore
@@ -1352,6 +1433,112 @@ def _starts_with_camel_verb(method_name: str, verb: str) -> bool:
     return False
 
 
+def _is_pure_memory_builder_class(cls: ClassInfo, by_name: dict[str, ClassInfo]) -> bool:
+    """Return True when cls is a concrete nested *Builder class that holds no closeable host session."""
+    if not cls.name.endswith("$Builder"):
+        return False
+    if cls.is_record or (cls.access & (ACC_INTERFACE | ACC_ENUM)):
+        return False
+    visited: set[str] = set()
+    queue: list[str] = list(cls.interfaces)
+    if cls.super_name:
+        queue.append(cls.super_name)
+    while queue:
+        cur = queue.pop()
+        if cur in visited:
+            continue
+        visited.add(cur)
+        if cur in _CLOSABLE_INTERNAL_NAMES:
+            return False
+        info = by_name.get(cur)
+        if info is not None:
+            queue.extend(info.interfaces)
+            if info.super_name:
+                queue.append(info.super_name)
+    return True
+
+
+def _is_pure_memory_builder_method(
+    params: list[JvmType] | None,
+    return_type: JvmType,
+) -> bool:
+    """Return True when a *Builder method performs no I/O, callbacks, or host registrations."""
+    if return_type.base_kind == "V" and return_type.array_dims == 0:
+        return False
+    if (
+        return_type.array_dims == 0
+        and return_type.base_kind == "L"
+        and return_type.internal_name in _PURE_BUILDER_FORBIDDEN_RETURN_TYPES
+    ):
+        return False
+    if params:
+        for param in params:
+            if param.base_kind != "L" or not param.internal_name:
+                continue
+            if param.internal_name in _PURE_BUILDER_FORBIDDEN_PARAM_TYPES:
+                return False
+            if any(
+                param.internal_name.startswith(prefix)
+                for prefix in _PURE_BUILDER_FORBIDDEN_PARAM_PREFIXES
+            ):
+                return False
+    return True
+
+
+def classify_method_read_only(
+    owner_internal: str,
+    method_name: str,
+    is_static: bool,
+    is_ctor: bool,
+    return_type: JvmType,
+    owner_is_value_type: bool,
+    *,
+    descriptor: str | None = None,
+    params: list[JvmType] | None = None,
+    owner_is_pure_builder: bool = False,
+    manifest: ReadOnlyManifest | None = None,
+) -> tuple[bool, bool, tuple[str, str, str | None] | None]:
+    """Classify member read-only status.
+
+    Returns ``(is_read_only, explicitly_classified, matched_manifest_key)``.
+    For ``dev/turboism/sdk/cubism/*`` members not covered by deterministic safe
+    default rules or the declarative manifest, fails closed with
+    ``(False, False, None)``.
+    """
+    active_manifest = manifest if manifest is not None else _DEFAULT_READ_ONLY_MANIFEST
+    manifest_value, matched_key = active_manifest.lookup(owner_internal, method_name, descriptor)
+
+    if is_ctor:
+        return (
+            not method_requires_ui_thread(owner_internal, method_name, is_static, is_ctor),
+            True,
+            matched_key,
+        )
+    if return_type.base_kind == "V" and return_type.array_dims == 0:
+        return False, True, matched_key
+    if manifest_value is not None:
+        return manifest_value, True, matched_key
+    if owner_is_value_type:
+        return True, True, None
+    if is_static and method_name in _PURE_STATIC_FACTORIES:
+        return True, True, None
+    if (
+        return_type.array_dims == 0
+        and return_type.base_kind == "L"
+        and return_type.internal_name == "dev/turboism/sdk/plugin/Registration"
+    ):
+        return False, True, None
+    if owner_is_pure_builder and _is_pure_memory_builder_method(params, return_type):
+        return True, True, None
+    if owner_internal.startswith(_CUBISM_INTERNAL_PREFIX):
+        return False, False, None
+    return (
+        not any(_starts_with_camel_verb(method_name, verb) for verb in _MUTATING_VERBS),
+        True,
+        None,
+    )
+
+
 def method_is_read_only(
     owner_internal: str,
     method_name: str,
@@ -1359,27 +1546,26 @@ def method_is_read_only(
     is_ctor: bool,
     return_type: JvmType,
     owner_is_value_type: bool,
+    *,
+    descriptor: str | None = None,
+    params: list[JvmType] | None = None,
+    owner_is_pure_builder: bool = False,
+    manifest: ReadOnlyManifest | None = None,
 ) -> bool:
     """Classify whether an admitted SDK member is read-only (safe to execute live inside a transaction)."""
-    if is_ctor:
-        return not method_requires_ui_thread(owner_internal, method_name, is_static, is_ctor)
-    if return_type.base_kind == "V" and return_type.array_dims == 0:
-        return False
-    if (owner_internal, method_name) in _MUTATING_OVERRIDES:
-        return False
-    if (owner_internal, method_name) in _READ_ONLY_OVERRIDES:
-        return True
-    if owner_is_value_type:
-        return True
-    if is_static and method_name in _PURE_STATIC_FACTORIES:
-        return True
-    if (
-        return_type.array_dims == 0
-        and return_type.base_kind == "L"
-        and return_type.internal_name == "dev/turboism/sdk/plugin/Registration"
-    ):
-        return False
-    return not any(_starts_with_camel_verb(method_name, verb) for verb in _MUTATING_VERBS)
+    is_ro, _classified, _matched = classify_method_read_only(
+        owner_internal,
+        method_name,
+        is_static,
+        is_ctor,
+        return_type,
+        owner_is_value_type,
+        descriptor=descriptor,
+        params=params,
+        owner_is_pure_builder=owner_is_pure_builder,
+        manifest=manifest,
+    )
+    return is_ro
 
 
 def _return_type_binary(return_type: JvmType) -> str:
@@ -1417,12 +1603,21 @@ def collect_sdk_model(
     sdk_input: Path,
     *,
     javadoc_catalog: dict[str, Any] | None = None,
+    read_only_manifest: ReadOnlyManifest | Path | None = None,
+    validate_manifest: bool = False,
 ) -> tuple[
     list[ClassInfo],
     list[AdmittedMember],
     dict[str, list[AdmittedConstant]],
     dict[str, ClassInfo],
 ]:
+    if isinstance(read_only_manifest, Path):
+        active_manifest = load_read_only_manifest(read_only_manifest)
+    elif read_only_manifest is not None:
+        active_manifest = read_only_manifest
+    else:
+        active_manifest = _DEFAULT_READ_ONLY_MANIFEST
+
     parsed_list, _sha, _size = load_parsed_classes(sdk_input, "dev.turboism.sdk")
     parsed_by_name = {p.info.name: p for p in parsed_list}
     by_name: dict[str, ClassInfo] = {p.info.name: p.info for p in parsed_list}
@@ -1433,6 +1628,8 @@ def collect_sdk_model(
 
     members: list[AdmittedMember] = []
     constants_by_owner: dict[str, list[AdmittedConstant]] = defaultdict(list)
+    matched_manifest_keys: set[tuple[str, str, str | None]] = set()
+    unclassified_cubism: list[str] = []
     next_id = 0
     object_methods = {
         ("equals", "(Ljava/lang/Object;)Z"),
@@ -1445,6 +1642,7 @@ def collect_sdk_model(
         owner_java = owner_binary.replace("$", ".")
         is_iface = bool(cls.access & ACC_INTERFACE)
         is_abstract_cls = bool(cls.access & ACC_ABSTRACT) and not is_iface
+        owner_is_pure_builder = _is_pure_memory_builder_class(cls, by_name)
         class_type_env = resolve_class_type_env(cls, by_name)
         class_type_params = parse_class_type_params(cls.attributes.signature)
 
@@ -1528,9 +1726,22 @@ def collect_sdk_model(
                 if (owner_is_value or forbids_ui_thread)
                 else method_requires_ui_thread(cls.name, m.name, is_static, is_ctor)
             )
-            read_only = method_is_read_only(
-                cls.name, m.name, is_static, is_ctor, ret, owner_is_value
+            read_only, explicitly_classified, matched_key = classify_method_read_only(
+                cls.name,
+                m.name,
+                is_static,
+                is_ctor,
+                ret,
+                owner_is_value,
+                descriptor=m.descriptor,
+                params=params,
+                owner_is_pure_builder=owner_is_pure_builder,
+                manifest=active_manifest,
             )
+            if matched_key is not None:
+                matched_manifest_keys.add(matched_key)
+            if not explicitly_classified:
+                unclassified_cubism.append(f"{cls.name}#{m.name}{m.descriptor}")
             m_dep, m_dep_since, m_dep_for_removal = _extract_deprecation(m.attributes)
             members.append(
                 AdmittedMember(
@@ -1636,6 +1847,31 @@ def collect_sdk_model(
                         deprecated_for_removal=f_dep_for_removal,
                     )
                 )
+
+    if validate_manifest:
+        errors: list[str] = []
+        stale_keys = sorted(
+            active_manifest.all_keys() - matched_manifest_keys,
+            key=lambda item: (item[0], item[1], item[2] or ""),
+        )
+        if stale_keys:
+            formatted_stale = "\n".join(
+                f"  - {owner}#{method}{desc or ''}" for owner, method, desc in stale_keys
+            )
+            errors.append(
+                f"Stale entries in read-only manifest ({len(stale_keys)}):\n{formatted_stale}"
+            )
+        if unclassified_cubism:
+            formatted_unclassified = "\n".join(f"  - {sig}" for sig in sorted(unclassified_cubism))
+            errors.append(
+                "Unclassified non-void dev.turboism.sdk.cubism.* methods not covered by "
+                f"safe default rules or read-only manifest ({len(unclassified_cubism)}):\n"
+                f"{formatted_unclassified}\n"
+                "Verify Java runtime permission checks (require*Read vs require*Write) and "
+                "register each method in scripts/python-sdk-read-only-manifest.json."
+            )
+        if errors:
+            raise ValueError("\n\n".join(errors))
 
     return admitted_classes, members, constants_by_owner, by_name
 
@@ -4828,6 +5064,12 @@ def main() -> int:
         default=None,
         help="Optional output path to persist extracted JSON Javadoc catalog",
     )
+    parser.add_argument(
+        "--read-only-manifest",
+        type=Path,
+        default=DEFAULT_READ_ONLY_MANIFEST_PATH,
+        help="Declarative JSON manifest classifying SDK method read-only status",
+    )
     args = parser.parse_args()
 
     javadoc_catalog: dict[str, Any] | None = None
@@ -4839,6 +5081,8 @@ def main() -> int:
     admitted_classes, members, constants_by_owner, _by_name = collect_sdk_model(
         args.sdk_input,
         javadoc_catalog=javadoc_catalog,
+        read_only_manifest=args.read_only_manifest,
+        validate_manifest=True,
     )
     render_java_dispatcher(admitted_classes, members, args.java_output)
     render_python_sdk_package(

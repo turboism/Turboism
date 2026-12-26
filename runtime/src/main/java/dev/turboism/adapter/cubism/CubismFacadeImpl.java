@@ -114,6 +114,11 @@ public final class CubismFacadeImpl implements CubismFacade {
     private static final String OW_USER_DATA_WRITE = "owUserData.write";
     private static final String OW_MODEL_SETTINGS_READ = "owModelSettings.read";
     private static final String OW_MODEL_SETTINGS_WRITE = "owModelSettings.write";
+    private static final String OW_PREVIEW_READ = "owPreview.read";
+    private static final String OW_PREVIEW_WRITE = "owPreview.write";
+    private static final String OW_PROJECT_READ = "owProject.read";
+    private static final String OW_PROJECT_WRITE = "owProject.write";
+    private static final String OW_DIAGNOSTICS_READ = "owDiagnostics.read";
     private static final String ANIMATION_BOOKMARKS_READ = "animation.bookmarks.read";
     private static final String ANIMATION_BOOKMARKS_WRITE = "animation.bookmarks.write";
 
@@ -315,6 +320,7 @@ public final class CubismFacadeImpl implements CubismFacade {
     @Override
     public dev.turboism.sdk.cubism.physics.PhysicsSimulatorService physicsSimulator() {
         requireActiveScope();
+        final dev.turboism.sdk.cubism.physics.PhysicsSimulatorService live = editorBridgeServices.physicsSimulator();
         final dev.turboism.sdk.cubism.physics.PhysicsSimulatorService unavailable =
                 dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.unavailable();
         return new dev.turboism.sdk.cubism.physics.PhysicsSimulatorService() {
@@ -322,21 +328,21 @@ public final class CubismFacadeImpl implements CubismFacade {
             public PresetCatalog listPresets() {
                 requireModelRead(PHYSICS_PRESET_LIST);
                 if (!source.isHostPresent()) return unavailable.listPresets();
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.listPresets();
+                return live.listPresets();
             }
 
             @Override
             public PresetEntry createPreset(final CreatePresetRequest request) {
                 requirePhysicsWrite(PHYSICS_PRESET_CREATE);
                 if (!source.isHostPresent()) return unavailable.createPreset(request);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.createPreset(request);
+                return live.createPreset(request);
             }
 
             @Override
             public PresetEntry updatePreset(final CreatePresetRequest request) {
                 requirePhysicsWrite(PHYSICS_PRESET_UPDATE);
                 if (!source.isHostPresent()) return unavailable.updatePreset(request);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.updatePreset(request);
+                return live.updatePreset(request);
             }
 
             @Override
@@ -346,8 +352,7 @@ public final class CubismFacadeImpl implements CubismFacade {
                     final String newName) {
                 requirePhysicsWrite(PHYSICS_PRESET_RENAME);
                 if (!source.isHostPresent()) return unavailable.renamePreset(kind, currentName, newName);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.renamePreset(
-                        kind, currentName, newName);
+                return live.renamePreset(kind, currentName, newName);
             }
 
             @Override
@@ -355,21 +360,21 @@ public final class CubismFacadeImpl implements CubismFacade {
                     final dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.PresetKind kind, final String name) {
                 requirePhysicsWrite(PHYSICS_PRESET_DELETE);
                 if (!source.isHostPresent()) return unavailable.deletePreset(kind, name);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.deletePreset(kind, name);
+                return live.deletePreset(kind, name);
             }
 
             @Override
             public PresetCatalog importPresetsXml(final byte[] xmlBytes) {
                 requirePhysicsWrite(PHYSICS_PRESET_IMPORT);
                 if (!source.isHostPresent()) return unavailable.importPresetsXml(xmlBytes);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.importPresetsXml(xmlBytes);
+                return live.importPresetsXml(xmlBytes);
             }
 
             @Override
             public byte[] exportPresetsXml() {
                 requireModelRead(PHYSICS_PRESET_EXPORT);
                 if (!source.isHostPresent()) return unavailable.exportPresetsXml();
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.exportPresetsXml();
+                return live.exportPresetsXml();
             }
 
             @Override
@@ -377,56 +382,56 @@ public final class CubismFacadeImpl implements CubismFacade {
                     final dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.PresetKind kind) {
                 requirePhysicsWrite(PHYSICS_PRESET_RESET);
                 if (!source.isHostPresent()) return unavailable.resetPresets(kind);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.resetPresets(kind);
+                return live.resetPresets(kind);
             }
 
             @Override
             public dev.turboism.sdk.cubism.model.PhysicsSettings applyPreset(final ApplyPresetRequest request) {
                 requirePhysicsWrite(PHYSICS_PRESET_APPLY);
                 if (!source.isHostPresent()) return unavailable.applyPreset(request);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.applyPreset(request);
+                return live.applyPreset(request);
             }
 
             @Override
             public SimulationResult simulate(final SimulationRequest request) {
                 requirePhysicsWrite(PHYSICS_SIMULATE);
                 if (!source.isHostPresent()) return unavailable.simulate(request);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.simulate(request);
+                return live.simulate(request);
             }
 
             @Override
             public OutputAdjustmentResult adjustOutputScale(final OutputAdjustmentRequest request) {
                 requirePhysicsWrite(PHYSICS_OUTPUT_SCALE);
                 if (!source.isHostPresent()) return unavailable.adjustOutputScale(request);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.adjustOutputScale(request);
+                return live.adjustOutputScale(request);
             }
 
             @Override
             public PhysicsJsonImportResult importPhysicsJson(final byte[] jsonBytes) {
                 requirePhysicsWrite(PHYSICS_JSON_IMPORT);
                 if (!source.isHostPresent()) return unavailable.importPhysicsJson(jsonBytes);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.importPhysicsJson(jsonBytes);
+                return live.importPhysicsJson(jsonBytes);
             }
 
             @Override
             public PhysicsJsonExportResult exportPhysicsJson(final boolean includeFps) {
                 requireModelRead(PHYSICS_JSON_EXPORT);
                 if (!source.isHostPresent()) return unavailable.exportPhysicsJson(includeFps);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.exportPhysicsJson(includeFps);
+                return live.exportPhysicsJson(includeFps);
             }
 
             @Override
             public int resetCalculationFps() {
                 requirePhysicsWrite(PHYSICS_RESET_FPS);
                 if (!source.isHostPresent()) return unavailable.resetCalculationFps();
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.resetCalculationFps();
+                return live.resetCalculationFps();
             }
 
             @Override
             public List<CursorTrackingBinding> cursorTrackingSettings() {
                 requireModelRead(PHYSICS_CURSOR_READ);
                 if (!source.isHostPresent()) return unavailable.cursorTrackingSettings();
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.cursorTrackingSettings();
+                return live.cursorTrackingSettings();
             }
 
             @Override
@@ -434,8 +439,7 @@ public final class CubismFacadeImpl implements CubismFacade {
                     final List<CursorTrackingBinding> bindings) {
                 requirePhysicsWrite(PHYSICS_CURSOR_WRITE);
                 if (!source.isHostPresent()) return unavailable.replaceCursorTrackingSettings(bindings);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.replaceCursorTrackingSettings(
-                        bindings);
+                return live.replaceCursorTrackingSettings(bindings);
             }
 
             @Override
@@ -445,77 +449,77 @@ public final class CubismFacadeImpl implements CubismFacade {
                     unavailable.resetParametersToDefault();
                     return;
                 }
-                dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.resetParametersToDefault();
+                live.resetParametersToDefault();
             }
 
             @Override
             public int cleanInvalidParameters() {
                 requirePhysicsWrite(PHYSICS_CLEAN_PARAMETERS);
                 if (!source.isHostPresent()) return unavailable.cleanInvalidParameters();
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.cleanInvalidParameters();
+                return live.cleanInvalidParameters();
             }
 
             @Override
             public SimulatorWindowState windowState() {
                 requireModelRead(PHYSICS_WINDOW_STATE);
                 if (!source.isHostPresent()) return unavailable.windowState();
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.windowState();
+                return live.windowState();
             }
 
             @Override
             public SimulatorWindowState openWindow() {
                 requirePhysicsWrite(PHYSICS_WINDOW_OPEN);
                 if (!source.isHostPresent()) return unavailable.openWindow();
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.openWindow();
+                return live.openWindow();
             }
 
             @Override
             public boolean closeWindow() {
                 requirePhysicsWrite(PHYSICS_WINDOW_CLOSE);
                 if (!source.isHostPresent()) return unavailable.closeWindow();
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.closeWindow();
+                return live.closeWindow();
             }
 
             @Override
             public SimulatorWindowState configureWindow(final WindowControlRequest request) {
                 requirePhysicsWrite(PHYSICS_WINDOW_CONFIGURE);
                 if (!source.isHostPresent()) return unavailable.configureWindow(request);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.configureWindow(request);
+                return live.configureWindow(request);
             }
 
             @Override
             public PlaylistCatalog playlists() {
                 requireModelRead(PHYSICS_PLAYLIST_READ);
                 if (!source.isHostPresent()) return unavailable.playlists();
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.playlists();
+                return live.playlists();
             }
 
             @Override
             public PlaylistCatalog managePlaylists(final PlaylistMutationRequest request) {
                 requirePhysicsWrite(PHYSICS_PLAYLIST_WRITE);
                 if (!source.isHostPresent()) return unavailable.managePlaylists(request);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.managePlaylists(request);
+                return live.managePlaylists(request);
             }
 
             @Override
             public RandomPoseCatalog randomPoseConfig() {
                 requireModelRead(PHYSICS_RANDOM_POSE_READ);
                 if (!source.isHostPresent()) return unavailable.randomPoseConfig();
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.randomPoseConfig();
+                return live.randomPoseConfig();
             }
 
             @Override
             public RandomPoseCatalog updateRandomPoseConfig(final RandomPoseUpdateRequest request) {
                 requirePhysicsWrite(PHYSICS_RANDOM_POSE_WRITE);
                 if (!source.isHostPresent()) return unavailable.updateRandomPoseConfig(request);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.updateRandomPoseConfig(request);
+                return live.updateRandomPoseConfig(request);
             }
 
             @Override
             public List<String> executeRandomPose(final Integer presetIndex) {
                 requirePhysicsWrite(PHYSICS_RANDOM_POSE_WRITE);
                 if (!source.isHostPresent()) return unavailable.executeRandomPose(presetIndex);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.executeRandomPose(presetIndex);
+                return live.executeRandomPose(presetIndex);
             }
 
             /** Requires the model read and write grants plus the authoring permission. */
@@ -528,7 +532,7 @@ public final class CubismFacadeImpl implements CubismFacade {
 
     @Override
     public dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService expressionPose() {
-        return expressionPose(dev.turboism.adapter.cubism.editor.NativeExpressionPoseBridge.createLiveService());
+        return expressionPose(editorBridgeServices.expressionPose());
     }
 
     dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService expressionPose(
@@ -802,8 +806,7 @@ public final class CubismFacadeImpl implements CubismFacade {
 
     @Override
     public dev.turboism.sdk.cubism.motionsync.MotionSyncService motionSync() {
-        return motionSync(dev.turboism.adapter.cubism.editor.NativeMotionSyncServiceBridge.createLiveService(
-                () -> model().active()));
+        return motionSync(editorBridgeServices.motionSync(() -> model().active()));
     }
 
     dev.turboism.sdk.cubism.motionsync.MotionSyncService motionSync(
@@ -998,7 +1001,7 @@ public final class CubismFacadeImpl implements CubismFacade {
 
     @Override
     public dev.turboism.sdk.cubism.owhitarea.OwHitAreaService owHitAreas() {
-        return owHitAreas(dev.turboism.adapter.cubism.editor.NativeOwHitAreaBridge.createLiveService());
+        return owHitAreas(editorBridgeServices.owHitAreas());
     }
 
     dev.turboism.sdk.cubism.owhitarea.OwHitAreaService owHitAreas(
@@ -1061,7 +1064,7 @@ public final class CubismFacadeImpl implements CubismFacade {
 
     @Override
     public dev.turboism.sdk.cubism.owmotion.OwMotionService owMotions() {
-        return owMotions(dev.turboism.adapter.cubism.editor.NativeOwMotionBridge.createLiveService());
+        return owMotions(editorBridgeServices.owMotions());
     }
 
     dev.turboism.sdk.cubism.owmotion.OwMotionService owMotions(
@@ -1194,7 +1197,7 @@ public final class CubismFacadeImpl implements CubismFacade {
 
     @Override
     public dev.turboism.sdk.cubism.owuserdata.OwUserDataService owUserData() {
-        return owUserData(dev.turboism.adapter.cubism.editor.NativeOwUserDataBridge.createLiveService());
+        return owUserData(editorBridgeServices.owUserData());
     }
 
     dev.turboism.sdk.cubism.owuserdata.OwUserDataService owUserData(
@@ -1239,13 +1242,12 @@ public final class CubismFacadeImpl implements CubismFacade {
 
     @Override
     public dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService owModelSettings() {
-        return owModelSettings(dev.turboism.adapter.cubism.editor.NativeOwModelSettingsBridge.createLiveService());
+        return owModelSettings(editorBridgeServices.owModelSettings());
     }
 
     @Override
     public dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService animationParameterBookmarks() {
-        return animationParameterBookmarks(
-                dev.turboism.adapter.cubism.editor.NativeAnimationParameterBookmarkService.createLiveService());
+        return animationParameterBookmarks(editorBridgeServices.animationParameterBookmarks());
     }
 
     dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService animationParameterBookmarks(
@@ -1409,10 +1411,209 @@ public final class CubismFacadeImpl implements CubismFacade {
                 if (!source.isHostPresent()) return unavailable.updateTextureSettings(request);
                 if (request.replacementTexture() != null) {
                     final java.nio.file.Path resolved = resolveOwReadSource(request.replacementTexture());
-                    return dev.turboism.adapter.cubism.editor.NativeOwModelSettingsBridge.updateTextureSettingsResolved(
+                    return editorBridgeServices.updateTextureSettingsResolved(
                             live, request.mipmapEnabled(), request.textureIndex(), resolved);
                 }
                 return live.updateTextureSettings(request);
+            }
+        };
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.owpreview.OwPreviewService owPreview() {
+        return owPreview(editorBridgeServices.owPreview());
+    }
+
+    dev.turboism.sdk.cubism.owpreview.OwPreviewService owPreview(
+            final dev.turboism.sdk.cubism.owpreview.OwPreviewService live) {
+        requireActiveScope();
+        Objects.requireNonNull(live, "live");
+        final dev.turboism.sdk.cubism.owpreview.OwPreviewService unavailable =
+                dev.turboism.sdk.cubism.owpreview.OwPreviewService.unavailable();
+        return new dev.turboism.sdk.cubism.owpreview.OwPreviewService() {
+            @Override
+            public PreviewCapabilities capabilities() {
+                requireModelRead(OW_PREVIEW_READ);
+                if (!source.isHostPresent()) return unavailable.capabilities();
+                return live.capabilities();
+            }
+
+            @Override
+            public PreviewStateSnapshot readState() {
+                requireModelRead(OW_PREVIEW_READ);
+                if (!source.isHostPresent()) return unavailable.readState();
+                return live.readState();
+            }
+
+            @Override
+            public CameraScaleReadResult getCameraScale() {
+                requireModelRead(OW_PREVIEW_READ);
+                if (!source.isHostPresent()) return unavailable.getCameraScale();
+                return live.getCameraScale();
+            }
+
+            @Override
+            public PreviewActionResult setCameraScale(final float scale) {
+                requireOwWrite(OW_PREVIEW_WRITE);
+                if (!source.isHostPresent()) return unavailable.setCameraScale(scale);
+                return live.setCameraScale(scale);
+            }
+
+            @Override
+            public PreviewActionResult showFullModel() {
+                requireOwWrite(OW_PREVIEW_WRITE);
+                if (!source.isHostPresent()) return unavailable.showFullModel();
+                return live.showFullModel();
+            }
+
+            @Override
+            public PreviewActionResult centerCamera() {
+                requireOwWrite(OW_PREVIEW_WRITE);
+                if (!source.isHostPresent()) return unavailable.centerCamera();
+                return live.centerCamera();
+            }
+
+            @Override
+            public PreviewActionResult clearMouseMotion() {
+                requireOwWrite(OW_PREVIEW_WRITE);
+                if (!source.isHostPresent()) return unavailable.clearMouseMotion();
+                return live.clearMouseMotion();
+            }
+
+            @Override
+            public BackgroundColorSnapshot readBackgroundColor() {
+                requireModelRead(OW_PREVIEW_READ);
+                if (!source.isHostPresent()) return unavailable.readBackgroundColor();
+                return live.readBackgroundColor();
+            }
+
+            @Override
+            public BackgroundColorSnapshot setBackgroundColor(final ColorRgba color) {
+                requireOwWrite(OW_PREVIEW_WRITE);
+                if (!source.isHostPresent()) return unavailable.setBackgroundColor(color);
+                return live.setBackgroundColor(color);
+            }
+
+            @Override
+            public BackgroundColorSnapshot setTranslucentBackgroundColor(final ColorRgba color) {
+                requireOwWrite(OW_PREVIEW_WRITE);
+                if (!source.isHostPresent()) return unavailable.setTranslucentBackgroundColor(color);
+                return live.setTranslucentBackgroundColor(color);
+            }
+
+            @Override
+            public PreviewActionResult setTranslucent(final boolean translucent) {
+                requireOwWrite(OW_PREVIEW_WRITE);
+                if (!source.isHostPresent()) return unavailable.setTranslucent(translucent);
+                return live.setTranslucent(translucent);
+            }
+
+            @Override
+            public PreviewActionResult setFps(final int fps) {
+                requireOwWrite(OW_PREVIEW_WRITE);
+                if (!source.isHostPresent()) return unavailable.setFps(fps);
+                return live.setFps(fps);
+            }
+
+            @Override
+            public CameraScaleSubscription onCameraScaleChanged(final CameraScaleListener listener) {
+                requireModelRead(OW_PREVIEW_READ);
+                if (!source.isHostPresent()) return unavailable.onCameraScaleChanged(listener);
+                return live.onCameraScaleChanged(listener);
+            }
+        };
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.owproject.OwProjectService owProject() {
+        return owProject(editorBridgeServices.owProject());
+    }
+
+    dev.turboism.sdk.cubism.owproject.OwProjectService owProject(
+            final dev.turboism.sdk.cubism.owproject.OwProjectService live) {
+        requireActiveScope();
+        Objects.requireNonNull(live, "live");
+        final dev.turboism.sdk.cubism.owproject.OwProjectService unavailable =
+                dev.turboism.sdk.cubism.owproject.OwProjectService.unavailable();
+        return new dev.turboism.sdk.cubism.owproject.OwProjectService() {
+            @Override
+            public ProjectCapabilities capabilities() {
+                requireModelRead(OW_PROJECT_READ);
+                if (!source.isHostPresent()) return unavailable.capabilities();
+                return live.capabilities();
+            }
+
+            @Override
+            public ProjectStateSnapshot readState() {
+                requireModelRead(OW_PROJECT_READ);
+                if (!source.isHostPresent()) return unavailable.readState();
+                return live.readState();
+            }
+
+            @Override
+            public ProjectStateSnapshot saveProject() {
+                requireOwWrite(OW_PROJECT_WRITE);
+                if (!source.isHostPresent()) return unavailable.saveProject();
+                return live.saveProject();
+            }
+
+            @Override
+            public ProjectStateSnapshot saveProjectAs(final java.nio.file.Path targetFile) {
+                requireOwWrite(OW_PROJECT_WRITE);
+                if (!source.isHostPresent()) return unavailable.saveProjectAs(targetFile);
+                return live.saveProjectAs(targetFile);
+            }
+
+            @Override
+            public ProjectStateSnapshot saveProjectAs(final dev.turboism.sdk.ui.UserFileHandle targetFile) {
+                requireOwWrite(OW_PROJECT_WRITE);
+                requireFileWrite(OW_PROJECT_WRITE);
+                Objects.requireNonNull(targetFile, "targetFile");
+                if (!source.isHostPresent()) return unavailable.saveProjectAs(targetFile);
+                final java.nio.file.Path resolvedTarget = resolveOwWriteTarget(targetFile);
+                return live.saveProjectAs(resolvedTarget);
+            }
+
+            @Override
+            public ProjectStateSnapshot setDirty(final boolean dirty) {
+                requireOwWrite(OW_PROJECT_WRITE);
+                if (!source.isHostPresent()) return unavailable.setDirty(dirty);
+                return live.setDirty(dirty);
+            }
+        };
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.owdiagnostics.OwDiagnosticsService owDiagnostics() {
+        return owDiagnostics(editorBridgeServices.owDiagnostics());
+    }
+
+    dev.turboism.sdk.cubism.owdiagnostics.OwDiagnosticsService owDiagnostics(
+            final dev.turboism.sdk.cubism.owdiagnostics.OwDiagnosticsService live) {
+        requireActiveScope();
+        Objects.requireNonNull(live, "live");
+        final dev.turboism.sdk.cubism.owdiagnostics.OwDiagnosticsService unavailable =
+                dev.turboism.sdk.cubism.owdiagnostics.OwDiagnosticsService.unavailable();
+        return new dev.turboism.sdk.cubism.owdiagnostics.OwDiagnosticsService() {
+            @Override
+            public DiagnosticsCapabilities capabilities() {
+                requireModelRead(OW_DIAGNOSTICS_READ);
+                if (!source.isHostPresent()) return unavailable.capabilities();
+                return live.capabilities();
+            }
+
+            @Override
+            public ModelStatisticsSnapshot readStatistics() {
+                requireModelRead(OW_DIAGNOSTICS_READ);
+                if (!source.isHostPresent()) return unavailable.readStatistics();
+                return live.readStatistics();
+            }
+
+            @Override
+            public RenderOrderSnapshot readRenderOrder() {
+                requireModelRead(OW_DIAGNOSTICS_READ);
+                if (!source.isHostPresent()) return unavailable.readRenderOrder();
+                return live.readRenderOrder();
             }
         };
     }
@@ -1428,6 +1629,16 @@ public final class CubismFacadeImpl implements CubismFacade {
         if (resolved == null) {
             throw new IllegalArgumentException(
                     "Source file grant is invalid, revoked, wrong mode, or not a readable file.");
+        }
+        return resolved;
+    }
+
+    private java.nio.file.Path resolveOwWriteTarget(final dev.turboism.sdk.ui.UserFileHandle targetFile) {
+        final java.nio.file.Path resolved = EditorTrackAssetGrantBridge.withCallerPlugin(
+                pluginId(), () -> EditorTrackAssetGrantBridge.resolveWriteFile(targetFile));
+        if (resolved == null) {
+            throw new IllegalArgumentException(
+                    "Target file grant is invalid, revoked, wrong mode, or not a writable target path.");
         }
         return resolved;
     }
@@ -1452,6 +1663,7 @@ public final class CubismFacadeImpl implements CubismFacade {
     private final dev.turboism.sdk.cubism.skinning.SkinningService skinningService;
     private final dev.turboism.sdk.cubism.template.ModelTemplateService modelTemplateService;
     private final dev.turboism.sdk.cubism.deformpath.DeformPathService deformPathService;
+    private final dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink;
     private final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime;
     final ParameterLifecycleCoordinator parameterLifecycle;
     final PartLifecycleCoordinator partLifecycle;
@@ -1467,6 +1679,7 @@ public final class CubismFacadeImpl implements CubismFacade {
     private final dev.turboism.sdk.plugin.DisposableScope pluginScope;
 
     private final BooleanSupplier pluginSealed;
+    private final CubismEditorBridgePort editorBridgeServices;
 
     private static final SelectionSnapshot EMPTY_RUNTIME_SELECTION =
             new SelectionSnapshot(List.of(), Optional.empty(), Optional.empty(), Optional.empty());
@@ -1493,10 +1706,12 @@ public final class CubismFacadeImpl implements CubismFacade {
         this.skinningService = builder.skinningService;
         this.modelTemplateService = builder.modelTemplateService;
         this.deformPathService = builder.deformPathService;
+        this.externalAppLink = builder.externalAppLink;
         this.psdExportService = builder.psdExportService;
         this.psdReplaceService = builder.psdReplaceService;
         this.pluginScope = builder.pluginScope;
         this.pluginSealed = builder.pluginSealed;
+        this.editorBridgeServices = builder.editorBridgeServices;
         this.modelAccess = CubismFacadeAdapters.permissionCheckedModelAccess(this, builder.modelAccess);
     }
 
@@ -1546,10 +1761,13 @@ public final class CubismFacadeImpl implements CubismFacade {
                 dev.turboism.sdk.cubism.template.ModelTemplateService.unavailable();
         private dev.turboism.sdk.cubism.deformpath.DeformPathService deformPathService =
                 dev.turboism.sdk.cubism.deformpath.DeformPathService.unavailable();
+        private dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink =
+                dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.unavailable();
         private RuntimePsdExportService psdExportService;
         private RuntimePsdReplaceService psdReplaceService;
         private dev.turboism.sdk.plugin.DisposableScope pluginScope;
         private BooleanSupplier pluginSealed = () -> false;
+        private CubismEditorBridgePort editorBridgeServices = CubismEditorBridgePort.unavailable();
 
         private Builder(final HostSnapshotSource source, final CubismPermissionGate permissionGate) {
             this.source = Objects.requireNonNull(source, "source");
@@ -1828,6 +2046,29 @@ public final class CubismFacadeImpl implements CubismFacade {
         }
 
         /**
+         * Sets the External-Application WebSocket link service.
+         *
+         * @param externalAppLink external-app link service
+         * @return this builder
+         */
+        public Builder externalAppLink(
+                final dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink) {
+            this.externalAppLink = Objects.requireNonNull(externalAppLink, "externalAppLink");
+            return this;
+        }
+
+        /**
+         * Sets the editor-backed native bridge services port.
+         *
+         * @param editorBridgeServices editor bridge port
+         * @return this builder
+         */
+        public Builder editorBridgeServices(final CubismEditorBridgePort editorBridgeServices) {
+            this.editorBridgeServices = Objects.requireNonNull(editorBridgeServices, "editorBridgeServices");
+            return this;
+        }
+
+        /**
          * Builds the immutable {@link CubismFacadeImpl}.
          *
          * @return assembled facade
@@ -2019,6 +2260,107 @@ public final class CubismFacadeImpl implements CubismFacade {
     public dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntime() {
         requireModelRead("coreRuntime");
         return CubismFacadeAdapters.permissionCheckedCoreRuntime(this, coreRuntime);
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink() {
+        requireActiveScope();
+        final dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService delegate = externalAppLink;
+        return new dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService() {
+            private void requireRead(final String op) {
+                requireActiveScope();
+                permissionGate.require(PermissionIds.TURBOISM_NETWORK, op);
+            }
+
+            private void requireWrite(final String op) {
+                requireActiveScope();
+                permissionGate.require(PermissionIds.TURBOISM_NETWORK, op);
+                permissionGate.require(PermissionIds.TURBOISM_PROCESS, op);
+            }
+
+            @Override
+            public boolean isAvailable() {
+                requireRead("externalAppLink.isAvailable");
+                return delegate.isAvailable();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.externalapp.ExternalAppLinkStatus status() {
+                requireRead("externalAppLink.status");
+                return delegate.status();
+            }
+
+            @Override
+            public List<dev.turboism.sdk.cubism.externalapp.ExternalAppSessionSummary> activeSessions() {
+                requireRead("externalAppLink.activeSessions");
+                return delegate.activeSessions();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult start(
+                    final dev.turboism.sdk.cubism.externalapp.ExternalAppLinkConfig config) {
+                requireWrite("externalAppLink.start");
+                return delegate.start(config);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult stop() {
+                requireWrite("externalAppLink.stop");
+                return delegate.stop();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult restart(
+                    final dev.turboism.sdk.cubism.externalapp.ExternalAppLinkConfig config) {
+                requireWrite("externalAppLink.restart");
+                return delegate.restart(config);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.externalapp.ExternalAppAuthState getAuth(
+                    final String clientToken, final String origin) {
+                requireRead("externalAppLink.getAuth");
+                return delegate.getAuth(clientToken, origin);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult setAuth(
+                    final String clientToken, final String origin, final boolean authorized) {
+                requireWrite("externalAppLink.setAuth");
+                return delegate.setAuth(clientToken, origin, authorized);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult revokeAuth(
+                    final String clientToken, final String origin) {
+                requireWrite("externalAppLink.revokeAuth");
+                return delegate.revokeAuth(clientToken, origin);
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult saveAuth() {
+                requireWrite("externalAppLink.saveAuth");
+                return delegate.saveAuth();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult clearOldAuth() {
+                requireWrite("externalAppLink.clearOldAuth");
+                return delegate.clearOldAuth();
+            }
+
+            @Override
+            public dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult resetAuth() {
+                requireWrite("externalAppLink.resetAuth");
+                return delegate.resetAuth();
+            }
+
+            @Override
+            public List<dev.turboism.sdk.cubism.externalapp.ExternalAppAuthorizedClient> listAuthorizedClients() {
+                requireRead("externalAppLink.listAuthorizedClients");
+                return delegate.listAuthorizedClients();
+            }
+        };
     }
 
     @Override

@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor;
 
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService;
 import java.io.File;
 import java.lang.reflect.Field;
@@ -238,11 +239,11 @@ public final class NativeExpressionPoseBridge {
     NativeExpressionPoseService.ViewerWindowState saveProject() {
         return NativeOwWindowController.onHostThread(OP_SAVE_PROJECT, () -> {
             final NativeOwWindowController.LiveOwSession session = requireLoadedProject();
-            final String modelPath = readString(invokeOrNull(session.project(), profile.projectModelPathGetter()));
-            if (modelPath.isBlank()) {
-                throw new IllegalStateException(ERR_NO_PROJECT_PATH);
-            }
-            saveProjectToFile(session.project(), new File(modelPath));
+            OwProjectPersistenceSupport.saveProjectToCurrentPath(
+                    session.project(),
+                    profile.projectModelPathGetter(),
+                    profile.projectSaveExeMethod(),
+                    profile.projectDirtySetter());
             return readWindowState();
         });
     }
@@ -251,9 +252,12 @@ public final class NativeExpressionPoseBridge {
         Objects.requireNonNull(targetFile, "targetFile");
         return NativeOwWindowController.onHostThread(OP_SAVE_PROJECT, () -> {
             final NativeOwWindowController.LiveOwSession session = requireLoadedProject();
-            final File file = targetFile.toFile();
-            saveProjectToFile(session.project(), file);
-            invokeOrNull(session.project(), profile.projectModelPathSetter(), file.getPath());
+            OwProjectPersistenceSupport.saveProjectAs(
+                    session.project(),
+                    profile.projectModelPathSetter(),
+                    profile.projectSaveExeMethod(),
+                    profile.projectDirtySetter(),
+                    targetFile);
             return readWindowState();
         });
     }
@@ -508,6 +512,11 @@ public final class NativeExpressionPoseBridge {
                     true, true, session.isActiveWindow(), false, "", "", 0, false);
         }
         final String modelPath = readString(invokeOrNull(project, profile.projectModelPathGetter()));
+        final String model3JsonName = OwPreviewDiagnosticsHostProfile.forVersion(profile.version())
+                .map(diagProfile -> OwProjectPersistenceSupport.resolveModel3JsonName(
+                        project, modelPath, diagProfile.projectModelNameGetter()))
+                .orElseGet(() -> OwProjectPersistenceSupport.resolveModel3JsonName(project, modelPath, null));
+        final boolean dirty = Boolean.TRUE.equals(invokeOrNull(project, profile.projectDirtyGetter()));
         final List<Object> expressions = resolveExpressions(project);
         final boolean poseLoaded = resolvePose(project) != null;
         return new NativeExpressionPoseService.ViewerWindowState(
@@ -518,7 +527,9 @@ public final class NativeExpressionPoseBridge {
                 modelPath,
                 lastPreviewExpression.get(),
                 expressions.size(),
-                poseLoaded);
+                poseLoaded,
+                model3JsonName,
+                dirty);
     }
 
     private NativeOwWindowController.LiveOwSession requireLoadedProject() {
@@ -583,14 +594,6 @@ public final class NativeExpressionPoseBridge {
         return appProject;
     }
 
-    private void saveProjectToFile(final Object project, final File file) {
-        final Object saved = invokeDeclared(project, profile.projectSaveExeMethod(), file);
-        if (saved instanceof Boolean ok && !ok.booleanValue()) {
-            throw new IllegalStateException("Failed to save OW project to: " + file.getPath());
-        }
-        invokeOrNull(project, profile.projectDirtySetter(), Boolean.FALSE);
-    }
-
     private void createV1Expression(final Object project, final String expressionName) {
         final Object expr = lifecycleDriver.newHostInstance(
                 profile.exprClass(), project.getClass().getClassLoader());
@@ -607,7 +610,7 @@ public final class NativeExpressionPoseBridge {
 
     private static void addElementToHostList(final List<?> list, final Object element) {
         try {
-            List.class.getMethod("add", Object.class).invoke(list, element);
+            ReflectAccess.publicMethod(List.class, "add", Object.class).invoke(list, element);
         } catch (InvocationTargetException invocationFailure) {
             final Throwable cause = invocationFailure.getCause();
             if (cause instanceof RuntimeException runtime) {
@@ -680,7 +683,7 @@ public final class NativeExpressionPoseBridge {
         try {
             final ClassLoader loader = fallbackLoader != null ? fallbackLoader : HOST_CLASS_LOADER.get();
             final Class<?> providerType = Class.forName(profile.assetIoProviderClass(), false, loader);
-            final Field providerField = providerType.getField(profile.assetIoProviderField());
+            final Field providerField = ReflectAccess.publicField(providerType, profile.assetIoProviderField());
             final Object provider = providerField.get(null);
             if (provider == null) {
                 throw new IllegalStateException("OW v2 asset I/O provider singleton is null.");

@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.mesh;
 
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.image.BufferedImage;
 import java.lang.invoke.MethodHandle;
@@ -15,21 +16,19 @@ public final class MirrorAxisLockBadge {
 
     private static final String COMPONENT_ROOT = "getObjectsOnComponent";
     private static final MethodType COMPONENT_ROOT_TYPE = MethodType.methodType(Object.class, Object.class);
-    private static final ClassValue<Optional<ComponentLayer>> COMPONENT_LAYERS = new ClassValue<>() {
-        @Override
-        protected Optional<ComponentLayer> computeValue(Class<?> graphType) {
-            ClassLoader loader = graphType.getClassLoader();
-            MirrorAxisImage.Host images = MirrorAxisImage.Host.tryResolve(loader);
-            if (images == null) return Optional.empty();
-            try {
-                var method = ReflectAccess.open(graphType.getMethod(COMPONENT_ROOT));
-                var root = MethodHandles.lookup().unreflect(method).asType(COMPONENT_ROOT_TYPE);
-                return Optional.of(new ComponentLayer(root, MirrorAxisImage.sortingLayer(loader), images));
-            } catch (ReflectiveOperationException unavailable) {
-                return Optional.empty();
-            }
-        }
-    };
+    private static final ReflectCaches.PerClassCache<Optional<ComponentLayer>> COMPONENT_LAYERS =
+            ReflectCaches.perClass(graphType -> {
+                ClassLoader loader = graphType.getClassLoader();
+                MirrorAxisImage.Host images = MirrorAxisImage.Host.tryResolve(loader);
+                if (images == null) return Optional.empty();
+                try {
+                    var method = ReflectAccess.open(ReflectAccess.publicMethod(graphType, COMPONENT_ROOT));
+                    var root = MethodHandles.lookup().unreflect(method).asType(COMPONENT_ROOT_TYPE);
+                    return Optional.of(new ComponentLayer(root, MirrorAxisImage.sortingLayer(loader), images));
+                } catch (ReflectiveOperationException unavailable) {
+                    return Optional.empty();
+                }
+            });
 
     private final String lockedEntityName;
     private final String unlockedEntityName;
