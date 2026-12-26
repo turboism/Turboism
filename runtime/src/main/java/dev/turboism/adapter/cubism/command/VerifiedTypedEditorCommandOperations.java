@@ -245,6 +245,8 @@ final class VerifiedTypedEditorCommandOperations {
 
         static final String EXTENDED_BLEND_SHAPE = "cubism.editor-command.extended.blend-shape";
         static final String EXTENDED_CONVERT_ID_MODEL = "cubism.editor-command.extended.convert-id-model";
+        static final String EXTENDED_CONVERT_ID_MODEL_INSTANCE =
+                "cubism.editor-command.extended.convert-id-model.instance";
         static final String EXTENDED_MAIN_FRAME_VIEW_CTRL = "cubism.editor-command.extended.main-frame.view-ctrl";
         static final String EXTENDED_VALIDATE_DEFORMER_DIALOG =
                 "cubism.editor-command.extended.validate-deformer-dialog";
@@ -268,6 +270,25 @@ final class VerifiedTypedEditorCommandOperations {
         static final String EXTENDED_PARAMETER_SET_MAX = "cubism.editor-command.extended.parameter.set-max";
         static final String EXTENDED_PARAMETER_IS_REPEAT = "cubism.editor-command.extended.parameter.is-repeat";
         static final String EXTENDED_PARAMETER_SET_REPEAT = "cubism.editor-command.extended.parameter.set-repeat";
+        static final String EXTENDED_PARAMETER_GET_ID = "cubism.editor-command.extended.parameter.get-id";
+        static final String EXTENDED_PARAMETER_GET_GUID = "cubism.editor-command.extended.parameter.get-guid";
+        static final String EXTENDED_ID_GET_ID_STRING = "cubism.editor-command.extended.id.get-id-string";
+        static final String EXTENDED_MODEL_SOURCE_GET_PARAMETER_GROUP_SET =
+                "cubism.editor-command.extended.model-source.get-parameter-group-set";
+        static final String EXTENDED_PARAMETER_GROUP_SET_GET_GROUPS =
+                "cubism.editor-command.extended.parameter-group-set.get-groups";
+        static final String EXTENDED_PARAMETER_GROUP_GET_ID = "cubism.editor-command.extended.parameter-group.get-id";
+        static final String EXTENDED_PARAMETER_CONTROLLABLE_SOURCE_CLASS =
+                "cubism.editor-command.extended.parameter-controllable-source.class";
+        static final String EXTENDED_PARAMETER_CONTROLLABLE_GET_MORPH_TARGET_SET =
+                "cubism.editor-command.extended.parameter-controllable-source.get-morph-target-set";
+        static final String EXTENDED_MORPH_TARGET_SET_GET_CONSTRAINT_SET =
+                "cubism.editor-command.extended.morph-target-set.get-constraint-set";
+        static final String EXTENDED_MORPH_CONSTRAINT_TRY_ADD =
+                "cubism.editor-command.extended.morph-constraint-set.try-add";
+        static final String EXTENDED_MORPH_CONSTRAINT_FIND = "cubism.editor-command.extended.morph-constraint-set.find";
+        static final String EXTENDED_MORPH_CONSTRAINT_REMOVE =
+                "cubism.editor-command.extended.morph-constraint-set.remove";
         static final String EXTENDED_PARAMETER_GROUP_GET_NAME =
                 "cubism.editor-command.extended.parameter-group.get-name";
         static final String EXTENDED_PARAMETER_GROUP_SET_NAME =
@@ -452,7 +473,7 @@ final class VerifiedTypedEditorCommandOperations {
                 new VerifiedAnimationEffectCommandExecutor(support, animationCommandResolver),
                 new VerifiedExportCommandExecutor(support, exportCommandResolver),
                 new VerifiedWave2ModelingCommandExecutor(support, extendedCommandResolver),
-                new VerifiedParameterSettingsCommandExecutor(support, extendedCommandResolver),
+                new VerifiedParameterSettingsCommandExecutor(support, extendedCommandResolver, modelingCommandResolver),
                 new VerifiedValidationAndToolsCommandExecutor(support, extendedCommandResolver)));
     }
 
