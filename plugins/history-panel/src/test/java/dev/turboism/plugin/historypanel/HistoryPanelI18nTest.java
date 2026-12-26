@@ -385,7 +385,7 @@ class HistoryPanelI18nTest {
     @Test
     void allDeclaredValueTokensAndSubEditorDomainsRenderCleanlyInEveryLocale() throws IOException {
         final HistoryVocabulary vocabulary = HistoryVocabulary.standard();
-        final List<String> sampleTokens = List.of(
+        final List<String> sampleTokens = new java.util.ArrayList<>(List.of(
                 HistoryVocabulary.encodeBoolean(true),
                 HistoryVocabulary.encodeBoolean(false),
                 HistoryVocabulary.encodeValueToken("PRESENT"),
@@ -423,7 +423,19 @@ class HistoryPanelI18nTest {
                         HistoryVocabulary.encodeValueToken(
                                 "ORIGINAL_SHAPE_AUTO_REFRESH", HistoryVocabulary.encodeBoolean(false)),
                         HistoryVocabulary.encodeValueToken("ORIGINAL_SHAPE_METHOD", "AUTO"),
-                        HistoryVocabulary.encodeValueToken("ORIGINAL_SHAPE_POSITIONS", "8")));
+                        HistoryVocabulary.encodeValueToken("ORIGINAL_SHAPE_POSITIONS", "8"))));
+        for (final HistoryVocabulary.ValueTokenEntry entry :
+                vocabulary.valueTokens().values()) {
+            if (entry.name().startsWith("DOMAIN_")) {
+                sampleTokens.add(HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        HistoryVocabulary.encodeValueToken(entry.name(), HistoryVocabulary.encodeBoolean(true)),
+                        HistoryVocabulary.encodeValueToken(
+                                entry.name(), HistoryVocabulary.encodeValueToken("ITEM_COUNT", "2")),
+                        HistoryVocabulary.encodeValueToken(
+                                entry.name(), HistoryVocabulary.encodeValueToken("ENTRY_COUNT", "3"))));
+            }
+        }
         final List<String> bannedTokens = List.of(
                 "@hv:",
                 "reversed(",
@@ -434,6 +446,8 @@ class HistoryPanelI18nTest {
                 "frame=",
                 "globalObjects=",
                 "sync=",
+                "size=",
+                "len=",
                 "allFrames");
 
         for (final String id : CATALOGS.keySet()) {

@@ -107,7 +107,7 @@ public final class ModelTargetProjection {
     }
 
     /**
-     * Resolves an exact verified Cubism 5 or Animation domain target using the JSON-driven catalog,
+     * Resolves a verified Cubism 5 or Animation domain target using the JSON-driven catalog,
      * gating each feature family on {@link VerifiedMemberResolver#authorizesFeature}.
      *
      * @param resolver verified member resolver for the active Cubism host
@@ -125,7 +125,7 @@ public final class ModelTargetProjection {
             if (required.isEmpty() || !NativeHistoryDecoderRegistry.authorized(resolver, required)) {
                 continue;
             }
-            if (!resolver.isExactInstance(rule.classAlias(), source)) {
+            if (!rule.matches(resolver, source)) {
                 continue;
             }
             return Optional.of(projectDomainRule(resolver, source, rule));

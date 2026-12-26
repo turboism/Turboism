@@ -159,6 +159,14 @@ final class HostTableJarVerifier {
             return memberInspectionEnabled;
         }
 
+        int readClassAccess(final String internalClassName) throws IOException {
+            final byte[] bytes = readClassBytes(internalClassName);
+            if (bytes == null) {
+                return -1;
+            }
+            return new ClassReader(bytes).getAccess();
+        }
+
         ClassMembers readMembers(final String internalClassName) throws IOException {
             if (memberCache.containsKey(internalClassName)) {
                 return memberCache.get(internalClassName);
