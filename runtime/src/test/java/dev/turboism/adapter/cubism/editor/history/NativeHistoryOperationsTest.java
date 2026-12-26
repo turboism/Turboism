@@ -259,8 +259,8 @@ class NativeHistoryOperationsTest {
         // Same-family multi-field merges
         assertEquals(
                 new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_PART_PROPERTIES, Optional.of("part-1")),
-                NativeHistoryOperations.resolve(group(
-                        leaf("PART", "part-1", "useOffscreen"), leaf("PART", "part-1", "defaultOrder"))));
+                NativeHistoryOperations.resolve(
+                        group(leaf("PART", "part-1", "useOffscreen"), leaf("PART", "part-1", "defaultOrder"))));
         assertEquals(
                 new NativeHistoryOperations.Resolution(
                         CubismOperation.UPDATE_DEFORMER_PROPERTIES, Optional.of("rot-1")),
@@ -270,19 +270,18 @@ class NativeHistoryOperationsTest {
         assertEquals(
                 new NativeHistoryOperations.Resolution(
                         CubismOperation.UPDATE_DRAWABLE_PROPERTIES, Optional.of("mesh-1")),
-                NativeHistoryOperations.resolve(group(
-                        leaf("ART_MESH", "mesh-1", "clippingMasks"), leaf("ART_MESH", "mesh-1", "culling"))));
+                NativeHistoryOperations.resolve(
+                        group(leaf("ART_MESH", "mesh-1", "clippingMasks"), leaf("ART_MESH", "mesh-1", "culling"))));
         assertEquals(
-                new NativeHistoryOperations.Resolution(
-                        CubismOperation.UPDATE_ALIAS_PROPERTIES, Optional.of("alias-1")),
-                NativeHistoryOperations.resolve(group(
-                        leaf("ALIAS", "alias-1", "clippingMasks"), leaf("ALIAS", "alias-1", "useOffscreen"))));
+                new NativeHistoryOperations.Resolution(CubismOperation.UPDATE_ALIAS_PROPERTIES, Optional.of("alias-1")),
+                NativeHistoryOperations.resolve(
+                        group(leaf("ALIAS", "alias-1", "clippingMasks"), leaf("ALIAS", "alias-1", "useOffscreen"))));
 
         // Cross-class mixes remain conservative EXECUTE_EDITOR_COMMAND
         assertEquals(
                 CubismOperation.EXECUTE_EDITOR_COMMAND,
-                NativeHistoryOperations.resolve(group(
-                                leaf("PART", "part-1", "useOffscreen"), leaf("ART_MESH", "mesh-1", "culling")))
+                NativeHistoryOperations.resolve(
+                                group(leaf("PART", "part-1", "useOffscreen"), leaf("ART_MESH", "mesh-1", "culling")))
                         .operation());
         assertEquals(
                 CubismOperation.EXECUTE_EDITOR_COMMAND,
@@ -795,6 +794,12 @@ class NativeHistoryOperationsTest {
         assertAddRemove(
                 "MORPH_TARGET",
                 Optional.empty(),
+                Optional.empty(),
+                CubismOperation.UPDATE_BLEND_SHAPE_BINDING,
+                CubismOperation.UPDATE_BLEND_SHAPE_BINDING);
+        assertAddRemove(
+                "BLEND_SHAPE_BINDING",
+                Optional.of("BlendBinding1"),
                 Optional.empty(),
                 CubismOperation.UPDATE_BLEND_SHAPE_BINDING,
                 CubismOperation.UPDATE_BLEND_SHAPE_BINDING);

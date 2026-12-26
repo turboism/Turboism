@@ -55,10 +55,9 @@ class BasicDataUndoFieldCoverageTest {
             assertFalse(
                     coverage.boundHostFields().isEmpty(),
                     "Payload class must declare at least one bound host field: " + alias);
-            for (final Map.Entry<String, String> ignored : coverage.ignoredHostFields().entrySet()) {
-                assertFalse(
-                        ignored.getKey().isBlank(),
-                        "Ignored field name must not be blank on " + alias);
+            for (final Map.Entry<String, String> ignored :
+                    coverage.ignoredHostFields().entrySet()) {
+                assertFalse(ignored.getKey().isBlank(), "Ignored field name must not be blank on " + alias);
                 assertFalse(
                         ignored.getValue().isBlank(),
                         "Ignored field must document a rationale on " + alias + "." + ignored.getKey());
@@ -140,7 +139,9 @@ class BasicDataUndoFieldCoverageTest {
         for (final JsonNode selector : root.path("selectors")) {
             final JsonNode base = selector.path("base");
             if ("class".equals(base.path("kind").asText())) {
-                result.put(base.path("alias").asText(), base.path("ownerInternalName").asText());
+                result.put(
+                        base.path("alias").asText(),
+                        base.path("ownerInternalName").asText());
             }
         }
         return Collections.unmodifiableMap(result);

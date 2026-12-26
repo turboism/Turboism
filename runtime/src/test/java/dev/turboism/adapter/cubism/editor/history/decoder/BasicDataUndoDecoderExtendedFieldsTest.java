@@ -320,7 +320,8 @@ class BasicDataUndoDecoderExtendedFieldsTest {
         assertEquals(Optional.of(after), props.get(prop).after(), prop + ".after");
     }
 
-    private static VerifiedMemberResolver buildResolver(final boolean includeVersioned5005Plus, final boolean include5300) {
+    private static VerifiedMemberResolver buildResolver(
+            final boolean includeVersioned5005Plus, final boolean include5300) {
         final List<StaticSelector> s = new ArrayList<>();
         // Value helpers
         s.add(method("cubism.editor-model.id.value", HostId.class, "getString", desc(String.class)));
@@ -330,29 +331,80 @@ class BasicDataUndoDecoderExtendedFieldsTest {
         s.add(method("cubism.editor-model.color.green", HostColor.class, "getGreen", "()F"));
         s.add(method("cubism.editor-model.color.blue", HostColor.class, "getBlue", "()F"));
         s.add(method("cubism.editor-model.color.alpha", HostColor.class, "getAlpha", "()F"));
-        s.add(method("cubism.editor-model.label-color.label-type", HostLabelColor.class, "getLabelType", desc(TestEnum.class)));
+        s.add(method(
+                "cubism.editor-model.label-color.label-type",
+                HostLabelColor.class,
+                "getLabelType",
+                desc(TestEnum.class)));
         s.add(method("cubism.editor-model.label-color.color", HostLabelColor.class, "getColor", desc(HostColor.class)));
-        s.add(method("cubism.editor-model.label-color.customized-color", HostLabelColor.class, "getCustomizedColor", desc(HostColor.class)));
+        s.add(method(
+                "cubism.editor-model.label-color.customized-color",
+                HostLabelColor.class,
+                "getCustomizedColor",
+                desc(HostColor.class)));
         s.add(method("cubism.editor-model.vector.x", HostVec2.class, "getX", "()F"));
         s.add(method("cubism.editor-model.vector.y", HostVec2.class, "getY", "()F"));
 
         // Base controllable
         s.add(cls("cubism.editor-history.semantic.basic-data.class", BaseUndo.class));
-        s.add(method("cubism.editor-history.semantic.basic-data.original", BaseUndo.class, "getOriginalData", desc(BaseSource.class)));
-        s.add(method("cubism.editor-history.semantic.basic-data.local-name", BaseUndo.class, "getLocalName", desc(String.class)));
-        s.add(method("cubism.editor-history.semantic.basic-data.visible", BaseUndo.class, "getVisible", desc(Boolean.class)));
-        s.add(method("cubism.editor-history.semantic.basic-data.locked", BaseUndo.class, "getLocked", desc(Boolean.class)));
-        s.add(method("cubism.editor-history.semantic.basic-data.target-deformer-guid", BaseUndo.class, "getTargetDeformerGuid", desc(HostGuid.class)));
-        s.add(method("cubism.editor-history.semantic.basic-data.label-color", BaseUndo.class, "getLabelColor", desc(HostLabelColor.class)));
-        s.add(method("cubism.editor-model.parameter-controllable-source.id", BaseSource.class, "getId", desc(HostId.class)));
-        s.add(method("cubism.editor-model.parameter-controllable-source.local-name", BaseSource.class, "getLocalName", desc(String.class)));
-        s.add(method("cubism.editor-model.parameter-controllable-source.visible", BaseSource.class, "isVisible", "()Z"));
+        s.add(method(
+                "cubism.editor-history.semantic.basic-data.original",
+                BaseUndo.class,
+                "getOriginalData",
+                desc(BaseSource.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.basic-data.local-name",
+                BaseUndo.class,
+                "getLocalName",
+                desc(String.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.basic-data.visible",
+                BaseUndo.class,
+                "getVisible",
+                desc(Boolean.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.basic-data.locked", BaseUndo.class, "getLocked", desc(Boolean.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.basic-data.target-deformer-guid",
+                BaseUndo.class,
+                "getTargetDeformerGuid",
+                desc(HostGuid.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.basic-data.label-color",
+                BaseUndo.class,
+                "getLabelColor",
+                desc(HostLabelColor.class)));
+        s.add(method(
+                "cubism.editor-model.parameter-controllable-source.id", BaseSource.class, "getId", desc(HostId.class)));
+        s.add(method(
+                "cubism.editor-model.parameter-controllable-source.local-name",
+                BaseSource.class,
+                "getLocalName",
+                desc(String.class)));
+        s.add(method(
+                "cubism.editor-model.parameter-controllable-source.visible", BaseSource.class, "isVisible", "()Z"));
         s.add(method("cubism.editor-model.parameter-controllable-source.locked", BaseSource.class, "isLocked", "()Z"));
-        s.add(method("cubism.editor-model.parameter-controllable-source.target-deformer-guid", BaseSource.class, "getTargetDeformerGuid", desc(HostGuid.class)));
-        s.add(method("cubism.editor-model.parameter-controllable-source.locked-in-hierarchy", BaseSource.class, "isLockedInHierarchy", "()Z"));
-        s.add(method("cubism.editor-model.parameter-controllable-source.label-color", BaseSource.class, "getLabelColor", desc(HostLabelColor.class)));
+        s.add(method(
+                "cubism.editor-model.parameter-controllable-source.target-deformer-guid",
+                BaseSource.class,
+                "getTargetDeformerGuid",
+                desc(HostGuid.class)));
+        s.add(method(
+                "cubism.editor-model.parameter-controllable-source.locked-in-hierarchy",
+                BaseSource.class,
+                "isLockedInHierarchy",
+                "()Z"));
+        s.add(method(
+                "cubism.editor-model.parameter-controllable-source.label-color",
+                BaseSource.class,
+                "getLabelColor",
+                desc(HostLabelColor.class)));
         if (includeVersioned5005Plus) {
-            s.add(method("cubism.editor-history.semantic.basic-data.locked-in-hierarchy", BaseUndo.class, "get_isLockedInHierarchy", desc(Boolean.class)));
+            s.add(method(
+                    "cubism.editor-history.semantic.basic-data.locked-in-hierarchy",
+                    BaseUndo.class,
+                    "get_isLockedInHierarchy",
+                    desc(Boolean.class)));
         }
 
         // Part
@@ -360,99 +412,324 @@ class BasicDataUndoDecoderExtendedFieldsTest {
         s.add(cls("cubism.editor-model.part-source.class", PartSource.class));
         s.add(method("cubism.editor-model.part-source.id", PartSource.class, "getId", desc(HostId.class)));
         s.add(method("cubism.editor-history.semantic.basic-data.part.id", PartUndo.class, "getId", desc(HostId.class)));
-        s.add(method("cubism.editor-history.semantic.basic-data.part.enable-draw-order-group", PartUndo.class, "getEnableDrawOrderGroup", desc(Boolean.class)));
-        s.add(method("cubism.editor-history.semantic.basic-data.part.default-order", PartUndo.class, "getDefaultOrder_forEditor", desc(Integer.class)));
-        s.add(method("cubism.editor-history.semantic.basic-data.part.sketch", PartUndo.class, "isSketch", desc(Boolean.class)));
-        s.add(method("cubism.editor-history.semantic.basic-data.part.edit-color", PartUndo.class, "getPartsEditColor", desc(HostColor.class)));
-        s.add(method("cubism.editor-model.part-source.enable-draw-order-group", PartSource.class, "getEnableDrawOrderGroup", "()Z"));
-        s.add(method("cubism.editor-model.part-source.default-order", PartSource.class, "getDefaultOrder_forEditor", "()I"));
+        s.add(method(
+                "cubism.editor-history.semantic.basic-data.part.enable-draw-order-group",
+                PartUndo.class,
+                "getEnableDrawOrderGroup",
+                desc(Boolean.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.basic-data.part.default-order",
+                PartUndo.class,
+                "getDefaultOrder_forEditor",
+                desc(Integer.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.basic-data.part.sketch",
+                PartUndo.class,
+                "isSketch",
+                desc(Boolean.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.basic-data.part.edit-color",
+                PartUndo.class,
+                "getPartsEditColor",
+                desc(HostColor.class)));
+        s.add(method(
+                "cubism.editor-model.part-source.enable-draw-order-group",
+                PartSource.class,
+                "getEnableDrawOrderGroup",
+                "()Z"));
+        s.add(method(
+                "cubism.editor-model.part-source.default-order", PartSource.class, "getDefaultOrder_forEditor", "()I"));
         s.add(method("cubism.editor-model.part-source.sketch", PartSource.class, "isSketch", "()Z"));
-        s.add(method("cubism.editor-model.part-source.edit-color", PartSource.class, "getPartsEditColor", desc(HostColor.class)));
+        s.add(method(
+                "cubism.editor-model.part-source.edit-color",
+                PartSource.class,
+                "getPartsEditColor",
+                desc(HostColor.class)));
         if (include5300) {
-            s.add(method("cubism.editor-history.semantic.basic-data.part.use-offscreen", PartUndo.class, "getUseOffscreen", desc(Boolean.class)));
-            s.add(method("cubism.editor-history.semantic.basic-data.part.clip-guid-list", PartUndo.class, "getClipGuidList", desc(List.class)));
-            s.add(method("cubism.editor-history.semantic.basic-data.part.invert-clipping-mask", PartUndo.class, "getInvertClippingMask", desc(Boolean.class)));
-            s.add(method("cubism.editor-history.semantic.basic-data.part.color-composition", PartUndo.class, "getColorComposition", desc(TestEnum.class)));
-            s.add(method("cubism.editor-history.semantic.basic-data.part.color-overlap", PartUndo.class, "getColorOverlap", desc(TestEnum.class)));
+            s.add(method(
+                    "cubism.editor-history.semantic.basic-data.part.use-offscreen",
+                    PartUndo.class,
+                    "getUseOffscreen",
+                    desc(Boolean.class)));
+            s.add(method(
+                    "cubism.editor-history.semantic.basic-data.part.clip-guid-list",
+                    PartUndo.class,
+                    "getClipGuidList",
+                    desc(List.class)));
+            s.add(method(
+                    "cubism.editor-history.semantic.basic-data.part.invert-clipping-mask",
+                    PartUndo.class,
+                    "getInvertClippingMask",
+                    desc(Boolean.class)));
+            s.add(method(
+                    "cubism.editor-history.semantic.basic-data.part.color-composition",
+                    PartUndo.class,
+                    "getColorComposition",
+                    desc(TestEnum.class)));
+            s.add(method(
+                    "cubism.editor-history.semantic.basic-data.part.color-overlap",
+                    PartUndo.class,
+                    "getColorOverlap",
+                    desc(TestEnum.class)));
             s.add(method("cubism.editor-model.part-source.use-offscreen", PartSource.class, "getUseOffscreen", "()Z"));
-            s.add(method("cubism.editor-model.part-source.clip-guid-list", PartSource.class, "getClipGuidList", desc(List.class)));
-            s.add(method("cubism.editor-model.part-source.invert-clipping-mask", PartSource.class, "getInvertClippingMask", "()Z"));
-            s.add(method("cubism.editor-model.part-source.color-composition", PartSource.class, "getColorComposition", desc(TestEnum.class)));
-            s.add(method("cubism.editor-model.part-source.alpha-composition", PartSource.class, "getAlphaComposition", desc(TestEnum.class)));
+            s.add(method(
+                    "cubism.editor-model.part-source.clip-guid-list",
+                    PartSource.class,
+                    "getClipGuidList",
+                    desc(List.class)));
+            s.add(method(
+                    "cubism.editor-model.part-source.invert-clipping-mask",
+                    PartSource.class,
+                    "getInvertClippingMask",
+                    "()Z"));
+            s.add(method(
+                    "cubism.editor-model.part-source.color-composition",
+                    PartSource.class,
+                    "getColorComposition",
+                    desc(TestEnum.class)));
+            s.add(method(
+                    "cubism.editor-model.part-source.alpha-composition",
+                    PartSource.class,
+                    "getAlphaComposition",
+                    desc(TestEnum.class)));
         }
 
         // Drawable + ArtMesh
         s.add(cls("cubism.editor-history.semantic.basic-data.art-mesh.class", ArtMeshUndo.class));
         s.add(cls("cubism.editor-model.art-mesh-source.class", ArtMeshSource.class));
-        s.add(method("cubism.editor-history.semantic.basic-data.drawable.id", ArtMeshUndo.class, "getId", desc(HostId.class)));
-        s.add(method("cubism.editor-history.semantic.basic-data.drawable.clip-guid-list", ArtMeshUndo.class, "getClipGuidList", desc(List.class)));
-        s.add(method("cubism.editor-history.semantic.basic-data.drawable.invert-clipping-mask", ArtMeshUndo.class, "getInvertClippingMask", desc(Boolean.class)));
-        s.add(method("cubism.editor-model.drawable-source.invert-clipping-mask", ArtMeshSource.class, "getInvertClippingMask", "()Z"));
-        s.add(method("cubism.editor-model.art-mesh-source.clip-guid-list", ArtMeshSource.class, "getClipGuidList", desc(List.class)));
-        s.add(method("cubism.editor-history.semantic.basic-data.art-mesh.culling", ArtMeshUndo.class, "getCulling", desc(Boolean.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.basic-data.drawable.id",
+                ArtMeshUndo.class,
+                "getId",
+                desc(HostId.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.basic-data.drawable.clip-guid-list",
+                ArtMeshUndo.class,
+                "getClipGuidList",
+                desc(List.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.basic-data.drawable.invert-clipping-mask",
+                ArtMeshUndo.class,
+                "getInvertClippingMask",
+                desc(Boolean.class)));
+        s.add(method(
+                "cubism.editor-model.drawable-source.invert-clipping-mask",
+                ArtMeshSource.class,
+                "getInvertClippingMask",
+                "()Z"));
+        s.add(method(
+                "cubism.editor-model.art-mesh-source.clip-guid-list",
+                ArtMeshSource.class,
+                "getClipGuidList",
+                desc(List.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.basic-data.art-mesh.culling",
+                ArtMeshUndo.class,
+                "getCulling",
+                desc(Boolean.class)));
         s.add(method("cubism.editor-model.art-mesh-source.culling", ArtMeshSource.class, "getCulling", "()Z"));
-        s.add(method("cubism.editor-history.semantic.basic-data.art-mesh.color-composition", ArtMeshUndo.class, "getColorComposition", desc(TestEnum.class)));
-        s.add(method("cubism.editor-model.art-mesh-source.color-composition", ArtMeshSource.class, "getColorComposition", desc(TestEnum.class)));
-        s.add(method("cubism.editor-history.semantic.basic-data.art-mesh.user-data", ArtMeshUndo.class, "getUserData", desc(String.class)));
-        s.add(method("cubism.editor-model.art-mesh-source.user-data", ArtMeshSource.class, "getUserData", desc(String.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.basic-data.art-mesh.color-composition",
+                ArtMeshUndo.class,
+                "getColorComposition",
+                desc(TestEnum.class)));
+        s.add(method(
+                "cubism.editor-model.art-mesh-source.color-composition",
+                ArtMeshSource.class,
+                "getColorComposition",
+                desc(TestEnum.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.basic-data.art-mesh.user-data",
+                ArtMeshUndo.class,
+                "getUserData",
+                desc(String.class)));
+        s.add(method(
+                "cubism.editor-model.art-mesh-source.user-data",
+                ArtMeshSource.class,
+                "getUserData",
+                desc(String.class)));
         if (include5300) {
-            s.add(method("cubism.editor-history.semantic.basic-data.art-mesh.alpha-composition", ArtMeshUndo.class, "getAlphaComposition", desc(TestEnum.class)));
-            s.add(method("cubism.editor-model.art-mesh-source.alpha-composition", ArtMeshSource.class, "getAlphaComposition", desc(TestEnum.class)));
+            s.add(method(
+                    "cubism.editor-history.semantic.basic-data.art-mesh.alpha-composition",
+                    ArtMeshUndo.class,
+                    "getAlphaComposition",
+                    desc(TestEnum.class)));
+            s.add(method(
+                    "cubism.editor-model.art-mesh-source.alpha-composition",
+                    ArtMeshSource.class,
+                    "getAlphaComposition",
+                    desc(TestEnum.class)));
         }
 
         // Alias
         if (include5300) {
             s.add(cls("cubism.editor-history.semantic.basic-data.alias.class", AliasUndo.class));
             s.add(cls("cubism.editor-model.alias-source.class", AliasSource.class));
-            s.add(method("cubism.editor-history.semantic.basic-data.alias.id", AliasUndo.class, "getId", desc(HostId.class)));
-            s.add(method("cubism.editor-history.semantic.basic-data.alias.clip-guid-list", AliasUndo.class, "getClipGuidList", desc(List.class)));
-            s.add(method("cubism.editor-history.semantic.basic-data.alias.reference-object-guid", AliasUndo.class, "getReferenceObjectGuid", desc(HostGuid.class)));
-            s.add(method("cubism.editor-history.semantic.basic-data.alias.use-offscreen", AliasUndo.class, "getUseOffscreen", desc(Boolean.class)));
-            s.add(method("cubism.editor-history.semantic.basic-data.alias.invert-clipping-mask", AliasUndo.class, "getInvertClippingMask", desc(Boolean.class)));
-            s.add(method("cubism.editor-history.semantic.basic-data.alias.color-composition", AliasUndo.class, "getColorComposition", desc(TestEnum.class)));
-            s.add(method("cubism.editor-history.semantic.basic-data.alias.alpha-composition", AliasUndo.class, "getAlphaComposition", desc(TestEnum.class)));
-            s.add(method("cubism.editor-model.alias-source.clip-guid-list", AliasSource.class, "getClipGuidList", desc(List.class)));
-            s.add(method("cubism.editor-model.alias-source.reference-object-guid", AliasSource.class, "getReferenceObjectGuid", desc(HostGuid.class)));
-            s.add(method("cubism.editor-model.alias-source.use-offscreen", AliasSource.class, "getUseOffscreen", "()Z"));
-            s.add(method("cubism.editor-model.alias-source.invert-clipping-mask", AliasSource.class, "getInvertClippingMask", "()Z"));
-            s.add(method("cubism.editor-model.alias-source.color-composition", AliasSource.class, "getColorComposition", desc(TestEnum.class)));
-            s.add(method("cubism.editor-model.alias-source.alpha-composition", AliasSource.class, "getAlphaComposition", desc(TestEnum.class)));
+            s.add(method(
+                    "cubism.editor-history.semantic.basic-data.alias.id",
+                    AliasUndo.class,
+                    "getId",
+                    desc(HostId.class)));
+            s.add(method(
+                    "cubism.editor-history.semantic.basic-data.alias.clip-guid-list",
+                    AliasUndo.class,
+                    "getClipGuidList",
+                    desc(List.class)));
+            s.add(method(
+                    "cubism.editor-history.semantic.basic-data.alias.reference-object-guid",
+                    AliasUndo.class,
+                    "getReferenceObjectGuid",
+                    desc(HostGuid.class)));
+            s.add(method(
+                    "cubism.editor-history.semantic.basic-data.alias.use-offscreen",
+                    AliasUndo.class,
+                    "getUseOffscreen",
+                    desc(Boolean.class)));
+            s.add(method(
+                    "cubism.editor-history.semantic.basic-data.alias.invert-clipping-mask",
+                    AliasUndo.class,
+                    "getInvertClippingMask",
+                    desc(Boolean.class)));
+            s.add(method(
+                    "cubism.editor-history.semantic.basic-data.alias.color-composition",
+                    AliasUndo.class,
+                    "getColorComposition",
+                    desc(TestEnum.class)));
+            s.add(method(
+                    "cubism.editor-history.semantic.basic-data.alias.alpha-composition",
+                    AliasUndo.class,
+                    "getAlphaComposition",
+                    desc(TestEnum.class)));
+            s.add(method(
+                    "cubism.editor-model.alias-source.clip-guid-list",
+                    AliasSource.class,
+                    "getClipGuidList",
+                    desc(List.class)));
+            s.add(method(
+                    "cubism.editor-model.alias-source.reference-object-guid",
+                    AliasSource.class,
+                    "getReferenceObjectGuid",
+                    desc(HostGuid.class)));
+            s.add(method(
+                    "cubism.editor-model.alias-source.use-offscreen", AliasSource.class, "getUseOffscreen", "()Z"));
+            s.add(method(
+                    "cubism.editor-model.alias-source.invert-clipping-mask",
+                    AliasSource.class,
+                    "getInvertClippingMask",
+                    "()Z"));
+            s.add(method(
+                    "cubism.editor-model.alias-source.color-composition",
+                    AliasSource.class,
+                    "getColorComposition",
+                    desc(TestEnum.class)));
+            s.add(method(
+                    "cubism.editor-model.alias-source.alpha-composition",
+                    AliasSource.class,
+                    "getAlphaComposition",
+                    desc(TestEnum.class)));
         }
 
         // Glue
         s.add(cls("cubism.editor-history.semantic.basic-data.glue.class", GlueUndo.class));
         s.add(cls("cubism.editor-model.glue-source.class", GlueSource.class));
-        s.add(method("cubism.editor-history.semantic.basic-data.glue.target-art-mesh-a", GlueUndo.class, "getTargetArtMeshA", desc(ArtMeshSource.class)));
-        s.add(method("cubism.editor-history.semantic.basic-data.glue.target-art-mesh-b", GlueUndo.class, "getTargetArtMeshB", desc(ArtMeshSource.class)));
-        s.add(method("cubism.editor-history.semantic.basic-data.glue.bind-vertex-uids", GlueUndo.class, "getBindVertexUids", "()[J"));
+        s.add(method(
+                "cubism.editor-history.semantic.basic-data.glue.target-art-mesh-a",
+                GlueUndo.class,
+                "getTargetArtMeshA",
+                desc(ArtMeshSource.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.basic-data.glue.target-art-mesh-b",
+                GlueUndo.class,
+                "getTargetArtMeshB",
+                desc(ArtMeshSource.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.basic-data.glue.bind-vertex-uids",
+                GlueUndo.class,
+                "getBindVertexUids",
+                "()[J"));
         s.add(method("cubism.editor-history.semantic.basic-data.glue.weights", GlueUndo.class, "getWeights", "()[F"));
-        s.add(method("cubism.editor-history.semantic.basic-data.glue.editing", GlueUndo.class, "isEditing", desc(Boolean.class)));
-        s.add(method("cubism.editor-history.semantic.basic-data.glue.tab-pos-on-canvas", GlueUndo.class, "getTabPosOnCanvas", desc(HostVec2.class)));
-        s.add(method("cubism.editor-model.glue-source.target-art-mesh-a", GlueSource.class, "getTargetArtMeshA", desc(ArtMeshSource.class)));
-        s.add(method("cubism.editor-model.glue-source.target-art-mesh-b", GlueSource.class, "getTargetArtMeshB", desc(ArtMeshSource.class)));
-        s.add(method("cubism.editor-model.glue-source.bind-vertex-uids", GlueSource.class, "getBindVertexUids", "()[J"));
+        s.add(method(
+                "cubism.editor-history.semantic.basic-data.glue.editing",
+                GlueUndo.class,
+                "isEditing",
+                desc(Boolean.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.basic-data.glue.tab-pos-on-canvas",
+                GlueUndo.class,
+                "getTabPosOnCanvas",
+                desc(HostVec2.class)));
+        s.add(method(
+                "cubism.editor-model.glue-source.target-art-mesh-a",
+                GlueSource.class,
+                "getTargetArtMeshA",
+                desc(ArtMeshSource.class)));
+        s.add(method(
+                "cubism.editor-model.glue-source.target-art-mesh-b",
+                GlueSource.class,
+                "getTargetArtMeshB",
+                desc(ArtMeshSource.class)));
+        s.add(method(
+                "cubism.editor-model.glue-source.bind-vertex-uids", GlueSource.class, "getBindVertexUids", "()[J"));
         s.add(method("cubism.editor-model.glue-source.weights", GlueSource.class, "getWeights", "()[F"));
         s.add(method("cubism.editor-model.glue-source.editing", GlueSource.class, "isEditing", "()Z"));
-        s.add(method("cubism.editor-model.glue-source.tab-pos-on-canvas", GlueSource.class, "getTabPosOnCanvas", desc(HostVec2.class)));
+        s.add(method(
+                "cubism.editor-model.glue-source.tab-pos-on-canvas",
+                GlueSource.class,
+                "getTabPosOnCanvas",
+                desc(HostVec2.class)));
 
         // Rotation
         s.add(cls("cubism.editor-history.semantic.basic-data.rotation.class", RotationUndo.class));
         s.add(cls("cubism.editor-model.rotation-source.class", RotationSource.class));
-        s.add(method("cubism.editor-history.semantic.basic-data.rotation.base-angle", RotationUndo.class, "getBaseAngle", desc(Float.class)));
-        s.add(method("cubism.editor-history.semantic.basic-data.rotation.use-bone-ui", RotationUndo.class, "getUseBoneUi_testImpl", desc(Boolean.class)));
-        s.add(method("cubism.editor-history.semantic.basic-data.rotation.handle-length-on-canvas", RotationUndo.class, "getHandleLengthOnCanvas", desc(Float.class)));
-        s.add(method("cubism.editor-history.semantic.basic-data.rotation.circle-radius-on-canvas", RotationUndo.class, "getCircleRadiusOnCanvas", desc(Float.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.basic-data.rotation.base-angle",
+                RotationUndo.class,
+                "getBaseAngle",
+                desc(Float.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.basic-data.rotation.use-bone-ui",
+                RotationUndo.class,
+                "getUseBoneUi_testImpl",
+                desc(Boolean.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.basic-data.rotation.handle-length-on-canvas",
+                RotationUndo.class,
+                "getHandleLengthOnCanvas",
+                desc(Float.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.basic-data.rotation.circle-radius-on-canvas",
+                RotationUndo.class,
+                "getCircleRadiusOnCanvas",
+                desc(Float.class)));
         s.add(method("cubism.editor-model.rotation-source.base-angle", RotationSource.class, "getBaseAngle", "()F"));
-        s.add(method("cubism.editor-model.rotation-source.use-bone-ui", RotationSource.class, "getUseBoneUi_testImpl", "()Z"));
-        s.add(method("cubism.editor-model.rotation-source.handle-length-on-canvas", RotationSource.class, "getHandleLengthOnCanvas", "()F"));
-        s.add(method("cubism.editor-model.rotation-source.circle-radius-on-canvas", RotationSource.class, "getCircleRadiusOnCanvas", "()F"));
+        s.add(method(
+                "cubism.editor-model.rotation-source.use-bone-ui",
+                RotationSource.class,
+                "getUseBoneUi_testImpl",
+                "()Z"));
+        s.add(method(
+                "cubism.editor-model.rotation-source.handle-length-on-canvas",
+                RotationSource.class,
+                "getHandleLengthOnCanvas",
+                "()F"));
+        s.add(method(
+                "cubism.editor-model.rotation-source.circle-radius-on-canvas",
+                RotationSource.class,
+                "getCircleRadiusOnCanvas",
+                "()F"));
 
         // Warp
         s.add(cls("cubism.editor-history.semantic.basic-data.warp.class", WarpUndo.class));
         s.add(cls("cubism.editor-model.warp-source.class", WarpSource.class));
-        s.add(method("cubism.editor-history.semantic.basic-data.warp.col", WarpUndo.class, "getCol", desc(Integer.class)));
-        s.add(method("cubism.editor-history.semantic.basic-data.warp.row", WarpUndo.class, "getRow", desc(Integer.class)));
-        s.add(method("cubism.editor-history.semantic.basic-data.warp.quad-transform", WarpUndo.class, "isQuadTransform", desc(Boolean.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.basic-data.warp.col", WarpUndo.class, "getCol", desc(Integer.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.basic-data.warp.row", WarpUndo.class, "getRow", desc(Integer.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.basic-data.warp.quad-transform",
+                WarpUndo.class,
+                "isQuadTransform",
+                desc(Boolean.class)));
         s.add(method("cubism.editor-model.warp-source.col", WarpSource.class, "getCol", "()I"));
         s.add(method("cubism.editor-model.warp-source.row", WarpSource.class, "getRow", "()I"));
         s.add(method("cubism.editor-model.warp-source.quad-transform", WarpSource.class, "isQuadTransform", "()Z"));
@@ -460,114 +737,353 @@ class BasicDataUndoDecoderExtendedFieldsTest {
         // Scene
         s.add(cls("cubism.editor-history.semantic.scene-basic-data.class", SceneUndo.class));
         s.add(cls("cubism.editor-model.scene-source.class", SceneSource.class));
-        s.add(method("cubism.editor-history.semantic.scene-basic-data.original", SceneUndo.class, "getOriginalData", desc(SceneSource.class)));
-        s.add(method("cubism.editor-history.semantic.scene-basic-data.scene-name", SceneUndo.class, "getSceneName", desc(String.class)));
-        s.add(method("cubism.editor-history.semantic.scene-basic-data.tag", SceneUndo.class, "getTag", desc(String.class)));
-        s.add(method("cubism.editor-history.semantic.scene-basic-data.lock-marker", SceneUndo.class, "getLockMarker", desc(Boolean.class)));
-        s.add(method("cubism.editor-history.semantic.scene-basic-data.lock-onion-skin-marker", SceneUndo.class, "getLockOnionSkinMarker", desc(Boolean.class)));
-        s.add(method("cubism.editor-history.semantic.scene-basic-data.default-parameter-curve-type", SceneUndo.class, "getDefaultParameterCurveType", desc(TestEnum.class)));
-        s.add(method("cubism.editor-history.semantic.scene-basic-data.default-part-curve-type", SceneUndo.class, "getDefaultPartCurveType", desc(TestEnum.class)));
-        s.add(method("cubism.editor-history.semantic.scene-basic-data.fix-aspect", SceneUndo.class, "getFixAspect", desc(Boolean.class)));
-        s.add(method("cubism.editor-history.semantic.scene-basic-data.target-version", SceneUndo.class, "getTargetVersion", desc(TestEnum.class)));
-        s.add(method("cubism.editor-history.semantic.scene-basic-data.export-motion-file", SceneUndo.class, "getExportMotionFile", desc(Boolean.class)));
-        s.add(method("cubism.editor-history.semantic.scene-basic-data.canvas", SceneUndo.class, "getCanvas", desc(HostCanvas.class)));
-        s.add(method("cubism.editor-history.semantic.scene-basic-data.marker", SceneUndo.class, "getMarker", desc(HashMap.class)));
-        s.add(method("cubism.editor-history.semantic.scene-basic-data.onion-skin-marker", SceneUndo.class, "getOnionSkinMarker", desc(ArrayList.class)));
-        s.add(method("cubism.editor-history.semantic.scene-basic-data.movie-info", SceneUndo.class, "getMovieInfo", desc(HostMovieInfo.class)));
-        s.add(method("cubism.editor-history.semantic.scene-basic-data.loop-motion-edit-assist", SceneUndo.class, "getLoopMotionEditAssist", desc(Boolean.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.scene-basic-data.original",
+                SceneUndo.class,
+                "getOriginalData",
+                desc(SceneSource.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.scene-basic-data.scene-name",
+                SceneUndo.class,
+                "getSceneName",
+                desc(String.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.scene-basic-data.tag", SceneUndo.class, "getTag", desc(String.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.scene-basic-data.lock-marker",
+                SceneUndo.class,
+                "getLockMarker",
+                desc(Boolean.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.scene-basic-data.lock-onion-skin-marker",
+                SceneUndo.class,
+                "getLockOnionSkinMarker",
+                desc(Boolean.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.scene-basic-data.default-parameter-curve-type",
+                SceneUndo.class,
+                "getDefaultParameterCurveType",
+                desc(TestEnum.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.scene-basic-data.default-part-curve-type",
+                SceneUndo.class,
+                "getDefaultPartCurveType",
+                desc(TestEnum.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.scene-basic-data.fix-aspect",
+                SceneUndo.class,
+                "getFixAspect",
+                desc(Boolean.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.scene-basic-data.target-version",
+                SceneUndo.class,
+                "getTargetVersion",
+                desc(TestEnum.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.scene-basic-data.export-motion-file",
+                SceneUndo.class,
+                "getExportMotionFile",
+                desc(Boolean.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.scene-basic-data.canvas",
+                SceneUndo.class,
+                "getCanvas",
+                desc(HostCanvas.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.scene-basic-data.marker",
+                SceneUndo.class,
+                "getMarker",
+                desc(HashMap.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.scene-basic-data.onion-skin-marker",
+                SceneUndo.class,
+                "getOnionSkinMarker",
+                desc(ArrayList.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.scene-basic-data.movie-info",
+                SceneUndo.class,
+                "getMovieInfo",
+                desc(HostMovieInfo.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.scene-basic-data.loop-motion-edit-assist",
+                SceneUndo.class,
+                "getLoopMotionEditAssist",
+                desc(Boolean.class)));
         s.add(method("cubism.editor-model.scene-source.guid", SceneSource.class, "getGuid", desc(HostGuid.class)));
-        s.add(method("cubism.editor-model.scene-source.scene-name", SceneSource.class, "getSceneName", desc(String.class)));
+        s.add(method(
+                "cubism.editor-model.scene-source.scene-name", SceneSource.class, "getSceneName", desc(String.class)));
         s.add(method("cubism.editor-model.scene-source.tag", SceneSource.class, "getTag", desc(String.class)));
         s.add(method("cubism.editor-model.scene-source.lock-marker", SceneSource.class, "getLockMarker", "()Z"));
-        s.add(method("cubism.editor-model.scene-source.lock-onion-skin-marker", SceneSource.class, "getLockOnionSkinMarker", "()Z"));
-        s.add(method("cubism.editor-model.scene-source.default-curve-type", SceneSource.class, "getDefaultParameterCurveType", desc(TestEnum.class)));
-        s.add(method("cubism.editor-model.scene-source.default-part-curve-type", SceneSource.class, "getDefaultPartCurveType", desc(TestEnum.class)));
+        s.add(method(
+                "cubism.editor-model.scene-source.lock-onion-skin-marker",
+                SceneSource.class,
+                "getLockOnionSkinMarker",
+                "()Z"));
+        s.add(method(
+                "cubism.editor-model.scene-source.default-curve-type",
+                SceneSource.class,
+                "getDefaultParameterCurveType",
+                desc(TestEnum.class)));
+        s.add(method(
+                "cubism.editor-model.scene-source.default-part-curve-type",
+                SceneSource.class,
+                "getDefaultPartCurveType",
+                desc(TestEnum.class)));
         s.add(method("cubism.editor-model.scene-source.fix-aspect", SceneSource.class, "getFixAspect", "()Z"));
-        s.add(method("cubism.editor-model.scene-source.target-version", SceneSource.class, "getTargetVersion", desc(TestEnum.class)));
-        s.add(method("cubism.editor-model.scene-source.export-motion-file", SceneSource.class, "isExportMotionFile", "()Z"));
-        s.add(method("cubism.editor-model.scene-source.canvas", SceneSource.class, "getCanvas", desc(HostCanvas.class)));
+        s.add(method(
+                "cubism.editor-model.scene-source.target-version",
+                SceneSource.class,
+                "getTargetVersion",
+                desc(TestEnum.class)));
+        s.add(method(
+                "cubism.editor-model.scene-source.export-motion-file", SceneSource.class, "isExportMotionFile", "()Z"));
+        s.add(method(
+                "cubism.editor-model.scene-source.canvas", SceneSource.class, "getCanvas", desc(HostCanvas.class)));
         s.add(method("cubism.editor-model.scene-source.marker", SceneSource.class, "getMarker", desc(HashMap.class)));
-        s.add(method("cubism.editor-model.scene-source.onion-skin-marker", SceneSource.class, "getOnionSkinMarker", desc(ArrayList.class)));
-        s.add(method("cubism.editor-model.scene-source.movie-info", SceneSource.class, "getMovieInfo", desc(HostMovieInfo.class)));
-        s.add(method("cubism.editor-model.scene-source.loop-motion-edit-assist", SceneSource.class, "getLoopMotionEditAssist", "()Z"));
+        s.add(method(
+                "cubism.editor-model.scene-source.onion-skin-marker",
+                SceneSource.class,
+                "getOnionSkinMarker",
+                desc(ArrayList.class)));
+        s.add(method(
+                "cubism.editor-model.scene-source.movie-info",
+                SceneSource.class,
+                "getMovieInfo",
+                desc(HostMovieInfo.class)));
+        s.add(method(
+                "cubism.editor-model.scene-source.loop-motion-edit-assist",
+                SceneSource.class,
+                "getLoopMotionEditAssist",
+                "()Z"));
         s.add(method("cubism.editor-model.image-canvas.width", HostCanvas.class, "getPixelWidth", "()I"));
         s.add(method("cubism.editor-model.image-canvas.height", HostCanvas.class, "getPixelHeight", "()I"));
-        s.add(method("cubism.editor-model.image-canvas.background", HostCanvas.class, "getBackground", desc(HostColor.class)));
+        s.add(method(
+                "cubism.editor-model.image-canvas.background",
+                HostCanvas.class,
+                "getBackground",
+                desc(HostColor.class)));
         s.add(method("cubism.editor-model.movie-info.width", HostMovieInfo.class, "getWidth", "()I"));
         s.add(method("cubism.editor-model.movie-info.height", HostMovieInfo.class, "getHeight", "()I"));
         s.add(method("cubism.editor-model.movie-info.fps", HostMovieInfo.class, "getFps", "()D"));
         s.add(method("cubism.editor-model.movie-info.duration", HostMovieInfo.class, "getDuration", "()I"));
         s.add(method("cubism.editor-model.movie-info.start-frame", HostMovieInfo.class, "getStartFrame", "()I"));
         s.add(method("cubism.editor-model.movie-info.loop-motion", HostMovieInfo.class, "isLoopMotion", "()Z"));
-        s.add(method("cubism.editor-model.movie-info.workspace-start", HostMovieInfo.class, "getWorkspaceStart", "()I"));
+        s.add(method(
+                "cubism.editor-model.movie-info.workspace-start", HostMovieInfo.class, "getWorkspaceStart", "()I"));
         s.add(method("cubism.editor-model.movie-info.workspace-end", HostMovieInfo.class, "getWorkspaceEnd", "()I"));
 
         // Track + SoundTrack
         s.add(cls("cubism.editor-history.semantic.track-basic-data.class", TrackUndo.class));
         s.add(cls("cubism.editor-model.track-source.class", SoundTrackSource.class));
         s.add(cls("cubism.editor-model.sound-track.class", SoundTrackSource.class));
-        s.add(method("cubism.editor-history.semantic.track-basic-data.original", TrackUndo.class, "getOriginalData", desc(SoundTrackSource.class)));
-        s.add(method("cubism.editor-history.semantic.track-basic-data.name", TrackUndo.class, "getName", desc(String.class)));
-        s.add(method("cubism.editor-history.semantic.track-basic-data.start", TrackUndo.class, "getStart", desc(Integer.class)));
-        s.add(method("cubism.editor-history.semantic.track-basic-data.internal-offset", TrackUndo.class, "getInternalOffset", desc(Integer.class)));
-        s.add(method("cubism.editor-history.semantic.track-basic-data.duration", TrackUndo.class, "getDuration", desc(Integer.class)));
-        s.add(method("cubism.editor-history.semantic.track-basic-data.editable", TrackUndo.class, "getEditable", desc(Boolean.class)));
-        s.add(method("cubism.editor-history.semantic.track-basic-data.visible", TrackUndo.class, "getVisible", desc(Boolean.class)));
-        s.add(method("cubism.editor-history.semantic.track-basic-data.mute", TrackUndo.class, "getMute", desc(Boolean.class)));
-        s.add(method("cubism.editor-history.semantic.track-basic-data.guide", TrackUndo.class, "isGuide", desc(Boolean.class)));
-        s.add(method("cubism.editor-history.semantic.track-basic-data.user-data", TrackUndo.class, "getUserData", desc(HashMap.class)));
-        s.add(method("cubism.editor-history.semantic.track-basic-data.start-frame", TrackUndo.class, "getStartFrame", desc(Integer.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.track-basic-data.original",
+                TrackUndo.class,
+                "getOriginalData",
+                desc(SoundTrackSource.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.track-basic-data.name",
+                TrackUndo.class,
+                "getName",
+                desc(String.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.track-basic-data.start",
+                TrackUndo.class,
+                "getStart",
+                desc(Integer.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.track-basic-data.internal-offset",
+                TrackUndo.class,
+                "getInternalOffset",
+                desc(Integer.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.track-basic-data.duration",
+                TrackUndo.class,
+                "getDuration",
+                desc(Integer.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.track-basic-data.editable",
+                TrackUndo.class,
+                "getEditable",
+                desc(Boolean.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.track-basic-data.visible",
+                TrackUndo.class,
+                "getVisible",
+                desc(Boolean.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.track-basic-data.mute",
+                TrackUndo.class,
+                "getMute",
+                desc(Boolean.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.track-basic-data.guide",
+                TrackUndo.class,
+                "isGuide",
+                desc(Boolean.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.track-basic-data.user-data",
+                TrackUndo.class,
+                "getUserData",
+                desc(HashMap.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.track-basic-data.start-frame",
+                TrackUndo.class,
+                "getStartFrame",
+                desc(Integer.class)));
         s.add(method("cubism.editor-model.track-source.guid", SoundTrackSource.class, "getGuid", desc(HostGuid.class)));
         s.add(method("cubism.editor-model.track-source.name", SoundTrackSource.class, "getName", desc(String.class)));
         s.add(method("cubism.editor-model.track-source.start", SoundTrackSource.class, "getStart", "()I"));
-        s.add(method("cubism.editor-model.track-source.internal-offset", SoundTrackSource.class, "getInternalOffset", "()I"));
+        s.add(method(
+                "cubism.editor-model.track-source.internal-offset",
+                SoundTrackSource.class,
+                "getInternalOffset",
+                "()I"));
         s.add(method("cubism.editor-model.track-source.duration", SoundTrackSource.class, "getDuration", "()I"));
         s.add(method("cubism.editor-model.track-source.editable", SoundTrackSource.class, "getEditable", "()Z"));
         s.add(method("cubism.editor-model.track-source.visible", SoundTrackSource.class, "getVisible", "()Z"));
         s.add(method("cubism.editor-model.track-source.mute", SoundTrackSource.class, "getMute", "()Z"));
         s.add(method("cubism.editor-model.track-source.guide", SoundTrackSource.class, "isGuide", "()Z"));
-        s.add(method("cubism.editor-model.track-source.user-data", SoundTrackSource.class, "getUserData", desc(HashMap.class)));
+        s.add(method(
+                "cubism.editor-model.track-source.user-data",
+                SoundTrackSource.class,
+                "getUserData",
+                desc(HashMap.class)));
         s.add(method("cubism.editor-model.sound-track.start-frame", SoundTrackSource.class, "getStartFrame", "()I"));
 
         // ArtPathBrush
         s.add(cls("cubism.editor-history.semantic.art-path-brush-undo.class", BrushUndo.class));
         s.add(cls("cubism.editor-model.art-path-brush.class", BrushSource.class));
-        s.add(method("cubism.editor-history.semantic.art-path-brush-undo.original", BrushUndo.class, "getOriginalData", desc(BrushSource.class)));
-        s.add(method("cubism.editor-history.semantic.art-path-brush-undo.id", BrushUndo.class, "getId", desc(HostId.class)));
-        s.add(method("cubism.editor-history.semantic.art-path-brush-undo.name", BrushUndo.class, "getName", desc(String.class)));
-        s.add(method("cubism.editor-history.semantic.art-path-brush-undo.drawing-curve-type", BrushUndo.class, "getDrawingCurveType", desc(TestEnum.class)));
-        s.add(method("cubism.editor-history.semantic.art-path-brush-undo.width-coefficient", BrushUndo.class, "getWidthCoefficient", desc(Float.class)));
-        s.add(method("cubism.editor-history.semantic.art-path-brush-undo.texture-uv-data", BrushUndo.class, "getTextureUvData", desc(HostTextureUv.class)));
-        s.add(method("cubism.editor-history.semantic.art-path-brush-undo.fix-width-data", BrushUndo.class, "getFixWidthData", desc(HostFixWidth.class)));
-        s.add(method("cubism.editor-history.semantic.art-path-brush-undo.sprite-data", BrushUndo.class, "getSpriteData", desc(HostSprite.class)));
-        s.add(method("cubism.editor-history.semantic.art-path-brush-undo.texture-input", BrushUndo.class, "getTextureInput", desc(HostTextureInput.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.art-path-brush-undo.original",
+                BrushUndo.class,
+                "getOriginalData",
+                desc(BrushSource.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.art-path-brush-undo.id", BrushUndo.class, "getId", desc(HostId.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.art-path-brush-undo.name",
+                BrushUndo.class,
+                "getName",
+                desc(String.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.art-path-brush-undo.drawing-curve-type",
+                BrushUndo.class,
+                "getDrawingCurveType",
+                desc(TestEnum.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.art-path-brush-undo.width-coefficient",
+                BrushUndo.class,
+                "getWidthCoefficient",
+                desc(Float.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.art-path-brush-undo.texture-uv-data",
+                BrushUndo.class,
+                "getTextureUvData",
+                desc(HostTextureUv.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.art-path-brush-undo.fix-width-data",
+                BrushUndo.class,
+                "getFixWidthData",
+                desc(HostFixWidth.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.art-path-brush-undo.sprite-data",
+                BrushUndo.class,
+                "getSpriteData",
+                desc(HostSprite.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.art-path-brush-undo.texture-input",
+                BrushUndo.class,
+                "getTextureInput",
+                desc(HostTextureInput.class)));
         s.add(method("cubism.editor-model.art-path-brush.id", BrushSource.class, "getId", desc(HostId.class)));
         s.add(method("cubism.editor-model.art-path-brush.guid", BrushSource.class, "getGuid", desc(HostGuid.class)));
         s.add(method("cubism.editor-model.art-path-brush.name", BrushSource.class, "getName", desc(String.class)));
-        s.add(method("cubism.editor-model.art-path-brush.drawing-curve-type", BrushSource.class, "getDrawingCurveType", desc(TestEnum.class)));
-        s.add(method("cubism.editor-model.art-path-brush.width-coefficient", BrushSource.class, "getWidthCoefficient", "()F"));
-        s.add(method("cubism.editor-model.art-path-brush.texture-uv-data", BrushSource.class, "getTextureUvData", desc(HostTextureUv.class)));
-        s.add(method("cubism.editor-model.art-path-brush.fix-width-data", BrushSource.class, "getFixWidthData", desc(HostFixWidth.class)));
-        s.add(method("cubism.editor-model.art-path-brush.sprite-data", BrushSource.class, "getSpriteData", desc(HostSprite.class)));
-        s.add(method("cubism.editor-model.art-path-brush.texture-input", BrushSource.class, "getTextureInput", desc(HostTextureInput.class)));
-        s.add(method("cubism.editor-model.art-path-texture-uv-data.in-start", HostTextureUv.class, "getInStart", "()F"));
-        s.add(method("cubism.editor-model.art-path-texture-uv-data.repeat-start", HostTextureUv.class, "getRepeatStart", "()F"));
-        s.add(method("cubism.editor-model.art-path-texture-uv-data.repeat-end", HostTextureUv.class, "getRepeatEnd", "()F"));
+        s.add(method(
+                "cubism.editor-model.art-path-brush.drawing-curve-type",
+                BrushSource.class,
+                "getDrawingCurveType",
+                desc(TestEnum.class)));
+        s.add(method(
+                "cubism.editor-model.art-path-brush.width-coefficient",
+                BrushSource.class,
+                "getWidthCoefficient",
+                "()F"));
+        s.add(method(
+                "cubism.editor-model.art-path-brush.texture-uv-data",
+                BrushSource.class,
+                "getTextureUvData",
+                desc(HostTextureUv.class)));
+        s.add(method(
+                "cubism.editor-model.art-path-brush.fix-width-data",
+                BrushSource.class,
+                "getFixWidthData",
+                desc(HostFixWidth.class)));
+        s.add(method(
+                "cubism.editor-model.art-path-brush.sprite-data",
+                BrushSource.class,
+                "getSpriteData",
+                desc(HostSprite.class)));
+        s.add(method(
+                "cubism.editor-model.art-path-brush.texture-input",
+                BrushSource.class,
+                "getTextureInput",
+                desc(HostTextureInput.class)));
+        s.add(method(
+                "cubism.editor-model.art-path-texture-uv-data.in-start", HostTextureUv.class, "getInStart", "()F"));
+        s.add(method(
+                "cubism.editor-model.art-path-texture-uv-data.repeat-start",
+                HostTextureUv.class,
+                "getRepeatStart",
+                "()F"));
+        s.add(method(
+                "cubism.editor-model.art-path-texture-uv-data.repeat-end", HostTextureUv.class, "getRepeatEnd", "()F"));
         s.add(method("cubism.editor-model.art-path-texture-uv-data.out-end", HostTextureUv.class, "getOutEnd", "()F"));
         s.add(method("cubism.editor-model.art-path-texture-uv-data.up", HostTextureUv.class, "getUp", "()F"));
-        s.add(method("cubism.editor-model.art-path-texture-uv-data.up-inter", HostTextureUv.class, "getUpInter", "()F"));
+        s.add(method(
+                "cubism.editor-model.art-path-texture-uv-data.up-inter", HostTextureUv.class, "getUpInter", "()F"));
         s.add(method("cubism.editor-model.art-path-texture-uv-data.center", HostTextureUv.class, "getCenter", "()F"));
-        s.add(method("cubism.editor-model.art-path-texture-uv-data.down-inter", HostTextureUv.class, "getDownInter", "()F"));
+        s.add(method(
+                "cubism.editor-model.art-path-texture-uv-data.down-inter", HostTextureUv.class, "getDownInter", "()F"));
         s.add(method("cubism.editor-model.art-path-texture-uv-data.down", HostTextureUv.class, "getDown", "()F"));
-        s.add(method("cubism.editor-model.art-path-fix-width-data.up-fixed-width", HostFixWidth.class, "getUpFixedWidth", "()F"));
-        s.add(method("cubism.editor-model.art-path-fix-width-data.down-fixed-width", HostFixWidth.class, "getDownFixedWidth", "()F"));
+        s.add(method(
+                "cubism.editor-model.art-path-fix-width-data.up-fixed-width",
+                HostFixWidth.class,
+                "getUpFixedWidth",
+                "()F"));
+        s.add(method(
+                "cubism.editor-model.art-path-fix-width-data.down-fixed-width",
+                HostFixWidth.class,
+                "getDownFixedWidth",
+                "()F"));
         s.add(method("cubism.editor-model.art-path-sprite-data.density", HostSprite.class, "getDensity", "()F"));
-        s.add(method("cubism.editor-model.art-path-sprite-data.use-texture-magnification", HostSprite.class, "getUseTextureMagnification", "()F"));
-        s.add(method("cubism.editor-model.art-path-sprite-data.atlas-size-info", HostSprite.class, "getAtlasSizeInfo", "()[I"));
-        s.add(method("cubism.editor-model.art-path-sprite-data.atlas-uv-info", HostSprite.class, "getAtlasUvInfo", "()[F"));
-        s.add(method("cubism.editor-model.art-path-brush-texture-input.texture-state", HostTextureInput.class, "getTextureState", desc(TestEnum.class)));
-        s.add(method("cubism.editor-model.art-path-brush-texture-input.color-composition", HostTextureInput.class, "getColorComposition", desc(TestEnum.class)));
-        s.add(method("cubism.editor-model.art-path-brush-texture-input.inputs", HostTextureInput.class, "get_textureInputs", desc(List.class)));
+        s.add(method(
+                "cubism.editor-model.art-path-sprite-data.use-texture-magnification",
+                HostSprite.class,
+                "getUseTextureMagnification",
+                "()F"));
+        s.add(method(
+                "cubism.editor-model.art-path-sprite-data.atlas-size-info",
+                HostSprite.class,
+                "getAtlasSizeInfo",
+                "()[I"));
+        s.add(method(
+                "cubism.editor-model.art-path-sprite-data.atlas-uv-info", HostSprite.class, "getAtlasUvInfo", "()[F"));
+        s.add(method(
+                "cubism.editor-model.art-path-brush-texture-input.texture-state",
+                HostTextureInput.class,
+                "getTextureState",
+                desc(TestEnum.class)));
+        s.add(method(
+                "cubism.editor-model.art-path-brush-texture-input.color-composition",
+                HostTextureInput.class,
+                "getColorComposition",
+                desc(TestEnum.class)));
+        s.add(method(
+                "cubism.editor-model.art-path-brush-texture-input.inputs",
+                HostTextureInput.class,
+                "get_textureInputs",
+                desc(List.class)));
 
         return TestVerifiedResolvers.create(
                 include5300 ? "5.3.05" : "5.0.00",

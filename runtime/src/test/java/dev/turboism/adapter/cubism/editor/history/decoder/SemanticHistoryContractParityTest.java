@@ -675,6 +675,16 @@ class SemanticHistoryContractParityTest {
                 "FORM_ANIMATION", "frames", HistoryChange.Operation.SET, CubismOperation.UPDATE_ANIMATION_ATTRIBUTE);
         assertMapped(
                 "TEXTURE_ATLAS", "atlasLayout", HistoryChange.Operation.SET, CubismOperation.UPDATE_MODEL_TEXTURES);
+        assertMapped(
+                "BLEND_SHAPE_BINDING",
+                "weight",
+                HistoryChange.Operation.ADD,
+                CubismOperation.UPDATE_BLEND_SHAPE_BINDING);
+        assertMapped(
+                "BLEND_SHAPE_BINDING",
+                "weight",
+                HistoryChange.Operation.REMOVE,
+                CubismOperation.UPDATE_BLEND_SHAPE_BINDING);
 
         // Declarative BasicDataUndoDecoder activated operations
         assertMapped("ART_MESH", "clippingMasks", HistoryChange.Operation.SET, CubismOperation.REPLACE_CLIP_MASKS);
@@ -683,6 +693,23 @@ class SemanticHistoryContractParityTest {
         assertMapped("PART", "clippingMasks", HistoryChange.Operation.SET, CubismOperation.UPDATE_PART_COMPOSITING);
         assertMapped(
                 "PART", "enableDrawOrderGroup", HistoryChange.Operation.SET, CubismOperation.UPDATE_PART_COMPOSITING);
+
+        final HistoryVocabulary vocabulary = HistoryVocabulary.standard();
+        final Set<HistoryChange.Operation> expectedSetAddRemove =
+                Set.of(HistoryChange.Operation.SET, HistoryChange.Operation.ADD, HistoryChange.Operation.REMOVE);
+        assertEquals(
+                expectedSetAddRemove,
+                Set.copyOf(vocabulary.target("LEGACY_UI_EDIT").orElseThrow().operations()),
+                "LEGACY_UI_EDIT operations must match SwingLegacyUiUndoDecoder output");
+        assertEquals(
+                expectedSetAddRemove,
+                Set.copyOf(vocabulary.property("legacyUiState").orElseThrow().operations()),
+                "legacyUiState operations must match SwingLegacyUiUndoDecoder output");
+        assertEquals(
+                expectedSetAddRemove,
+                Set.copyOf(
+                        vocabulary.target("BLEND_SHAPE_BINDING").orElseThrow().operations()),
+                "BLEND_SHAPE_BINDING operations must match editor-history-operations.json");
     }
 
     private static void assertMapped(

@@ -66,6 +66,7 @@ public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCl
     private TextureAtlasAutoLayoutDialogTransformer scaleLockTransformer;
     private java.util.function.BiConsumer<Object, Object> scaleLockPaint;
     private java.util.function.Predicate<Object> scaleLockVeto;
+    private java.util.function.Predicate<Object> lifecycleVeto;
     private Class<?> transformedScaleLockClass;
     private Class<?> stagedScaleLockTarget;
     private Class<?> stagedCoreTarget;
@@ -253,6 +254,22 @@ public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCl
         return editorUi;
     }
 
+    /**
+     * Sets the synchronous lifecycle veto the native automatic-layout entry consults first.
+     *
+     * <p>The predicate publishes {@code TextureAtlasLifecycleEvent.BeforeVeto} on the host thread and
+     * answers {@code true} when a subscriber keeps the current atlas layout. Without it the hook
+     * installs unchanged and never blocks the host's own packing.</p>
+     *
+     * @param veto the entry veto, or {@code null} to leave the entry unvetoed
+     */
+    public void configureNativeLayoutVeto(final java.util.function.Predicate<Object> veto) {
+        if (installed.get()) {
+            throw new IllegalStateException("Configure the native layout veto before installation.");
+        }
+        this.lifecycleVeto = veto;
+    }
+
     /** Enables scale locks that persist with a successful model save. */
     public void configureScaleLocks(
             final java.nio.file.Path home,
@@ -360,6 +377,9 @@ public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCl
         if (scaleLockTransformer != null) {
             System.getProperties().put(SCALE_LOCK_PAINT_KEY, scaleLockPaint);
             System.getProperties().put(TextureAtlasAutoLayoutTransformer.SCALE_LOCK_VETO_KEY, scaleLockVeto);
+        }
+        if (lifecycleVeto != null) {
+            System.getProperties().put(TextureAtlasAutoLayoutTransformer.LIFECYCLE_VETO_KEY, lifecycleVeto);
         }
         instrumentation.addTransformer(transformer, true);
         instrumentation.addTransformer(dialogTransformer, true);
@@ -540,6 +560,9 @@ public final class VerifiedTextureAtlasAutoLayoutHookInstaller implements AutoCl
         System.getProperties().remove(CALLBACK_KEY, ingress);
         System.getProperties().remove(DIALOG_INGRESS_KEY, dialogIngress);
         System.getProperties().remove(STATISTICS_INGRESS_KEY, statisticsIngress);
+        if (lifecycleVeto != null) {
+            System.getProperties().remove(TextureAtlasAutoLayoutTransformer.LIFECYCLE_VETO_KEY, lifecycleVeto);
+        }
         nativeInvocations.deactivate();
         final Class<?> scaleLockLoaded = transformedScaleLockClass;
         transformedScaleLockClass = null;

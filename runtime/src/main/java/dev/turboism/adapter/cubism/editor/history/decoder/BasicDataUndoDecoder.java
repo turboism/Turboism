@@ -112,8 +112,7 @@ final class BasicDataUndoDecoder {
             "cubism.editor-history.semantic.basic-data.glue.bind-vertex-uids";
     private static final String BASIC_GLUE_WEIGHTS = "cubism.editor-history.semantic.basic-data.glue.weights";
     private static final String BASIC_GLUE_EDITING = "cubism.editor-history.semantic.basic-data.glue.editing";
-    private static final String BASIC_GLUE_TAB_POS =
-            "cubism.editor-history.semantic.basic-data.glue.tab-pos-on-canvas";
+    private static final String BASIC_GLUE_TAB_POS = "cubism.editor-history.semantic.basic-data.glue.tab-pos-on-canvas";
 
     private static final String BASIC_ALIAS_CLASS = "cubism.editor-history.semantic.basic-data.alias.class";
     private static final String BASIC_ALIAS_ID = "cubism.editor-history.semantic.basic-data.alias.id";
@@ -419,8 +418,7 @@ final class BasicDataUndoDecoder {
     private static final String TEX_INPUT_COLOR_COMP =
             "cubism.editor-model.art-path-brush-texture-input.color-composition";
     private static final String TEX_INPUT_INPUTS = "cubism.editor-model.art-path-brush-texture-input.inputs";
-    private static final Set<String> TEX_INPUT_EXTRA =
-            Set.of(TEX_INPUT_STATE, TEX_INPUT_COLOR_COMP, TEX_INPUT_INPUTS);
+    private static final Set<String> TEX_INPUT_EXTRA = Set.of(TEX_INPUT_STATE, TEX_INPUT_COLOR_COMP, TEX_INPUT_INPUTS);
 
     private static final String DIAGNOSTIC_UNCHANGED = "history.detail.unchanged-basic-data";
     static final String DIAGNOSTIC_POST_UNAVAILABLE = "history.detail.post-state-unavailable";
@@ -460,7 +458,13 @@ final class BasicDataUndoDecoder {
     private static final List<BasicDataFieldDescriptor> DRAWABLE_FIELDS = concat(
             BASE_CONTROLLABLE_FIELDS,
             List.of(
-                    field("id", "id", BASIC_DRAWABLE_ID, LIVE_CONTROLLABLE_ID, BasicDataValueCodec.ID, Set.of(ID_VALUE)),
+                    field(
+                            "id",
+                            "id",
+                            BASIC_DRAWABLE_ID,
+                            LIVE_CONTROLLABLE_ID,
+                            BasicDataValueCodec.ID,
+                            Set.of(ID_VALUE)),
                     field(
                             "clippingMasks",
                             "clipGuidList",
@@ -501,7 +505,12 @@ final class BasicDataUndoDecoder {
     private static final List<BasicDataFieldDescriptor> ART_PATH_FIELDS = concat(
             DRAWABLE_FIELDS,
             List.of(
-                    field("divNum", "divNum", BASIC_ART_PATH_DIV_NUM, LIVE_ART_PATH_DIV_NUM, BasicDataValueCodec.INTEGER),
+                    field(
+                            "divNum",
+                            "divNum",
+                            BASIC_ART_PATH_DIV_NUM,
+                            LIVE_ART_PATH_DIV_NUM,
+                            BasicDataValueCodec.INTEGER),
                     field(
                             "lineAlgorithm",
                             "lineAlgorithm",
@@ -521,7 +530,12 @@ final class BasicDataUndoDecoder {
                             LIVE_ART_PATH_BRUSH_GUID,
                             BasicDataValueCodec.GUID,
                             Set.of(GUID_VALUE)),
-                    field("closed", "isClosed", BASIC_ART_PATH_CLOSED, LIVE_ART_PATH_CLOSED, BasicDataValueCodec.BOOLEAN)));
+                    field(
+                            "closed",
+                            "isClosed",
+                            BASIC_ART_PATH_CLOSED,
+                            LIVE_ART_PATH_CLOSED,
+                            BasicDataValueCodec.BOOLEAN)));
 
     private static final List<BasicDataFieldDescriptor> WARP_FIELDS = concat(
             BASE_CONTROLLABLE_FIELDS,
@@ -566,13 +580,7 @@ final class BasicDataUndoDecoder {
     private static final List<BasicDataFieldDescriptor> PART_FIELDS = concat(
             BASE_CONTROLLABLE_FIELDS,
             List.of(
-                    field(
-                            "id",
-                            "id",
-                            BASIC_PART_ID,
-                            LIVE_PART_ID,
-                            BasicDataValueCodec.PART_ID,
-                            Set.of(PART_ID_VALUE)),
+                    field("id", "id", BASIC_PART_ID, LIVE_PART_ID, BasicDataValueCodec.PART_ID, Set.of(PART_ID_VALUE)),
                     field(
                             "enableDrawOrderGroup",
                             "enableDrawOrderGroup",
@@ -884,7 +892,12 @@ final class BasicDataUndoDecoder {
     private static final List<BasicDataFieldDescriptor> TRACK_BASIC_FIELDS = List.of(
             field("name", "name", TRACK_BASIC_NAME, LIVE_TRACK_NAME, BasicDataValueCodec.STRING),
             field("start", "start", TRACK_BASIC_START, LIVE_TRACK_START, BasicDataValueCodec.INTEGER),
-            field("internalOffset", "internalOffset", TRACK_BASIC_OFFSET, LIVE_TRACK_OFFSET, BasicDataValueCodec.INTEGER),
+            field(
+                    "internalOffset",
+                    "internalOffset",
+                    TRACK_BASIC_OFFSET,
+                    LIVE_TRACK_OFFSET,
+                    BasicDataValueCodec.INTEGER),
             field("duration", "duration", TRACK_BASIC_DURATION, LIVE_TRACK_DURATION, BasicDataValueCodec.INTEGER),
             field("editable", "editable", TRACK_BASIC_EDITABLE, LIVE_TRACK_EDITABLE, BasicDataValueCodec.BOOLEAN),
             field("visible", "visible", TRACK_BASIC_VISIBLE, LIVE_TRACK_VISIBLE, BasicDataValueCodec.BOOLEAN),
@@ -943,11 +956,7 @@ final class BasicDataUndoDecoder {
 
     private static final Set<String> PART_BASIC_DATA_ALIASES = union(
             CORE_BASIC_DATA_ALIASES,
-            Set.of(
-                    BASIC_PART_CLASS,
-                    "cubism.editor-model.part-source.class",
-                    LIVE_PART_ID,
-                    PART_ID_VALUE));
+            Set.of(BASIC_PART_CLASS, "cubism.editor-model.part-source.class", LIVE_PART_ID, PART_ID_VALUE));
 
     private static final Set<String> GLUE_BASIC_DATA_ALIASES =
             union(CORE_BASIC_DATA_ALIASES, Set.of(BASIC_GLUE_CLASS, "cubism.editor-model.glue-source.class"));
@@ -1071,21 +1080,23 @@ final class BasicDataUndoDecoder {
             basicControllableHandler(
                     BASIC_ALIAS_CLASS, ModelTargetProjection.TYPE_ALIAS, ALIAS_HANDLER_REQUIRED_ALIASES, ALIAS_FIELDS),
             basicControllableHandler(BASIC_DRAWABLE_CLASS, null, DRAWABLE_BASIC_DATA_ALIASES, DRAWABLE_FIELDS),
-            basicControllableHandler(
-                    BASIC_DEFORMER_CLASS, null, DEFORMER_BASIC_DATA_ALIASES, BASE_CONTROLLABLE_FIELDS),
-            basicControllableHandler(
-                    BASIC_AFFECTER_CLASS, null, AFFECTER_BASIC_DATA_ALIASES, BASE_CONTROLLABLE_FIELDS),
+            basicControllableHandler(BASIC_DEFORMER_CLASS, null, DEFORMER_BASIC_DATA_ALIASES, BASE_CONTROLLABLE_FIELDS),
+            basicControllableHandler(BASIC_AFFECTER_CLASS, null, AFFECTER_BASIC_DATA_ALIASES, BASE_CONTROLLABLE_FIELDS),
             basicControllableHandler(BASIC_CLASS, null, CORE_BASIC_DATA_ALIASES, BASE_CONTROLLABLE_FIELDS),
             new PayloadHandler(
                     BRUSH_UNDO_CLASS, BRUSH_HANDLER_REQUIRED_ALIASES, BasicDataUndoDecoder::decodeArtPathBrush),
             new PayloadHandler(
-                    SCENE_BASIC_CLASS, SCENE_BASIC_HANDLER_REQUIRED_ALIASES, BasicDataUndoDecoder::decodeSceneBasicData),
+                    SCENE_BASIC_CLASS,
+                    SCENE_BASIC_HANDLER_REQUIRED_ALIASES,
+                    BasicDataUndoDecoder::decodeSceneBasicData),
             new PayloadHandler(
                     SCENE_SEL_CLASS,
                     EditorHistorySemanticSelectorContract.SCENE_SELECTION_INFO_REQUIRED_ALIASES,
                     BasicDataUndoDecoder::decodeSceneSelectionInfo),
             new PayloadHandler(
-                    TRACK_BASIC_CLASS, TRACK_BASIC_HANDLER_REQUIRED_ALIASES, BasicDataUndoDecoder::decodeTrackBasicData),
+                    TRACK_BASIC_CLASS,
+                    TRACK_BASIC_HANDLER_REQUIRED_ALIASES,
+                    BasicDataUndoDecoder::decodeTrackBasicData),
             new PayloadHandler(
                     TRACK_FORM_ANIM_CLASS,
                     EditorHistorySemanticSelectorContract.TRACK_FORM_ANIMATION_REQUIRED_ALIASES,
@@ -1645,8 +1656,7 @@ final class BasicDataUndoDecoder {
             return "";
         }
         final Object typeRaw = resolver.invoke(LABEL_COLOR_TYPE, labelColorObj);
-        final String typeName =
-                typeRaw instanceof Enum<?> e ? ModelTargetProjection.semanticString(e.name()) : "";
+        final String typeName = typeRaw instanceof Enum<?> e ? ModelTargetProjection.semanticString(e.name()) : "";
         final String color = formatColor(resolver, resolver.invoke(LABEL_COLOR_COLOR, labelColorObj));
         final String custom = formatColor(resolver, resolver.invoke(LABEL_COLOR_CUSTOMIZED, labelColorObj));
         if (typeName.isEmpty() && color.isEmpty() && custom.isEmpty()) {
@@ -1849,8 +1859,8 @@ final class BasicDataUndoDecoder {
         if (fw == null) {
             return "";
         }
-        return "up=" + formatFloatObj(resolver.invoke(FIX_WIDTH_UP, fw))
-                + ";down=" + formatFloatObj(resolver.invoke(FIX_WIDTH_DOWN, fw));
+        return "up=" + formatFloatObj(resolver.invoke(FIX_WIDTH_UP, fw)) + ";down="
+                + formatFloatObj(resolver.invoke(FIX_WIDTH_DOWN, fw));
     }
 
     private static String formatSpriteData(final VerifiedMemberResolver resolver, final Object sprite) {
@@ -1912,9 +1922,7 @@ final class BasicDataUndoDecoder {
         final Map<String, PayloadFieldCoverage> manifest = new LinkedHashMap<>();
         manifest.put(
                 BASIC_CLASS,
-                coverageOf(
-                        BASE_CONTROLLABLE_FIELDS,
-                        Map.of("originalData", "Target reference to live source object")));
+                coverageOf(BASE_CONTROLLABLE_FIELDS, Map.of("originalData", "Target reference to live source object")));
         manifest.put(
                 BASIC_AFFECTER_CLASS,
                 coverageOf(
@@ -1941,18 +1949,15 @@ final class BasicDataUndoDecoder {
         manifest.put(
                 BASIC_ART_MESH_CLASS,
                 coverageOf(
-                        ART_MESH_FIELDS,
-                        Map.of("originalData", "Covariant target reference to live ArtMesh source")));
+                        ART_MESH_FIELDS, Map.of("originalData", "Covariant target reference to live ArtMesh source")));
         manifest.put(
                 BASIC_ART_PATH_CLASS,
                 coverageOf(
-                        ART_PATH_FIELDS,
-                        Map.of("originalData", "Covariant target reference to live ArtPath source")));
+                        ART_PATH_FIELDS, Map.of("originalData", "Covariant target reference to live ArtPath source")));
         manifest.put(
                 BASIC_WARP_CLASS,
                 coverageOf(
-                        WARP_FIELDS,
-                        Map.of("originalData", "Covariant target reference to live WarpDeformer source")));
+                        WARP_FIELDS, Map.of("originalData", "Covariant target reference to live WarpDeformer source")));
         manifest.put(
                 BASIC_ROTATION_CLASS,
                 coverageOf(
@@ -2018,9 +2023,7 @@ final class BasicDataUndoDecoder {
                                 "Immutable internal GUID identity")));
         manifest.put(
                 SCENE_SEL_CLASS,
-                coverageOf(
-                        SCENE_SELECTION_FIELDS,
-                        Map.of("originalData", "Target reference to live scene source")));
+                coverageOf(SCENE_SELECTION_FIELDS, Map.of("originalData", "Target reference to live scene source")));
         manifest.put(
                 TRACK_BASIC_CLASS,
                 coverageOf(
@@ -2262,7 +2265,8 @@ final class BasicDataUndoDecoder {
                     final Object afterRaw) {
                 final Object beforeGuid = beforeRaw == null ? null : resolver.invoke(LIVE_TRACK_GUID, beforeRaw);
                 final Object afterGuid = afterRaw == null ? null : resolver.invoke(LIVE_TRACK_GUID, afterRaw);
-                addChangeIfDifferent(changes, property, guidValue(resolver, beforeGuid), guidValue(resolver, afterGuid));
+                addChangeIfDifferent(
+                        changes, property, guidValue(resolver, beforeGuid), guidValue(resolver, afterGuid));
             }
         },
         TARGET_OBJECT_ID {
