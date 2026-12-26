@@ -420,7 +420,7 @@ final class HookEnvironment {
      * into {@code verificationDirectory}. Fail-closed: a missing embedded
      * record aborts the caller.
      */
-    static Path extractVerificationRecord(final Path verificationDirectory, final String fileName)
+    static synchronized Path extractVerificationRecord(final Path verificationDirectory, final String fileName)
             throws java.io.IOException {
         final String resource = "/META-INF/turboism/verification/" + fileName;
         final Path target =

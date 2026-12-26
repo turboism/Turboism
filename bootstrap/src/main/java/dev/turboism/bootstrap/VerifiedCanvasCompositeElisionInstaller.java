@@ -10,6 +10,8 @@ import java.net.URI;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -61,6 +63,28 @@ final class VerifiedCanvasCompositeElisionInstaller implements AutoCloseable {
 
     private static Optional<CanvasCompositeElisionTarget> resolve(final InstallContext context) throws Exception {
         return context.hostProfile(CanvasCompositeElisionTarget::of, CanvasCompositeElisionTarget::forReviewedVersion);
+    }
+
+    /**
+     * Declares the JDK fallback caller class verified during installation so the phase pass can
+     * pre-capture its loaded bytes alongside sibling hooks.
+     */
+    static Collection<Class<?>> precaptureTargets(final HookEnvironment environment) {
+        final InstallContext context = InstallContext.of(environment);
+        try {
+            if (resolve(context).isEmpty()) {
+                return List.of();
+            }
+        } catch (Exception unavailable) {
+            return List.of();
+        }
+        final List<Class<?>> targets = new ArrayList<>(1);
+        VerifiedHookInstallerSupport.addPrecaptureClass(
+                targets,
+                context.instrumentation(),
+                VerifiedHookInstallerSupport.loadClassForPrecapture(
+                        null, CanvasCompositeElisionTarget.PAINT_CALLER_OWNER));
+        return targets;
     }
 
     private WeaveSpec<CanvasCompositeElisionTarget> spec(final boolean production) {
