@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.performance;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
@@ -22,6 +24,7 @@ public final class PerformanceProbeStartupTimeline {
     private final AtomicLong preRuntimeMs = new AtomicLong(UNSET);
     private final AtomicLong hostObservedMs = new AtomicLong(UNSET);
     private final AtomicLong loadingWindowClosedMs = new AtomicLong(UNSET);
+    private final Map<String, HookPhaseMetrics> hookPhases = new LinkedHashMap<>();
 
     /**
      * Creates a startup timeline anchored at {@code timelineStartNanos} using
@@ -76,12 +79,48 @@ public final class PerformanceProbeStartupTimeline {
     }
 
     /**
+     * Records phase-level hook installation metrics for one bootstrap phase (first-write wins per
+     * phase name).
+     *
+     * @param phase             phase name (e.g. {@code HOST_RESOLVED}, {@code RUNTIME_STARTED})
+     * @param elapsedMs         total elapsed milliseconds for the phase
+     * @param loadedCaptures    number of uncached loaded-byte capture safepoints in the phase
+     * @param loadedCaptureMs   cumulative milliseconds spent in uncached loaded-byte captures
+     * @param batchRetransforms number of phase-level batched retransform safepoints executed
+     */
+    public void recordHookPhase(
+            final String phase,
+            final long elapsedMs,
+            final long loadedCaptures,
+            final long loadedCaptureMs,
+            final long batchRetransforms) {
+        if (phase == null || phase.isBlank()) {
+            throw new IllegalArgumentException("phase must not be blank");
+        }
+        final HookPhaseMetrics metrics = new HookPhaseMetrics(
+                Math.max(0L, elapsedMs),
+                Math.max(0L, loadedCaptures),
+                Math.max(0L, loadedCaptureMs),
+                Math.max(0L, batchRetransforms));
+        synchronized (hookPhases) {
+            hookPhases.putIfAbsent(phase, metrics);
+        }
+    }
+
+    /**
      * Captures an immutable snapshot of all startup milestones recorded so far.
      *
      * @return immutable {@link Snapshot}
      */
     public Snapshot snapshot() {
-        return new Snapshot(toNullable(preRuntimeMs), toNullable(hostObservedMs), toNullable(loadingWindowClosedMs));
+        final Map<String, HookPhaseMetrics> phasesCopy;
+        synchronized (hookPhases) {
+            phasesCopy = hookPhases.isEmpty()
+                    ? Map.of()
+                    : java.util.Collections.unmodifiableMap(new LinkedHashMap<>(hookPhases));
+        }
+        return new Snapshot(
+                toNullable(preRuntimeMs), toNullable(hostObservedMs), toNullable(loadingWindowClosedMs), phasesCopy);
     }
 
     private long recordOnce(final AtomicLong slot) {
@@ -103,6 +142,40 @@ public final class PerformanceProbeStartupTimeline {
     }
 
     /**
+     * Per-phase hook installation telemetry captured by {@code HookInstallPipeline}.
+     *
+     * @param elapsedMs         total phase duration in milliseconds
+     * @param loadedCaptures    number of uncached loaded-byte capture safepoints
+     * @param loadedCaptureMs   cumulative milliseconds spent in uncached loaded-byte captures
+     * @param batchRetransforms number of batched retransform safepoints executed in the phase
+     */
+    public record HookPhaseMetrics(long elapsedMs, long loadedCaptures, long loadedCaptureMs, long batchRetransforms) {
+
+        /**
+         * Validates that all phase metrics are non-negative.
+         *
+         * @param elapsedMs         total phase duration in milliseconds
+         * @param loadedCaptures    number of uncached loaded-byte capture safepoints
+         * @param loadedCaptureMs   cumulative milliseconds spent in uncached loaded-byte captures
+         * @param batchRetransforms number of batched retransform safepoints executed in the phase
+         */
+        public HookPhaseMetrics {
+            if (elapsedMs < 0L) {
+                throw new IllegalArgumentException("elapsedMs must be non-negative");
+            }
+            if (loadedCaptures < 0L) {
+                throw new IllegalArgumentException("loadedCaptures must be non-negative");
+            }
+            if (loadedCaptureMs < 0L) {
+                throw new IllegalArgumentException("loadedCaptureMs must be non-negative");
+            }
+            if (batchRetransforms < 0L) {
+                throw new IllegalArgumentException("batchRetransforms must be non-negative");
+            }
+        }
+    }
+
+    /**
      * Immutable snapshot of the {@code host-startup-time} milestones measured from
      * {@code timelineStartNanos}.
      *
@@ -112,8 +185,26 @@ public final class PerformanceProbeStartupTimeline {
      *                              {@code null} if not yet recorded
      * @param loadingWindowClosedMs elapsed milliseconds until the startup loading window closes, or
      *                              {@code null} if not yet recorded
+     * @param hookPhases            per-phase hook installation metrics keyed by phase name
      */
-    public record Snapshot(Long preRuntimeMs, Long hostObservedMs, Long loadingWindowClosedMs) {
+    public record Snapshot(
+            Long preRuntimeMs,
+            Long hostObservedMs,
+            Long loadingWindowClosedMs,
+            Map<String, HookPhaseMetrics> hookPhases) {
+
+        /**
+         * Creates a snapshot without per-phase hook metrics.
+         *
+         * @param preRuntimeMs          elapsed milliseconds before runtime bootstrap begins, or
+         *                              {@code null}
+         * @param hostObservedMs        elapsed milliseconds until host observation, or {@code null}
+         * @param loadingWindowClosedMs elapsed milliseconds until loading window closes, or
+         *                              {@code null}
+         */
+        public Snapshot(final Long preRuntimeMs, final Long hostObservedMs, final Long loadingWindowClosedMs) {
+            this(preRuntimeMs, hostObservedMs, loadingWindowClosedMs, Map.of());
+        }
 
         /**
          * Validates non-negative milestone values when present.
@@ -123,11 +214,15 @@ public final class PerformanceProbeStartupTimeline {
          * @param hostObservedMs        elapsed milliseconds until host observation, or {@code null}
          * @param loadingWindowClosedMs elapsed milliseconds until loading window closes, or
          *                              {@code null}
+         * @param hookPhases            per-phase hook installation metrics keyed by phase name
          */
         public Snapshot {
             validateNonNegative(preRuntimeMs, "preRuntimeMs");
             validateNonNegative(hostObservedMs, "hostObservedMs");
             validateNonNegative(loadingWindowClosedMs, "loadingWindowClosedMs");
+            hookPhases = hookPhases == null || hookPhases.isEmpty()
+                    ? Map.of()
+                    : java.util.Collections.unmodifiableMap(new LinkedHashMap<>(hookPhases));
         }
 
         /**
@@ -138,10 +233,13 @@ public final class PerformanceProbeStartupTimeline {
         }
 
         /**
-         * @return {@code true} when at least one startup milestone has been recorded
+         * @return {@code true} when at least one startup milestone or hook phase has been recorded
          */
         public boolean hasAnyPhase() {
-            return preRuntimeMs != null || hostObservedMs != null || loadingWindowClosedMs != null;
+            return preRuntimeMs != null
+                    || hostObservedMs != null
+                    || loadingWindowClosedMs != null
+                    || !hookPhases.isEmpty();
         }
 
         /**

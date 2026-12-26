@@ -4,6 +4,7 @@ import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol
 
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.event.MouseEvent;
 import java.lang.invoke.MethodHandle;
@@ -187,16 +188,13 @@ final class NativeWarpPointGesture {
         return false;
     }
 
-    private static final ClassValue<InputHandles> INPUT_HANDLES = new ClassValue<>() {
-        @Override
-        protected InputHandles computeValue(Class<?> viewType) {
-            try {
-                return new InputHandles(viewType);
-            } catch (ReflectiveOperationException failure) {
-                throw new IllegalStateException(failure);
-            }
+    private static final ReflectCaches.PerClassCache<InputHandles> INPUT_HANDLES = ReflectCaches.perClass(viewType -> {
+        try {
+            return new InputHandles(viewType);
+        } catch (ReflectiveOperationException failure) {
+            throw new IllegalStateException(failure);
         }
-    };
+    });
 
     private static final class InputHandles {
         final MethodHandle pointCtor;
@@ -208,24 +206,24 @@ final class NativeWarpPointGesture {
         InputHandles(Class<?> viewType) throws ReflectiveOperationException {
             MethodHandles.Lookup lookup = MethodHandles.lookup();
             Class<?> componentPoint = Class.forName(CPOINT_CLASS, false, viewType.getClassLoader());
-            Constructor<?> cPointCtor = componentPoint.getConstructor(int.class, int.class);
+            Constructor<?> cPointCtor = ReflectAccess.publicConstructor(componentPoint, int.class, int.class);
             ReflectAccess.open(cPointCtor);
             pointCtor = lookup.unreflectConstructor(cPointCtor)
                     .asType(MethodType.methodType(Object.class, int.class, int.class));
 
-            Method camMethod = viewType.getMethod("getCameraManager");
+            Method camMethod = ReflectAccess.publicMethod(viewType, "getCameraManager");
             ReflectAccess.open(camMethod);
             Class<?> cameraType = camMethod.getReturnType();
             getCameraManager = lookup.unreflect(camMethod).asType(MethodType.methodType(Object.class, Object.class));
 
-            Method toDocMethod = cameraType.getMethod("componentToDocument", componentPoint);
+            Method toDocMethod = ReflectAccess.publicMethod(cameraType, "componentToDocument", componentPoint);
             ReflectAccess.open(toDocMethod);
             Class<?> vecType = toDocMethod.getReturnType();
             componentToDocument = lookup.unreflect(toDocMethod)
                     .asType(MethodType.methodType(Object.class, Object.class, Object.class));
 
-            Method xMethod = vecType.getMethod("getX");
-            Method yMethod = vecType.getMethod("getY");
+            Method xMethod = ReflectAccess.publicMethod(vecType, "getX");
+            Method yMethod = ReflectAccess.publicMethod(vecType, "getY");
             ReflectAccess.open(xMethod);
             ReflectAccess.open(yMethod);
             vecX = lookup.unreflect(xMethod).asType(MethodType.methodType(float.class, Object.class));

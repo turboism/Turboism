@@ -346,8 +346,8 @@ public final class ExportDiskWriterSupport {
         PairHandles(final Class<?> owner) {
             this.owner = owner;
             try {
-                this.name = ReflectAccess.open(owner.getMethod(PAIR_NAME_ACCESSOR));
-                this.bytes = ReflectAccess.open(owner.getMethod(PAIR_BYTES_ACCESSOR));
+                this.name = ReflectAccess.open(ReflectAccess.publicMethod(owner, PAIR_NAME_ACCESSOR));
+                this.bytes = ReflectAccess.open(ReflectAccess.publicMethod(owner, PAIR_BYTES_ACCESSOR));
             } catch (NoSuchMethodException absent) {
                 throw new IllegalStateException("Turboism cannot read export artifact pairs", absent);
             }

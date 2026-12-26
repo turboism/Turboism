@@ -97,6 +97,13 @@ public sealed interface RuntimeHostAdapterAccess permits HostSession, SessionRun
     dev.turboism.adapter.cubism.command.EditorCommandAdapter editorCommands();
 
     /**
+     * @return the external-application WebSocket link service; never null
+     */
+    default dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink() {
+        return dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.unavailable();
+    }
+
+    /**
      * @return the parameter write/lifecycle coordinator; never null
      */
     ParameterLifecycleCoordinator parameterLifecycle();
@@ -301,6 +308,7 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     private final HostSnapshotSource modelAppearanceSource;
     private final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntimeInfo;
     private final dev.turboism.adapter.cubism.command.EditorCommandAdapter editorCommands;
+    private final dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink;
     private final ParameterLifecycleCoordinator parameterLifecycle;
     private final PartLifecycleCoordinator partLifecycle;
     private final TextureAtlasLayoutCoordinator textureAtlasLayouts;
@@ -354,6 +362,7 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
             final HostSnapshotSource modelAppearanceSource,
             final dev.turboism.sdk.cubism.core.CoreRuntimeInfo coreRuntimeInfo,
             final dev.turboism.adapter.cubism.command.EditorCommandAdapter editorCommands,
+            final dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink,
             final ParameterLifecycleCoordinator parameterLifecycle,
             final PartLifecycleCoordinator partLifecycle,
             final TextureAtlasLayoutCoordinator textureAtlasLayouts,
@@ -407,6 +416,7 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
         this.modelAppearanceSource = java.util.Objects.requireNonNull(modelAppearanceSource, "modelAppearanceSource");
         this.coreRuntimeInfo = java.util.Objects.requireNonNull(coreRuntimeInfo, "coreRuntimeInfo");
         this.editorCommands = java.util.Objects.requireNonNull(editorCommands, "editorCommands");
+        this.externalAppLink = java.util.Objects.requireNonNull(externalAppLink, "externalAppLink");
         this.parameterLifecycle = java.util.Objects.requireNonNull(parameterLifecycle, "parameterLifecycle");
         this.partLifecycle = java.util.Objects.requireNonNull(partLifecycle, "partLifecycle");
         this.textureAtlasLayouts = java.util.Objects.requireNonNull(textureAtlasLayouts, "textureAtlasLayouts");
@@ -518,6 +528,11 @@ final class SessionRuntimeHostAdapterAccess implements RuntimeHostAdapterAccess 
     @Override
     public dev.turboism.adapter.cubism.command.EditorCommandAdapter editorCommands() {
         return editorCommands;
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink() {
+        return externalAppLink;
     }
 
     @Override

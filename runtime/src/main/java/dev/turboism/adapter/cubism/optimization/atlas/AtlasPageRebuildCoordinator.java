@@ -4,6 +4,8 @@ import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasCacheReuseDelegate;
 import dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasCacheReusePatcher;
 import dev.turboism.adapter.cubism.optimization.atlas.cache.AtlasPageScheduler;
+import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.image.BufferedImage;
 import java.lang.invoke.MethodHandle;
@@ -38,19 +40,15 @@ public final class AtlasPageRebuildCoordinator {
 
     private static final ThreadLocal<List<ConfirmEntry>> CONFIRM_QUEUE = new ThreadLocal<>();
 
-    private static final ClassValue<Optional<HostCommitHandles>> COMMIT_HANDLES = new ClassValue<>() {
-        @Override
-        protected Optional<HostCommitHandles> computeValue(final Class<?> callerClass) {
-            return Optional.ofNullable(HostCommitHandles.resolve(callerClass));
-        }
-    };
+    private static final ReflectCaches.PerClassCache<Optional<HostCommitHandles>> COMMIT_HANDLES =
+            ReflectCaches.perClass(callerClass -> {
+                return Optional.ofNullable(HostCommitHandles.resolve(callerClass));
+            });
 
-    private static final ClassValue<Optional<ConfirmTaskHandles>> CONFIRM_HANDLES = new ClassValue<>() {
-        @Override
-        protected Optional<ConfirmTaskHandles> computeValue(final Class<?> taskClass) {
-            return Optional.ofNullable(ConfirmTaskHandles.resolve(taskClass));
-        }
-    };
+    private static final ReflectCaches.PerClassCache<Optional<ConfirmTaskHandles>> CONFIRM_HANDLES =
+            ReflectCaches.perClass(taskClass -> {
+                return Optional.ofNullable(ConfirmTaskHandles.resolve(taskClass));
+            });
 
     private AtlasPageRebuildCoordinator() {}
 
@@ -362,7 +360,7 @@ public final class AtlasPageRebuildCoordinator {
                 if (foundAtlas == null || foundModel == null) {
                     return null;
                 }
-                final Method gMethod = taeClass.getMethod(OptimizationHostNames.G_METHOD);
+                final Method gMethod = ReflectAccess.publicMethod(taeClass, OptimizationHostNames.G_METHOD);
                 return new ConfirmTaskHandles(
                         foundAtlas, foundModel, MethodHandles.lookup().unreflect(gMethod));
             } catch (final ReflectiveOperationException | LinkageError failure) {
@@ -427,13 +425,14 @@ public final class AtlasPageRebuildCoordinator {
                 final Class<?> progressClass = Class.forName(CLASS_PROGRESS, false, loader);
                 final Class<?> function1Class = Class.forName(CLASS_FUNCTION1, false, loader);
                 final Class<?> unitClass = Class.forName(CLASS_UNIT, false, loader);
-                final Object unitInstance = unitClass.getField("INSTANCE").get(null);
+                final Object unitInstance =
+                        ReflectAccess.publicField(unitClass, "INSTANCE").get(null);
 
-                final Method updateTexM =
-                        atlasClass.getMethod("updateTexture", boolean.class, boolean.class, progressClass);
-                final Method cancelM = progressClass.getMethod(OptimizationHostNames.CANCEL_M);
-                final Method subTaskM =
-                        progressClass.getMethod(OptimizationHostNames.SUB_TASK_M, int.class, function1Class);
+                final Method updateTexM = ReflectAccess.publicMethod(
+                        atlasClass, "updateTexture", boolean.class, boolean.class, progressClass);
+                final Method cancelM = ReflectAccess.publicMethod(progressClass, OptimizationHostNames.CANCEL_M);
+                final Method subTaskM = ReflectAccess.publicMethod(
+                        progressClass, OptimizationHostNames.SUB_TASK_M, int.class, function1Class);
 
                 return new HostCommitHandles(
                         loader,

@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.optimization.HashMix64;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ModelUpdateTargetTable;
 import java.lang.invoke.MethodHandle;
@@ -1426,7 +1427,7 @@ final class EditSubtreeHandles {
         }
         try {
             return java.lang.reflect.Modifier.isAbstract(
-                    owner.getMethod(methodName).getModifiers());
+                    ReflectAccess.publicMethod(owner, methodName).getModifiers());
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             return false;
@@ -1457,7 +1458,7 @@ final class EditSubtreeHandles {
             return null;
         }
         try {
-            final java.lang.reflect.Method method = owner.getMethod(name);
+            final java.lang.reflect.Method method = ReflectAccess.publicMethod(owner, name);
             final String desc = "()L" + method.getReturnType().getName().replace('.', '/') + ";";
             return HostHandles.virtual(owner, name, desc, shape);
         } catch (Throwable ignored) {
@@ -1475,8 +1476,8 @@ final class EditSubtreeHandles {
         MethodHandle devGetC = null;
         if (devGetter != null) {
             try {
-                final Class<?> ret =
-                        modelingViewClass.getMethod("getDevelopSetting").getReturnType();
+                final Class<?> ret = ReflectAccess.publicMethod(modelingViewClass, "getDevelopSetting")
+                        .getReturnType();
                 devGetC = tryOptionalVirtual(ret, OptimizationHostNames.DEV_GET_C, "()Z", boolUnary);
             } catch (Throwable ignored) {
                 FatalErrors.rethrowIfFatal(ignored);
@@ -1487,8 +1488,8 @@ final class EditSubtreeHandles {
         MethodHandle appGetD = null;
         if (appGetter != null) {
             try {
-                final Class<?> ret =
-                        modelingViewClass.getMethod("getAppearanceSetting").getReturnType();
+                final Class<?> ret = ReflectAccess.publicMethod(modelingViewClass, "getAppearanceSetting")
+                        .getReturnType();
                 appGetA = tryOptionalVirtual(ret, OptimizationHostNames.APP_GET_A, "()Z", boolUnary);
                 appGetD = tryOptionalVirtual(ret, OptimizationHostNames.APP_GET_D, "()F", floatUnary);
             } catch (Throwable ignored) {
@@ -1505,8 +1506,9 @@ final class EditSubtreeHandles {
         MethodHandle immediateGetter = null;
         if (renderSystemGetter != null) {
             try {
-                final Class<?> renderSystemClass =
-                        modelingViewClass.getMethod(GET_RENDER_SYSTEM_METHOD).getReturnType();
+                final Class<?> renderSystemClass = ReflectAccess.publicMethod(
+                                modelingViewClass, GET_RENDER_SYSTEM_METHOD)
+                        .getReturnType();
                 immediateGetter = tryOptionalVirtual(
                         renderSystemClass,
                         RENDER_SYSTEM_IMMEDIATE_METHOD,
@@ -1526,7 +1528,8 @@ final class EditSubtreeHandles {
         try {
             final Object modeA =
                     HostHandles.field(copyModeClass, SINGLETON_FIELD).get(null);
-            final java.lang.reflect.Constructor<?> ctor = copyInfoClass.getConstructor(copyModeClass, boolean.class);
+            final java.lang.reflect.Constructor<?> ctor =
+                    ReflectAccess.publicConstructor(copyInfoClass, copyModeClass, boolean.class);
             return ctor.newInstance(modeA, false);
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);

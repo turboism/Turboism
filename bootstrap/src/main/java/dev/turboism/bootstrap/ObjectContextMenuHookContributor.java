@@ -27,6 +27,11 @@ final class ObjectContextMenuHookContributor implements HookContributor {
     }
 
     @Override
+    public boolean defersWeave() {
+        return true;
+    }
+
+    @Override
     public java.util.Set<String> runtimeHookIds() {
         return java.util.Set.of("object-context-menu");
     }

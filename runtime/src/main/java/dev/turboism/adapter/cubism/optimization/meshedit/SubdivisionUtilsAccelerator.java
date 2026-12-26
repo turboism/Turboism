@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -55,12 +56,9 @@ public final class SubdivisionUtilsAccelerator {
     private static final String GET_X = "getX";
     private static final String GET_Y = "getY";
 
-    private static final ClassValue<HostBindings> BINDINGS = new ClassValue<>() {
-        @Override
-        protected HostBindings computeValue(final Class<?> sourceClass) {
-            return resolveBindings(sourceClass);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<HostBindings> BINDINGS = ReflectCaches.perClass(sourceClass -> {
+        return resolveBindings(sourceClass);
+    });
 
     private SubdivisionUtilsAccelerator() {}
 

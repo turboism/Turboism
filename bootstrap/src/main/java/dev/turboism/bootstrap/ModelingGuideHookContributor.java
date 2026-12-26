@@ -21,6 +21,11 @@ final class ModelingGuideHookContributor implements HookContributor {
     }
 
     @Override
+    public boolean defersWeave() {
+        return true;
+    }
+
+    @Override
     public String policyId() {
         return HOOK_ID;
     }

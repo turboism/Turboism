@@ -109,6 +109,37 @@ public interface CubismFacade {
     }
 
     /**
+     * Returns the optional native Original Workflow preview canvas control service.
+     *
+     * @return the Original Workflow preview service
+     */
+    @dev.turboism.sdk.CubismEditor(from = "5.0.00")
+    default dev.turboism.sdk.cubism.owpreview.OwPreviewService owPreview() {
+        return dev.turboism.sdk.cubism.owpreview.OwPreviewService.unavailable();
+    }
+
+    /**
+     * Returns the optional native Original Workflow project state and headless persistence service.
+     *
+     * @return the Original Workflow project service
+     */
+    @dev.turboism.sdk.CubismEditor(from = "5.0.00")
+    default dev.turboism.sdk.cubism.owproject.OwProjectService owProject() {
+        return dev.turboism.sdk.cubism.owproject.OwProjectService.unavailable();
+    }
+
+    /**
+     * Returns the optional native Original Workflow on-demand model statistics and render order
+     * diagnostics service.
+     *
+     * @return the Original Workflow diagnostics service
+     */
+    @dev.turboism.sdk.CubismEditor(from = "5.0.00")
+    default dev.turboism.sdk.cubism.owdiagnostics.OwDiagnosticsService owDiagnostics() {
+        return dev.turboism.sdk.cubism.owdiagnostics.OwDiagnosticsService.unavailable();
+    }
+
+    /**
      * Returns the optional native Animator parameter bookmark read and authoring service.
      *
      * @return the Animator parameter bookmark service
@@ -116,6 +147,20 @@ public interface CubismFacade {
     @dev.turboism.sdk.CubismEditor(from = "5.0.00")
     default dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService animationParameterBookmarks() {
         return dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService.unavailable();
+    }
+
+    /**
+     * Returns the optional native Cubism external-application WebSocket link lifecycle, session
+     * telemetry, and client authorization service.
+     *
+     * <p>Available on Cubism Editor {@code 5.1.00} and later. On earlier hosts, returns
+     * {@link dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService#unavailable()}.</p>
+     *
+     * @return the external-application link service
+     */
+    @dev.turboism.sdk.CubismEditor(from = "5.1.00")
+    default dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink() {
+        return dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.unavailable();
     }
 
     /**

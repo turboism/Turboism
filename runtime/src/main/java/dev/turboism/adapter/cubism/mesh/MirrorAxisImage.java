@@ -47,8 +47,7 @@ public final class MirrorAxisImage {
 
     /** Gets the sorting layer shared with the mirror axis lines. */
     public static Object sortingLayer(ClassLoader loader) throws ReflectiveOperationException {
-        return Class.forName(LAYER_ENUM_CLASS, false, loader)
-                .getField(OVERLAY_LAYER_FIELD)
+        return ReflectAccess.publicField(Class.forName(LAYER_ENUM_CLASS, false, loader), OVERLAY_LAYER_FIELD)
                 .get(null);
     }
 
@@ -121,14 +120,15 @@ public final class MirrorAxisImage {
         private Host(ClassLoader loader) throws ReflectiveOperationException {
             MethodHandles.Lookup lookup = MethodHandles.lookup();
             Class<?> resourceClass = Class.forName("com.live2d.graphics.CImageResource", false, loader);
-            Constructor<?> rCtor = resourceClass.getConstructor(BufferedImage.class, boolean.class);
+            Constructor<?> rCtor = ReflectAccess.publicConstructor(resourceClass, BufferedImage.class, boolean.class);
             ReflectAccess.open(rCtor);
             resourceCtor = lookup.unreflectConstructor(rCtor)
                     .asType(MethodType.methodType(Object.class, BufferedImage.class, boolean.class));
 
             Class<?> affineClass = Class.forName("com.live2d.type.CAffine", false, loader);
             Class<?> texture2DClass = Class.forName("com.live2d.graphics3d.texture.GTexture2D", false, loader);
-            Constructor<?> tCtor = texture2DClass.getConstructor(resourceClass, affineClass, boolean.class);
+            Constructor<?> tCtor =
+                    ReflectAccess.publicConstructor(texture2DClass, resourceClass, affineClass, boolean.class);
             ReflectAccess.open(tCtor);
             textureCtor = lookup.unreflectConstructor(tCtor)
                     .asType(MethodType.methodType(Object.class, Object.class, Object.class, boolean.class));
@@ -146,18 +146,21 @@ public final class MirrorAxisImage {
             setPreload = unreflect(lookup, textureClass, "setPreload", boolean.class)
                     .asType(MethodType.methodType(void.class, Object.class, boolean.class));
             reinitTexture = unreflect(lookup, textureClass, "reinitTexture").asType(VOID_OBJECT_TYPE);
-            minFilterLinear = minFilterClass.getField("LINEAR").get(null);
-            magFilterLinear = magFilterClass.getField("LINEAR").get(null);
+            minFilterLinear =
+                    ReflectAccess.publicField(minFilterClass, "LINEAR").get(null);
+            magFilterLinear =
+                    ReflectAccess.publicField(magFilterClass, "LINEAR").get(null);
 
             Class<?> rectClass = Class.forName("com.live2d.graphics3d.type.GRectF", false, loader);
-            Constructor<?> rectC = rectClass.getConstructor(float.class, float.class, float.class, float.class);
+            Constructor<?> rectC =
+                    ReflectAccess.publicConstructor(rectClass, float.class, float.class, float.class, float.class);
             ReflectAccess.open(rectC);
             rectCtor = lookup.unreflectConstructor(rectC)
                     .asType(MethodType.methodType(Object.class, float.class, float.class, float.class, float.class));
 
             Class<?> imageEntityClass = Class.forName("com.live2d.graphics3d.geometry.GImageEntity", false, loader);
-            Constructor<?> ieCtor =
-                    imageEntityClass.getConstructor(String.class, textureClass, boolean.class, rectClass);
+            Constructor<?> ieCtor = ReflectAccess.publicConstructor(
+                    imageEntityClass, String.class, textureClass, boolean.class, rectClass);
             ReflectAccess.open(ieCtor);
             imageEntityCtor = lookup.unreflectConstructor(ieCtor)
                     .asType(MethodType.methodType(
@@ -223,7 +226,7 @@ public final class MirrorAxisImage {
         private static MethodHandle unreflect(
                 MethodHandles.Lookup lookup, Class<?> owner, String name, Class<?>... params)
                 throws ReflectiveOperationException {
-            Method method = owner.getMethod(name, params);
+            Method method = ReflectAccess.publicMethod(owner, name, params);
             ReflectAccess.open(method);
             return lookup.unreflect(method);
         }
