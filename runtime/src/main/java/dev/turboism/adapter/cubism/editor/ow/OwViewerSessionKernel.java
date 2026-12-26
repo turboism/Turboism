@@ -58,7 +58,8 @@ public final class OwViewerSessionKernel {
         return HOST_CLASS_LOADER.get();
     }
 
-    static void clearHostForTest() {
+    /** Clears the configured Cubism Editor host version and class loader (test helper). */
+    public static void clearHostForTest() {
         ACTIVE_HOST_VERSION.set(null);
         HOST_CLASS_LOADER.set(null);
     }
