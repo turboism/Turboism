@@ -325,6 +325,107 @@ class KernelPluginDiscoveryTest {
     }
 
     @Test
+    void pythonPluginDiscoveryReadsCubismVersionsSidecarAndLogsLegacyTurboismApiWarning() throws Exception {
+        final Path home = temporary.resolve("py-discovery-home");
+        final Path plugins = home.resolve("plugins");
+        Files.createDirectories(plugins);
+
+        // 1. Python plugin with valid cubism-versions.json -> no Cubism log
+        final Path declaredDir = plugins.resolve("py-declared");
+        Files.createDirectories(declaredDir);
+        Files.writeString(declaredDir.resolve("main.py"), "def init(ctx): pass\n", StandardCharsets.UTF_8);
+        Files.writeString(declaredDir.resolve("plugin.json"), """
+                {
+                  "schemaVersion": 3,
+                  "id": "dev.example.py-declared",
+                  "name": "Py Declared",
+                  "version": "1.0.0",
+                  "language": "py",
+                  "entry": "main.py",
+                  "turboismApi": "[0.70.0,1.0.0)",
+                  "category": "workflow",
+                  "environment": {"requiresCubism": true}
+                }
+                """, StandardCharsets.UTF_8);
+        Files.writeString(declaredDir.resolve("cubism-versions.json"), """
+                {"format":"turboism.plugin-cubism-versions/v1","plugin":"dev.example.py-declared",
+                "supportedVersions":["5.2.03","5.3.04"]}
+                """, StandardCharsets.UTF_8);
+
+        // 2. Python plugin with absent cubism-versions.json -> INFO log
+        final Path absentDir = plugins.resolve("py-absent");
+        Files.createDirectories(absentDir);
+        Files.writeString(absentDir.resolve("main.py"), "def init(ctx): pass\n", StandardCharsets.UTF_8);
+        Files.writeString(absentDir.resolve("plugin.json"), """
+                {
+                  "schemaVersion": 3,
+                  "id": "dev.example.py-absent",
+                  "name": "Py Absent",
+                  "version": "1.0.0",
+                  "language": "py",
+                  "entry": "main.py",
+                  "turboismApi": "[0.70.0,1.0.0)",
+                  "category": "workflow",
+                  "environment": {"requiresCubism": true}
+                }
+                """, StandardCharsets.UTF_8);
+
+        // 3. Python plugin with malformed cubism-versions.json + legacy v2 missing turboismApi -> WARN logs
+        final Path malformedDir = plugins.resolve("py-malformed");
+        Files.createDirectories(malformedDir);
+        Files.writeString(malformedDir.resolve("main.py"), "def init(ctx): pass\n", StandardCharsets.UTF_8);
+        Files.writeString(malformedDir.resolve("plugin.json"), """
+                {
+                  "schemaVersion": 2,
+                  "id": "dev.example.py-malformed",
+                  "name": "Py Malformed",
+                  "version": "1.0.0",
+                  "language": "py",
+                  "entry": "main.py",
+                  "environment": {"requiresCubism": true}
+                }
+                """, StandardCharsets.UTF_8);
+        Files.writeString(malformedDir.resolve("cubism-versions.json"), "not json", StandardCharsets.UTF_8);
+
+        final List<LocalPluginRuntime.PluginFailure> failures = new ArrayList<>();
+        final List<String> records = new ArrayList<>();
+        try (KernelLog log = new KernelLog(
+                home.resolve("logs/turboism.log"),
+                Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
+                (level, component, message, failure) -> records.add("[" + level + "][" + component + "] " + message))) {
+            final Map<String, PreviewPluginCandidate> candidates =
+                    new KernelPluginDiscovery(plugins, log).discover(failures);
+
+            assertTrue(failures.isEmpty(), () -> "unexpected failures: " + failures);
+            assertNotNull(candidates.get("dev.example.py-declared"));
+            assertNotNull(candidates.get("dev.example.py-absent"));
+            assertNotNull(candidates.get("dev.example.py-malformed"));
+        }
+
+        assertTrue(
+                records.stream().noneMatch(line -> line.contains("dev.example.py-declared")),
+                () -> "declared Python sidecar must not log: " + records);
+        assertTrue(
+                records.stream()
+                        .anyMatch(line -> line.startsWith("[INFO]")
+                                && line.contains("dev.example.py-absent")
+                                && line.contains("cubism-versions.json absent")),
+                () -> "absent Python sidecar must log INFO: " + records);
+        assertTrue(
+                records.stream()
+                        .anyMatch(line -> line.startsWith("[WARN]")
+                                && line.contains("dev.example.py-malformed")
+                                && line.contains("unreadable cubism-versions.json")),
+                () -> "malformed Python sidecar must log WARN: " + records);
+        assertTrue(
+                records.stream()
+                        .anyMatch(line -> line.startsWith("[WARN]")
+                                && line.contains("dev.example.py-malformed")
+                                && line.contains("turboismApi")),
+                () -> "legacy v2 missing turboismApi must log WARN: " + records);
+    }
+
+    @Test
     void logsUndeclaredCubismVersionSupportForPythonCubismPlugin() throws Exception {
         final Path home = temporary.resolve("py-absent-sidecar");
         final Path plugins = home.resolve("plugins");

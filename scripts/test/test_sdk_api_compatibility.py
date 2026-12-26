@@ -1873,6 +1873,193 @@ class Color:
             self.assertIn("PY_METHOD_REMOVED", err_fail.getvalue())
             self.assertIn("turboism.GeneratedWidget.render", err_fail.getvalue())
 
+    def test_python_deprecation_extraction_governance_and_v1_backward_compat(self) -> None:
+        with tempfile.TemporaryDirectory() as raw_tmp:
+            tmp = Path(raw_tmp)
+
+            def _build_pkg(name: str, py_src: str, pyi_src: str) -> dict:
+                pkg = tmp / name / "turboism"
+                (pkg / "demo").mkdir(parents=True)
+                (pkg / "__init__.py").write_text("", encoding="utf-8")
+                (pkg / "demo" / "__init__.py").write_text(py_src, encoding="utf-8")
+                (pkg / "demo" / "__init__.pyi").write_text(pyi_src, encoding="utf-8")
+                return extract_python_package_surface(pkg)
+
+            base_py = """from __future__ import annotations
+from enum import Enum
+from typing import Any
+
+class Color(Enum):
+    RED = "RED"
+    OLD_BLUE = "OLD_BLUE"
+
+class Service:
+    MAX_ITEMS: int = 10
+    def run(self, x: Any) -> str:
+        return ""
+"""
+            base_pyi = """from __future__ import annotations
+from enum import Enum
+from typing import overload
+
+class Color(Enum):
+    RED = ...
+    OLD_BLUE = ...
+
+class Service:
+    MAX_ITEMS: int
+    @overload
+    def run(self, x: int) -> str: ...
+    @overload
+    def run(self, x: str) -> str: ...
+"""
+            base_surface = _build_pkg("base", base_py, base_pyi)
+            self.assertEqual(base_surface["schemaVersion"], 2)
+
+            # 1. Missing since and invalid since must fail.
+            bad_since_py = """from __future__ import annotations
+from enum import Enum
+from typing import Any
+from ._runtime import _SdkDeprecatedConstant, _warn_deprecated
+
+class Color(Enum):
+    RED = "RED"
+    OLD_BLUE = "OLD_BLUE"
+Color.OLD_BLUE = _SdkDeprecatedConstant(Color.OLD_BLUE, "Color.OLD_BLUE", since="")
+
+class Service:
+    MAX_ITEMS: int = _SdkDeprecatedConstant(10, "Service.MAX_ITEMS", since="v0.70")
+    def run(self, x: Any) -> str:
+        _warn_deprecated("Service.run", since="")
+        return ""
+"""
+            bad_since_pyi = """from __future__ import annotations
+import sys
+from enum import Enum
+from typing import overload
+if sys.version_info >= (3, 13):
+    from warnings import deprecated
+else:
+    from typing_extensions import deprecated
+
+class Color(Enum):
+    RED = ...
+    OLD_BLUE = ...
+
+class Service:
+    MAX_ITEMS: int
+    @deprecated("Service.run is deprecated.")
+    @overload
+    def run(self, x: int) -> str: ...
+    @overload
+    def run(self, x: str) -> str: ...
+"""
+            bad_surface = _build_pkg("bad-since", bad_since_py, bad_since_pyi)
+            bad_violations = check_python_compatibility(
+                base_surface, bad_surface, current_version="0.70.20"
+            )
+            bad_pairs = {(v.code, v.symbol) for v in bad_violations}
+            self.assertIn(
+                ("PY_DEPRECATED_MISSING_SINCE", "turboism.demo.Color.OLD_BLUE"), bad_pairs
+            )
+            self.assertIn(
+                ("PY_DEPRECATED_INVALID_SINCE", "turboism.demo.Service.MAX_ITEMS"), bad_pairs
+            )
+            self.assertIn(
+                ("PY_DEPRECATED_MISSING_SINCE", "turboism.demo.Service.run[overload#0]"), bad_pairs
+            )
+
+            # 2. Direct active -> for_removal=True must fail with PY_PREMATURE_FOR_REMOVAL.
+            direct_rm_py = """from __future__ import annotations
+from enum import Enum
+from typing import Any
+from ._runtime import _SdkDeprecatedConstant, _warn_deprecated_overload
+
+class Color(Enum):
+    RED = "RED"
+    OLD_BLUE = "OLD_BLUE"
+Color.OLD_BLUE = _SdkDeprecatedConstant(Color.OLD_BLUE, "Color.OLD_BLUE", since="0.70.20", for_removal=True)
+
+class Service:
+    MAX_ITEMS: int = 10
+    def run(self, x: Any) -> str:
+        _warn_deprecated_overload("Service.run", (x,), (("int",),), since="0.70.20", for_removal=True)
+        return ""
+"""
+            direct_rm_pyi = """from __future__ import annotations
+import sys
+from enum import Enum
+from typing import overload
+if sys.version_info >= (3, 13):
+    from warnings import deprecated
+else:
+    from typing_extensions import deprecated
+
+class Color(Enum):
+    RED = ...
+    OLD_BLUE = ...
+
+class Service:
+    MAX_ITEMS: int
+    @deprecated("Service.run is deprecated since 0.70.20 and is scheduled for removal.")
+    @overload
+    def run(self, x: int) -> str: ...
+    @overload
+    def run(self, x: str) -> str: ...
+"""
+            direct_rm_surface = _build_pkg("direct-rm", direct_rm_py, direct_rm_pyi)
+            v_direct = check_python_compatibility(
+                base_surface, direct_rm_surface, current_version="0.70.20"
+            )
+            self.assertIn(
+                ("PY_PREMATURE_FOR_REMOVAL", "turboism.demo.Color.OLD_BLUE"),
+                {(v.code, v.symbol) for v in v_direct},
+            )
+            self.assertIn(
+                ("PY_PREMATURE_FOR_REMOVAL", "turboism.demo.Service.run[overload#0]"),
+                {(v.code, v.symbol) for v in v_direct},
+            )
+
+            # 3. Soft deprecation in 0.70.19 -> for_removal in 0.70.20 fails; in 0.71.0 passes.
+            soft_dep_py = """from __future__ import annotations
+from enum import Enum
+from typing import Any
+from ._runtime import _SdkDeprecatedConstant
+
+class Color(Enum):
+    RED = "RED"
+    OLD_BLUE = "OLD_BLUE"
+Color.OLD_BLUE = _SdkDeprecatedConstant(Color.OLD_BLUE, "Color.OLD_BLUE", since="0.70.19")
+
+class Service:
+    MAX_ITEMS: int = 10
+    def run(self, x: Any) -> str:
+        return ""
+"""
+            soft_surface = _build_pkg("soft-dep", soft_dep_py, base_pyi)
+            promoted_py = soft_dep_py.replace(
+                'since="0.70.19")', 'since="0.70.19", for_removal=True)'
+            )
+            promoted_surface = _build_pkg("promoted", promoted_py, base_pyi)
+
+            v_same_minor = check_python_compatibility(
+                soft_surface, promoted_surface, current_version="0.70.20"
+            )
+            self.assertEqual([v.code for v in v_same_minor], ["PY_PREMATURE_FOR_REMOVAL"])
+
+            v_next_minor = check_python_compatibility(
+                soft_surface, promoted_surface, current_version="0.71.0"
+            )
+            self.assertEqual(v_next_minor, [])
+
+            # 4. Backward compatibility with schemaVersion=1 baseline skips premature-for-removal transition errors.
+            v1_baseline = json.loads(serialize_python_surface(base_surface))
+            v1_baseline["schemaVersion"] = 1
+            v_v1 = check_python_compatibility(
+                v1_baseline, direct_rm_surface, current_version="0.70.20"
+            )
+            self.assertEqual(v_v1, [])
+
     def test_bounded_typevar_generalization_is_backward_compatible(self) -> None:
         old_src = (
             "from typing import Callable\n"
