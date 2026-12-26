@@ -384,6 +384,7 @@ final class McpBindingInitializationDomain {
         var seen = new HashSet<String>();
         for (Object item : list) {
             if (!(item instanceof Map<?, ?> raw)) throw new IllegalArgumentException();
+            // JSON object maps in MCP parameter payloads always have String keys.
             @SuppressWarnings("unchecked")
             var row = (Map<String, Object>) raw;
             fields(row, "parameterId", "parameterGuid", "keys");

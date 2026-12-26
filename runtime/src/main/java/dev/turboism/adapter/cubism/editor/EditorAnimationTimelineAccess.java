@@ -194,6 +194,7 @@ final class EditorAnimationTimelineAccess {
         });
     }
 
+    // Reflective Cubism timeline list mutation operates on erased host List<Object>.
     @SuppressWarnings("unchecked")
     void reorderScene(final Object fileContent, final Object animation, final String sceneGuid, final int targetIndex) {
         if (sceneGuid == null || sceneGuid.isBlank()) {
@@ -348,6 +349,7 @@ final class EditorAnimationTimelineAccess {
         return rawMutableList(core, raw, label);
     }
 
+    // instanceof List<?> verifies the host timeline collection before narrowing to List<Object>.
     @SuppressWarnings("unchecked")
     static List<Object> rawMutableList(final EditorTimelineAccessCore core, final Object raw, final String label) {
         if (!(raw instanceof List<?> list)) {

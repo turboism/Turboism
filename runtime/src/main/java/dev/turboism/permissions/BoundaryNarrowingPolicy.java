@@ -1,11 +1,13 @@
 package dev.turboism.permissions;
 
+import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.permission.PluginPermission;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.function.UnaryOperator;
 
 /**
  * Immutable narrowing policy applied by a script gateway session inside the unified SDK boundary
@@ -14,7 +16,8 @@ import java.util.function.Predicate;
  * <p>Rather than stacking additional dynamic proxies around an already-guarded
  * {@code PluginContext} and its services, the gateway supplies this policy so a single boundary
  * proxy enforces permission filtering, service-directory visibility, direct context-accessor
- * unavailable sentinels, and narrowed {@link ServiceGate} tables in one dispatch pass.</p>
+ * unavailable sentinels, narrowed {@link EventBus} enforcement, and narrowed {@link ServiceGate}
+ * tables in one dispatch pass.</p>
  *
  * @param filteredPermissions effective permission list visible through
  *     {@code PluginContext.permissions()}
@@ -26,13 +29,15 @@ import java.util.function.Predicate;
  *     {@code narrowedChecker}
  * @param contextUnavailableOverride maps a zero-argument {@code PluginContext} accessor name to
  *     its fail-closed {@code unavailable()} sentinel when denied, or {@code null} when permitted
+ * @param eventBusNarrower narrows the {@link EventBus} returned by {@code PluginContext.eventBus()}
  */
 public record BoundaryNarrowingPolicy(
         List<PluginPermission> filteredPermissions,
         Predicate<Class<?>> servicePermitted,
         PermissionChecker narrowedChecker,
         Map<Class<?>, Map<String, ServiceGate>> narrowedServiceGates,
-        Function<String, Object> contextUnavailableOverride) {
+        Function<String, Object> contextUnavailableOverride,
+        UnaryOperator<EventBus> eventBusNarrower) {
 
     /**
      * Validates and defensively copies collection fields of a narrowing policy.
@@ -43,6 +48,7 @@ public record BoundaryNarrowingPolicy(
      * @param narrowedServiceGates per-interface service-gate tables; must not be null
      * @param contextUnavailableOverride direct context-accessor unavailable override; must not be
      *     null
+     * @param eventBusNarrower event bus narrowing operator; must not be null
      */
     public BoundaryNarrowingPolicy {
         filteredPermissions = List.copyOf(Objects.requireNonNull(filteredPermissions, "filteredPermissions"));
@@ -50,6 +56,32 @@ public record BoundaryNarrowingPolicy(
         Objects.requireNonNull(narrowedChecker, "narrowedChecker");
         narrowedServiceGates = Map.copyOf(Objects.requireNonNull(narrowedServiceGates, "narrowedServiceGates"));
         Objects.requireNonNull(contextUnavailableOverride, "contextUnavailableOverride");
+        Objects.requireNonNull(eventBusNarrower, "eventBusNarrower");
+    }
+
+    /**
+     * Creates a narrowing policy without custom {@link EventBus} narrowing.
+     *
+     * @param filteredPermissions effective permission list; must not be null
+     * @param servicePermitted service visibility predicate; must not be null
+     * @param narrowedChecker narrowed permission checker; must not be null
+     * @param narrowedServiceGates per-interface service-gate tables; must not be null
+     * @param contextUnavailableOverride direct context-accessor unavailable override; must not be
+     *     null
+     */
+    public BoundaryNarrowingPolicy(
+            final List<PluginPermission> filteredPermissions,
+            final Predicate<Class<?>> servicePermitted,
+            final PermissionChecker narrowedChecker,
+            final Map<Class<?>, Map<String, ServiceGate>> narrowedServiceGates,
+            final Function<String, Object> contextUnavailableOverride) {
+        this(
+                filteredPermissions,
+                servicePermitted,
+                narrowedChecker,
+                narrowedServiceGates,
+                contextUnavailableOverride,
+                UnaryOperator.identity());
     }
 
     /**
@@ -82,5 +114,16 @@ public record BoundaryNarrowingPolicy(
      */
     public Object unavailableContextAccessor(final String methodName) {
         return contextUnavailableOverride.apply(methodName);
+    }
+
+    /**
+     * Narrows the host {@link EventBus} returned by {@code PluginContext.eventBus()}, or returns
+     * {@code null} when {@code eventBus} is {@code null}.
+     *
+     * @param eventBus the host event bus
+     * @return the narrowed event bus, or {@code null}
+     */
+    public EventBus narrowEventBus(final EventBus eventBus) {
+        return eventBus == null ? null : eventBusNarrower.apply(eventBus);
     }
 }

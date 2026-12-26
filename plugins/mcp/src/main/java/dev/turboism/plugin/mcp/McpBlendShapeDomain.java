@@ -360,6 +360,7 @@ final class McpBlendShapeDomain {
         }
         List<Point2> working = baseGeom.positions();
         if (hasTransform) {
+            // Schema-validated MCP transform argument is always a Map<String, Object>.
             @SuppressWarnings("unchecked")
             final Map<String, Object> transform = (Map<String, Object>) op.get("transform");
             working = McpGeometryTransforms.apply(working, transform);

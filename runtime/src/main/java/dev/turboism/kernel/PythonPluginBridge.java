@@ -224,6 +224,7 @@ final class PythonPluginBridge implements TurboismPlugin, DynamicHookEntrypoint 
         return matchesSubscribedType(type.getSuperclass(), subscribed);
     }
 
+    // Dynamic proxy dispatches erased SDK method arguments and return values across Python.
     @SuppressWarnings("unchecked")
     private Object invokeProxy(final Object proxy, final Method method, final Object[] args) throws Throwable {
         final Class<?> declaring = method.getDeclaringClass();

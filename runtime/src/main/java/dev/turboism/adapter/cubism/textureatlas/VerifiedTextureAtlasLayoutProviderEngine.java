@@ -576,6 +576,7 @@ final class VerifiedTextureAtlasLayoutProviderEngine {
         return map;
     }
 
+    // instanceof List<?> verifies the host atlas list before appending entry.
     @SuppressWarnings("unchecked")
     private static void append(final Object value, final Object entry) {
         if (!(value instanceof List<?> list)) {
