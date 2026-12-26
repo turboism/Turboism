@@ -91,8 +91,8 @@ final class ExtensionBezierSupport {
 
         this.vec2CtorFloats = HostHandles.construct(
                 vec2Class, FLOAT2_INIT_DESCRIPTOR, MethodType.methodType(Object.class, float.class, float.class));
-        this.extCGetAnchor =
-                HostHandles.virtual(extCClass, OptimizationDeformHostNames.EXT_C_GET_ANCHOR, GET_VEC2_DESCRIPTOR, objUnary);
+        this.extCGetAnchor = HostHandles.virtual(
+                extCClass, OptimizationDeformHostNames.EXT_C_GET_ANCHOR, GET_VEC2_DESCRIPTOR, objUnary);
         this.extCGetCn =
                 HostHandles.virtual(extCClass, OptimizationDeformHostNames.EXT_C_GET_CN, GET_VEC2_DESCRIPTOR, objUnary);
         this.extCGetCs =
@@ -115,12 +115,12 @@ final class ExtensionBezierSupport {
         this.extDGetNodes =
                 HostHandles.getter(extDClass, OptimizationDeformHostNames.EXT_D_GET_NODES, LIST_DESCRIPTOR, objUnary);
 
-        this.extIGetParams =
-                HostHandles.virtual(extIClass, OptimizationDeformHostNames.EXT_I_GET_PARAMS, GET_LIST_DESCRIPTOR, objUnary);
-        this.extKGetU =
-                HostHandles.virtual(extKClass, OptimizationDeformHostNames.EXT_K_GET_U, FLOAT_GET_DESCRIPTOR, floatUnary);
-        this.extKGetV =
-                HostHandles.virtual(extKClass, OptimizationDeformHostNames.EXT_K_GET_V, FLOAT_GET_DESCRIPTOR, floatUnary);
+        this.extIGetParams = HostHandles.virtual(
+                extIClass, OptimizationDeformHostNames.EXT_I_GET_PARAMS, GET_LIST_DESCRIPTOR, objUnary);
+        this.extKGetU = HostHandles.virtual(
+                extKClass, OptimizationDeformHostNames.EXT_K_GET_U, FLOAT_GET_DESCRIPTOR, floatUnary);
+        this.extKGetV = HostHandles.virtual(
+                extKClass, OptimizationDeformHostNames.EXT_K_GET_V, FLOAT_GET_DESCRIPTOR, floatUnary);
         this.extKSetU = HostHandles.virtual(
                 extKClass,
                 OptimizationDeformHostNames.EXT_K_SET_U,

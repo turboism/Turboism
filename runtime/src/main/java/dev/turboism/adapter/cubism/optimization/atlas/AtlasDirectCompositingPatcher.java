@@ -111,7 +111,8 @@ public final class AtlasDirectCompositingPatcher {
                             final String signature,
                             final String[] exceptions) {
                         final MethodVisitor output = super.visitMethod(access, name, descriptor, signature, exceptions);
-                        if (!OptimizationAtlasHostNames.CONFIRM_METHOD_A.equals(name) || !CONFIRM_DESC.equals(descriptor)) {
+                        if (!OptimizationAtlasHostNames.CONFIRM_METHOD_A.equals(name)
+                                || !CONFIRM_DESC.equals(descriptor)) {
                             return output;
                         }
                         return new MethodVisitor(ASM9, output) {
@@ -212,7 +213,8 @@ public final class AtlasDirectCompositingPatcher {
         mv.visitInsn(IADD);
         mv.visitFieldInsn(PUTFIELD, TEXTURE_ATLAS, "atlasVersion", "I");
         mv.visitVarInsn(ALOAD, 2);
-        mv.visitMethodInsn(INVOKEVIRTUAL, PROGRESS_INTERNAL, OptimizationCommonHostNames.PROGRESS_METHOD_B, "()V", false);
+        mv.visitMethodInsn(
+                INVOKEVIRTUAL, PROGRESS_INTERNAL, OptimizationCommonHostNames.PROGRESS_METHOD_B, "()V", false);
         mv.visitInsn(RETURN);
         mv.visitMaxs(0, 0);
         mv.visitEnd();
@@ -344,7 +346,8 @@ public final class AtlasDirectCompositingPatcher {
                                         final boolean isInterface) {
                                     if (opcode == INVOKEVIRTUAL
                                             && PROGRESS_INTERNAL.equals(owner)
-                                            && OptimizationCommonHostNames.COORDINATOR_ENQUEUE_DESC_MEMBER_A.equals(mName)
+                                            && OptimizationCommonHostNames.COORDINATOR_ENQUEUE_DESC_MEMBER_A.equals(
+                                                    mName)
                                             && PROGRESS_SUB_DESC.equals(mDesc)) {
                                         super.visitMethodInsn(
                                                 INVOKESTATIC,

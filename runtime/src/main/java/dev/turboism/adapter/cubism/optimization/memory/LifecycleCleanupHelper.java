@@ -154,8 +154,10 @@ final class LifecycleCleanupHelper {
         staticHolders = List.copyOf(resolvedHolders);
 
         final Class<?> inspectorCtrlClass = HostHandles.load(loader, MemoryLeakMitigationTarget.INSPECTOR_CTRL_OWNER);
-        inspectorClassField = HostHandles.field(inspectorCtrlClass, OptimizationPersistenceHostNames.INSPECTOR_CLASS_FIELD);
-        inspectorListField = HostHandles.field(inspectorCtrlClass, OptimizationPersistenceHostNames.INSPECTOR_LIST_FIELD);
+        inspectorClassField =
+                HostHandles.field(inspectorCtrlClass, OptimizationPersistenceHostNames.INSPECTOR_CLASS_FIELD);
+        inspectorListField =
+                HostHandles.field(inspectorCtrlClass, OptimizationPersistenceHostNames.INSPECTOR_LIST_FIELD);
         inspectorMapField = HostHandles.field(inspectorCtrlClass, OptimizationPersistenceHostNames.INSPECTOR_MAP_FIELD);
         final Class<?> icInspectorClass = HostHandles.load(loader, INSPECTOR_INTERFACE);
         inspectorSetValues = HostHandles.virtual(

@@ -137,7 +137,8 @@ public final class AtlasCacheReusePatcher {
                                     final boolean isInterface) {
                                 if (owner.equals(OWNER) && nm.equals(SETUP_NAME) && desc.equals(SETUP_DESC)) {
                                     anchors.merge("setup", 1, Integer::sum);
-                                } else if (owner.equals(MANAGER) && nm.equals(OptimizationAtlasHostNames.MANAGER_MEMBER_A)) {
+                                } else if (owner.equals(MANAGER)
+                                        && nm.equals(OptimizationAtlasHostNames.MANAGER_MEMBER_A)) {
                                     anchors.merge("managerRegister", 1, Integer::sum);
                                 }
                             }

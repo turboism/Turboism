@@ -618,11 +618,19 @@ public final class TriangulationEdgeIndexPatcher {
         mv.visitFieldInsn(Opcodes.GETFIELD, OWNER, SET_FIELD, SET_DESC);
         mv.visitVarInsn(Opcodes.ALOAD, 1);
         mv.visitMethodInsn(
-                Opcodes.INVOKEVIRTUAL, EDGE, OptimizationMeshHostNames.EDGE_POINT_DESC_METHOD_A, "()" + POINT_DESC, false);
+                Opcodes.INVOKEVIRTUAL,
+                EDGE,
+                OptimizationMeshHostNames.EDGE_POINT_DESC_METHOD_A,
+                "()" + POINT_DESC,
+                false);
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, POINT, "getIndex", "()I", false);
         mv.visitVarInsn(Opcodes.ALOAD, 1);
         mv.visitMethodInsn(
-                Opcodes.INVOKEVIRTUAL, EDGE, OptimizationMeshHostNames.EDGE_POINT_DESC_METHOD_B, "()" + POINT_DESC, false);
+                Opcodes.INVOKEVIRTUAL,
+                EDGE,
+                OptimizationMeshHostNames.EDGE_POINT_DESC_METHOD_B,
+                "()" + POINT_DESC,
+                false);
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, POINT, "getIndex", "()I", false);
         mv.visitMethodInsn(
                 Opcodes.INVOKESTATIC, bridge, "tryQuery", "(Ljava/util/LinkedHashSet;II)Ljava/util/List;", false);

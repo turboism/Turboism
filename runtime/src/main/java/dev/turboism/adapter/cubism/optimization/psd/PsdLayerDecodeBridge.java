@@ -514,7 +514,8 @@ public final class PsdLayerDecodeBridge {
                         .getField(OptimizationAtlasHostNames.LEAF_ENUM_VALUE)
                         .get(null);
 
-                final Field wrapperDataReader = readerClass.getDeclaredField(OptimizationAtlasHostNames.WRAPPER_DATA_READER);
+                final Field wrapperDataReader =
+                        readerClass.getDeclaredField(OptimizationAtlasHostNames.WRAPPER_DATA_READER);
                 wrapperDataReader.setAccessible(true);
                 final Field readerFlagC = readerClass.getDeclaredField(OptimizationAtlasHostNames.READER_FLAG_C);
                 readerFlagC.setAccessible(true);
@@ -567,7 +568,9 @@ public final class PsdLayerDecodeBridge {
                 final MethodHandle layerMetaGetter = lookup.findVirtual(
                         layerClass, OptimizationAtlasHostNames.LAYER_META_GETTER, MethodType.methodType(metaClass));
                 final MethodHandle metaChannelList = lookup.findVirtual(
-                        metaClass, OptimizationAtlasHostNames.META_CHANNEL_LIST, MethodType.methodType(ArrayList.class));
+                        metaClass,
+                        OptimizationAtlasHostNames.META_CHANNEL_LIST,
+                        MethodType.methodType(ArrayList.class));
                 final Class<?> maskClass = Class.forName(OptimizationAtlasHostNames.MASK_CLASS, false, loader);
                 final MethodHandle metaMaskInfo = lookup.findVirtual(
                         metaClass, OptimizationAtlasHostNames.META_MASK_INFO, MethodType.methodType(maskClass));
@@ -586,7 +589,8 @@ public final class PsdLayerDecodeBridge {
                 final Class<?> ldImageClass = Class.forName(LDIMAGE_CLASS, false, loader);
                 final Constructor<?> ldCtor = ldImageClass.getConstructor(BufferedImage.class);
                 final MethodHandle newLdImage = lookup.unreflectConstructor(ldCtor);
-                final Field layerLdImageField = layerClass.getDeclaredField(OptimizationAtlasHostNames.LAYER_LD_IMAGE_FIELD);
+                final Field layerLdImageField =
+                        layerClass.getDeclaredField(OptimizationAtlasHostNames.LAYER_LD_IMAGE_FIELD);
                 layerLdImageField.setAccessible(true);
                 final Field ldImageBufField = ldImageClass.getDeclaredField("image");
                 ldImageBufField.setAccessible(true);

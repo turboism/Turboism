@@ -932,8 +932,8 @@ public final class AtlasTilePageCompositor {
                         int.class,
                         int.class,
                         boolean.class);
-                final Method helperEdgeM =
-                        edgeHelperClass.getMethod(OptimizationAtlasHostNames.HELPER_EDGE_M, BufferedImage.class, int.class);
+                final Method helperEdgeM = edgeHelperClass.getMethod(
+                        OptimizationAtlasHostNames.HELPER_EDGE_M, BufferedImage.class, int.class);
 
                 Class<?> gClass = null;
                 for (final String candidate : List.of(
@@ -1022,10 +1022,11 @@ public final class AtlasTilePageCompositor {
                                         boolean.class))
                                 .asType(MethodType.methodType(
                                         void.class, Object.class, int.class, String.class, boolean.class)),
-                        lookup.unreflect(
-                                        progressClass.getMethod(OptimizationAtlasHostNames.PROGRESS_METHOD_A2, String.class))
+                        lookup.unreflect(progressClass.getMethod(
+                                        OptimizationAtlasHostNames.PROGRESS_METHOD_A2, String.class))
                                 .asType(MethodType.methodType(void.class, Object.class, String.class)),
-                        lookup.unreflect(progressClass.getMethod(OptimizationAtlasHostNames.PROGRESS_METHOD_B2, int.class))
+                        lookup.unreflect(progressClass.getMethod(
+                                        OptimizationAtlasHostNames.PROGRESS_METHOD_B2, int.class))
                                 .asType(objIntToVoid),
                         helperInstance,
                         lookup.unreflect(helperDrawM)

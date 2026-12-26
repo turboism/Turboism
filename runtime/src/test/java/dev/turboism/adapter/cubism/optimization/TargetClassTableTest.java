@@ -260,19 +260,26 @@ class TargetClassTableTest {
     @Test
     void generatedOptimizationHostNamesResolveCollapsedVersionVaryingSymbols() {
         assertNotEquals(
-                OptimizationAtlasHostNames.classEdgeHelper("5.0.00"), OptimizationAtlasHostNames.classEdgeHelper("5.2.00"));
-        assertNotEquals(OptimizationRenderHostNames.errorOwner("5.0.00"), OptimizationRenderHostNames.errorOwner("5.2.03"));
-        assertNotEquals(OptimizationRenderHostNames.errorOwner("5.2.03"), OptimizationRenderHostNames.errorOwner("5.3.00"));
+                OptimizationAtlasHostNames.classEdgeHelper("5.0.00"),
+                OptimizationAtlasHostNames.classEdgeHelper("5.2.00"));
+        assertNotEquals(
+                OptimizationRenderHostNames.errorOwner("5.0.00"), OptimizationRenderHostNames.errorOwner("5.2.03"));
+        assertNotEquals(
+                OptimizationRenderHostNames.errorOwner("5.2.03"), OptimizationRenderHostNames.errorOwner("5.3.00"));
         assertNotEquals(
                 OptimizationRenderHostNames.textureUploadPreparationTarget("5.2.00"),
                 OptimizationRenderHostNames.textureUploadPreparationTarget("5.3.00"));
-        assertNotEquals(OptimizationModelHostNames.docLoadDesc("5.0.00"), OptimizationModelHostNames.docLoadDesc("5.3.00"));
-        assertNotEquals(OptimizationRenderHostNames.renderSystem("5.0.00"), OptimizationRenderHostNames.renderSystem("5.3.00"));
+        assertNotEquals(
+                OptimizationModelHostNames.docLoadDesc("5.0.00"), OptimizationModelHostNames.docLoadDesc("5.3.00"));
+        assertNotEquals(
+                OptimizationRenderHostNames.renderSystem("5.0.00"), OptimizationRenderHostNames.renderSystem("5.3.00"));
         assertNotEquals(
                 OptimizationRenderHostNames.renderImplDescriptor("5.0.00"),
                 OptimizationRenderHostNames.renderImplDescriptor("5.3.00"));
-        assertNotEquals(OptimizationRenderHostNames.shaderHelper("5.0.00"), OptimizationRenderHostNames.shaderHelper("5.2.00"));
-        assertNotEquals(OptimizationRenderHostNames.shaderHelper("5.2.00"), OptimizationRenderHostNames.shaderHelper("5.3.00"));
+        assertNotEquals(
+                OptimizationRenderHostNames.shaderHelper("5.0.00"), OptimizationRenderHostNames.shaderHelper("5.2.00"));
+        assertNotEquals(
+                OptimizationRenderHostNames.shaderHelper("5.2.00"), OptimizationRenderHostNames.shaderHelper("5.3.00"));
         assertNotEquals(OptimizationMeshHostNames.math("5.0.00"), OptimizationMeshHostNames.math("5.2.00"));
         assertNotEquals(
                 OptimizationDeformHostNames.legacyOverlayMethod("5.0.00"),

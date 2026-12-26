@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.physics;
 
-import dev.turboism.adapter.cubism.editor.NativePhysicsParameterOverview;
-import dev.turboism.adapter.cubism.editor.NativePhysicsParameterPanelSurface;
+import dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterOverview;
+import dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterPanelSurface;
 import dev.turboism.adapter.cubism.preview.RuntimePreviewSurfaceRegistry;
 import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;

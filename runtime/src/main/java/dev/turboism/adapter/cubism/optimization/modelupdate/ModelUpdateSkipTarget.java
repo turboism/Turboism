@@ -67,7 +67,8 @@ public record ModelUpdateSkipTarget(
     public static final String COLOR_CHOOSER_NOTIFY_METHOD = OptimizationModelHostNames.COLOR_CHOOSER_NOTIFY_METHOD;
 
     /** Reviewed color chooser listener dispatch descriptor. */
-    public static final String COLOR_CHOOSER_NOTIFY_DESCRIPTOR = OptimizationModelHostNames.COLOR_CHOOSER_NOTIFY_DESCRIPTOR;
+    public static final String COLOR_CHOOSER_NOTIFY_DESCRIPTOR =
+            OptimizationModelHostNames.COLOR_CHOOSER_NOTIFY_DESCRIPTOR;
 
     private static final int CONTEXT_PARAM_INDEX = 5;
 
@@ -210,7 +211,8 @@ public record ModelUpdateSkipTarget(
         deps.add(new Dep(DS, "getOptimizeDeformer", "()Z"));
         deps.add(new Dep(DS, "getOptimizeDrawOrder", "()Z"));
         deps.add(new Dep(DS, "getOptimizeHierarchy", "()Z"));
-        deps.add(new Dep(FT, OptimizationModelHostNames.FT_METHOD_A, "(Lcom/live2d/cubism/view/context/CEViewContext;)Z"));
+        deps.add(new Dep(
+                FT, OptimizationModelHostNames.FT_METHOD_A, "(Lcom/live2d/cubism/view/context/CEViewContext;)Z"));
         deps.add(new Dep(MS, "isModelEditing", "()Z"));
         deps.add(new Dep(updateContext(), OptimizationModelHostNames.UPDATE_CONTEXT_METHOD_A, "()Z"));
         deps.add(new Dep(updateContext(), OptimizationModelHostNames.UPDATE_CONTEXT_METHOD_B, "()Z"));
@@ -228,11 +230,12 @@ public record ModelUpdateSkipTarget(
                 "()Lcom/live2d/cubism/doc/modeling/CModelingEditMode_Main;"));
         deps.add(new Dep(updateContext(), OptimizationModelHostNames.UPDATE_CONTEXT_METHOD_I, "()Ljava/util/List;"));
         if (extendedUpdateContext()) {
-            deps.add(
-                    new Dep(updateContext(), OptimizationModelHostNames.UPDATE_CONTEXT_METHOD_L, "()Ljava/util/ArrayList;"));
-            deps.add(new Dep(updateContext(), OptimizationModelHostNames.UPDATE_CONTEXT_METHOD_M, "()Ljava/lang/Integer;"));
-            deps.add(
-                    new Dep(updateContext(), OptimizationModelHostNames.UPDATE_CONTEXT_METHOD_N, "()Ljava/util/ArrayList;"));
+            deps.add(new Dep(
+                    updateContext(), OptimizationModelHostNames.UPDATE_CONTEXT_METHOD_L, "()Ljava/util/ArrayList;"));
+            deps.add(new Dep(
+                    updateContext(), OptimizationModelHostNames.UPDATE_CONTEXT_METHOD_M, "()Ljava/lang/Integer;"));
+            deps.add(new Dep(
+                    updateContext(), OptimizationModelHostNames.UPDATE_CONTEXT_METHOD_N, "()Ljava/util/ArrayList;"));
         }
         deps.add(new Dep(DR, "getDeformedForm", "()Lcom/live2d/cubism/doc/model/drawable/ACDrawableForm;"));
         deps.add(new Dep(DR, "getDrawOrder", "()I"));

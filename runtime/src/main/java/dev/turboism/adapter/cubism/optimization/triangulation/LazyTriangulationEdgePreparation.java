@@ -304,7 +304,9 @@ final class LazyTriangulationEdgePreparation {
                         && Modifier.isFinal(mathSingleton.getModifiers()),
                 "angle threshold singleton link");
         require(
-                host.getDeclaredMethod(OptimizationCommonHostNames.HOST_METHOD_D).getReturnType() == void.class,
+                host.getDeclaredMethod(OptimizationCommonHostNames.HOST_METHOD_D)
+                                .getReturnType()
+                        == void.class,
                 "native angle operation link");
         require(
                 host.getDeclaredMethod(OptimizationMeshHostNames.HOST_METHOD_C).getReturnType() == void.class,

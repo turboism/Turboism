@@ -425,8 +425,8 @@ public final class NativeMeshInterpolationBridge {
                     .findStaticGetter(constants, OptimizationDeformHostNames.RADIANS, double.class);
             ellipse = typeClass.getField("ELLIPSE").get(null);
             sns = typeClass.getField("SNS_CURVE").get(null);
-            MethodHandle inserted =
-                    method(keyClass, OptimizationDeformHostNames.INSERTED, boolean.class, new Class<?>[0], Object.class);
+            MethodHandle inserted = method(
+                    keyClass, OptimizationDeformHostNames.INSERTED, boolean.class, new Class<?>[0], Object.class);
             MethodHandle value = method(
                     keyClass,
                     OptimizationDeformHostNames.CLEAR_REFERENCES_METHOD_A,
@@ -450,8 +450,8 @@ public final class NativeMeshInterpolationBridge {
                     float.class);
             MethodHandle vectorX = method(vectorClass, "getX", float.class, new Class<?>[0], Object.class);
             MethodHandle vectorY = method(vectorClass, "getY", float.class, new Class<?>[0], Object.class);
-            MethodHandle calculator =
-                    method(typeClass, OptimizationDeformHostNames.CALCULATOR, Object.class, new Class<?>[0], Object.class);
+            MethodHandle calculator = method(
+                    typeClass, OptimizationDeformHostNames.CALCULATOR, Object.class, new Class<?>[0], Object.class);
             MethodHandle initialize = method(
                     calculatorClass,
                     OptimizationDeformHostNames.INITIALIZE,

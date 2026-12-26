@@ -111,7 +111,8 @@ public record WarpGridInterpolationTarget(HostArtifactDigest digest, String vers
     public static final String IS_QUAD_TRANSFORM_DESCRIPTOR = "()Z";
 
     /** Reviewed Cubism versions sharing the warp grid interpolation bytecode shape. */
-    public static final Set<String> SUPPORTED_VERSIONS = TargetClassTable.supportedVersions("optimization-deform-host-names");
+    public static final Set<String> SUPPORTED_VERSIONS =
+            TargetClassTable.supportedVersions("optimization-deform-host-names");
 
     public WarpGridInterpolationTarget {
         Objects.requireNonNull(digest, "digest");

@@ -320,21 +320,21 @@ public final class CubismFacadeImpl implements CubismFacade {
             public PresetCatalog listPresets() {
                 requireModelRead(PHYSICS_PRESET_LIST);
                 if (!source.isHostPresent()) return unavailable.listPresets();
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.listPresets();
+                return dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.listPresets();
             }
 
             @Override
             public PresetEntry createPreset(final CreatePresetRequest request) {
                 requirePhysicsWrite(PHYSICS_PRESET_CREATE);
                 if (!source.isHostPresent()) return unavailable.createPreset(request);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.createPreset(request);
+                return dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.createPreset(request);
             }
 
             @Override
             public PresetEntry updatePreset(final CreatePresetRequest request) {
                 requirePhysicsWrite(PHYSICS_PRESET_UPDATE);
                 if (!source.isHostPresent()) return unavailable.updatePreset(request);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.updatePreset(request);
+                return dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.updatePreset(request);
             }
 
             @Override
@@ -344,7 +344,7 @@ public final class CubismFacadeImpl implements CubismFacade {
                     final String newName) {
                 requirePhysicsWrite(PHYSICS_PRESET_RENAME);
                 if (!source.isHostPresent()) return unavailable.renamePreset(kind, currentName, newName);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.renamePreset(
+                return dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.renamePreset(
                         kind, currentName, newName);
             }
 
@@ -353,21 +353,22 @@ public final class CubismFacadeImpl implements CubismFacade {
                     final dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.PresetKind kind, final String name) {
                 requirePhysicsWrite(PHYSICS_PRESET_DELETE);
                 if (!source.isHostPresent()) return unavailable.deletePreset(kind, name);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.deletePreset(kind, name);
+                return dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.deletePreset(kind, name);
             }
 
             @Override
             public PresetCatalog importPresetsXml(final byte[] xmlBytes) {
                 requirePhysicsWrite(PHYSICS_PRESET_IMPORT);
                 if (!source.isHostPresent()) return unavailable.importPresetsXml(xmlBytes);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.importPresetsXml(xmlBytes);
+                return dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.importPresetsXml(
+                        xmlBytes);
             }
 
             @Override
             public byte[] exportPresetsXml() {
                 requireModelRead(PHYSICS_PRESET_EXPORT);
                 if (!source.isHostPresent()) return unavailable.exportPresetsXml();
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.exportPresetsXml();
+                return dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.exportPresetsXml();
             }
 
             @Override
@@ -375,56 +376,59 @@ public final class CubismFacadeImpl implements CubismFacade {
                     final dev.turboism.sdk.cubism.physics.PhysicsSimulatorService.PresetKind kind) {
                 requirePhysicsWrite(PHYSICS_PRESET_RESET);
                 if (!source.isHostPresent()) return unavailable.resetPresets(kind);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.resetPresets(kind);
+                return dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.resetPresets(kind);
             }
 
             @Override
             public dev.turboism.sdk.cubism.model.PhysicsSettings applyPreset(final ApplyPresetRequest request) {
                 requirePhysicsWrite(PHYSICS_PRESET_APPLY);
                 if (!source.isHostPresent()) return unavailable.applyPreset(request);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.applyPreset(request);
+                return dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.applyPreset(request);
             }
 
             @Override
             public SimulationResult simulate(final SimulationRequest request) {
                 requirePhysicsWrite(PHYSICS_SIMULATE);
                 if (!source.isHostPresent()) return unavailable.simulate(request);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.simulate(request);
+                return dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.simulate(request);
             }
 
             @Override
             public OutputAdjustmentResult adjustOutputScale(final OutputAdjustmentRequest request) {
                 requirePhysicsWrite(PHYSICS_OUTPUT_SCALE);
                 if (!source.isHostPresent()) return unavailable.adjustOutputScale(request);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.adjustOutputScale(request);
+                return dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.adjustOutputScale(
+                        request);
             }
 
             @Override
             public PhysicsJsonImportResult importPhysicsJson(final byte[] jsonBytes) {
                 requirePhysicsWrite(PHYSICS_JSON_IMPORT);
                 if (!source.isHostPresent()) return unavailable.importPhysicsJson(jsonBytes);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.importPhysicsJson(jsonBytes);
+                return dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.importPhysicsJson(
+                        jsonBytes);
             }
 
             @Override
             public PhysicsJsonExportResult exportPhysicsJson(final boolean includeFps) {
                 requireModelRead(PHYSICS_JSON_EXPORT);
                 if (!source.isHostPresent()) return unavailable.exportPhysicsJson(includeFps);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.exportPhysicsJson(includeFps);
+                return dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.exportPhysicsJson(
+                        includeFps);
             }
 
             @Override
             public int resetCalculationFps() {
                 requirePhysicsWrite(PHYSICS_RESET_FPS);
                 if (!source.isHostPresent()) return unavailable.resetCalculationFps();
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.resetCalculationFps();
+                return dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.resetCalculationFps();
             }
 
             @Override
             public List<CursorTrackingBinding> cursorTrackingSettings() {
                 requireModelRead(PHYSICS_CURSOR_READ);
                 if (!source.isHostPresent()) return unavailable.cursorTrackingSettings();
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.cursorTrackingSettings();
+                return dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.cursorTrackingSettings();
             }
 
             @Override
@@ -432,8 +436,8 @@ public final class CubismFacadeImpl implements CubismFacade {
                     final List<CursorTrackingBinding> bindings) {
                 requirePhysicsWrite(PHYSICS_CURSOR_WRITE);
                 if (!source.isHostPresent()) return unavailable.replaceCursorTrackingSettings(bindings);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.replaceCursorTrackingSettings(
-                        bindings);
+                return dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge
+                        .replaceCursorTrackingSettings(bindings);
             }
 
             @Override
@@ -443,77 +447,79 @@ public final class CubismFacadeImpl implements CubismFacade {
                     unavailable.resetParametersToDefault();
                     return;
                 }
-                dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.resetParametersToDefault();
+                dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.resetParametersToDefault();
             }
 
             @Override
             public int cleanInvalidParameters() {
                 requirePhysicsWrite(PHYSICS_CLEAN_PARAMETERS);
                 if (!source.isHostPresent()) return unavailable.cleanInvalidParameters();
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.cleanInvalidParameters();
+                return dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.cleanInvalidParameters();
             }
 
             @Override
             public SimulatorWindowState windowState() {
                 requireModelRead(PHYSICS_WINDOW_STATE);
                 if (!source.isHostPresent()) return unavailable.windowState();
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.windowState();
+                return dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.windowState();
             }
 
             @Override
             public SimulatorWindowState openWindow() {
                 requirePhysicsWrite(PHYSICS_WINDOW_OPEN);
                 if (!source.isHostPresent()) return unavailable.openWindow();
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.openWindow();
+                return dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.openWindow();
             }
 
             @Override
             public boolean closeWindow() {
                 requirePhysicsWrite(PHYSICS_WINDOW_CLOSE);
                 if (!source.isHostPresent()) return unavailable.closeWindow();
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.closeWindow();
+                return dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.closeWindow();
             }
 
             @Override
             public SimulatorWindowState configureWindow(final WindowControlRequest request) {
                 requirePhysicsWrite(PHYSICS_WINDOW_CONFIGURE);
                 if (!source.isHostPresent()) return unavailable.configureWindow(request);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.configureWindow(request);
+                return dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.configureWindow(request);
             }
 
             @Override
             public PlaylistCatalog playlists() {
                 requireModelRead(PHYSICS_PLAYLIST_READ);
                 if (!source.isHostPresent()) return unavailable.playlists();
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.playlists();
+                return dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.playlists();
             }
 
             @Override
             public PlaylistCatalog managePlaylists(final PlaylistMutationRequest request) {
                 requirePhysicsWrite(PHYSICS_PLAYLIST_WRITE);
                 if (!source.isHostPresent()) return unavailable.managePlaylists(request);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.managePlaylists(request);
+                return dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.managePlaylists(request);
             }
 
             @Override
             public RandomPoseCatalog randomPoseConfig() {
                 requireModelRead(PHYSICS_RANDOM_POSE_READ);
                 if (!source.isHostPresent()) return unavailable.randomPoseConfig();
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.randomPoseConfig();
+                return dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.randomPoseConfig();
             }
 
             @Override
             public RandomPoseCatalog updateRandomPoseConfig(final RandomPoseUpdateRequest request) {
                 requirePhysicsWrite(PHYSICS_RANDOM_POSE_WRITE);
                 if (!source.isHostPresent()) return unavailable.updateRandomPoseConfig(request);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.updateRandomPoseConfig(request);
+                return dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.updateRandomPoseConfig(
+                        request);
             }
 
             @Override
             public List<String> executeRandomPose(final Integer presetIndex) {
                 requirePhysicsWrite(PHYSICS_RANDOM_POSE_WRITE);
                 if (!source.isHostPresent()) return unavailable.executeRandomPose(presetIndex);
-                return dev.turboism.adapter.cubism.editor.NativePhysicsSimulatorBridge.executeRandomPose(presetIndex);
+                return dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorBridge.executeRandomPose(
+                        presetIndex);
             }
 
             /** Requires the model read and write grants plus the authoring permission. */
@@ -526,7 +532,7 @@ public final class CubismFacadeImpl implements CubismFacade {
 
     @Override
     public dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService expressionPose() {
-        return expressionPose(dev.turboism.adapter.cubism.editor.NativeExpressionPoseBridge.createLiveService());
+        return expressionPose(dev.turboism.adapter.cubism.editor.ow.NativeExpressionPoseBridge.createLiveService());
     }
 
     dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService expressionPose(
@@ -800,7 +806,7 @@ public final class CubismFacadeImpl implements CubismFacade {
 
     @Override
     public dev.turboism.sdk.cubism.motionsync.MotionSyncService motionSync() {
-        return motionSync(dev.turboism.adapter.cubism.editor.NativeMotionSyncServiceBridge.createLiveService(
+        return motionSync(dev.turboism.adapter.cubism.editor.ow.NativeMotionSyncServiceBridge.createLiveService(
                 () -> model().active()));
     }
 
@@ -996,7 +1002,7 @@ public final class CubismFacadeImpl implements CubismFacade {
 
     @Override
     public dev.turboism.sdk.cubism.owhitarea.OwHitAreaService owHitAreas() {
-        return owHitAreas(dev.turboism.adapter.cubism.editor.NativeOwHitAreaBridge.createLiveService());
+        return owHitAreas(dev.turboism.adapter.cubism.editor.ow.NativeOwHitAreaBridge.createLiveService());
     }
 
     dev.turboism.sdk.cubism.owhitarea.OwHitAreaService owHitAreas(
@@ -1059,7 +1065,7 @@ public final class CubismFacadeImpl implements CubismFacade {
 
     @Override
     public dev.turboism.sdk.cubism.owmotion.OwMotionService owMotions() {
-        return owMotions(dev.turboism.adapter.cubism.editor.NativeOwMotionBridge.createLiveService());
+        return owMotions(dev.turboism.adapter.cubism.editor.ow.NativeOwMotionBridge.createLiveService());
     }
 
     dev.turboism.sdk.cubism.owmotion.OwMotionService owMotions(
@@ -1192,7 +1198,7 @@ public final class CubismFacadeImpl implements CubismFacade {
 
     @Override
     public dev.turboism.sdk.cubism.owuserdata.OwUserDataService owUserData() {
-        return owUserData(dev.turboism.adapter.cubism.editor.NativeOwUserDataBridge.createLiveService());
+        return owUserData(dev.turboism.adapter.cubism.editor.ow.NativeOwUserDataBridge.createLiveService());
     }
 
     dev.turboism.sdk.cubism.owuserdata.OwUserDataService owUserData(
@@ -1237,7 +1243,7 @@ public final class CubismFacadeImpl implements CubismFacade {
 
     @Override
     public dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService owModelSettings() {
-        return owModelSettings(dev.turboism.adapter.cubism.editor.NativeOwModelSettingsBridge.createLiveService());
+        return owModelSettings(dev.turboism.adapter.cubism.editor.ow.NativeOwModelSettingsBridge.createLiveService());
     }
 
     dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService owModelSettings(
@@ -1299,8 +1305,9 @@ public final class CubismFacadeImpl implements CubismFacade {
                 if (!source.isHostPresent()) return unavailable.updateTextureSettings(request);
                 if (request.replacementTexture() != null) {
                     final java.nio.file.Path resolved = resolveOwReadSource(request.replacementTexture());
-                    return dev.turboism.adapter.cubism.editor.NativeOwModelSettingsBridge.updateTextureSettingsResolved(
-                            live, request.mipmapEnabled(), request.textureIndex(), resolved);
+                    return dev.turboism.adapter.cubism.editor.ow.NativeOwModelSettingsBridge
+                            .updateTextureSettingsResolved(
+                                    live, request.mipmapEnabled(), request.textureIndex(), resolved);
                 }
                 return live.updateTextureSettings(request);
             }

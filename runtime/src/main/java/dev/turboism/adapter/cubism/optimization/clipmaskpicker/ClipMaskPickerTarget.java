@@ -56,7 +56,8 @@ public record ClipMaskPickerTarget(
     public static final String CTREE_SET_EXPANDED_METHOD = "setExpanded";
 
     /** Descriptor of {@code CTree.setExpanded(a, boolean)}. */
-    public static final String CTREE_SET_EXPANDED_DESCRIPTOR = OptimizationRenderHostNames.CTREE_SET_EXPANDED_DESCRIPTOR;
+    public static final String CTREE_SET_EXPANDED_DESCRIPTOR =
+            OptimizationRenderHostNames.CTREE_SET_EXPANDED_DESCRIPTOR;
 
     /** Cubism tree node wrapper owner. */
     public static final String TREE_NODE_OWNER = OptimizationRenderHostNames.TREE_NODE_OWNER;
@@ -131,7 +132,8 @@ public record ClipMaskPickerTarget(
     public static final String THUMBNAIL_HELPER_OWNER = OptimizationRenderHostNames.THUMBNAIL_HELPER_OWNER;
 
     /** Singleton field name on the thumbnail helper. */
-    public static final String THUMBNAIL_HELPER_INSTANCE_FIELD = OptimizationRenderHostNames.THUMBNAIL_HELPER_INSTANCE_FIELD;
+    public static final String THUMBNAIL_HELPER_INSTANCE_FIELD =
+            OptimizationRenderHostNames.THUMBNAIL_HELPER_INSTANCE_FIELD;
 
     /** Thumbnail generation method name on the thumbnail helper. */
     public static final String THUMBNAIL_HELPER_METHOD = OptimizationRenderHostNames.THUMBNAIL_HELPER_METHOD;
@@ -156,7 +158,8 @@ public record ClipMaskPickerTarget(
     public static final String GET_JFILLED_BG_ICON_METHOD = "getJFilledBGIcon";
 
     /** Descriptor of {@code CImageIcon.getJFilledBGIcon()}. */
-    public static final String GET_JFILLED_BG_ICON_DESCRIPTOR = OptimizationRenderHostNames.GET_JFILLED_BG_ICON_DESCRIPTOR;
+    public static final String GET_JFILLED_BG_ICON_DESCRIPTOR =
+            OptimizationRenderHostNames.GET_JFILLED_BG_ICON_DESCRIPTOR;
 
     /** Total expected weave sites across all three rewritten classes. */
     public static final int EXPECTED_SITES = 4;

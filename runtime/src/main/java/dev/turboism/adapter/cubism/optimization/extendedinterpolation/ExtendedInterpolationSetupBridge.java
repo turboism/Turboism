@@ -87,7 +87,8 @@ public final class ExtendedInterpolationSetupBridge implements AutoCloseable {
     private static final String MODEL_SOURCE_OWNER = "com/live2d/cubism/doc/model/CModelSource";
     private static final String GUID_OWNER = "com/live2d/type/Guid";
     private static final String DEFORMER_GUID_OWNER = "com/live2d/type/CDeformerGuid";
-    private static final String DEFORMER_GUID_COMPANION_OWNER = OptimizationCommonHostNames.DEFORMER_GUID_COMPANION_OWNER;
+    private static final String DEFORMER_GUID_COMPANION_OWNER =
+            OptimizationCommonHostNames.DEFORMER_GUID_COMPANION_OWNER;
     private static final String COMPANION_FIELD = "Companion";
     private static final String FORM_OWNER = "com/live2d/cubism/doc/model/ACForm";
     private static final String KEYFORM_GRID_OWNER = "com/live2d/cubism/doc/model/interpolator/KeyformGridSource";

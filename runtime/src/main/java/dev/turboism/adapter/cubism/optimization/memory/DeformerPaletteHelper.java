@@ -42,7 +42,8 @@ final class DeformerPaletteHelper {
     private static final String HANDLER_FULL_SYNC_METHOD = OptimizationPersistenceHostNames.HANDLER_FULL_SYNC_METHOD;
     private static final String HANDLER_TREE_SYNC_METHOD = OptimizationPersistenceHostNames.HANDLER_TREE_SYNC_METHOD;
     private static final String DEFORMER_NODE_CLASS = OptimizationPersistenceHostNames.DEFORMER_NODE_CLASS;
-    private static final String REPAINT_FLAG_DEFAULT_FIELD = OptimizationPersistenceHostNames.REPAINT_FLAG_DEFAULT_FIELD;
+    private static final String REPAINT_FLAG_DEFAULT_FIELD =
+            OptimizationPersistenceHostNames.REPAINT_FLAG_DEFAULT_FIELD;
     private static final String REPAINT_FLAG_ERROR = OptimizationPersistenceHostNames.REPAINT_FLAG_ERROR;
 
     private final WeakIdentityMap<Object, TreeTableSupport.CachedPanelState> cachedStates = new WeakIdentityMap<>();

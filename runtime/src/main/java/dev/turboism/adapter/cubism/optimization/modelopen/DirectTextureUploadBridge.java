@@ -1772,8 +1772,8 @@ public final class DirectTextureUploadBridge {
     private static MethodHandle findShaderGlErrorMethod(
             final MethodHandles.Lookup lookup, final Class<?> shaderClass, final Class<?> glClass) {
         try {
-            final Method m =
-                    shaderClass.getMethod(OptimizationModelHostNames.SHADER_METHOD_A, glClass, String.class, boolean.class);
+            final Method m = shaderClass.getMethod(
+                    OptimizationModelHostNames.SHADER_METHOD_A, glClass, String.class, boolean.class);
             if (m.getReturnType() == int.class) {
                 return lookup.unreflect(m);
             }

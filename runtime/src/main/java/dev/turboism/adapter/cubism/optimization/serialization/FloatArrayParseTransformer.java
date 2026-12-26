@@ -145,8 +145,8 @@ public final class FloatArrayParseTransformer implements ClassFileTransformer {
                     @Override
                     public MethodVisitor visitMethod(
                             int access, String name, String desc, String sig, String[] exceptions) {
-                        if (!name.equals(OptimizationPersistenceHostNames.FLOAT_ARRAY_PARSE_METHOD_A) || !desc.equals(DESCRIPTOR))
-                            return null;
+                        if (!name.equals(OptimizationPersistenceHostNames.FLOAT_ARRAY_PARSE_METHOD_A)
+                                || !desc.equals(DESCRIPTOR)) return null;
                         count[0]++;
                         if ((access & (Opcodes.ACC_STATIC | Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0)
                             return null;

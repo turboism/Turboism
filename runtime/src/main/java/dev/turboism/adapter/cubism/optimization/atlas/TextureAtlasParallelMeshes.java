@@ -383,8 +383,8 @@ public final class TextureAtlasParallelMeshes implements AutoCloseable {
                     .getClass()
                     .getMethod(DEFAULT_PROGRESS_METHOD)
                     .invoke(progressProvider);
-            final Class<?> solverBase =
-                    type(loader, TextureAtlasMeshSolverTransformer.TRIANGULATION + OptimizationCommonHostNames.SOLVER_BASE);
+            final Class<?> solverBase = type(
+                    loader, TextureAtlasMeshSolverTransformer.TRIANGULATION + OptimizationCommonHostNames.SOLVER_BASE);
             final Class<?> solverClass =
                     type(loader, TextureAtlasMeshSolverTransformer.TRIANGULATION + DELAUNAY_SOLVER_SUFFIX);
             final Method solverContext = solverBase.getMethod(SOLVER_CONTEXT_METHOD);

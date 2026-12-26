@@ -61,7 +61,8 @@ final class ModelOpenFlowPatcherTest {
         final Class<?> modelSourceClass = loader.loadClass(ModelOpenFlowPatcher.MODEL_SOURCE.replace('/', '.'));
         final Class<?> docLoaderClass = loader.loadClass(ModelOpenFlowPatcher.DOCUMENT_LOADER.replace('/', '.'));
         final Object docLoader = docLoaderClass.getDeclaredConstructor().newInstance();
-        final Method loadMethod = docLoaderClass.getDeclaredMethod(OptimizationModelHostNames.DOC_LOAD_NAME, File.class);
+        final Method loadMethod =
+                docLoaderClass.getDeclaredMethod(OptimizationModelHostNames.DOC_LOAD_NAME, File.class);
 
         // 1. Normal return clears prior stale state on entry, elides duplicate setup, and cleans up on exit.
         final Object staleSource = modelSourceClass.getDeclaredConstructor().newInstance();

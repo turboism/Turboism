@@ -393,7 +393,8 @@ final class MocBuilderPatcher {
         public MethodVisitor visitMethod(
                 final int access, final String name, final String desc, final String sig, final String[] ex) {
             final boolean isInit = "<init>".equals(name) && "()V".equals(desc);
-            final boolean isWriteBytes = OptimizationPersistenceHostNames.IS_WRITE_BYTES.equals(name) && "([B)V".equals(desc);
+            final boolean isWriteBytes =
+                    OptimizationPersistenceHostNames.IS_WRITE_BYTES.equals(name) && "([B)V".equals(desc);
             if (isInit) {
                 hasInit = true;
             }
@@ -619,7 +620,8 @@ final class MocBuilderPatcher {
         @Override
         public MethodVisitor visitMethod(
                 final int access, final String name, final String desc, final String sig, final String[] ex) {
-            if (OptimizationPersistenceHostNames.EXPORT_FORMAT_METHOD_A.equals(name) && EXPORT_FORMAT_DESC.equals(desc)) {
+            if (OptimizationPersistenceHostNames.EXPORT_FORMAT_METHOD_A.equals(name)
+                    && EXPORT_FORMAT_DESC.equals(desc)) {
                 hasExportFormatMethod = true;
             }
             final boolean isCandidateMocMethod = OptimizationPersistenceHostNames.IS_CANDIDATE_MOC_METHOD.equals(name)
@@ -627,7 +629,8 @@ final class MocBuilderPatcher {
                     && desc.endsWith(RETURN_LIST_SUFFIX)
                     && Type.getArgumentTypes(desc).length == 1
                     && Type.getArgumentTypes(desc)[0].getSort() == Type.OBJECT;
-            final boolean isAssertMethod = OptimizationPersistenceHostNames.IS_ASSERT_METHOD.equals(name) && "()V".equals(desc);
+            final boolean isAssertMethod =
+                    OptimizationPersistenceHostNames.IS_ASSERT_METHOD.equals(name) && "()V".equals(desc);
             final boolean scanLinear = !"<clinit>".equals(name) && !isAssertMethod;
             final boolean isNonConstructorMethod =
                     !"<clinit>".equals(name) && !"<init>".equals(name) && (access & (ACC_ABSTRACT | ACC_NATIVE)) == 0;
@@ -853,7 +856,8 @@ final class MocBuilderPatcher {
                 mv = new MocBufferScopeVisitor(mv, METHOD_ENTER_MOC_BUFFER_SCOPE, METHOD_EXIT_MOC_BUFFER_SCOPE);
             }
             final TableKind kind = scan.tableKind();
-            final boolean isAssertMethod = OptimizationPersistenceHostNames.IS_ASSERT_METHOD.equals(name) && "()V".equals(desc);
+            final boolean isAssertMethod =
+                    OptimizationPersistenceHostNames.IS_ASSERT_METHOD.equals(name) && "()V".equals(desc);
             final boolean isNonConstructorMethod =
                     !"<clinit>".equals(name) && !"<init>".equals(name) && (access & (ACC_ABSTRACT | ACC_NATIVE)) == 0;
             final boolean scopeClonerMethod = scan.isClonerWithLinearScans()

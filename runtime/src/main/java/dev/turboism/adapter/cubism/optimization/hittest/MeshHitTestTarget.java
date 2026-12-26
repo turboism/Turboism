@@ -23,7 +23,8 @@ public record MeshHitTestTarget(HostArtifactDigest digest, String version) {
     public static final String ENABLE_PROPERTY = "turboism.optimization.meshHitTest";
 
     /** Reviewed Cubism versions sharing the mesh hit-test bytecode shape. */
-    public static final Set<String> SUPPORTED_VERSIONS = TargetClassTable.supportedVersions("optimization-mesh-host-names");
+    public static final Set<String> SUPPORTED_VERSIONS =
+            TargetClassTable.supportedVersions("optimization-mesh-host-names");
 
     /** Internal name of the abstract mesh base class. */
     public static final String OWNER = OptimizationMeshHostNames.MESH_HIT_TEST_OWNER;
@@ -71,7 +72,8 @@ public record MeshHitTestTarget(HostArtifactDigest digest, String version) {
     public static final String GET_BOUNDS_DESCRIPTOR = "()Lcom/live2d/graphics3d/type/GBounds;";
 
     /** Default-argument bounds containment helper method name on {@code GBounds}. */
-    public static final String BOUNDS_CONTAINS_DEFAULT_METHOD = OptimizationMeshHostNames.BOUNDS_CONTAINS_DEFAULT_METHOD;
+    public static final String BOUNDS_CONTAINS_DEFAULT_METHOD =
+            OptimizationMeshHostNames.BOUNDS_CONTAINS_DEFAULT_METHOD;
 
     /** Descriptor of {@code GBounds.a(GBounds, GVector2, float, int, Object)}. */
     public static final String BOUNDS_CONTAINS_DEFAULT_DESCRIPTOR =

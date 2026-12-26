@@ -68,8 +68,8 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
     private static final String SOLVER_A_LEGACY_DESC =
             "(Ljava/util/List;" + POINT_DESC + LIST_DESC + EDGE_SET_DESC + ")V";
     private static final String SOLVER_A_RECENT_DESC = "(" + POINT_DESC + LIST_DESC + EDGE_SET_DESC + ")V";
-    private static final Set<String> EDGE_ITERATOR_METHODS =
-            Set.of(OptimizationCommonHostNames.EDGE_ITERATOR_METHODS_B, OptimizationCommonHostNames.EDGE_ITERATOR_METHODS_C);
+    private static final Set<String> EDGE_ITERATOR_METHODS = Set.of(
+            OptimizationCommonHostNames.EDGE_ITERATOR_METHODS_B, OptimizationCommonHostNames.EDGE_ITERATOR_METHODS_C);
     private static final int PROLOGUE_MAX_INDEX = 4;
 
     private static final Set<String> TARGET_INTERNAL_NAMES = Set.of(
@@ -174,17 +174,20 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
                                                 emitCorner(
                                                         super.mv,
                                                         1,
-                                                        OptimizationCommonHostNames.BRIDGE_LINKED_HASH_SET_DESC_METHOD_A2,
+                                                        OptimizationCommonHostNames
+                                                                .BRIDGE_LINKED_HASH_SET_DESC_METHOD_A2,
                                                         ptLocal);
                                                 emitCorner(
                                                         super.mv,
                                                         1,
-                                                        OptimizationCommonHostNames.BRIDGE_LINKED_HASH_SET_DESC_METHOD_B,
+                                                        OptimizationCommonHostNames
+                                                                .BRIDGE_LINKED_HASH_SET_DESC_METHOD_B,
                                                         ptLocal);
                                                 emitCorner(
                                                         super.mv,
                                                         1,
-                                                        OptimizationCommonHostNames.BRIDGE_LINKED_HASH_SET_DESC_METHOD_C,
+                                                        OptimizationCommonHostNames
+                                                                .BRIDGE_LINKED_HASH_SET_DESC_METHOD_C,
                                                         ptLocal);
                                                 super.visitMethodInsn(
                                                         INVOKESTATIC, BRIDGE, "onAdd", BRIDGE_ON_ADD_DESC, false);
@@ -1305,7 +1308,8 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
                                     final String desc,
                                     final String signature,
                                     final String[] exceptions) {
-                                if (!OptimizationCommonHostNames.BASE_SOLVER_METHOD_B.equals(name) || !"()V".equals(desc)) {
+                                if (!OptimizationCommonHostNames.BASE_SOLVER_METHOD_B.equals(name)
+                                        || !"()V".equals(desc)) {
                                     return null;
                                 }
                                 foundMethod[0] = true;
@@ -1341,8 +1345,8 @@ public final class TriangulationSpatialIndexTransformer implements TargetedClass
                                                 && result[0] < 0
                                                 && opcode == INVOKEVIRTUAL
                                                 && CONTOUR_INPUT.equals(mOwner)
-                                                && OptimizationCommonHostNames.TRIANGULATION_SPATIAL_INDEX_METHOD_D4.equals(
-                                                        mName)
+                                                && OptimizationCommonHostNames.TRIANGULATION_SPATIAL_INDEX_METHOD_D4
+                                                        .equals(mName)
                                                 && ("()" + LIST_DESC).equals(mDesc)) {
                                             result[0] = lastAload0;
                                         }

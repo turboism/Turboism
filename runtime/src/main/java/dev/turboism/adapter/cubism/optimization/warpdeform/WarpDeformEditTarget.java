@@ -662,10 +662,12 @@ public record WarpDeformEditTarget(HostArtifactDigest digest, String version, Li
     }
 
     /** Host internal name for Cubism 5.3+ Bezier drag helper {@code extension/a/d}. */
-    public static final String EXTENSION_BEZIER_EVAL_OWNER = OptimizationDeformHostNames.extensionBezierEvalOwnerDefault();
+    public static final String EXTENSION_BEZIER_EVAL_OWNER =
+            OptimizationDeformHostNames.extensionBezierEvalOwnerDefault();
 
     /** Host internal name for Cubism 5.3+ Bezier surface math {@code extension/a/f}. */
-    public static final String EXTENSION_BEZIER_MATH_OWNER = OptimizationDeformHostNames.extensionBezierMathOwnerDefault();
+    public static final String EXTENSION_BEZIER_MATH_OWNER =
+            OptimizationDeformHostNames.extensionBezierMathOwnerDefault();
 
     /** Method name of {@code extension.a.d} control-point drag batch evaluator and {@code extension.a.f} solvers. */
     public static final String EXTENSION_METHOD_A = OptimizationDeformHostNames.EXTENSION_METHOD_A;

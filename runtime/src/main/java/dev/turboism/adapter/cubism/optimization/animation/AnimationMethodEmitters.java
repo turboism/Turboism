@@ -327,7 +327,10 @@ final class AnimationMethodEmitters {
         mv.visitVarInsn(Opcodes.ASTORE, locFrameStr);
 
         mv.visitFieldInsn(
-                Opcodes.GETSTATIC, shape.logOwner(), OptimizationAnimationHostNames.LOG_FIELD_A, "L" + shape.logOwner() + ";");
+                Opcodes.GETSTATIC,
+                shape.logOwner(),
+                OptimizationAnimationHostNames.LOG_FIELD_A,
+                "L" + shape.logOwner() + ";");
         mv.visitTypeInsn(Opcodes.NEW, shape.lambdaOwner());
         mv.visitInsn(Opcodes.DUP);
         mv.visitVarInsn(Opcodes.ALOAD, locTimeStr);

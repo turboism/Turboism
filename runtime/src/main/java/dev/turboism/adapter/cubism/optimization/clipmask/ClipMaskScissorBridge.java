@@ -180,7 +180,9 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
 
         final Class<?> contextType = HostHandles.load(loader, OptimizationRenderHostNames.CONTEXT_TYPE);
         contextCamera = accessor(
-                contextType, OptimizationRenderHostNames.CONTEXT_CAMERA, MethodType.methodType(Object.class, Object.class));
+                contextType,
+                OptimizationRenderHostNames.CONTEXT_CAMERA,
+                MethodType.methodType(Object.class, Object.class));
 
         final Class<?> rendererType = HostHandles.load(loader, "com/live2d/graphics3d/component/AGRenderer");
         rendererEntity = accessor(rendererType, "getEntity", MethodType.methodType(Object.class, Object.class));
@@ -226,13 +228,17 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
                 accessor(cameraType, "getWorldToCameraMatrix", MethodType.methodType(Object.class, Object.class));
         final Class<?> matrixType = HostHandles.load(loader, "com/live2d/graphics3d/type/GMatrix44");
         matrixValues = accessor(
-                matrixType, OptimizationRenderHostNames.MATRIX_VALUES, MethodType.methodType(float[].class, Object.class));
+                matrixType,
+                OptimizationRenderHostNames.MATRIX_VALUES,
+                MethodType.methodType(float[].class, Object.class));
 
         final Class<?> leaseType = renderSystemLease.type();
-        leaseGl =
-                accessor(leaseType, OptimizationRenderHostNames.LEASE_GL, MethodType.methodType(Object.class, Object.class));
+        leaseGl = accessor(
+                leaseType, OptimizationRenderHostNames.LEASE_GL, MethodType.methodType(Object.class, Object.class));
         leaseTexture = accessor(
-                leaseType, OptimizationRenderHostNames.LEASE_TEXTURE, MethodType.methodType(Object.class, Object.class));
+                leaseType,
+                OptimizationRenderHostNames.LEASE_TEXTURE,
+                MethodType.methodType(Object.class, Object.class));
         final Class<?> textureType = HostHandles.load(loader, "com/live2d/graphics3d/texture/GRenderTexture");
         textureWidth = accessor(textureType, "getWidth", MethodType.methodType(int.class, Object.class));
         textureHeight = accessor(textureType, "getHeight", MethodType.methodType(int.class, Object.class));

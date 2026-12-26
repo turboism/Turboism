@@ -1413,7 +1413,11 @@ final class ExportPipelineOverlapAndZeroCopyTest {
             init.visitEnd();
 
             final MethodVisitor getRes = cw.visitMethod(
-                    Opcodes.ACC_PUBLIC, OptimizationPersistenceHostNames.GET_TEXTURE_RESOURCES, "()Ljava/util/List;", null, null);
+                    Opcodes.ACC_PUBLIC,
+                    OptimizationPersistenceHostNames.GET_TEXTURE_RESOURCES,
+                    "()Ljava/util/List;",
+                    null,
+                    null);
             getRes.visitCode();
             getRes.visitVarInsn(Opcodes.ALOAD, 0);
             getRes.visitFieldInsn(Opcodes.GETFIELD, EXPORT_PACK_INTERNAL, "resources", "Ljava/util/List;");

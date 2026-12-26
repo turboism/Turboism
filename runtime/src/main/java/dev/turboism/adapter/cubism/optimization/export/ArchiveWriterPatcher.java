@@ -57,7 +57,8 @@ final class ArchiveWriterPatcher {
     private static final String ARCHIVE_HEADER_INTERNAL = OptimizationPersistenceHostNames.ARCHIVE_HEADER_INTERNAL;
     private static final String HEADER_OBFUSCATE_METHOD = OptimizationPersistenceHostNames.HEADER_OBFUSCATE_METHOD;
     private static final String HEADER_OBFUSCATE_DESC = "()I";
-    private static final String ARCHIVE_INFO_SET_BYTES_METHOD = OptimizationPersistenceHostNames.ARCHIVE_INFO_SET_BYTES_METHOD;
+    private static final String ARCHIVE_INFO_SET_BYTES_METHOD =
+            OptimizationPersistenceHostNames.ARCHIVE_INFO_SET_BYTES_METHOD;
     private static final String ARCHIVE_INFO_SET_BYTES_DESC = "([B)V";
     private static final String LINKED_HASH_MAP_INTERNAL = "java/util/LinkedHashMap";
     private static final String MAP_PUT_METHOD = "put";

@@ -58,8 +58,10 @@ final class MeshEditGeometryPatcher {
     private static final String FLOAT_ARRAY_DESC = "[F";
     private static final String INT_ARRAY_DESC = "[I";
 
-    private static final String EDITABLE_MESH_BASE_SETTING_DESC = OptimizationMeshHostNames.EDITABLE_MESH_BASE_SETTING_DESC;
-    private static final String EDITABLE_MESH_DRAW_SETTING_DESC = OptimizationMeshHostNames.EDITABLE_MESH_DRAW_SETTING_DESC;
+    private static final String EDITABLE_MESH_BASE_SETTING_DESC =
+            OptimizationMeshHostNames.EDITABLE_MESH_BASE_SETTING_DESC;
+    private static final String EDITABLE_MESH_DRAW_SETTING_DESC =
+            OptimizationMeshHostNames.EDITABLE_MESH_DRAW_SETTING_DESC;
     private static final String POINTS_ENTITY_DESC = "Lcom/live2d/graphics3d/geometry/GSimplePointsEntity;";
     private static final String FIELD_BASE_SETTING = "baseSetting";
     private static final String FIELD_POINT_HIGHLIGHT = "eArtMeshPointHighlight";

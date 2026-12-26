@@ -37,7 +37,8 @@ public final class ExportDeepCopySupport {
     private static final String COPY_PARAM_KIND_CLASS = OptimizationPersistenceHostNames.COPY_PARAM_KIND_CLASS;
     private static final String FUNCTION0_CLASS = "kotlin.jvm.functions.Function0";
     private static final String VERIFY_CONTEXT_CLASS = OptimizationPersistenceHostNames.VERIFY_CONTEXT_CLASS;
-    private static final String EXTENDED_INTERPOLATION_CLASS = OptimizationPersistenceHostNames.EXTENDED_INTERPOLATION_CLASS;
+    private static final String EXTENDED_INTERPOLATION_CLASS =
+            OptimizationPersistenceHostNames.EXTENDED_INTERPOLATION_CLASS;
 
     /** Copy-context kind whose copy result must carry freshly generated guids. */
     private static final String COPY_KIND_NEW_IDENTITIES = OptimizationPersistenceHostNames.COPY_KIND_NEW_IDENTITIES;
@@ -51,7 +52,8 @@ public final class ExportDeepCopySupport {
     private static final String GET_TEXTURE_MANAGER = "getTextureManager";
     private static final String GET_TEXTURE_ATLASES = "getTextureAtlases";
     private static final String PROGRESS_SETTER = OptimizationPersistenceHostNames.PROGRESS_SETTER;
-    private static final String EXTENDED_INTERPOLATION_ENABLED = OptimizationPersistenceHostNames.EXTENDED_INTERPOLATION_ENABLED;
+    private static final String EXTENDED_INTERPOLATION_ENABLED =
+            OptimizationPersistenceHostNames.EXTENDED_INTERPOLATION_ENABLED;
     private static final String EXTENDED_INTERPOLATION_SINGLETON =
             OptimizationPersistenceHostNames.EXTENDED_INTERPOLATION_SINGLETON;
     private static final String FUNCTION0_INVOKE = "invoke";

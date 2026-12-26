@@ -56,7 +56,8 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
     private static final String PART_SOURCE_OWNER = "com/live2d/cubism/doc/model/parts/CPartSource";
     private static final String ID_OWNER = OptimizationMeshHostNames.ID_OWNER;
     private static final String DEFORMER_GUID_OWNER = "com/live2d/type/CDeformerGuid";
-    private static final String DEFORMER_GUID_COMPANION_OWNER = OptimizationCommonHostNames.DEFORMER_GUID_COMPANION_OWNER;
+    private static final String DEFORMER_GUID_COMPANION_OWNER =
+            OptimizationCommonHostNames.DEFORMER_GUID_COMPANION_OWNER;
     private static final String COMBO_OWNER = "com/live2d/ui/control/CComboBox";
     private static final String COMBO_MODEL_OWNER = OptimizationMeshHostNames.COMBO_MODEL_OWNER;
     private static final String SWING_COMBO_OWNER = OptimizationMeshHostNames.SWING_COMBO_OWNER;

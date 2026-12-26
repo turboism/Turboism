@@ -2664,7 +2664,8 @@ final class MeshEditAccelerationParityTest {
         private static final String GL_MESH_INTERNAL = OptimizationMeshHostNames.GL_MESH_CLASS.replace('.', '/');
         private static final String FLOAT_BUF_INTERNAL = OptimizationMeshHostNames.FLOAT_BUF_CLASS.replace('.', '/');
         private static final String INT_BUF_INTERNAL = OptimizationMeshHostNames.INT_BUF_CLASS.replace('.', '/');
-        private static final String DEFORMER_INTERNAL = OptimizationMeshHostNames.SUBDIV_DEFORMER_CLASS.replace('.', '/');
+        private static final String DEFORMER_INTERNAL =
+                OptimizationMeshHostNames.SUBDIV_DEFORMER_CLASS.replace('.', '/');
         private static final String MARK_UPDATED = OptimizationMeshHostNames.MARK_BUFFER_UPDATED;
         private static final String APPLY_FORM = OptimizationMeshHostNames.DEFORMER_APPLY_FORM;
 

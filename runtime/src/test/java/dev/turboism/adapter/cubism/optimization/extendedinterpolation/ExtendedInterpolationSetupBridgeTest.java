@@ -1003,7 +1003,11 @@ final class ExtendedInterpolationSetupBridgeTest {
         writer.visitField(ACC_PUBLIC, "root", deformerGuidDesc, null, null).visitEnd();
         emitDefaultCtor(writer);
         emitFieldGetter(
-                writer, DEFORMER_GUID_COMPANION, OptimizationCommonHostNames.GUID_ROOT_ACCESSOR, "root", deformerGuidDesc);
+                writer,
+                DEFORMER_GUID_COMPANION,
+                OptimizationCommonHostNames.GUID_ROOT_ACCESSOR,
+                "root",
+                deformerGuidDesc);
         writer.visitEnd();
         return writer.toByteArray();
     }

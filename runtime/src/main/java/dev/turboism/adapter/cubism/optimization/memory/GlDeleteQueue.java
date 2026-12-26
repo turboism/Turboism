@@ -194,7 +194,8 @@ final class GlDeleteQueue {
                 "()Lcom/live2d/graphics3d/entity/Components;",
                 MethodType.methodType(Object.class, Object.class));
         entitiesGetList = resolveOptionalListGetter(entitiesClass, "getList");
-        componentsGetList = resolveOptionalListGetter(componentsClass, OptimizationPersistenceHostNames.COMPONENTS_GET_LIST);
+        componentsGetList =
+                resolveOptionalListGetter(componentsClass, OptimizationPersistenceHostNames.COMPONENTS_GET_LIST);
         final Class<?> meshRendererClass = HostHandles.load(loader, G_MESH_RENDERER_CLASS);
         meshRendererGetContainer = HostHandles.virtual(
                 meshRendererClass,
@@ -237,7 +238,8 @@ final class GlDeleteQueue {
         renderingMap = mapObj;
 
         final Class<?> wrapperClass = HostHandles.load(loader, MemoryLeakMitigationTarget.GL_WRAPPER_OWNER);
-        wrapperCallbacksField = HostHandles.field(wrapperClass, OptimizationPersistenceHostNames.WRAPPER_CALLBACKS_FIELD);
+        wrapperCallbacksField =
+                HostHandles.field(wrapperClass, OptimizationPersistenceHostNames.WRAPPER_CALLBACKS_FIELD);
         wrapperImageField = HostHandles.field(wrapperClass, OptimizationPersistenceHostNames.WRAPPER_IMAGE_FIELD);
 
         final Class<?> drawableIf = HostHandles.load(loader, GL_AUTO_DRAWABLE_INTERFACE);

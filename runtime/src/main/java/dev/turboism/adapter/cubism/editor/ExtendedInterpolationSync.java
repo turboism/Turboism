@@ -22,7 +22,8 @@ final class ExtendedInterpolationSync {
     private static final String SETUP_FORM_STRUCTURE_METHOD = "setupFormStructure";
     private static final String UPDATE_INTERPOLATED_FORMS_METHOD = "updateInterpolatedForms";
     private static final String GET_HANDLER_METHOD = "getHandler";
-    private static final String RECORD_UNDO_METHOD = OptimizationDeformHostNames.EXTENDED_INTERPOLATION_HANDLER_RECORD_UNDO;
+    private static final String RECORD_UNDO_METHOD =
+            OptimizationDeformHostNames.EXTENDED_INTERPOLATION_HANDLER_RECORD_UNDO;
 
     private static final String SETUP_FORMS_ALIAS = "cubism.editor-model.extended-interpolation.setup-forms";
     private static final String UPDATE_FORMS_ALIAS = "cubism.editor-model.extended-interpolation.update-forms";

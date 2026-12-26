@@ -281,8 +281,9 @@ final class PsdOptimizationParityTest {
                 new SyntheticWritableImageLoader(PsdOptimizationParityTest.class.getClassLoader());
         final Class<?> colorTypeClass = writableLoader.loadClass(OptimizationAtlasHostNames.COLOR_TYPE_ENUM);
         final Class<?> writableClass = writableLoader.loadClass("com.live2d.graphics.CWritableImage");
-        final Object argbType =
-                colorTypeClass.getField(OptimizationAtlasHostNames.FIELD_ARGB_TYPE2).get(null);
+        final Object argbType = colorTypeClass
+                .getField(OptimizationAtlasHostNames.FIELD_ARGB_TYPE2)
+                .get(null);
         final Constructor<?> writableCtor = writableClass.getConstructor(int.class, int.class, colorTypeClass);
         final Method getIntBuffer = writableClass.getMethod("getIntBuffer");
 
@@ -976,12 +977,18 @@ final class PsdOptimizationParityTest {
             clinit.visitInsn(Opcodes.DUP);
             clinit.visitMethodInsn(Opcodes.INVOKESPECIAL, COLOR_TYPE_INTERNAL, "<init>", "()V", false);
             clinit.visitFieldInsn(
-                    Opcodes.PUTSTATIC, COLOR_TYPE_INTERNAL, OptimizationAtlasHostNames.FIELD_ARGB_TYPE2, COLOR_TYPE_DESC);
+                    Opcodes.PUTSTATIC,
+                    COLOR_TYPE_INTERNAL,
+                    OptimizationAtlasHostNames.FIELD_ARGB_TYPE2,
+                    COLOR_TYPE_DESC);
             clinit.visitTypeInsn(Opcodes.NEW, COLOR_TYPE_INTERNAL);
             clinit.visitInsn(Opcodes.DUP);
             clinit.visitMethodInsn(Opcodes.INVOKESPECIAL, COLOR_TYPE_INTERNAL, "<init>", "()V", false);
             clinit.visitFieldInsn(
-                    Opcodes.PUTSTATIC, COLOR_TYPE_INTERNAL, OptimizationAtlasHostNames.FIELD_GRAY_TYPE, COLOR_TYPE_DESC);
+                    Opcodes.PUTSTATIC,
+                    COLOR_TYPE_INTERNAL,
+                    OptimizationAtlasHostNames.FIELD_GRAY_TYPE,
+                    COLOR_TYPE_DESC);
             clinit.visitInsn(Opcodes.RETURN);
             clinit.visitMaxs(0, 0);
             clinit.visitEnd();

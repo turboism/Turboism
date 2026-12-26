@@ -79,8 +79,16 @@ public final class IncrementalUpdateTransformer implements ClassFileTransformer 
         final String up = target.updater();
         return List.of(
                 new Site("updaterCore", up, OptimizationModelHostNames.UP_METHOD_A, target.coreDescriptor()),
-                new Site("updaterDeformer", up, OptimizationModelHostNames.UP_METHOD_A2, target.deformerUpdateDescriptor()),
-                new Site("updaterArtMesh", up, OptimizationModelHostNames.UP_METHOD_A3, target.artMeshUpdateDescriptor()),
+                new Site(
+                        "updaterDeformer",
+                        up,
+                        OptimizationModelHostNames.UP_METHOD_A2,
+                        target.deformerUpdateDescriptor()),
+                new Site(
+                        "updaterArtMesh",
+                        up,
+                        OptimizationModelHostNames.UP_METHOD_A3,
+                        target.artMeshUpdateDescriptor()),
                 new Site(
                         "rotationFormInterpolate",
                         IncrementalUpdateTarget.ROTATION_FORM.replace('.', '/'),

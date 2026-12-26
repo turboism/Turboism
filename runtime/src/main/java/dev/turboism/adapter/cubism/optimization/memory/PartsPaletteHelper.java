@@ -49,8 +49,10 @@ final class PartsPaletteHelper {
     private static final String TWO_STATE_BTN_CLASS = "com/live2d/ui/control/CTwoStateIconButton";
     private static final String CHECK_BOX_CLASS = "com/live2d/ui/control/CCheckBox";
     private static final String PARTS_INTERACTION_CLASS = OptimizationPersistenceHostNames.PARTS_INTERACTION_CLASS;
-    private static final String INTERACTION_FULL_SYNC_METHOD = OptimizationPersistenceHostNames.INTERACTION_FULL_SYNC_METHOD;
-    private static final String INTERACTION_LEGACY_SYNC_METHOD = OptimizationPersistenceHostNames.INTERACTION_LEGACY_SYNC_METHOD;
+    private static final String INTERACTION_FULL_SYNC_METHOD =
+            OptimizationPersistenceHostNames.INTERACTION_FULL_SYNC_METHOD;
+    private static final String INTERACTION_LEGACY_SYNC_METHOD =
+            OptimizationPersistenceHostNames.INTERACTION_LEGACY_SYNC_METHOD;
 
     private final ParameterRefresh parameterRefresh;
 
@@ -247,7 +249,8 @@ final class PartsPaletteHelper {
                     .get(null);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
-            throw new ReflectiveOperationException(OptimizationPersistenceHostNames.COVERS_CANVAS_MEMBER_FRAGMENT, failure);
+            throw new ReflectiveOperationException(
+                    OptimizationPersistenceHostNames.COVERS_CANVAS_MEMBER_FRAGMENT, failure);
         }
         updateMgrSelectionGuids = HostHandles.virtual(
                 updateMgrClass,

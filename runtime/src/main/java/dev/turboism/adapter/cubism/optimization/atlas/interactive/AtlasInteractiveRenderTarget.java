@@ -56,7 +56,8 @@ public record AtlasInteractiveRenderTarget(HostArtifactDigest digest, String ver
     public static final String INSPECTOR_OWNER = ATLAS_IMPL_PREFIX + OptimizationAtlasHostNames.INSPECTOR_OWNER;
 
     /** Shared layer edit controller class across every reviewed Cubism build. */
-    public static final String EDIT_CONTROLLER_OWNER = ATLAS_IMPL_PREFIX + OptimizationAtlasHostNames.EDIT_CONTROLLER_OWNER;
+    public static final String EDIT_CONTROLLER_OWNER =
+            ATLAS_IMPL_PREFIX + OptimizationAtlasHostNames.EDIT_CONTROLLER_OWNER;
 
     /** Shared layer update event class delivered to the unit panel listener. */
     public static final String LAYER_UPDATE_EVENT_OWNER =

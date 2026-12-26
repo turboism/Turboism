@@ -115,9 +115,11 @@ public record MemoryLeakMitigationTarget(
     public static final String G_TEXTURE_OWNER = "com/live2d/graphics3d/texture/GTexture";
     public static final String G_TEXTURE_2D_OWNER = "com/live2d/graphics3d/texture/GTexture2D";
     public static final String TEXTURE_SETUP_EXE_METHOD = "setup_exe";
-    public static final String TEXTURE_SETUP_EXE_DESCRIPTOR = OptimizationPersistenceHostNames.TEXTURE_SETUP_EXE_DESCRIPTOR;
+    public static final String TEXTURE_SETUP_EXE_DESCRIPTOR =
+            OptimizationPersistenceHostNames.TEXTURE_SETUP_EXE_DESCRIPTOR;
     public static final String TEXTURE_RELEASE_GL_METHOD = "releaseGLResource_for41";
-    public static final String TEXTURE_RELEASE_GL_DESCRIPTOR = OptimizationPersistenceHostNames.TEXTURE_RELEASE_GL_DESCRIPTOR;
+    public static final String TEXTURE_RELEASE_GL_DESCRIPTOR =
+            OptimizationPersistenceHostNames.TEXTURE_RELEASE_GL_DESCRIPTOR;
 
     public static final String GL_WRAPPER_OWNER = OptimizationPersistenceHostNames.GL_WRAPPER_OWNER;
     public static final String GL_WRAPPER_LISTENER_OWNER = OptimizationPersistenceHostNames.GL_WRAPPER_LISTENER_OWNER;
@@ -148,7 +150,8 @@ public record MemoryLeakMitigationTarget(
 
     // ---- Priority 4: CImageResource & CWritableImage ----
     public static final String IMAGE_RESOURCE_OWNER = "com/live2d/graphics/CImageResource";
-    public static final String IMAGE_RESOURCE_COMPANION_OWNER = OptimizationPersistenceHostNames.IMAGE_RESOURCE_COMPANION_OWNER;
+    public static final String IMAGE_RESOURCE_COMPANION_OWNER =
+            OptimizationPersistenceHostNames.IMAGE_RESOURCE_COMPANION_OWNER;
     public static final String RELEASE_RESOURCE_METHOD = "releaseResource";
     public static final String RELEASE_RESOURCE_DESCRIPTOR = "(Lcom/live2d/graphics/ICImageResourceUser;)V";
     public static final String RELEASED_DEBUG_FIELD = "releasedRetainUserData_forDebug";

@@ -346,8 +346,8 @@ final class ParameterPaletteCoalescingTest {
         init.visitMaxs(0, 0);
         init.visitEnd();
 
-        final MethodVisitor mv =
-                cw.visitMethod(Opcodes.ACC_PUBLIC, OptimizationModelHostNames.DOC_LOAD_NAME2, DOC_LOAD_DESC, null, null);
+        final MethodVisitor mv = cw.visitMethod(
+                Opcodes.ACC_PUBLIC, OptimizationModelHostNames.DOC_LOAD_NAME2, DOC_LOAD_DESC, null, null);
         mv.visitCode();
         final Label afterInternalAthrow = new Label();
         final Label tryStart = new Label();

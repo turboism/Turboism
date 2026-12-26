@@ -28,7 +28,11 @@ public final class HostRuntimeIngress implements AutoCloseable {
         this(dev.turboism.i18n.CubismHostLocale::resolve, null, dev.turboism.kernel.RecentPreviewDiagnostics::emit);
     }
 
-    /** Production composition with the locale fixed for this runtime startup. */
+    /**
+     * Production composition with the locale fixed for this runtime startup.
+     *
+     * @param effectiveLocale fixed locale used for runtime host resolution
+     */
     public HostRuntimeIngress(final Locale effectiveLocale) {
         this(
                 () -> Objects.requireNonNull(effectiveLocale, "effectiveLocale"),
@@ -39,6 +43,8 @@ public final class HostRuntimeIngress implements AutoCloseable {
     /**
      * Production composition with the runtime's shared effective-locale source, so a
      * host-verified re-resolution after the session's creation is honored downstream.
+     *
+     * @param effectiveLocale supplier resolving the active runtime locale
      */
     public HostRuntimeIngress(final java.util.function.Supplier<Locale> effectiveLocale) {
         this(effectiveLocale, null, dev.turboism.kernel.RecentPreviewDiagnostics::emit);
@@ -47,6 +53,9 @@ public final class HostRuntimeIngress implements AutoCloseable {
     /**
      * Production composition with the locale and the persistent store for the
      * runtime-owned texture-atlas automatic-layout selection.
+     *
+     * @param effectiveLocale fixed locale used for runtime host resolution
+     * @param textureAtlasSelectionPersistence optional persistence store for texture-atlas layout selection
      */
     public HostRuntimeIngress(
             final Locale effectiveLocale,
@@ -61,6 +70,9 @@ public final class HostRuntimeIngress implements AutoCloseable {
     /**
      * Production composition with the runtime's shared effective-locale source and the
      * persistent store for the runtime-owned texture-atlas automatic-layout selection.
+     *
+     * @param effectiveLocale supplier resolving the active runtime locale
+     * @param textureAtlasSelectionPersistence optional persistence store for texture-atlas layout selection
      */
     public HostRuntimeIngress(
             final java.util.function.Supplier<Locale> effectiveLocale,

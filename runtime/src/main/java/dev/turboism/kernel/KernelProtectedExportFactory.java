@@ -1,6 +1,5 @@
 package dev.turboism.kernel;
 
-import dev.turboism.runtime.ingress.HostRuntimeIngress;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.exportsettings.ProtectedExportChooserProfile;
 import dev.turboism.home.TurboismHomeLayout;
@@ -8,6 +7,7 @@ import dev.turboism.mapping.verification.CompatibilityResolution;
 import dev.turboism.mapping.verification.SliceContract;
 import dev.turboism.mapping.verification.SliceRegistry;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.runtime.ingress.HostRuntimeIngress;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Locale;
