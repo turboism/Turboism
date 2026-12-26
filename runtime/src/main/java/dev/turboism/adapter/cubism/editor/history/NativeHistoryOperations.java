@@ -93,6 +93,11 @@ public final class NativeHistoryOperations {
         if (resolved == null || resolved == CubismOperation.EXECUTE_EDITOR_COMMAND) {
             return Optional.empty();
         }
+        if (resolved == CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT
+                && (!TARGET_MODEL_IMAGE_INPUT.equals(targetType)
+                        || detail.changes().size() != 2)) {
+            return Optional.empty();
+        }
         return Optional.of(new Resolution(resolved, subjectOf(detail)));
     }
 
@@ -134,6 +139,9 @@ public final class NativeHistoryOperations {
         if (combined == null) {
             return Optional.empty();
         }
+        if (combined == CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT && !isSingleTextureInputRebindGroup(leaves)) {
+            return Optional.empty();
+        }
         return Optional.of(
                 new Resolution(combined, sameSubject && sharedSubject != null ? sharedSubject : Optional.empty()));
     }
@@ -143,8 +151,11 @@ public final class NativeHistoryOperations {
      *
      * <p>Identical operations stay unchanged. Combining a rotation deformer's {@code angle} with
      * any other rotation-deformer form field ({@code origin}, {@code scale}, {@code reflectX},
-     * {@code reflectY}) promotes to {@link CubismOperation#REPLACE_ROTATION_DEFORMER_FORM}. Any
-     * other mismatch returns {@code null} so the entry stays generic.</p>
+     * {@code reflectY}) promotes to {@link CubismOperation#REPLACE_ROTATION_DEFORMER_FORM}.
+     * Combining a texture-input removal ({@link CubismOperation#UPDATE_MODEL_TEXTURES}) with a
+     * texture-input bind ({@link CubismOperation#BIND_MODEL_IMAGE}) promotes to
+     * {@link CubismOperation#REBIND_ARTMESH_TEXTURE_INPUT}. Any other mismatch returns {@code null}
+     * so the entry stays generic.</p>
      */
     private static CubismOperation combineOperations(final CubismOperation current, final CubismOperation next) {
         if (current == null || current == next) {
@@ -156,7 +167,25 @@ public final class NativeHistoryOperations {
                         && next == CubismOperation.SET_ROTATION_DEFORMER_BASE_ANGLE)) {
             return CubismOperation.REPLACE_ROTATION_DEFORMER_FORM;
         }
+        if ((current == CubismOperation.UPDATE_MODEL_TEXTURES && next == CubismOperation.BIND_MODEL_IMAGE)
+                || (current == CubismOperation.BIND_MODEL_IMAGE && next == CubismOperation.UPDATE_MODEL_TEXTURES)) {
+            return CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT;
+        }
         return null;
+    }
+
+    private static boolean isSingleTextureInputRebindGroup(final List<HistoryEntryDetail> leaves) {
+        if (leaves.size() != 2) {
+            return false;
+        }
+        for (final HistoryEntryDetail leaf : leaves) {
+            if (leaf.targets().size() != 1
+                    || !TARGET_MODEL_IMAGE_INPUT.equals(leaf.targets().get(0).type())
+                    || leaf.changes().size() != 1) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -185,8 +214,66 @@ public final class NativeHistoryOperations {
         if (SemanticHistoryOperationCatalog.descriptor(targetType, property).isEmpty()) {
             return Optional.empty();
         }
-        return NativeHistoryOperationCatalog.instance().operationForProperty(targetType, changeOp, property);
+        final Optional<CubismOperation> declared =
+                NativeHistoryOperationCatalog.instance().operationForProperty(targetType, changeOp, property);
+        if (declared.isPresent()
+                && declared.orElseThrow() == CubismOperation.BIND_PARAMETER
+                && PROPERTY_KEYFORMS.equals(property)) {
+            return Optional.of(refineKeyformsOperation(change));
+        }
+        return declared;
     }
+
+    private static CubismOperation refineKeyformsOperation(final HistoryChange change) {
+        final Optional<Integer> before = parseNonNegativeInt(change.before());
+        final Optional<Integer> after = parseNonNegativeInt(change.after());
+        if (before.isEmpty() || after.isEmpty()) {
+            return CubismOperation.BIND_PARAMETER;
+        }
+        final int beforeCount = before.orElseThrow();
+        final int afterCount = after.orElseThrow();
+        if (beforeCount == 0 && afterCount > 0) {
+            return CubismOperation.BIND_PARAMETER;
+        }
+        if (beforeCount > 0 && afterCount == 0) {
+            return CubismOperation.UNBIND_PARAMETER;
+        }
+        if (beforeCount > 0 && afterCount > beforeCount) {
+            return CubismOperation.CREATE_PARAMETER_BINDING_POINT;
+        }
+        if (afterCount > 0 && afterCount < beforeCount) {
+            return CubismOperation.DELETE_PARAMETER_BINDING_POINT;
+        }
+        if (beforeCount > 0 && afterCount == beforeCount) {
+            return CubismOperation.MOVE_PARAMETER_BINDING_POINT;
+        }
+        return CubismOperation.BIND_PARAMETER;
+    }
+
+    private static Optional<Integer> parseNonNegativeInt(final Optional<String> raw) {
+        if (raw.isEmpty()) {
+            return Optional.empty();
+        }
+        final String text = raw.orElseThrow();
+        if (text.isEmpty()) {
+            return Optional.empty();
+        }
+        for (int i = 0; i < text.length(); i++) {
+            final char c = text.charAt(i);
+            if (c < '0' || c > '9') {
+                return Optional.empty();
+            }
+        }
+        try {
+            return Optional.of(Integer.parseInt(text));
+        } catch (final NumberFormatException ignored) {
+            return Optional.empty();
+        }
+    }
+
+    private static final String PROPERTY_KEYFORMS = "keyforms";
+
+    private static final String TARGET_MODEL_IMAGE_INPUT = "MODEL_IMAGE_INPUT";
 
     /**
      * Collects a group's leaves, refusing any shape that is not fully projected.

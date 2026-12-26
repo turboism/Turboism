@@ -564,6 +564,8 @@ class SemanticHistoryContractParityTest {
         assertMapped("ART_PATH", "brushGuid", HistoryChange.Operation.SET, CubismOperation.SET_ART_PATH_BRUSH_GUID);
         assertMapped("ART_PATH", "curveType", HistoryChange.Operation.SET, CubismOperation.SET_ART_PATH_CURVE_TYPE);
         assertMapped(
+                "ART_PATH", "lineAlignment", HistoryChange.Operation.SET, CubismOperation.SET_ART_PATH_LINE_ALIGNMENT);
+        assertMapped(
                 "ART_PATH", "multiplyColor", HistoryChange.Operation.SET, CubismOperation.SET_ART_PATH_MULTIPLY_COLOR);
         assertMapped("ART_PATH", "screenColor", HistoryChange.Operation.SET, CubismOperation.SET_ART_PATH_SCREEN_COLOR);
         assertMapped(
@@ -602,7 +604,21 @@ class SemanticHistoryContractParityTest {
         for (final String targetType :
                 List.of("ART_MESH", "ART_PATH", "WARP_DEFORMER", "ROTATION_DEFORMER", "PART", "GLUE")) {
             assertMapped(targetType, "keyforms", HistoryChange.Operation.SET, CubismOperation.BIND_PARAMETER);
+            assertKeyformsMapped(targetType, "0", "2", CubismOperation.BIND_PARAMETER);
+            assertKeyformsMapped(targetType, "2", "0", CubismOperation.UNBIND_PARAMETER);
+            assertKeyformsMapped(targetType, "2", "3", CubismOperation.CREATE_PARAMETER_BINDING_POINT);
+            assertKeyformsMapped(targetType, "3", "2", CubismOperation.DELETE_PARAMETER_BINDING_POINT);
+            assertKeyformsMapped(targetType, "2", "2", CubismOperation.MOVE_PARAMETER_BINDING_POINT);
         }
+
+        assertMapped(
+                "DEFORM_PATH", "controller", HistoryChange.Operation.SET, CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertTargetMapped("DEFORM_PATH", HistoryChange.Operation.ADD, CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertTargetMapped("DEFORM_PATH", HistoryChange.Operation.REMOVE, CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertTargetMapped("MODEL_IMAGE", HistoryChange.Operation.ADD, CubismOperation.REGISTER_MODEL_IMAGE);
+        assertTargetMapped("MODEL_IMAGE", HistoryChange.Operation.REMOVE, CubismOperation.UPDATE_MODEL_TEXTURES);
+        assertTargetMapped("MODEL_IMAGE_INPUT", HistoryChange.Operation.ADD, CubismOperation.BIND_MODEL_IMAGE);
+        assertTargetMapped("MODEL_IMAGE_INPUT", HistoryChange.Operation.REMOVE, CubismOperation.UPDATE_MODEL_TEXTURES);
 
         // Previously omitted 15 core properties
         assertMapped("ART_MESH", "name", HistoryChange.Operation.SET, CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
@@ -727,5 +743,47 @@ class SemanticHistoryContractParityTest {
         final NativeHistoryOperations.Resolution resolution = NativeHistoryOperations.resolve(detail);
         assertEquals(expected, resolution.operation(), targetType + "." + property);
         assertEquals(Optional.of("id-1"), resolution.subjectId(), targetType + "." + property);
+    }
+
+    private static void assertKeyformsMapped(
+            final String targetType, final String before, final String after, final CubismOperation expected) {
+        final HistoryEntryDetail detail = new HistoryEntryDetail(
+                "Edit keyforms",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget(targetType, Optional.of("id-1"), Optional.of("Name"))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("keyforms"),
+                        Optional.of(before),
+                        Optional.of(after),
+                        new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                Optional.empty(),
+                Optional.empty());
+        final NativeHistoryOperations.Resolution resolution = NativeHistoryOperations.resolve(detail);
+        assertEquals(expected, resolution.operation(), targetType + ".keyforms " + before + "->" + after);
+        assertEquals(Optional.of("id-1"), resolution.subjectId(), targetType + ".keyforms " + before + "->" + after);
+    }
+
+    private static void assertTargetMapped(
+            final String targetType, final HistoryChange.Operation op, final CubismOperation expected) {
+        final HistoryEntryDetail detail = new HistoryEntryDetail(
+                "Edit",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget(targetType, Optional.of("id-1"), Optional.of("Name"))),
+                List.of(new HistoryChange(
+                        op,
+                        Optional.of(0),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                Optional.empty(),
+                Optional.empty());
+        final NativeHistoryOperations.Resolution resolution = NativeHistoryOperations.resolve(detail);
+        assertEquals(expected, resolution.operation(), targetType + ":" + op);
+        assertEquals(Optional.of("id-1"), resolution.subjectId(), targetType + ":" + op);
     }
 }

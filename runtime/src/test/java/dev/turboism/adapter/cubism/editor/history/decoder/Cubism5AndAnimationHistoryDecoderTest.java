@@ -82,11 +82,11 @@ final class Cubism5AndAnimationHistoryDecoderTest {
         final ControllerExtensionDouble ext = new ControllerExtensionDouble(owner);
         final NativeHistoryDecodeResult simpleResult =
                 registry.decode(resolver, new SimpleUndoDouble(ext), "Deform path edit");
-        assertDecodedOperation(simpleResult, CubismOperation.MANAGE_PARAMETERS, "DEFORM_PATH", "Mesh1");
+        assertDecodedOperation(simpleResult, CubismOperation.UPDATE_DEFORMER_PROPERTIES, "DEFORM_PATH", "Mesh1");
 
         final AddRemoveExtensionDouble addExt = new AddRemoveExtensionDouble(owner, true, ext);
         final NativeHistoryDecodeResult addResult = registry.decode(resolver, addExt, "Add deform path");
-        assertDecodedOperation(addResult, CubismOperation.MANAGE_PARAMETERS, "DEFORM_PATH", "Mesh1");
+        assertDecodedOperation(addResult, CubismOperation.UPDATE_DEFORMER_PROPERTIES, "DEFORM_PATH", "Mesh1");
         assertEquals(
                 HistoryAction.DetailLevel.FULL, addResult.detail().orElseThrow().detailLevel());
         assertEquals(

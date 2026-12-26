@@ -521,6 +521,7 @@ class NativeHistoryOperationsTest {
                 "drawOrder", CubismOperation.SET_ART_PATH_DRAW_ORDER,
                 "brushGuid", CubismOperation.SET_ART_PATH_BRUSH_GUID,
                 "curveType", CubismOperation.SET_ART_PATH_CURVE_TYPE,
+                "lineAlignment", CubismOperation.SET_ART_PATH_LINE_ALIGNMENT,
                 "controlPointPositions", CubismOperation.SET_ART_PATH_CONTROL_POINTS);
         for (var entry : cases.entrySet()) {
             final HistoryEntryDetail detail = new HistoryEntryDetail(
@@ -668,7 +669,7 @@ class NativeHistoryOperationsTest {
                 "MODEL_IMAGE",
                 Optional.of("Img1"),
                 Optional.empty(),
-                CubismOperation.UPDATE_MODEL_TEXTURES,
+                CubismOperation.REGISTER_MODEL_IMAGE,
                 CubismOperation.UPDATE_MODEL_TEXTURES);
         assertAddRemove(
                 "MODEL_IMAGE_GROUP",
@@ -692,7 +693,7 @@ class NativeHistoryOperationsTest {
                 "MODEL_IMAGE_INPUT",
                 Optional.of("ImgInput1"),
                 Optional.empty(),
-                CubismOperation.UPDATE_MODEL_TEXTURES,
+                CubismOperation.BIND_MODEL_IMAGE,
                 CubismOperation.UPDATE_MODEL_TEXTURES);
         assertAddRemove(
                 "LAYER_INPUT",
@@ -823,6 +824,112 @@ class NativeHistoryOperationsTest {
         assertEquals(
                 new NativeHistoryOperations.Resolution(CubismOperation.EXECUTE_EDITOR_COMMAND, Optional.empty()),
                 NativeHistoryOperations.resolve(truncatedMultiTarget));
+    }
+
+    @Test
+    void textureInputRebindGroupPromotesOnlySinglePairAndFallsBackConservatively() {
+        final HistoryEntryDetail removeInput =
+                addRemoveLeaf("MODEL_IMAGE_INPUT", "ImgOld", HistoryChange.Operation.REMOVE);
+        final HistoryEntryDetail addInput = addRemoveLeaf("MODEL_IMAGE_INPUT", "ImgNew", HistoryChange.Operation.ADD);
+        final HistoryEntryDetail sameSubjectAdd =
+                addRemoveLeaf("MODEL_IMAGE_INPUT", "ImgOld", HistoryChange.Operation.ADD);
+
+        // Single REMOVE + ADD on MODEL_IMAGE_INPUT (either order) promotes to REBIND_ARTMESH_TEXTURE_INPUT.
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT, Optional.empty()),
+                NativeHistoryOperations.resolve(group(removeInput, addInput)));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT, Optional.empty()),
+                NativeHistoryOperations.resolve(group(addInput, removeInput)));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(
+                        CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT, Optional.of("ImgOld")),
+                NativeHistoryOperations.resolve(group(removeInput, sameSubjectAdd)));
+
+        // Cross-target combinations must NOT promote to REBIND_ARTMESH_TEXTURE_INPUT.
+        final HistoryEntryDetail removeModelImage =
+                addRemoveLeaf("MODEL_IMAGE", "ImgOld", HistoryChange.Operation.REMOVE);
+        final HistoryEntryDetail addAtlas = addRemoveLeaf("TEXTURE_ATLAS", "Atlas1", HistoryChange.Operation.ADD);
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.EXECUTE_EDITOR_COMMAND, Optional.empty()),
+                NativeHistoryOperations.resolve(group(removeModelImage, addInput)));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.EXECUTE_EDITOR_COMMAND, Optional.empty()),
+                NativeHistoryOperations.resolve(group(addAtlas, addInput)));
+
+        // Multi-leaf MODEL_IMAGE_INPUT groups that cannot prove a single rebind fall back conservatively.
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.EXECUTE_EDITOR_COMMAND, Optional.empty()),
+                NativeHistoryOperations.resolve(group(removeInput, removeInput, addInput)));
+        assertEquals(
+                new NativeHistoryOperations.Resolution(CubismOperation.EXECUTE_EDITOR_COMMAND, Optional.empty()),
+                NativeHistoryOperations.resolve(group(addInput, addInput, removeInput)));
+    }
+
+    @Test
+    void keyformsCountTransitionsRefineSemanticOperationsWithSafeFallback() {
+        for (final String targetType :
+                List.of("ART_MESH", "ART_PATH", "WARP_DEFORMER", "ROTATION_DEFORMER", "PART", "GLUE")) {
+            assertKeyforms(targetType, Optional.of("0"), Optional.of("2"), CubismOperation.BIND_PARAMETER);
+            assertKeyforms(targetType, Optional.of("2"), Optional.of("0"), CubismOperation.UNBIND_PARAMETER);
+            assertKeyforms(
+                    targetType, Optional.of("2"), Optional.of("3"), CubismOperation.CREATE_PARAMETER_BINDING_POINT);
+            assertKeyforms(
+                    targetType, Optional.of("3"), Optional.of("2"), CubismOperation.DELETE_PARAMETER_BINDING_POINT);
+            assertKeyforms(
+                    targetType, Optional.of("2"), Optional.of("2"), CubismOperation.MOVE_PARAMETER_BINDING_POINT);
+
+            // Missing, non-integer, negative, or 0->0 snapshots safely fall back to BIND_PARAMETER.
+            assertKeyforms(targetType, Optional.empty(), Optional.of("2"), CubismOperation.BIND_PARAMETER);
+            assertKeyforms(targetType, Optional.of("2"), Optional.empty(), CubismOperation.BIND_PARAMETER);
+            assertKeyforms(targetType, Optional.empty(), Optional.empty(), CubismOperation.BIND_PARAMETER);
+            assertKeyforms(targetType, Optional.of("before"), Optional.of("after"), CubismOperation.BIND_PARAMETER);
+            assertKeyforms(targetType, Optional.of("-1"), Optional.of("2"), CubismOperation.BIND_PARAMETER);
+            assertKeyforms(targetType, Optional.of("0"), Optional.of("0"), CubismOperation.BIND_PARAMETER);
+        }
+    }
+
+    private static HistoryEntryDetail addRemoveLeaf(
+            final String targetType, final String id, final HistoryChange.Operation op) {
+        return new HistoryEntryDetail(
+                op == HistoryChange.Operation.ADD ? "Add" : "Remove",
+                HistoryAction.DetailLevel.FULL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget(targetType, Optional.of(id), Optional.of(id))),
+                List.of(new HistoryChange(
+                        op,
+                        Optional.of(0),
+                        Optional.empty(),
+                        Optional.empty(),
+                        Optional.empty(),
+                        new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                Optional.empty(),
+                Optional.empty());
+    }
+
+    private static void assertKeyforms(
+            final String targetType,
+            final Optional<String> before,
+            final Optional<String> after,
+            final CubismOperation expected) {
+        final boolean full = before.isPresent() && after.isPresent();
+        final HistoryEntryDetail detail = new HistoryEntryDetail(
+                "Edit keyforms",
+                full ? HistoryAction.DetailLevel.FULL : HistoryAction.DetailLevel.PARTIAL,
+                HistoryOrigin.hostUnattributed(),
+                List.of(new HistoryTarget(targetType, Optional.of("Target1"), Optional.of("Target 1"))),
+                List.of(new HistoryChange(
+                        HistoryChange.Operation.SET,
+                        Optional.of(0),
+                        Optional.of("keyforms"),
+                        before,
+                        after,
+                        new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
+                Optional.empty(),
+                full ? Optional.empty() : Optional.of("history.detail.post-state-unavailable"));
+        final NativeHistoryOperations.Resolution resolved = NativeHistoryOperations.resolve(detail);
+        assertEquals(expected, resolved.operation(), targetType + " " + before + "->" + after);
+        assertEquals(Optional.of("Target1"), resolved.subjectId(), targetType + " " + before + "->" + after);
     }
 
     private static void assertAddRemove(
