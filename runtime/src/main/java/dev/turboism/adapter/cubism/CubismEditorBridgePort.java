@@ -4,9 +4,12 @@ import dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService;
 import dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.motionsync.MotionSyncService;
+import dev.turboism.sdk.cubism.owdiagnostics.OwDiagnosticsService;
 import dev.turboism.sdk.cubism.owhitarea.OwHitAreaService;
 import dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService;
 import dev.turboism.sdk.cubism.owmotion.OwMotionService;
+import dev.turboism.sdk.cubism.owpreview.OwPreviewService;
+import dev.turboism.sdk.cubism.owproject.OwProjectService;
 import dev.turboism.sdk.cubism.owuserdata.OwUserDataService;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
 import java.nio.file.Path;
@@ -68,6 +71,27 @@ public interface CubismEditorBridgePort {
      * @return live OW Model Settings service
      */
     OwModelSettingsService owModelSettings();
+
+    /**
+     * Returns the live OW Preview service delegate.
+     *
+     * @return live OW Preview service
+     */
+    OwPreviewService owPreview();
+
+    /**
+     * Returns the live OW Project service delegate.
+     *
+     * @return live OW Project service
+     */
+    OwProjectService owProject();
+
+    /**
+     * Returns the live OW Diagnostics service delegate.
+     *
+     * @return live OW Diagnostics service
+     */
+    OwDiagnosticsService owDiagnostics();
 
     /**
      * Returns the live animation parameter bookmark service delegate.
@@ -136,6 +160,21 @@ public interface CubismEditorBridgePort {
         @Override
         public OwModelSettingsService owModelSettings() {
             return OwModelSettingsService.unavailable();
+        }
+
+        @Override
+        public OwPreviewService owPreview() {
+            return OwPreviewService.unavailable();
+        }
+
+        @Override
+        public OwProjectService owProject() {
+            return OwProjectService.unavailable();
+        }
+
+        @Override
+        public OwDiagnosticsService owDiagnostics() {
+            return OwDiagnosticsService.unavailable();
         }
 
         @Override
