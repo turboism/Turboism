@@ -8,7 +8,6 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import java.awt.Graphics2D;
 import java.io.IOException;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -194,10 +193,7 @@ final class AnimationBakingFixtureHostTest {
 
             // Calling woven updateTrackInstance_testImpl_forFA invalidates structural state via
             // SLOT_INVALIDATE_STRUCTURE.
-            woven.groupTrack
-                    .getClass()
-                    .getDeclaredMethod("updateTrackInstance_testImpl_forFA")
-                    .invoke(woven.groupTrack);
+            invokeTrackGroupUpdateForFa(woven.groupTrack);
             assertNull(
                     AnimationBakingBridge.computeDirtyParameters(woven.groupTrack, frame, 1L, false),
                     "Form-animation hook must invalidate structural state for the track group");
@@ -285,10 +281,13 @@ final class AnimationBakingFixtureHostTest {
         final Object listenerWithNullCanvas =
                 listenerClass.getDeclaredConstructor(wrapperClass).newInstance(new Object[] {null});
 
+        final Class<?> glAutoDrawableClass = loader.loadClass("com.jogamp.opengl.GLAutoDrawable");
         final AnimationBakingBridge.SessionToken token =
                 AnimationBakingBridge.enterBakeSession("null-canvas", AnimationBakingBridge.BakeKind.SCENE_BAKE);
         try {
-            listenerClass.getDeclaredMethod("display").invoke(listenerWithNullCanvas);
+            listenerClass
+                    .getDeclaredMethod("display", glAutoDrawableClass)
+                    .invoke(listenerWithNullCanvas, new Object[] {null});
         } finally {
             AnimationBakingBridge.exitBakeSession(token);
         }
@@ -496,7 +495,7 @@ final class AnimationBakingFixtureHostTest {
             assertEquals(0L, AnimationBakingBridge.snapshot().get("dirtyFastPaths"));
 
             // 3. Form-animation hook invalidates lookup caches while in-place comparison stays exact.
-            groupClass.getDeclaredMethod("updateTrackInstance_testImpl_forFA").invoke(groupTrack);
+            invokeTrackGroupUpdateForFa(groupTrack);
             setValueByGuid.invoke(dstSet, srcSet);
             assertEquals(1, setCallsField.getInt(dst0));
             assertEquals(2, setCallsField.getInt(dst1));
@@ -927,15 +926,22 @@ final class AnimationBakingFixtureHostTest {
         }
 
         void triggerUiRepaintsOnce() throws Exception {
+            final Class<?> uiGraphicsClass =
+                    headerPanel.getClass().getClassLoader().loadClass("com.live2d.ui.g");
+            final Class<?> glAutoDrawableClass =
+                    viewportPanel.getClass().getClassLoader().loadClass("com.jogamp.opengl.GLAutoDrawable");
             headerPanel
                     .getClass()
-                    .getDeclaredMethod("paint_exe", Graphics2D.class)
+                    .getDeclaredMethod("paint_exe", uiGraphicsClass)
                     .invoke(headerPanel, new Object[] {null});
             graphEditor
                     .getClass()
-                    .getDeclaredMethod("paint_exe", Graphics2D.class)
+                    .getDeclaredMethod("paint_exe", uiGraphicsClass)
                     .invoke(graphEditor, new Object[] {null});
-            viewportPanel.getClass().getDeclaredMethod("display").invoke(viewportPanel);
+            viewportPanel
+                    .getClass()
+                    .getDeclaredMethod("display", glAutoDrawableClass)
+                    .invoke(viewportPanel, new Object[] {null});
         }
 
         int readIntField(final Object target, final String fieldName) throws Exception {
@@ -1044,14 +1050,37 @@ final class AnimationBakingFixtureHostTest {
                     }
                 }
                 """);
+        sources.put("com/live2d/ui/g.java", """
+                package com.live2d.ui;
+                public final class g {}
+                """);
+        sources.put("com/jogamp/opengl/GLAutoDrawable.java", """
+                package com.jogamp.opengl;
+                public interface GLAutoDrawable {}
+                """);
+        sources.put("com/live2d/cubism/view/context/CEViewContext.java", """
+                package com.live2d.cubism.view.context;
+                public final class CEViewContext {}
+                """);
+        sources.put("com/live2d/cubism/doc/animation/movie/core/a.java", """
+                package com.live2d.cubism.doc.animation.movie.core;
+                public final class a {}
+                """);
+        sources.put("com/live2d/cubism/doc/animation/movie/track/F.java", """
+                package com.live2d.cubism.doc.animation.movie.track;
+                public final class F {}
+                """);
+        sources.put("kotlin/jvm/functions/Function1.java", """
+                package kotlin.jvm.functions;
+                public interface Function1<P1, R> {}
+                """);
         sources.put("com/live2d/cubism/view/palette/timeline/insidePanel/headerPanel/HeaderRowEditPanel.java", """
                 package com.live2d.cubism.view.palette.timeline.insidePanel.headerPanel;
-                import java.awt.Graphics2D;
                 public final class HeaderRowEditPanel {
                     public int paintCount;
                     public int repaintCount;
                     public double paintSink;
-                    public void paint_exe(Graphics2D g) {
+                    public void paint_exe(com.live2d.ui.g g) {
                         paintCount++;
                         double acc = paintSink;
                         for (int i = 0; i < 2000; i++) {
@@ -1066,12 +1095,11 @@ final class AnimationBakingFixtureHostTest {
                 """);
         sources.put("com/live2d/cubism/view/palette/timeline/insidePanel/graphEditor/GraphEditor.java", """
                 package com.live2d.cubism.view.palette.timeline.insidePanel.graphEditor;
-                import java.awt.Graphics2D;
                 public final class GraphEditor {
                     public int paintCount;
                     public int repaintCount;
                     public double paintSink;
-                    public void paint_exe(Graphics2D g) {
+                    public void paint_exe(com.live2d.ui.g g) {
                         paintCount++;
                         double acc = paintSink;
                         for (int i = 0; i < 2000; i++) {
@@ -1098,7 +1126,7 @@ final class AnimationBakingFixtureHostTest {
                         public c(GLJPanelWrapper wrapper) {
                             this.a = wrapper;
                         }
-                        public void display() {
+                        public void display(com.jogamp.opengl.GLAutoDrawable drawable) {
                             displayCount++;
                             double acc = renderSink;
                             for (int i = 0; i < 2000; i++) {
@@ -1113,7 +1141,12 @@ final class AnimationBakingFixtureHostTest {
                 package com.live2d.cubism.doc.animation.movie.track;
                 public final class CMvTrack_Group_Instance {
                     public int formAnimCount;
-                    public void updateTrackInstance_testImpl_forFA() {
+                    public void updateTrackInstance_testImpl_forFA(
+                            com.live2d.cubism.view.context.CEViewContext viewContext,
+                            com.live2d.cubism.doc.animation.movie.core.a core,
+                            com.live2d.cubism.doc.animation.movie.track.F trackState,
+                            kotlin.jvm.functions.Function1<?, ?> f1,
+                            kotlin.jvm.functions.Function1<?, ?> f2) {
                         formAnimCount++;
                     }
                 }
@@ -1335,7 +1368,7 @@ final class AnimationBakingFixtureHostTest {
                                 throw new CancellationException("User cancelled baking at frame " + frame);
                             }
                             if (formAnimFrame >= 0 && frame == formAnimFrame) {
-                                groupTrack.updateTrackInstance_testImpl_forFA();
+                                groupTrack.updateTrackInstance_testImpl_forFA(null, null, null, null, null);
                             }
                             for (int p = 0; p < paramCount; p++) {
                                 float pos = position[p];
@@ -1352,7 +1385,7 @@ final class AnimationBakingFixtureHostTest {
                             }
                             headerPanel.paint_exe(null);
                             graphEditor.paint_exe(null);
-                            viewportPanel.display();
+                            viewportPanel.display(null);
                         }
                     }
                 }
@@ -1474,5 +1507,19 @@ final class AnimationBakingFixtureHostTest {
             }
         }
         return Map.copyOf(classes);
+    }
+
+    private static void invokeTrackGroupUpdateForFa(final Object groupTrack) throws Exception {
+        final ClassLoader loader = groupTrack.getClass().getClassLoader();
+        final Method method = groupTrack
+                .getClass()
+                .getDeclaredMethod(
+                        "updateTrackInstance_testImpl_forFA",
+                        loader.loadClass("com.live2d.cubism.view.context.CEViewContext"),
+                        loader.loadClass("com.live2d.cubism.doc.animation.movie.core.a"),
+                        loader.loadClass("com.live2d.cubism.doc.animation.movie.track.F"),
+                        loader.loadClass("kotlin.jvm.functions.Function1"),
+                        loader.loadClass("kotlin.jvm.functions.Function1"));
+        method.invoke(groupTrack, null, null, null, null, null);
     }
 }

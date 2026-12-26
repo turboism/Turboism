@@ -21,7 +21,7 @@
     "reinit": {
       "owner": "com/live2d/cubism/doc/model/deformer/warp/CWarpDeformerForm",
       "method": "reinit",
-      "descriptor": "*",
+      "descriptor": "(Lcom/live2d/core/ICopyable;Lcom/live2d/core/a;)V",
       "scratchSlots": {
         "budget": 3,
         "safetyMargin": 0,
@@ -31,7 +31,7 @@
     "drawSelectedPoint": {
       "owner": "com/live2d/cubism/doc/model/deformer/warp/WarpDeformer_Draw",
       "method": "drawSelectedPoint",
-      "descriptor": "*",
+      "descriptor": "(Z)V",
       "scratchSlots": {
         "budget": 2,
         "safetyMargin": 0,

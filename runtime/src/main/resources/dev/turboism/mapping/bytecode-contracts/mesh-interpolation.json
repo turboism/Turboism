@@ -40,7 +40,7 @@
     "serializeExe": {
       "owner": "com/live2d/serialize/UUSerialize",
       "method": "serialize_exe",
-      "descriptor": "*",
+      "descriptor": "(Ljava/lang/Object;ZLcom/live2d/serialize/CompressOption;Lcom/live2d/graphics/CWritableImage;Ljava/util/HashMap;ZI)Lcom/live2d/serialize/XmlWriter;",
       "hostSlots": {
         "compressOption": 3,
         "xmlWriter": 8,
