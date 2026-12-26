@@ -920,15 +920,30 @@ public final class PythonHostManager implements AutoCloseable {
      */
     public void enablePlugin(final PluginSession session) throws Exception {
         Objects.requireNonNull(session, "session");
+        // Registrations created from here on belong to the enable phase and are released by
+        // disablePlugin, while init-phase registrations stay alive until the session closes.
+        session.gatewaySession().beginEnablePhase();
         final Map<String, Object> frame = new LinkedHashMap<>();
         frame.put("t", "PL_ENABLE");
         frame.put("pluginKey", session.pluginKey);
-        sendLifecycleCall(session.worker, frame);
+        boolean enabled = false;
+        try {
+            sendLifecycleCall(session.worker, frame);
+            enabled = true;
+        } finally {
+            if (!enabled) {
+                session.gatewaySession().closeEnablePhaseRegistrations();
+            }
+        }
     }
 
     /**
      * Invokes {@code disable()} on an active full-lifecycle Python plugin, or completes local
      * session teardown cleanly if the plugin's worker process has already terminated.
+     *
+     * <p>Every programmatic {@code Registration} the plugin created while enabled is released after
+     * {@code PL_DISABLE} runs, so a disabled plugin stops receiving events and stops holding host
+     * registrations before it can be enabled again.</p>
      *
      * @param session active plugin session
      * @throws Exception if Python {@code disable()} throws while the worker is alive
@@ -945,7 +960,11 @@ public final class PythonHostManager implements AutoCloseable {
         final Map<String, Object> frame = new LinkedHashMap<>();
         frame.put("t", "PL_DISABLE");
         frame.put("pluginKey", session.pluginKey);
-        sendLifecycleCall(session.worker, frame);
+        try {
+            sendLifecycleCall(session.worker, frame);
+        } finally {
+            session.gatewaySession().closeEnablePhaseRegistrations();
+        }
     }
 
     /**
