@@ -385,7 +385,7 @@ class HistoryPanelI18nTest {
     @Test
     void allDeclaredValueTokensAndSubEditorDomainsRenderCleanlyInEveryLocale() throws IOException {
         final HistoryVocabulary vocabulary = HistoryVocabulary.standard();
-        final List<String> sampleTokens = List.of(
+        final List<String> sampleTokens = new java.util.ArrayList<>(List.of(
                 HistoryVocabulary.encodeBoolean(true),
                 HistoryVocabulary.encodeBoolean(false),
                 HistoryVocabulary.encodeValueToken("PRESENT"),
@@ -423,7 +423,28 @@ class HistoryPanelI18nTest {
                         HistoryVocabulary.encodeValueToken(
                                 "ORIGINAL_SHAPE_AUTO_REFRESH", HistoryVocabulary.encodeBoolean(false)),
                         HistoryVocabulary.encodeValueToken("ORIGINAL_SHAPE_METHOD", "AUTO"),
-                        HistoryVocabulary.encodeValueToken("ORIGINAL_SHAPE_POSITIONS", "8")));
+                        HistoryVocabulary.encodeValueToken("ORIGINAL_SHAPE_POSITIONS", "8"))));
+        final List<String> domainSummaryParts = new java.util.ArrayList<>();
+        for (final HistoryVocabulary.ValueTokenEntry entry :
+                vocabulary.valueTokens().values()) {
+            if (!entry.name().startsWith("DOMAIN_")) {
+                continue;
+            }
+            sampleTokens.add(HistoryVocabulary.encodeValueToken(entry.name(), "42"));
+            sampleTokens.add(HistoryVocabulary.encodeValueToken(entry.name(), HistoryVocabulary.encodeBoolean(true)));
+            sampleTokens.add(HistoryVocabulary.encodeValueToken(
+                    entry.name(), HistoryVocabulary.encodeValueToken("ITEM_COUNT", "3")));
+            sampleTokens.add(HistoryVocabulary.encodeValueToken(
+                    entry.name(), HistoryVocabulary.encodeValueToken("ENTRY_COUNT", "2")));
+            domainSummaryParts.add(
+                    HistoryVocabulary.encodeValueToken(entry.name(), HistoryVocabulary.encodeBoolean(false)));
+        }
+        assertFalse(domainSummaryParts.isEmpty(), "expected declared DOMAIN_* value tokens");
+        for (int index = 0; index < domainSummaryParts.size(); index += 3) {
+            final int end = Math.min(index + 3, domainSummaryParts.size());
+            sampleTokens.add(
+                    HistoryVocabulary.encodeValueToken("SUMMARY_LIST", domainSummaryParts.subList(index, end)));
+        }
         final List<String> bannedTokens = List.of(
                 "@hv:",
                 "reversed(",
@@ -434,7 +455,9 @@ class HistoryPanelI18nTest {
                 "frame=",
                 "globalObjects=",
                 "sync=",
-                "allFrames");
+                "allFrames",
+                "size=",
+                "len=");
 
         for (final String id : CATALOGS.keySet()) {
             final Properties catalog = readCatalog(id);

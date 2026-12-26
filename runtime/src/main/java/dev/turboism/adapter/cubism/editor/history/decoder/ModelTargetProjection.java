@@ -125,7 +125,7 @@ public final class ModelTargetProjection {
             if (required.isEmpty() || !NativeHistoryDecoderRegistry.authorized(resolver, required)) {
                 continue;
             }
-            if (!resolver.isExactInstance(rule.classAlias(), source)) {
+            if (!rule.matches(resolver, source)) {
                 continue;
             }
             return Optional.of(projectDomainRule(resolver, source, rule));
