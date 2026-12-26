@@ -675,6 +675,14 @@ class SemanticHistoryContractParityTest {
                 "FORM_ANIMATION", "frames", HistoryChange.Operation.SET, CubismOperation.UPDATE_ANIMATION_ATTRIBUTE);
         assertMapped(
                 "TEXTURE_ATLAS", "atlasLayout", HistoryChange.Operation.SET, CubismOperation.UPDATE_MODEL_TEXTURES);
+
+        // Declarative BasicDataUndoDecoder activated operations
+        assertMapped("ART_MESH", "clippingMasks", HistoryChange.Operation.SET, CubismOperation.REPLACE_CLIP_MASKS);
+        assertMapped("ALIAS", "clippingMasks", HistoryChange.Operation.SET, CubismOperation.REPLACE_CLIP_MASKS);
+        assertMapped("PART", "useOffscreen", HistoryChange.Operation.SET, CubismOperation.UPDATE_PART_COMPOSITING);
+        assertMapped("PART", "clippingMasks", HistoryChange.Operation.SET, CubismOperation.UPDATE_PART_COMPOSITING);
+        assertMapped(
+                "PART", "enableDrawOrderGroup", HistoryChange.Operation.SET, CubismOperation.UPDATE_PART_COMPOSITING);
     }
 
     private static void assertMapped(

@@ -150,13 +150,40 @@ public final class NativeHistoryOperations {
         if (current == null || current == next) {
             return next;
         }
-        if ((current == CubismOperation.SET_ROTATION_DEFORMER_BASE_ANGLE
-                        && next == CubismOperation.REPLACE_ROTATION_DEFORMER_FORM)
-                || (current == CubismOperation.REPLACE_ROTATION_DEFORMER_FORM
-                        && next == CubismOperation.SET_ROTATION_DEFORMER_BASE_ANGLE)) {
+        if (matchesPair(
+                current,
+                next,
+                CubismOperation.SET_ROTATION_DEFORMER_BASE_ANGLE,
+                CubismOperation.REPLACE_ROTATION_DEFORMER_FORM)) {
             return CubismOperation.REPLACE_ROTATION_DEFORMER_FORM;
         }
+        if (matchesPair(
+                current,
+                next,
+                CubismOperation.SET_ROTATION_DEFORMER_BASE_ANGLE,
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES)) {
+            return CubismOperation.UPDATE_DEFORMER_PROPERTIES;
+        }
+        if (matchesPair(
+                current, next, CubismOperation.UPDATE_PART_COMPOSITING, CubismOperation.UPDATE_PART_PROPERTIES)) {
+            return CubismOperation.UPDATE_PART_PROPERTIES;
+        }
+        if (matchesPair(
+                current, next, CubismOperation.REPLACE_CLIP_MASKS, CubismOperation.UPDATE_DRAWABLE_PROPERTIES)) {
+            return CubismOperation.UPDATE_DRAWABLE_PROPERTIES;
+        }
+        if (matchesPair(current, next, CubismOperation.REPLACE_CLIP_MASKS, CubismOperation.UPDATE_ALIAS_PROPERTIES)) {
+            return CubismOperation.UPDATE_ALIAS_PROPERTIES;
+        }
         return null;
+    }
+
+    private static boolean matchesPair(
+            final CubismOperation left,
+            final CubismOperation right,
+            final CubismOperation first,
+            final CubismOperation second) {
+        return (left == first && right == second) || (left == second && right == first);
     }
 
     /**

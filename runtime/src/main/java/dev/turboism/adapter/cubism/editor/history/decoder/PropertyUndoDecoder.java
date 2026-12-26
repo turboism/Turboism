@@ -122,7 +122,32 @@ final class PropertyUndoDecoder implements NativeHistoryDecoder {
             Map.entry("duration", "duration"),
             Map.entry("editable", "editable"),
             Map.entry("mute", "mute"),
-            Map.entry("guide", "guide"));
+            Map.entry("guide", "guide"),
+            Map.entry("targetdeformer", "targetDeformer"),
+            Map.entry("lockedinhierarchy", "lockedInHierarchy"),
+            Map.entry("enabledrawordergroup", "enableDrawOrderGroup"),
+            Map.entry("defaultorder", "defaultOrder"),
+            Map.entry("sketch", "sketch"),
+            Map.entry("partseditcolor", "partsEditColor"),
+            Map.entry("bindvertexuids", "bindVertexUids"),
+            Map.entry("weights", "weights"),
+            Map.entry("editing", "editing"),
+            Map.entry("tabposoncanvas", "tabPosOnCanvas"),
+            Map.entry("baseangle", "baseAngle"),
+            Map.entry("useboneui", "useBoneUi"),
+            Map.entry("handlelengthoncanvas", "handleLengthOnCanvas"),
+            Map.entry("circleradiusoncanvas", "circleRadiusOnCanvas"),
+            Map.entry("quadtransform", "quadTransform"),
+            Map.entry("canvas", "canvas"),
+            Map.entry("marker", "marker"),
+            Map.entry("onionskinmarker", "onionSkinMarker"),
+            Map.entry("movieinfo", "movieInfo"),
+            Map.entry("loopmotioneditassist", "loopMotionEditAssist"),
+            Map.entry("startframe", "startFrame"),
+            Map.entry("textureuvdata", "textureUvData"),
+            Map.entry("fixwidthdata", "fixWidthData"),
+            Map.entry("spritedata", "spriteData"),
+            Map.entry("textureinput", "textureInput"));
 
     static Set<String> allowlistedProperties() {
         return Set.copyOf(PROPERTY_ALIASES.values());
