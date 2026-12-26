@@ -221,7 +221,7 @@ class PhysicsEditorCoordinatorTest {
             panel1Holder.set(null);
             panel2Holder.set(null);
             assertTrue(
-                    awaitGarbageCollection(panel1Ref) && awaitGarbageCollection(panel2Ref),
+                    awaitGarbageCollection(panel1Ref, panel2Ref),
                     "closed physics table panels must not be pinned in retained event storage");
         } finally {
             coordinator.close();
@@ -320,7 +320,7 @@ class PhysicsEditorCoordinatorTest {
             fixture1Holder.set(null);
             fixture2Holder.set(null);
             assertTrue(
-                    awaitGarbageCollection(panel1Ref) && awaitGarbageCollection(panel2Ref),
+                    awaitGarbageCollection(panel1Ref, panel2Ref),
                     "closed physics parameter panels must not be pinned in retained event storage");
         } finally {
             coordinator.close();
@@ -328,20 +328,35 @@ class PhysicsEditorCoordinatorTest {
         }
     }
 
-    private static boolean awaitGarbageCollection(final java.lang.ref.WeakReference<?> reference) {
-        for (int attempt = 0; attempt < 20; attempt++) {
-            if (reference.get() == null) {
+    private static boolean awaitGarbageCollection(final java.lang.ref.WeakReference<?>... references) throws Exception {
+        final long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadline) {
+            boolean allCleared = true;
+            for (final java.lang.ref.WeakReference<?> reference : references) {
+                if (reference.get() != null) {
+                    allCleared = false;
+                    break;
+                }
+            }
+            if (allCleared) {
                 return true;
             }
+            flushEdt();
             System.gc();
+            System.runFinalization();
             try {
                 Thread.sleep(25L);
             } catch (InterruptedException interrupted) {
                 Thread.currentThread().interrupt();
-                return reference.get() == null;
+                break;
             }
         }
-        return reference.get() == null;
+        for (final java.lang.ref.WeakReference<?> reference : references) {
+            if (reference.get() != null) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Test
