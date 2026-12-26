@@ -47,6 +47,8 @@ public final class TextureAtlasAutoLayoutHookContributor implements HookContribu
                         runtime.hostAccess().textureAtlasEditorUi(),
                         runtime.hostAccess().textureAtlasAlgorithms(),
                         runtime.effectiveLocale());
+        installer.configureNativeLayoutVeto(
+                runtime.hostAccess().textureAtlasLayouts().nativeLayoutVeto());
         installer.configureScaleLocks(
                 runtime.home(),
                 runtime.hostAccess().adapters().uiResources(),

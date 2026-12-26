@@ -283,7 +283,7 @@ class TestTurboismDevClassPins(unittest.TestCase):
         import generate_host_table_bindings as bindings
 
         paths = bindings.validate_all_tables(REPO_ROOT)
-        self.assertEqual(73, len(paths))
+        self.assertEqual(74, len(paths))
         rendered_by_path = bindings.render_optimization_host_name_bindings(REPO_ROOT)
         self.assertEqual(len(bindings.OPTIMIZATION_HOST_TABLE_BINDINGS), len(rendered_by_path))
         combined = "\n".join(rendered_by_path.values())

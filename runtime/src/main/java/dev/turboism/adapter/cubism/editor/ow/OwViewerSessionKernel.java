@@ -40,11 +40,21 @@ public final class OwViewerSessionKernel {
         }
     }
 
-    static String activeHostVersion() {
+    /**
+     * Returns the configured Cubism Editor host version string, or {@code null} when unset.
+     *
+     * @return configured host version, or {@code null}
+     */
+    public static String activeHostVersion() {
         return ACTIVE_HOST_VERSION.get();
     }
 
-    static ClassLoader hostClassLoader() {
+    /**
+     * Returns the configured Cubism Editor host class loader, or {@code null} when unset.
+     *
+     * @return configured host class loader, or {@code null}
+     */
+    public static ClassLoader hostClassLoader() {
         return HOST_CLASS_LOADER.get();
     }
 

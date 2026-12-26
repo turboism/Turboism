@@ -34,6 +34,49 @@ public final class HistoryLifecycleEvents {
                 Objects.requireNonNull(kind, "kind"), Objects.requireNonNull(targetPosition, "targetPosition")));
     }
 
+    /**
+     * Consults the synchronous {@link HistoryLifecycleEvent.BeforeVeto} state for one pending
+     * history entry point.
+     *
+     * <p>The consult runs on the calling thread, in the caller's order, before the history
+     * operation proceeds. A retained reason means every subscriber that already vetoed agreed the
+     * operation must not run, so the caller returns without publishing any later phase. An
+     * unbound broker, an unsupported host version or a subscriber failure all allow the host
+     * operation: a veto that cannot be delivered never blocks the host.</p>
+     *
+     * @param kind the operation that is about to run
+     * @param targetPosition the requested cursor position, empty when the operation has none
+     * @return the retained cancellation reason, or empty when the operation may proceed
+     */
+    public Optional<String> veto(final HistoryLifecycleEvent.Kind kind, final Optional<Integer> targetPosition) {
+        Objects.requireNonNull(kind, "kind");
+        Objects.requireNonNull(targetPosition, "targetPosition");
+        final RuntimeEventBroker broker = eventBroker;
+        if (broker == null) {
+            return Optional.empty();
+        }
+        try {
+            return broker.publishRuntimeCancellableScoped(HistoryLifecycleEvent.BeforeVeto.class, () -> {
+                final HistoryLifecycleEvent.BeforeVeto.Callback callback =
+                        HistoryLifecycleEvent.BeforeVeto.openCallback(kind, targetPosition);
+                return new RuntimeEventBroker.CancellableCallback() {
+                    @Override
+                    public HistoryLifecycleEvent.BeforeVeto event() {
+                        return callback.event();
+                    }
+
+                    @Override
+                    public void close() {
+                        callback.close();
+                    }
+                };
+            });
+        } catch (RuntimeException | Error failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return Optional.empty();
+        }
+    }
+
     /** Announces that one history operation moved the history state. */
     public void on(final HistoryLifecycleEvent.Kind kind, final int entryCount, final int position) {
         publish(new HistoryLifecycleEvent.On(Objects.requireNonNull(kind, "kind"), entryCount, position));

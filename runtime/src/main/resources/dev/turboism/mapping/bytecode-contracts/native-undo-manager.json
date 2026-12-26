@@ -62,6 +62,11 @@
   },
   "metadata": {
     "transformer": "NativeUndoManagerTransformer",
-    "description": "Versioned bytecode method-shape contract for NativeUndoManagerTransformer."
+    "callbackType": "java/util/function/BiPredicate",
+    "callbackMethod": "test",
+    "callbackDescriptor": "(Ljava/lang/Object;Ljava/lang/Object;)Z",
+    "callbackDecision": "true-vetoes-the-entry",
+    "vetoReturnShape": "descriptor-derived: (…)Z returns ICONST_0+IRETURN, (…)V returns RETURN",
+    "description": "Versioned bytecode method-shape contract for NativeUndoManagerTransformer: each state-mutation entry consults one loader-neutral boolean decision before the original body runs."
   }
 }

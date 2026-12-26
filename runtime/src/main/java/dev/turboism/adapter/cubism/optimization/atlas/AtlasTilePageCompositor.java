@@ -21,6 +21,7 @@ import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.ForkJoinTask;
 import java.util.concurrent.RecursiveAction;
@@ -235,6 +236,16 @@ public final class AtlasTilePageCompositor {
             final boolean edgeFill,
             final Object unwrappedProgress,
             final boolean allowParallelTiles) {
+        return bakeAtlasWritableImage(atlasClass, atlas, edgeFill, unwrappedProgress, allowParallelTiles, null);
+    }
+
+    static Object bakeAtlasWritableImage(
+            final Class<?> atlasClass,
+            final Object atlas,
+            final boolean edgeFill,
+            final Object unwrappedProgress,
+            final boolean allowParallelTiles,
+            final Set<BufferedImage> modifiedSourcesOut) {
         final AtlasHostHandles h = ATLAS_HANDLES.get(atlasClass).orElse(null);
         if (h == null || atlas == null) {
             return null;
@@ -243,7 +254,8 @@ public final class AtlasTilePageCompositor {
         if (prepared == null) {
             return null;
         }
-        return bakePreparedPage(atlasClass, h, prepared, edgeFill, unwrappedProgress, allowParallelTiles);
+        return bakePreparedPage(
+                atlasClass, h, prepared, edgeFill, unwrappedProgress, allowParallelTiles, modifiedSourcesOut);
     }
 
     /**
@@ -252,6 +264,14 @@ public final class AtlasTilePageCompositor {
      */
     public static Object bakePrewarmedWritableImage(
             final Class<?> atlasClass, final Object prewarmedPage, final boolean allowParallelTiles) {
+        return bakePrewarmedWritableImage(atlasClass, prewarmedPage, allowParallelTiles, null);
+    }
+
+    static Object bakePrewarmedWritableImage(
+            final Class<?> atlasClass,
+            final Object prewarmedPage,
+            final boolean allowParallelTiles,
+            final Set<BufferedImage> modifiedSourcesOut) {
         if (!(prewarmedPage instanceof PrewarmedPage page)) {
             return null;
         }
@@ -259,7 +279,7 @@ public final class AtlasTilePageCompositor {
         if (h == null) {
             return null;
         }
-        return bakePreparedPage(atlasClass, h, page, page.edgeFill, null, allowParallelTiles);
+        return bakePreparedPage(atlasClass, h, page, page.edgeFill, null, allowParallelTiles, modifiedSourcesOut);
     }
 
     /**
@@ -339,7 +359,8 @@ public final class AtlasTilePageCompositor {
             final PrewarmedPage page,
             final boolean edgeFill,
             final Object unwrappedProgress,
-            final boolean allowParallelTiles) {
+            final boolean allowParallelTiles,
+            final Set<BufferedImage> modifiedSourcesOut) {
         try {
             final int pageW = page.pageW;
             final int pageH = page.pageH;
@@ -362,35 +383,54 @@ public final class AtlasTilePageCompositor {
 
             final Map<BufferedImage, Boolean> edgeFilledSources = new IdentityHashMap<>();
             for (final TileWork work : tiles) {
-                if (edgeFill && !work.downscales) {
-                    edgeFilledSources.putIfAbsent(work.srcBi, Boolean.TRUE);
+                if (edgeFill) {
+                    if (!work.downscales) {
+                        edgeFilledSources.putIfAbsent(work.srcBi, Boolean.TRUE);
+                    } else if (modifiedSourcesOut != null) {
+                        modifiedSourcesOut.add(work.srcBi);
+                    }
                 }
             }
 
             // Pre-apply idempotent edge-fill once per unique source image before any parallel wave reads it.
-            prefillEdgeFillSources(h, edgeFilledSources, allowParallelTiles);
+            prefillEdgeFillSources(h, edgeFilledSources, allowParallelTiles, modifiedSourcesOut);
 
-            final List<DisjointTileWavePlanner.TileBounds> bounds = new ArrayList<>(tiles.size());
-            for (final TileWork work : tiles) {
-                bounds.add(work.bounds);
-            }
-            final List<int[]> waves = DisjointTileWavePlanner.planWaves(bounds);
             final MethodHandle bicubicHint = HINT_BICUBIC_HANDLE.get(atlasClass).orElse(null);
-
-            for (final int[] wave : waves) {
-                if (shouldParallelizeWave(allowParallelTiles, tiles, wave, edgeFill, edgeFilledSources)) {
-                    executeWaveParallel(
-                            h, targetWritable, dstBi, tiles, wave, edgeFill, edgeFilledSources, bicubicHint);
-                } else {
-                    executeWaveSerial(h, targetWritable, dstBi, tiles, wave, edgeFill, edgeFilledSources, bicubicHint);
+            if (!allowParallelTiles || inMultiPageWorker() || tiles.size() < MIN_PARALLEL_WAVE_TILES) {
+                if (!tiles.isEmpty()) {
+                    executeAllTilesSerial(
+                            h,
+                            targetWritable,
+                            dstBi,
+                            tiles,
+                            edgeFill,
+                            edgeFilledSources,
+                            bicubicHint,
+                            unwrappedProgress);
                 }
-                if (unwrappedProgress != null) {
-                    for (final int idx : wave) {
-                        final String imgName = tiles.get(idx).modelImageName;
-                        if (imgName != null) {
-                            h.progressText(unwrappedProgress, "draw " + imgName);
+            } else {
+                final List<DisjointTileWavePlanner.TileBounds> bounds = new ArrayList<>(tiles.size());
+                for (final TileWork work : tiles) {
+                    bounds.add(work.bounds);
+                }
+                final List<int[]> waves = DisjointTileWavePlanner.planWaves(bounds);
+
+                for (final int[] wave : waves) {
+                    if (shouldParallelizeWave(allowParallelTiles, tiles, wave, edgeFill, edgeFilledSources)) {
+                        executeWaveParallel(
+                                h, targetWritable, dstBi, tiles, wave, edgeFill, edgeFilledSources, bicubicHint);
+                    } else {
+                        executeWaveSerial(
+                                h, targetWritable, dstBi, tiles, wave, edgeFill, edgeFilledSources, bicubicHint);
+                    }
+                    if (unwrappedProgress != null) {
+                        for (final int idx : wave) {
+                            final String imgName = tiles.get(idx).modelImageName;
+                            if (imgName != null) {
+                                h.progressText(unwrappedProgress, "draw " + imgName);
+                            }
+                            h.progressStep(unwrappedProgress, 1);
                         }
-                        h.progressStep(unwrappedProgress, 1);
                     }
                 }
             }
@@ -515,7 +555,10 @@ public final class AtlasTilePageCompositor {
     private record ResolvedResource(Object srcWritable, BufferedImage srcBi) {}
 
     private static void prefillEdgeFillSources(
-            final AtlasHostHandles h, final Map<BufferedImage, Boolean> edgeFilledSources, final boolean allowParallel)
+            final AtlasHostHandles h,
+            final Map<BufferedImage, Boolean> edgeFilledSources,
+            final boolean allowParallel,
+            final Set<BufferedImage> modifiedSourcesOut)
             throws Throwable {
         final int sourceCount = edgeFilledSources.size();
         if (sourceCount == 0) {
@@ -524,7 +567,7 @@ public final class AtlasTilePageCompositor {
         if (!allowParallel || inMultiPageWorker() || sourceCount <= 1) {
             final boolean allowInternalParallel = allowParallel && !inMultiPageWorker();
             for (final BufferedImage srcBi : edgeFilledSources.keySet()) {
-                prefillSingleSource(h, srcBi, allowInternalParallel);
+                prefillSingleSource(h, srcBi, allowInternalParallel, modifiedSourcesOut);
             }
             return;
         }
@@ -535,7 +578,7 @@ public final class AtlasTilePageCompositor {
                 @Override
                 protected void compute() {
                     try {
-                        prefillSingleSource(h, srcBi, allowInternalParallel);
+                        prefillSingleSource(h, srcBi, allowInternalParallel, modifiedSourcesOut);
                     } catch (final Throwable t) {
                         FatalErrors.rethrowIfFatal(t);
                         rethrowUnchecked(t);
@@ -547,10 +590,21 @@ public final class AtlasTilePageCompositor {
     }
 
     private static void prefillSingleSource(
-            final AtlasHostHandles h, final BufferedImage srcBi, final boolean allowInternalParallel) throws Throwable {
+            final AtlasHostHandles h,
+            final BufferedImage srcBi,
+            final boolean allowInternalParallel,
+            final Set<BufferedImage> modifiedSourcesOut)
+            throws Throwable {
         synchronized (srcBi) {
-            if (!DirectEdgeFillOp.tryEdgeFill(srcBi, EDGE_FILL_DISTANCE, allowInternalParallel)) {
+            final DirectEdgeFillOp.EdgeFillOutcome outcome =
+                    DirectEdgeFillOp.tryEdgeFillTrackingMutation(srcBi, EDGE_FILL_DISTANCE, allowInternalParallel);
+            if (outcome == DirectEdgeFillOp.EdgeFillOutcome.UNSUPPORTED) {
                 h.invokeHostEdgeFill(srcBi, EDGE_FILL_DISTANCE);
+                if (modifiedSourcesOut != null) {
+                    modifiedSourcesOut.add(srcBi);
+                }
+            } else if (outcome == DirectEdgeFillOp.EdgeFillOutcome.MODIFIED && modifiedSourcesOut != null) {
+                modifiedSourcesOut.add(srcBi);
             }
         }
     }
@@ -587,6 +641,35 @@ public final class AtlasTilePageCompositor {
             }
         }
         return true;
+    }
+
+    private static void executeAllTilesSerial(
+            final AtlasHostHandles h,
+            final Object targetWritable,
+            final BufferedImage dstBi,
+            final List<TileWork> tiles,
+            final boolean edgeFill,
+            final Map<BufferedImage, Boolean> edgeFilledSources,
+            final MethodHandle bicubicHint,
+            final Object unwrappedProgress)
+            throws Throwable {
+        final Object uiG = h.getWritableGraphics(targetWritable);
+        final Graphics2D g2d = h.unwrapGraphics2D(uiG);
+        try {
+            h.enableBicubic(uiG);
+            for (final TileWork work : tiles) {
+                drawSingleTile(
+                        h, targetWritable, uiG, g2d, dstBi, work, edgeFill, edgeFilledSources, false, bicubicHint);
+                if (unwrappedProgress != null) {
+                    if (work.modelImageName != null) {
+                        h.progressText(unwrappedProgress, "draw " + work.modelImageName);
+                    }
+                    h.progressStep(unwrappedProgress, 1);
+                }
+            }
+        } finally {
+            h.disposeUiG(uiG);
+        }
     }
 
     private static void executeWaveSerial(

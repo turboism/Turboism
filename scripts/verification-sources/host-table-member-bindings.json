@@ -6905,6 +6905,299 @@
       "supportsSubsetAffecters": {
         "kind": "literal"
       }
+    },
+    "animation-parameter-bookmark.json": {
+      "labelHandlerClass": {
+        "kind": "class"
+      },
+      "labelSetOwnerGetter": {
+        "owner": "com/live2d/cubism/view/palette/scene/parameterBookmark/ParameterBookmarkLabelSet",
+        "memberKind": "method"
+      },
+      "labelSetLabelsGetter": {
+        "owner": "com/live2d/cubism/view/palette/scene/parameterBookmark/ParameterBookmarkLabelSet",
+        "memberKind": "method"
+      },
+      "labelSetSetupMethod": {
+        "owner": "com/live2d/cubism/view/palette/scene/parameterBookmark/ParameterBookmarkLabelSet",
+        "memberKind": "method"
+      },
+      "carrierSortedTracksGetter": {
+        "owner": "com/live2d/cubism/view/palette/scene/parameterBookmark/ParameterBookmarkLabelCarrierTrackSet",
+        "memberKind": "method"
+      },
+      "carrierTrackLabelsMethod": {
+        "owner": "com/live2d/cubism/view/palette/scene/parameterBookmark/ParameterBookmarkLabelCarrierTrackSet",
+        "memberKind": "method"
+      },
+      "carrierAllLabelsGetter": {
+        "owner": "com/live2d/cubism/view/palette/scene/parameterBookmark/ParameterBookmarkLabelCarrierTrackSet",
+        "memberKind": "method"
+      },
+      "carrierAddTrackMethod": {
+        "owner": "com/live2d/cubism/view/palette/scene/parameterBookmark/ParameterBookmarkLabelCarrierTrackSet",
+        "memberKind": "method"
+      },
+      "carrierRemoveTrackMethod": {
+        "owner": "com/live2d/cubism/view/palette/scene/parameterBookmark/ParameterBookmarkLabelCarrierTrackSet",
+        "memberKind": "method"
+      },
+      "carrierTrackChangeOrderMethod": {
+        "owner": "com/live2d/cubism/view/palette/scene/parameterBookmark/ParameterBookmarkLabelCarrierTrackSet",
+        "memberKind": "method"
+      },
+      "carrierAddLabelMethod": {
+        "owner": "com/live2d/cubism/view/palette/scene/parameterBookmark/ParameterBookmarkLabelCarrierTrackSet",
+        "memberKind": "method"
+      },
+      "carrierRemoveLabelMethod": {
+        "owner": "com/live2d/cubism/view/palette/scene/parameterBookmark/ParameterBookmarkLabelCarrierTrackSet",
+        "memberKind": "method"
+      },
+      "carrierLabelChangeOrderMethod": {
+        "owner": "com/live2d/cubism/view/palette/scene/parameterBookmark/ParameterBookmarkLabelCarrierTrackSet",
+        "memberKind": "method"
+      },
+      "labelTitleGetter": {
+        "owner": "com/live2d/cubism/view/palette/scene/parameterBookmark/adapters/CustomListKeyObject",
+        "memberKind": "method"
+      },
+      "labelTitleSetter": {
+        "owner": "com/live2d/cubism/view/palette/scene/parameterBookmark/adapters/CustomListKeyObject",
+        "memberKind": "method"
+      },
+      "labelParamIdsGetter": {
+        "owner": "com/live2d/cubism/view/palette/scene/parameterBookmark/adapters/CustomListKeyObject",
+        "memberKind": "method"
+      },
+      "labelParamIdsSetter": {
+        "owner": "com/live2d/cubism/view/palette/scene/parameterBookmark/adapters/CustomListKeyObject",
+        "memberKind": "method"
+      },
+      "labelOwnerTrackGetter": {
+        "owner": "com/live2d/cubism/view/palette/scene/parameterBookmark/adapters/CustomListKeyObject",
+        "memberKind": "method"
+      },
+      "labelOwnerTrackSetter": {
+        "owner": "com/live2d/cubism/view/palette/scene/parameterBookmark/adapters/CustomListKeyObject",
+        "memberKind": "method"
+      },
+      "labelTrackPositionGetter": {
+        "owner": "com/live2d/cubism/view/palette/scene/parameterBookmark/adapters/CustomListKeyObject",
+        "memberKind": "method"
+      },
+      "labelTrackPositionSetter": {
+        "owner": "com/live2d/cubism/view/palette/scene/parameterBookmark/adapters/CustomListKeyObject",
+        "memberKind": "method"
+      },
+      "labelCanvasPositionGetter": {
+        "owner": "com/live2d/cubism/view/palette/scene/parameterBookmark/adapters/CustomListKeyObject",
+        "memberKind": "method"
+      },
+      "labelCanvasPositionSetter": {
+        "owner": "com/live2d/cubism/view/palette/scene/parameterBookmark/adapters/CustomListKeyObject",
+        "memberKind": "method"
+      },
+      "labelViewPositionGetter": {
+        "owner": "com/live2d/cubism/view/palette/scene/parameterBookmark/adapters/CustomListKeyObject",
+        "memberKind": "method"
+      },
+      "labelViewPositionSetter": {
+        "owner": "com/live2d/cubism/view/palette/scene/parameterBookmark/adapters/CustomListKeyObject",
+        "memberKind": "method"
+      },
+      "labelWindowPositionGetter": {
+        "owner": "com/live2d/cubism/view/palette/scene/parameterBookmark/adapters/CustomListKeyObject",
+        "memberKind": "method"
+      },
+      "labelWindowPositionSetter": {
+        "owner": "com/live2d/cubism/view/palette/scene/parameterBookmark/adapters/CustomListKeyObject",
+        "memberKind": "method"
+      },
+      "labelDeepCopyMethod": {
+        "owner": "com/live2d/cubism/view/palette/scene/parameterBookmark/adapters/CustomListKeyObject",
+        "memberKind": "method"
+      },
+      "labelSameParamListMethod": {
+        "owner": "com/live2d/cubism/view/palette/scene/parameterBookmark/adapters/CustomListKeyObject",
+        "memberKind": "method"
+      },
+      "holderTrackGuidGetter": {
+        "owner": "com/live2d/cubism/view/palette/scene/parameterBookmark/adapters/IParameterBookmarkHolder",
+        "memberKind": "method"
+      },
+      "holderLabelSetGetter": {
+        "owner": "com/live2d/cubism/view/palette/scene/parameterBookmark/adapters/IParameterBookmarkHolder",
+        "memberKind": "method"
+      },
+      "holderLabelHandlerGetter": {
+        "owner": "com/live2d/cubism/view/palette/scene/parameterBookmark/adapters/IParameterBookmarkHolder",
+        "memberKind": "method"
+      },
+      "holderModelSourceGetter": {
+        "owner": "com/live2d/cubism/doc/animation/movie/track/ICubismModelCarrierTrack",
+        "memberKind": "method"
+      },
+      "modelTrackLabelSetSetter": {
+        "owner": "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Live2DModel_Source",
+        "memberKind": "method"
+      },
+      "moc3TrackLabelSetSetter": {
+        "owner": "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Moc3_Source",
+        "memberKind": "method"
+      },
+      "appControllerInstanceMethod": {
+        "owner": "com/live2d/cubism/CEAppCtrl",
+        "memberKind": "method"
+      },
+      "appControllerDocumentGetter": {
+        "owner": "com/live2d/cubism/CEAppCtrl",
+        "memberKind": "method"
+      },
+      "appControllerProjectGetter": {
+        "owner": "com/live2d/cubism/CEAppCtrl",
+        "memberKind": "method"
+      },
+      "projectChildrenGetter": {
+        "owner": "com/live2d/cubism/doc/CEProject",
+        "memberKind": "method"
+      },
+      "animationContentSceneDocsGetter": {
+        "owner": "com/live2d/cubism/doc/animation/CAnimationFileContent",
+        "memberKind": "method"
+      },
+      "sceneDocSceneSourceGetter": {
+        "owner": "com/live2d/cubism/doc/animation/CSceneDocument",
+        "memberKind": "method"
+      },
+      "sceneDocEditModeGetter": {
+        "owner": "com/live2d/cubism/doc/animation/CSceneDocument",
+        "memberKind": "method"
+      },
+      "sceneDocCompletePackGetter": {
+        "owner": "com/live2d/cubism/doc/animation/CSceneDocument",
+        "memberKind": "method"
+      },
+      "sceneDocUpdateModifiedMethod": {
+        "owner": "com/live2d/cubism/doc/animation/CSceneDocument",
+        "memberKind": "method"
+      },
+      "sceneNameGetter": {
+        "owner": "com/live2d/cubism/doc/animation/CSceneSource",
+        "memberKind": "method"
+      },
+      "sceneGuidGetter": {
+        "owner": "com/live2d/cubism/doc/animation/CSceneSource",
+        "memberKind": "method"
+      },
+      "sceneCarrierTrackSetGetter": {
+        "owner": "com/live2d/cubism/doc/animation/CSceneSource",
+        "memberKind": "method"
+      },
+      "sceneCarrierTrackSetSetter": {
+        "owner": "com/live2d/cubism/doc/animation/CSceneSource",
+        "memberKind": "method"
+      },
+      "sceneAllTracksGetter": {
+        "owner": "com/live2d/cubism/doc/animation/CSceneSource",
+        "memberKind": "method"
+      },
+      "sceneTrackSourceMethod": {
+        "owner": "com/live2d/cubism/doc/animation/CSceneSource",
+        "memberKind": "method"
+      },
+      "trackNameGetter": {
+        "owner": "com/live2d/cubism/doc/animation/movie/track/ICMvTrack_Source",
+        "memberKind": "method"
+      },
+      "trackGuidGetter": {
+        "owner": "com/live2d/cubism/doc/animation/movie/track/ICMvTrack_Source",
+        "memberKind": "method"
+      },
+      "editModeBeginMethod": {
+        "owner": "com/live2d/cubism/doc/ACEditMode",
+        "memberKind": "method"
+      },
+      "editModeEndMethod": {
+        "owner": "com/live2d/cubism/doc/ACEditMode",
+        "memberKind": "method"
+      },
+      "groupUndoAddMethod": {
+        "owner": "com/live2d/undo/GroupUndo",
+        "memberKind": "method"
+      },
+      "groupUndoUndoMethod": {
+        "owner": "com/live2d/undo/GroupUndo",
+        "memberKind": "method"
+      },
+      "simpleUndoConstructor": {
+        "owner": "com/live2d/undo/SimpleUndo",
+        "memberKind": "method"
+      },
+      "completePackUpdateMethod": {
+        "owner": "com/live2d/cubism/pack/CECompletePack",
+        "memberKind": "method"
+      },
+      "completePackRepaintMethod": {
+        "owner": "com/live2d/cubism/pack/CECompletePack",
+        "memberKind": "method"
+      },
+      "vectorConstructor": {
+        "owner": "com/live2d/graphics3d/type/GVector2",
+        "memberKind": "method"
+      },
+      "vectorXGetter": {
+        "owner": "com/live2d/graphics3d/type/GVector2",
+        "memberKind": "method"
+      },
+      "vectorYGetter": {
+        "owner": "com/live2d/graphics3d/type/GVector2",
+        "memberKind": "method"
+      },
+      "pointConstructor": {
+        "owner": "com/live2d/type/CPoint",
+        "memberKind": "method"
+      },
+      "pointXGetter": {
+        "owner": "com/live2d/type/CPoint",
+        "memberKind": "method"
+      },
+      "pointYGetter": {
+        "owner": "com/live2d/type/CPoint",
+        "memberKind": "method"
+      },
+      "pointXSetter": {
+        "owner": "com/live2d/type/CPoint",
+        "memberKind": "method"
+      },
+      "pointYSetter": {
+        "owner": "com/live2d/type/CPoint",
+        "memberKind": "method"
+      },
+      "guidStringGetter": {
+        "owner": "com/live2d/type/Guid",
+        "memberKind": "method"
+      },
+      "parameterIdConstructor": {
+        "owner": "com/live2d/cubism/doc/model/id/CParameterId",
+        "memberKind": "method"
+      },
+      "idStringGetter": {
+        "owner": "com/live2d/core/id/Id",
+        "memberKind": "method"
+      },
+      "listConstructor": {
+        "owner": "com/live2d/type/CArrayList",
+        "memberKind": "method"
+      },
+      "modelParameterListGetter": {
+        "owner": "com/live2d/cubism/doc/model/CModelSource",
+        "memberKind": "method"
+      },
+      "parameterSourceIdGetter": {
+        "owner": "com/live2d/cubism/doc/model/ACParameterControllableSource",
+        "memberKind": "method"
+      }
     }
   }
 }
