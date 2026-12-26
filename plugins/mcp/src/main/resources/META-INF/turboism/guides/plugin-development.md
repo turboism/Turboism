@@ -6,19 +6,23 @@ Read the linked official pages before you fix API details, versions, or manifest
 
 ## Official sources
 
+> **Channel note:** The Stable documentation channel (`0.70.16`) covers general and Java plugin development only and does **not** include Python SDK documentation. Full-lifecycle Python plugins and Python scripts require Turboism `0.70.17` Beta or later; use the Beta links below for Python SDK and runtime specs.
+
 | Source | Use |
 |---|---|
-| [Build a plugin overview](https://turboism.dev/docs/en/build-a-plugin/overview) | Entry page for extension paths and the first-plugin tutorial. |
-| [LLM coding context](https://turboism.dev/docs/en/build-a-plugin/llm-coding-context) | Vendor-neutral brief, project boundaries, and verification expectations. |
-| [Quick start](https://turboism.dev/docs/en/build-a-plugin/quick-start) | Standalone Java plugin template setup and minimal skeleton. |
-| [Build your first plugin](https://turboism.dev/docs/en/build-a-plugin/first-plugin) | Guided Java plugin tutorial from template to installed, tested plugin. |
-| [Python SDK & Plugins (Beta 0.70.17+)](https://turboism.dev/docs/en/beta/build-a-plugin/python-sdk) | Full-lifecycle Python plugins, dedicated CPython workers, manifest tiers, and sandbox boundaries. |
-| [Build your first Python plugin (Beta 0.70.17+)](https://turboism.dev/docs/en/beta/build-a-plugin/python-first-plugin) | Guided Python plugin tutorial from template to installed ZIP package. |
-| [Plugin interfaces](https://turboism.dev/docs/en/build-a-plugin/plugin-interfaces) | Services, actions, menus, settings, and events. |
-| [Plugin manifest and packaging](https://turboism.dev/docs/en/build-a-plugin/manifest) | Java plugin descriptor schema, permissions, resources, i18n, and packaging. |
-| [Key mechanisms](https://turboism.dev/docs/en/build-a-plugin/key-mechanisms/lifecycle-and-cleanup) | Lifecycle, cleanup, permissions, availability, threads, tasks, and load failures. |
-| [SDK API guide (Stable)](https://turboism.dev/docs/en/reference/sdk-api) | Public SDK architecture, object model, and version admission for Stable releases. |
+| [Build a plugin overview](https://turboism.dev/docs/en/build-a-plugin/overview) | Entry page for extension paths and the first-plugin tutorial (Stable). |
+| [LLM coding context](https://turboism.dev/docs/en/build-a-plugin/llm-coding-context) | Vendor-neutral brief, project boundaries, and verification expectations (Stable). |
+| [Quick start](https://turboism.dev/docs/en/build-a-plugin/quick-start) | Standalone Java plugin template setup and minimal skeleton (Stable). |
+| [Build your first plugin](https://turboism.dev/docs/en/build-a-plugin/first-plugin) | Guided Java plugin tutorial from template to installed, tested plugin (Stable). |
+| [Plugin interfaces](https://turboism.dev/docs/en/build-a-plugin/plugin-interfaces) | Services, actions, menus, settings, and events (Stable). |
+| [Plugin manifest and packaging](https://turboism.dev/docs/en/build-a-plugin/manifest) | Java plugin descriptor schema, permissions, resources, i18n, and packaging (Stable). |
+| [Key mechanisms](https://turboism.dev/docs/en/build-a-plugin/key-mechanisms/lifecycle-and-cleanup) | Lifecycle, cleanup, permissions, availability, threads, tasks, and load failures (Stable). |
+| [SDK API guide (Stable)](https://turboism.dev/docs/en/reference/sdk-api) | Public SDK architecture, object model, and version admission (Stable). |
 | [SDK API guide (Beta)](https://turboism.dev/docs/en/beta/reference/sdk-api) | Public SDK architecture, Python API floors (`0.70.17+`), and Beta additions. |
+| [Python SDK & Plugins (Beta)](https://turboism.dev/docs/en/beta/build-a-plugin/python-sdk) | Authoritative Beta Python plugin manifest schema, runtime IPC, sandbox, and script specification. |
+| [Build your first Python plugin (Beta 0.70.17+)](https://turboism.dev/docs/en/beta/build-a-plugin/python-first-plugin) | Guided Python plugin tutorial from template to installed ZIP package. |
+| [Python Local Development & Code Completion (Beta)](https://turboism.dev/docs/en/beta/build-a-plugin/local-development) | Local Python environment, wheel setup, and IDE completion guide. |
+| [Hosted Python SDK API Reference](https://turboism.dev/docs/python-sdk/index.html) | Generated `turboism` Python SDK modules, classes, and signatures. |
 | [Plugin template](https://github.com/turboism/turboism-plugin-template) | Standalone Java plugin project template. |
 | [Python plugin template](https://github.com/turboism/turboism-python-plugin-template) | Standalone Python plugin project template. |
 | [SDK source and plugin author guide](https://github.com/turboism/Turboism/tree/main/sdk) | Public SDK modules, contracts, and repository annotations. |
@@ -93,9 +97,14 @@ if parameter is not None:
         parameter.set_value(15.0)
 ```
 
-- Use `authoring_transaction(...)` for grouped writes that need one host transaction boundary.
+- Use `authoring_transaction(...)` for grouped writes that need one host transaction boundary (read-through, deferred-commit; nested blocks are rejected).
 - Keep callbacks short. Use supported immutable snapshots and shared-memory arrays for bulk numerical data.
-- Declare every SDK permission that your code uses. The runtime rejects undeclared calls.
+- Declare every SDK permission that your code uses. The runtime validates against the `PermissionIds` catalog (currently `55` canonical permissions, including `BeforeVeto` intercept permissions) and rejects undeclared calls.
+
+### 2.4 Async futures (`SdkFuture`) and host streams (`SdkInputStream`)
+
+- **`SdkFuture`**: Asynchronous SDK methods such as `bake_physics_async` (`CubismModel.bakePhysicsAsync`) and `bake_motion_sync_async` (`CubismModel.bakeMotionSyncAsync`) return an `SdkFuture` so heavy simulation runs off the Swing EDT before committing keyframes in one native Undo step (calling synchronous `bake_physics` or `bake_motion_sync` on the Swing EDT throws `IllegalStateException`). `SdkFuture` supports `done()`, `cancelled()`, `result(timeout)`, `exception(timeout)`, `cancel()`, `add_done_callback(...)`, and `await`.
+- **`SdkInputStream`**: Host `java.io.InputStream` handles are exposed through `turboism._runtime.SdkInputStream`, a chunked, lifecycle-managed proxy supporting context-manager cleanup (`with stream:`), `read(size)`, `read_all_bytes()`, `close()`, and `closed`. Always close streams via `with stream:` or `close()` to release host handles.
 
 ## 3. Write a Python plugin
 
@@ -113,39 +122,51 @@ my-python-plugin/
 ```
 
 The manifest must be UTF-8 JSON with `schemaVersion` `2` through `5`.
-Use only supported schema fields; the manifest parser rejects unknown fields (including inside `python`).
-Legacy `schemaVersion: 2` manifests remain supported: top-level `hotReload`, string shorthand in `permissions` and `authors`, and legacy `dependencies` fields (`versionRange`, `optional`) are normalized automatically into the canonical descriptor schema.
+Use only supported schema fields; `PluginDescriptorParser` validates strictly against the declared `schemaVersion` tier and rejects unknown fields (including inside `python`).
+`PythonPluginManifestReader.normalizeLegacyV2()` runs **only** when `schemaVersion == 2`. When `schemaVersion` is `3`, `4`, or `5`, legacy v2 shorthands (`hotReload`, bare string `authors`/`permissions`, and legacy `dependencies` fields `versionRange`/`optional`) are **not** normalized and are rejected at load time.
 
-| Field | Required | Type and rules |
-| :--- | :--- | :--- |
-| `format` | No | Canonical manifest format `"turboism.plugin.meta"` (admitted in schema `2`–`5`; defaults to `"turboism.plugin.meta"` when omitted). |
-| `schemaVersion` | Yes | Integer `2` through `5`. Schema `2` normalizes legacy shorthand (`hotReload`, string `permissions`/`authors`, `versionRange`/`optional`). |
-| `id` | Yes | Stable dotted plugin identifier, 1–128 characters. Use reverse-domain style, such as `dev.example.angle-tools`. |
-| `name` | Yes | Display name, 1–256 characters. |
-| `version` | Yes | Plugin version string, 1–128 characters. Use SemVer for releases. |
-| `language` | Yes | `"py"` or `"python"`. |
-| `entry` | Yes | Relative path to the entry `.py` file. Append `:Symbol` to select an entry attribute. |
-| `description` | No | Short description, up to 2048 characters. |
-| `turboismApi` | No | API range. Default is `[0.70.0,1.0.0)`. Use `[0.70.17,)` or higher for Python runtime compatibility and the minimum API that provides every member you call. |
-| `authors` | No | List of `{name, email}` objects (or string shorthand in schema `2` only). |
-| `license` | No | License text or identifier. Default is `Unspecified`. |
-| `website` | No | Project URL, up to 1024 characters. |
-| `permissions` | No | List of `{id, scope, reason}` objects (or permission ID string shorthand in schema `2` only). |
-| `capabilities` | No | Optional list of declared capability identifiers (schema `2`–`5`). |
-| `dependencies` | No | List of dependency objects (`{id, version, type, ordering, reason}`, or `{id, versionRange, optional}` in schema `2` only). |
-| `lifecycle` | No | Canonical `{hotReload}` boolean object (default `false`; required form for hot reload in schema `3`–`5` and cannot be combined with top-level `hotReload`). |
-| `hotReload` | No | Legacy top-level boolean shorthand accepted in schema `2` only (use `lifecycle.hotReload` in schema `3`–`5`). Default is `false`. |
-| `environment` | No | `{requiresCubism, ui}` object. Default is `{requiresCubism: true, ui: "swing"}`. |
-| `python` | No | Optional `{requiresPython, vendorDir}` object. `requiresPython` is a version specifier string (1–128 characters); `vendorDir` is a relative directory inside the plugin (1–512 characters; defaults to `vendor` if present). Unknown keys inside `python` are rejected. |
-| `category` | Yes (v3+) | Lowercase kebab-case token (2–32 characters), e.g. `"modeling"` or `"workflow"`. Required when `schemaVersion` is `3`, `4`, or `5`. |
-| `tags` | No | Up to 12 lowercase kebab-case tokens (2–32 characters), admitted in schema `3`–`5`. |
-| `eventExports` | No | Public cross-plugin event declarations (`{id, contractVersion, eventType}`), admitted in schema `4`–`5`. |
-| `eventImports` | No | Consumed cross-plugin event declarations (`{provider, eventId, contractVersion, eventType, required}`), admitted in schema `4`–`5`. |
-| `eventContracts` | No | Embedded public event contract artifacts (`{id, version, artifact, sha256}`), admitted in schema `5`. |
+| Field | Tier | Required | Type and rules |
+| :--- | :--- | :--- | :--- |
+| `format` | 2–5 | No | Canonical manifest format `"turboism.plugin.meta"`; defaults to `"turboism.plugin.meta"` when omitted. |
+| `schemaVersion` | 2–5 | Yes | Integer `2` through `5`. `PythonPluginManifestReader.normalizeLegacyV2()` runs **only** when `schemaVersion == 2`. |
+| `id` | 2–5 | Yes | Stable dotted plugin identifier, 1–128 characters. Use reverse-domain style, such as `dev.example.angle-tools`. |
+| `name` | 2–5 | Yes | Display name, 1–256 characters. |
+| `version` | 2–5 | Yes | Plugin version string, 1–128 characters. Use strict `MAJOR.MINOR.PATCH` SemVer for directory releases. |
+| `language` | 2–5 | Yes | `"py"` or `"python"` (canonical `"py"`; the parser also accepts `"python"`). |
+| `entry` | 2–5 | Yes | Relative path to the entry `.py` file. Append `:Symbol` to select an entry attribute. Declaring `entrypoints` in a Python manifest is rejected. |
+| `description` | 2–5 | No | Short description, up to 2048 characters. |
+| `turboismApi` | 2–5 | No | Open-ended API range preferred, such as `"[0.70.17,)"` for Python runtime compatibility or `"[0.70.19,)"` when using `0.70.19` additions. Defaults to `[0.70.0,1.0.0)` when omitted. |
+| `authors` | 2–5 | No | Canonical `{"name", "email"}` objects in schema `2`–`5`. Bare string shorthand is accepted **only** in schema `2`. |
+| `license` | 2–5 | No | License text or identifier. Default is `Unspecified`. |
+| `website` | 2–5 | No | Absolute HTTP(S) project URL, up to 1024 characters. |
+| `resources` | 2–5 | No | Normalized relative resource root prefixes ending in `/`. Defaults to `[]`. |
+| `i18n` | 2–5 | No | Optional `{"baseName", "locales"}` localization bundle descriptor. |
+| `dependencies` | 2–5 | No | Canonical `{"id", "version", "type", "ordering", "reason"}` objects in schema `2`–`5`. Legacy `{"id", "versionRange", "optional"}` shorthand is accepted **only** in schema `2`. |
+| `permissions` | 2–5 | No | Up to 64 canonical `{"id", "scope", "reason"}` objects in schema `2`–`5`. Bare string permission IDs are accepted **only** in schema `2`. |
+| `capabilities` | 2–5 | No | Optional declared capability identifiers. |
+| `environment` | 2–5 | No | `{"requiresCubism", "ui"}` object. Local runtime defaults to `{"requiresCubism": true, "ui": "swing"}`, whereas Plugin Directory preflight defaults `requiresCubism` to `false` when omitted. Declare `requiresCubism` explicitly when targeting Cubism. |
+| `lifecycle` | 2–5 | No | `{"hotReload": boolean}` (default `false`). Required form for hot reload in schema `3`–`5`; top-level `hotReload` is accepted **only** in schema `2` and cannot be combined with `lifecycle`. |
+| `python` | 2–5 | No | Optional `{"requiresPython", "vendorDir"}` object. `requiresPython` is a PEP 440 version specifier string (1–128 characters); `vendorDir` is a relative directory inside the plugin root (1–512 characters; defaults to `vendor/` if present). Unknown keys, symlinks, reparse points, absolute paths, and `..` traversal are rejected. |
+| `category` | 3–5 | Yes (v3+) | Lowercase kebab-case token (2–32 characters), e.g. `"modeling"`, `"workflow"`, `"integration"`, `"development"`. Required when `schemaVersion` is `3`, `4`, or `5`. |
+| `tags` | 3–5 | No | Up to 12 lowercase kebab-case tokens (2–32 characters). Defaults to `["python"]` when omitted. |
+| `eventExports` | 4–5 | No | Public cross-plugin event declarations `{"id", "contractVersion", "eventType"}`. For `PluginCustomEvent` envelopes, set `"eventType": "dev.turboism.sdk.event.PluginCustomEvent"`. |
+| `eventImports` | 4–5 | No | Consumed cross-plugin event declarations `{"provider", "eventId", "contractVersion", "eventType", "required"}`. |
+| `eventContracts` | 5 | No | Embedded public event contract artifacts `{"id", "version", "artifact", "sha256"}`. |
 
-- Use canonical permission IDs only. The runtime validates each ID against the public permission catalog.
+#### Schema v2 legacy shorthand vs. schema v3–v5 canonical fields
+
+`PythonPluginManifestReader.normalizeLegacyV2()` runs **only** when `schemaVersion == 2`. Do not mix v2 shorthands into schema `3`–`5`:
+
+| Legacy v2 shorthand (`schemaVersion: 2` only) | Canonical form (required in `schemaVersion` `3`–`5`) |
+| :--- | :--- |
+| `"hotReload": true` | `"lifecycle": { "hotReload": true }` |
+| `"authors": ["Your Name"]` | `"authors": [{ "name": "Your Name" }]` |
+| `"permissions": ["turboism.action.register"]` | `"permissions": [{ "id": "turboism.action.register", "scope": "application", "reason": "..." }]` |
+| `"dependencies": [{ "id": "...", "versionRange": "...", "optional": true }]` | `"dependencies": [{ "id": "...", "version": "...", "type": "optional", "ordering": "after" }]` |
+
+- Use canonical permission IDs only. The runtime validates each ID against the public `PermissionIds` catalog (`55` permissions).
 - Put `id` values in `dependencies` in the standard dotted plugin-ID form.
-- Set `hotReload: true` only when repeated `init`/`enable`/`disable`/`shutdown` cycles release every registration.
+- Set `lifecycle.hotReload: true` (or legacy `hotReload: true` in schema `2`) only when repeated `init`/`enable`/`disable`/`shutdown` cycles release every registration.
 - Keep the manifest at or below `64 KiB`.
 
 ### 3.2 Entrypoints and hooks
@@ -163,9 +184,9 @@ Legacy `schemaVersion: 2` manifests remain supported: top-level `hotReload`, str
 - Register cleanup handles in the plugin context scope or close them explicitly during `disable()`.
 - Python callbacks run off the Swing event dispatch thread. Use the SDK UI and task services for UI and long work.
 
-### 3.3 Minimal Python plugin example
+### 3.3 Minimal Python plugin examples
 
-`plugin.json`:
+`plugin.json` (schema v2 — legacy shorthand):
 
 ```json
 {
@@ -176,7 +197,7 @@ Legacy `schemaVersion: 2` manifests remain supported: top-level `hotReload`, str
   "description": "Bump the active model angle from an action.",
   "language": "py",
   "entry": "main.py:AngleToolsPlugin",
-  "turboismApi": "[0.70.17,1.0.0)",
+  "turboismApi": "[0.70.17,)",
   "authors": ["Your Name"],
   "license": "MIT",
   "permissions": [
@@ -184,6 +205,57 @@ Legacy `schemaVersion: 2` manifests remain supported: top-level `hotReload`, str
     "turboism.cubism.model.write",
     "turboism.cubism.parameter.read",
     "turboism.action.register"
+  ]
+}
+```
+
+`plugin.json` (schema v4 — canonical form for `0.70.19+`):
+
+```json
+{
+  "format": "turboism.plugin.meta",
+  "schemaVersion": 4,
+  "id": "dev.example.angle-tools",
+  "name": "Angle Tools",
+  "version": "1.0.0",
+  "description": "Bump the active model angle and exchange custom events.",
+  "category": "workflow",
+  "tags": ["python", "parameters"],
+  "language": "py",
+  "entry": "main.py:AngleToolsPlugin",
+  "turboismApi": "[0.70.19,)",
+  "authors": [{ "name": "Your Name" }],
+  "license": "MIT",
+  "lifecycle": { "hotReload": true },
+  "environment": { "requiresCubism": true, "ui": "swing" },
+  "permissions": [
+    {
+      "id": "turboism.cubism.model.read",
+      "scope": "application",
+      "reason": "Reads active model parameters."
+    },
+    {
+      "id": "turboism.cubism.model.write",
+      "scope": "application",
+      "reason": "Updates ParamAngleX."
+    },
+    {
+      "id": "turboism.cubism.parameter.read",
+      "scope": "application",
+      "reason": "Finds ParamAngleX by ID."
+    },
+    {
+      "id": "turboism.action.register",
+      "scope": "application",
+      "reason": "Registers the Bump Angle X action."
+    }
+  ],
+  "eventExports": [
+    {
+      "id": "dev.example.angle-updated",
+      "contractVersion": "1.0.0",
+      "eventType": "dev.turboism.sdk.event.PluginCustomEvent"
+    }
   ]
 }
 ```
@@ -225,6 +297,19 @@ class AngleToolsPlugin:
 - Test repeated enable/disable cycles and shutdown cleanup. The runtime logs unhandled callback exceptions.
 - Do not depend on runtime internals, host windows, reflection bridges, or another plugin's private classes.
 
+### 3.4 Cross-plugin events (`PluginCustomEvent`) and `BeforeVeto` interception
+
+- **Cross-plugin `PluginCustomEvent`**: Plugins using `schemaVersion` `4` or `5` can exchange pure-data envelopes across Java and Python plugins without sharing JVM bytecode by declaring `eventExports` on the publisher and `eventImports` on the subscriber. Decorate handlers with `@subscribe_event(PluginCustomEvent, provider_id=..., event_id=..., failure_boundary=...)` and register them with `register_event_subscribers(ctx, self)` (closing returned registrations or enrolling them in `ctx.disposable_scope()`).
+- **Payload bounds**: `PluginCustomEvent` payloads must contain only pure data (`None`, booleans, numbers, strings, `bytes`, lists, and string-keyed dicts) within strict runtime limits: maximum nesting depth `16`, maximum `256` total entries, and maximum `256 KiB` estimated payload size.
+- **Cancellable `BeforeVeto` interception**: Synchronous `BeforeVeto` events (`ProjectFileLifecycleEvent.BeforeVeto`, `EditorExitEvent.BeforeVeto`, `BackupLifecycleEvent.BeforeVeto`, and `ActionInvocationEvent.BeforeVeto`) allow plugins to veto operations via `event.cancel(reason)`. Subscribing to a `BeforeVeto` event requires the corresponding intercept permission from the `55`-entry `PermissionIds` catalog (`turboism.cubism.project.intercept`, `turboism.cubism.editor.intercept`, `turboism.cubism.backup.intercept`, or `turboism.action.invocation.intercept`; model-mutation `Before` events require `turboism.cubism.model.intercept`).
+
+### 3.5 Worker isolation and `PythonWorkerSandbox` boundaries
+
+- Every full-lifecycle Python plugin runs in its own dedicated companion CPython worker bound to the plugin's disposable lifecycle scope. Declaring `python.vendorDir` isolates third-party dependencies per plugin without network access or runtime `pip` invocations, while keeping the embedded `turboism` SDK first on `sys.path`.
+- Worker processes run under `PythonWorkerSandbox` (OS-level confinement via `sandbox-exec` on macOS, `bwrap`/Landlock with `PR_SET_NO_NEW_PRIVS` on Linux, or workspace ACLs with a Windows Job Object on Windows, layered with PEP 578 audit hooks).
+- **Writable roots (`PluginPaths`)**: Only the plugin's four materialized `PluginPaths` directories are writable: `configDir`, `dataDir`, `cacheDir`, and `stateDir` (accessed via `ctx.paths()` or atomic helpers on `ctx.storage()`).
+- **Read-only protected roots**: The plugin installation directory, `vendorDir`, and the embedded `turboism` SDK are strictly read-only even when a plugin declares `turboism.file.write`. Never write state, caches, or temporary files next to `main.py` or inside `vendor/`.
+
 ## 4. Package and install a Python plugin
 
 ### 4.1 Build the ZIP package
@@ -240,7 +325,7 @@ Compress-Archive -Path .\my-python-plugin -DestinationPath .\angle-tools.zip
 ```
 
 - Put `plugin.json` at the ZIP root or inside one top-level folder. The installer unwraps one top-level folder.
-- Keep the ZIP at or below `32 MiB`. Keep the uncompressed size at or below `128 MiB` and the entry count at or below `2048`.
+- Keep the ZIP at or below `32 MiB` compressed (`128 MiB` uncompressed, `2048` entries, `64 KiB` `plugin.json`) for local Python ZIP installs and Plugin Directory packages. Note that Plugin Directory raw chunked uploads allow up to `128 MiB` before normalization, while the desktop catalog verifier (`PluginCatalogVerifier`) enforces a recommended cap of `16 MiB` (`16777216` bytes) — keep catalog-distributed ZIPs at or below `16 MiB`.
 - Exclude `.git`, `.venv`, `__pycache__`, editor state, and build caches.
 - The ZIP must contain UTF-8 safe relative paths only. Reject traversal, absolute paths, duplicate names, and symlinks.
 - The ZIP installer validates `language`, `plugin.json`, `turboismApi`, and the entry file before install.
