@@ -833,7 +833,7 @@ final class NativeSceneBlendingBridge {
 
     private static void listAdd(final List<?> list, final Object element) {
         try {
-            List.class.getMethod("add", Object.class).invoke(list, element);
+            ReflectAccess.publicMethod(List.class, "add", Object.class).invoke(list, element);
         } catch (ReflectiveOperationException failure) {
             final Throwable cause = failure.getCause();
             if (cause instanceof RuntimeException runtime) {
@@ -845,7 +845,8 @@ final class NativeSceneBlendingBridge {
 
     private static void listAdd(final List<?> list, final int index, final Object element) {
         try {
-            List.class.getMethod("add", int.class, Object.class).invoke(list, Integer.valueOf(index), element);
+            ReflectAccess.publicMethod(List.class, "add", int.class, Object.class)
+                    .invoke(list, Integer.valueOf(index), element);
         } catch (ReflectiveOperationException failure) {
             final Throwable cause = failure.getCause();
             if (cause instanceof RuntimeException runtime) {

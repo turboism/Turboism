@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.mesh;
 
+import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import java.awt.Color;
 import java.lang.reflect.Constructor;
 
@@ -44,16 +46,13 @@ public final class MirrorAxisColors {
             new Color(MUTED_OUTLINE_DARK_RED, MUTED_OUTLINE_DARK_GREEN, MUTED_OUTLINE_DARK_BLUE);
     public static final Color LIGHT_AWT_COLOR = new Color(LIGHT_RGB, LIGHT_RGB, LIGHT_RGB);
 
-    private static final ClassValue<Constructor<?>> HOST_COLOR_CTOR = new ClassValue<>() {
-        @Override
-        protected Constructor<?> computeValue(final Class<?> type) {
-            try {
-                return type.getConstructor(int.class, int.class, int.class);
-            } catch (NoSuchMethodException failure) {
-                return null;
-            }
+    private static final ReflectCaches.PerClassCache<Constructor<?>> HOST_COLOR_CTOR = ReflectCaches.perClass(type -> {
+        try {
+            return ReflectAccess.publicConstructor(type, int.class, int.class, int.class);
+        } catch (NoSuchMethodException failure) {
+            return null;
         }
-    };
+    });
 
     private MirrorAxisColors() {}
 

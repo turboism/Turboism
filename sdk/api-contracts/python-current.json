@@ -1518,6 +1518,7 @@
         },
         "ActionInvocationEvent.BeforeVeto": {
           "bases": [
+            "Family",
             "CancellableEvent"
           ],
           "fields": {},
@@ -22548,6 +22549,654 @@
               }
             ]
           }
+        },
+        "RuntimeExportPreflightDecision": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "BLOCKED": {
+              "annotation": "RuntimeExportPreflightDecision",
+              "has_default": false,
+              "order": 1
+            },
+            "READY": {
+              "annotation": "RuntimeExportPreflightDecision",
+              "has_default": false,
+              "order": 0
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "RuntimeExportPreflightEngine": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "evaluate": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism.CubismFacade",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "cubism"
+                  },
+                  {
+                    "annotation": "RuntimeExportPreflightOptions",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "options"
+                  }
+                ],
+                "return_annotation": "RuntimeExportPreflightReport"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism.CubismFacade",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "cubism"
+                  },
+                  {
+                    "annotation": "RuntimeExportPreflightOptions",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "options"
+                  },
+                  {
+                    "annotation": "Callable[[], bool]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "cancelled"
+                  }
+                ],
+                "return_annotation": "RuntimeExportPreflightReport"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.CubismModel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model"
+                  },
+                  {
+                    "annotation": "list[_sdk_cubism_model.AnimationScene]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "scenes"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_core.CoreRuntimeInfo",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "core_runtime"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_physics.PhysicsSimulatorService",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "physics_simulator"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_expressionpose.NativeExpressionPoseService",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "expression_pose"
+                  },
+                  {
+                    "annotation": "_sdk_cubism_owhitarea.OwHitAreaService",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "ow_hit_areas"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "host_version"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "source_snapshot_id"
+                  },
+                  {
+                    "annotation": "RuntimeExportPreflightOptions",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "options"
+                  },
+                  {
+                    "annotation": "Callable[[], bool]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "cancelled"
+                  }
+                ],
+                "return_annotation": "RuntimeExportPreflightReport"
+              }
+            ]
+          }
+        },
+        "RuntimeExportPreflightIssue": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "code": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 4
+            },
+            "message": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 6
+            },
+            "object_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "object_kind": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "object_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            },
+            "related_ids": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 8
+            },
+            "severity": {
+              "annotation": "RuntimeExportPreflightSeverity",
+              "has_default": true,
+              "order": 5
+            },
+            "stage": {
+              "annotation": "RuntimeExportPreflightStage",
+              "has_default": true,
+              "order": 0
+            },
+            "suggestion": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 7
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "RuntimeExportPreflightOptions": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "DEFAULT_MAX_FINDINGS": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 15
+            },
+            "DEFAULT_MAX_TEXTURE_DIMENSION": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 17
+            },
+            "DEFAULT_MAX_TOTAL_TEXTURE_PIXELS": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 18
+            },
+            "MAX_FINDINGS_LIMIT": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 16
+            },
+            "animation_settings": {
+              "annotation": "RuntimeAnimationExportSettings | None",
+              "has_default": true,
+              "order": 7
+            },
+            "include_display_info": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 14
+            },
+            "include_expressions": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 10
+            },
+            "include_hit_areas": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 13
+            },
+            "include_physics": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 9
+            },
+            "include_pose": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 11
+            },
+            "include_user_data": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 12
+            },
+            "max_findings": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            },
+            "max_texture_dimension": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4
+            },
+            "max_total_texture_pixels": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            },
+            "moc_export_settings": {
+              "annotation": "_sdk_cubism_model.CubismMocExportSettings | None",
+              "has_default": true,
+              "order": 6
+            },
+            "run_in_memory_moc_trial": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5
+            },
+            "scene_guid": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 8
+            },
+            "stages": {
+              "annotation": "set[RuntimeExportPreflightStage] | list[RuntimeExportPreflightStage]",
+              "has_default": true,
+              "order": 1
+            },
+            "target_format": {
+              "annotation": "_sdk_cubism_model.CubismMocFormat | None",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "defaults": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "RuntimeExportPreflightOptions"
+              }
+            ],
+            "includes_stage": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "RuntimeExportPreflightStage",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "stage"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
+            "with_max_findings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "limit"
+                  }
+                ],
+                "return_annotation": "RuntimeExportPreflightOptions"
+              }
+            ],
+            "with_run_in_memory_moc_trial": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "trial"
+                  }
+                ],
+                "return_annotation": "RuntimeExportPreflightOptions"
+              }
+            ],
+            "with_stages": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "set[RuntimeExportPreflightStage] | list[RuntimeExportPreflightStage]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "selected_stages"
+                  }
+                ],
+                "return_annotation": "RuntimeExportPreflightOptions"
+              }
+            ],
+            "with_target_format": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "_sdk_cubism_model.CubismMocFormat | None",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "format"
+                  }
+                ],
+                "return_annotation": "RuntimeExportPreflightOptions"
+              }
+            ]
+          }
+        },
+        "RuntimeExportPreflightReport": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "decision": {
+              "annotation": "RuntimeExportPreflightDecision",
+              "has_default": true,
+              "order": 0
+            },
+            "error_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 6
+            },
+            "issues": {
+              "annotation": "list[RuntimeExportPreflightIssue]",
+              "has_default": true,
+              "order": 4
+            },
+            "max_findings": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 9
+            },
+            "source_snapshot_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "stages": {
+              "annotation": "list[RuntimeExportPreflightStageSummary]",
+              "has_default": true,
+              "order": 3
+            },
+            "target_format": {
+              "annotation": "_sdk_cubism_model.CubismMocFormat",
+              "has_default": true,
+              "order": 1
+            },
+            "total_issue_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5
+            },
+            "truncated": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 8
+            },
+            "warning_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 7
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "is_ready": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
+        "RuntimeExportPreflightSeverity": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ERROR": {
+              "annotation": "RuntimeExportPreflightSeverity",
+              "has_default": false,
+              "order": 0
+            },
+            "INFO": {
+              "annotation": "RuntimeExportPreflightSeverity",
+              "has_default": false,
+              "order": 2
+            },
+            "WARNING": {
+              "annotation": "RuntimeExportPreflightSeverity",
+              "has_default": false,
+              "order": 1
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "RuntimeExportPreflightStage": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "CDI3": {
+              "annotation": "RuntimeExportPreflightStage",
+              "has_default": false,
+              "order": 7
+            },
+            "EXP3": {
+              "annotation": "RuntimeExportPreflightStage",
+              "has_default": false,
+              "order": 3
+            },
+            "FADE": {
+              "annotation": "RuntimeExportPreflightStage",
+              "has_default": false,
+              "order": 6
+            },
+            "MOC3": {
+              "annotation": "RuntimeExportPreflightStage",
+              "has_default": false,
+              "order": 0
+            },
+            "MODEL3": {
+              "annotation": "RuntimeExportPreflightStage",
+              "has_default": false,
+              "order": 8
+            },
+            "MOTION3": {
+              "annotation": "RuntimeExportPreflightStage",
+              "has_default": false,
+              "order": 2
+            },
+            "PHYSICS3": {
+              "annotation": "RuntimeExportPreflightStage",
+              "has_default": false,
+              "order": 9
+            },
+            "POSE3": {
+              "annotation": "RuntimeExportPreflightStage",
+              "has_default": false,
+              "order": 4
+            },
+            "TEXTURES": {
+              "annotation": "RuntimeExportPreflightStage",
+              "has_default": false,
+              "order": 1
+            },
+            "USERDATA3": {
+              "annotation": "RuntimeExportPreflightStage",
+              "has_default": false,
+              "order": 5
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "from_id": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "value"
+                  }
+                ],
+                "return_annotation": "RuntimeExportPreflightStage"
+              }
+            ],
+            "id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "RuntimeExportPreflightStageStatus": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "BLOCKED": {
+              "annotation": "RuntimeExportPreflightStageStatus",
+              "has_default": false,
+              "order": 1
+            },
+            "PASSED": {
+              "annotation": "RuntimeExportPreflightStageStatus",
+              "has_default": false,
+              "order": 0
+            },
+            "SKIPPED": {
+              "annotation": "RuntimeExportPreflightStageStatus",
+              "has_default": false,
+              "order": 2
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "id": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "RuntimeExportPreflightStageSummary": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "error_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            },
+            "info_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4
+            },
+            "stage": {
+              "annotation": "RuntimeExportPreflightStage",
+              "has_default": true,
+              "order": 0
+            },
+            "status": {
+              "annotation": "RuntimeExportPreflightStageStatus",
+              "has_default": true,
+              "order": 1
+            },
+            "summary": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 5
+            },
+            "warning_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
         }
       },
       "constants": {
@@ -22596,6 +23245,15 @@
         "RuntimeAnimationAssetKind",
         "RuntimeAnimationExportSettings",
         "RuntimeAnimationExporter",
+        "RuntimeExportPreflightDecision",
+        "RuntimeExportPreflightEngine",
+        "RuntimeExportPreflightIssue",
+        "RuntimeExportPreflightOptions",
+        "RuntimeExportPreflightReport",
+        "RuntimeExportPreflightSeverity",
+        "RuntimeExportPreflightStage",
+        "RuntimeExportPreflightStageStatus",
+        "RuntimeExportPreflightStageSummary",
         "SdkEnum",
         "SdkException",
         "SdkObject",
@@ -25220,6 +25878,11 @@
               "annotation": "Final[str]",
               "has_default": false,
               "order": 0
+            },
+            "VALUE_TOKEN_PREFIX": {
+              "annotation": "Final[str]",
+              "has_default": false,
+              "order": 1
             }
           },
           "is_dataclass": false,
@@ -25245,6 +25908,57 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "dict[str, HistoryVocabulary.DegradationEntry]"
+              }
+            ],
+            "encode_boolean": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "value"
+                  }
+                ],
+                "return_annotation": "str"
+              }
+            ],
+            "encode_value_token": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "token_name"
+                  },
+                  {
+                    "annotation": "list[str]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "arguments"
+                  }
+                ],
+                "return_annotation": "str"
+              }
+            ],
+            "parse_value_token": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "raw"
+                  }
+                ],
+                "return_annotation": "HistoryVocabulary.ParsedValueToken | None"
               }
             ],
             "properties": [
@@ -25286,6 +26000,44 @@
                 "return_annotation": "HistoryVocabulary"
               }
             ],
+            "sub_editor_domain": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "domain_or_target_type"
+                  }
+                ],
+                "return_annotation": "HistoryVocabulary.SubEditorDomainEntry | None"
+              }
+            ],
+            "sub_editor_domain_for_target": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "target_type"
+                  }
+                ],
+                "return_annotation": "HistoryVocabulary.SubEditorDomainEntry | None"
+              }
+            ],
+            "sub_editor_domains": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "dict[str, HistoryVocabulary.SubEditorDomainEntry]"
+              }
+            ],
             "target": [
               {
                 "is_async": false,
@@ -25307,6 +26059,29 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "dict[str, HistoryVocabulary.TargetEntry]"
+              }
+            ],
+            "value_token": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "token_name"
+                  }
+                ],
+                "return_annotation": "HistoryVocabulary.ValueTokenEntry | None"
+              }
+            ],
+            "value_tokens": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "dict[str, HistoryVocabulary.ValueTokenEntry]"
               }
             ]
           }
@@ -25369,6 +26144,25 @@
           "is_dataclass": false,
           "methods": {}
         },
+        "HistoryVocabulary.ParsedValueToken": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "arguments": {
+              "annotation": "list[str]",
+              "has_default": true,
+              "order": 1
+            },
+            "entry": {
+              "annotation": "HistoryVocabulary.ValueTokenEntry",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "HistoryVocabulary.PropertyEntry": {
           "bases": [
             "SdkRecord"
@@ -25391,6 +26185,30 @@
             },
             "operations": {
               "annotation": "set[HistoryChange.Operation] | list[HistoryChange.Operation]",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "HistoryVocabulary.SubEditorDomainEntry": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "domain": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "i18n_key": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "target_types": {
+              "annotation": "set[str] | list[str]",
               "has_default": true,
               "order": 2
             }
@@ -25426,6 +26244,30 @@
           },
           "is_dataclass": true,
           "methods": {}
+        },
+        "HistoryVocabulary.ValueTokenEntry": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "arity": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "i18n_key": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
         }
       },
       "constants": {
@@ -25450,13 +26292,22 @@
         "Outcome": {
           "annotation": null
         },
+        "ParsedValueToken": {
+          "annotation": null
+        },
         "PropertyEntry": {
           "annotation": null
         },
         "State": {
           "annotation": null
         },
+        "SubEditorDomainEntry": {
+          "annotation": null
+        },
         "TargetEntry": {
+          "annotation": null
+        },
+        "ValueTokenEntry": {
           "annotation": null
         }
       },
@@ -25483,13 +26334,16 @@
         "HistoryVocabulary",
         "Operation",
         "Outcome",
+        "ParsedValueToken",
         "PropertyEntry",
         "SdkEnum",
         "SdkException",
         "SdkObject",
         "SdkRecord",
         "State",
-        "TargetEntry"
+        "SubEditorDomainEntry",
+        "TargetEntry",
+        "ValueTokenEntry"
       ],
       "functions": {}
     },
@@ -33219,6 +34073,33 @@
                 "return_annotation": "str"
               }
             ],
+            "interval_capabilities": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationIntervalCapabilities"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_frame"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_frame"
+                  }
+                ],
+                "return_annotation": "AnimationIntervalCapabilities"
+              }
+            ],
             "keyframes": [
               {
                 "is_async": false,
@@ -33637,6 +34518,270 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "AnimationBezierHandlePair": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "in_handle": {
+              "annotation": "AnimationBezierHandle",
+              "has_default": true,
+              "order": 1
+            },
+            "out_handle": {
+              "annotation": "AnimationBezierHandle",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationCurveTools": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "evaluate_scalar_segment": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_frame"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_value"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_frame"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_value"
+                  },
+                  {
+                    "annotation": "AnimationCurveType",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "curve_type"
+                  },
+                  {
+                    "annotation": "AnimationBezierHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "out_handle"
+                  },
+                  {
+                    "annotation": "AnimationBezierHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "in_handle"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frame"
+                  }
+                ],
+                "return_annotation": "float"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "AnimationKeyframe",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start"
+                  },
+                  {
+                    "annotation": "AnimationKeyframe",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "frame"
+                  }
+                ],
+                "return_annotation": "float"
+              }
+            ],
+            "frame_step_sample_count": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_frame"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_frame"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "step_frames"
+                  }
+                ],
+                "return_annotation": "int"
+              }
+            ],
+            "sample_frame_step": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_frame"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_value"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_frame"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_value"
+                  },
+                  {
+                    "annotation": "AnimationCurveType",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "curve_type"
+                  },
+                  {
+                    "annotation": "AnimationBezierHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "out_handle"
+                  },
+                  {
+                    "annotation": "AnimationBezierHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "in_handle"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "step_frames"
+                  }
+                ],
+                "return_annotation": "list[AnimationKeyframe]"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "AnimationKeyframe",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start"
+                  },
+                  {
+                    "annotation": "AnimationKeyframe",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "step_frames"
+                  }
+                ],
+                "return_annotation": "list[AnimationKeyframe]"
+              }
+            ],
+            "tidy_handles": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_frame"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_value"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_frame"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_value"
+                  },
+                  {
+                    "annotation": "AnimationBezierHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "out_handle"
+                  },
+                  {
+                    "annotation": "AnimationBezierHandle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "in_handle"
+                  }
+                ],
+                "return_annotation": "AnimationBezierHandlePair"
+              }
+            ]
+          }
+        },
         "AnimationCurveType": {
           "bases": [
             "SdkEnum"
@@ -33928,6 +35073,214 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "list[AnimationScene]"
+              }
+            ]
+          }
+        },
+        "AnimationEasingPreset": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "CIRC_IN": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 22
+            },
+            "CIRC_IN_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 24
+            },
+            "CIRC_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 23
+            },
+            "CUBIC_IN": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 4
+            },
+            "CUBIC_IN_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 6
+            },
+            "CUBIC_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 5
+            },
+            "EASE": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 0
+            },
+            "EASE_IN": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 1
+            },
+            "EASE_IN_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 3
+            },
+            "EASE_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 2
+            },
+            "EXPO_IN": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 19
+            },
+            "EXPO_IN_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 21
+            },
+            "EXPO_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 20
+            },
+            "QUAD_IN": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 10
+            },
+            "QUAD_IN_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 12
+            },
+            "QUAD_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 11
+            },
+            "QUART_IN": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 13
+            },
+            "QUART_IN_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 15
+            },
+            "QUART_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 14
+            },
+            "QUINT_IN": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 16
+            },
+            "QUINT_IN_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 18
+            },
+            "QUINT_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 17
+            },
+            "SINE_IN": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 7
+            },
+            "SINE_IN_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 9
+            },
+            "SINE_OUT": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": false,
+              "order": 8
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "family": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ],
+            "map_handles": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_frame"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_value"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_frame"
+                  },
+                  {
+                    "annotation": "float",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_value"
+                  }
+                ],
+                "return_annotation": "AnimationBezierHandlePair"
+              }
+            ],
+            "x1": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "float"
+              }
+            ],
+            "x2": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "float"
+              }
+            ],
+            "y1": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "float"
+              }
+            ],
+            "y2": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "float"
               }
             ]
           }
@@ -34331,6 +35684,119 @@
           "is_dataclass": false,
           "methods": {}
         },
+        "AnimationIntervalCapabilities": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "read_only_reason": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 4
+            },
+            "supports_easing_preset": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "supports_frame_step": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "supports_handle_tools": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3
+            },
+            "supports_interpolation": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "evaluate": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "AnimationAttributeKind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "active"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "editable"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "mutable_sequence"
+                  }
+                ],
+                "return_annotation": "AnimationIntervalCapabilities"
+              }
+            ],
+            "evaluate_interval": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "AnimationAttributeKind",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "kind"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "active"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "editable"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "mutable_sequence"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "start_frame"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "end_frame"
+                  }
+                ],
+                "return_annotation": "AnimationIntervalCapabilities"
+              }
+            ]
+          }
+        },
         "AnimationKeyframe": {
           "bases": [
             "SdkObject"
@@ -34472,6 +35938,267 @@
               }
             ]
           }
+        },
+        "AnimationKeyframeBatchOperation": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "attribute_guid": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "AnimationKeyframeBatchOperation.ApplyEasingPreset": {
+          "bases": [
+            "SdkRecord",
+            "AnimationKeyframeBatchOperation"
+          ],
+          "fields": {
+            "attribute_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "end_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            },
+            "preset": {
+              "annotation": "AnimationEasingPreset",
+              "has_default": true,
+              "order": 3
+            },
+            "start_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationKeyframeBatchOperation.ApplyFrameStep": {
+          "bases": [
+            "SdkRecord",
+            "AnimationKeyframeBatchOperation"
+          ],
+          "fields": {
+            "attribute_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "end_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            },
+            "start_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "step_frames": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationKeyframeBatchOperation.RemoveKeyframe": {
+          "bases": [
+            "SdkRecord",
+            "AnimationKeyframeBatchOperation"
+          ],
+          "fields": {
+            "attribute_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationKeyframeBatchOperation.SetBezierHandles": {
+          "bases": [
+            "SdkRecord",
+            "AnimationKeyframeBatchOperation"
+          ],
+          "fields": {
+            "attribute_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "in_handle": {
+              "annotation": "AnimationBezierHandle | None",
+              "has_default": true,
+              "order": 2
+            },
+            "out_handle": {
+              "annotation": "AnimationBezierHandle | None",
+              "has_default": true,
+              "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationKeyframeBatchOperation.SetCurveType": {
+          "bases": [
+            "SdkRecord",
+            "AnimationKeyframeBatchOperation"
+          ],
+          "fields": {
+            "attribute_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "curve_type": {
+              "annotation": "AnimationCurveType",
+              "has_default": true,
+              "order": 2
+            },
+            "frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationKeyframeBatchOperation.SetPoint": {
+          "bases": [
+            "SdkRecord",
+            "AnimationKeyframeBatchOperation"
+          ],
+          "fields": {
+            "attribute_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "x": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            },
+            "y": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationKeyframeBatchOperation.SetScalar": {
+          "bases": [
+            "SdkRecord",
+            "AnimationKeyframeBatchOperation"
+          ],
+          "fields": {
+            "attribute_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "curve_type": {
+              "annotation": "AnimationCurveType | None",
+              "has_default": true,
+              "order": 3
+            },
+            "frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "value": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationKeyframeBatchOperation.TidyHandles": {
+          "bases": [
+            "SdkRecord",
+            "AnimationKeyframeBatchOperation"
+          ],
+          "fields": {
+            "attribute_guid": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "end_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            },
+            "start_frame": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationKeyframeBatchResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "affected_attributes": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "applied_operations": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            },
+            "materialized_keyframes": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
         },
         "AnimationLipSyncEffect": {
           "bases": [
@@ -34715,7 +36442,13 @@
           "bases": [
             "SdkObject"
           ],
-          "fields": {},
+          "fields": {
+            "MAX_KEYFRAME_BATCH_OPERATIONS": {
+              "annotation": "Final[int]",
+              "has_default": false,
+              "order": 0
+            }
+          },
           "is_dataclass": false,
           "methods": {
             "activate": [
@@ -34785,6 +36518,21 @@
                   }
                 ],
                 "return_annotation": "AnimationTrack"
+              }
+            ],
+            "apply_keyframe_batch": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "list[AnimationKeyframeBatchOperation]",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "operations"
+                  }
+                ],
+                "return_annotation": "AnimationKeyframeBatchResult"
               }
             ],
             "apply_template": [
@@ -35536,6 +37284,178 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "AnimationTextStyle": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "CAP_BUTT": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 16
+            },
+            "CAP_ROUND": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 17
+            },
+            "CAP_SQUARE": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 18
+            },
+            "DEFAULT_MITER_LIMIT": {
+              "annotation": "ClassVar[float]",
+              "has_default": false,
+              "order": 22
+            },
+            "FONT_STYLE_BOLD": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 13
+            },
+            "FONT_STYLE_BOLD_ITALIC": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 15
+            },
+            "FONT_STYLE_ITALIC": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 14
+            },
+            "FONT_STYLE_PLAIN": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 12
+            },
+            "JOIN_BEVEL": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 21
+            },
+            "JOIN_MITER": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 19
+            },
+            "JOIN_ROUND": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 20
+            },
+            "cap": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 9
+            },
+            "fill_color": {
+              "annotation": "Color",
+              "has_default": true,
+              "order": 3
+            },
+            "font_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "font_size": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            },
+            "font_style": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            },
+            "join": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 10
+            },
+            "line_feed": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 6
+            },
+            "miter_limit": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 11
+            },
+            "stroke_color": {
+              "annotation": "Color",
+              "has_default": true,
+              "order": 4
+            },
+            "stroke_width": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 5
+            },
+            "text_align": {
+              "annotation": "AnimationTextStyle.TextAlignment",
+              "has_default": true,
+              "order": 8
+            },
+            "vertical_line": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 7
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "AnimationTextStyle.TextAlignment": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ALIGN_CENTER": {
+              "annotation": "AnimationTextStyle.TextAlignment",
+              "has_default": false,
+              "order": 1
+            },
+            "ALIGN_LEFT_OR_TOP": {
+              "annotation": "AnimationTextStyle.TextAlignment",
+              "has_default": false,
+              "order": 0
+            },
+            "ALIGN_RIGHT_OR_BOTTOM": {
+              "annotation": "AnimationTextStyle.TextAlignment",
+              "has_default": false,
+              "order": 2
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "from_host_code": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "host_code"
+                  }
+                ],
+                "return_annotation": "AnimationTextStyle.TextAlignment"
+              }
+            ],
+            "host_code": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ]
+          }
+        },
         "AnimationTrack": {
           "bases": [
             "SdkObject"
@@ -36023,6 +37943,21 @@
                 "return_annotation": "None"
               }
             ],
+            "set_text_style": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AnimationTextStyle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "style"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ],
             "set_time_remapped": [
               {
                 "is_async": false,
@@ -36121,6 +38056,14 @@
                 "return_annotation": "str | None"
               }
             ],
+            "text_style": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "AnimationTextStyle | None"
+              }
+            ],
             "user_data_events": [
               {
                 "is_async": false,
@@ -36208,6 +38151,25 @@
                   }
                 ],
                 "return_annotation": "AnimationTrackAssetBinding.TextAsset"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "text"
+                  },
+                  {
+                    "annotation": "AnimationTextStyle",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "style"
+                  }
+                ],
+                "return_annotation": "AnimationTrackAssetBinding.TextAsset"
               }
             ]
           }
@@ -36253,6 +38215,11 @@
             "AnimationTrackAssetBinding"
           ],
           "fields": {
+            "style": {
+              "annotation": "AnimationTextStyle | None",
+              "has_default": true,
+              "order": 1
+            },
             "text": {
               "annotation": "str",
               "has_default": true,
@@ -54569,6 +56536,12 @@
         }
       },
       "constants": {
+        "ApplyEasingPreset": {
+          "annotation": null
+        },
+        "ApplyFrameStep": {
+          "annotation": null
+        },
         "ArtMesh": {
           "annotation": null
         },
@@ -54719,6 +56692,9 @@
         "ReadScope": {
           "annotation": null
         },
+        "RemoveKeyframe": {
+          "annotation": null
+        },
         "ResolutionState": {
           "annotation": null
         },
@@ -54726,6 +56702,18 @@
           "annotation": null
         },
         "SceneSize": {
+          "annotation": null
+        },
+        "SetBezierHandles": {
+          "annotation": null
+        },
+        "SetCurveType": {
+          "annotation": null
+        },
+        "SetPoint": {
+          "annotation": null
+        },
+        "SetScalar": {
           "annotation": null
         },
         "Setting": {
@@ -54749,6 +56737,9 @@
         "SyncType": {
           "annotation": null
         },
+        "TextAlignment": {
+          "annotation": null
+        },
         "TextAsset": {
           "annotation": null
         },
@@ -54756,6 +56747,9 @@
           "annotation": null
         },
         "TextureUvData": {
+          "annotation": null
+        },
+        "TidyHandles": {
           "annotation": null
         },
         "UseCaseType": {
@@ -54779,8 +56773,11 @@
         "AnimationAttribute",
         "AnimationAttributeKind",
         "AnimationBezierHandle",
+        "AnimationBezierHandlePair",
+        "AnimationCurveTools",
         "AnimationCurveType",
         "AnimationDocument",
+        "AnimationEasingPreset",
         "AnimationEyeBlinkEffect",
         "AnimationFormAnimation",
         "AnimationFormEditEffect",
@@ -54788,7 +56785,10 @@
         "AnimationFormObjectTrack",
         "AnimationFormPoint",
         "AnimationFormScope",
+        "AnimationIntervalCapabilities",
         "AnimationKeyframe",
+        "AnimationKeyframeBatchOperation",
+        "AnimationKeyframeBatchResult",
         "AnimationLipSyncEffect",
         "AnimationResourceEntry",
         "AnimationResourceGroup",
@@ -54800,9 +56800,12 @@
         "AnimationTemplate",
         "AnimationTemplateApplyResult",
         "AnimationTemplateRow",
+        "AnimationTextStyle",
         "AnimationTrack",
         "AnimationTrackAssetBinding",
         "AnimationTrackKind",
+        "ApplyEasingPreset",
+        "ApplyFrameStep",
         "ArtMesh",
         "ArtMeshAuthoringSnapshot",
         "ArtMeshEntry",
@@ -54999,6 +57002,7 @@
         "RawLayerDetails",
         "RawTexture",
         "ReadScope",
+        "RemoveKeyframe",
         "ResolutionState",
         "Rotate3D",
         "Rotate3DBinding",
@@ -55020,6 +57024,10 @@
         "SdkException",
         "SdkObject",
         "SdkRecord",
+        "SetBezierHandles",
+        "SetCurveType",
+        "SetPoint",
+        "SetScalar",
         "Setting",
         "ShapeDetail",
         "Snapshot",
@@ -55027,6 +57035,7 @@
         "SourceKind",
         "SpriteData",
         "SyncType",
+        "TextAlignment",
         "TextAsset",
         "TextureInput",
         "TextureInputBinding",
@@ -55035,6 +57044,7 @@
         "TextureSourceQuery",
         "TextureSourcesSnapshot",
         "TextureUvData",
+        "TidyHandles",
         "TriangleSurfacePoint",
         "UseCaseType",
         "UserFileBakeRequest",
@@ -66841,6 +68851,27 @@
                 "return_annotation": "AuthoringTransactionResult"
               }
             ],
+            "execute_dry_run": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AuthoringTransactionOptions",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "options"
+                  },
+                  {
+                    "annotation": "AuthoringTransactionWork",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "work"
+                  }
+                ],
+                "return_annotation": "AuthoringTransactionResult"
+              }
+            ],
             "unavailable": [
               {
                 "is_async": false,
@@ -66881,6 +68912,27 @@
               }
             ],
             "execute": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "AuthoringTransactionOptions",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "options"
+                  },
+                  {
+                    "annotation": "AuthoringTransactionWork",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "work"
+                  }
+                ],
+                "return_annotation": "AuthoringTransactionResult"
+              }
+            ],
+            "execute_dry_run": [
               {
                 "is_async": false,
                 "kind": "method",

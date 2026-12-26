@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.editor;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.transaction.*;
 import dev.turboism.core.reflect.MethodHandleCache;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.*;
@@ -1546,7 +1547,8 @@ final class NativeBlendShapeBridge implements BlendShapeOperations {
         try {
             Class<?> pairClass =
                     Class.forName("kotlin.Pair", false, baseMap.getClass().getClassLoader());
-            return pairClass.getConstructor(Object.class, Object.class).newInstance(first, second);
+            return ReflectAccess.publicConstructor(pairClass, Object.class, Object.class)
+                    .newInstance(first, second);
         } catch (ClassNotFoundException ignored) {
             return Map.entry(first, second);
         } catch (ReflectiveOperationException failure) {

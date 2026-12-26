@@ -1266,6 +1266,10 @@
     "method": "exportUserData3Json",
     "readOnly": false
   }, {
+    "owner": "dev/turboism/sdk/cubism/export/RuntimeExportPreflightEngine",
+    "method": "evaluate",
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService",
     "method": "closeWindow",
     "readOnly": false
@@ -1435,6 +1439,18 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/history/HistoryVocabulary",
+    "method": "encodeBoolean",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/history/HistoryVocabulary",
+    "method": "encodeValueToken",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/history/HistoryVocabulary",
+    "method": "parseValueToken",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/history/HistoryVocabulary",
     "method": "properties",
     "readOnly": true
   }, {
@@ -1451,11 +1467,31 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/history/HistoryVocabulary",
+    "method": "subEditorDomain",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/history/HistoryVocabulary",
+    "method": "subEditorDomainForTarget",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/history/HistoryVocabulary",
+    "method": "subEditorDomains",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/history/HistoryVocabulary",
     "method": "target",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/history/HistoryVocabulary",
     "method": "targets",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/history/HistoryVocabulary",
+    "method": "valueToken",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/history/HistoryVocabulary",
+    "method": "valueTokens",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/hook/DeformerHooks",
@@ -1923,6 +1959,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationAttribute",
+    "method": "intervalCapabilities",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationAttribute",
     "method": "keyframes",
     "readOnly": true
   }, {
@@ -1957,6 +1997,22 @@
     "owner": "dev/turboism/sdk/cubism/model/AnimationAttribute",
     "method": "setKeyframes",
     "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
+    "method": "evaluateScalarSegment",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
+    "method": "frameStepSampleCount",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
+    "method": "sampleFrameStep",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationCurveTools",
+    "method": "tidyHandles",
+    "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationDocument",
     "method": "animationName",
@@ -2062,12 +2118,20 @@
     "method": "value",
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationKeyframeBatchOperation",
+    "method": "attributeGuid",
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
     "method": "addGroupTrack",
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
     "method": "addTrack",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
+    "method": "applyKeyframeBatch",
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationScene",
@@ -2272,6 +2336,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
     "method": "textContent",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
+    "method": "textStyle",
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/model/AnimationTrack",
@@ -5078,6 +5146,10 @@
   }, {
     "owner": "dev/turboism/sdk/cubism/transaction/AuthoringTransactionService",
     "method": "execute",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/transaction/AuthoringTransactionService",
+    "method": "executeDryRun",
     "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/transaction/AuthoringTransactionWork",

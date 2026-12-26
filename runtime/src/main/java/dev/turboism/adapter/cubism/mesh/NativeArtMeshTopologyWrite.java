@@ -4,6 +4,7 @@ import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.NO_
 import static dev.turboism.adapter.cubism.mesh.NativeMeshMirrorReflectionOps.call;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.model.NativeAutoMeshOptions;
@@ -420,17 +421,20 @@ public final class NativeArtMeshTopologyWrite {
     private static Object resolveCompletePack(final ClassLoader loader) {
         try {
             final Class<?> appCtrlClass = Class.forName(APP_CONTROLLER_CLASS, false, loader);
-            final Object instance = appCtrlClass.getMethod(APP_INSTANCE_GETTER).invoke(null);
+            final Object instance = ReflectAccess.publicMethod(appCtrlClass, APP_INSTANCE_GETTER)
+                    .invoke(null);
             if (instance == null) {
                 return null;
             }
-            return instance.getClass().getMethod(GET_COMPLETE_PACK_METHOD).invoke(instance);
+            return ReflectAccess.publicMethod(instance.getClass(), GET_COMPLETE_PACK_METHOD)
+                    .invoke(instance);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             return null;
         }
     }
 
+    // eventType.isEnum() is verified before reflective Enum.valueOf lookup.
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static Object resolveUpdatedDirectlyEvent(final Class<?> eventType) throws NoSuchMethodException {
         if (!eventType.isEnum()) {
@@ -443,7 +447,8 @@ public final class NativeArtMeshTopologyWrite {
             final Class<?> functionInterface, final ClassLoader loader, final AtomicBoolean completed)
             throws ReflectiveOperationException {
         final Class<?> unitClass = Class.forName(KOTLIN_UNIT_CLASS, false, loader);
-        final Object unitInstance = unitClass.getField(KOTLIN_UNIT_INSTANCE).get(null);
+        final Object unitInstance =
+                ReflectAccess.publicField(unitClass, KOTLIN_UNIT_INSTANCE).get(null);
         return Proxy.newProxyInstance(loader, new Class<?>[] {functionInterface}, (proxy, method, args) -> {
             if ("invoke".equals(method.getName())) {
                 completed.set(true);
@@ -459,14 +464,15 @@ public final class NativeArtMeshTopologyWrite {
     private static void applyOptions(final Object nativeSetting, final NativeAutoMeshOptions options)
             throws ReflectiveOperationException {
         final Class<?> type = nativeSetting.getClass();
-        type.getMethod(SET_OUTER_DENSITY, int.class).invoke(nativeSetting, options.outerDensity());
-        type.getMethod(SET_INNER_DENSITY, int.class).invoke(nativeSetting, options.innerDensity());
-        type.getMethod(SET_MARGIN, int.class).invoke(nativeSetting, options.margin());
-        type.getMethod(SET_INNER_MARGIN, int.class).invoke(nativeSetting, options.innerMargin());
-        type.getMethod(SET_MIN_MARGIN, int.class).invoke(nativeSetting, options.minMargin());
-        type.getMethod(SET_DENSITY_SCALE, float.class).invoke(nativeSetting, options.densityScale());
-        type.getMethod(SET_MIN_BOUNDS_PT, int.class).invoke(nativeSetting, options.minBoundsPt());
-        type.getMethod(SET_THRESHOLD_ALPHA, int.class).invoke(nativeSetting, options.thresholdAlpha());
+        ReflectAccess.publicMethod(type, SET_OUTER_DENSITY, int.class).invoke(nativeSetting, options.outerDensity());
+        ReflectAccess.publicMethod(type, SET_INNER_DENSITY, int.class).invoke(nativeSetting, options.innerDensity());
+        ReflectAccess.publicMethod(type, SET_MARGIN, int.class).invoke(nativeSetting, options.margin());
+        ReflectAccess.publicMethod(type, SET_INNER_MARGIN, int.class).invoke(nativeSetting, options.innerMargin());
+        ReflectAccess.publicMethod(type, SET_MIN_MARGIN, int.class).invoke(nativeSetting, options.minMargin());
+        ReflectAccess.publicMethod(type, SET_DENSITY_SCALE, float.class).invoke(nativeSetting, options.densityScale());
+        ReflectAccess.publicMethod(type, SET_MIN_BOUNDS_PT, int.class).invoke(nativeSetting, options.minBoundsPt());
+        ReflectAccess.publicMethod(type, SET_THRESHOLD_ALPHA, int.class)
+                .invoke(nativeSetting, options.thresholdAlpha());
     }
 
     private static void verifyAfterReplace(final Object source) throws ReflectiveOperationException {

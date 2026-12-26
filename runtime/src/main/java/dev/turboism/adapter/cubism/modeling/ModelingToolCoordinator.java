@@ -78,6 +78,7 @@ public final class ModelingToolCoordinator implements ModelingToolbarCoordinator
                         sessions = null;
                         throw new IllegalStateException("native view-change notifications are unavailable");
                     }
+                    // Verified host view-listener list is narrowed to mutable List<Object>.
                     @SuppressWarnings("unchecked")
                     final java.util.List<Object> typed = (java.util.List<Object>) list;
                     viewListeners = typed;

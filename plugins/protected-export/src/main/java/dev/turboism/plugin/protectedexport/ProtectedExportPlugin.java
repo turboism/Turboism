@@ -7,6 +7,11 @@ import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.export.ExportSettingsContributionService;
 import dev.turboism.sdk.cubism.export.ExportSettingsDecision;
 import dev.turboism.sdk.cubism.export.ProtectedExportContribution;
+import dev.turboism.sdk.cubism.export.RuntimeExportPreflightEngine;
+import dev.turboism.sdk.cubism.export.RuntimeExportPreflightIssue;
+import dev.turboism.sdk.cubism.export.RuntimeExportPreflightOptions;
+import dev.turboism.sdk.cubism.export.RuntimeExportPreflightReport;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.i18n.PluginLocalization;
@@ -37,6 +42,7 @@ import dev.turboism.sdk.ui.UserFileLifetime;
 import dev.turboism.sdk.ui.UserFileMode;
 import dev.turboism.sdk.ui.UserFileRequest;
 import dev.turboism.sdk.ui.UserFileRequestStatus;
+import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
@@ -61,25 +67,35 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
     static final String OPTION_LABEL_KEY = "protected-export.option";
     static final String UNAVAILABLE_KEY = "protected-export.unavailable";
     static final String INSPECT_WATERMARK_ACTION_ID = "protected-export.inspect-watermark";
+    static final String EXPORT_PREFLIGHT_ACTION_ID = "protected-export.preflight";
 
     private static final int MAX_INSPECT_BYTES = 128 * 1024 * 1024;
     private static final double PERCENT_SCALE = 100.0;
+    private static final int PREFLIGHT_MENU_ORDER = 155;
     private static final int INSPECT_MENU_ORDER = 160;
     private static final String TURBOISM_MENU_PREFIX = "Turboism/";
     private static final String INSPECT_REQUEST_ID = "protected-export.inspect-watermark.file";
     private static final String INSPECT_DIALOG_ID = "protected-export.inspect-watermark.result";
     private static final String INSPECT_TASK_ID_PREFIX = "protected-export.inspect-watermark.";
+    private static final String PREFLIGHT_TASK_ID_PREFIX = "protected-export.preflight.";
+    private static final Duration UI_TEARDOWN_TIMEOUT = Duration.ofSeconds(3);
     private static final List<String> INSPECT_EXTENSIONS = List.of("moc3", "png", "zip");
     private static final String CHANNEL_MOC3 = "moc3";
     private static final StoragePath LEDGER_STORAGE_PATH =
             new StoragePath(StorageRoot.DATA, ProtectedExportWatermarkInspector.LEDGER_FILE_NAME);
 
     private final AtomicLong inspectTaskSequence = new AtomicLong();
+    private final AtomicLong preflightTaskSequence = new AtomicLong();
+    private final AtomicLong preflightGeneration = new AtomicLong();
     private volatile PluginContext context;
     private volatile Registration registration;
     private volatile Registration settingsRegistration;
     private volatile Registration inspectActionRegistration;
     private volatile Registration inspectMenuRegistration;
+    private volatile Registration preflightActionRegistration;
+    private volatile Registration preflightMenuRegistration;
+    private volatile ExportPreflightWindow preflightWindow;
+    private volatile TaskHandle activePreflightTask;
     private volatile ProtectedExportSettings settings;
     private volatile boolean enabled;
     private volatile Object registrationToken;
@@ -120,6 +136,7 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
             enabled = true;
             registerHardeningSettings(activeContext);
             registerInspectAction(activeContext, callbackToken);
+            registerPreflightAction(activeContext, callbackToken);
         } catch (RuntimeException unavailable) {
             registrationToken = null;
             registration = null;
@@ -132,17 +149,37 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
 
     @Override
     public synchronized void disable() {
+        final PluginContext activeContext = context;
         final Registration activeRegistration = registration;
         final Registration activeSettings = settingsRegistration;
         final Registration activeInspect = inspectActionRegistration;
         final Registration activeInspectMenu = inspectMenuRegistration;
+        final Registration activePreflight = preflightActionRegistration;
+        final Registration activePreflightMenu = preflightMenuRegistration;
+        final ExportPreflightWindow activeWindow = preflightWindow;
+        final TaskHandle activeTask = activePreflightTask;
+        preflightGeneration.incrementAndGet();
         registrationToken = null;
         registration = null;
         settingsRegistration = null;
         inspectActionRegistration = null;
         inspectMenuRegistration = null;
+        preflightActionRegistration = null;
+        preflightMenuRegistration = null;
+        preflightWindow = null;
+        activePreflightTask = null;
         settings = null;
         enabled = false;
+        if (activeTask != null) {
+            try {
+                activeTask.cancel();
+            } catch (RuntimeException ignored) {
+                // Best-effort cancellation during teardown.
+            }
+        }
+        disposePreflightWindow(activeContext, activeWindow);
+        closeSafely(activePreflightMenu, "Protected export preflight menu teardown failed safely.");
+        closeSafely(activePreflight, "Protected export preflight action teardown failed safely.");
         closeSafely(activeInspectMenu, "Protected export watermark-inspector menu teardown failed safely.");
         closeSafely(activeInspect, "Protected export watermark-inspector action teardown failed safely.");
         closeSafely(activeSettings, "Protected export settings teardown failed safely.");
@@ -159,6 +196,10 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
             settingsRegistration = null;
             inspectActionRegistration = null;
             inspectMenuRegistration = null;
+            preflightActionRegistration = null;
+            preflightMenuRegistration = null;
+            preflightWindow = null;
+            activePreflightTask = null;
             settings = null;
             enabled = false;
             context = null;
@@ -208,6 +249,301 @@ public final class ProtectedExportPlugin implements TurboismPlugin {
         } catch (RuntimeException unavailable) {
             warnSafely(activeContext, "Protected export watermark-inspector action registration is unavailable.");
         }
+    }
+
+    private void registerPreflightAction(final PluginContext activeContext, final Object callbackToken) {
+        try {
+            final ActionRegistry actions = activeContext.actions();
+            final PluginLocalization localization = activeContext.localization();
+            if (actions == null || localization == null) {
+                return;
+            }
+            final String label = localization.text("action.export-preflight");
+            preflightActionRegistration = actions.register(
+                    EXPORT_PREFLIGHT_ACTION_ID,
+                    ActionRegistry.Action.of(
+                            EXPORT_PREFLIGHT_ACTION_ID,
+                            label,
+                            ignored -> launchExportPreflight(activeContext, callbackToken)));
+            final MenuRegistry menus = activeContext.menus();
+            if (menus != null) {
+                preflightMenuRegistration = menus.contribute(MenuRegistry.MenuContribution.of(
+                        TURBOISM_MENU_PREFIX + label, EXPORT_PREFLIGHT_ACTION_ID, PREFLIGHT_MENU_ORDER));
+            }
+        } catch (RuntimeException unavailable) {
+            warnSafely(activeContext, "Protected export preflight action registration is unavailable.");
+        }
+    }
+
+    void launchExportPreflight(final PluginContext activeContext, final Object callbackToken) {
+        if (!isInspectionActive(callbackToken)) {
+            return;
+        }
+        runOnUiThreadSafely(activeContext, () -> {
+            if (!isInspectionActive(callbackToken)) {
+                return;
+            }
+            ExportPreflightWindow window = preflightWindow;
+            if (window == null) {
+                window = ExportPreflightWindow.createOrNull(
+                        activeContext.localization(),
+                        options -> runPreflightAsync(activeContext, callbackToken, options),
+                        () -> cancelActivePreflight(activeContext, callbackToken),
+                        issue -> locatePreflightIssue(activeContext, callbackToken, issue),
+                        () -> onPreflightWindowClosed());
+                if (window == null) {
+                    warnSafely(activeContext, "Export preflight window cannot be created in headless mode.");
+                    return;
+                }
+                preflightWindow = window;
+            }
+            window.showAndFocus();
+            runPreflightAsync(activeContext, callbackToken, window.currentOptions());
+        });
+    }
+
+    void runPreflightAsync(
+            final PluginContext activeContext,
+            final Object callbackToken,
+            final RuntimeExportPreflightOptions options) {
+        if (!isInspectionActive(callbackToken)) {
+            return;
+        }
+        final PluginTaskScheduler tasks = activeContext.tasks();
+        final CubismFacade cubism = activeContext.cubism();
+        if (tasks == null || !tasks.isAvailable() || cubism == null) {
+            updatePreflightWindow(
+                    activeContext,
+                    callbackToken,
+                    window -> window.setErrorState(textOrFallback(
+                            activeContext, "preflight.error.unavailable", "Export preflight is unavailable.")));
+            return;
+        }
+        final long generation = preflightGeneration.incrementAndGet();
+        final TaskHandle previous = activePreflightTask;
+        activePreflightTask = null;
+        if (previous != null) {
+            try {
+                previous.cancel();
+            } catch (RuntimeException ignored) {
+                // Best-effort cancellation of superseded preflight run.
+            }
+        }
+
+        updatePreflightWindow(activeContext, callbackToken, window -> window.setRunningState(true));
+
+        final AtomicReference<RuntimeExportPreflightReport> reportRef = new AtomicReference<>();
+        final TaskId taskId = new TaskId(PREFLIGHT_TASK_ID_PREFIX + preflightTaskSequence.incrementAndGet());
+        final TaskSubmission submission;
+        try {
+            submission = tasks.submit(new PluginTaskRequest(
+                    taskId, PluginTaskKind.LONG_RUNNING, PluginTaskPriority.NORMAL, token -> {
+                        token.checkCanceled();
+                        if (!isInspectionActive(callbackToken) || preflightGeneration.get() != generation) {
+                            return;
+                        }
+                        final RuntimeExportPreflightReport report = RuntimeExportPreflightEngine.evaluate(
+                                cubism,
+                                options,
+                                () -> token.isCancellationRequested()
+                                        || !isInspectionActive(callbackToken)
+                                        || preflightGeneration.get() != generation);
+                        token.checkCanceled();
+                        reportRef.set(report);
+                    }));
+        } catch (RuntimeException failure) {
+            warnSafely(activeContext, "Export preflight scheduling failed: " + failure.getMessage());
+            updatePreflightWindow(
+                    activeContext,
+                    callbackToken,
+                    window -> window.setErrorState(
+                            textOrFallback(activeContext, "preflight.error.failed", "Export preflight failed.")));
+            return;
+        }
+        if (submission == null || !submission.accepted()) {
+            final TaskRejectionReason reason =
+                    submission == null ? null : submission.rejectionReason().orElse(null);
+            if (reason == TaskRejectionReason.PLUGIN_INACTIVE || !isInspectionActive(callbackToken)) {
+                return;
+            }
+            updatePreflightWindow(
+                    activeContext,
+                    callbackToken,
+                    window -> window.setErrorState(textOrFallback(
+                            activeContext, "preflight.error.rejected", "Export preflight task was rejected.")));
+            return;
+        }
+        final TaskHandle handle = submission.handle();
+        activePreflightTask = handle;
+        if (!isInspectionActive(callbackToken) || preflightGeneration.get() != generation) {
+            handle.cancel();
+            return;
+        }
+        final CompletionStage<TaskOutcome> completion = handle.completion();
+        if (completion == null) {
+            updatePreflightWindow(
+                    activeContext,
+                    callbackToken,
+                    window -> window.setErrorState(
+                            textOrFallback(activeContext, "preflight.error.failed", "Export preflight failed.")));
+            return;
+        }
+        completion.toCompletableFuture().whenComplete((outcome, failure) -> {
+            if (activePreflightTask == handle) {
+                activePreflightTask = null;
+            }
+            if (!isInspectionActive(callbackToken) || preflightGeneration.get() != generation) {
+                return;
+            }
+            if (failure != null) {
+                warnSafely(activeContext, "Export preflight failed: " + failure.getMessage());
+                updatePreflightWindow(
+                        activeContext,
+                        callbackToken,
+                        window -> window.setErrorState(
+                                textOrFallback(activeContext, "preflight.error.failed", "Export preflight failed.")));
+                return;
+            }
+            if (outcome != null && outcome.status() == TaskOutcomeStatus.CANCELED) {
+                updatePreflightWindow(activeContext, callbackToken, window -> {
+                    window.setRunningState(false);
+                    window.setStatusMessage(
+                            textOrFallback(activeContext, "preflight.status.canceled", "Preflight canceled."));
+                });
+                return;
+            }
+            final RuntimeExportPreflightReport report = reportRef.get();
+            if (outcome == null || outcome.status() != TaskOutcomeStatus.SUCCEEDED || report == null) {
+                updatePreflightWindow(
+                        activeContext,
+                        callbackToken,
+                        window -> window.setErrorState(
+                                textOrFallback(activeContext, "preflight.error.failed", "Export preflight failed.")));
+                return;
+            }
+            updatePreflightWindow(activeContext, callbackToken, window -> window.applyReport(report));
+        });
+    }
+
+    void cancelActivePreflight(final PluginContext activeContext, final Object callbackToken) {
+        preflightGeneration.incrementAndGet();
+        final TaskHandle active = activePreflightTask;
+        activePreflightTask = null;
+        if (active != null) {
+            try {
+                active.cancel();
+            } catch (RuntimeException ignored) {
+                // Best-effort cancellation.
+            }
+        }
+        updatePreflightWindow(activeContext, callbackToken, window -> {
+            window.setRunningState(false);
+            window.setStatusMessage(textOrFallback(activeContext, "preflight.status.canceled", "Preflight canceled."));
+        });
+    }
+
+    void locatePreflightIssue(
+            final PluginContext activeContext, final Object callbackToken, final RuntimeExportPreflightIssue issue) {
+        if (!isInspectionActive(callbackToken) || !ExportPreflightWindow.isLocatable(issue)) {
+            return;
+        }
+        try {
+            final CubismFacade cubism = activeContext.cubism();
+            if (cubism == null) {
+                return;
+            }
+            final CubismModel activeModel = cubism.model().active();
+            if (activeModel == null) {
+                return;
+            }
+            activeModel.drawables().select(List.of(new ArtMeshId(issue.objectId())));
+            final ExportPreflightWindow window = preflightWindow;
+            if (window != null) {
+                window.setStatusMessage(textOrFallback(activeContext, "preflight.status.located", "Located in model:")
+                        + " " + issue.objectId());
+            }
+        } catch (RuntimeException unavailable) {
+            final ExportPreflightWindow window = preflightWindow;
+            if (window != null) {
+                window.setStatusMessage(textOrFallback(
+                        activeContext, "preflight.status.locate-unavailable", "Unable to locate object in model."));
+            }
+        }
+    }
+
+    private void onPreflightWindowClosed() {
+        preflightGeneration.incrementAndGet();
+        final TaskHandle active = activePreflightTask;
+        activePreflightTask = null;
+        preflightWindow = null;
+        if (active != null) {
+            try {
+                active.cancel();
+            } catch (RuntimeException ignored) {
+                // Best-effort cancellation when window closes.
+            }
+        }
+    }
+
+    private void updatePreflightWindow(
+            final PluginContext activeContext,
+            final Object callbackToken,
+            final java.util.function.Consumer<ExportPreflightWindow> updater) {
+        runOnUiThreadSafely(activeContext, () -> {
+            if (!isInspectionActive(callbackToken)) {
+                return;
+            }
+            final ExportPreflightWindow window = preflightWindow;
+            if (window != null) {
+                updater.accept(window);
+            }
+        });
+    }
+
+    private static void runOnUiThreadSafely(final PluginContext activeContext, final Runnable work) {
+        final UiScheduler uiScheduler = activeContext == null ? null : activeContext.uiScheduler();
+        if (uiScheduler == null) {
+            work.run();
+            return;
+        }
+        try {
+            uiScheduler.runOnUiThread(work);
+        } catch (RuntimeException ignored) {
+            // Host UI scheduler teardown or fencing must not surface an unhandled async failure.
+        }
+    }
+
+    private static void disposePreflightWindow(final PluginContext activeContext, final ExportPreflightWindow window) {
+        if (window == null) {
+            return;
+        }
+        final UiScheduler uiScheduler = activeContext == null ? null : activeContext.uiScheduler();
+        if (uiScheduler == null) {
+            try {
+                window.dispose();
+            } catch (RuntimeException ignored) {
+                // Best-effort disposal.
+            }
+            return;
+        }
+        try {
+            uiScheduler.runUiTeardown(window::dispose, UI_TEARDOWN_TIMEOUT);
+        } catch (RuntimeException ignored) {
+            // Host UI scheduler teardown must not block plugin disable.
+        }
+    }
+
+    private static String textOrFallback(final PluginContext activeContext, final String key, final String fallback) {
+        final PluginLocalization loc = activeContext == null ? null : activeContext.localization();
+        if (loc == null) {
+            return fallback;
+        }
+        final String resolved = loc.text(key);
+        return resolved == null || resolved.isBlank() || resolved.equals(key) ? fallback : resolved;
+    }
+
+    ExportPreflightWindow preflightWindowForTest() {
+        return preflightWindow;
     }
 
     private void launchWatermarkInspection(final PluginContext activeContext, final Object callbackToken) {

@@ -8,6 +8,8 @@ import dev.turboism.core.descriptor.PluginDescriptorParser;
 import dev.turboism.core.plugin.PluginJarContract;
 import dev.turboism.core.version.PluginVersion;
 import dev.turboism.core.version.VersionRange;
+import dev.turboism.script.host.PythonPluginManifestReader;
+import dev.turboism.script.host.PythonPluginSpec;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import java.io.IOException;
 import java.io.InputStream;

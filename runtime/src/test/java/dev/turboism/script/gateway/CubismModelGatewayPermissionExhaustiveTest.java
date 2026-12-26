@@ -19,6 +19,7 @@ import dev.turboism.sdk.cubism.model.Aliases;
 import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationDocument;
 import dev.turboism.sdk.cubism.model.AnimationFormAnimation;
+import dev.turboism.sdk.cubism.model.AnimationKeyframeBatchOperation;
 import dev.turboism.sdk.cubism.model.AnimationResourceEntry;
 import dev.turboism.sdk.cubism.model.AnimationResourceKind;
 import dev.turboism.sdk.cubism.model.AnimationScene;
@@ -124,6 +125,7 @@ final class CubismModelGatewayPermissionExhaustiveTest {
             AnimationFormAnimation.class.getName() + "#createKeyframe",
             AnimationScene.class.getName() + "#addGroupTrack",
             AnimationScene.class.getName() + "#addTrack",
+            AnimationScene.class.getName() + "#applyKeyframeBatch",
             AnimationScene.class.getName() + "#applyTemplate",
             AnimationTrack.class.getName() + "#addChildGroup",
             AnimationTrack.class.getName() + "#addChildTrack",
@@ -1004,6 +1006,9 @@ final class CubismModelGatewayPermissionExhaustiveTest {
         }
         if (iface == AnimationTrackAssetBinding.class) {
             return new AnimationTrackAssetBinding.TextAsset("test");
+        }
+        if (iface == AnimationKeyframeBatchOperation.class) {
+            return new AnimationKeyframeBatchOperation.RemoveKeyframe("attr-1", 0);
         }
         return Proxy.newProxyInstance(iface.getClassLoader(), new Class<?>[] {iface}, (proxy, method, args) -> null);
     }

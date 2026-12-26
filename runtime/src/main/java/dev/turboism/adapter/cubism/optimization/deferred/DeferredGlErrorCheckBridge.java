@@ -4,6 +4,7 @@ import dev.turboism.adapter.cubism.optimization.DeferredGlErrorAccessors;
 import dev.turboism.adapter.cubism.optimization.DeferredGlErrorReporter;
 import dev.turboism.adapter.cubism.optimization.GlFrameLifecycleHooks;
 import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -145,7 +146,7 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
         if (installed) {
             return;
         }
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         synchronized (properties) {
             for (final String key : callbacks.keySet()) {
                 if (properties.containsKey(key)) {
@@ -346,7 +347,7 @@ public final class DeferredGlErrorCheckBridge implements AutoCloseable {
         deferredContext = null;
         deferredThrowSite = false;
         deferredReports.clear();
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         synchronized (properties) {
             callbacks.forEach((key, value) -> {
                 if (properties.get(key) == value) {

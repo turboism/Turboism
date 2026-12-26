@@ -9,6 +9,7 @@ import static org.objectweb.asm.Opcodes.NEW;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.SingleTargetPatchTracker;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -22,6 +23,9 @@ import org.objectweb.asm.MethodVisitor;
  * open and export cloning.</p>
  */
 final class SaxBuilderFastPatcher {
+
+    private static final String CONTRACT_ID = "modelopen-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final String UTIL_PACKAGE_PREFIX = "com/live2d/util/";
     private static final int MAX_SIMPLE_NAME_LENGTH = 3;

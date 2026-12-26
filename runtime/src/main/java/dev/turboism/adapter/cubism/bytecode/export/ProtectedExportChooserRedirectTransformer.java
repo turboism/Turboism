@@ -4,6 +4,7 @@ import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.profile.CubismExportHostProfile;
 import dev.turboism.internal.Requirements;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import java.util.Objects;
@@ -42,6 +43,8 @@ public final class ProtectedExportChooserRedirectTransformer implements ClassFil
 
     /** Reviewed bytecode contract covering the Export Settings and Protected Export transformers. */
     public static final String CONTRACT_ID = "protected-export-ingress";
+
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     private static final String FUNCTION2_DESC = "Lkotlin/jvm/functions/Function2;";
 

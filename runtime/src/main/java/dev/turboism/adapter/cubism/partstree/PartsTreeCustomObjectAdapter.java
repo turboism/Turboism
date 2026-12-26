@@ -157,12 +157,13 @@ final class PartsTreeCustomObjectAdapter {
         this.partSourceClass = HostHandles.load(loader, PART_SOURCE_CLASS);
         this.controllableSourceClass = HostHandles.load(loader, CONTROLLABLE_SOURCE_CLASS);
         final Class<?> partGuidClass = HostHandles.load(loader, PART_GUID_CLASS);
-        this.partGuidUuidCtor = partGuidClass.getConstructor(UUID.class);
+        this.partGuidUuidCtor = ReflectAccess.publicConstructor(partGuidClass, UUID.class);
         Class<?> resolvedVisualMeta = null;
         Constructor<?> resolvedVisualMetaCtor = null;
         try {
             resolvedVisualMeta = HostHandles.load(loader, profile.partsVisualMetaClass());
-            resolvedVisualMetaCtor = resolvedVisualMeta.getConstructor(controllableSourceClass, cModelClass);
+            resolvedVisualMetaCtor =
+                    ReflectAccess.publicConstructor(resolvedVisualMeta, controllableSourceClass, cModelClass);
         } catch (final ReflectiveOperationException ignored) {
             // Optional metadata helper present only on Cubism 5.3+.
         }
@@ -175,7 +176,7 @@ final class PartsTreeCustomObjectAdapter {
         final Class<?> guidClass = HostHandles.load(loader, GUID_CLASS);
         final Class<?> partIdClass = HostHandles.load(loader, PART_ID_CLASS);
 
-        appCtrlInstance = HostHandles.unreflect(appCtrlClass.getMethod("access$get_instance$cp"))
+        appCtrlInstance = HostHandles.unreflect(ReflectAccess.publicMethod(appCtrlClass, "access$get_instance$cp"))
                 .asType(MethodType.methodType(Object.class));
         appCtrlGetCompletePack = HostHandles.virtual(
                 appCtrlClass,
@@ -189,15 +190,15 @@ final class PartsTreeCustomObjectAdapter {
         panelGetSearchField = unreflectOptionalByReturn(panelClass, textFieldClass);
         searchFieldGetText = HostHandles.virtual(
                 textFieldClass, "getText", "()Ljava/lang/String;", MethodType.methodType(String.class, Object.class));
-        modelSourceGetGuid = HostHandles.unreflect(modelSourceClass.getMethod("getGuid"))
+        modelSourceGetGuid = HostHandles.unreflect(ReflectAccess.publicMethod(modelSourceClass, "getGuid"))
                 .asType(MethodType.methodType(Object.class, Object.class));
-        modelSourceGetRootPart = HostHandles.unreflect(modelSourceClass.getMethod("getRootPart"))
+        modelSourceGetRootPart = HostHandles.unreflect(ReflectAccess.publicMethod(modelSourceClass, "getRootPart"))
                 .asType(MethodType.methodType(Object.class, Object.class));
-        controllableGetGuid = HostHandles.unreflect(controllableSourceClass.getMethod("getGuid"))
+        controllableGetGuid = HostHandles.unreflect(ReflectAccess.publicMethod(controllableSourceClass, "getGuid"))
                 .asType(MethodType.methodType(Object.class, Object.class));
         guidGetUuidString = HostHandles.virtual(
                 guidClass, "getUuidString", "()Ljava/lang/String;", MethodType.methodType(String.class, Object.class));
-        partGetId = HostHandles.unreflect(partSourceClass.getMethod("getId"))
+        partGetId = HostHandles.unreflect(ReflectAccess.publicMethod(partSourceClass, "getId"))
                 .asType(MethodType.methodType(Object.class, Object.class));
         partIdGetString = HostHandles.virtual(
                 partIdClass, "getIdString", "()Ljava/lang/String;", MethodType.methodType(String.class, Object.class));
@@ -1273,7 +1274,7 @@ final class PartsTreeCustomObjectAdapter {
 
     private static MethodHandle unreflectNoArg(final Class<?> owner, final String name, final Class<?> expectedReturn)
             throws ReflectiveOperationException {
-        final Method method = owner.getMethod(name);
+        final Method method = ReflectAccess.publicMethod(owner, name);
         return HostHandles.unreflect(method).asType(MethodType.methodType(expectedReturn, Object.class));
     }
 }

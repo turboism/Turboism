@@ -2,6 +2,8 @@ package dev.turboism.adapter.cubism.optimization.memory;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.Component;
 import java.awt.Toolkit;
@@ -60,12 +62,10 @@ final class LifecycleCleanupHelper {
     private final HostHandles.HostField inspectorMapField;
     private final MethodHandle inspectorSetValues;
     private final Class<?> editModeInterface;
-    private final ClassValue<Optional<MethodHandle>> ciSetEditModeCache = new ClassValue<>() {
-        @Override
-        protected Optional<MethodHandle> computeValue(final Class<?> type) {
-            return resolveSetEditMode(type);
-        }
-    };
+    private final ReflectCaches.PerClassCache<Optional<MethodHandle>> ciSetEditModeCache =
+            ReflectCaches.perClass(type -> {
+                return resolveSetEditMode(type);
+            });
 
     // ParameterGroupRowWidget handles
     private final HostHandles.HostField rowWidgetMainWidgetField;
@@ -141,7 +141,7 @@ final class LifecycleCleanupHelper {
         for (final MemoryLeakMitigationTarget.StaticHolderSpec spec : target.staticHolders()) {
             try {
                 final Class<?> holderCls = HostHandles.load(loader, spec.owner());
-                final Field f = holderCls.getDeclaredField(spec.field());
+                final Field f = ReflectAccess.declaredField(holderCls, spec.field());
                 final Class<?> expectedType = spec.sceneSource() ? sceneSourceClass : modelSourceClass;
                 if (expectedType.isAssignableFrom(f.getType())) {
                     resolvedHolders.add(
@@ -187,6 +187,7 @@ final class LifecycleCleanupHelper {
         try {
             final int configuredLimit = ((Number) undoLimitField.get(undoManager)).intValue();
             final int limit = configuredLimit > 0 ? configuredLimit : DEFAULT_UNDO_LIMIT_FALLBACK;
+            // Verified host undo-manager field stores List<Object>.
             @SuppressWarnings("unchecked")
             final List<Object> undoList = (List<Object>) undoListField.get(undoManager);
             final int currentPos = ((Number) undoPosField.get(undoManager)).intValue();

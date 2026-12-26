@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.composite;
 
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.Color;
 import java.awt.Component;
@@ -83,7 +84,7 @@ public final class CanvasCompositeElisionBridge implements AutoCloseable {
      */
     public synchronized void install(final boolean production) {
         if (active.get()) throw new IllegalStateException("canvas composite elision already installed");
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         synchronized (properties) {
             if (properties.containsKey(PAINT_PROPERTY)
                     || properties.containsKey(FILL_PROPERTY)
