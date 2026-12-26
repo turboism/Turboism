@@ -218,6 +218,18 @@ public final class PerformanceProbeReportWriter {
         section.put("hostObservedMs", timeline.hostObservedMs());
         section.put("loadingWindowClosedMs", timeline.loadingWindowClosedMs());
         section.put("complete", timeline.isComplete());
+        if (!timeline.hookPhases().isEmpty()) {
+            final Map<String, Object> phases = new LinkedHashMap<>();
+            timeline.hookPhases().forEach((phase, metrics) -> {
+                final Map<String, Object> item = new LinkedHashMap<>();
+                item.put("elapsedMs", metrics.elapsedMs());
+                item.put("loadedCaptures", metrics.loadedCaptures());
+                item.put("loadedCaptureMs", metrics.loadedCaptureMs());
+                item.put("batchRetransforms", metrics.batchRetransforms());
+                phases.put(phase, item);
+            });
+            section.put("hookPhases", phases);
+        }
         return section;
     }
 

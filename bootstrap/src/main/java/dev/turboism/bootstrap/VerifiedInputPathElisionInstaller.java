@@ -10,6 +10,8 @@ import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -142,18 +144,55 @@ final class VerifiedInputPathElisionInstaller implements AutoCloseable {
                 context, CANDIDATES, InputPathElisionTarget::forReviewedVersion);
     }
 
+    /**
+     * Declares the widget and cursor classes verified during installation so the phase pass can
+     * pre-capture their loaded bytes in a single batch.
+     */
+    static Collection<Class<?>> precaptureTargets(final HookEnvironment environment) {
+        final InstallContext context = InstallContext.of(environment);
+        final boolean validation = NativeOptimizationPolicy.validationMode(InputPathElisionTransformer.ENABLE_PROPERTY);
+        final Admission admission = validation ? VALIDATION_ADMISSION : ADMISSION;
+        if (!VerifiedInstall.admits(admission, context.policy(), true, context.jvmFeature(), () -> true)
+                || resolve(context).isEmpty()) {
+            return List.of();
+        }
+        final List<Class<?>> targets = new ArrayList<>(2);
+        VerifiedHookInstallerSupport.addPrecaptureClass(
+                targets,
+                context.instrumentation(),
+                VerifiedHookInstallerSupport.loadClassForPrecapture(
+                        context.hostLoader(), InputPathElisionTarget.OWNER));
+        VerifiedHookInstallerSupport.addPrecaptureClass(
+                targets,
+                context.instrumentation(),
+                VerifiedHookInstallerSupport.loadClassForPrecapture(
+                        context.hostLoader(), InputPathElisionTarget.CURSOR_OWNER));
+        return targets;
+    }
+
     private static List<WeaveTarget> targets(final InputPathElisionTarget target, final WeaveSource source)
             throws Exception {
         final Class<?> entry = source.load(InputPathElisionTarget.OWNER);
+        final Class<?> cursor = source.load(InputPathElisionTarget.CURSOR_OWNER);
         final InputPathElisionTransformer transformer =
                 new InputPathElisionTransformer(source.loader(), source.artifact(), source.referenceBytes(entry));
+        final Map<Class<?>, byte[]> observed = VerifiedHookInstallerSupport.captureLoadedBytes(
+                source.instrumentation(),
+                List.of(entry, cursor),
+                "input path elision class unmodifiable",
+                "input path elision dependency inspection absent",
+                null);
         verify(
                 source,
+                entry,
+                observed.get(entry),
                 InputPathElisionTarget.OWNER,
                 InputPathElisionTarget.COMPONENT_METHOD,
                 InputPathElisionTarget.COMPONENT_DESCRIPTOR);
         verify(
                 source,
+                cursor,
+                observed.get(cursor),
                 InputPathElisionTarget.CURSOR_OWNER,
                 InputPathElisionTarget.CURSOR_ACCESSOR,
                 InputPathElisionTarget.CURSOR_ACCESSOR_DESCRIPTOR);
@@ -162,14 +201,16 @@ final class VerifiedInputPathElisionInstaller implements AutoCloseable {
     }
 
     private static void verify(
-            final WeaveSource source, final String owner, final String method, final String descriptor)
+            final WeaveSource source,
+            final Class<?> type,
+            final byte[] actual,
+            final String owner,
+            final String method,
+            final String descriptor)
             throws Exception {
-        final Class<?> type = source.load(owner);
-        final byte[] actual = VerifiedHookInstallerSupport.captureLoadedBytes(
-                source.instrumentation(),
-                type,
-                "input path elision class unmodifiable: " + type.getName(),
-                "input path elision dependency inspection absent: " + type.getName());
+        if (actual == null) {
+            throw new IllegalStateException("input path elision dependency inspection absent: " + type.getName());
+        }
         final List<String> expected = ReviewedMethodShape.read(source.referenceBytes(type), owner, method, descriptor);
         if (expected == null || !expected.equals(ReviewedMethodShape.read(actual, owner, method, descriptor))) {
             throw new IllegalStateException("input path elision dependency body mismatch: " + owner + "." + method);

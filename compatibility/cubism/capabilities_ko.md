@@ -79,10 +79,20 @@
 
 | API | 종류 | 버전 |
 |---|---|---|
+| `dev.turboism.sdk.cubism.CubismFacade#externalAppLink()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.command.EditorCreateYureRequest#EditorCreateYureRequest()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.command.EditorDisplayMultiPasteShapeDialogRequest#EditorDisplayMultiPasteShapeDialogRequest()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.command.EditorParamControllerDisplaySettingsRequest#EditorParamControllerDisplaySettingsRequest()` | method | 5.2.00–5.3.05 |
 | `dev.turboism.sdk.cubism.command.EditorParameterGroupSettingRequest#EditorParameterGroupSettingRequest()` | method | 5.1.02–5.3.05 |
+| `dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent#ExternalAppLinkStateChangedEvent()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.externalapp.ExternalAppAuthState#ExternalAppAuthState()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.externalapp.ExternalAppAuthorizedClient#ExternalAppAuthorizedClient()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.externalapp.ExternalAppLinkConfig#ExternalAppLinkConfig()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService` | type | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.externalapp.ExternalAppLinkStatus#ExternalAppLinkStatus()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult#ExternalAppOperationResult()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.externalapp.ExternalAppSessionSummary#ExternalAppSessionSummary()` | method | 5.1.00–5.3.05 |
+| `dev.turboism.sdk.cubism.externalapp.Status` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.Alias` | type | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AliasAuthoringSnapshot#AliasAuthoringSnapshot()` | method | 5.3.00–5.3.05 |
 | `dev.turboism.sdk.cubism.model.AliasId#AliasId()` | method | 5.3.00–5.3.05 |
@@ -419,6 +429,7 @@ Cubism Editor 자체에 기능이 없는 확인된 호스트 경계. 공식 업�
 | target-classes/`ow-hitarea.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`ow-model-settings.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`ow-motion.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`ow-preview-diagnostics.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`ow-userdata.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`palette-host.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`parameter-point-context-menu.json` | `TargetClassTable` | 5.0.00–5.3.05 |

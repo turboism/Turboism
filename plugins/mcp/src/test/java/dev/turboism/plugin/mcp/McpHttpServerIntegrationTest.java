@@ -223,7 +223,7 @@ final class McpHttpServerIntegrationTest {
             assertEquals(200, tools.statusCode());
             final List<Object> toolDefinitions =
                     new ArrayList<>(array(result(tools).get("tools")));
-            assertEquals(201, toolDefinitions.size());
+            assertEquals(207, toolDefinitions.size());
             final List<String> owToolNames = toolDefinitions.stream()
                     .map(t -> String.valueOf(((Map<?, ?>) t).get("name")))
                     .toList();
@@ -233,6 +233,9 @@ final class McpHttpServerIntegrationTest {
             assertTrue(owToolNames.contains(McpOwMotionTools.TOOL));
             assertTrue(owToolNames.contains(McpOwUserDataTools.TOOL));
             assertTrue(owToolNames.contains(McpOwModelSettingsTools.TOOL));
+            assertTrue(owToolNames.contains(McpOwPreviewTools.TOOL));
+            assertTrue(owToolNames.contains(McpOwProjectTools.TOOL));
+            assertTrue(owToolNames.contains(McpOwDiagnosticsTools.TOOL));
             Object toolCursor = result(tools).get("nextCursor");
             assertNull(toolCursor, "the full catalog must fit one tools/list page");
             while (toolCursor != null) {
@@ -255,7 +258,7 @@ final class McpHttpServerIntegrationTest {
                 toolDefinitions.addAll(array(result(page).get("tools")));
                 toolCursor = result(page).get("nextCursor");
             }
-            assertEquals(201, toolDefinitions.size());
+            assertEquals(207, toolDefinitions.size());
             assertEquals(
                     McpProductionDomainCatalog.READ,
                     object(toolDefinitions.get(0)).get("name"));
@@ -499,7 +502,7 @@ final class McpHttpServerIntegrationTest {
                     true,
                     sessionId,
                     Map.of("jsonrpc", "2.0", "id", 4, "method", "resources/list"));
-            assertEquals(23, array(result(resources).get("resources")).size());
+            assertEquals(24, array(result(resources).get("resources")).size());
             final HttpResponse<byte[]> guide = request(
                     server.endpoint(),
                     bearer(),
@@ -1531,7 +1534,7 @@ final class McpHttpServerIntegrationTest {
                     true,
                     sessionId,
                     Map.of("jsonrpc", "2.0", "id", 10, "method", "resources/list"));
-            assertEquals(23, array(result(listed).get("resources")).size());
+            assertEquals(24, array(result(listed).get("resources")).size());
 
             final Map<String, Object> workspaceResource =
                     readResourceJson(server, sessionId, 100, McpDiagnosticsDomain.WORKSPACE);
