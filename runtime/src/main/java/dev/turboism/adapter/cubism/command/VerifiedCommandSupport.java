@@ -325,10 +325,10 @@ final class VerifiedCommandSupport {
                 }
                 case FIELD -> {
                     if ((selector.requiredAccessFlags() & StaticSelector.ACCESS_STATIC) == 0) {
-                        throw new IllegalStateException(
-                                "instance-field alias is not supported by typed editor commands: " + alias);
+                        owner.verifyField(alias);
+                    } else {
+                        owner.readStaticField(alias);
                     }
-                    owner.readStaticField(alias);
                 }
                 case CONSTRUCTOR, CLASS -> {
                     try {

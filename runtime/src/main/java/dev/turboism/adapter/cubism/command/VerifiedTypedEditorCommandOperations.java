@@ -298,6 +298,23 @@ final class VerifiedTypedEditorCommandOperations {
                 "cubism.editor-command.animation.lipsync.get-effect-parameter-attr-ids";
         static final String ANIMATION_LIPSYNC_SET_EFFECT_PARAMETER_ATTR_IDS =
                 "cubism.editor-command.animation.lipsync.set-effect-parameter-attr-ids";
+        static final String ANIMATION_GROUP_UNDO_ADD_EDIT = "cubism.editor-command.animation.group-undo.add-edit";
+        static final String ANIMATION_UNDO_FACTORY_INSTANCE = "cubism.editor-command.animation.undo-factory.instance";
+        static final String ANIMATION_UNDO_FACTORY_CREATE = "cubism.editor-command.animation.undo-factory.create";
+        static final String ANIMATION_SOUND_TRACK_CLASS = "cubism.editor-command.animation.sound-track.class";
+        static final String ANIMATION_TRACK_GET_GUID = "cubism.editor-command.animation.track.get-guid";
+        static final String ANIMATION_LIPSYNC_SYNC_TRACK_GUID =
+                "cubism.editor-command.animation.lipsync.sync-track-guid";
+        static final String ANIMATION_LIPSYNC_COMPANION = "cubism.editor-command.animation.lipsync.companion";
+        static final String ANIMATION_LIPSYNC_ATTR_EFFECT_LEVEL =
+                "cubism.editor-command.animation.lipsync.attr-effect-level";
+        static final String ANIMATION_LIPSYNC_ATTR_BASE = "cubism.editor-command.animation.lipsync.attr-base";
+        static final String ANIMATION_LIPSYNC_ATTR_SCALE = "cubism.editor-command.animation.lipsync.attr-scale";
+        static final String ANIMATION_LIPSYNC_ATTR_SOUND_LEVEL =
+                "cubism.editor-command.animation.lipsync.attr-sound-level";
+        static final String ANIMATION_EFFECT_GET_ATTR = "cubism.editor-command.animation.effect.get-attr";
+        static final String ANIMATION_ATTR_GET_VALUE = "cubism.editor-command.animation.attr.get-value";
+        static final String ANIMATION_ATTR_SET_VALUE_AUTO = "cubism.editor-command.animation.attr.set-value-auto";
 
         static final String EXPORT_VIEW_MODEL = "cubism.editor-command.export.view-model";
         static final String EXPORT_PARAMETER_SET = "cubism.editor-command.export.parameter-set";

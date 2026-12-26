@@ -9353,10 +9353,25 @@
             "EditorParameterizedRequest"
           ],
           "fields": {
+            "effect_level": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 5
+            },
             "invert": {
               "annotation": "bool",
               "has_default": true,
               "order": 1
+            },
+            "lip_sync_base": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 6
+            },
+            "lip_sync_scale": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 7
             },
             "model_track_name": {
               "annotation": "str",
@@ -9372,6 +9387,16 @@
               "annotation": "bool",
               "has_default": true,
               "order": 2
+            },
+            "sound_level": {
+              "annotation": "float | None",
+              "has_default": true,
+              "order": 8
+            },
+            "sound_track_name": {
+              "annotation": "str | None",
+              "has_default": true,
+              "order": 4
             }
           },
           "is_dataclass": true,

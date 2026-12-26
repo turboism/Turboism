@@ -17,7 +17,13 @@ class EditorParameterizedCommandCatalogTest {
                 Set.of(EditorParameterizedCommand.values()).contains(EditorParameterizedCommand.EXPORT_SCENE_AS_VIDEO));
         assertFalse(java.util.Arrays.stream(EditorParameterizedCommand.values())
                 .anyMatch(command -> command.id().startsWith("CMD_")));
-        assertFalse(EditorParameterizedCommand.FADE_SETTING.supports("5.2.03"));
+        for (String version : ReviewedVersions.since("5.0.00")) {
+            assertTrue(
+                    EditorParameterizedCommand.FADE_SETTING.supports(version), "FADE_SETTING must support " + version);
+            assertTrue(
+                    EditorParameterizedCommand.REFLECT_FADE.supports(version), "REFLECT_FADE must support " + version);
+        }
+        assertFalse(EditorParameterizedCommand.SHOW_LABEL_COPY_DIALOG.supports("5.2.03"));
         Set<EditorParameterizedCommand> verified = Set.of(
                 EditorParameterizedCommand.ADD_PARAMETER_FOR_ROTATION_DEFORMER,
                 EditorParameterizedCommand.AUTO_BLEND_4_CORNER,

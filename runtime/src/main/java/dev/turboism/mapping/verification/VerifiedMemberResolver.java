@@ -346,6 +346,18 @@ public final class VerifiedMemberResolver {
         }
     }
 
+    /**
+     * Verifies that a field alias resolves against the attested host class without reading or
+     * writing it.
+     *
+     * @param alias the verified field alias
+     * @throws VerifiedAccessException when the alias is unknown, is not a field, or fails
+     *     class/type/access verification
+     */
+    public void verifyField(final String alias) {
+        resolveField(fieldSelector(alias));
+    }
+
     /** Reads a verified instance field from the given target object. */
     public Object readField(final String alias, final Object target) {
         final StaticSelector selector = fieldSelector(alias);

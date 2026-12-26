@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.EditorCommandAnimationVerificationManifest;
@@ -19,18 +20,22 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Domain-scoped executor for animation fade-setting, fade-reflection, and lip-sync commands.
  *
  * <p>Gated on the independent {@link EditorCommandAnimationVerificationManifest} slice. Every
- * mutating operation guards against active edits ({@code isEditing}), executes inside a single
- * native Undo step, and verifies Undo rollback on failure.</p>
+ * mutating operation guards against active edits ({@code isEditing}), registers a native
+ * {@code ACUndoable} entry on the active {@code GroupUndo} inside a single native Undo step,
+ * verifies Undo rollback on failure, and marks the scene dirty and repaints the timeline.</p>
  */
 final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameterizedCommandExecutor {
 
     private static final String LIVE2D_PARAM_ATTR_PREFIX = "live2dParam_";
+    private static final double ATTR_VALUE_TOLERANCE = 1e-6;
     private static final Method LIST_ADD = resolveListAddMethod();
 
     private static final Set<EditorParameterizedCommand> SUPPORTED = Set.of(
@@ -84,22 +89,52 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
         if (isEditing(scene.editMode())) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
+        final int prevFadeIn =
+                (Integer) animationCommandResolver.invoke(Aliases.ANIMATION_MOVIE_INFO_GET_FADE_IN, scene.movieInfo());
+        final int prevFadeOut =
+                (Integer) animationCommandResolver.invoke(Aliases.ANIMATION_MOVIE_INFO_GET_FADE_OUT, scene.movieInfo());
+        final int targetFadeIn = request.fadeInMillis();
+        final int targetFadeOut = request.fadeOutMillis();
         final int undoPosBefore = support.undoPosition(scene.editMode());
         try {
-            animationCommandResolver.invoke(
+            final Object groupUndo = animationCommandResolver.invoke(
                     Aliases.ANIMATION_SCENE_EDIT_MODE_BEGIN_EDIT, scene.editMode(), "Fade Setting");
+            registerSimpleUndo(
+                    groupUndo,
+                    "Fade Setting",
+                    scene.sceneDoc(),
+                    () -> {
+                        animationCommandResolver.invoke(
+                                Aliases.ANIMATION_MOVIE_INFO_SET_FADE_IN, scene.movieInfo(), targetFadeIn);
+                        animationCommandResolver.invoke(
+                                Aliases.ANIMATION_MOVIE_INFO_SET_FADE_OUT, scene.movieInfo(), targetFadeOut);
+                    },
+                    () -> {
+                        final int currentIn = (Integer) animationCommandResolver.invoke(
+                                Aliases.ANIMATION_MOVIE_INFO_GET_FADE_IN, scene.movieInfo());
+                        if (currentIn != prevFadeIn) {
+                            animationCommandResolver.invoke(
+                                    Aliases.ANIMATION_MOVIE_INFO_SET_FADE_IN, scene.movieInfo(), prevFadeIn);
+                        }
+                        final int currentOut = (Integer) animationCommandResolver.invoke(
+                                Aliases.ANIMATION_MOVIE_INFO_GET_FADE_OUT, scene.movieInfo());
+                        if (currentOut != prevFadeOut) {
+                            animationCommandResolver.invoke(
+                                    Aliases.ANIMATION_MOVIE_INFO_SET_FADE_OUT, scene.movieInfo(), prevFadeOut);
+                        }
+                    });
+            animationCommandResolver.invoke(Aliases.ANIMATION_MOVIE_INFO_SET_FADE_IN, scene.movieInfo(), targetFadeIn);
             animationCommandResolver.invoke(
-                    Aliases.ANIMATION_MOVIE_INFO_SET_FADE_IN, scene.movieInfo(), request.fadeInMillis());
-            animationCommandResolver.invoke(
-                    Aliases.ANIMATION_MOVIE_INFO_SET_FADE_OUT, scene.movieInfo(), request.fadeOutMillis());
+                    Aliases.ANIMATION_MOVIE_INFO_SET_FADE_OUT, scene.movieInfo(), targetFadeOut);
             final int actualIn = (Integer)
                     animationCommandResolver.invoke(Aliases.ANIMATION_MOVIE_INFO_GET_FADE_IN, scene.movieInfo());
             final int actualOut = (Integer)
                     animationCommandResolver.invoke(Aliases.ANIMATION_MOVIE_INFO_GET_FADE_OUT, scene.movieInfo());
-            if (actualIn != request.fadeInMillis() || actualOut != request.fadeOutMillis()) {
+            if (actualIn != targetFadeIn || actualOut != targetFadeOut) {
                 throw new IllegalStateException("Fade readback mismatch: in=" + actualIn + " out=" + actualOut);
             }
             animationCommandResolver.invoke(Aliases.ANIMATION_SCENE_EDIT_MODE_END_EDIT, scene.editMode(), false, null);
+            markSceneDirtyAndRepaint(scene.sceneDoc());
             return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: rollback and cleanup merge with fatal prioritized before rethrow
@@ -110,11 +145,8 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
 
     private EditorCommandResult reflectFade(final EditorReflectFadeRequest request) {
         requireCommonAnimationSelectors();
-        support.requireResolvable(
-                Aliases.CANVAS_COMPLETE_PACK, Aliases.GRID_UPDATE_MANAGER, Aliases.GRID_REPAINT_DEFAULT);
         VerifiedCommandSupport.requireResolvable(
                 animationCommandResolver,
-                Aliases.ANIMATION_SCENE_DOC_MARK_DIRTY,
                 Aliases.ANIMATION_SCENE_SOURCE_ALL_TRACKS,
                 Aliases.ANIMATION_MOVIE_INFO_GET_FADE_IN,
                 Aliases.ANIMATION_MOVIE_INFO_GET_FADE_OUT,
@@ -138,45 +170,88 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
         if (!(rawTracks instanceof List<?> tracks) || tracks.isEmpty()) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final int undoPosBefore = support.undoPosition(scene.editMode());
-        try {
-            animationCommandResolver.invoke(
-                    Aliases.ANIMATION_SCENE_EDIT_MODE_BEGIN_EDIT, scene.editMode(), "Reflect Fade");
-            final Integer fadeInMillis = request.applyFadeIn()
-                    ? (Integer)
-                            animationCommandResolver.invoke(Aliases.ANIMATION_MOVIE_INFO_GET_FADE_IN, scene.movieInfo())
-                    : null;
-            final Integer fadeOutMillis = request.applyFadeOut()
-                    ? (Integer) animationCommandResolver.invoke(
-                            Aliases.ANIMATION_MOVIE_INFO_GET_FADE_OUT, scene.movieInfo())
-                    : null;
-            final String fadeInKey =
-                    request.applyFadeIn() ? readStaticString(Aliases.ANIMATION_ATTR_OPTION_KEY_FADE_IN_MSEC) : null;
-            final String fadeOutKey =
-                    request.applyFadeOut() ? readStaticString(Aliases.ANIMATION_ATTR_OPTION_KEY_FADE_OUT_MSEC) : null;
+        final Integer fadeInMillis = request.applyFadeIn()
+                ? (Integer) animationCommandResolver.invoke(Aliases.ANIMATION_MOVIE_INFO_GET_FADE_IN, scene.movieInfo())
+                : null;
+        final Integer fadeOutMillis = request.applyFadeOut()
+                ? (Integer)
+                        animationCommandResolver.invoke(Aliases.ANIMATION_MOVIE_INFO_GET_FADE_OUT, scene.movieInfo())
+                : null;
+        final String fadeInKey =
+                request.applyFadeIn() ? readStaticString(Aliases.ANIMATION_ATTR_OPTION_KEY_FADE_IN_MSEC) : null;
+        final String fadeOutKey =
+                request.applyFadeOut() ? readStaticString(Aliases.ANIMATION_ATTR_OPTION_KEY_FADE_OUT_MSEC) : null;
 
-            int modifiedAttributes = 0;
-            for (Object track : tracks) {
-                if (track == null || !animationCommandResolver.isInstance(Aliases.ANIMATION_MODEL_TRACK_CLASS, track)) {
+        final List<FadeOptionSnapshot> snapshots = new ArrayList<>();
+        for (Object track : tracks) {
+            if (track == null || !animationCommandResolver.isInstance(Aliases.ANIMATION_MODEL_TRACK_CLASS, track)) {
+                continue;
+            }
+            for (Object attr : collectTrackParameterAttributes(track)) {
+                if (!Boolean.TRUE.equals(animationCommandResolver.invoke(Aliases.ANIMATION_ATTR_IS_EDITABLE, attr))) {
                     continue;
                 }
-                for (Object attr : collectTrackParameterAttributes(track)) {
-                    if (!Boolean.TRUE.equals(
-                            animationCommandResolver.invoke(Aliases.ANIMATION_ATTR_IS_EDITABLE, attr))) {
-                        continue;
-                    }
-                    if (fadeInMillis != null) {
-                        writeAndVerifyFadeOption(attr, fadeInKey, fadeInMillis);
-                    }
-                    if (fadeOutMillis != null) {
-                        writeAndVerifyFadeOption(attr, fadeOutKey, fadeOutMillis);
-                    }
-                    modifiedAttributes++;
-                }
+                final Object prevIn = fadeInKey != null
+                        ? animationCommandResolver.invoke(Aliases.ANIMATION_ATTR_GET_OPTION_PARAM, attr, fadeInKey)
+                        : null;
+                final Object prevOut = fadeOutKey != null
+                        ? animationCommandResolver.invoke(Aliases.ANIMATION_ATTR_GET_OPTION_PARAM, attr, fadeOutKey)
+                        : null;
+                snapshots.add(new FadeOptionSnapshot(attr, prevIn, prevOut));
             }
-            if (modifiedAttributes == 0) {
-                support.rollbackEdit(scene.editMode(), undoPosBefore);
-                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
+        if (snapshots.isEmpty()) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
+
+        final int undoPosBefore = support.undoPosition(scene.editMode());
+        try {
+            final Object groupUndo = animationCommandResolver.invoke(
+                    Aliases.ANIMATION_SCENE_EDIT_MODE_BEGIN_EDIT, scene.editMode(), "Reflect Fade");
+            registerSimpleUndo(
+                    groupUndo,
+                    "Reflect Fade",
+                    scene.sceneDoc(),
+                    () -> {
+                        for (FadeOptionSnapshot snap : snapshots) {
+                            if (fadeInMillis != null) {
+                                animationCommandResolver.invoke(
+                                        Aliases.ANIMATION_ATTR_SET_OPTION_PARAM, snap.attr(), fadeInKey, fadeInMillis);
+                            }
+                            if (fadeOutMillis != null) {
+                                animationCommandResolver.invoke(
+                                        Aliases.ANIMATION_ATTR_SET_OPTION_PARAM,
+                                        snap.attr(),
+                                        fadeOutKey,
+                                        fadeOutMillis);
+                            }
+                        }
+                    },
+                    () -> {
+                        for (FadeOptionSnapshot snap : snapshots) {
+                            if (fadeInKey != null) {
+                                animationCommandResolver.invoke(
+                                        Aliases.ANIMATION_ATTR_SET_OPTION_PARAM,
+                                        snap.attr(),
+                                        fadeInKey,
+                                        snap.prevFadeIn());
+                            }
+                            if (fadeOutKey != null) {
+                                animationCommandResolver.invoke(
+                                        Aliases.ANIMATION_ATTR_SET_OPTION_PARAM,
+                                        snap.attr(),
+                                        fadeOutKey,
+                                        snap.prevFadeOut());
+                            }
+                        }
+                    });
+            for (FadeOptionSnapshot snap : snapshots) {
+                if (fadeInMillis != null) {
+                    writeAndVerifyFadeOption(snap.attr(), fadeInKey, fadeInMillis);
+                }
+                if (fadeOutMillis != null) {
+                    writeAndVerifyFadeOption(snap.attr(), fadeOutKey, fadeOutMillis);
+                }
             }
             animationCommandResolver.invoke(Aliases.ANIMATION_SCENE_EDIT_MODE_END_EDIT, scene.editMode(), false, null);
             markSceneDirtyAndRepaint(scene.sceneDoc());
@@ -190,14 +265,13 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
 
     private EditorCommandResult lipSync(final EditorLipSyncRequest request) {
         requireCommonAnimationSelectors();
-        support.requireResolvable(
-                Aliases.CANVAS_COMPLETE_PACK, Aliases.GRID_UPDATE_MANAGER, Aliases.GRID_REPAINT_DEFAULT);
         VerifiedCommandSupport.requireResolvable(
                 animationCommandResolver,
-                Aliases.ANIMATION_SCENE_DOC_MARK_DIRTY,
                 Aliases.ANIMATION_SCENE_SOURCE_ALL_TRACKS,
                 Aliases.ANIMATION_MODEL_TRACK_CLASS,
+                Aliases.ANIMATION_SOUND_TRACK_CLASS,
                 Aliases.ANIMATION_TRACK_GET_NAME,
+                Aliases.ANIMATION_TRACK_GET_GUID,
                 Aliases.ANIMATION_MODEL_TRACK_GET_LIPSYNC,
                 Aliases.ANIMATION_LIPSYNC_IS_INVERT,
                 Aliases.ANIMATION_LIPSYNC_SET_INVERT,
@@ -205,6 +279,15 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
                 Aliases.ANIMATION_LIPSYNC_SET_RELATIVE,
                 Aliases.ANIMATION_LIPSYNC_GET_EFFECT_PARAMETER_ATTR_IDS,
                 Aliases.ANIMATION_LIPSYNC_SET_EFFECT_PARAMETER_ATTR_IDS,
+                Aliases.ANIMATION_LIPSYNC_SYNC_TRACK_GUID,
+                Aliases.ANIMATION_LIPSYNC_COMPANION,
+                Aliases.ANIMATION_LIPSYNC_ATTR_EFFECT_LEVEL,
+                Aliases.ANIMATION_LIPSYNC_ATTR_BASE,
+                Aliases.ANIMATION_LIPSYNC_ATTR_SCALE,
+                Aliases.ANIMATION_LIPSYNC_ATTR_SOUND_LEVEL,
+                Aliases.ANIMATION_EFFECT_GET_ATTR,
+                Aliases.ANIMATION_ATTR_GET_VALUE,
+                Aliases.ANIMATION_ATTR_SET_VALUE_AUTO,
                 Aliases.ANIMATION_MODEL_TRACK_GET_KEY_PARAM,
                 Aliases.ANIMATION_EFFECT_GET_ATTR_LIST,
                 Aliases.ANIMATION_ATTR_GET_ID,
@@ -222,7 +305,8 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
         if (!(rawTracks instanceof List<?> tracks) || tracks.isEmpty()) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final Object targetTrack = findUniqueModelTrackByName(tracks, request.modelTrackName());
+        final Object targetTrack =
+                findUniqueTrackByName(tracks, Aliases.ANIMATION_MODEL_TRACK_CLASS, request.modelTrackName());
         if (targetTrack == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
@@ -231,9 +315,93 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
         if (lipSyncEffect == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
+
+        final Object targetSoundTrackGuid;
+        if (request.soundTrackName().isPresent()) {
+            final Object soundTrack = findUniqueTrackByName(
+                    tracks,
+                    Aliases.ANIMATION_SOUND_TRACK_CLASS,
+                    request.soundTrackName().get());
+            if (soundTrack == null) {
+                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+            }
+            targetSoundTrackGuid = animationCommandResolver.invoke(Aliases.ANIMATION_TRACK_GET_GUID, soundTrack);
+            if (targetSoundTrackGuid == null) {
+                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+            }
+        } else {
+            targetSoundTrackGuid = null;
+        }
+
+        final List<LipSyncAttrEdit> attrEdits = collectLipSyncAttrEdits(lipSyncEffect, request);
+        if (attrEdits == null) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
+
+        final boolean prevInvert =
+                (Boolean) animationCommandResolver.invoke(Aliases.ANIMATION_LIPSYNC_IS_INVERT, lipSyncEffect);
+        final boolean prevRelative =
+                (Boolean) animationCommandResolver.invoke(Aliases.ANIMATION_LIPSYNC_IS_RELATIVE, lipSyncEffect);
+        final Object prevParamAttrIds = !request.parameterIds().isEmpty()
+                ? copyAttrIdList(animationCommandResolver.invoke(
+                        Aliases.ANIMATION_LIPSYNC_GET_EFFECT_PARAMETER_ATTR_IDS, lipSyncEffect))
+                : null;
+        final Object prevSyncTrackGuid = request.soundTrackName().isPresent()
+                ? animationCommandResolver.readField(Aliases.ANIMATION_LIPSYNC_SYNC_TRACK_GUID, lipSyncEffect)
+                : null;
+        final AtomicReference<Object> newParamAttrIdsRef = new AtomicReference<>();
+
         final int undoPosBefore = support.undoPosition(scene.editMode());
         try {
-            animationCommandResolver.invoke(Aliases.ANIMATION_SCENE_EDIT_MODE_BEGIN_EDIT, scene.editMode(), "LipSync");
+            final Object groupUndo = animationCommandResolver.invoke(
+                    Aliases.ANIMATION_SCENE_EDIT_MODE_BEGIN_EDIT, scene.editMode(), "LipSync");
+            registerSimpleUndo(
+                    groupUndo,
+                    "LipSync",
+                    scene.sceneDoc(),
+                    () -> {
+                        animationCommandResolver.invoke(
+                                Aliases.ANIMATION_LIPSYNC_SET_INVERT, lipSyncEffect, request.invert());
+                        animationCommandResolver.invoke(
+                                Aliases.ANIMATION_LIPSYNC_SET_RELATIVE, lipSyncEffect, request.relative());
+                        final Object newParamAttrIds = newParamAttrIdsRef.get();
+                        if (newParamAttrIds != null) {
+                            animationCommandResolver.invoke(
+                                    Aliases.ANIMATION_LIPSYNC_SET_EFFECT_PARAMETER_ATTR_IDS,
+                                    lipSyncEffect,
+                                    copyAttrIdList(newParamAttrIds));
+                        }
+                        if (request.soundTrackName().isPresent()) {
+                            animationCommandResolver.writeField(
+                                    Aliases.ANIMATION_LIPSYNC_SYNC_TRACK_GUID, lipSyncEffect, targetSoundTrackGuid);
+                        }
+                        for (LipSyncAttrEdit edit : attrEdits) {
+                            animationCommandResolver.invoke(
+                                    Aliases.ANIMATION_ATTR_SET_VALUE_AUTO, edit.attr(), 0, edit.targetValue());
+                        }
+                    },
+                    () -> {
+                        animationCommandResolver.invoke(
+                                Aliases.ANIMATION_LIPSYNC_SET_INVERT, lipSyncEffect, prevInvert);
+                        animationCommandResolver.invoke(
+                                Aliases.ANIMATION_LIPSYNC_SET_RELATIVE, lipSyncEffect, prevRelative);
+                        if (prevParamAttrIds != null) {
+                            animationCommandResolver.invoke(
+                                    Aliases.ANIMATION_LIPSYNC_SET_EFFECT_PARAMETER_ATTR_IDS,
+                                    lipSyncEffect,
+                                    copyAttrIdList(prevParamAttrIds));
+                        }
+                        if (request.soundTrackName().isPresent()) {
+                            animationCommandResolver.writeField(
+                                    Aliases.ANIMATION_LIPSYNC_SYNC_TRACK_GUID, lipSyncEffect, prevSyncTrackGuid);
+                        }
+                        for (LipSyncAttrEdit edit : attrEdits) {
+                            if (edit.prevValue() != null) {
+                                animationCommandResolver.invoke(
+                                        Aliases.ANIMATION_ATTR_SET_VALUE_AUTO, edit.attr(), 0, edit.prevValue());
+                            }
+                        }
+                    });
             animationCommandResolver.invoke(Aliases.ANIMATION_LIPSYNC_SET_INVERT, lipSyncEffect, request.invert());
             animationCommandResolver.invoke(Aliases.ANIMATION_LIPSYNC_SET_RELATIVE, lipSyncEffect, request.relative());
             final boolean actualInvert =
@@ -245,7 +413,28 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
                         "LipSync readback mismatch: invert=" + actualInvert + " relative=" + actualRelative);
             }
             if (!request.parameterIds().isEmpty()) {
-                bindAndVerifyLipSyncParameters(targetTrack, lipSyncEffect, request);
+                newParamAttrIdsRef.set(bindAndVerifyLipSyncParameters(targetTrack, lipSyncEffect, request));
+            }
+            if (request.soundTrackName().isPresent()) {
+                animationCommandResolver.writeField(
+                        Aliases.ANIMATION_LIPSYNC_SYNC_TRACK_GUID, lipSyncEffect, targetSoundTrackGuid);
+                final Object actualGuid =
+                        animationCommandResolver.readField(Aliases.ANIMATION_LIPSYNC_SYNC_TRACK_GUID, lipSyncEffect);
+                if (!Objects.equals(actualGuid, targetSoundTrackGuid)) {
+                    throw new IllegalStateException("LipSync syncTrackGuid readback mismatch: expected="
+                            + targetSoundTrackGuid + " actual=" + actualGuid);
+                }
+            }
+            for (LipSyncAttrEdit edit : attrEdits) {
+                animationCommandResolver.invoke(
+                        Aliases.ANIMATION_ATTR_SET_VALUE_AUTO, edit.attr(), 0, edit.targetValue());
+                final Object actualValue =
+                        animationCommandResolver.invoke(Aliases.ANIMATION_ATTR_GET_VALUE, edit.attr(), 0);
+                if (!(actualValue instanceof Number number)
+                        || Math.abs(number.doubleValue() - edit.targetValue()) > ATTR_VALUE_TOLERANCE) {
+                    throw new IllegalStateException("LipSync attribute readback mismatch for " + edit.name()
+                            + ": expected=" + edit.targetValue() + " actual=" + actualValue);
+                }
             }
             animationCommandResolver.invoke(Aliases.ANIMATION_SCENE_EDIT_MODE_END_EDIT, scene.editMode(), false, null);
             markSceneDirtyAndRepaint(scene.sceneDoc());
@@ -257,10 +446,130 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
         }
     }
 
-    private Object findUniqueModelTrackByName(final List<?> tracks, final String targetName) {
+    private void registerSimpleUndo(
+            final Object groupUndo,
+            final String label,
+            final Object sceneDoc,
+            final Runnable redoAction,
+            final Runnable undoAction) {
+        if (groupUndo == null) {
+            throw new IllegalStateException("Animation beginEdit returned null GroupUndo for " + label);
+        }
+        final Object redo = animationCommandResolver.createFunctionalArgumentProxy(
+                Aliases.ANIMATION_UNDO_FACTORY_CREATE, 2, ignored -> {
+                    redoAction.run();
+                    return null;
+                });
+        final Object undo = animationCommandResolver.createFunctionalArgumentProxy(
+                Aliases.ANIMATION_UNDO_FACTORY_CREATE, 3, ignored -> {
+                    undoAction.run();
+                    return null;
+                });
+        final Object updated = animationCommandResolver.createFunctionalArgumentProxy(
+                Aliases.ANIMATION_UNDO_FACTORY_CREATE, 4, ignored -> {
+                    markSceneDirtyAndRepaint(sceneDoc);
+                    return null;
+                });
+        final Object factory = animationCommandResolver.readStaticField(Aliases.ANIMATION_UNDO_FACTORY_INSTANCE);
+        final Object undoable = animationCommandResolver.invoke(
+                Aliases.ANIMATION_UNDO_FACTORY_CREATE, factory, label, Boolean.FALSE, redo, undo, updated);
+        final Object accepted = animationCommandResolver.invoke(
+                Aliases.ANIMATION_GROUP_UNDO_ADD_EDIT, groupUndo, undoable, Boolean.TRUE);
+        EditorAuthoringWrite.requireUndoAccepted(accepted, label);
+    }
+
+    private List<LipSyncAttrEdit> collectLipSyncAttrEdits(
+            final Object lipSyncEffect, final EditorLipSyncRequest request) {
+        if (request.effectLevel().isEmpty()
+                && request.lipSyncBase().isEmpty()
+                && request.lipSyncScale().isEmpty()
+                && request.soundLevel().isEmpty()) {
+            return List.of();
+        }
+        final Object companion = animationCommandResolver.readStaticField(Aliases.ANIMATION_LIPSYNC_COMPANION);
+        if (companion == null) {
+            return null;
+        }
+        final List<LipSyncAttrEdit> edits = new ArrayList<>(4);
+        if (!appendLipSyncAttrEdit(
+                edits,
+                lipSyncEffect,
+                companion,
+                Aliases.ANIMATION_LIPSYNC_ATTR_EFFECT_LEVEL,
+                "effectLevel",
+                request.effectLevel())) {
+            return null;
+        }
+        if (!appendLipSyncAttrEdit(
+                edits,
+                lipSyncEffect,
+                companion,
+                Aliases.ANIMATION_LIPSYNC_ATTR_BASE,
+                "lipSyncBase",
+                request.lipSyncBase())) {
+            return null;
+        }
+        if (!appendLipSyncAttrEdit(
+                edits,
+                lipSyncEffect,
+                companion,
+                Aliases.ANIMATION_LIPSYNC_ATTR_SCALE,
+                "lipSyncScale",
+                request.lipSyncScale())) {
+            return null;
+        }
+        if (!appendLipSyncAttrEdit(
+                edits,
+                lipSyncEffect,
+                companion,
+                Aliases.ANIMATION_LIPSYNC_ATTR_SOUND_LEVEL,
+                "soundLevel",
+                request.soundLevel())) {
+            return null;
+        }
+        return edits;
+    }
+
+    private boolean appendLipSyncAttrEdit(
+            final List<LipSyncAttrEdit> edits,
+            final Object lipSyncEffect,
+            final Object companion,
+            final String attrIdGetterAlias,
+            final String name,
+            final Optional<Double> targetValue) {
+        if (targetValue.isEmpty()) {
+            return true;
+        }
+        final Object attrId = animationCommandResolver.invoke(attrIdGetterAlias, companion);
+        if (attrId == null) {
+            return false;
+        }
+        final Object attr = animationCommandResolver.invoke(Aliases.ANIMATION_EFFECT_GET_ATTR, lipSyncEffect, attrId);
+        if (attr == null) {
+            return false;
+        }
+        final Object prevValue = animationCommandResolver.invoke(Aliases.ANIMATION_ATTR_GET_VALUE, attr, 0);
+        edits.add(new LipSyncAttrEdit(name, attr, prevValue, targetValue.get()));
+        return true;
+    }
+
+    private Object copyAttrIdList(final Object rawList) {
+        final Object copy = animationCommandResolver.construct(Aliases.ANIMATION_CARRAY_LIST_CREATE);
+        if (!(copy instanceof List<?> targetList)) {
+            throw new IllegalStateException("Constructed CArrayList is not a List: " + copy);
+        }
+        if (rawList instanceof Iterable<?> iterable) {
+            for (Object element : iterable) {
+                appendToList(targetList, element);
+            }
+        }
+        return targetList;
+    }
+
+    private Object findUniqueTrackByName(final List<?> tracks, final String trackClassAlias, final String targetName) {
         Object matched = null;
         for (Object track : tracks) {
-            if (track == null || !animationCommandResolver.isInstance(Aliases.ANIMATION_MODEL_TRACK_CLASS, track)) {
+            if (track == null || !animationCommandResolver.isInstance(trackClassAlias, track)) {
                 continue;
             }
             final Object rawName = animationCommandResolver.invoke(Aliases.ANIMATION_TRACK_GET_NAME, track);
@@ -310,7 +619,7 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
         }
     }
 
-    private void bindAndVerifyLipSyncParameters(
+    private Object bindAndVerifyLipSyncParameters(
             final Object targetTrack, final Object lipSyncEffect, final EditorLipSyncRequest request) {
         final Map<String, Object> attrIdsByParameterId = new LinkedHashMap<>();
         for (Object attr : collectTrackParameterAttributes(targetTrack)) {
@@ -361,6 +670,7 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
             throw new IllegalStateException("LipSync parameter binding readback mismatch: expected="
                     + expectedNormalized + " actual=" + actualNormalized);
         }
+        return copyAttrIdList(resolvedAttrIds);
     }
 
     private static Method resolveListAddMethod() {
@@ -423,15 +733,22 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
                 Aliases.CANVAS_UNDO,
                 Aliases.CANVAS_END_EDIT_DEFAULT,
                 Aliases.CANVAS_IS_EDITING,
+                Aliases.CANVAS_COMPLETE_PACK,
+                Aliases.GRID_UPDATE_MANAGER,
+                Aliases.GRID_REPAINT_DEFAULT,
                 support.appInstanceAlias());
         VerifiedCommandSupport.requireResolvable(
                 animationCommandResolver,
                 Aliases.ANIMATION_SCENE_DOC_EDIT_MODE,
                 Aliases.ANIMATION_SCENE_DOC_SCENE_SOURCE,
+                Aliases.ANIMATION_SCENE_DOC_MARK_DIRTY,
                 Aliases.ANIMATION_SCENE_SOURCE_MOVIE_INFO,
                 Aliases.ANIMATION_SCENE_EDIT_MODE_IS_EDITING,
                 Aliases.ANIMATION_SCENE_EDIT_MODE_BEGIN_EDIT,
-                Aliases.ANIMATION_SCENE_EDIT_MODE_END_EDIT);
+                Aliases.ANIMATION_SCENE_EDIT_MODE_END_EDIT,
+                Aliases.ANIMATION_GROUP_UNDO_ADD_EDIT,
+                Aliases.ANIMATION_UNDO_FACTORY_INSTANCE,
+                Aliases.ANIMATION_UNDO_FACTORY_CREATE);
     }
 
     private SceneContext openSceneContext() {
@@ -471,4 +788,8 @@ final class VerifiedAnimationEffectCommandExecutor implements VerifiedParameteri
     }
 
     private record SceneContext(Object sceneDoc, Object editMode, Object sceneSource, Object movieInfo) {}
+
+    private record FadeOptionSnapshot(Object attr, Object prevFadeIn, Object prevFadeOut) {}
+
+    private record LipSyncAttrEdit(String name, Object attr, Object prevValue, double targetValue) {}
 }

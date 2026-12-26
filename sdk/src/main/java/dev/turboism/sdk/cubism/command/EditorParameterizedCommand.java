@@ -65,7 +65,7 @@ public enum EditorParameterizedCommand {
     /** External app setting option. */
     EXTERNAL_APP_SETTING(ReviewedVersions.since("5.1.00")),
     /** Fade setting option. */
-    FADE_SETTING(ReviewedVersions.line("5.3")),
+    FADE_SETTING(ReviewedVersions.since("5.0.00")),
     /** Find object dialog option. */
     FIND_OBJECT_DIALOG(ReviewedVersions.since("5.0.00")),
     /** Generate mesh in mesh editor mode option. */
@@ -107,7 +107,7 @@ public enum EditorParameterizedCommand {
     /** Param ctrl calc order setting dialog option. */
     PARAM_CTRL_CALC_ORDER_SETTING_DIALOG(ReviewedVersions.since("5.2.00")),
     /** Reflect fade option. */
-    REFLECT_FADE(ReviewedVersions.line("5.3")),
+    REFLECT_FADE(ReviewedVersions.since("5.0.00")),
     /** Resize artmesh with scale option. */
     RESIZE_ARTMESH_WITH_SCALE(ReviewedVersions.since("5.0.00")),
     /** Resize model document option. */
