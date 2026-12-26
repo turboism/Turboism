@@ -177,6 +177,47 @@ public record EventSubscriberDescriptor(
             final String failureBoundary,
             final boolean noFailureInterception,
             final EventSubscriberHandler<T> handler) {
+        return bridged(
+                entrypoint,
+                eventType,
+                priority,
+                EventThreadAffinity.ASYNC,
+                entrypointOrdinal,
+                methodOrdinal,
+                canonicalSignature,
+                failureBoundary,
+                noFailureInterception,
+                handler);
+    }
+
+    /**
+     * Creates a bridged typed event subscriber descriptor with explicit {@link EventThreadAffinity}
+     * and without a reflective Java {@link Method}.
+     *
+     * @param <T> concrete event type handled by this subscriber
+     * @param entrypoint plugin entrypoint instance owning the subscriber
+     * @param eventType subscribed event class
+     * @param priority dispatch priority
+     * @param threadAffinity delivery thread affinity
+     * @param entrypointOrdinal deterministic entrypoint ordering index
+     * @param methodOrdinal deterministic subscriber ordering index within the entrypoint
+     * @param canonicalSignature stable human-readable subscriber signature
+     * @param failureBoundary optional explicit failure boundary override, or {@code null}
+     * @param noFailureInterception whether centralized failure interception is disabled
+     * @param handler typed event callback handler
+     * @return the bridged event subscriber descriptor
+     */
+    public static <T extends EventBus.TurboismEvent> EventSubscriberDescriptor bridged(
+            final Object entrypoint,
+            final Class<T> eventType,
+            final EventPriority priority,
+            final EventThreadAffinity threadAffinity,
+            final int entrypointOrdinal,
+            final int methodOrdinal,
+            final String canonicalSignature,
+            final String failureBoundary,
+            final boolean noFailureInterception,
+            final EventSubscriberHandler<T> handler) {
         final Class<T> resolvedType = Objects.requireNonNull(eventType, "eventType");
         final EventSubscriberHandler<T> delegate = Objects.requireNonNull(handler, "handler");
         final EventSubscriberHandler<EventBus.TurboismEvent> untyped =
@@ -186,7 +227,7 @@ public record EventSubscriberDescriptor(
                 null,
                 resolvedType,
                 priority,
-                EventThreadAffinity.ASYNC,
+                Objects.requireNonNull(threadAffinity, "threadAffinity"),
                 entrypointOrdinal,
                 methodOrdinal,
                 canonicalSignature,
@@ -223,6 +264,49 @@ public record EventSubscriberDescriptor(
             final String failureBoundary,
             final boolean noFailureInterception,
             final EventSubscriberHandler<PluginCustomEvent> handler) {
+        return bridgedCustom(
+                entrypoint,
+                providerId,
+                eventId,
+                priority,
+                EventThreadAffinity.ASYNC,
+                entrypointOrdinal,
+                methodOrdinal,
+                canonicalSignature,
+                failureBoundary,
+                noFailureInterception,
+                handler);
+    }
+
+    /**
+     * Creates a bridged custom-topic event subscriber descriptor with explicit
+     * {@link EventThreadAffinity} and without a reflective Java {@link Method}.
+     *
+     * @param entrypoint plugin entrypoint instance owning the subscriber
+     * @param providerId custom event provider plugin ID
+     * @param eventId custom event topic ID
+     * @param priority dispatch priority
+     * @param threadAffinity delivery thread affinity
+     * @param entrypointOrdinal deterministic entrypoint ordering index
+     * @param methodOrdinal deterministic subscriber ordering index within the entrypoint
+     * @param canonicalSignature stable human-readable subscriber signature
+     * @param failureBoundary optional explicit failure boundary override, or {@code null}
+     * @param noFailureInterception whether centralized failure interception is disabled
+     * @param handler custom event callback handler
+     * @return the bridged custom-topic event subscriber descriptor
+     */
+    public static EventSubscriberDescriptor bridgedCustom(
+            final Object entrypoint,
+            final String providerId,
+            final String eventId,
+            final EventPriority priority,
+            final EventThreadAffinity threadAffinity,
+            final int entrypointOrdinal,
+            final int methodOrdinal,
+            final String canonicalSignature,
+            final String failureBoundary,
+            final boolean noFailureInterception,
+            final EventSubscriberHandler<PluginCustomEvent> handler) {
         final EventSubscriberHandler<PluginCustomEvent> delegate = Objects.requireNonNull(handler, "handler");
         final EventSubscriberHandler<EventBus.TurboismEvent> untyped =
                 event -> delegate.handle(PluginCustomEvent.class.cast(event));
@@ -231,7 +315,7 @@ public record EventSubscriberDescriptor(
                 null,
                 PluginCustomEvent.class,
                 priority,
-                EventThreadAffinity.ASYNC,
+                Objects.requireNonNull(threadAffinity, "threadAffinity"),
                 entrypointOrdinal,
                 methodOrdinal,
                 canonicalSignature,
@@ -240,6 +324,15 @@ public record EventSubscriberDescriptor(
                 noFailureInterception,
                 Requirements.text(providerId, "providerId"),
                 Requirements.text(eventId, "eventId"));
+    }
+
+    /**
+     * Returns whether this descriptor bridges an out-of-process subscriber without a reflective Java method.
+     *
+     * @return {@code true} when backed by a bridged remote handler
+     */
+    public boolean isBridged() {
+        return method == null;
     }
 
     static <T extends EventBus.TurboismEvent> EventSubscriberDescriptor generated(

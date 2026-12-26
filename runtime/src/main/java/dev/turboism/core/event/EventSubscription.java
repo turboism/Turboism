@@ -30,6 +30,8 @@ final class EventSubscription<T extends EventBus.TurboismEvent> {
     private final int methodOrdinal;
     private final boolean deliverWhileEnabling;
     private final boolean permissionFiltered;
+    private final boolean remoteAsyncDelivery;
+    private final String operationId;
     private final Consumer<T> listener;
     private final AtomicInteger consecutiveSlowDeliveries = new AtomicInteger();
     private final AtomicBoolean quarantined = new AtomicBoolean();
@@ -47,6 +49,34 @@ final class EventSubscription<T extends EventBus.TurboismEvent> {
             final boolean deliverWhileEnabling,
             final boolean permissionFiltered,
             final Consumer<T> listener) {
+        this(
+                sequence,
+                owner,
+                type,
+                priority,
+                threadAffinity,
+                entrypointOrdinal,
+                methodOrdinal,
+                deliverWhileEnabling,
+                permissionFiltered,
+                false,
+                null,
+                listener);
+    }
+
+    EventSubscription(
+            final long sequence,
+            final PluginEventOwnerKey owner,
+            final Class<T> type,
+            final EventPriority priority,
+            final EventThreadAffinity threadAffinity,
+            final int entrypointOrdinal,
+            final int methodOrdinal,
+            final boolean deliverWhileEnabling,
+            final boolean permissionFiltered,
+            final boolean remoteAsyncDelivery,
+            final String operationId,
+            final Consumer<T> listener) {
         this.sequence = sequence;
         this.owner = owner;
         this.type = type;
@@ -56,6 +86,8 @@ final class EventSubscription<T extends EventBus.TurboismEvent> {
         this.methodOrdinal = methodOrdinal;
         this.deliverWhileEnabling = deliverWhileEnabling;
         this.permissionFiltered = permissionFiltered;
+        this.remoteAsyncDelivery = remoteAsyncDelivery;
+        this.operationId = operationId;
         this.listener = listener;
     }
 
@@ -93,6 +125,14 @@ final class EventSubscription<T extends EventBus.TurboismEvent> {
 
     boolean permissionFiltered() {
         return permissionFiltered;
+    }
+
+    boolean remoteAsyncDelivery() {
+        return remoteAsyncDelivery;
+    }
+
+    String operationId() {
+        return operationId;
     }
 
     boolean quarantined() {

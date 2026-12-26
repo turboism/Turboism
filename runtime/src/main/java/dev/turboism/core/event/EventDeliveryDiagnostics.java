@@ -146,17 +146,37 @@ final class EventDeliveryDiagnostics {
             final Class<?> eventType,
             final boolean criticalEvent,
             final long startedNanos) {
-        if (System.nanoTime() - startedNanos < slowDeliveryThreshold.toNanos()) {
+        recordRemoteDeliveryDuration(
+                owner, subscription, eventType.getName(), criticalEvent, System.nanoTime() - startedNanos);
+    }
+
+    /**
+     * Evaluates one completed remote asynchronous delivery against the slow-delivery threshold.
+     *
+     * <p>A timely completion resets the route's slow streak. Consecutive overruns on a non-critical
+     * route increment that route's slow streak and quarantine it once {@link #slowQuarantineThreshold}
+     * is reached, emitting {@link RuntimeEventBroker.DeliveryDiagnostic.Code#SUBSCRIBER_QUARANTINED}.</p>
+     */
+    void recordRemoteDeliveryDuration(
+            final PluginEventOwnerKey owner,
+            final EventSubscription<? extends EventBus.TurboismEvent> subscription,
+            final String eventTypeName,
+            final boolean criticalEvent,
+            final long elapsedNanos) {
+        if (eventTypeName == null || eventTypeName.isBlank()) {
+            return;
+        }
+        if (elapsedNanos < slowDeliveryThreshold.toNanos()) {
             subscription.resetSlowStreak();
             return;
         }
-        if (slowDeliveries.add(new OwnerRoute(owner, eventType.getName()))) {
-            report(owner, eventType.getName(), RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_SLOW);
+        if (slowDeliveries.add(new OwnerRoute(Objects.requireNonNull(owner, "owner"), eventTypeName))) {
+            report(owner, eventTypeName, RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_SLOW);
         }
         if (!criticalEvent
                 && subscription.incrementSlowStreak() >= slowQuarantineThreshold
                 && subscription.quarantine()) {
-            report(owner, eventType.getName(), RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_QUARANTINED);
+            report(owner, eventTypeName, RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_QUARANTINED);
         }
     }
 

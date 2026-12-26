@@ -30,6 +30,13 @@ import javax.swing.SwingUtilities;
 final class EventDeliveryPipeline {
 
     static final long UNRETAINED_SEQUENCE = 0L;
+    private static final ThreadLocal<Long> CURRENT_DELIVERY_ROUTE_ID = new ThreadLocal<>();
+
+    /** Returns the active route sequence ID during an in-flight delivery on the current thread, or {@code 0L}. */
+    static long currentDeliveryRouteId() {
+        final Long routeId = CURRENT_DELIVERY_ROUTE_ID.get();
+        return routeId == null ? 0L : routeId;
+    }
 
     private final RuntimeScheduler scheduler;
     private final EventOwnerGenerations generations;
@@ -264,7 +271,10 @@ final class EventDeliveryPipeline {
             final EventDelivery delivery,
             final Class<?> concreteType,
             final boolean criticalEvent) {
+        final EventSubscription<? extends EventBus.TurboismEvent> subscription = delivery.subscription();
         final long startedNanos = System.nanoTime();
+        final Long previousRouteId = CURRENT_DELIVERY_ROUTE_ID.get();
+        CURRENT_DELIVERY_ROUTE_ID.set(subscription.sequence());
         try {
             delivery.deliver(owner.key());
         } catch (Throwable failure) {
@@ -272,9 +282,16 @@ final class EventDeliveryPipeline {
             diagnostics.report(
                     owner.key(), concreteType.getName(), RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_FAILED);
         } finally {
+            if (previousRouteId == null) {
+                CURRENT_DELIVERY_ROUTE_ID.remove();
+            } else {
+                CURRENT_DELIVERY_ROUTE_ID.set(previousRouteId);
+            }
             owner.deliveryFinished();
-            diagnostics.recordDeliveryDuration(
-                    owner.key(), delivery.subscription(), concreteType, criticalEvent, startedNanos);
+            if (!subscription.remoteAsyncDelivery()) {
+                diagnostics.recordDeliveryDuration(
+                        owner.key(), subscription, concreteType, criticalEvent, startedNanos);
+            }
         }
     }
 

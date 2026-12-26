@@ -1,6 +1,7 @@
 package dev.turboism.script.host;
 
 import dev.turboism.core.diagnostics.PluginWorkBudgetEvent;
+import dev.turboism.core.event.PluginEventBus;
 import dev.turboism.core.runtime.DefaultWorkBudgetPolicy;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.RuntimeTimerHandle;
@@ -17,6 +18,7 @@ import dev.turboism.script.msgpack.MessagePackCodec;
 import dev.turboism.script.shm.SharedMemoryArena;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventPriority;
+import dev.turboism.sdk.event.EventThreadAffinity;
 import dev.turboism.sdk.event.PluginCustomEvent;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.plugin.DisposableScope;
@@ -714,16 +716,19 @@ public final class PythonHostManager implements AutoCloseable {
         if (subscribers.isEmpty()) {
             return;
         }
-        final EventBus eventBus = pluginContext.eventBus();
-        if (eventBus == null) {
+        final EventBus rawEventBus = pluginContext.eventBus();
+        if (rawEventBus == null) {
             return;
         }
+        final EventBus eventBus = rawEventBus instanceof PluginEventBus peb ? peb.asRemoteAsync() : rawEventBus;
         final List<Registration> registrations = new ArrayList<>(subscribers.size());
         try {
             for (DiscoveredEventSubscriber sub : subscribers) {
+                final EventThreadAffinity affinity =
+                        PythonSdkGatewaySession.requirePythonThreadAffinity(sub.threadAffinity());
                 if (sub.isCustomEvent()) {
                     registrations.add(eventBus.subscribeCustom(
-                            sub.customProviderId(), sub.customEventId(), sub.priority(), event -> {
+                            sub.customProviderId(), sub.customEventId(), sub.priority(), affinity, event -> {
                                 invokeStandaloneSubscriber(session, sub, event);
                             }));
                 } else {
@@ -734,7 +739,7 @@ public final class PythonHostManager implements AutoCloseable {
                     }
                     final Class<? extends EventBus.TurboismEvent> eventType =
                             rawType.asSubclass(EventBus.TurboismEvent.class);
-                    registrations.add(subscribeStandaloneTyped(eventBus, eventType, session, sub));
+                    registrations.add(subscribeStandaloneTyped(eventBus, eventType, affinity, session, sub));
                 }
             }
             session.setStandaloneEventRegistrations(registrations);
@@ -754,9 +759,11 @@ public final class PythonHostManager implements AutoCloseable {
     private static <T extends EventBus.TurboismEvent> Registration subscribeStandaloneTyped(
             final EventBus eventBus,
             final Class<T> eventType,
+            final EventThreadAffinity threadAffinity,
             final PluginSession session,
             final DiscoveredEventSubscriber sub) {
-        return eventBus.subscribe(eventType, event -> invokeStandaloneSubscriber(session, sub, event));
+        return eventBus.subscribe(
+                eventType, sub.priority(), threadAffinity, event -> invokeStandaloneSubscriber(session, sub, event));
     }
 
     private static void invokeStandaloneSubscriber(
@@ -887,6 +894,10 @@ public final class PythonHostManager implements AutoCloseable {
                     ? String.valueOf(map.get("priority")).trim().toUpperCase(java.util.Locale.ROOT)
                     : EventPriority.NORMAL.name();
             final EventPriority priority = EventPriority.valueOf(priorityRaw);
+            final String affinityRaw = map.get("threadAffinity") != null
+                    ? String.valueOf(map.get("threadAffinity")).trim().toUpperCase(java.util.Locale.ROOT)
+                    : EventThreadAffinity.ASYNC.name();
+            final EventThreadAffinity threadAffinity = EventThreadAffinity.valueOf(affinityRaw);
             if (!(map.get("cb") instanceof Number cbNum)) {
                 throw new IllegalArgumentException("Missing callback id in Python eventSubscribers entry");
             }
@@ -904,6 +915,7 @@ public final class PythonHostManager implements AutoCloseable {
                     normalizedProviderId,
                     normalizedEventId,
                     priority,
+                    threadAffinity,
                     callbackId,
                     canonicalSignature,
                     failureBoundary,
@@ -1050,10 +1062,33 @@ public final class PythonHostManager implements AutoCloseable {
             String customProviderId,
             String customEventId,
             EventPriority priority,
+            EventThreadAffinity threadAffinity,
             int callbackId,
             String canonicalSignature,
             String failureBoundary,
             boolean noFailureInterception) {
+        /** Backward-compatible constructor defaulting {@code threadAffinity} to {@link EventThreadAffinity#ASYNC}. */
+        public DiscoveredEventSubscriber(
+                final String eventType,
+                final String customProviderId,
+                final String customEventId,
+                final EventPriority priority,
+                final int callbackId,
+                final String canonicalSignature,
+                final String failureBoundary,
+                final boolean noFailureInterception) {
+            this(
+                    eventType,
+                    customProviderId,
+                    customEventId,
+                    priority,
+                    EventThreadAffinity.ASYNC,
+                    callbackId,
+                    canonicalSignature,
+                    failureBoundary,
+                    noFailureInterception);
+        }
+
         /**
          * Validates discovered Python event subscriber metadata.
          *
@@ -1061,6 +1096,7 @@ public final class PythonHostManager implements AutoCloseable {
          * @param customProviderId optional custom event provider plugin ID, or {@code null}
          * @param customEventId optional custom event topic ID, or {@code null}
          * @param priority dispatch priority
+         * @param threadAffinity delivery thread affinity
          * @param callbackId worker callback identifier
          * @param canonicalSignature stable human-readable subscriber signature
          * @param failureBoundary optional explicit failure boundary override, or {@code null}
@@ -1075,6 +1111,7 @@ public final class PythonHostManager implements AutoCloseable {
                         "customProviderId and customEventId must both be set or both be null");
             }
             priority = Objects.requireNonNull(priority, "priority");
+            threadAffinity = Objects.requireNonNull(threadAffinity, "threadAffinity");
             if (canonicalSignature == null || canonicalSignature.isBlank()) {
                 throw new IllegalArgumentException("canonicalSignature must not be blank");
             }
@@ -2119,7 +2156,8 @@ public final class PythonHostManager implements AutoCloseable {
                 return;
             }
             final Object rawStatus = frame.get("status");
-            if (!(rawStatus instanceof String status) || (!"failed".equals(status) && !"slow".equals(status))) {
+            if (!(rawStatus instanceof String status)
+                    || (!"failed".equals(status) && !"slow".equals(status) && !"ok".equals(status))) {
                 diagnostics.accept("PYTHON_IPC_MALFORMED_FRAME: type=CB_DIAG workerGen=" + worker.generationId);
                 return;
             }
@@ -2129,7 +2167,16 @@ public final class PythonHostManager implements AutoCloseable {
             }
             final Object rawElapsed = frame.get("elapsedNs");
             final long elapsedNanos = rawElapsed instanceof Number n ? n.longValue() : -1L;
-            session.reportAsyncCallbackDiagnostic(status, eventTypeName, elapsedNanos);
+            final Object rawRouteId = frame.get("routeId");
+            final long routeId = rawRouteId instanceof Number r ? r.longValue() : 0L;
+            final Object rawCb = frame.get("cb");
+            final int callbackId = rawCb instanceof Number c ? c.intValue() : -1;
+            final Object rawErrType = frame.get("errType");
+            final String errType = rawErrType instanceof String s && !s.isBlank() ? s : null;
+            final Object rawMsg = frame.get("msg");
+            final String msg = rawMsg instanceof String s && !s.isBlank() ? s : null;
+            session.reportAsyncCallbackDiagnostic(
+                    status, eventTypeName, elapsedNanos, routeId, callbackId, errType, msg);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             diagnostics.accept("PYTHON_CB_DIAG_FAILED: " + safeMessage(failure));
@@ -2813,7 +2860,28 @@ public final class PythonHostManager implements AutoCloseable {
                         rootContextHandleId,
                         wireArgs,
                         eventTypeName,
-                        slowThresholdNanos);
+                        slowThresholdNanos,
+                        0L);
+            }
+
+            @Override
+            public void sendAsyncCallback(
+                    final int callbackId,
+                    final String methodName,
+                    final long rootContextHandleId,
+                    final List<Object> wireArgs,
+                    final String eventTypeName,
+                    final long slowThresholdNanos,
+                    final long routeId) {
+                worker.sendCallback(
+                        callbackId,
+                        methodName,
+                        ownerId,
+                        rootContextHandleId,
+                        wireArgs,
+                        eventTypeName,
+                        slowThresholdNanos,
+                        routeId);
             }
 
             @Override
@@ -3103,7 +3171,7 @@ public final class PythonHostManager implements AutoCloseable {
                 final String ownerId,
                 final long ctxHandleId,
                 final List<Object> wireArgs) {
-            sendCallback(callbackId, methodName, ownerId, ctxHandleId, wireArgs, null, 0L);
+            sendCallback(callbackId, methodName, ownerId, ctxHandleId, wireArgs, null, 0L, 0L);
         }
 
         void sendCallback(
@@ -3114,12 +3182,24 @@ public final class PythonHostManager implements AutoCloseable {
                 final List<Object> wireArgs,
                 final String eventTypeName,
                 final long slowThresholdNanos) {
+            sendCallback(callbackId, methodName, ownerId, ctxHandleId, wireArgs, eventTypeName, slowThresholdNanos, 0L);
+        }
+
+        void sendCallback(
+                final int callbackId,
+                final String methodName,
+                final String ownerId,
+                final long ctxHandleId,
+                final List<Object> wireArgs,
+                final String eventTypeName,
+                final long slowThresholdNanos,
+                final long routeId) {
             if (!isAlive()) {
                 return;
             }
             try {
                 writerLane.execute(() -> {
-                    final Map<String, Object> frame = new LinkedHashMap<>(12);
+                    final Map<String, Object> frame = new LinkedHashMap<>(14);
                     frame.put("t", "CB");
                     frame.put("cb", callbackId);
                     if (methodName != null && !methodName.isEmpty()) {
@@ -3133,6 +3213,9 @@ public final class PythonHostManager implements AutoCloseable {
                     }
                     if (slowThresholdNanos > 0L) {
                         frame.put("slowNs", slowThresholdNanos);
+                    }
+                    if (routeId > 0L) {
+                        frame.put("routeId", routeId);
                     }
                     frame.put("a", wireArgs);
                     try {

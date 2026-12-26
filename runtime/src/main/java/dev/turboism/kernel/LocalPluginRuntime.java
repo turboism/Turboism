@@ -447,6 +447,7 @@ public final class LocalPluginRuntime implements AutoCloseable {
         this.pluginManagement = resources.pluginManagement();
         this.pluginManagement.bindLoadFailures(this::loadFailuresById);
         this.pluginManagement.bindLoadFailureCodes(this::loadFailureCodesById);
+        this.pluginManagement.bindQuarantinedEventRouteResetter(this::resetQuarantinedEventRoutes);
         this.contextFactory = resources.contextFactory();
         this.runtimeSettings = resources.runtimeSettings();
         this.cubismJvmSettings = resources.cubismJvmSettings();
@@ -682,6 +683,25 @@ public final class LocalPluginRuntime implements AutoCloseable {
      */
     public synchronized List<LoadedPluginSummary> loadedPlugins() {
         return loaded.stream().map(KernelPluginSummaryFactory::active).toList();
+    }
+
+    /**
+     * Clears quarantined event subscriber routes for the specified currently loaded plugin.
+     *
+     * @param pluginId unique identifier of a currently loaded plugin
+     * @return number of quarantined routes cleared, or {@code -1} if {@code pluginId} is not loaded
+     */
+    public int resetQuarantinedEventRoutes(final String pluginId) {
+        if (pluginId == null || pluginId.isBlank()) {
+            return -1;
+        }
+        final String normalized = pluginId.strip();
+        for (final LoadedPlugin plugin : loaded) {
+            if (plugin.runtime().descriptor().id().equals(normalized)) {
+                return plugin.eventOwner().resetQuarantinedRoutes();
+            }
+        }
+        return -1;
     }
 
     /**

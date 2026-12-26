@@ -371,6 +371,115 @@ class PythonEventSubscriptionTest(unittest.TestCase):
         finally:
             RT._KNOWN_EVENT_TYPES_CACHE = old_cache
 
+    def test_subscribe_event_supports_thread_affinity_and_validates_values(self) -> None:
+        @RT.subscribe_event(_FakeSelectionChangedEvent)
+        def default_typed(event: Any) -> None:
+            pass
+
+        @RT.subscribe_event(_FakeSelectionChangedEvent, priority="HIGH", thread_affinity="UI")
+        def ui_typed(event: Any) -> None:
+            pass
+
+        @RT.subscribe_event(
+            provider_id="dev.example.provider",
+            event_id="demo.alert",
+            priority="LOW",
+            thread_affinity=RT.SdkEnumValue("dev.turboism.sdk.event.EventThreadAffinity", "ASYNC"),
+        )
+        def async_custom(event: Any) -> None:
+            pass
+
+        self.assertEqual(default_typed.__turboism_subscribe_thread_affinity__, "ASYNC")
+        self.assertEqual(ui_typed.__turboism_subscribe_thread_affinity__, "UI")
+        self.assertEqual(async_custom.__turboism_subscribe_thread_affinity__, "ASYNC")
+
+        class PluginObj:
+            @RT.subscribe_event(_FakeSelectionChangedEvent, thread_affinity="UI")
+            def on_sel(self, event: Any) -> None:
+                pass
+
+        descriptors = RT._discover_subscribed_event_descriptors(PluginObj())
+        self.assertEqual(len(descriptors), 1)
+        self.assertEqual(descriptors[0]["thread_affinity"].name, "UI")
+
+        with self.assertRaisesRegex(ValueError, "EventThreadAffinity"):
+            RT.subscribe_event(_FakeSelectionChangedEvent, thread_affinity="INVALID")
+
+        with self.assertRaisesRegex(ValueError, "EventThreadAffinity"):
+            RT.subscribe_event(
+                _FakeSelectionChangedEvent,
+                thread_affinity=RT.SdkEnumValue("dev.turboism.sdk.event.EventPriority", "HIGH"),
+            )
+
+    def test_handle_callback_frame_tracks_route_id_and_emits_ok_reset_after_slow(self) -> None:
+        import time
+
+        sent_frames: list[dict[str, Any]] = []
+        should_sleep = [False]
+
+        def handler() -> None:
+            if should_sleep[0]:
+                time.sleep(0.025)
+
+        def failing_handler() -> None:
+            raise ValueError("bad event payload")
+
+        fake_client = RT.BridgeConnection.__new__(RT.BridgeConnection)
+        fake_client._cb_lock = threading.Lock()
+        fake_client._callbacks = {1: handler, 2: failing_handler}
+        fake_client._slow_routes = set()
+        fake_client.send_frame = lambda frame: sent_frames.append(frame)
+
+        base_frame = {
+            "cb": 1,
+            "async": True,
+            "evt": "dev.turboism.sdk.cubism.backup.BackupLifecycleEvent$Before",
+            "slowNs": 15_000_000,
+            "routeId": 77,
+            "a": [],
+        }
+
+        # 1. Fast callback with no prior slow streak emits no CB_DIAG.
+        fake_client._handle_callback_frame(base_frame)
+        self.assertEqual(sent_frames, [])
+
+        # 2. Slow callback emits CB_DIAG(status="slow", routeId=77).
+        should_sleep[0] = True
+        fake_client._handle_callback_frame(base_frame)
+        self.assertEqual(len(sent_frames), 1)
+        self.assertEqual(sent_frames[0]["t"], "CB_DIAG")
+        self.assertEqual(sent_frames[0]["status"], "slow")
+        self.assertEqual(sent_frames[0]["routeId"], 77)
+
+        # 3. Timely callback on same routeId emits CB_DIAG(status="ok", routeId=77) to reset host streak.
+        should_sleep[0] = False
+        fake_client._handle_callback_frame(base_frame)
+        self.assertEqual(len(sent_frames), 2)
+        self.assertEqual(sent_frames[1]["t"], "CB_DIAG")
+        self.assertEqual(sent_frames[1]["status"], "ok")
+        self.assertEqual(sent_frames[1]["routeId"], 77)
+
+        # 4. Subsequent timely callback emits no CB_DIAG once streak is cleared.
+        fake_client._handle_callback_frame(base_frame)
+        self.assertEqual(len(sent_frames), 2)
+
+        # 5. Failing callback emits CB_DIAG(status="failed", routeId=88, errType="ValueError").
+        fake_client._handle_callback_frame(
+            {
+                "cb": 2,
+                "async": True,
+                "evt": "dev.turboism.sdk.cubism.backup.BackupLifecycleEvent$Before",
+                "routeId": 88,
+                "a": [],
+            }
+        )
+        self.assertEqual(len(sent_frames), 3)
+        self.assertEqual(sent_frames[2]["t"], "CB_DIAG")
+        self.assertEqual(sent_frames[2]["status"], "failed")
+        self.assertEqual(sent_frames[2]["routeId"], 88)
+        self.assertEqual(sent_frames[2]["errType"], "ValueError")
+        self.assertIn("bad event payload", sent_frames[2]["msg"])
+
 
 if __name__ == "__main__":
     unittest.main()

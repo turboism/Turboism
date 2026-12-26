@@ -20,12 +20,13 @@ public final class PluginEventBus implements EventBus {
     private final PluginEventOwnerKey owner;
     private final PermissionChecker permissionChecker;
     private final ClassLoader pluginClassLoader;
+    private final boolean remoteAsyncDelivery;
 
     public PluginEventBus(
             final RuntimeEventBroker broker,
             final PluginEventOwnerKey owner,
             final PermissionChecker permissionChecker) {
-        this(broker, owner, permissionChecker, null);
+        this(broker, owner, permissionChecker, null, false);
     }
 
     public PluginEventBus(
@@ -33,13 +34,36 @@ public final class PluginEventBus implements EventBus {
             final PluginEventOwnerKey owner,
             final PermissionChecker permissionChecker,
             final ClassLoader pluginClassLoader) {
+        this(broker, owner, permissionChecker, pluginClassLoader, false);
+    }
+
+    private PluginEventBus(
+            final RuntimeEventBroker broker,
+            final PluginEventOwnerKey owner,
+            final PermissionChecker permissionChecker,
+            final ClassLoader pluginClassLoader,
+            final boolean remoteAsyncDelivery) {
         this.broker = Objects.requireNonNull(broker, "broker");
         this.owner = Objects.requireNonNull(owner, "owner");
         this.permissionChecker = Objects.requireNonNull(permissionChecker, "permissionChecker");
         this.pluginClassLoader = pluginClassLoader;
+        this.remoteAsyncDelivery = remoteAsyncDelivery;
         // The facade's checker — not descriptor declarations — authorizes each
         // concrete delivery to this owner's root/supertype subscriptions.
         broker.bindOwnerPermissions(owner, permissionChecker);
+    }
+
+    /**
+     * Returns a view of this event bus that marks registered subscriptions as remote asynchronous
+     * deliveries (such as out-of-process Python callbacks), so local frame-send durations do not
+     * prematurely reset remote slow-delivery streaks.
+     *
+     * @return remote-async-aware {@link PluginEventBus} sharing the same broker, owner, and permissions
+     */
+    public PluginEventBus asRemoteAsync() {
+        return remoteAsyncDelivery
+                ? this
+                : new PluginEventBus(broker, owner, permissionChecker, pluginClassLoader, true);
     }
 
     @Override
@@ -65,9 +89,9 @@ public final class PluginEventBus implements EventBus {
         final EventThreadAffinity effectiveAffinity = Objects.requireNonNull(threadAffinity, "threadAffinity");
         final Consumer<T> callback = Objects.requireNonNull(listener, "listener");
         if (pluginClassLoader == null) {
-            return broker.subscribe(owner, type, effectivePriority, effectiveAffinity, callback);
+            return broker.subscribe(owner, type, effectivePriority, effectiveAffinity, remoteAsyncDelivery, callback);
         }
-        return broker.subscribe(owner, type, effectivePriority, effectiveAffinity, event -> {
+        return broker.subscribe(owner, type, effectivePriority, effectiveAffinity, remoteAsyncDelivery, event -> {
             try (ContextClassLoaderScope ignored = ContextClassLoaderScope.bind(pluginClassLoader)) {
                 callback.accept(event);
             }
@@ -107,13 +131,15 @@ public final class PluginEventBus implements EventBus {
         final EventThreadAffinity effectiveAffinity = Objects.requireNonNull(threadAffinity, "threadAffinity");
         final Consumer<PluginCustomEvent> callback = Objects.requireNonNull(listener, "listener");
         if (pluginClassLoader == null) {
-            return broker.subscribeCustom(owner, providerId, eventId, effectivePriority, effectiveAffinity, callback);
+            return broker.subscribeCustom(
+                    owner, providerId, eventId, effectivePriority, effectiveAffinity, remoteAsyncDelivery, callback);
         }
-        return broker.subscribeCustom(owner, providerId, eventId, effectivePriority, effectiveAffinity, event -> {
-            try (ContextClassLoaderScope ignored = ContextClassLoaderScope.bind(pluginClassLoader)) {
-                callback.accept(event);
-            }
-        });
+        return broker.subscribeCustom(
+                owner, providerId, eventId, effectivePriority, effectiveAffinity, remoteAsyncDelivery, event -> {
+                    try (ContextClassLoaderScope ignored = ContextClassLoaderScope.bind(pluginClassLoader)) {
+                        callback.accept(event);
+                    }
+                });
     }
 
     /**
@@ -135,6 +161,25 @@ public final class PluginEventBus implements EventBus {
     }
 
     /**
+     * Reports an uncaught failure from a remote one-way asynchronous subscriber owned by this bus
+     * with structured route and exception metadata.
+     *
+     * @param eventTypeName concrete binary class name of the delivered event
+     * @param routeId optional route sequence ID from {@code CB_DIAG}, or {@code <= 0} if absent
+     * @param callbackId optional remote callback ID, or {@code < 0} if absent
+     * @param exceptionType remote exception type name, or {@code null}
+     * @param message optional error message detail, or {@code null}
+     */
+    public void reportAsyncSubscriberFailure(
+            final String eventTypeName,
+            final long routeId,
+            final int callbackId,
+            final String exceptionType,
+            final String message) {
+        broker.reportAsyncSubscriberFailure(owner, eventTypeName, routeId, callbackId, exceptionType, message);
+    }
+
+    /**
      * Reports a slow remote one-way asynchronous subscriber owned by this bus when
      * {@code elapsedNanos} meets or exceeds {@link #slowDeliveryThreshold()}.
      *
@@ -143,5 +188,17 @@ public final class PluginEventBus implements EventBus {
      */
     public void reportAsyncSubscriberSlow(final String eventTypeName, final long elapsedNanos) {
         broker.reportAsyncSubscriberSlow(owner, eventTypeName, elapsedNanos);
+    }
+
+    /**
+     * Reports the completion duration of a remote one-way asynchronous subscriber owned by this
+     * bus, updating per-route slow streaks and quarantine state when {@code routeId} is positive.
+     *
+     * @param eventTypeName concrete binary class name of the delivered event
+     * @param elapsedNanos measured callback execution duration in nanoseconds
+     * @param routeId optional route sequence ID from {@code CB_DIAG}, or {@code <= 0} if absent
+     */
+    public void reportAsyncSubscriberDuration(final String eventTypeName, final long elapsedNanos, final long routeId) {
+        broker.reportAsyncSubscriberDuration(owner, eventTypeName, elapsedNanos, routeId);
     }
 }

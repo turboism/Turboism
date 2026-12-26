@@ -232,9 +232,30 @@ public final class RuntimeEventContractCatalog {
         return DELIVERY_LANE_CACHE.get(Objects.requireNonNull(eventType, "eventType"));
     }
 
+    private static final java.util.concurrent.ConcurrentMap<String, Boolean> CRITICAL_EVENT_NAME_CACHE =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
     /** Reports whether {@code eventType} belongs to the critical lifecycle lane. */
     static boolean isCritical(final Class<?> eventType) {
         return deliveryLane(eventType) == DeliveryLane.CRITICAL;
+    }
+
+    /**
+     * Reports whether the concrete binary event class name {@code eventTypeName} belongs to the
+     * critical lifecycle lane. Unknown or plugin-defined classes are never critical.
+     */
+    static boolean isCriticalEventTypeName(final String eventTypeName) {
+        if (eventTypeName == null || eventTypeName.isBlank()) {
+            return false;
+        }
+        return CRITICAL_EVENT_NAME_CACHE.computeIfAbsent(eventTypeName, name -> {
+            try {
+                final Class<?> loaded = Class.forName(name, false, EventBus.class.getClassLoader());
+                return isCritical(loaded);
+            } catch (ClassNotFoundException ignored) {
+                return Boolean.FALSE;
+            }
+        });
     }
 
     /** Reports whether {@code eventType} is a synchronous transform or cancellable contract. */

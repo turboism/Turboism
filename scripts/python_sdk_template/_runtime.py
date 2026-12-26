@@ -2121,6 +2121,8 @@ def authoring_transaction(label: str) -> DeferredAuthoringTransaction:
 
 _EVENT_PRIORITY_TYPE = "dev.turboism.sdk.event.EventPriority"
 _VALID_EVENT_PRIORITIES = frozenset({"HIGHEST", "HIGH", "NORMAL", "LOW", "LOWEST"})
+_EVENT_THREAD_AFFINITY_TYPE = "dev.turboism.sdk.event.EventThreadAffinity"
+_VALID_EVENT_THREAD_AFFINITIES = frozenset({"ASYNC", "UI"})
 _CAMEL_BOUNDARY_RE = re.compile(r"(?<=[a-z0-9])([A-Z])")
 
 _CUBISM_HOOK_JAVA_NAMES: tuple[str, ...] = (
@@ -2409,6 +2411,9 @@ def _discover_subscribed_event_descriptors(
         priority = getattr(member, "__turboism_subscribe_priority__", None)
         if not isinstance(priority, SdkEnum):
             priority = SdkEnumValue(_EVENT_PRIORITY_TYPE, "NORMAL")
+        thread_affinity = getattr(member, "__turboism_subscribe_thread_affinity__", None)
+        if not isinstance(thread_affinity, SdkEnum):
+            thread_affinity = SdkEnumValue(_EVENT_THREAD_AFFINITY_TYPE, "ASYNC")
         topic_tuple: tuple[str, str] | None = None
         if custom_topic is not None:
             if (
@@ -2443,6 +2448,7 @@ def _discover_subscribed_event_descriptors(
                 "member": member,
                 "event_type": resolved_type,
                 "priority": priority,
+                "thread_affinity": thread_affinity,
                 "custom_topic": topic_tuple,
                 "signature": canonical_sig,
                 "failure_boundary": failure_boundary,
@@ -2480,9 +2486,28 @@ def _normalize_event_priority(priority: Any) -> SdkEnum:
     raise ValueError(f"Invalid EventPriority: {priority!r}")
 
 
+def _normalize_event_thread_affinity(thread_affinity: Any) -> SdkEnum:
+    if thread_affinity is None:
+        return SdkEnumValue(_EVENT_THREAD_AFFINITY_TYPE, "ASYNC")
+    if isinstance(thread_affinity, SdkEnum):
+        if (
+            thread_affinity.enum_type != _EVENT_THREAD_AFFINITY_TYPE
+            or thread_affinity.name not in _VALID_EVENT_THREAD_AFFINITIES
+        ):
+            raise ValueError(f"Invalid EventThreadAffinity: {thread_affinity!r}")
+        return thread_affinity
+    if isinstance(thread_affinity, str):
+        upper = thread_affinity.strip().upper()
+        if upper not in _VALID_EVENT_THREAD_AFFINITIES:
+            raise ValueError(f"Invalid EventThreadAffinity: {thread_affinity!r}")
+        return SdkEnumValue(_EVENT_THREAD_AFFINITY_TYPE, upper)
+    raise ValueError(f"Invalid EventThreadAffinity: {thread_affinity!r}")
+
+
 def subscribe_event(
     event_type: type[Any] | str | None = None,
     priority: Any = None,
+    thread_affinity: Any = None,
     *,
     provider_id: str | None = None,
     event_id: str | None = None,
@@ -2491,10 +2516,11 @@ def subscribe_event(
 ) -> Callable[[Callable[..., None]], Callable[..., None]]:
     """Decorator marking a plugin method as an EventBus subscriber.
 
-    Supports both typed shared SDK events (``@subscribe_event(SomeEvent, priority=...)``)
-    and contracted custom envelope events (``@subscribe_event(provider_id=..., event_id=..., priority=...)``).
+    Supports both typed shared SDK events (``@subscribe_event(SomeEvent, priority=..., thread_affinity=...)``)
+    and contracted custom envelope events (``@subscribe_event(provider_id=..., event_id=..., priority=..., thread_affinity=...)``).
     """
     resolved_priority = _normalize_event_priority(priority)
+    resolved_thread_affinity = _normalize_event_thread_affinity(thread_affinity)
     resolved_boundary: str | None = None
     if failure_boundary is not None:
         if not isinstance(failure_boundary, str) or not failure_boundary.strip():
@@ -2525,6 +2551,7 @@ def subscribe_event(
             fn.__turboism_subscribe_event__ = _PLUGIN_CUSTOM_EVENT_TYPE  # type: ignore[attr-defined]
             fn.__turboism_subscribe_custom__ = topic  # type: ignore[attr-defined]
             fn.__turboism_subscribe_priority__ = resolved_priority  # type: ignore[attr-defined]
+            fn.__turboism_subscribe_thread_affinity__ = resolved_thread_affinity  # type: ignore[attr-defined]
             if resolved_boundary is not None:
                 fn.__turboism_failure_boundary__ = resolved_boundary  # type: ignore[attr-defined]
             if no_intercept_flag:
@@ -2540,6 +2567,7 @@ def subscribe_event(
         _validate_event_subscriber_callable(fn, bound=False)
         fn.__turboism_subscribe_event__ = type_name  # type: ignore[attr-defined]
         fn.__turboism_subscribe_priority__ = resolved_priority  # type: ignore[attr-defined]
+        fn.__turboism_subscribe_thread_affinity__ = resolved_thread_affinity  # type: ignore[attr-defined]
         if resolved_boundary is not None:
             fn.__turboism_failure_boundary__ = resolved_boundary  # type: ignore[attr-defined]
         if no_intercept_flag:
@@ -2551,13 +2579,18 @@ def subscribe_event(
 
 def register_event_subscribers(ctx: Any, target: Any) -> list[Any]:
     """Scans ``target`` for ``@subscribe_event`` methods and subscribes them on ``ctx.event_bus()``."""
-    subscribers = _discover_subscribed_events(target)
+    subscribers = _discover_subscribed_event_descriptors(target)
     if not subscribers:
         return []
     bus = ctx.event_bus()
     registrations: list[Any] = []
     try:
-        for member, event_type_name, priority, custom_topic in subscribers:
+        for entry in subscribers:
+            member = entry["member"]
+            event_type_name = entry["event_type"]
+            priority = entry["priority"]
+            thread_affinity = entry["thread_affinity"]
+            custom_topic = entry["custom_topic"]
             if custom_topic is not None:
                 provider_id, event_id = custom_topic
                 if _is_handle_proxy(bus):
@@ -2565,7 +2598,11 @@ def register_event_subscribers(ctx: Any, target: Any) -> list[Any]:
                         "dev.turboism.sdk.event.EventBus",
                         "subscribeCustom",
                         bus._handle_id,
-                        (provider_id, event_id, priority, member),
+                        (provider_id, event_id, priority, thread_affinity, member),
+                    )
+                elif thread_affinity.name != "ASYNC":
+                    reg = bus.subscribe_custom(
+                        provider_id, event_id, priority, thread_affinity, member
                     )
                 else:
                     reg = bus.subscribe_custom(provider_id, event_id, priority, member)
@@ -2574,8 +2611,10 @@ def register_event_subscribers(ctx: Any, target: Any) -> list[Any]:
                     "dev.turboism.sdk.event.EventBus",
                     "subscribe",
                     bus._handle_id,
-                    ({"$cls": event_type_name}, priority, member),
+                    ({"$cls": event_type_name}, priority, thread_affinity, member),
                 )
+            elif thread_affinity.name != "ASYNC":
+                reg = bus.subscribe({"$cls": event_type_name}, priority, thread_affinity, member)
             else:
                 reg = bus.subscribe({"$cls": event_type_name}, priority, member)
             registrations.append(reg)
@@ -2632,6 +2671,7 @@ class BridgeConnection:
         self._release_lock = threading.Lock()
         self._callbacks: dict[int, Any] = {}
         self._owner_callbacks: dict[str, set[int]] = {}
+        self._slow_routes: set[int] = set()
         self._next_cb_id = 1
         self._cb_lock = threading.Lock()
         self._handle_lock = threading.Lock()
@@ -3188,6 +3228,14 @@ class BridgeConnection:
         owner_id = frame.get("owner")
         raw_evt = frame.get("evt")
         event_type = raw_evt if isinstance(raw_evt, str) and raw_evt else None
+        raw_route_id = frame.get("routeId")
+        route_id = (
+            int(raw_route_id)
+            if isinstance(raw_route_id, int)
+            and not isinstance(raw_route_id, bool)
+            and raw_route_id > 0
+            else 0
+        )
         raw_slow_ns = frame.get("slowNs")
         slow_threshold_ns = (
             int(raw_slow_ns)
@@ -3271,6 +3319,13 @@ class BridgeConnection:
             elif one_way and event_type is not None and slow_threshold_ns > 0:
                 elapsed_ns = time.perf_counter_ns() - started_ns
                 if elapsed_ns >= slow_threshold_ns:
+                    if route_id > 0:
+                        with self._cb_lock:
+                            slow_routes = getattr(self, "_slow_routes", None)
+                            if slow_routes is None:
+                                slow_routes = set()
+                                self._slow_routes = slow_routes
+                            slow_routes.add(route_id)
                     self._send_callback_diagnostic(
                         cb_id=cb_id,
                         owner_id=owner_id,
@@ -3279,7 +3334,25 @@ class BridgeConnection:
                         event_type=event_type,
                         status="slow",
                         elapsed_ns=elapsed_ns,
+                        route_id=route_id,
                     )
+                elif route_id > 0:
+                    with self._cb_lock:
+                        slow_routes = getattr(self, "_slow_routes", None)
+                        had_slow_streak = slow_routes is not None and route_id in slow_routes
+                        if had_slow_streak:
+                            slow_routes.discard(route_id)
+                    if had_slow_streak:
+                        self._send_callback_diagnostic(
+                            cb_id=cb_id,
+                            owner_id=owner_id,
+                            ctx_handle=ctx_handle,
+                            method_name=method_name,
+                            event_type=event_type,
+                            status="ok",
+                            elapsed_ns=elapsed_ns,
+                            route_id=route_id,
+                        )
         except Exception as exc:  # noqa: BLE001
             if not one_way and req_id is not None:
                 self.send_frame(
@@ -3305,6 +3378,7 @@ class BridgeConnection:
                         elapsed_ns=elapsed_ns,
                         err_type=type(exc).__name__,
                         msg=f"{type(exc).__name__}: {exc}",
+                        route_id=route_id,
                     )
         finally:
             if pushed_sync_cb:
@@ -3323,6 +3397,7 @@ class BridgeConnection:
         elapsed_ns: int,
         err_type: str | None = None,
         msg: str | None = None,
+        route_id: int = 0,
     ) -> None:
         diag_frame: dict[str, Any] = {
             "t": "CB_DIAG",
@@ -3331,6 +3406,8 @@ class BridgeConnection:
             "status": status,
             "elapsedNs": max(0, int(elapsed_ns)),
         }
+        if route_id > 0:
+            diag_frame["routeId"] = int(route_id)
         if isinstance(owner_id, str) and owner_id:
             diag_frame["owner"] = owner_id
         if ctx_handle is not None:
@@ -3750,6 +3827,7 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                             sub_payload: dict[str, Any] = {
                                 "eventType": sub["event_type"],
                                 "priority": sub["priority"].name,
+                                "threadAffinity": sub["thread_affinity"].name,
                                 "cb": cb_id,
                                 "signature": sub["signature"],
                                 "noFailureInterception": bool(sub["no_failure_interception"]),

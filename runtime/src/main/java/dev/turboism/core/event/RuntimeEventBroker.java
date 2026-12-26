@@ -145,6 +145,16 @@ public final class RuntimeEventBroker {
     }
 
     /**
+     * Returns the unique route sequence ID of the event subscription currently being delivered on
+     * this thread, or {@code 0L} when called outside an asynchronous delivery turn.
+     *
+     * @return positive route sequence ID during delivery, or {@code 0L}
+     */
+    public static long currentDeliveryRouteId() {
+        return EventDeliveryPipeline.currentDeliveryRouteId();
+    }
+
+    /**
      * Reports an uncaught failure raised inside a remote one-way asynchronous subscriber callback
      * (such as an out-of-process Python event handler) into this broker's delivery diagnostics.
      *
@@ -152,6 +162,27 @@ public final class RuntimeEventBroker {
      * @param eventTypeName concrete binary class name of the delivered event
      */
     public void reportAsyncSubscriberFailure(final PluginEventOwnerKey owner, final String eventTypeName) {
+        reportAsyncSubscriberFailure(owner, eventTypeName, 0L, -1, null, null);
+    }
+
+    /**
+     * Reports an uncaught failure raised inside a remote one-way asynchronous subscriber callback
+     * into both delivery diagnostics and the structured subscriber failure sink.
+     *
+     * @param owner plugin generation key that owns the failing subscriber
+     * @param eventTypeName concrete binary class name of the delivered event
+     * @param routeId optional route sequence ID from {@code CB_DIAG}, or {@code <= 0} if absent
+     * @param callbackId optional remote callback ID, or {@code < 0} if absent
+     * @param exceptionType remote exception type name (e.g. Python {@code errType}), or {@code null}
+     * @param message optional error message detail, or {@code null}
+     */
+    public void reportAsyncSubscriberFailure(
+            final PluginEventOwnerKey owner,
+            final String eventTypeName,
+            final long routeId,
+            final int callbackId,
+            final String exceptionType,
+            final String message) {
         final PluginEventOwnerKey key = Objects.requireNonNull(owner, "owner");
         if (eventTypeName == null || eventTypeName.isBlank()) {
             return;
@@ -160,6 +191,20 @@ public final class RuntimeEventBroker {
             return;
         }
         diagnostics.reportAsyncSubscriberFailed(key, eventTypeName);
+        final EventSubscription<? extends EventBus.TurboismEvent> route =
+                routeId > 0L ? registry.findBySequence(key, routeId) : null;
+        final String operationId;
+        if (route != null && route.operationId() != null && !route.operationId().isBlank()) {
+            operationId = route.operationId();
+        } else if (callbackId >= 0) {
+            operationId = PROGRAMMATIC_FAILURE_BOUNDARY + "#cb" + callbackId;
+        } else {
+            operationId = PROGRAMMATIC_FAILURE_BOUNDARY;
+        }
+        final String resolvedExceptionType = exceptionType != null && !exceptionType.isBlank()
+                ? exceptionType.trim()
+                : "PythonAsyncCallbackException";
+        recordSubscriberFailure(key, operationId, eventTypeName, resolvedExceptionType, false);
     }
 
     /**
@@ -173,12 +218,38 @@ public final class RuntimeEventBroker {
      */
     public void reportAsyncSubscriberSlow(
             final PluginEventOwnerKey owner, final String eventTypeName, final long elapsedNanos) {
+        reportAsyncSubscriberDuration(owner, eventTypeName, elapsedNanos, 0L);
+    }
+
+    /**
+     * Reports the completion duration of a remote one-way asynchronous subscriber callback.
+     *
+     * <p>When {@code routeId} resolves to an active route owned by {@code owner}, slow streaks and
+     * quarantine transitions are evaluated on that exact route (resetting on timely completions and
+     * quarantining non-critical routes after consecutive overruns). When {@code routeId} is absent
+     * ({@code <= 0}) or the route is no longer active, falls back to deduplicated slow reporting.</p>
+     *
+     * @param owner plugin generation key that owns the subscriber
+     * @param eventTypeName concrete binary class name of the delivered event
+     * @param elapsedNanos measured callback execution duration in nanoseconds
+     * @param routeId optional route sequence ID from {@code CB_DIAG}, or {@code <= 0} if absent
+     */
+    public void reportAsyncSubscriberDuration(
+            final PluginEventOwnerKey owner, final String eventTypeName, final long elapsedNanos, final long routeId) {
         final PluginEventOwnerKey key = Objects.requireNonNull(owner, "owner");
         if (eventTypeName == null || eventTypeName.isBlank() || elapsedNanos < 0L) {
             return;
         }
         if (generations.find(key) == null) {
             return;
+        }
+        if (routeId > 0L) {
+            final EventSubscription<? extends EventBus.TurboismEvent> route = registry.findBySequence(key, routeId);
+            if (route != null) {
+                final boolean criticalEvent = RuntimeEventContractCatalog.isCriticalEventTypeName(eventTypeName);
+                diagnostics.recordRemoteDeliveryDuration(key, route, eventTypeName, criticalEvent, elapsedNanos);
+                return;
+            }
         }
         diagnostics.reportSlowDeliveryIfOverrun(key, eventTypeName, elapsedNanos);
     }
@@ -328,6 +399,16 @@ public final class RuntimeEventBroker {
             final EventPriority priority,
             final EventThreadAffinity threadAffinity,
             final Consumer<T> listener) {
+        return subscribe(owner, type, priority, threadAffinity, false, listener);
+    }
+
+    <T extends EventBus.TurboismEvent> Registration subscribe(
+            final PluginEventOwnerKey owner,
+            final Class<T> type,
+            final EventPriority priority,
+            final EventThreadAffinity threadAffinity,
+            final boolean remoteAsyncDelivery,
+            final Consumer<T> listener) {
         final PluginEventOwnerKey key = Objects.requireNonNull(owner, "owner");
         final EventThreadAffinity effectiveAffinity = Objects.requireNonNull(threadAffinity, "threadAffinity");
         RuntimeEventContractCatalog.requireThreadAffinityAllowed(type, effectiveAffinity);
@@ -341,6 +422,8 @@ public final class RuntimeEventBroker {
                 0,
                 true,
                 true,
+                remoteAsyncDelivery,
+                PROGRAMMATIC_FAILURE_BOUNDARY,
                 wrapProgrammaticListener(key, PROGRAMMATIC_FAILURE_BOUNDARY, listener));
     }
 
@@ -383,6 +466,17 @@ public final class RuntimeEventBroker {
             final EventPriority priority,
             final EventThreadAffinity threadAffinity,
             final Consumer<PluginCustomEvent> listener) {
+        return subscribeCustom(owner, providerId, eventId, priority, threadAffinity, false, listener);
+    }
+
+    Registration subscribeCustom(
+            final PluginEventOwnerKey owner,
+            final String providerId,
+            final String eventId,
+            final EventPriority priority,
+            final EventThreadAffinity threadAffinity,
+            final boolean remoteAsyncDelivery,
+            final Consumer<PluginCustomEvent> listener) {
         final PluginEventOwnerKey key = Objects.requireNonNull(owner, "owner");
         final EventRouteKey routeKey =
                 new EventRouteKey(Requirements.text(providerId, "providerId"), Requirements.text(eventId, "eventId"));
@@ -395,7 +489,17 @@ public final class RuntimeEventBroker {
         synchronized (generations.require(key).monitor()) {
             generations.requireSubscribable(key);
             subscription = registry.registerCustom(
-                    key, routeKey, effectivePriority, effectiveAffinity, 0, 0, true, true, callback);
+                    key,
+                    routeKey,
+                    effectivePriority,
+                    effectiveAffinity,
+                    0,
+                    0,
+                    true,
+                    true,
+                    remoteAsyncDelivery,
+                    PROGRAMMATIC_FAILURE_BOUNDARY,
+                    callback);
         }
         return () -> registry.removeCustom(routeKey, subscription);
     }
@@ -458,6 +562,32 @@ public final class RuntimeEventBroker {
             final boolean deliverWhileEnabling,
             final boolean permissionFiltered,
             final Consumer<T> listener) {
+        return subscribe(
+                owner,
+                type,
+                priority,
+                threadAffinity,
+                entrypointOrdinal,
+                methodOrdinal,
+                deliverWhileEnabling,
+                permissionFiltered,
+                false,
+                null,
+                listener);
+    }
+
+    private <T extends EventBus.TurboismEvent> Registration subscribe(
+            final PluginEventOwnerKey owner,
+            final Class<T> type,
+            final EventPriority priority,
+            final EventThreadAffinity threadAffinity,
+            final int entrypointOrdinal,
+            final int methodOrdinal,
+            final boolean deliverWhileEnabling,
+            final boolean permissionFiltered,
+            final boolean remoteAsyncDelivery,
+            final String operationId,
+            final Consumer<T> listener) {
         final PluginEventOwnerKey key = Objects.requireNonNull(owner, "owner");
         final EventSubscription<T> subscription;
         // The owner monitor is held across registration so a lifecycle transition cannot
@@ -473,6 +603,8 @@ public final class RuntimeEventBroker {
                     methodOrdinal,
                     deliverWhileEnabling,
                     permissionFiltered,
+                    remoteAsyncDelivery,
+                    operationId,
                     listener);
         }
         if (generations.require(key).lifecycleSnapshot() == OwnerLifecycle.ACTIVE) {
@@ -945,6 +1077,8 @@ public final class RuntimeEventBroker {
             final EventSubscriberDescriptor descriptor,
             final EventSubscriberInvoker invoker) {
         RuntimeEventContractCatalog.requireThreadAffinityAllowed(descriptor.eventType(), descriptor.threadAffinity());
+        final boolean remoteAsyncDelivery = descriptor.isBridged();
+        final String operationId = descriptor.failureBoundary();
         if (descriptor.isCustomEvent()) {
             final EventRouteKey routeKey = new EventRouteKey(descriptor.customProviderId(), descriptor.customEventId());
             final EventSubscription<PluginCustomEvent> subscription;
@@ -959,6 +1093,8 @@ public final class RuntimeEventBroker {
                         descriptor.methodOrdinal(),
                         true,
                         true,
+                        remoteAsyncDelivery,
+                        operationId,
                         event -> invokeSafely(owner, invoker, descriptor, event));
             }
             return () -> registry.removeCustom(routeKey, subscription);
@@ -974,6 +1110,8 @@ public final class RuntimeEventBroker {
                 descriptor.methodOrdinal(),
                 true,
                 true,
+                remoteAsyncDelivery,
+                operationId,
                 event -> invokeSafely(owner, invoker, descriptor, event));
         return registration;
     }
@@ -1030,13 +1168,23 @@ public final class RuntimeEventBroker {
             final EventBus.TurboismEvent event,
             final Throwable failure,
             final boolean advised) {
+        recordSubscriberFailure(
+                owner,
+                operationId,
+                event.getClass().getName(),
+                failure.getClass().getName(),
+                advised);
+    }
+
+    private void recordSubscriberFailure(
+            final PluginEventOwnerKey owner,
+            final String operationId,
+            final String eventTypeName,
+            final String exceptionTypeName,
+            final boolean advised) {
         try {
-            subscriberFailureSink.accept(new SubscriberFailure(
-                    owner,
-                    operationId,
-                    event.getClass().getName(),
-                    failure.getClass().getName(),
-                    advised));
+            subscriberFailureSink.accept(
+                    new SubscriberFailure(owner, operationId, eventTypeName, exceptionTypeName, advised));
         } catch (Throwable ignored) {
             FatalErrors.rethrowIfFatal(ignored);
             // Structured failure collection cannot alter subscriber containment.

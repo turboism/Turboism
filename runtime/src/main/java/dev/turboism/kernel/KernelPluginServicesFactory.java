@@ -138,10 +138,26 @@ final class KernelPluginServicesFactory implements AutoCloseable {
         this.eventBroker = new RuntimeEventBroker(
                 scheduler,
                 64,
-                diagnostic -> log.warn(
-                        diagnostic.owner().pluginId(),
-                        "Event delivery " + diagnostic.code()
-                                + (diagnostic.eventType().isBlank() ? "" : " event=" + diagnostic.eventType())),
+                diagnostic -> {
+                    log.warn(
+                            diagnostic.owner().pluginId(),
+                            "Event delivery " + diagnostic.code()
+                                    + (diagnostic.eventType().isBlank() ? "" : " event=" + diagnostic.eventType()));
+                    if (diagnostic.code() == RuntimeEventBroker.DeliveryDiagnostic.Code.SUBSCRIBER_QUARANTINED) {
+                        failureCollector.record(
+                                dev.turboism.failure.RuntimeFailureDomain.EVENT,
+                                new dev.turboism.failure.RuntimeFailure(
+                                        "SUBSCRIBER_QUARANTINED",
+                                        "WARN",
+                                        "event-delivery",
+                                        diagnostic.owner().pluginId(),
+                                        "event.subscribe",
+                                        null,
+                                        "Event subscriber quarantined: event=" + diagnostic.eventType(),
+                                        null,
+                                        1L));
+                    }
+                },
                 failure -> failureCollector.record(
                         dev.turboism.failure.RuntimeFailureDomain.EVENT,
                         new dev.turboism.failure.RuntimeFailure(
