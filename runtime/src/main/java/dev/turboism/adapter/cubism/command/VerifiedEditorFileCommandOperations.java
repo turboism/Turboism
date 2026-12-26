@@ -288,6 +288,17 @@ final class VerifiedEditorFileCommandOperations {
         return new CollectedAnimationExporter(resolver, appInstanceAlias).export(command);
     }
 
+    CollectedAnimationExporter.CollectedAnimationStaging prepareCollectedAnimationOnEdt(
+            final ResolvedEditorFileCommand command) {
+        return new CollectedAnimationExporter(resolver, appInstanceAlias).prepareOnEdt(command);
+    }
+
+    EditorCommandResult exportCollectedAnimationOffEdt(
+            final ResolvedEditorFileCommand command,
+            final CollectedAnimationExporter.CollectedAnimationStaging staging) {
+        return new CollectedAnimationExporter(resolver, appInstanceAlias).executeOffEdt(command, staging);
+    }
+
     EditorCommandResult exportModelPartPackage(final ResolvedEditorFileCommand command) {
         if (!admit(command)) return rejected(command);
         if (command.options().isEmpty()
