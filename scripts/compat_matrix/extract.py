@@ -23,7 +23,6 @@ from .constants import (
     FAMILIES_DIR,
     FQCN_REF_RE,
     IMPORT_RE,
-    INTERCEPTOR,
     MEMBER_RE,
     MONOTONICITY_EXCEPTIONS,
     OFFICIAL_TIMELINE,
@@ -32,6 +31,7 @@ from .constants import (
     QUOTED_VERSIONS_RE,
     REVIEWED_HOST_ARTIFACTS,
     RUNTIME_MAIN,
+    SDK_BOUNDARY_CAPABILITIES,
     SDK_IMPORT_RE,
     SDK_MAIN,
     SUPPORTED_SET_RE,
@@ -174,23 +174,119 @@ def load_contract_gates(root: Path) -> dict[str, list[dict]]:
     return gates
 
 
-def load_required_capabilities(root: Path) -> dict[str, list[str]]:
-    """SDK class FQN -> capability ids the availability interceptor requires."""
-    path = root / INTERCEPTOR
+SDK_BOUNDARY_CAPABILITIES_FORMAT = "turboism.sdk-boundary-capabilities/v1"
+SDK_BOUNDARY_CAPABILITIES_SCHEMA_VERSION = 1
+
+
+def _require_non_empty_str(value: object, context: str) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{context} must be a non-empty string")
+    return value
+
+
+def _require_str_list(value: object, context: str, *, allow_empty: bool = False) -> list[str]:
+    if not isinstance(value, list):
+        raise ValueError(f"{context} must be a JSON list")
+    if not allow_empty and not value:
+        raise ValueError(f"{context} must not be empty")
+    result: list[str] = []
+    for idx, item in enumerate(value):
+        result.append(_require_non_empty_str(item, f"{context}[{idx}]"))
+    return sorted(set(result))
+
+
+def load_sdk_boundary_capabilities(root: Path) -> dict:
+    """Load and validate the shared SDK boundary capability JSON contract."""
+    path = root / SDK_BOUNDARY_CAPABILITIES
     if not path.is_file():
-        return {}
-    text = path.read_text(encoding="utf-8")
-    editor_read = re.search(r"editorRead\s*=\s*Set\.of\(([^)]*)\)", text)
-    editor_read_caps = QUOTED_VERSIONS_RE.findall(editor_read.group(1)) if editor_read else []
+        raise FileNotFoundError(f"SDK boundary capability contract is missing: {path}")
+    doc = read_json(path)
+    if not isinstance(doc, dict):
+        raise ValueError(f"SDK boundary capability contract root must be a JSON object: {path}")
+    fmt = doc.get("format")
+    if fmt != SDK_BOUNDARY_CAPABILITIES_FORMAT:
+        raise ValueError(
+            f"Unsupported SDK boundary capability contract format {fmt!r} in {path} "
+            f"(expected {SDK_BOUNDARY_CAPABILITIES_FORMAT!r})"
+        )
+    schema_version = doc.get("schemaVersion")
+    if schema_version != SDK_BOUNDARY_CAPABILITIES_SCHEMA_VERSION:
+        raise ValueError(
+            f"Unsupported SDK boundary capability contract schemaVersion {schema_version!r} in {path}"
+        )
+
+    raw_required = doc.get("requiredCapabilities")
+    if not isinstance(raw_required, dict) or not raw_required:
+        raise ValueError(
+            f"SDK boundary capability contract 'requiredCapabilities' must be a non-empty object: {path}"
+        )
     required: dict[str, list[str]] = {}
-    for match in re.finditer(
-        r"required\.put\(\s*([\w.]+)\.class,\s*(editorRead|Set\.of\(([^)]*)\))\s*\)",
-        text,
-    ):
-        cls, inline = match.group(1), match.group(3)
-        caps = editor_read_caps if inline is None else QUOTED_VERSIONS_RE.findall(inline)
-        required[cls] = sorted(set(caps))
-    return required
+    for cls, caps in sorted(raw_required.items()):
+        cls_name = _require_non_empty_str(cls, "requiredCapabilities key")
+        required[cls_name] = _require_str_list(caps, f"requiredCapabilities[{cls_name!r}]")
+
+    raw_methods = doc.get("methodCapabilities")
+    if not isinstance(raw_methods, list) or not raw_methods:
+        raise ValueError(
+            f"SDK boundary capability contract 'methodCapabilities' must be a non-empty list: {path}"
+        )
+    methods: list[dict] = []
+    for idx, entry in enumerate(raw_methods):
+        ctx = f"methodCapabilities[{idx}]"
+        if not isinstance(entry, dict):
+            raise ValueError(f"{ctx} must be a JSON object")
+        owner = _require_non_empty_str(entry.get("owner"), f"{ctx}.owner")
+        method = _require_non_empty_str(entry.get("method"), f"{ctx}.method")
+        raw_params = entry.get("parameterTypes")
+        if not isinstance(raw_params, list):
+            raise ValueError(f"{ctx}.parameterTypes must be a JSON list")
+        params = [
+            _require_non_empty_str(param, f"{ctx}.parameterTypes[{p_idx}]")
+            for p_idx, param in enumerate(raw_params)
+        ]
+        caps = _require_str_list(entry.get("capabilities"), f"{ctx}.capabilities", allow_empty=True)
+        methods.append(
+            {
+                "owner": owner,
+                "method": method,
+                "parameterTypes": params,
+                "capabilities": caps,
+            }
+        )
+
+    raw_texture = doc.get("textureWrite")
+    if not isinstance(raw_texture, dict):
+        raise ValueError(
+            f"SDK boundary capability contract 'textureWrite' must be a JSON object: {path}"
+        )
+    texture_owner = _require_non_empty_str(raw_texture.get("owner"), "textureWrite.owner")
+    texture_cap = _require_non_empty_str(raw_texture.get("capability"), "textureWrite.capability")
+    texture_methods = _require_str_list(raw_texture.get("methods"), "textureWrite.methods")
+
+    return {
+        "requiredCapabilities": required,
+        "methodCapabilities": methods,
+        "textureWrite": {
+            "owner": texture_owner,
+            "capability": texture_cap,
+            "methods": texture_methods,
+        },
+    }
+
+
+def load_required_capabilities(root: Path) -> dict[str, list[str]]:
+    """SDK class FQN -> capability ids required by the SDK boundary proxy."""
+    return load_sdk_boundary_capabilities(root)["requiredCapabilities"]
+
+
+def load_method_capabilities(root: Path) -> list[dict]:
+    """Method-level capability overrides declared in the SDK boundary contract."""
+    return load_sdk_boundary_capabilities(root)["methodCapabilities"]
+
+
+def load_texture_write_capabilities(root: Path) -> dict:
+    """Texture-write owner, capability id, and method names from the SDK boundary contract."""
+    return load_sdk_boundary_capabilities(root)["textureWrite"]
 
 
 def _parse_annotation_args(args: str, reviewed: list[str]) -> set[str]:

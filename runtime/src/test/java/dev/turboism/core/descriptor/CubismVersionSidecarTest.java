@@ -19,6 +19,7 @@ import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.jar.JarOutputStream;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -107,59 +108,6 @@ class CubismVersionSidecarTest {
                     declared(CubismVersionSidecar.read(archive, PLUGIN_ID)).supportedVersions());
             assertInstanceOf(Read.Malformed.class, CubismVersionSidecar.read(archive, "dev.turboism.plugin.other"));
         }
-    }
-
-    @Test
-    void readsSidecarFromDirectoryAndRejectsSymlinksAndEscapes() throws IOException {
-        final Path root = temporary.resolve("plugins");
-        final Path pluginDir = root.resolve("py-plugin");
-        Files.createDirectories(pluginDir);
-
-        // 1. Absent sidecar
-        assertInstanceOf(Read.Absent.class, CubismVersionSidecar.read(root, pluginDir, PLUGIN_ID));
-
-        // 2. Valid sidecar
-        final Path sidecar = pluginDir.resolve(CubismVersionSidecar.PYTHON_FILE);
-        Files.writeString(sidecar, """
-                {"format":"%s","plugin":"%s","supportedVersions":["5.2.03","5.3.04"]}
-                """.formatted(FORMAT, PLUGIN_ID), StandardCharsets.UTF_8);
-        assertEquals(
-                List.of("5.2.03", "5.3.04"),
-                declared(CubismVersionSidecar.read(root, pluginDir, PLUGIN_ID)).supportedVersions());
-
-        // 3. Malformed JSON
-        Files.writeString(sidecar, "{bad json", StandardCharsets.UTF_8);
-        assertInstanceOf(Read.Malformed.class, CubismVersionSidecar.read(root, pluginDir, PLUGIN_ID));
-
-        // 4. Oversized file
-        Files.write(sidecar, new byte[CubismVersionSidecar.MAX_SIDECAR_BYTES + 1]);
-        final Read.Malformed oversized =
-                assertInstanceOf(Read.Malformed.class, CubismVersionSidecar.read(root, pluginDir, PLUGIN_ID));
-        assertEquals("CUBISM_SIDECAR_TOO_LARGE", oversized.code());
-
-        // 5. Symlinked sidecar rejected
-        Files.delete(sidecar);
-        final Path outsideFile = temporary.resolve("outside-sidecar.json");
-        Files.writeString(outsideFile, """
-                {"format":"%s","plugin":"%s","supportedVersions":["5.2.03"]}
-                """.formatted(FORMAT, PLUGIN_ID), StandardCharsets.UTF_8);
-        Files.createSymbolicLink(sidecar, outsideFile);
-        final Read.Malformed symlinked =
-                assertInstanceOf(Read.Malformed.class, CubismVersionSidecar.read(root, pluginDir, PLUGIN_ID));
-        assertEquals("CUBISM_SIDECAR_SYMLINK_REJECTED", symlinked.code());
-
-        // 6. Directory escape rejected
-        final Path outsideDir = temporary.resolve("outside-plugin");
-        Files.createDirectories(outsideDir);
-        Files.writeString(
-                outsideDir.resolve(CubismVersionSidecar.PYTHON_FILE),
-                """
-                {"format":"%s","plugin":"%s","supportedVersions":["5.2.03"]}
-                """.formatted(FORMAT, PLUGIN_ID),
-                StandardCharsets.UTF_8);
-        final Read.Malformed escaped =
-                assertInstanceOf(Read.Malformed.class, CubismVersionSidecar.read(root, outsideDir, PLUGIN_ID));
-        assertEquals("CUBISM_SIDECAR_SYMLINK_REJECTED", escaped.code());
     }
 
     @ParameterizedTest(name = "{0}")
@@ -272,6 +220,110 @@ class CubismVersionSidecarTest {
         final Read.Malformed malformed = assertInstanceOf(Read.Malformed.class, read(document));
 
         assertEquals("CUBISM_SIDECAR_TOO_MANY_VERSIONS", malformed.code());
+    }
+
+    @Test
+    void readsPythonDirectorySidecarWithinConfinementRoot() throws IOException {
+        final Path pluginsRoot = temporary.resolve("plugins");
+        final Path pluginDir = Files.createDirectories(pluginsRoot.resolve("demo-py"));
+
+        assertInstanceOf(Read.Absent.class, CubismVersionSidecar.read(pluginsRoot, pluginDir, PLUGIN_ID));
+
+        Files.writeString(
+                pluginDir.resolve(CubismVersionSidecar.PYTHON_ENTRY),
+                """
+                {"format":"%s","plugin":"%s","supportedVersions":["5.0.00","5.3.05"],"fullFeatureVersions":["5.3.05"]}
+                """.formatted(FORMAT, PLUGIN_ID),
+                StandardCharsets.UTF_8);
+
+        final CubismVersionSidecar.Declaration declaration =
+                declared(CubismVersionSidecar.read(pluginsRoot, pluginDir, PLUGIN_ID));
+        assertEquals(PLUGIN_ID, declaration.pluginId());
+        assertEquals(List.of("5.0.00", "5.3.05"), declaration.supportedVersions());
+        assertEquals(List.of("5.3.05"), declaration.fullFeatureVersions().orElseThrow());
+
+        final Read.Malformed mismatch = assertInstanceOf(
+                Read.Malformed.class, CubismVersionSidecar.read(pluginsRoot, pluginDir, "dev.turboism.plugin.other"));
+        assertEquals("CUBISM_SIDECAR_PLUGIN_MISMATCH", mismatch.code());
+    }
+
+    @Test
+    void rejectsOversizedEscapedAndDirectoryPythonSidecars() throws IOException {
+        final Path pluginsRoot = Files.createDirectories(temporary.resolve("confined-plugins"));
+        final Path outsideDir = Files.createDirectories(temporary.resolve("outside-plugin"));
+        final String validJson = """
+                {"format":"%s","plugin":"%s","supportedVersions":["5.3.05"]}
+                """.formatted(FORMAT, PLUGIN_ID);
+        Files.writeString(outsideDir.resolve(CubismVersionSidecar.PYTHON_ENTRY), validJson, StandardCharsets.UTF_8);
+
+        // Plugin directory outside confinement root
+        final Read.Malformed escaped =
+                assertInstanceOf(Read.Malformed.class, CubismVersionSidecar.read(pluginsRoot, outsideDir, PLUGIN_ID));
+        assertEquals("CUBISM_SIDECAR_UNREADABLE", escaped.code());
+
+        // Oversized sidecar file
+        final Path oversizedDir = Files.createDirectories(pluginsRoot.resolve("oversized-py"));
+        Files.write(
+                oversizedDir.resolve(CubismVersionSidecar.PYTHON_ENTRY),
+                new byte[CubismVersionSidecar.MAX_SIDECAR_BYTES + 1]);
+        final Read.Malformed oversized =
+                assertInstanceOf(Read.Malformed.class, CubismVersionSidecar.read(pluginsRoot, oversizedDir, PLUGIN_ID));
+        assertEquals("CUBISM_SIDECAR_TOO_LARGE", oversized.code());
+
+        // Directory masquerading as cubism-versions.json
+        final Path dirSidecarPlugin = Files.createDirectories(pluginsRoot.resolve("dir-sidecar-py"));
+        Files.createDirectories(dirSidecarPlugin.resolve(CubismVersionSidecar.PYTHON_ENTRY));
+        final Read.Malformed dirEntry = assertInstanceOf(
+                Read.Malformed.class, CubismVersionSidecar.read(pluginsRoot, dirSidecarPlugin, PLUGIN_ID));
+        assertEquals("CUBISM_SIDECAR_UNREADABLE", dirEntry.code());
+    }
+
+    @Test
+    void rejectsSymlinkedPythonSidecars() throws IOException {
+        final Path pluginsRoot = Files.createDirectories(temporary.resolve("confined-plugins"));
+        final Path outsideDir = Files.createDirectories(temporary.resolve("outside-plugin"));
+        final String validJson = """
+                {"format":"%s","plugin":"%s","supportedVersions":["5.3.05"]}
+                """.formatted(FORMAT, PLUGIN_ID);
+        Files.writeString(outsideDir.resolve(CubismVersionSidecar.PYTHON_ENTRY), validJson, StandardCharsets.UTF_8);
+
+        // Symlinked sidecar file
+        final Path symlinkFilePlugin = Files.createDirectories(pluginsRoot.resolve("symlink-file-py"));
+        createSymbolicLinkOrSkip(
+                symlinkFilePlugin.resolve(CubismVersionSidecar.PYTHON_ENTRY),
+                outsideDir.resolve(CubismVersionSidecar.PYTHON_ENTRY));
+        final Read.Malformed symlinkFile = assertInstanceOf(
+                Read.Malformed.class, CubismVersionSidecar.read(pluginsRoot, symlinkFilePlugin, PLUGIN_ID));
+        assertEquals("CUBISM_SIDECAR_UNREADABLE", symlinkFile.code());
+
+        // Symlinked plugin directory
+        final Path symlinkDirPlugin = pluginsRoot.resolve("symlink-dir-py");
+        createSymbolicLinkOrSkip(symlinkDirPlugin, outsideDir);
+        final Read.Malformed symlinkDir = assertInstanceOf(
+                Read.Malformed.class, CubismVersionSidecar.read(pluginsRoot, symlinkDirPlugin, PLUGIN_ID));
+        assertEquals("CUBISM_SIDECAR_UNREADABLE", symlinkDir.code());
+    }
+
+    private static void createSymbolicLinkOrSkip(final Path link, final Path target) throws IOException {
+        try {
+            Files.createSymbolicLink(link, target);
+        } catch (UnsupportedOperationException | IOException | SecurityException unavailable) {
+            Assumptions.assumeTrue(false, "symbolic links are not creatable on this platform");
+        }
+    }
+
+    @ParameterizedTest(name = "dir:{0}")
+    @MethodSource("malformedDocuments")
+    void malformedPythonDirectorySidecarMatchesJarErrorCodes(final String expectedCode, final String document)
+            throws IOException {
+        final Path pluginsRoot =
+                Files.createDirectories(temporary.resolve("malformed-dir-" + Math.abs(document.hashCode())));
+        final Path pluginDir = Files.createDirectories(pluginsRoot.resolve("plugin"));
+        Files.writeString(pluginDir.resolve(CubismVersionSidecar.PYTHON_ENTRY), document, StandardCharsets.UTF_8);
+
+        final Read.Malformed malformed =
+                assertInstanceOf(Read.Malformed.class, CubismVersionSidecar.read(pluginsRoot, pluginDir, PLUGIN_ID));
+        assertEquals(expectedCode, malformed.code());
     }
 
     /** Every shipped first-party sidecar is a valid declaration for its own descriptor. */

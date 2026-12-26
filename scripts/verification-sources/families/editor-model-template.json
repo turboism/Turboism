@@ -1,0 +1,17 @@
+{
+  "format": "turboism.verification-source-family/v1",
+  "family": "editor-model-template",
+  "records": [ "cubism-5.1.00-editor-model-template.json", "cubism-5.1.01-editor-model-template.json", "cubism-5.1.02-editor-model-template.json", "cubism-5.1.03-editor-model-template.json", "cubism-5.2.00-editor-model-template.json", "cubism-5.2.01-editor-model-template.json", "cubism-5.2.02-editor-model-template.json", "cubism-5.2.03-editor-model-template.json", "cubism-5.3.00-editor-model-template.json", "cubism-5.3.01-editor-model-template.json", "cubism-5.3.02-editor-model-template.json", "cubism-5.3.03-editor-model-template.json", "cubism-5.3.04-editor-model-template.json", "cubism-5.3.05-editor-model-template.json" ],
+  "files": [ "dev/turboism/mapping/verification/EditorModelTemplateVerificationManifest.java" ],
+  "coverage": true,
+  "packs": [ ],
+  "extraLiterals": [ ],
+  "coverageSources": [ ],
+  "aliases": {
+    "className": "EditorModelTemplateAliases",
+    "prefix": "cubism.editor-model.template."
+  },
+  "vocabulary": {
+    "admissionEqualsUse": false
+  }
+}

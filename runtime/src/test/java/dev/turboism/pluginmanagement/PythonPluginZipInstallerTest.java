@@ -2,9 +2,11 @@ package dev.turboism.pluginmanagement;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.core.descriptor.CubismVersionSidecar;
 import dev.turboism.core.io.Sha256;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -435,6 +437,136 @@ final class PythonPluginZipInstallerTest {
         }
         final PythonPluginZipInstaller.InspectionResult rootResult = PythonPluginZipInstaller.inspectZip(rootZip);
         assertTrue(rootResult.valid(), rootResult.message());
+    }
+
+    @Test
+    void inspectZipAndReadMetadataExposeCubismVersionSidecarContract() throws Exception {
+        final Path pluginsDir = tempDir.resolve("plugins-sidecar");
+        final String pluginId = "dev.turboism.test.sidecar-py";
+        final String manifest = """
+                {
+                  "schemaVersion": 3,
+                  "id": "%s",
+                  "name": "Sidecar Python Plugin",
+                  "version": "1.0.0",
+                  "category": "workflow",
+                  "language": "py",
+                  "entry": "main.py",
+                  "turboismApi": "[0.67.0,2.0.0)",
+                  "environment": {"requiresCubism": true, "ui": "none"}
+                }
+                """.formatted(pluginId);
+        final String validSidecar = """
+                {
+                  "format": "turboism.plugin-cubism-versions/v1",
+                  "plugin": "%s",
+                  "supportedVersions": ["5.2.03", "5.3.05"],
+                  "fullFeatureVersions": ["5.3.05"]
+                }
+                """.formatted(pluginId);
+
+        // 1. Wrapped ZIP with valid sidecar
+        final Path wrappedZip = tempDir.resolve("wrapped-sidecar.zip");
+        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(wrappedZip), StandardCharsets.UTF_8)) {
+            writeEntry(zos, "sidecar-py/plugin.json", manifest);
+            writeEntry(zos, "sidecar-py/main.py", "def enable(): pass\n");
+            writeEntry(zos, "sidecar-py/cubism-versions.json", validSidecar);
+        }
+        final PythonPluginZipInstaller.InspectionResult wrappedInspected =
+                PythonPluginZipInstaller.inspectZip(wrappedZip);
+        assertTrue(wrappedInspected.valid(), wrappedInspected.message());
+        final CubismVersionSidecar.Read.Declared wrappedDeclared = assertInstanceOf(
+                CubismVersionSidecar.Read.Declared.class,
+                wrappedInspected.value().cubismSidecar());
+        assertEquals(List.of("5.2.03", "5.3.05"), wrappedDeclared.declaration().supportedVersions());
+        assertEquals(
+                List.of("5.3.05"),
+                wrappedDeclared.declaration().fullFeatureVersions().orElseThrow());
+
+        // Install and verify readMetadata(includeDetails = true vs false)
+        final PythonPluginZipInstaller.InstallResult installed =
+                PythonPluginZipInstaller.installZip(wrappedZip, pluginsDir);
+        assertTrue(installed.accepted(), installed.message());
+        final var detailedMeta = PythonPluginZipInstaller.readMetadata(installed.installedDir(), Locale.ENGLISH, true)
+                .orElseThrow();
+        assertTrue(detailedMeta.cubismCompatibility().isPresent());
+        assertEquals(
+                List.of("5.2.03", "5.3.05"),
+                detailedMeta.cubismCompatibility().orElseThrow().supportedVersions());
+        assertEquals(
+                List.of("5.3.05"),
+                detailedMeta
+                        .cubismCompatibility()
+                        .orElseThrow()
+                        .fullFeatureVersions()
+                        .orElseThrow());
+        final var summaryMeta = PythonPluginZipInstaller.readMetadata(installed.installedDir(), Locale.ENGLISH, false)
+                .orElseThrow();
+        assertTrue(summaryMeta.cubismCompatibility().isEmpty());
+
+        // Corrupt installed sidecar -> readMetadata degrades to Optional.empty()
+        Files.writeString(
+                installed.installedDir().resolve(CubismVersionSidecar.PYTHON_ENTRY),
+                "{bad json",
+                StandardCharsets.UTF_8);
+        assertTrue(PythonPluginZipInstaller.readMetadata(installed.installedDir(), Locale.ENGLISH, true)
+                .orElseThrow()
+                .cubismCompatibility()
+                .isEmpty());
+
+        // Delete installed sidecar -> readMetadata returns Optional.empty()
+        Files.delete(installed.installedDir().resolve(CubismVersionSidecar.PYTHON_ENTRY));
+        assertTrue(PythonPluginZipInstaller.readMetadata(installed.installedDir(), Locale.ENGLISH, true)
+                .orElseThrow()
+                .cubismCompatibility()
+                .isEmpty());
+
+        // 2. Root ZIP with malformed sidecar -> inspectZip still valid, cubismSidecar is Malformed
+        final Path malformedZip = tempDir.resolve("malformed-sidecar.zip");
+        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(malformedZip), StandardCharsets.UTF_8)) {
+            writeEntry(zos, "plugin.json", manifest);
+            writeEntry(zos, "main.py", "def enable(): pass\n");
+            writeEntry(zos, "cubism-versions.json", "{\"format\":\"wrong\"}");
+        }
+        final PythonPluginZipInstaller.InspectionResult malformedInspected =
+                PythonPluginZipInstaller.inspectZip(malformedZip);
+        assertTrue(malformedInspected.valid(), malformedInspected.message());
+        final CubismVersionSidecar.Read.Malformed malformedSidecar = assertInstanceOf(
+                CubismVersionSidecar.Read.Malformed.class,
+                malformedInspected.value().cubismSidecar());
+        assertEquals("CUBISM_SIDECAR_BAD_FORMAT", malformedSidecar.code());
+
+        // 3. Root ZIP with oversized sidecar -> inspectZip still valid, cubismSidecar is CUBISM_SIDECAR_TOO_LARGE
+        final Path oversizedZip = tempDir.resolve("oversized-sidecar.zip");
+        final StringBuilder oversizedPayload = new StringBuilder(CubismVersionSidecar.MAX_SIDECAR_BYTES + 1);
+        final java.util.Random rng = new java.util.Random(42L);
+        for (int i = 0; i < CubismVersionSidecar.MAX_SIDECAR_BYTES + 1; i++) {
+            oversizedPayload.append((char) ('a' + rng.nextInt(26)));
+        }
+        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(oversizedZip), StandardCharsets.UTF_8)) {
+            writeEntry(zos, "plugin.json", manifest);
+            writeEntry(zos, "main.py", "def enable(): pass\n");
+            writeEntry(zos, "cubism-versions.json", oversizedPayload.toString());
+        }
+        final PythonPluginZipInstaller.InspectionResult oversizedInspected =
+                PythonPluginZipInstaller.inspectZip(oversizedZip);
+        assertTrue(oversizedInspected.valid(), oversizedInspected.message());
+        final CubismVersionSidecar.Read.Malformed oversizedSidecar = assertInstanceOf(
+                CubismVersionSidecar.Read.Malformed.class,
+                oversizedInspected.value().cubismSidecar());
+        assertEquals("CUBISM_SIDECAR_TOO_LARGE", oversizedSidecar.code());
+
+        // 4. Root ZIP without sidecar -> cubismSidecar is Absent
+        final Path absentZip = tempDir.resolve("absent-sidecar.zip");
+        try (ZipOutputStream zos = new ZipOutputStream(Files.newOutputStream(absentZip), StandardCharsets.UTF_8)) {
+            writeEntry(zos, "plugin.json", manifest);
+            writeEntry(zos, "main.py", "def enable(): pass\n");
+        }
+        final PythonPluginZipInstaller.InspectionResult absentInspected =
+                PythonPluginZipInstaller.inspectZip(absentZip);
+        assertTrue(absentInspected.valid(), absentInspected.message());
+        assertInstanceOf(
+                CubismVersionSidecar.Read.Absent.class, absentInspected.value().cubismSidecar());
     }
 
     private static Set<String> listPyStagingDirs(final Path dir) throws Exception {

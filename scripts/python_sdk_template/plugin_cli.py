@@ -32,6 +32,11 @@ from typing import Any
 MANIFEST_FILE = "plugin.json"
 CANONICAL_FORMAT = "turboism.plugin.meta"
 MAX_MANIFEST_BYTES = 64 * 1024
+CUBISM_SIDECAR_FILE = "cubism-versions.json"
+CUBISM_SIDECAR_FORMAT = "turboism.plugin-cubism-versions/v1"
+MAX_SIDECAR_BYTES = 64 * 1024
+MAX_SIDECAR_VERSIONS = 256
+MAX_SIDECAR_VERSION_LENGTH = 32
 MAX_ZIP_BYTES = 32 * 1024 * 1024
 MAX_UNCOMPRESSED_BYTES = 128 * 1024 * 1024
 MAX_ENTRIES = 2048
@@ -151,17 +156,44 @@ _FALLBACK_PERMISSION_IDS = frozenset(
     }
 )
 
+
+def _load_fallback_reviewed_cubism_versions() -> tuple[str, ...]:
+    try:
+        candidate = (
+            Path(__file__).resolve().parents[2]
+            / "compatibility"
+            / "cubism"
+            / "reviewed-releases.json"
+        )
+        if candidate.is_file():
+            data = json.loads(candidate.read_text(encoding="utf-8"))
+            versions: list[str] = []
+            for release in data.get("releases", []):
+                if isinstance(release, dict) and isinstance(release.get("version"), str):
+                    ver = release["version"].strip()
+                    if ver and ver not in versions:
+                        versions.append(ver)
+            if versions:
+                return tuple(versions)
+    except Exception:
+        pass
+    return ("5.3.05",)
+
+
 try:
     from . import _plugin_cli_data as _cli_data  # type: ignore[attr-defined]
 
     DEFAULT_SDK_VERSION: str = str(_cli_data.SDK_VERSION)
     KNOWN_PERMISSION_IDS: frozenset[str] = frozenset(_cli_data.KNOWN_PERMISSION_IDS)
+    REVIEWED_CUBISM_VERSIONS: tuple[str, ...] = tuple(_cli_data.REVIEWED_CUBISM_VERSIONS)
 except Exception:
     DEFAULT_SDK_VERSION = "0.70.17"
     KNOWN_PERMISSION_IDS = _FALLBACK_PERMISSION_IDS
+    REVIEWED_CUBISM_VERSIONS = _load_fallback_reviewed_cubism_versions()
 
 RE_PLUGIN_ID = re.compile(r"^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$")
 RE_SEMVER = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
+RE_CUBISM_VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+$")
 RE_VERSION_RANGE_INTERVAL = re.compile(
     r"^\[((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)),"
     r"((?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))?\)$"
@@ -828,6 +860,181 @@ def _validate_manifest_dict(
     return issues
 
 
+def _reject_duplicate_json_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate JSON key: {key!r}")
+        result[key] = value
+    return result
+
+
+def _validate_cubism_version_list(
+    raw_versions: Any, field: str
+) -> tuple[list[str], list[ValidationIssue]]:
+    if not isinstance(raw_versions, list) or len(raw_versions) == 0:
+        return [], [
+            ValidationIssue(
+                "CUBISM_SIDECAR_MISSING_VERSIONS",
+                f"{CUBISM_SIDECAR_FILE}:{field}",
+                f"{field} must be a non-empty array",
+            )
+        ]
+    if len(raw_versions) > MAX_SIDECAR_VERSIONS:
+        return [], [
+            ValidationIssue(
+                "CUBISM_SIDECAR_TOO_MANY_VERSIONS",
+                f"{CUBISM_SIDECAR_FILE}:{field}",
+                f"{field} declares more than {MAX_SIDECAR_VERSIONS} versions",
+            )
+        ]
+    issues: list[ValidationIssue] = []
+    versions: list[str] = []
+    seen: set[str] = set()
+    for idx, item in enumerate(raw_versions):
+        if (
+            not isinstance(item, str)
+            or len(item) > MAX_SIDECAR_VERSION_LENGTH
+            or not RE_CUBISM_VERSION.fullmatch(item)
+        ):
+            issues.append(
+                ValidationIssue(
+                    "CUBISM_SIDECAR_BAD_VERSION",
+                    f"{CUBISM_SIDECAR_FILE}:{field}[{idx}]",
+                    f"{field}[{idx}] is not a MAJOR.MINOR.PATCH version",
+                )
+            )
+            continue
+        if item in seen:
+            issues.append(
+                ValidationIssue(
+                    "CUBISM_SIDECAR_DUPLICATE_VERSION",
+                    f"{CUBISM_SIDECAR_FILE}:{field}[{idx}]",
+                    f"{field}[{idx}] repeats a declared version",
+                )
+            )
+            continue
+        seen.add(item)
+        versions.append(item)
+    return versions, issues
+
+
+def validate_cubism_sidecar_bytes(
+    sidecar_bytes: bytes, expected_plugin_id: str | None
+) -> list[ValidationIssue]:
+    """Validate ``cubism-versions.json`` bytes against ``CubismVersionSidecar`` rules."""
+    if len(sidecar_bytes) > MAX_SIDECAR_BYTES:
+        return [
+            ValidationIssue(
+                "CUBISM_SIDECAR_TOO_LARGE",
+                CUBISM_SIDECAR_FILE,
+                f"sidecar exceeds {MAX_SIDECAR_BYTES} bytes",
+            )
+        ]
+    try:
+        text = sidecar_bytes.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        return [
+            ValidationIssue(
+                "CUBISM_SIDECAR_INVALID_JSON",
+                CUBISM_SIDECAR_FILE,
+                f"sidecar is not valid UTF-8 JSON: {exc}",
+            )
+        ]
+    if not text.strip():
+        return [
+            ValidationIssue(
+                "CUBISM_SIDECAR_NOT_AN_OBJECT",
+                CUBISM_SIDECAR_FILE,
+                "sidecar root must be a JSON object",
+            )
+        ]
+    try:
+        document = json.loads(text, object_pairs_hook=_reject_duplicate_json_keys)
+    except (json.JSONDecodeError, ValueError) as exc:
+        return [
+            ValidationIssue(
+                "CUBISM_SIDECAR_INVALID_JSON",
+                CUBISM_SIDECAR_FILE,
+                f"sidecar is not a readable JSON document: {exc}",
+            )
+        ]
+    if not isinstance(document, dict):
+        return [
+            ValidationIssue(
+                "CUBISM_SIDECAR_NOT_AN_OBJECT",
+                CUBISM_SIDECAR_FILE,
+                "sidecar root must be a JSON object",
+            )
+        ]
+
+    issues: list[ValidationIssue] = []
+    fmt = document.get("format")
+    if not isinstance(fmt, str) or fmt != CUBISM_SIDECAR_FORMAT:
+        issues.append(
+            ValidationIssue(
+                "CUBISM_SIDECAR_BAD_FORMAT",
+                f"{CUBISM_SIDECAR_FILE}:format",
+                f"format must be {CUBISM_SIDECAR_FORMAT}",
+            )
+        )
+    declared_plugin = document.get("plugin")
+    if not isinstance(declared_plugin, str) or (
+        expected_plugin_id is not None and declared_plugin != expected_plugin_id
+    ):
+        issues.append(
+            ValidationIssue(
+                "CUBISM_SIDECAR_PLUGIN_MISMATCH",
+                f"{CUBISM_SIDECAR_FILE}:plugin",
+                "plugin must equal the owning descriptor id",
+            )
+        )
+    supported, supported_issues = _validate_cubism_version_list(
+        document.get("supportedVersions"), "supportedVersions"
+    )
+    issues.extend(supported_issues)
+    if "fullFeatureVersions" in document:
+        full_features, ff_issues = _validate_cubism_version_list(
+            document.get("fullFeatureVersions"), "fullFeatureVersions"
+        )
+        issues.extend(ff_issues)
+        if not supported_issues and not ff_issues:
+            supported_set = set(supported)
+            if any(ver not in supported_set for ver in full_features):
+                issues.append(
+                    ValidationIssue(
+                        "CUBISM_SIDECAR_FULL_FEATURE_NOT_SUPPORTED",
+                        f"{CUBISM_SIDECAR_FILE}:fullFeatureVersions",
+                        "fullFeatureVersions must be a subset of supportedVersions",
+                    )
+                )
+    return issues
+
+
+def _validate_optional_cubism_sidecar(
+    manifest: Any,
+    relative_files: dict[str, bytes],
+    relative_dirs: set[str],
+) -> list[ValidationIssue]:
+    expected_plugin_id = (
+        manifest.get("id")
+        if isinstance(manifest, dict) and isinstance(manifest.get("id"), str)
+        else None
+    )
+    if CUBISM_SIDECAR_FILE in relative_dirs:
+        return [
+            ValidationIssue(
+                "CUBISM_SIDECAR_UNREADABLE",
+                CUBISM_SIDECAR_FILE,
+                f"{CUBISM_SIDECAR_FILE} must be a regular file",
+            )
+        ]
+    sidecar_bytes = relative_files.get(CUBISM_SIDECAR_FILE)
+    if sidecar_bytes is None:
+        return []
+    return validate_cubism_sidecar_bytes(sidecar_bytes, expected_plugin_id)
+
+
 def validate_directory(
     plugin_dir: Path,
     *,
@@ -943,6 +1150,7 @@ def validate_directory(
             require_turboism_api=require_turboism_api,
         )
     )
+    issues.extend(_validate_optional_cubism_sidecar(manifest, relative_files, relative_dirs))
     return issues
 
 
@@ -1157,6 +1365,7 @@ def validate_zip(
             require_turboism_api=require_turboism_api,
         )
     )
+    issues.extend(_validate_optional_cubism_sidecar(manifest, relative_files, relative_dirs))
     return issues
 
 
@@ -1574,6 +1783,13 @@ def _render_pyrightconfig_json() -> str:
     )
 
 
+def _parse_version_csv(raw: str) -> list[str]:
+    parts = [item.strip() for item in raw.split(",")]
+    if not raw.strip() or any(not part for part in parts):
+        raise ValueError(f"Expected comma-separated Cubism versions, got: {raw!r}")
+    return parts
+
+
 def init_project(
     target_dir: Path,
     *,
@@ -1590,6 +1806,8 @@ def init_project(
     vendor_dir: str,
     turboism_api: str,
     category: str,
+    cubism_versions: list[str] | None = None,
+    full_feature_versions: list[str] | None = None,
 ) -> Path:
     """Create or update a Turboism Python plugin project in ``target_dir``."""
     if not RE_PLUGIN_ID.fullmatch(plugin_id) or len(plugin_id) > 128:
@@ -1619,6 +1837,26 @@ def init_project(
         raise ValueError(
             f"Invalid category: {category!r} (expected one of {sorted(OFFICIAL_CATEGORIES)})"
         )
+    if full_feature_versions is not None and not requires_cubism and cubism_versions is None:
+        raise ValueError("--full-feature-versions requires --requires-cubism or --cubism-versions")
+
+    sidecar_bytes: bytes | None = None
+    if requires_cubism or cubism_versions is not None:
+        supported_versions = (
+            list(cubism_versions) if cubism_versions is not None else list(REVIEWED_CUBISM_VERSIONS)
+        )
+        sidecar_payload: dict[str, Any] = {
+            "format": CUBISM_SIDECAR_FORMAT,
+            "plugin": plugin_id,
+            "supportedVersions": supported_versions,
+        }
+        if full_feature_versions is not None:
+            sidecar_payload["fullFeatureVersions"] = list(full_feature_versions)
+        sidecar_bytes = (json.dumps(sidecar_payload, indent=2) + "\n").encode("utf-8")
+        sidecar_issues = validate_cubism_sidecar_bytes(sidecar_bytes, plugin_id)
+        if sidecar_issues:
+            formatted = "; ".join(f"[{i.code}] {i.message}" for i in sidecar_issues)
+            raise ValueError(f"Invalid {CUBISM_SIDECAR_FILE} configuration: {formatted}")
 
     target_dir.mkdir(parents=True, exist_ok=True)
     manifest_path = target_dir / MANIFEST_FILE
@@ -1688,6 +1926,8 @@ def init_project(
         },
     }
     manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    if sidecar_bytes is not None:
+        (target_dir / CUBISM_SIDECAR_FILE).write_bytes(sidecar_bytes)
 
     entry_target = target_dir / norm_module
     entry_target.parent.mkdir(parents=True, exist_ok=True)
@@ -1760,6 +2000,14 @@ def _cmd_init(args: argparse.Namespace) -> int:
     category = args.category or "workflow"
 
     try:
+        cubism_versions = (
+            _parse_version_csv(args.cubism_versions) if args.cubism_versions is not None else None
+        )
+        full_feature_versions = (
+            _parse_version_csv(args.full_feature_versions)
+            if args.full_feature_versions is not None
+            else None
+        )
         out_dir = init_project(
             Path(args.dir).resolve(),
             plugin_id=plugin_id,
@@ -1775,6 +2023,8 @@ def _cmd_init(args: argparse.Namespace) -> int:
             vendor_dir=vendor_dir,
             turboism_api=turboism_api,
             category=category,
+            cubism_versions=cubism_versions,
+            full_feature_versions=full_feature_versions,
         )
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -1843,9 +2093,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_init.add_argument("--license", help="Plugin license identifier (e.g. MIT)")
     p_init.add_argument(
         "--requires-cubism",
+        nargs="?",
+        const=True,
         type=_parse_bool,
         default=None,
-        help="Explicit environment.requiresCubism (true/false)",
+        help="Explicit environment.requiresCubism (true/false; omit value for true)",
+    )
+    p_init.add_argument(
+        "--cubism-versions",
+        help="Comma-separated supported Cubism Editor versions for cubism-versions.json",
+    )
+    p_init.add_argument(
+        "--full-feature-versions",
+        help="Comma-separated full-feature Cubism Editor versions (subset of --cubism-versions)",
     )
     p_init.add_argument(
         "--ui", choices=sorted(ALLOWED_ENV_UI), help="Explicit environment.ui (none/swing/embedded)"

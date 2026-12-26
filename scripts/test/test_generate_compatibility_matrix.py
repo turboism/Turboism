@@ -6,6 +6,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import tempfile
+import textwrap
 import unittest
 from pathlib import Path
 from scripts.test.reviewed_releases_fixture import table
@@ -31,17 +32,37 @@ public final class MeshToolSessionSelectorContract {
 }
 """
 
-INTERCEPTOR = """
-import java.util.Set;
-import java.util.Map;
-final class CubismEditorApiAvailabilityInterceptor {
-    private static Map<Class<?>, Set<String>> requiredCapabilities() {
-        final Map<Class<?>, Set<String>> required = new java.util.LinkedHashMap<>();
-        required.put(dev.turboism.sdk.cubism.write.WriteService.class, Set.of("cubism.editor-model.write"));
-        return required;
-    }
-}
-"""
+SDK_BOUNDARY_CAPABILITIES = json.dumps(
+    {
+        "format": "turboism.sdk-boundary-capabilities/v1",
+        "schemaVersion": 1,
+        "requiredCapabilities": {
+            "dev.turboism.sdk.cubism.command.EditorCommandService": ["cubism.editor-ui.top-menu"],
+            "dev.turboism.sdk.cubism.model.ModelTextures": ["cubism.editor-model.texture.read"],
+            "dev.turboism.sdk.cubism.write.WriteService": ["cubism.editor-model.write"],
+        },
+        "methodCapabilities": [
+            {
+                "owner": "dev.turboism.sdk.cubism.command.EditorCommandService",
+                "method": "execute",
+                "parameterTypes": ["dev.turboism.sdk.cubism.command.EditorFileCommandRequest"],
+                "capabilities": ["cubism.editor-ui.file-commands"],
+            },
+            {
+                "owner": "dev.turboism.sdk.cubism.command.EditorCommandService",
+                "method": "isAvailable",
+                "parameterTypes": [],
+                "capabilities": [],
+            },
+        ],
+        "textureWrite": {
+            "owner": "dev.turboism.sdk.cubism.model.ModelTextures",
+            "capability": "cubism.editor-model.texture.write",
+            "methods": ["addTextureAtlas", "removeTextureAtlas"],
+        },
+    },
+    indent=2,
+)
 
 SDK_FACADE = """
 package dev.turboism.sdk.cubism;
@@ -186,7 +207,7 @@ def build_tree(root: Path) -> None:
         "selector/MeshToolSessionSelectorContract.java",
         CONTRACT,
     )
-    _write(root, GEN.INTERCEPTOR.as_posix(), INTERCEPTOR)
+    _write(root, GEN.SDK_BOUNDARY_CAPABILITIES.as_posix(), SDK_BOUNDARY_CAPABILITIES)
     _write(
         root,
         "sdk/src/main/java/dev/turboism/sdk/cubism/CubismFacade.java",
@@ -612,6 +633,202 @@ class MatrixTest(unittest.TestCase):
         )
         self.assertEqual(first, generated.read_bytes())
 
+    def test_boundary_contract_missing_or_empty_fails_fast(self) -> None:
+        contract_path = self.root / GEN.SDK_BOUNDARY_CAPABILITIES
+        contract_path.unlink()
+        with self.assertRaises(FileNotFoundError):
+            GEN.load_required_capabilities(self.root)
+        with self.assertRaises(FileNotFoundError):
+            GEN.build_matrix(self.root)
+
+        contract_path.write_text(
+            json.dumps(
+                {
+                    "format": "turboism.sdk-boundary-capabilities/v1",
+                    "schemaVersion": 1,
+                    "requiredCapabilities": {},
+                    "methodCapabilities": [],
+                    "textureWrite": {
+                        "owner": "dev.turboism.sdk.cubism.model.ModelTextures",
+                        "capability": "cubism.editor-model.texture.write",
+                        "methods": [],
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        with self.assertRaises(ValueError):
+            GEN.load_sdk_boundary_capabilities(self.root)
+
+    def test_interface_capability_narrowing_from_shared_contract(self) -> None:
+        _write(
+            self.root,
+            "plugins/toy/src/main/java/dev/turboism/plugin/toy/ToyPlugin.java",
+            textwrap.dedent(
+                """
+                package dev.turboism.plugin.toy;
+                import dev.turboism.sdk.cubism.write.WriteService;
+                public final class ToyPlugin {
+                    void run(WriteService writer) {
+                        writer.apply();
+                    }
+                }
+                """
+            ),
+        )
+        plugin = GEN.build_matrix(self.root)["plugins"][0]
+        notes = {n["key"]: n for n in plugin["partialFeatures"]}
+        self.assertIn("dev.turboism.sdk.cubism.write.WriteService", notes)
+        note = notes["dev.turboism.sdk.cubism.write.WriteService"]
+        self.assertEqual(["5.2.00"], note["versions"])
+        self.assertEqual([GEN.SDK_BOUNDARY_CAPABILITIES.as_posix()], note["sourceFiles"])
+        self.assertEqual(["cubism.editor-model.write"], note["capabilities"])
+
+    def test_method_override_and_empty_allowlist_override(self) -> None:
+        # top-menu is admitted only on 5.1.00 and 5.2.00; file-commands only on 5.2.00.
+        for version in ("5.1.00", "5.2.00"):
+            _write(
+                self.root,
+                f"build/generated/verification/cubism-{version}-ui-menu.json",
+                _verification_record(version, "ui-menu", ["cubism.editor-ui.top-menu"]),
+            )
+        _write(
+            self.root,
+            "build/generated/verification/cubism-5.2.00-file-cmd.json",
+            _verification_record("5.2.00", "file-cmd", ["cubism.editor-ui.file-commands"]),
+        )
+
+        # Calling only isAvailable() is explicitly allowlisted (empty capabilities) and must not narrow.
+        _write(
+            self.root,
+            "plugins/toy/src/main/java/dev/turboism/plugin/toy/ToyPlugin.java",
+            textwrap.dedent(
+                """
+                package dev.turboism.plugin.toy;
+                import dev.turboism.sdk.cubism.command.EditorCommandService;
+                public final class ToyPlugin {
+                    boolean check(EditorCommandService commands) {
+                        return commands.isAvailable();
+                    }
+                }
+                """
+            ),
+        )
+        plugin = GEN.build_matrix(self.root)["plugins"][0]
+        notes = {n["key"]: n for n in plugin["partialFeatures"]}
+        self.assertNotIn("dev.turboism.sdk.cubism.command.EditorCommandService", notes)
+        self.assertNotIn(
+            "dev.turboism.sdk.cubism.command.EditorCommandService#isAvailable()", notes
+        )
+
+        # Calling a non-overridden method alongside isAvailable() applies the interface capability.
+        _write(
+            self.root,
+            "plugins/toy/src/main/java/dev/turboism/plugin/toy/ToyPlugin.java",
+            textwrap.dedent(
+                """
+                package dev.turboism.plugin.toy;
+                import dev.turboism.sdk.cubism.command.EditorCommandService;
+                public final class ToyPlugin {
+                    void run(EditorCommandService commands) {
+                        if (commands.isAvailable()) {
+                            commands.available();
+                        }
+                    }
+                }
+                """
+            ),
+        )
+        plugin = GEN.build_matrix(self.root)["plugins"][0]
+        notes = {n["key"]: n for n in plugin["partialFeatures"]}
+        self.assertIn("dev.turboism.sdk.cubism.command.EditorCommandService", notes)
+        self.assertEqual(
+            ["5.1.00", "5.2.00"],
+            notes["dev.turboism.sdk.cubism.command.EditorCommandService"]["versions"],
+        )
+
+        # Calling execute(EditorFileCommandRequest) applies the method-level file-commands override.
+        _write(
+            self.root,
+            "plugins/toy/src/main/java/dev/turboism/plugin/toy/ToyPlugin.java",
+            textwrap.dedent(
+                """
+                package dev.turboism.plugin.toy;
+                import dev.turboism.sdk.cubism.command.EditorCommandService;
+                import dev.turboism.sdk.cubism.command.EditorFileCommandRequest;
+                public final class ToyPlugin {
+                    void run(EditorCommandService commands, EditorFileCommandRequest request) {
+                        commands.execute(request);
+                    }
+                }
+                """
+            ),
+        )
+        plugin = GEN.build_matrix(self.root)["plugins"][0]
+        notes = {n["key"]: n for n in plugin["partialFeatures"]}
+        self.assertIn("dev.turboism.sdk.cubism.command.EditorCommandService#execute()", notes)
+        execute_note = notes["dev.turboism.sdk.cubism.command.EditorCommandService#execute()"]
+        self.assertEqual(["5.2.00"], execute_note["versions"])
+        self.assertEqual([GEN.SDK_BOUNDARY_CAPABILITIES.as_posix()], execute_note["sourceFiles"])
+        self.assertEqual(["cubism.editor-ui.file-commands"], execute_note["capabilities"])
+
+    def test_texture_write_constraint_narrowing(self) -> None:
+        for version in VERSIONS:
+            _write(
+                self.root,
+                f"build/generated/verification/cubism-{version}-tex-read.json",
+                _verification_record(version, "tex-read", ["cubism.editor-model.texture.read"]),
+            )
+        _write(
+            self.root,
+            "build/generated/verification/cubism-5.2.00-tex-write.json",
+            _verification_record("5.2.00", "tex-write", ["cubism.editor-model.texture.write"]),
+        )
+
+        # Read-only ModelTextures usage must not trigger texture.write narrowing.
+        _write(
+            self.root,
+            "plugins/toy/src/main/java/dev/turboism/plugin/toy/ToyPlugin.java",
+            textwrap.dedent(
+                """
+                package dev.turboism.plugin.toy;
+                import dev.turboism.sdk.cubism.model.ModelTextures;
+                public final class ToyPlugin {
+                    void inspect(ModelTextures textures) {
+                        textures.textureAtlases();
+                    }
+                }
+                """
+            ),
+        )
+        plugin = GEN.build_matrix(self.root)["plugins"][0]
+        notes = {n["key"]: n for n in plugin["partialFeatures"]}
+        self.assertNotIn("dev.turboism.sdk.cubism.model.ModelTextures#addTextureAtlas()", notes)
+
+        # Calling a texture-write method narrows via cubism.editor-model.texture.write.
+        _write(
+            self.root,
+            "plugins/toy/src/main/java/dev/turboism/plugin/toy/ToyPlugin.java",
+            textwrap.dedent(
+                """
+                package dev.turboism.plugin.toy;
+                import dev.turboism.sdk.cubism.model.ModelTextures;
+                public final class ToyPlugin {
+                    void mutate(ModelTextures textures) {
+                        textures.addTextureAtlas("atlas", 1024, 1024);
+                    }
+                }
+                """
+            ),
+        )
+        plugin = GEN.build_matrix(self.root)["plugins"][0]
+        notes = {n["key"]: n for n in plugin["partialFeatures"]}
+        self.assertIn("dev.turboism.sdk.cubism.model.ModelTextures#addTextureAtlas()", notes)
+        tex_note = notes["dev.turboism.sdk.cubism.model.ModelTextures#addTextureAtlas()"]
+        self.assertEqual(["5.2.00"], tex_note["versions"])
+        self.assertEqual([GEN.SDK_BOUNDARY_CAPABILITIES.as_posix()], tex_note["sourceFiles"])
+        self.assertEqual(["cubism.editor-model.texture.write"], tex_note["capabilities"])
+
 
 class RepoAliasParityTest(unittest.TestCase):
     def _plugin_dirs(self) -> set[str]:
@@ -675,6 +892,53 @@ class RepoAliasParityTest(unittest.TestCase):
                     plugin_dirs,
                     f"TASK_PLUGIN_ALIASES[{task_id!r}] points to unknown plugin {plugin!r}",
                 )
+
+
+class RepoSdkBoundaryCapabilitiesTest(unittest.TestCase):
+    def _known_verification_capabilities(self) -> set[str]:
+        known: set[str] = set()
+        for path in sorted((ROOT / "compatibility/cubism/verification-src").glob("*.json")):
+            doc = json.loads(path.read_text(encoding="utf-8"))
+            base = doc.get("base") or {}
+            known.update(base.get("capabilityIds", []))
+            for version_entry in (doc.get("versions") or {}).values():
+                if isinstance(version_entry, dict):
+                    known.update(version_entry.get("capabilityIds", []))
+                    known.update(version_entry.get("addCapabilityIds", []))
+        return known
+
+    def test_repo_contract_exists_and_loads_all_three_sections(self) -> None:
+        contract_path = ROOT / GEN.SDK_BOUNDARY_CAPABILITIES
+        self.assertTrue(contract_path.is_file(), f"Missing shared contract: {contract_path}")
+
+        required = GEN.load_required_capabilities(ROOT)
+        methods = GEN.load_method_capabilities(ROOT)
+        texture = GEN.load_texture_write_capabilities(ROOT)
+
+        self.assertEqual(17, len(required))
+        self.assertEqual(14, len(methods))
+        self.assertEqual("dev.turboism.sdk.cubism.model.ModelTextures", texture["owner"])
+        self.assertEqual("cubism.editor-model.texture.write", texture["capability"])
+        self.assertEqual(7, len(texture["methods"]))
+
+        empty_overrides = [(m["owner"], m["method"]) for m in methods if not m["capabilities"]]
+        self.assertIn(
+            ("dev.turboism.sdk.cubism.command.EditorCommandService", "isAvailable"),
+            empty_overrides,
+        )
+
+        known_caps = self._known_verification_capabilities()
+        self.assertTrue(known_caps, "Expected verification-src capability catalog to be non-empty")
+        referenced: set[str] = set()
+        for caps in required.values():
+            self.assertTrue(caps)
+            referenced.update(caps)
+        for entry in methods:
+            referenced.update(entry["capabilities"])
+        referenced.add(texture["capability"])
+
+        unknown = sorted(referenced - known_caps)
+        self.assertEqual([], unknown, f"Shared contract references unknown capabilities: {unknown}")
 
 
 if __name__ == "__main__":
