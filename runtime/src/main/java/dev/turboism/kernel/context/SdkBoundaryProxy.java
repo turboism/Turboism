@@ -33,7 +33,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Function;
 
 /**
@@ -57,6 +56,7 @@ import java.util.function.Function;
 public final class SdkBoundaryProxy {
 
     private static final int DRAIN_MASK = 0x3F;
+    private static final ThreadLocal<LookupProbe> LOOKUP_PROBE = ThreadLocal.withInitial(LookupProbe::new);
 
     private static final Set<String> DIAGNOSTIC_ACCESSORS =
             Set.of("descriptor", "logger", "localization", "permissions", "diagnostics");
@@ -101,9 +101,8 @@ public final class SdkBoundaryProxy {
     private final BoundaryPolicy policy;
     // Both sides must be weak: a strongly cached proxy retains its delegate through Handler.
     private final ReferenceQueue<Object> collectedDelegates = new ReferenceQueue<>();
-    private final ConcurrentHashMap<IdentityWeakReference, ConcurrentHashMap<Class<?>, WeakReference<Object>>> proxies =
+    private final ConcurrentHashMap<IdentityKey, ConcurrentHashMap<Class<?>, WeakReference<Object>>> proxies =
             new ConcurrentHashMap<>();
-    private final AtomicInteger wrapCalls = new AtomicInteger();
     private final SdkCarrierTraversal.InterfaceWrapper interfaceWrapper = this::wrapInterface;
     private final Function<Object, Object> ownedProxyUnwrapper = this::unwrapOwnedProxy;
 
@@ -221,11 +220,17 @@ public final class SdkBoundaryProxy {
     }
 
     private Object wrapRawDelegate(final Object delegate, final Class<?> sdkInterface) {
-        if ((wrapCalls.incrementAndGet() & DRAIN_MASK) == 0) {
+        final LookupProbe probe = LOOKUP_PROBE.get();
+        if (probe.shouldDrain()) {
             drainCollectedDelegates();
         }
-        final IdentityWeakReference lookup = new IdentityWeakReference(delegate, null);
-        ConcurrentHashMap<Class<?>, WeakReference<Object>> byInterface = proxies.get(lookup);
+        ConcurrentHashMap<Class<?>, WeakReference<Object>> byInterface;
+        probe.reset(delegate);
+        try {
+            byInterface = proxies.get(probe);
+        } finally {
+            probe.clear();
+        }
         if (byInterface == null) {
             drainCollectedDelegates();
             final ConcurrentHashMap<Class<?>, WeakReference<Object>> fresh = new ConcurrentHashMap<>(2);
@@ -255,7 +260,9 @@ public final class SdkBoundaryProxy {
 
     private void drainCollectedDelegates() {
         for (Reference<?> collected; (collected = collectedDelegates.poll()) != null; ) {
-            proxies.remove(collected);
+            if (collected instanceof IdentityKey key) {
+                proxies.remove(key);
+            }
         }
     }
 
@@ -297,12 +304,60 @@ public final class SdkBoundaryProxy {
         return value;
     }
 
-    private static final class IdentityWeakReference extends WeakReference<Object> {
+    private interface IdentityKey {
+        Object target();
+    }
+
+    private static final class LookupProbe implements IdentityKey {
+        private Object target;
+        private int identityHash;
+        private int calls;
+
+        @Override
+        public Object target() {
+            return target;
+        }
+
+        private void reset(final Object target) {
+            this.target = target;
+            this.identityHash = System.identityHashCode(target);
+        }
+
+        private void clear() {
+            this.target = null;
+            this.identityHash = 0;
+        }
+
+        private boolean shouldDrain() {
+            return (++calls & DRAIN_MASK) == 0;
+        }
+
+        @Override
+        public int hashCode() {
+            return identityHash;
+        }
+
+        @Override
+        public boolean equals(final Object other) {
+            if (this == other) {
+                return true;
+            }
+            final Object value = target;
+            return value != null && other instanceof IdentityKey key && value == key.target();
+        }
+    }
+
+    private static final class IdentityWeakReference extends WeakReference<Object> implements IdentityKey {
         private final int identityHash;
 
         private IdentityWeakReference(final Object value, final ReferenceQueue<Object> queue) {
             super(value, queue);
             identityHash = System.identityHashCode(value);
+        }
+
+        @Override
+        public Object target() {
+            return get();
         }
 
         @Override
@@ -316,7 +371,7 @@ public final class SdkBoundaryProxy {
                 return true;
             }
             final Object value = get();
-            return value != null && other instanceof IdentityWeakReference reference && value == reference.get();
+            return value != null && other instanceof IdentityKey key && value == key.target();
         }
     }
 
