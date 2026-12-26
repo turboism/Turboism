@@ -164,66 +164,74 @@ public final class RuntimeExportPreflightEngine {
         final BooleanSupplier checkCancelled = cancelled == null ? () -> false : cancelled;
         throwIfCancelled(checkCancelled);
 
-        final List<AnimationScene> boundedScenes = selectScenes(scenes, opts.sceneGuid());
-        final CubismMocFormat targetFormat = resolveTargetFormat(model, hostVersion, opts);
-        final String snapshotId = (sourceSnapshotId == null || sourceSnapshotId.isBlank())
-                ? computeSnapshotId("", model, boundedScenes)
-                : sourceSnapshotId;
+        try (CubismModel.ReadScope ignored = model.openReadScope()) {
+            final List<AnimationScene> boundedScenes = selectScenes(scenes, opts.sceneGuid());
+            final CubismMocFormat targetFormat = resolveTargetFormat(model, hostVersion, opts);
+            final String snapshotId = (sourceSnapshotId == null || sourceSnapshotId.isBlank())
+                    ? computeSnapshotId("", model, boundedScenes)
+                    : sourceSnapshotId;
 
-        final ModelIndex index = ModelIndex.capture(model, checkCancelled);
-        final IssueCollector collector = new IssueCollector(opts.maxFindings());
-        final List<RuntimeExportPreflightStageSummary> stageSummaries = new ArrayList<>();
+            final ModelIndex index = ModelIndex.capture(model, checkCancelled);
+            final IssueCollector collector = new IssueCollector(opts.maxFindings());
+            final List<RuntimeExportPreflightStageSummary> stageSummaries = new ArrayList<>();
 
-        for (final RuntimeExportPreflightStage stage : RuntimeExportPreflightStage.values()) {
-            throwIfCancelled(checkCancelled);
-            if (!opts.includesStage(stage)) {
-                stageSummaries.add(new RuntimeExportPreflightStageSummary(
-                        stage, RuntimeExportPreflightStageStatus.SKIPPED, 0, 0, 0, "Excluded by preflight options."));
-                continue;
+            for (final RuntimeExportPreflightStage stage : RuntimeExportPreflightStage.values()) {
+                throwIfCancelled(checkCancelled);
+                if (!opts.includesStage(stage)) {
+                    stageSummaries.add(new RuntimeExportPreflightStageSummary(
+                            stage,
+                            RuntimeExportPreflightStageStatus.SKIPPED,
+                            0,
+                            0,
+                            0,
+                            "Excluded by preflight options."));
+                    continue;
+                }
+                final StageOutcome outcome =
+                        switch (stage) {
+                            case MOC3 ->
+                                runMoc3Stage(
+                                        model,
+                                        index,
+                                        targetFormat,
+                                        hostVersion,
+                                        coreRuntime,
+                                        opts,
+                                        collector,
+                                        checkCancelled);
+                            case TEXTURES -> runTexturesStage(model, opts, collector, checkCancelled);
+                            case MOTION3 -> runMotion3Stage(index, boundedScenes, opts, collector, checkCancelled);
+                            case EXP3 ->
+                                runExp3Stage(
+                                        model, index, boundedScenes, expressionPose, opts, collector, checkCancelled);
+                            case POSE3 -> runPose3Stage(model, index, expressionPose, opts, collector, checkCancelled);
+                            case USERDATA3 ->
+                                runUserData3Stage(model, index, boundedScenes, opts, collector, checkCancelled);
+                            case FADE -> runFadeStage(index, boundedScenes, opts, collector, checkCancelled);
+                            case CDI3 -> runCdi3Stage(model, index, hostVersion, opts, collector, checkCancelled);
+                            case MODEL3 -> runModel3Stage(model, index, owHitAreas, opts, collector, checkCancelled);
+                            case PHYSICS3 ->
+                                runPhysics3Stage(model, index, physicsSimulator, opts, collector, checkCancelled);
+                        };
+                stageSummaries.add(collector.summarizeStage(stage, outcome.skipped(), outcome.summary()));
             }
-            final StageOutcome outcome =
-                    switch (stage) {
-                        case MOC3 ->
-                            runMoc3Stage(
-                                    model,
-                                    index,
-                                    targetFormat,
-                                    hostVersion,
-                                    coreRuntime,
-                                    opts,
-                                    collector,
-                                    checkCancelled);
-                        case TEXTURES -> runTexturesStage(model, opts, collector, checkCancelled);
-                        case MOTION3 -> runMotion3Stage(index, boundedScenes, opts, collector, checkCancelled);
-                        case EXP3 ->
-                            runExp3Stage(model, index, boundedScenes, expressionPose, opts, collector, checkCancelled);
-                        case POSE3 -> runPose3Stage(model, index, expressionPose, opts, collector, checkCancelled);
-                        case USERDATA3 ->
-                            runUserData3Stage(model, index, boundedScenes, opts, collector, checkCancelled);
-                        case FADE -> runFadeStage(index, boundedScenes, opts, collector, checkCancelled);
-                        case CDI3 -> runCdi3Stage(model, index, hostVersion, opts, collector, checkCancelled);
-                        case MODEL3 -> runModel3Stage(model, index, owHitAreas, opts, collector, checkCancelled);
-                        case PHYSICS3 ->
-                            runPhysics3Stage(model, index, physicsSimulator, opts, collector, checkCancelled);
-                    };
-            stageSummaries.add(collector.summarizeStage(stage, outcome.skipped(), outcome.summary()));
+
+            final RuntimeExportPreflightDecision decision = collector.totalErrors() > 0
+                    ? RuntimeExportPreflightDecision.BLOCKED
+                    : RuntimeExportPreflightDecision.READY;
+
+            return new RuntimeExportPreflightReport(
+                    decision,
+                    targetFormat,
+                    snapshotId,
+                    stageSummaries,
+                    collector.issues(),
+                    collector.totalIssues(),
+                    collector.totalErrors(),
+                    collector.totalWarnings(),
+                    collector.truncated(),
+                    opts.maxFindings());
         }
-
-        final RuntimeExportPreflightDecision decision = collector.totalErrors() > 0
-                ? RuntimeExportPreflightDecision.BLOCKED
-                : RuntimeExportPreflightDecision.READY;
-
-        return new RuntimeExportPreflightReport(
-                decision,
-                targetFormat,
-                snapshotId,
-                stageSummaries,
-                collector.issues(),
-                collector.totalIssues(),
-                collector.totalErrors(),
-                collector.totalWarnings(),
-                collector.truncated(),
-                opts.maxFindings());
     }
 
     // ---- Stage 1: moc3 ------------------------------------------------------

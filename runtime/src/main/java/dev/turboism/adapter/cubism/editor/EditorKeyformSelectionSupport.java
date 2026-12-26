@@ -11,6 +11,8 @@ import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -28,6 +30,20 @@ final class EditorKeyformSelectionSupport {
     record Selection(List<CoordinateView> coordinates, String formGuid, Optional<String> defaultFormGuid) {}
 
     private EditorKeyformSelectionSupport() {}
+
+    static <T> List<CoordinateView> coordinateViews(
+            final List<T> coordinates, final Function<T, String> parameterGuid, final Function<T, Float> value) {
+        return coordinates.stream()
+                .map(c -> new CoordinateView(parameterGuid.apply(c), value.apply(c)))
+                .toList();
+    }
+
+    static <T> List<T> toCoordinates(
+            final List<CoordinateView> coordinates, final BiFunction<String, Float, T> factory) {
+        return coordinates.stream()
+                .map(c -> factory.apply(c.parameterGuid(), c.value()))
+                .toList();
+    }
 
     static Map<String, Float> tuple(final List<CoordinateView> coordinates, final String duplicateDimensionMessage) {
         final Map<String, Float> result = new HashMap<>();

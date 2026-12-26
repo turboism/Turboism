@@ -32,6 +32,15 @@
         "verifiedBy": "none"
       },
       "includeDescriptor": true
+    },
+    {
+      "annotations": {
+        "confidence": "medium",
+        "status": "DRAFT",
+        "verifiedAt": null,
+        "verifiedBy": "none"
+      },
+      "includeDescriptor": false
     }
   ],
   "entries": {
@@ -45,6 +54,12 @@
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.art-path-source.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.editor-command.modeling.auto-blend.apply-4-corner": [
@@ -203,6 +218,12 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.deformer-source.guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.drawable-form.get-draw-order": [
       {
         "versions": "5.0.00-5.3.05",
@@ -225,6 +246,12 @@
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.drawable-source.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.editor-command.modeling.edit-mode": [
@@ -341,6 +368,12 @@
         "template": 0
       }
     ],
+    "cubism.editor-command.modeling.model.get-rotation-deformer": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
     "cubism.editor-command.modeling.param-utils.add-for-rotation-deformer": [
       {
         "versions": "5.0.00-5.3.05",
@@ -447,6 +480,12 @@
       {
         "versions": "5.0.00-5.3.05",
         "template": 0
+      }
+    ],
+    "cubism.editor-command.modeling.rotation-deformer-source.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
       }
     ],
     "cubism.editor-command.modeling.selected-objects": [

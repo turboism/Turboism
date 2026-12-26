@@ -130,6 +130,17 @@ class SemanticHistoryContractParityTest {
                     vocabulary.property(rule.defaultProperty()).isPresent(),
                     "editor-history-domains.json defaultProperty missing from HistoryVocabulary: "
                             + rule.defaultProperty());
+            for (final NativeHistoryDomainCatalog.SummaryField field : rule.summaryFields()) {
+                final Optional<HistoryVocabulary.ValueTokenEntry> token = vocabulary.valueToken(field.valueToken());
+                assertTrue(
+                        token.isPresent(),
+                        "editor-history-domains.json summaryField valueToken missing from HistoryVocabulary: "
+                                + field.valueToken());
+                assertEquals(
+                        1,
+                        token.orElseThrow().arity(),
+                        "editor-history-domains.json summaryField valueToken must have arity 1: " + field.valueToken());
+            }
         }
         assertFalse(
                 NativeHistoryDomainCatalog.instance().listTargets().isEmpty(),
@@ -577,6 +588,8 @@ class SemanticHistoryContractParityTest {
         assertMapped("ART_PATH", "brushGuid", HistoryChange.Operation.SET, CubismOperation.SET_ART_PATH_BRUSH_GUID);
         assertMapped("ART_PATH", "curveType", HistoryChange.Operation.SET, CubismOperation.SET_ART_PATH_CURVE_TYPE);
         assertMapped(
+                "ART_PATH", "lineAlignment", HistoryChange.Operation.SET, CubismOperation.SET_ART_PATH_LINE_ALIGNMENT);
+        assertMapped(
                 "ART_PATH", "multiplyColor", HistoryChange.Operation.SET, CubismOperation.SET_ART_PATH_MULTIPLY_COLOR);
         assertMapped("ART_PATH", "screenColor", HistoryChange.Operation.SET, CubismOperation.SET_ART_PATH_SCREEN_COLOR);
         assertMapped(
@@ -615,7 +628,55 @@ class SemanticHistoryContractParityTest {
         for (final String targetType :
                 List.of("ART_MESH", "ART_PATH", "WARP_DEFORMER", "ROTATION_DEFORMER", "PART", "GLUE")) {
             assertMapped(targetType, "keyforms", HistoryChange.Operation.SET, CubismOperation.BIND_PARAMETER);
+            assertMappedWithValues(
+                    targetType,
+                    "keyforms",
+                    HistoryChange.Operation.SET,
+                    Optional.of("0"),
+                    Optional.of("2"),
+                    CubismOperation.BIND_PARAMETER);
+            assertMappedWithValues(
+                    targetType,
+                    "keyforms",
+                    HistoryChange.Operation.SET,
+                    Optional.of("2"),
+                    Optional.of("0"),
+                    CubismOperation.UNBIND_PARAMETER);
+            assertMappedWithValues(
+                    targetType,
+                    "keyforms",
+                    HistoryChange.Operation.SET,
+                    Optional.of("2"),
+                    Optional.of("3"),
+                    CubismOperation.CREATE_PARAMETER_BINDING_POINT);
+            assertMappedWithValues(
+                    targetType,
+                    "keyforms",
+                    HistoryChange.Operation.SET,
+                    Optional.of("3"),
+                    Optional.of("1"),
+                    CubismOperation.DELETE_PARAMETER_BINDING_POINT);
+            assertMappedWithValues(
+                    targetType,
+                    "keyforms",
+                    HistoryChange.Operation.SET,
+                    Optional.of("3"),
+                    Optional.of("3"),
+                    CubismOperation.MOVE_PARAMETER_BINDING_POINT);
         }
+
+        assertMapped("MODEL_IMAGE", "item", HistoryChange.Operation.ADD, CubismOperation.REGISTER_MODEL_IMAGE);
+        assertMapped("MODEL_IMAGE", "item", HistoryChange.Operation.REMOVE, CubismOperation.UPDATE_MODEL_TEXTURES);
+        assertMapped("MODEL_IMAGE_INPUT", "item", HistoryChange.Operation.ADD, CubismOperation.BIND_MODEL_IMAGE);
+        assertMapped(
+                "MODEL_IMAGE_INPUT", "item", HistoryChange.Operation.REMOVE, CubismOperation.UPDATE_MODEL_TEXTURES);
+        assertMapped(
+                "DEFORM_PATH", "controller", HistoryChange.Operation.ADD, CubismOperation.UPDATE_DEFORMER_PROPERTIES);
+        assertMapped(
+                "DEFORM_PATH",
+                "controller",
+                HistoryChange.Operation.REMOVE,
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES);
 
         // Previously omitted 15 core properties
         assertMapped("ART_MESH", "name", HistoryChange.Operation.SET, CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
@@ -771,12 +832,39 @@ class SemanticHistoryContractParityTest {
                 "BLEND_SHAPE_BINDING operations must match editor-history-operations.json");
     }
 
+    @Test
+    void closureRuleCatalogMatchesSharedHistoryVocabularyAndOperations() {
+        final HistoryVocabulary vocabulary = HistoryVocabulary.standard();
+        final NativeHistoryClosureRuleCatalog catalog = NativeHistoryClosureRuleCatalog.instance();
+        assertTrue(catalog.isLoaded(), "Declarative editor-history-closure-rules.json catalog must load cleanly");
+        assertFalse(catalog.rules().isEmpty(), "Closure rule catalog must declare rules");
+        for (final NativeHistoryClosureRuleCatalog.ClosureRule rule : catalog.rules()) {
+            assertTrue(
+                    vocabulary.target(rule.targetType()).isPresent(),
+                    "Closure rule target missing from HistoryVocabulary: " + rule.id() + " -> " + rule.targetType());
+            assertTrue(
+                    vocabulary.property(rule.property()).isPresent(),
+                    "Closure rule property missing from HistoryVocabulary: " + rule.id() + " -> " + rule.property());
+            assertMapped(rule.targetType(), rule.property(), HistoryChange.Operation.SET, rule.operation());
+        }
+    }
+
     private static void assertMapped(
             final String targetType,
             final String property,
             final HistoryChange.Operation op,
             final CubismOperation expected) {
         final Optional<String> before = op == HistoryChange.Operation.MOVE ? Optional.empty() : Optional.of("before");
+        assertMappedWithValues(targetType, property, op, before, Optional.of("after"), expected);
+    }
+
+    private static void assertMappedWithValues(
+            final String targetType,
+            final String property,
+            final HistoryChange.Operation op,
+            final Optional<String> before,
+            final Optional<String> after,
+            final CubismOperation expected) {
         final HistoryEntryDetail detail = new HistoryEntryDetail(
                 "Edit",
                 HistoryAction.DetailLevel.FULL,
@@ -787,7 +875,7 @@ class SemanticHistoryContractParityTest {
                         Optional.of(0),
                         Optional.of(property),
                         before,
-                        Optional.of("after"),
+                        after,
                         new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of()))),
                 Optional.empty(),
                 Optional.empty());

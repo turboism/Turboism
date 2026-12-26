@@ -9,10 +9,10 @@
     "fallbackId": "physics-settings",
     "defaultProperty": "settings",
     "summaryFields": [ {
-      "label": "fps",
+      "valueToken": "DOMAIN_FPS",
       "alias": "cubism.editor-model.physics-settings-source-set.setting-fps"
     }, {
-      "label": "sources",
+      "valueToken": "DOMAIN_SOURCES",
       "alias": "cubism.editor-model.physics-settings-source-set.sources"
     } ]
   }, {
@@ -26,22 +26,22 @@
     "fallbackId": "physics-settings",
     "defaultProperty": "settings",
     "summaryFields": [ {
-      "label": "name",
+      "valueToken": "DOMAIN_NAME",
       "alias": "cubism.editor-model.physics-settings-source.name"
     }, {
-      "label": "enable",
+      "valueToken": "DOMAIN_ENABLED",
       "alias": "cubism.editor-model.physics-settings-source.enable"
     }, {
-      "label": "totalAngle",
+      "valueToken": "DOMAIN_TOTAL_ANGLE",
       "alias": "cubism.editor-model.physics-settings-source.total-angle"
     }, {
-      "label": "inputs",
+      "valueToken": "DOMAIN_INPUTS",
       "alias": "cubism.editor-model.physics-settings-source.inputs"
     }, {
-      "label": "outputs",
+      "valueToken": "DOMAIN_OUTPUTS",
       "alias": "cubism.editor-model.physics-settings-source.outputs"
     }, {
-      "label": "vertices",
+      "valueToken": "DOMAIN_VERTICES",
       "alias": "cubism.editor-model.physics-settings-source.vertices"
     } ]
   }, {
@@ -52,7 +52,7 @@
     "fallbackId": "motion-sync",
     "defaultProperty": "settings",
     "summaryFields": [ {
-      "label": "sources",
+      "valueToken": "DOMAIN_SOURCES",
       "alias": "cubism.editor-model.motion-sync-set.sources"
     } ]
   }, {
@@ -66,10 +66,10 @@
     "fallbackId": "motion-sync",
     "defaultProperty": "settings",
     "summaryFields": [ {
-      "label": "name",
+      "valueToken": "DOMAIN_NAME",
       "alias": "cubism.editor-model.motion-sync-source.name"
     }, {
-      "label": "ready",
+      "valueToken": "DOMAIN_READY",
       "alias": "cubism.editor-model.motion-sync-source.check-ready-for-analyze"
     } ]
   }, {
@@ -80,7 +80,7 @@
     "fallbackId": "effect-parameter-groups",
     "defaultProperty": "settings",
     "summaryFields": [ {
-      "label": "groups",
+      "valueToken": "DOMAIN_GROUPS",
       "alias": "cubism.editor-model.effect-parameter-groups.groups"
     } ]
   }, {
@@ -92,16 +92,16 @@
     "fallbackId": "deform-path",
     "defaultProperty": "controller",
     "summaryFields": [ {
-      "label": "points",
+      "valueToken": "DOMAIN_POINTS",
       "alias": "cubism.editor-model.controller-extension.control-points"
     }, {
-      "label": "curves",
+      "valueToken": "DOMAIN_CURVES",
       "alias": "cubism.editor-model.controller-extension.control-curves"
     }, {
-      "label": "editLevel",
+      "valueToken": "DOMAIN_EDIT_LEVEL",
       "alias": "cubism.editor-model.controller-extension.edit-level"
     }, {
-      "label": "locking",
+      "valueToken": "DOMAIN_LOCKED",
       "alias": "cubism.editor-model.controller-extension.locking"
     } ]
   }, {
@@ -113,7 +113,7 @@
     "fallbackId": "blend-shape",
     "defaultProperty": "binding",
     "summaryFields": [ {
-      "label": "morphTargets",
+      "valueToken": "DOMAIN_MORPH_TARGETS",
       "alias": "cubism.editor-model.morph-target-set.morph-targets"
     } ]
   }, {
@@ -125,7 +125,7 @@
     "fallbackId": "blend-shape",
     "defaultProperty": "keyform",
     "summaryFields": [ {
-      "label": "keyValue",
+      "valueToken": "DOMAIN_KEY_VALUE",
       "alias": "cubism.editor-model.morph-target.key-value"
     } ]
   }, {
@@ -137,7 +137,7 @@
     "fallbackId": "auto-yure",
     "defaultProperty": "binding",
     "summaryFields": [ {
-      "label": "configs",
+      "valueToken": "DOMAIN_CONFIGS",
       "alias": "cubism.editor-model.auto-yure-config-extension.param-to-config-map"
     } ]
   }, {
@@ -149,37 +149,37 @@
     "fallbackId": "rotate-3d",
     "defaultProperty": "rotate3d",
     "summaryFields": [ {
-      "label": "cameraX",
+      "valueToken": "DOMAIN_CAMERA_X",
       "alias": "cubism.editor-model.rotate-3d-extension.camera-x"
     }, {
-      "label": "cameraY",
+      "valueToken": "DOMAIN_CAMERA_Y",
       "alias": "cubism.editor-model.rotate-3d-extension.camera-y"
     }, {
-      "label": "centerX",
+      "valueToken": "DOMAIN_CENTER_X",
       "alias": "cubism.editor-model.rotate-3d-extension.center-x"
     }, {
-      "label": "centerY",
+      "valueToken": "DOMAIN_CENTER_Y",
       "alias": "cubism.editor-model.rotate-3d-extension.center-y"
     }, {
-      "label": "perspective",
+      "valueToken": "DOMAIN_PERSPECTIVE",
       "alias": "cubism.editor-model.rotate-3d-extension.perspective"
     }, {
-      "label": "rangeX",
+      "valueToken": "DOMAIN_RANGE_X",
       "alias": "cubism.editor-model.rotate-3d-extension.rotation-range-x"
     }, {
-      "label": "rangeY",
+      "valueToken": "DOMAIN_RANGE_Y",
       "alias": "cubism.editor-model.rotate-3d-extension.rotation-range-y"
     }, {
-      "label": "zOffset",
+      "valueToken": "DOMAIN_Z_OFFSET",
       "alias": "cubism.editor-model.rotate-3d-extension.z-offset"
     }, {
-      "label": "depthEstimation",
+      "valueToken": "DOMAIN_DEPTH_ESTIMATION",
       "alias": "cubism.editor-model.rotate-3d-extension.depth-estimation-enabled"
     }, {
-      "label": "symmetryX",
+      "valueToken": "DOMAIN_SYMMETRY_X",
       "alias": "cubism.editor-model.rotate-3d-extension.symmetry-x"
     }, {
-      "label": "symmetryY",
+      "valueToken": "DOMAIN_SYMMETRY_Y",
       "alias": "cubism.editor-model.rotate-3d-extension.symmetry-y"
     } ]
   }, {
@@ -191,10 +191,10 @@
     "fallbackId": "animation",
     "defaultProperty": "scenes",
     "summaryFields": [ {
-      "label": "name",
+      "valueToken": "DOMAIN_NAME",
       "alias": "cubism.editor-model.animation.name"
     }, {
-      "label": "scenes",
+      "valueToken": "DOMAIN_SCENES",
       "alias": "cubism.editor-model.animation.scenes"
     } ]
   }, {
@@ -208,27 +208,28 @@
     "fallbackId": "animation-scene",
     "defaultProperty": "scene",
     "summaryFields": [ {
-      "label": "name",
+      "valueToken": "DOMAIN_NAME",
       "alias": "cubism.editor-model.scene-source.scene-name"
     }, {
-      "label": "tag",
+      "valueToken": "DOMAIN_TAG",
       "alias": "cubism.editor-model.scene-source.tag"
     }, {
-      "label": "freezeMode",
+      "valueToken": "DOMAIN_FREEZE_MODE",
       "alias": "cubism.editor-model.scene-source.freeze-mode"
     }, {
-      "label": "freezePos",
+      "valueToken": "DOMAIN_FREEZE_POS",
       "alias": "cubism.editor-model.scene-source.freeze-pos"
     }, {
-      "label": "exportMotion",
+      "valueToken": "DOMAIN_EXPORT_MOTION",
       "alias": "cubism.editor-model.scene-source.export-motion-file"
     }, {
-      "label": "fixAspect",
+      "valueToken": "DOMAIN_FIX_ASPECT",
       "alias": "cubism.editor-model.scene-source.fix-aspect"
     } ]
   }, {
     "targetType": "ANIMATION_TRACK",
     "classAlias": "cubism.editor-model.track-source.class",
+    "matchSubtypes": true,
     "featureGroup": "ANIMATION",
     "idStrategy": "GUID_VALUE",
     "idAlias": "cubism.editor-model.track-source.guid",
@@ -237,33 +238,34 @@
     "fallbackId": "animation-track",
     "defaultProperty": "track",
     "summaryFields": [ {
-      "label": "name",
+      "valueToken": "DOMAIN_NAME",
       "alias": "cubism.editor-model.track-source.name"
     }, {
-      "label": "start",
+      "valueToken": "DOMAIN_START",
       "alias": "cubism.editor-model.track-source.start"
     }, {
-      "label": "duration",
+      "valueToken": "DOMAIN_DURATION",
       "alias": "cubism.editor-model.track-source.duration"
     }, {
-      "label": "visible",
+      "valueToken": "DOMAIN_VISIBLE",
       "alias": "cubism.editor-model.track-source.visible"
     }, {
-      "label": "mute",
+      "valueToken": "DOMAIN_MUTE",
       "alias": "cubism.editor-model.track-source.mute"
     }, {
-      "label": "editable",
+      "valueToken": "DOMAIN_EDITABLE",
       "alias": "cubism.editor-model.track-source.editable"
     }, {
-      "label": "repeat",
+      "valueToken": "DOMAIN_REPEAT",
       "alias": "cubism.editor-model.track-source.repeat"
     }, {
-      "label": "keyFrames",
+      "valueToken": "DOMAIN_KEY_FRAMES",
       "alias": "cubism.editor-model.track-source.key-frames"
     } ]
   }, {
     "targetType": "ANIMATION_ATTRIBUTE",
     "classAlias": "cubism.editor-model.attr.class",
+    "matchSubtypes": true,
     "featureGroup": "ANIMATION",
     "idStrategy": "ID_VALUE",
     "idAlias": "cubism.editor-model.attr.id",
@@ -272,16 +274,16 @@
     "fallbackId": "animation-attribute",
     "defaultProperty": "attribute",
     "summaryFields": [ {
-      "label": "name",
+      "valueToken": "DOMAIN_NAME",
       "alias": "cubism.editor-model.attr.name"
     }, {
-      "label": "active",
+      "valueToken": "DOMAIN_ACTIVE",
       "alias": "cubism.editor-model.attr.active"
     }, {
-      "label": "editable",
+      "valueToken": "DOMAIN_EDITABLE",
       "alias": "cubism.editor-model.attr.editable"
     }, {
-      "label": "keyFrames",
+      "valueToken": "DOMAIN_KEY_FRAMES",
       "alias": "cubism.editor-model.attr.key-frames"
     } ]
   }, {
@@ -292,7 +294,7 @@
     "fallbackId": "modeling-guides",
     "defaultProperty": "guides",
     "summaryFields": [ {
-      "label": "guides",
+      "valueToken": "DOMAIN_GUIDES",
       "alias": "cubism.editor-model.guides-setting.guides-modeling"
     } ]
   }, {
@@ -306,16 +308,16 @@
     "fallbackId": "modeling-guides",
     "defaultProperty": "guides",
     "summaryFields": [ {
-      "label": "position",
+      "valueToken": "DOMAIN_POSITION",
       "alias": "cubism.editor-model.guide-modeling.position"
     }, {
-      "label": "memo",
+      "valueToken": "DOMAIN_MEMO",
       "alias": "cubism.editor-model.guide-modeling.memo"
     } ]
   }, {
     "targetType": "PARAMETER_CONTROLLER",
     "classAlias": "cubism.editor-model.param-ctrl-marker.class",
-    "matchMode": "INSTANCE_OF",
+    "matchSubtypes": true,
     "featureGroup": "PARAMETER_CONTROLLER",
     "idStrategy": "GUID_VALUE",
     "idAlias": "cubism.editor-model.param-ctrl-marker.guid",
@@ -324,16 +326,16 @@
     "fallbackId": "parameter-controller",
     "defaultProperty": "parameterController",
     "summaryFields": [ {
-      "label": "name",
+      "valueToken": "DOMAIN_NAME",
       "alias": "cubism.editor-model.param-ctrl-marker.name"
     }, {
-      "label": "standAlone",
+      "valueToken": "DOMAIN_STAND_ALONE",
       "alias": "cubism.editor-model.param-ctrl-marker.stand-alone"
     }, {
-      "label": "controlParams",
+      "valueToken": "DOMAIN_CONTROL_PARAMS",
       "alias": "cubism.editor-model.param-ctrl-marker.control-param-ids"
     }, {
-      "label": "points",
+      "valueToken": "DOMAIN_POINTS",
       "alias": "cubism.editor-model.param-ctrl-marker.point-guids"
     } ]
   }, {
@@ -344,13 +346,13 @@
     "fallbackId": "parameter-controller-order",
     "defaultProperty": "calculationOrder",
     "summaryFields": [ {
-      "label": "groups",
+      "valueToken": "DOMAIN_GROUPS",
       "alias": "cubism.editor-model.param-ctrl-calc-order-set.list"
     } ]
   }, {
     "targetType": "PARAMETER_CONTROLLER",
     "classAlias": "cubism.editor-model.param-ctrl-target-assessor.class",
-    "matchMode": "INSTANCE_OF",
+    "matchSubtypes": true,
     "featureGroup": "PARAMETER_CONTROLLER",
     "idStrategy": "GUID_VALUE",
     "idAlias": "cubism.editor-model.param-ctrl-target-assessor.owner-marker-guid",
@@ -358,10 +360,10 @@
     "fallbackId": "parameter-controller-assessor",
     "defaultProperty": "targetAssessor",
     "summaryFields": [ {
-      "label": "targetMarker",
+      "valueToken": "DOMAIN_TARGET_MARKER",
       "alias": "cubism.editor-model.param-ctrl-target-assessor.target-marker-guid"
     }, {
-      "label": "targetTrack",
+      "valueToken": "DOMAIN_TARGET_TRACK",
       "alias": "cubism.editor-model.param-ctrl-target-assessor.target-track-guid"
     } ]
   }, {
@@ -373,13 +375,13 @@
     "fallbackId": "extended-interpolation",
     "defaultProperty": "extendedInterpolation",
     "summaryFields": [ {
-      "label": "enabled",
+      "valueToken": "DOMAIN_ENABLED",
       "alias": "cubism.editor-model.extended-interpolation.enabled"
     }, {
-      "label": "forms",
+      "valueToken": "DOMAIN_FORMS",
       "alias": "cubism.editor-model.extended-interpolation.forms"
     }, {
-      "label": "morphForms",
+      "valueToken": "DOMAIN_MORPH_FORMS",
       "alias": "cubism.editor-model.extended-interpolation.morph-forms"
     } ]
   }, {
@@ -390,10 +392,10 @@
     "fallbackId": "image-canvas",
     "defaultProperty": "canvasSize",
     "summaryFields": [ {
-      "label": "width",
+      "valueToken": "DOMAIN_WIDTH",
       "alias": "cubism.editor-model.image-canvas.width"
     }, {
-      "label": "height",
+      "valueToken": "DOMAIN_HEIGHT",
       "alias": "cubism.editor-model.image-canvas.height"
     } ]
   }, {
@@ -405,7 +407,7 @@
     "fallbackId": "blend-shape-constraint",
     "defaultProperty": "weightConstraints",
     "summaryFields": [ {
-      "label": "constraints",
+      "valueToken": "DOMAIN_CONSTRAINTS",
       "alias": "cubism.editor-model.morph-constraints.entries"
     } ]
   }, {
@@ -417,7 +419,7 @@
     "fallbackId": "art-path-binding",
     "defaultProperty": "meshBinding",
     "summaryFields": [ {
-      "label": "bindings",
+      "valueToken": "DOMAIN_BINDINGS",
       "alias": "cubism.editor-model.art-path-point-to-art-mesh-extension.bindings"
     } ]
   }, {
@@ -428,7 +430,7 @@
     "fallbackId": "model-viewer",
     "defaultProperty": "viewerSettings",
     "summaryFields": [ {
-      "label": "trackCursorSettings",
+      "valueToken": "DOMAIN_TRACK_CURSOR_SETTINGS",
       "alias": "cubism.editor-model.official-export.track-cursor-settings"
     } ]
   }, {
@@ -439,10 +441,10 @@
     "fallbackId": "motion-sync-presets",
     "defaultProperty": "presets",
     "summaryFields": [ {
-      "label": "presetNames",
+      "valueToken": "DOMAIN_PRESET_NAMES",
       "alias": "cubism.editor-model.motion-sync-preset-manager.preset-names"
     }, {
-      "label": "presetIds",
+      "valueToken": "DOMAIN_PRESET_IDS",
       "alias": "cubism.editor-model.motion-sync-preset-manager.preset-ids"
     } ]
   }, {
@@ -453,13 +455,13 @@
     "fallbackId": "motion-sync-post-proc",
     "defaultProperty": "postProcessing",
     "summaryFields": [ {
-      "label": "blendPercentage",
+      "valueToken": "DOMAIN_BLEND_PERCENTAGE",
       "alias": "cubism.editor-model.motion-sync-post-proc.blend-percentage"
     }, {
-      "label": "smoothAmount",
+      "valueToken": "DOMAIN_SMOOTH_AMOUNT",
       "alias": "cubism.editor-model.motion-sync-post-proc.smooth-amount"
     }, {
-      "label": "sampleRate",
+      "valueToken": "DOMAIN_SAMPLE_RATE",
       "alias": "cubism.editor-model.motion-sync-post-proc.sample-rate"
     } ]
   }, {
@@ -470,21 +472,98 @@
     "fallbackId": "motion-sync-bake",
     "defaultProperty": "bakeSettings",
     "summaryFields": [ {
-      "label": "makingCurve",
+      "valueToken": "DOMAIN_MAKING_CURVE",
       "alias": "cubism.editor-model.motion-sync-bake-setting.making-curve"
     }, {
-      "label": "adjustTracksLen",
+      "valueToken": "DOMAIN_ADJUST_TRACKS_LEN",
       "alias": "cubism.editor-model.motion-sync-bake-setting.adjust-tracks-len"
     }, {
-      "label": "audioLevelLimit",
+      "valueToken": "DOMAIN_AUDIO_LEVEL_LIMIT",
       "alias": "cubism.editor-model.motion-sync-bake-setting.audio-level-limit"
     }, {
-      "label": "micInput",
+      "valueToken": "DOMAIN_MIC_INPUT",
       "alias": "cubism.editor-model.motion-sync-bake-setting.mic-input"
     }, {
-      "label": "audioLevelEffectRatio",
+      "valueToken": "DOMAIN_AUDIO_LEVEL_EFFECT_RATIO",
       "alias": "cubism.editor-model.motion-sync-bake-setting.audio-level-effect-ratio"
     } ]
+  }, {
+    "targetType": "TEXTURE_ATLAS",
+    "classAlias": "cubism.editor-model.texture-atlas.class",
+    "featureGroup": "TEXTURE_RESOURCES",
+    "idStrategy": "GUID_VALUE",
+    "idAlias": "cubism.editor-model.texture-atlas.guid",
+    "idValueAlias": "cubism.editor-model.guid.value",
+    "nameAlias": "cubism.editor-model.texture-atlas.name",
+    "fallbackId": "texture-atlas",
+    "defaultProperty": "atlasLayout",
+    "summaryFields": [ {
+      "valueToken": "DOMAIN_NAME",
+      "alias": "cubism.editor-model.texture-atlas.name"
+    } ]
+  }, {
+    "targetType": "MODEL_IMAGE",
+    "classAlias": "cubism.editor-model.model-image.class",
+    "featureGroup": "TEXTURE_RESOURCES",
+    "idStrategy": "GUID_VALUE",
+    "idAlias": "cubism.editor-model.model-image.guid",
+    "idValueAlias": "cubism.editor-model.guid.value",
+    "nameAlias": "cubism.editor-model.model-image.name",
+    "fallbackId": "model-image",
+    "defaultProperty": "textureImage",
+    "summaryFields": [ {
+      "valueToken": "DOMAIN_NAME",
+      "alias": "cubism.editor-model.model-image.name"
+    } ]
+  }, {
+    "targetType": "RAW_IMAGE_WRAPPER",
+    "classAlias": "cubism.editor-model.layered-image-wrapper.class",
+    "featureGroup": "TEXTURE_RESOURCES",
+    "idStrategy": "DELEGATE_GUID_VALUE",
+    "ownerAlias": "cubism.editor-model.layered-image-wrapper.image",
+    "idAlias": "cubism.editor-model.layered-image.guid",
+    "idValueAlias": "cubism.editor-model.guid.value",
+    "nameAlias": "cubism.editor-model.layered-image.name",
+    "fallbackId": "raw-image-wrapper",
+    "defaultProperty": "rawImage",
+    "summaryFields": [ {
+      "valueToken": "DOMAIN_REPLACED",
+      "alias": "cubism.editor-model.layered-image-wrapper.replaced"
+    } ]
+  }, {
+    "targetType": "MODEL_IMAGE_INPUT",
+    "classAlias": "cubism.editor-model.layer-selector-map.class",
+    "featureGroup": "TEXTURE_RESOURCES",
+    "idStrategy": "SINGLETON",
+    "fallbackId": "layer-selector-map",
+    "defaultProperty": "textureInput",
+    "summaryFields": [ {
+      "valueToken": "DOMAIN_LAYER_INPUTS",
+      "alias": "cubism.editor-model.layer-selector-map.image-to-layer-input"
+    } ]
+  }, {
+    "targetType": "MODEL_IMAGE_INPUT",
+    "classAlias": "cubism.editor-model.model-image-filter-env.class",
+    "featureGroup": "TEXTURE_RESOURCES",
+    "idStrategy": "GUID_VALUE",
+    "idAlias": "cubism.editor-model.model-image-filter-env.current-image-guid",
+    "idValueAlias": "cubism.editor-model.guid.value",
+    "fallbackId": "model-image-input",
+    "defaultProperty": "textureInput",
+    "summaryFields": [ {
+      "valueToken": "DOMAIN_HAS_LAYER_INPUT",
+      "alias": "cubism.editor-model.model-image-filter-env.has-layer-input-data"
+    } ]
+  }, {
+    "targetType": "MODEL_IMAGE_INPUT",
+    "classAlias": "cubism.editor-model.texture-input-model-image.class",
+    "featureGroup": "TEXTURE_RESOURCES",
+    "idStrategy": "GUID_VALUE",
+    "idAlias": "cubism.editor-model.texture-input-model-image.model-image-guid",
+    "idValueAlias": "cubism.editor-model.guid.value",
+    "fallbackId": "model-image-input",
+    "defaultProperty": "textureInputBinding",
+    "summaryFields": [ ]
   } ],
   "listTargets": [ {
     "targetType": "MODELING_GUIDE",
@@ -497,10 +576,10 @@
     "fallbackId": "modeling-guides",
     "defaultProperty": "guides",
     "summaryFields": [ {
-      "label": "position",
+      "valueToken": "DOMAIN_POSITION",
       "alias": "cubism.editor-model.guide-modeling.position"
     }, {
-      "label": "memo",
+      "valueToken": "DOMAIN_MEMO",
       "alias": "cubism.editor-model.guide-modeling.memo"
     } ]
   }, {
@@ -513,10 +592,10 @@
     "fallbackId": "motion-sync-temporary",
     "defaultProperty": "temporarySettings",
     "summaryFields": [ {
-      "label": "settingId",
+      "valueToken": "DOMAIN_SETTING_ID",
       "alias": "cubism.editor-model.motion-sync-temp-setting-info.setting-id"
     }, {
-      "label": "temporary",
+      "valueToken": "DOMAIN_TEMPORARY",
       "alias": "cubism.editor-model.motion-sync-temp-setting-info.temporary"
     } ]
   } ],
@@ -569,7 +648,7 @@
     "targetType": "DEFORM_PATH",
     "property": "controller",
     "valueKind": "TEXT",
-    "operation": "MANAGE_PARAMETERS"
+    "operation": "UPDATE_DEFORMER_PROPERTIES"
   }, {
     "targetType": "BLEND_SHAPE_BINDING",
     "property": "binding",
@@ -660,6 +739,31 @@
     "property": "viewerSettings",
     "valueKind": "TEXT",
     "operation": "UPDATE_EDITOR_UI_STATE"
+  }, {
+    "targetType": "MODEL_IMAGE",
+    "property": "textureImage",
+    "valueKind": "TEXT",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "RAW_IMAGE_WRAPPER",
+    "property": "rawImage",
+    "valueKind": "TEXT",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "MODEL_IMAGE_INPUT",
+    "property": "textureInput",
+    "valueKind": "TEXT",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "MODEL_IMAGE_INPUT",
+    "property": "textureInputBinding",
+    "valueKind": "TEXT",
+    "operation": "REBIND_ARTMESH_TEXTURE_INPUT"
+  }, {
+    "targetType": "EDITOR_OBJECT",
+    "property": "labelColor",
+    "valueKind": "COLOR",
+    "operation": "UPDATE_DRAWABLE_PROPERTIES"
   } ],
   "propertyAliases": {
     "settings": "settings",
@@ -675,15 +779,5 @@
     "track": "track",
     "trackname": "track",
     "attribute": "attribute"
-  },
-  "undoEntries": {
-    "sceneBasicData": {
-      "classAlias": "cubism.editor-history.semantic.scene-basic-data.class",
-      "originalAlias": "cubism.editor-history.semantic.scene-basic-data.original"
-    },
-    "trackBasicData": {
-      "classAlias": "cubism.editor-history.semantic.track-basic-data.class",
-      "originalAlias": "cubism.editor-history.semantic.track-basic-data.original"
-    }
   }
 }

@@ -18,7 +18,6 @@ dev.turboism.sdk.cubism.CubismActivitySnapshot
 dev.turboism.sdk.cubism.DeformerType
 dev.turboism.sdk.cubism.DocumentKind
 dev.turboism.sdk.cubism.EditorExitResult
-dev.turboism.sdk.cubism.ProjectFileOperationResult
 dev.turboism.sdk.cubism.ResourceKind
 dev.turboism.sdk.cubism.backup.BackupArtifact
 dev.turboism.sdk.cubism.backup.BackupDocumentStatus

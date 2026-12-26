@@ -16,6 +16,7 @@ import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorC
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -139,8 +140,14 @@ class ExpandedDomainAndListUndoDecodingTest {
                 new GuidesSettingDouble(List.of("g1", "g2")));
         assertDomain(
                 guidesSetting, "MODELING_GUIDE", "modeling-guides", "guides", CubismOperation.UPDATE_EDITOR_UI_STATE);
-        assertEquals("guides=size=1", guidesSetting.changes().get(0).before().orElseThrow());
-        assertEquals("guides=size=2", guidesSetting.changes().get(0).after().orElseThrow());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken(
+                        "DOMAIN_GUIDES", HistoryVocabulary.encodeValueToken("ITEM_COUNT", "1")),
+                guidesSetting.changes().get(0).before().orElseThrow());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken(
+                        "DOMAIN_GUIDES", HistoryVocabulary.encodeValueToken("ITEM_COUNT", "2")),
+                guidesSetting.changes().get(0).after().orElseThrow());
 
         // 2. CGuide_Modeling as SimpleUndo
         final HistoryEntryDetail singleGuide = decodeSimple(
@@ -149,7 +156,8 @@ class ExpandedDomainAndListUndoDecodingTest {
                 new GuideModelingDouble("guide-1", 10.0f, "Center"),
                 new GuideModelingDouble("guide-1", 25.5f, "Center"));
         assertDomain(singleGuide, "MODELING_GUIDE", "guide-1", "guides", CubismOperation.UPDATE_EDITOR_UI_STATE);
-        assertTrue(singleGuide.changes().get(0).after().orElseThrow().contains("position=25.5"));
+        assertTrue(singleGuide.changes().get(0).after().orElseThrow().contains("DOMAIN_POSITION"));
+        assertTrue(singleGuide.changes().get(0).after().orElseThrow().contains("25.5"));
 
         // 3. AParamCtrlMarkerSource (INSTANCE_OF concrete subclass)
         final HistoryEntryDetail marker = decodeSimple(
@@ -163,7 +171,8 @@ class ExpandedDomainAndListUndoDecodingTest {
                 "marker-1",
                 "parameterController",
                 CubismOperation.MANAGE_PARAMETER_CONTROLLERS);
-        assertTrue(marker.changes().get(0).after().orElseThrow().contains("standAlone=true"));
+        assertTrue(marker.changes().get(0).after().orElseThrow().contains("DOMAIN_STAND_ALONE"));
+        assertTrue(marker.changes().get(0).after().orElseThrow().contains("BOOL_TRUE"));
 
         // 4. ParamCtrlCalculationOrderSet
         final HistoryEntryDetail calcOrder = decodeSimple(
@@ -191,10 +200,16 @@ class ExpandedDomainAndListUndoDecodingTest {
                 "targetAssessor",
                 CubismOperation.MANAGE_PARAMETER_CONTROLLERS);
         assertEquals(
-                "targetMarker=target-m1, targetTrack=track-1",
+                HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        HistoryVocabulary.encodeValueToken("DOMAIN_TARGET_MARKER", "target-m1"),
+                        HistoryVocabulary.encodeValueToken("DOMAIN_TARGET_TRACK", "track-1")),
                 assessor.changes().get(0).before().orElseThrow());
         assertEquals(
-                "targetMarker=target-m2, targetTrack=track-2",
+                HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        HistoryVocabulary.encodeValueToken("DOMAIN_TARGET_MARKER", "target-m2"),
+                        HistoryVocabulary.encodeValueToken("DOMAIN_TARGET_TRACK", "track-2")),
                 assessor.changes().get(0).after().orElseThrow());
 
         // 6. CExtendedInterpolationExtension
@@ -209,14 +224,25 @@ class ExpandedDomainAndListUndoDecodingTest {
                 "ArtMeshEye",
                 "extendedInterpolation",
                 CubismOperation.SET_PARAMETER_INTERPOLATION);
-        assertTrue(extInterp.changes().get(0).after().orElseThrow().contains("enabled=true"));
+        assertTrue(extInterp.changes().get(0).after().orElseThrow().contains("DOMAIN_ENABLED"));
+        assertTrue(extInterp.changes().get(0).after().orElseThrow().contains("BOOL_TRUE"));
 
         // 7. CImageCanvas
         final HistoryEntryDetail canvas =
                 decodeSimple(registry, resolver, new ImageCanvasDouble(2048, 2048), new ImageCanvasDouble(4096, 2048));
         assertDomain(canvas, "IMAGE_CANVAS", "image-canvas", "canvasSize", CubismOperation.UPDATE_MODEL_SETTINGS);
-        assertEquals("width=2048, height=2048", canvas.changes().get(0).before().orElseThrow());
-        assertEquals("width=4096, height=2048", canvas.changes().get(0).after().orElseThrow());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        HistoryVocabulary.encodeValueToken("DOMAIN_WIDTH", "2048"),
+                        HistoryVocabulary.encodeValueToken("DOMAIN_HEIGHT", "2048")),
+                canvas.changes().get(0).before().orElseThrow());
+        assertEquals(
+                HistoryVocabulary.encodeValueToken(
+                        "SUMMARY_LIST",
+                        HistoryVocabulary.encodeValueToken("DOMAIN_WIDTH", "4096"),
+                        HistoryVocabulary.encodeValueToken("DOMAIN_HEIGHT", "2048")),
+                canvas.changes().get(0).after().orElseThrow());
 
         // 8. MorphTargetBlendWeightConstraintSet
         final HistoryEntryDetail constraints = decodeSimple(
@@ -269,7 +295,8 @@ class ExpandedDomainAndListUndoDecodingTest {
                 "motion-sync-post-proc",
                 "postProcessing",
                 CubismOperation.REPLACE_MOTION_SYNC_SETTINGS);
-        assertTrue(postProc.changes().get(0).after().orElseThrow().contains("sampleRate=48000"));
+        assertTrue(postProc.changes().get(0).after().orElseThrow().contains("DOMAIN_SAMPLE_RATE"));
+        assertTrue(postProc.changes().get(0).after().orElseThrow().contains("48000"));
 
         // 13. MotionSyncBakeSetting
         final HistoryEntryDetail bake = decodeSimple(
@@ -278,7 +305,8 @@ class ExpandedDomainAndListUndoDecodingTest {
                 new MotionSyncBakeSettingDouble(true, false, 0.1f, false, 0.5f),
                 new MotionSyncBakeSettingDouble(true, true, 0.25f, true, 0.75f));
         assertDomain(bake, "MOTION_SYNC", "motion-sync-bake", "bakeSettings", CubismOperation.BAKE_MOTION_SYNC);
-        assertTrue(bake.changes().get(0).after().orElseThrow().contains("micInput=true"));
+        assertTrue(bake.changes().get(0).after().orElseThrow().contains("DOMAIN_MIC_INPUT"));
+        assertTrue(bake.changes().get(0).after().orElseThrow().contains("BOOL_TRUE"));
     }
 
     @Test
@@ -354,8 +382,10 @@ class ExpandedDomainAndListUndoDecodingTest {
                 false);
         assertDomain(
                 tempSync, "MOTION_SYNC", "track-1", "temporarySettings", CubismOperation.REPLACE_MOTION_SYNC_SETTINGS);
-        assertTrue(tempSync.changes().get(0).before().orElseThrow().contains("settingId=setting-A"));
-        assertTrue(tempSync.changes().get(0).after().orElseThrow().contains("temporary=true"));
+        assertTrue(tempSync.changes().get(0).before().orElseThrow().contains("DOMAIN_SETTING_ID"));
+        assertTrue(tempSync.changes().get(0).before().orElseThrow().contains("setting-A"));
+        assertTrue(tempSync.changes().get(0).after().orElseThrow().contains("DOMAIN_TEMPORARY"));
+        assertTrue(tempSync.changes().get(0).after().orElseThrow().contains("BOOL_TRUE"));
 
         // MAX_NODES limit enforced
         final List<GuideModelingDouble> oversized = new ArrayList<>();
