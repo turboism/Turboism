@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.cubism-tab-filter
-version: 0.68.4
+version: 0.68.5
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism の Parameter、Deformer、Scene、Log パレットタブにキーワー�
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.4` |
+| バージョン | `0.68.5` |
 | プラグイン ID | `dev.turboism.plugin.cubism-tab-filter` |
 | カテゴリ | `workflow` |
 | タグ | tab-filter, workspace |
@@ -37,7 +37,7 @@ Cubism の Parameter、Deformer、Scene、Log パレットタブにキーワー�
 ## 要件と互換性
 
 - **SDK API 範囲:** `[0.67.0,)`。
-- **Cubism:** Cubism が必要です。Turboism は現在、レビュー済みの厳密な Editor 成果物 `5.0.00` から `5.3.04` を受け入れます。このプラグインは、宣言されたサービスと機能が利用可能な場合にのみ、各ホスト向け機能を公開します。
+- **Cubism:** Cubism が必要です。Turboism は現在、下記の互換性ブロックに記載されたレビュー済みの正確な Editor アーティファクト を受け入れます。このプラグインは、宣言されたサービスと機能が利用可能な場合にのみ、各ホスト向け機能を公開します。
 - **インターフェースモード:** `none`。
 - **プラグインの依存関係:** 宣言されていません。
 
@@ -97,6 +97,10 @@ Cubism の Parameter、Deformer、Scene、Log パレットタブにキーワー�
 | 行が変化しない | キーワードをクリアして再入力し、パレットフィルターのアタッチ警告がないかログを確認してください。 |
 
 ## 変更履歴
+
+### 0.68.5
+
+- ローカライズされた README を修正し、Cubism 互換性ドキュメントを自動生成の互換性マトリクスと整合させました。
 
 ### 0.1.0
 

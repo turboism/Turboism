@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.clipmask-viewer
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.8` |
+| バージョン | `0.68.9` |
 | プラグイン ID | `dev.turboism.plugin.clipmask-viewer` |
 | カテゴリ | `analysis` |
 | タグ | clip-mask, viewer, graph |
@@ -37,7 +37,7 @@ interface: swing
 ## 要件と互換性
 
 - **SDK API 範囲:** `[0.70.19,)`。
-- **Cubism:** Cubism が必要です。Turboism は現在、レビュー済みの厳密な Editor 成果物 `5.0.00` から `5.3.04` を受け入れます。このプラグインは、宣言されたサービスと機能が利用可能な場合にのみ、各ホスト向け機能を公開します。
+- **Cubism:** Cubism が必要です。Turboism は現在、下記の互換性ブロックに記載されたレビュー済みの正確な Editor アーティファクト を受け入れます。このプラグインは、宣言されたサービスと機能が利用可能な場合にのみ、各ホスト向け機能を公開します。
 - **インターフェースモード:** `swing`。
 - **プラグインの依存関係:** 宣言されていません。
 
@@ -109,6 +109,10 @@ interface: swing
 | ウィンドウが開かない | ヘッドレス環境または利用できないクリップマスク読み取り機能がログにないか確認してください。 |
 
 ## 変更履歴
+
+### 0.68.9
+
+- ローカライズされた README を修正し、Cubism 互換性ドキュメントを自動生成の互換性マトリクスと整合させました。
 
 ### 0.1.0
 

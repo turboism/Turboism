@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.parameter-batch-transfer
-version: 0.68.9
+version: 0.68.10
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.9` |
+| 版本 | `0.68.10` |
 | 插件 ID | `dev.turboism.plugin.parameter-batch-transfer` |
 | 类别 | `modeling` |
 | 标签 | parameter, batch-edit, transfer |
@@ -37,7 +37,7 @@ interface: swing
 ## 要求与兼容性
 
 - **SDK API 范围：** `[0.70.19,)`。
-- **Cubism：** 需要 Cubism。Turboism 当前仅接受经过审查的精确 Editor 构件 `5.0.00` 至 `5.3.04`；本插件仅在其声明的服务和能力可用时公开每项面向宿主的功能。
+- **Cubism：** 需要 Cubism。Turboism 当前仅接受下方兼容性说明中列出的经过审查的精确 Editor 构件；本插件仅在其声明的服务和能力可用时公开每项面向宿主的功能。
 - **接口模式：** `swing`。
 - **插件依赖项：** 未声明。
 
@@ -109,6 +109,10 @@ interface: swing
 | 某项传输被跳过 | 检查目标有效性、选择状态，以及状态通知中被拒绝行的内容。 |
 
 ## 更新日志
+
+### 0.68.10
+
+- 修复本地化 README 并使 Cubism 兼容性文档与自动生成的兼容性矩阵保持一致。
 
 ### 0.1.0
 

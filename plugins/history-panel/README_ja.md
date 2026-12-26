@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.historypanel
-version: 0.68.14
+version: 0.68.15
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.14` |
+| バージョン | `0.68.15` |
 | プラグイン ID | `dev.turboism.plugin.historypanel` |
 | カテゴリ | `workflow` |
 | タグ | history, navigation, floating-window |
@@ -114,6 +114,10 @@ interface: embedded
 | パネルを正常に閉じられない | ホストのフローティングウィンドウ破棄診断をプラグインログで確認してください。 |
 
 ## 変更履歴
+
+### 0.68.15
+
+- ローカライズされた README を修正し、Cubism 互換性ドキュメントを自動生成の互換性マトリクスと整合させました。
 
 ### 0.1.0
 

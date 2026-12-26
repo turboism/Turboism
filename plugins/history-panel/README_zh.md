@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.historypanel
-version: 0.68.14
+version: 0.68.15
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.14` |
+| 版本 | `0.68.15` |
 | 插件 ID | `dev.turboism.plugin.historypanel` |
 | 类别 | `workflow` |
 | 标签 | history, navigation, floating-window |
@@ -114,6 +114,10 @@ interface: embedded
 | 面板无法正常关闭 | 检查插件日志中的宿主浮动窗口销毁诊断。 |
 
 ## 更新日志
+
+### 0.68.15
+
+- 修复本地化 README 并使 Cubism 兼容性文档与自动生成的兼容性矩阵保持一致。
 
 ### 0.1.0
 

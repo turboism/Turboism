@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Adds a MaxRects-BSSF automatic layout algorithm to Cubism's texture-atlas workfl
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.5` |
+| Version | `0.68.6` |
 | Plugin ID | `dev.turboism.plugin.texture-atlas` |
 | Category | `modeling` |
 | Tags | texture-atlas, packing, auto-layout |
@@ -37,7 +37,7 @@ Adds a MaxRects-BSSF automatic layout algorithm to Cubism's texture-atlas workfl
 ## Requirements and compatibility
 
 - **SDK API range:** `[0.67.2,)`.
-- **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts `5.0.00` through `5.3.04`; this plugin exposes each host-facing feature only when its declared services and capabilities are available.
+- **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts listed in the compatibility block below; this plugin exposes each host-facing feature only when its declared services and capabilities are available.
 - **Interface mode:** `none`.
 - **Plugin dependencies:** None declared.
 
@@ -223,6 +223,10 @@ Offline follow-up: parallel requests below 32 items try serial packing first and
 | Layout is not applied | Check the Turboism log for packing or validation failure and verify that a texture-atlas session is active. |
 
 ## Changelog
+
+### 0.68.6
+
+- Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
 
 ### 0.68.5
 

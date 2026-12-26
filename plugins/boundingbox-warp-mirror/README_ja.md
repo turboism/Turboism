@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.boundingbox-warp-mirror
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.5` |
+| バージョン | `0.68.6` |
 | プラグイン ID | `dev.turboism.plugin.boundingbox-warp-mirror` |
 | カテゴリ | `modeling` |
 | タグ | deformer, warp, editing, symmetry, boundingbox |
@@ -88,6 +88,10 @@ Turboism ディストリビューションに同梱されています。イン�
 - 対象がブロックされたと報告される：通知内の理由（ロック状態、グルーの有無、補間中の編集コンテキスト、補償計算不能）を確認してください。
 
 ## 変更履歴
+
+### 0.68.6
+
+- ローカライズされた README を修正し、Cubism 互換性ドキュメントを自動生成の互換性マトリクスと整合させました。
 
 ### 0.1.0
 

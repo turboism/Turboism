@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.frame-animation-import
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Imports sequence frame animations from sprite sheets or image lists and automati
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.7` |
+| Version | `0.68.8` |
 | Plugin ID | `dev.turboism.plugin.frame-animation-import` |
 | Category | `modeling` |
 | Tags | animation, frame-animation, sprite-sheet, parameter |
@@ -39,7 +39,7 @@ Imports sequence frame animations from sprite sheets or image lists and automati
 ## Requirements and compatibility
 
 - **SDK API range:** `[0.70.19,)`.
-- **Cubism:** Requires Cubism. Supports all reviewed Editor versions `5.0.00` through `5.3.04`.
+- **Cubism:** Requires Cubism. Supports all reviewed Editor versions listed in the compatibility block below.
 - **Interface mode:** `swing`.
 - **Plugin dependencies:** None declared.
 
@@ -120,6 +120,10 @@ Plugin lifecycle and diagnostic records appear in Turboism's local session log w
 | Import is aborted | Check the status notification and runtime log for validation details. |
 
 ## Changelog
+
+### 0.68.8
+
+- Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
 
 ### 0.68.7
 

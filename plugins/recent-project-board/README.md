@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.recent-project-board
-version: 0.68.15
+version: 0.68.16
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Replaces the empty Cubism modeling viewport with a board of recent project thumb
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.15` |
+| Version | `0.68.16` |
 | Plugin ID | `dev.turboism.plugin.recent-project-board` |
 | Category | `workflow` |
 | Tags | recent-files, preview, viewport, navigation |
@@ -45,7 +45,7 @@ Replaces the empty Cubism modeling viewport with a board of recent project thumb
 ## Requirements and compatibility
 
 - **SDK API range:** `[0.70.7,)`.
-- **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts `5.0.00` through `5.3.04`; each host-facing feature is exposed only when its declared services and capabilities are available.
+- **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts listed in the compatibility block below; each host-facing feature is exposed only when its declared services and capabilities are available.
 - **Interface mode:** `swing`.
 - **Plugin dependencies:** `dev.turboism.plugin.recent-preview` (required, ordered after the provider).
 
@@ -121,6 +121,10 @@ No telemetry is sent by this plugin.
 | Double-click does not open a project | Confirm the project file still exists at its original path on disk. |
 
 ## Changelog
+
+### 0.68.16
+
+- Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
 
 ### 0.68.15
 

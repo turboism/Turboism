@@ -822,6 +822,14 @@ def check_plugin_version_bump_workflow(root: Path) -> None:
         shared_exact,
         shared_prefixes,
     )
+    publish_runs = "\n".join(job_runs(job) for job in publish_workflow["jobs"].values())
+    assert (
+        "validatePluginMeta verifyFirstPartyPluginMetadata checkOfficialPluginReadmes"
+        in publish_runs
+    ), (
+        "publish-selected-plugins.yml must run checkOfficialPluginReadmes before staging plugin JARs"
+    )
+
     _check_shared_inputs_covered(
         "publish-selected-plugins.yml",
         "on.push.paths",

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.protected-export
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a protected runtime-model export on a task-owned copy of the active model: 
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.7` |
+| Version | `0.68.8` |
 | Plugin ID | `dev.turboism.plugin.protected-export` |
 | Category | `workflow` |
 | Tags | export, protected, candidate |
@@ -41,7 +41,7 @@ Runs a protected runtime-model export on a task-owned copy of the active model: 
 ## Requirements and compatibility
 
 - **SDK API range:** `[0.70.20,)`.
-- **Cubism:** Requires Cubism. Admissions are recorded per exact reviewed Editor version (`5.1.00`–`5.3.04` at this time); unsupported or unreviewed hosts fail closed during preflight.
+- **Cubism:** Requires Cubism. Admissions are recorded per exact reviewed Editor version (see the compatibility block below); unsupported or unreviewed hosts fail closed during preflight.
 - **Models:** Only eligible models are admitted. Models with unsupported families, non-stored keyforms, degenerate geometry, or missing pairs are vetoed with a blocker reason instead of partially exported.
 - **Interface mode:** `swing` — the plugin drives the export through framework actions, provides an event-driven Swing export preflight window, and reports through dialogs, notifications, and logs.
 
@@ -100,6 +100,10 @@ The plugin reads the active model in memory and writes export artifacts only to 
 - **Restore failures and vetoes** are logged with their phase; review the plugin log lines around the failure for the failing stage.
 
 ## Changelog
+
+### 0.68.8
+
+- Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
 
 ### 0.68.7
 

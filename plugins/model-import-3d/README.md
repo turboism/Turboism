@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.model-import-3d
-version: 0.68.9
+version: 0.68.10
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Imports supported GLB, glTF, OBJ and model ZIP packages as native Cubism meshes 
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.9` |
+| Version | `0.68.10` |
 | Plugin ID | `dev.turboism.plugin.model-import-3d` |
 | Category | `workflow` |
 | Tags | 3d, glb, gltf, obj, import |
@@ -50,7 +50,7 @@ For skinned geometry, each triangle is grouped by its strongest summed source jo
 
 Eye, head and clothing controls are optional mappings. They are not required for automatic shape or part recognition. Source shader networks and Blender modifiers that were lost during export cannot be reconstructed from an ordinary GLB. A generated character-specific repair fixture is validation input, not a production importer dependency.
 
-Local Warp fitting currently measures a 2px residual at the neutral view. This does not establish the same accuracy at side views or for combined controls. Unsupported fits and storage limits fail explicitly. Source geometry remains intact. Cubism 5.3.04 passed the two-joint, two-shape fixture through the production menu, native pixel changes, Undo/Redo, save and fresh-process reopen. Both authoring-bank and morph digests match after reopening. This evidence does not establish arbitrary asset or all-version visual fidelity.
+Local Warp fitting currently measures a 2px residual at the neutral view. This does not establish the same accuracy at side views or for combined controls. Unsupported fits and storage limits fail explicitly. Source geometry remains intact. A reviewed Cubism 5.3 host passed the two-joint, two-shape fixture through the production menu, native pixel changes, Undo/Redo, save and fresh-process reopen. Both authoring-bank and morph digests match after reopening. This evidence does not establish arbitrary asset or all-version visual fidelity.
 
 The native source-control planner allows up to 256 MiB of combined geometry-keyform and Warp-control coordinate payload (two floats, eight bytes per point). This is not a bound on JVM heap or saved CMO3 size. Geometry alone remains bounded to six million keyform slots; interpolation cache remains bounded to 64 million slots. Decoded source controls retain their separate 16-million-slot limit. Budget errors include the measured geometry and control counts. Failed patches are refined together per pass to avoid rebuilding the scene order once per failed patch. The 2px neutral fitting threshold is unchanged.
 
@@ -75,13 +75,13 @@ occlusion for arbitrary intersecting surfaces or all shape-control combinations.
 
 ## Requirements and compatibility
 
-The public primitive corpus is exercised on Cubism Editor [0.70.19,)4 with SDK API range `[0.70.19,)`. Open a model with a 1024×1024 canvas before importing. The menu chooses one source-derived camera and pivot to fit the model inside a 400px radius. The camera stays fixed throughout rotation. Both source-material and distinct-face-color modes use XYZ ranges of −180° to 180°. Explicit probe requests retain their declared camera.
+The public primitive corpus is exercised on reviewed Cubism 5.3 hosts with SDK API range `[0.70.19,)`. Open a model with a 1024×1024 canvas before importing. The menu chooses one source-derived camera and pivot to fit the model inside a 400px radius. The camera stays fixed throughout rotation. Both source-material and distinct-face-color modes use XYZ ranges of −180° to 180°. Explicit probe requests retain their declared camera.
 
 The bounded surface path limits GLB files to 16 MiB. The source-aware native path accepts GLB files up to 128 MiB. The bounded importer supports opaque closed convex surfaces or a single convex quadrilateral plane. A restricted branch for two disjoint, double-sided parallel X-plane rectangles is implemented but has not completed native validation. A separate regular quadrilateral surface branch preserves the original triangle geometry and UVs in chart meshes under one native Warp deformer. The XYZ apple has real menu/save/reopen and source-geometry evidence; strict occlusion and official export of this full-circle apple remain unverified. Sparse chart depth ordering can produce occlusion errors. Arbitrary concave topology and intersecting sheets are not generally supported. OBJ is now a direct menu input for self-contained geometry. Select referenced buffers, MTL and PNG/JPEG resources when prompted, or package them together with exactly one GLB, glTF or OBJ in a ZIP. FBX, DAE and RAR are not direct menu inputs. Earlier apple evidence used an OBJ converted to GLB; it does not verify the newer OBJ menu path.
 
-The generated exact-version declaration below covers reviewed SDK availability on
-20 Editor versions, 5.0.00–5.3.04. This change adds no host reflection or new SDK
-entrypoint. The current primitive real-host results are for 5.3.04; the same visual
+The generated exact-version declaration below covers reviewed SDK availability across
+all admitted Editor versions. This change adds no host reflection or new SDK
+entrypoint. The current primitive real-host results are from a reviewed Cubism 5.3 host; the same visual
 corpus has not been rerun on every admitted version.
 
 <!-- compatibility:begin -->
@@ -137,6 +137,10 @@ Plugin metadata names and descriptions have five language catalogs; the import d
 If the menu is missing, confirm that this development JAR is installed and enabled. If import is rejected, check the canvas size, file size and supported geometry/material limits above. Open the intended target model and start again after switching documents. At 0 / 0, adjust both angle parameters to see the side faces. File-picker cancellation makes no model changes.
 
 ## Changelog
+
+### 0.68.10
+
+- Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
 
 ### 0.68.9
 

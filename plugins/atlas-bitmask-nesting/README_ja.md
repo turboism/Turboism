@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-nesting
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.5` |
+| バージョン | `0.68.6` |
 | プラグイン ID | `dev.turboism.plugin.texture-atlas-nesting` |
 | カテゴリ | `modeling` |
 | タグ | texture-atlas, packing, polygon, auto-layout |
@@ -71,6 +71,10 @@ Java 17+、Turboism API [0.67.4,)、自動生成一覧にある Cubism 5.0–5.3
 一覧に表示されない場合は有効状態、宿主バージョン、ログを確認してください。固定倍率で入らない部品は現在ページのオーバーフロー契約に従います。`./gradlew :plugins:atlas-bitmask-nesting:test` で幾何回帰、`:plugins:atlas-bitmask-nesting:nestingBenchmark` で合成入力の計算時間を測定できます。宿主 UI 全体の時間とは異なります。
 
 ## 変更履歴
+
+### 0.68.6
+
+- ローカライズされた README を修正し、Cubism 互換性ドキュメントを自動生成の互換性マトリクスと整合させました。
 
 ### 0.1.0
 

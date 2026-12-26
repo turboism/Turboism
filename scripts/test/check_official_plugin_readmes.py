@@ -32,12 +32,39 @@ ROOT = repo_root()
 PLUGINS = ROOT / "plugins"
 RELEASE_PLUGINS = ROOT / "packaging/release-plugins.txt"
 MARKET_PLUGINS = ROOT / "packaging/market-plugins.txt"
+REVIEWED_CUBISM_RELEASES = ROOT / "compatibility/cubism/reviewed-releases.json"
 DESCRIPTOR = Path("src/main/resources/META-INF/turboism/plugin.json")
 PRIMARY_README = "README.md"
 # The four README files the Windows installer stages for a release plugin
 # (packaging/windows-installer/assemble-release.sh), so they are published
 # alongside the JAR when a translator provides them.
 LOCALIZED_READMES = ("README_zh.md", "README_ja.md", "README_ko.md")
+COMPAT_BLOCK_RE = re.compile(
+    r"<!--\s*compatibility:begin\s*-->.*?<!--\s*compatibility:end\s*-->",
+    re.DOTALL,
+)
+CHANGELOG_SECTION_RE = re.compile(
+    r"(?m)^##\s+(?:Changelog|更新日志|变更日志|変更履歴|변경\s*(?:이력|기록|로그|내역)).*?(?=^##\s+|\Z)",
+    re.DOTALL,
+)
+FENCED_CODE_RE = re.compile(r"```.*?```", re.DOTALL)
+INLINE_CODE_RE = re.compile(r"`[^`\n]+`")
+URL_RE = re.compile(r"https?://\S+")
+C1_CONTROL_RE = re.compile(r"[\u0080-\u009f]")
+UTF8_LATIN1_MOJIBAKE_RE = re.compile(r"[\u00c0-\u00ff][\u0080-\u00bf]")
+KANA_RE = re.compile(r"[\u3040-\u30ff]")
+HANGUL_RE = re.compile(r"[\uac00-\ud7af]")
+HAN_RE = re.compile(r"[\u4e00-\u9fff]")
+CUBISM_RANGE_RE = re.compile(
+    r"`?(5\.\d+\.\d{2})`?"
+    r"\s*(?:[-–—~〜～]|through|to|至|到|から|부터)\s*"
+    r"`?(5\.\d+\.\d{2})`?",
+    re.IGNORECASE,
+)
+MAX_FOREIGN_SCRIPT_CHARS = 5
+MIN_LOCALIZED_BYTE_RATIO = 0.50
+MIN_LOCALIZED_HEADING_RATIO = 0.50
+_LATEST_REVIEWED_CUBISM: str | None = None
 PRIMARY_HEADINGS = (
     "## What it does",
     "## Requirements and compatibility",
@@ -161,10 +188,161 @@ def expect(actual: str, expected: str, field: str, errors: list[str]) -> None:
         errors.append(f"front matter {field}={actual!r}; expected {expected!r}")
 
 
+def latest_reviewed_cubism_version() -> str:
+    """Return the latest reviewed Cubism Editor version from reviewed-releases.json."""
+    global _LATEST_REVIEWED_CUBISM
+    if _LATEST_REVIEWED_CUBISM is None:
+        data = read_json(REVIEWED_CUBISM_RELEASES)
+        releases = data.get("releases") or []
+        if not releases:
+            raise ValueError(f"{REVIEWED_CUBISM_RELEASES} declares no reviewed Cubism releases")
+        _LATEST_REVIEWED_CUBISM = str(releases[-1]["version"])
+    return _LATEST_REVIEWED_CUBISM
+
+
+def _cubism_version_key(version: str) -> tuple[int, ...]:
+    return tuple(int(part) for part in version.split("."))
+
+
+def strip_front_matter(text: str) -> str:
+    lines = text.splitlines()
+    if lines and lines[0] == "---":
+        try:
+            end = lines.index("---", 1)
+            return "\n".join(lines[end + 1 :])
+        except ValueError:
+            pass
+    return text
+
+
+def strip_effective_body(text: str) -> str:
+    """Return README content excluding front matter and auto-generated compatibility block."""
+    return COMPAT_BLOCK_RE.sub("", strip_front_matter(text)).strip()
+
+
+def _strip_code_and_urls(text: str) -> str:
+    without_fenced = FENCED_CODE_RE.sub("", text)
+    without_inline = INLINE_CODE_RE.sub("", without_fenced)
+    return URL_RE.sub("", without_inline)
+
+
+def check_encoding_and_mojibake(text: str) -> list[str]:
+    """Reject C1 control characters and UTF-8-decoded-as-Latin-1 mojibake sequences."""
+    errors: list[str] = []
+    if C1_CONTROL_RE.search(text):
+        errors.append("contains C1 control characters (possible UTF-8 mojibake)")
+    if UTF8_LATIN1_MOJIBAKE_RE.search(text):
+        errors.append("contains UTF-8-as-Latin-1 mojibake byte sequence")
+    return errors
+
+
+def check_localized_script(filename: str, text: str) -> list[str]:
+    """Verify localized prose uses the target locale's script without cross-language leakage."""
+    prose = _strip_code_and_urls(strip_effective_body(text))
+    kana_count = len(KANA_RE.findall(prose))
+    hangul_count = len(HANGUL_RE.findall(prose))
+    han_count = len(HAN_RE.findall(prose))
+    errors: list[str] = []
+
+    if filename == "README_ko.md":
+        if hangul_count == 0 or hangul_count <= kana_count or hangul_count <= han_count:
+            errors.append(
+                f"Korean README is not dominated by Hangul "
+                f"(hangul={hangul_count}, kana={kana_count}, han={han_count})"
+            )
+        if kana_count > MAX_FOREIGN_SCRIPT_CHARS:
+            errors.append(
+                f"Korean README contains Japanese Kana in prose ({kana_count} chars > {MAX_FOREIGN_SCRIPT_CHARS})"
+            )
+    elif filename == "README_ja.md":
+        if kana_count == 0:
+            errors.append(
+                f"Japanese README contains no Kana in prose (kana={kana_count}, han={han_count}, hangul={hangul_count})"
+            )
+        if hangul_count > MAX_FOREIGN_SCRIPT_CHARS:
+            errors.append(
+                f"Japanese README contains Korean Hangul in prose ({hangul_count} chars > {MAX_FOREIGN_SCRIPT_CHARS})"
+            )
+    elif filename == "README_zh.md":
+        if han_count == 0 or han_count <= kana_count or han_count <= hangul_count:
+            errors.append(
+                f"Chinese README is not dominated by Han characters "
+                f"(han={han_count}, kana={kana_count}, hangul={hangul_count})"
+            )
+        if kana_count > MAX_FOREIGN_SCRIPT_CHARS:
+            errors.append(
+                f"Chinese README contains Japanese Kana in prose ({kana_count} chars > {MAX_FOREIGN_SCRIPT_CHARS})"
+            )
+        if hangul_count > MAX_FOREIGN_SCRIPT_CHARS:
+            errors.append(
+                f"Chinese README contains Korean Hangul in prose ({hangul_count} chars > {MAX_FOREIGN_SCRIPT_CHARS})"
+            )
+    return errors
+
+
+def check_localized_coverage(module: Path, text: str) -> list[str]:
+    """Ensure a localized README is not severely truncated relative to the primary README."""
+    primary_path = module / PRIMARY_README
+    if not primary_path.is_file():
+        return []
+    try:
+        primary_text = primary_path.read_text(encoding="utf-8", errors="strict")
+    except UnicodeError:
+        return []
+    primary_body = strip_effective_body(primary_text)
+    localized_body = strip_effective_body(text)
+    primary_bytes = len(primary_body.encode("utf-8"))
+    localized_bytes = len(localized_body.encode("utf-8"))
+    errors: list[str] = []
+    if primary_bytes > 0:
+        byte_ratio = localized_bytes / primary_bytes
+        if byte_ratio < MIN_LOCALIZED_BYTE_RATIO:
+            errors.append(
+                f"localized README appears truncated ({localized_bytes}/{primary_bytes} bytes, "
+                f"{byte_ratio:.1%} < {MIN_LOCALIZED_BYTE_RATIO:.0%})"
+            )
+    primary_h2 = len(re.findall(r"^##\s+\S", primary_body, re.MULTILINE))
+    localized_h2 = len(re.findall(r"^##\s+\S", localized_body, re.MULTILINE))
+    if primary_h2 > 0:
+        h2_ratio = localized_h2 / primary_h2
+        if h2_ratio < MIN_LOCALIZED_HEADING_RATIO:
+            errors.append(
+                f"localized README is missing too many top-level sections "
+                f"({localized_h2}/{primary_h2} '##' headings, "
+                f"{h2_ratio:.1%} < {MIN_LOCALIZED_HEADING_RATIO:.0%})"
+            )
+    return errors
+
+
+def check_stale_cubism_ranges(text: str, latest_reviewed: str | None = None) -> list[str]:
+    """Reject hand-written Cubism version upper bounds older than reviewed-releases.json.
+
+    Checks all prose outside the auto-generated ``<!-- compatibility:begin -->``
+    block and outside historical changelog sections.
+    """
+    latest = latest_reviewed or latest_reviewed_cubism_version()
+    latest_key = _cubism_version_key(latest)
+    without_compat = COMPAT_BLOCK_RE.sub("", text)
+    active_prose = CHANGELOG_SECTION_RE.sub("", without_compat)
+    errors: list[str] = []
+    seen: set[str] = set()
+    for match in CUBISM_RANGE_RE.finditer(active_prose):
+        upper = match.group(2)
+        if _cubism_version_key(upper) < latest_key:
+            literal = match.group(0)
+            if literal not in seen:
+                seen.add(literal)
+                errors.append(
+                    f"hand-written Cubism range {literal!r} caps below latest reviewed {latest!r}; "
+                    f"reference the auto-generated compatibility block instead"
+                )
+    return errors
+
+
 def validate_localized_readme(
     module: Path, filename: str, descriptor: dict[str, object]
 ) -> list[str]:
-    """Optional translation: readable, titled, non-empty, and version-consistent.
+    """Optional translation: readable, titled, non-empty, script-valid, and version-consistent.
 
     Nothing here depends on translated wording, so a translator may reorder,
     merge or rename sections without breaking the build.
@@ -198,6 +376,10 @@ def validate_localized_readme(
     if "pluginId" in metadata:
         expect(metadata["pluginId"], descriptor["id"], "pluginId", errors)
     errors.extend(check_table_version(text, descriptor["version"]))
+    errors.extend(check_encoding_and_mojibake(text))
+    errors.extend(check_localized_script(filename, text))
+    errors.extend(check_localized_coverage(module, text))
+    errors.extend(check_stale_cubism_ranges(text))
     return errors
 
 
@@ -224,6 +406,8 @@ def validate_primary_readme(
     documented_version = metadata["version"]
     errors.extend(documented_version_errors(documented_version, descriptor["version"]))
     errors.extend(check_table_version(text, descriptor["version"]))
+    errors.extend(check_encoding_and_mojibake(text))
+    errors.extend(check_stale_cubism_ranges(text))
     expect(metadata["category"], descriptor["category"], "category", errors)
     expect(metadata["tags"], ", ".join(descriptor["tags"]), "tags", errors)
     expect(metadata["turboismApi"], descriptor["turboismApi"], "turboismApi", errors)

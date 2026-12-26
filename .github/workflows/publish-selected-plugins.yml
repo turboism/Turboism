@@ -91,7 +91,7 @@ jobs:
         if: steps.policy.outputs.eligible != '0'
         env:
           TURBOISM_WORKTREE_ID: market-publish
-        run: ./gradlew --no-daemon validatePluginMeta verifyFirstPartyPluginMetadata
+        run: ./gradlew --no-daemon validatePluginMeta verifyFirstPartyPluginMetadata checkOfficialPluginReadmes
 
       - name: Stage all eligible plugin candidates
         if: steps.policy.outputs.eligible != '0'

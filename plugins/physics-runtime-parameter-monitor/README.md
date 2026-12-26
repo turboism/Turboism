@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.physics-runtime-parameter-monitor
-version: 0.1.0
+version: 0.1.1
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Adds a collapsible native input and output parameter overview above the Cubism P
 
 | Detail | Value |
 |---|---|
-| Version | `0.1.0` |
+| Version | `0.1.1` |
 | Plugin ID | `dev.turboism.plugin.physics-runtime-parameter-monitor` |
 | Category | `modeling` |
 | Tags | physics, simulation |
@@ -101,6 +101,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Output parameters do not move | Confirm the active physics group is enabled and the simulator is running. |
 
 ## Changelog
+
+### 0.1.1
+
+- Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
 
 ### 0.1.0
 

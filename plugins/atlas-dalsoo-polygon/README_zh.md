@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-dalsoo
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -19,11 +19,11 @@ interface: none
 为 Cubism 纹理集工作流提供不规则多边形自动排版算法，风格对应 Cubism 5.4
 的轮廓打包。内核独立移植自 MIT 许可的 `whitegreen/Dalsoo-Bin-Packing`
 （提交 `bde2a3e`），见 `LICENSE` 与 `NOTICE`。本插件**不**内嵌、调用或
-宣称兼容 Cubism 5.4——它运行于当前支持的宿主（`5.2.00`–`5.3.04`）。
+宣称兼容 Cubism 5.4——它运行于当前支持的宿主（见下方兼容性说明）。
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.7` |
+| 版本 | `0.68.8` |
 | 插件 ID | `dev.turboism.plugin.texture-atlas-dalsoo` |
 | 分类 | `modeling` |
 | 标签 | texture-atlas, packing, polygon, auto-layout |
@@ -48,7 +48,7 @@ interface: none
 ## 要求与兼容性
 
 - **SDK API 范围：** `[0.67.4,)`。
-- **Cubism：** 仅精确审阅过的 Editor 构件 `5.2.00`–`5.3.04`。
+- **Cubism：** 仅下方兼容性说明中列出的精确审阅 Editor 构件。
   Cubism 5.4 未被准入；SDK 契约中保留 `HOST_NATIVE` 后端槽位供未来正式
   5.4 宿主 provider 使用。
 - **界面模式：** `none`。
@@ -186,6 +186,10 @@ Dalsoo 使用 `QUARTER` 旋转。
 | 排版未应用 | 查看 Turboism 日志中的校验失败；计划是原子拒绝的。 |
 
 ## 更新日志
+
+### 0.68.8
+
+- 修复本地化 README 并使 Cubism 兼容性文档与自动生成的兼容性矩阵保持一致。
 
 ### 0.1.0
 

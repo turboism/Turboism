@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism のテクスチャアトラスワークフローに MaxRects-BSSF 自動�
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.5` |
+| バージョン | `0.68.6` |
 | プラグイン ID | `dev.turboism.plugin.texture-atlas` |
 | カテゴリ | `modeling` |
 | タグ | texture-atlas, packing, auto-layout |
@@ -37,7 +37,7 @@ Cubism のテクスチャアトラスワークフローに MaxRects-BSSF 自動�
 ## 要件と互換性
 
 - **SDK API 範囲:** `[0.67.2,)`。
-- **Cubism:** Cubism が必要です。Turboism は現在、レビュー済みの厳密な Editor 成果物 `5.0.00` から `5.3.04` を受け入れます。このプラグインは、宣言されたサービスと機能が利用可能な場合にのみ、各ホスト向け機能を公開します。
+- **Cubism:** Cubism が必要です。Turboism は現在、下記の互換性ブロックに記載されたレビュー済みの正確な Editor アーティファクト を受け入れます。このプラグインは、宣言されたサービスと機能が利用可能な場合にのみ、各ホスト向け機能を公開します。
 - **インターフェースモード:** `none`。
 - **プラグインの依存関係:** 宣言されていません。
 
@@ -223,6 +223,10 @@ Circle500/Geometry500の各実装を、同じDW-Proton/:0環境の新規ホス�
 | レイアウトが適用されない | Turboism ログでパッキングまたは検証の失敗を確認し、テクスチャアトラスセッションがアクティブであることを確認してください。 |
 
 ## 変更履歴
+
+### 0.68.6
+
+- ローカライズされた README を修正し、Cubism 互換性ドキュメントを自動生成の互換性マトリクスと整合させました。
 
 ### 0.1.0
 

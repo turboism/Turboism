@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mesh-edit-mirror-axis-enhance
-version: 0.68.4
+version: 0.68.5
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Inspects mesh and deformer state and adds a bounded mirror-axis angle control to
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.4` |
+| Version | `0.68.5` |
 | Plugin ID | `dev.turboism.plugin.mesh` |
 | Category | `modeling` |
 | Tags | mesh, artmesh, editing |
@@ -37,7 +37,7 @@ Inspects mesh and deformer state and adds a bounded mirror-axis angle control to
 ## Requirements and compatibility
 
 - **SDK API range:** `[0.70.0,)`.
-- **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts `5.0.00` through `5.3.04`; this plugin exposes each host-facing feature only when its declared services and capabilities are available.
+- **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts listed in the compatibility block below; this plugin exposes each host-facing feature only when its declared services and capabilities are available.
 - **Interface mode:** `embedded`.
 - **Plugin dependencies:** None declared.
 
@@ -110,6 +110,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | Angle change is rejected | Check the supported -180° to 180° range and inspect the plugin log for host-service availability. |
 
 ## Changelog
+
+### 0.68.5
+
+- Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
 
 ### 0.68.4
 

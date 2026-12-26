@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.paletteflyout
-version: 0.68.16
+version: 0.68.17
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Adds Photoshop-style vertical-strip flyout toggles for native Cubism palettes an
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.16` |
+| Version | `0.68.17` |
 | Plugin ID | `dev.turboism.plugin.paletteflyout` |
 | Category | `workflow` |
 | Tags | palette, flyout, workflow, floating-window |
@@ -90,6 +90,10 @@ Full matrix: [compatibility matrix](../../compatibility/cubism/plugins.md)
 - Disabling the plugin immediately closes any active flyout and restores the borrowed tab to its original dock box.
 
 ## Changelog
+
+### 0.68.17
+
+- Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
 
 ### 0.68.16
 

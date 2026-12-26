@@ -8,10 +8,10 @@ Two regression axes matter here:
 """
 
 import importlib.util
-from pathlib import Path
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -64,7 +64,7 @@ TRANSLATED = """# 演示插件
 
 把演示用语本地化。
 
-## 使い方のような順序
+## 调整后的章节顺序
 
 顺序故意与原版不一致。
 """
@@ -78,6 +78,30 @@ version: 0.68.2
 # 演示插件
 
 本地化说明。
+"""
+
+TRANSLATED_JA_FRONT_MATTER = """---
+turboismReadmeSchema: "1"
+pluginId: dev.turboism.plugin.demo
+version: 0.68.2
+---
+
+# デモプラグイン
+
+これは日本語にローカライズされた説明です。セクションの順序は英語版と異なります。
+"""
+
+TRANSLATED_KO = """# 데모 플러그인
+
+이 문서는 한국어로 번역된 설명이며, 섹션 순서는 영문판과 다릅니다.
+
+## 기능 개요
+
+데모 용어를 한국어로 현지화했습니다.
+
+## 순서가 바뀐 섹션
+
+의도적으로 영문판과 다른 순서를 사용합니다.
 """
 
 
@@ -117,13 +141,13 @@ class LocalizedReadmeTest(unittest.TestCase):
             )
 
     def test_translation_may_reuse_the_full_front_matter(self):
-        with ModuleFixture(README_ja__md=TRANSLATED_FRONT_MATTER) as module:
+        with ModuleFixture(README_ja__md=TRANSLATED_JA_FRONT_MATTER) as module:
             self.assertEqual(
                 CHECK.validate_localized_readme(module, "README_ja.md", DESCRIPTOR), []
             )
 
     def test_translation_may_omit_front_matter_entirely(self):
-        with ModuleFixture(README_ko__md=TRANSLATED) as module:
+        with ModuleFixture(README_ko__md=TRANSLATED_KO) as module:
             self.assertEqual(
                 CHECK.validate_localized_readme(module, "README_ko.md", DESCRIPTOR), []
             )
@@ -169,6 +193,86 @@ class LocalizedReadmeTest(unittest.TestCase):
         matching_table = TRANSLATED + "\n| 项目 | 值 |\n|---|---|\n| 版本 | `0.68.2` |\n"
         with ModuleFixture(README_zh__md=matching_table) as module:
             errors = CHECK.validate_localized_readme(module, "README_zh.md", DESCRIPTOR)
+        self.assertEqual(errors, [])
+
+    def test_mojibake_and_c1_controls_are_rejected(self):
+        mojibake_ko = "# ì\x97\x90ì\x9d´ì\xa0\x84í\x8a¸\n\n이 문서는 한국어 설명입니다.\n"
+        with ModuleFixture(README_ko__md=mojibake_ko) as module:
+            errors = CHECK.validate_localized_readme(module, "README_ko.md", DESCRIPTOR)
+        self.assertTrue(any("C1 control" in error for error in errors), errors)
+        self.assertTrue(any("mojibake" in error for error in errors), errors)
+
+    def test_korean_readme_with_japanese_kana_is_rejected(self):
+        mixed_ko = (
+            "# 데모 플러그인\n\n"
+            "## 개요\n\n"
+            "このプラグインはデバッグ用の機能を提供します。日本語の本文が混入しています。\n"
+        )
+        with ModuleFixture(README_ko__md=mixed_ko) as module:
+            errors = CHECK.validate_localized_readme(module, "README_ko.md", DESCRIPTOR)
+        self.assertTrue(any("Japanese Kana" in error for error in errors), errors)
+
+    def test_japanese_and_chinese_cross_script_leakage_is_rejected(self):
+        ko_in_ja = "# デモ\n\nこれは日本語ですが한국어문장이길게들어갔습니다。\n"
+        with ModuleFixture(README_ja__md=ko_in_ja) as module:
+            errors = CHECK.validate_localized_readme(module, "README_ja.md", DESCRIPTOR)
+        self.assertTrue(any("Korean Hangul" in error for error in errors), errors)
+
+        ja_in_zh = "# 演示插件\n\n这是中文说明，但是混入了ひらがなとカタカナ的句子。\n"
+        with ModuleFixture(README_zh__md=ja_in_zh) as module:
+            errors = CHECK.validate_localized_readme(module, "README_zh.md", DESCRIPTOR)
+        self.assertTrue(any("Japanese Kana" in error for error in errors), errors)
+
+    def test_foreign_script_inside_code_blocks_is_ignored(self):
+        ko_with_code = (
+            "# 데모 플러그인\n\n"
+            "이 문서는 정상적인 한국어 설명이며 코드 블록 예시를 포함합니다.\n\n"
+            "```text\n日本語のサンプル文字列\n```\n"
+        )
+        with ModuleFixture(README_ko__md=ko_with_code) as module:
+            errors = CHECK.validate_localized_readme(module, "README_ko.md", DESCRIPTOR)
+        self.assertEqual(errors, [])
+
+    def test_severely_truncated_translation_is_rejected(self):
+        primary = (
+            "# Demo Plugin\n\n"
+            + "\n\n".join(
+                f"## Section {i}\n\n" + ("Detailed plugin documentation sentence. " * 8)
+                for i in range(1, 11)
+            )
+            + "\n"
+        )
+        short_ko = "# 데모 플러그인\n\n짧은 요약만 있습니다.\n"
+        with ModuleFixture(README__md=primary, README_ko__md=short_ko) as module:
+            errors = CHECK.validate_localized_readme(module, "README_ko.md", DESCRIPTOR)
+        self.assertTrue(any("appears truncated" in error for error in errors), errors)
+        self.assertTrue(any("missing too many top-level sections" in error for error in errors), errors)
+
+    def test_stale_handwritten_cubism_range_is_rejected_outside_compat_block(self):
+        stale_ko = (
+            TRANSLATED_KO
+            + "\n## 요구 사항\n\n"
+            + "- **Cubism:** 검토된 에디터 아티팩트 `5.0.00`부터 `5.3.04`까지 허용합니다.\n"
+        )
+        with ModuleFixture(README_ko__md=stale_ko) as module:
+            errors = CHECK.validate_localized_readme(module, "README_ko.md", DESCRIPTOR)
+        self.assertTrue(any("caps below latest reviewed" in error for error in errors), errors)
+
+    def test_cubism_range_inside_compat_block_or_changelog_is_allowed(self):
+        latest = CHECK.latest_reviewed_cubism_version()
+        ok_ko = (
+            TRANSLATED_KO
+            + "\n## 호환성\n\n"
+            + "<!-- compatibility:begin -->\n"
+            + "지원 버전: 5.0.00–5.3.04.\n"
+            + "<!-- compatibility:end -->\n\n"
+            + f"최신 검토 버전 범위는 `5.0.00`–`{latest}`입니다.\n\n"
+            + "## 변경 이력\n\n"
+            + "### 0.68.1\n\n"
+            + "- 5.0.00–5.3.04 지원을 기록했습니다.\n"
+        )
+        with ModuleFixture(README_ko__md=ok_ko) as module:
+            errors = CHECK.validate_localized_readme(module, "README_ko.md", DESCRIPTOR)
         self.assertEqual(errors, [])
 
 

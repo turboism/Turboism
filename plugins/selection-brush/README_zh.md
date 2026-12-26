@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.selection-brush
-version: 0.68.4
+version: 0.68.5
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Turboism 官方插件，在普通建模模式和网格编辑模式提供选区�
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.4` |
+| 版本 | `0.68.5` |
 | 插件 ID | `dev.turboism.plugin.selection-brush` |
 | 分类 | `modeling` |
 | 标签 | mesh, selection, brush |
@@ -99,6 +99,10 @@ Turboism 官方插件，在普通建模模式和网格编辑模式提供选区�
 | 半径没有立即改变 | 半径在笔画开始时锁定，新值用于下一笔。 |
 
 ## 更新日志
+
+### 0.68.5
+
+- 修复本地化 README 并使 Cubism 兼容性文档与自动生成的兼容性矩阵保持一致。
 
 ### 0.1.0
 

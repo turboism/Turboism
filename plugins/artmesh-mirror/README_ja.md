@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.artmesh-mirror
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.7` |
+| バージョン | `0.68.8` |
 | プラグイン ID | `dev.turboism.plugin.artmesh-mirror` |
 | カテゴリ | `modeling` |
 | タグ | mesh, artmesh, editing, symmetry |
@@ -77,6 +77,10 @@ Turboism の公式配布に同梱されます。プラグイン管理で有効�
 軸が表示されない場合は、プラグインとボタンを有効にし、通常のモデリング画面でアートメッシュを選択してください。対応点が動かない場合は反射位置付近に頂点があるか確認してください。
 
 ## 変更履歴
+
+### 0.68.8
+
+- ローカライズされた README を修正し、Cubism 互換性ドキュメントを自動生成の互換性マトリクスと整合させました。
 
 ### 0.68.1
 

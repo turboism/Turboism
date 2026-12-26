@@ -3,7 +3,7 @@
   "schemaVersion": 3,
   "id": "dev.turboism.plugin.physics-runtime-parameter-monitor",
   "name": "Physics Runtime Parameter Monitor",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Adds a collapsible native input and output parameter overview above the Physics Simulator parameter list.",
   "entrypoints": [ "dev.turboism.plugin.physicsruntimeparametermonitor.PhysicsRuntimeParameterMonitorPlugin" ],
   "turboismApi": "[0.70.19,)",

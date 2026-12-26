@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.parameter-lock
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: embedded
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.6` |
+| 版本 | `0.68.7` |
 | 插件 ID | `dev.turboism.plugin.parameter-lock` |
 | 类别 | `workflow` |
 | 标签 | parameter, lock, palette, safety |
@@ -43,7 +43,7 @@ interface: embedded
 ## 要求与兼容性
 
 - **SDK API 范围：** `[0.67.0,)`。
-- **Cubism：** 需要 Cubism。Turboism 当前仅接受经过审查的精确 Editor 构件 `5.0.00` 至 `5.3.04`（含 `5.3.03`）；本插件仅在其声明的服务和能力可用时公开每项面向宿主的功能。
+- **Cubism：** 需要 Cubism。Turboism 当前仅接受下方兼容性说明中列出的经过审查的精确 Editor 构件；本插件仅在其声明的服务和能力可用时公开每项面向宿主的功能。
 - **接口模式：** `embedded`。
 - **插件依赖项：** 未声明。
 
@@ -130,6 +130,10 @@ interface: embedded
 | 重新打开模型后锁定未恢复 | 确保模型已保存，且 `.cmo3` 文件的原生 GUID 未被手动修改。 |
 
 ## 更新日志
+
+### 0.68.7
+
+- 修复本地化 README 并使 Cubism 兼容性文档与自动生成的兼容性矩阵保持一致。
 
 ### 0.1.0
 

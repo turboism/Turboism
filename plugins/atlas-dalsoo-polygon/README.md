@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-dalsoo
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -21,11 +21,11 @@ workflow, in the style of Cubism 5.4's contour packing. The kernel is an
 independent port of the MIT-licensed `whitegreen/Dalsoo-Bin-Packing` project
 (commit `bde2a3e`); see `LICENSE` and `NOTICE`. This plugin does **not** embed,
 invoke, or claim compatibility with Cubism 5.4 - it runs on the currently
-supported hosts (`5.2.00`–`5.3.04`).
+currently supported hosts (see the compatibility block below).
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.7` |
+| Version | `0.68.8` |
 | Plugin ID | `dev.turboism.plugin.texture-atlas-dalsoo` |
 | Category | `modeling` |
 | Tags | texture-atlas, packing, polygon, auto-layout |
@@ -53,7 +53,7 @@ supported hosts (`5.2.00`–`5.3.04`).
 ## Requirements and compatibility
 
 - **SDK API range:** `[0.67.4,)`.
-- **Cubism:** exact reviewed Editor artifacts `5.2.00`–`5.3.04`.
+- **Cubism:** exact reviewed Editor artifacts listed in the compatibility block below.
   Cubism 5.4 is not admitted; a future official 5.4 host-native provider keeps
   a reserved `HOST_NATIVE` backend slot in the SDK contract.
 - **Interface mode:** `none`.
@@ -211,6 +211,10 @@ No telemetry is sent by this plugin.
 | Layout is not applied | Check the Turboism log for validation failure; plans are rejected atomically. |
 
 ## Changelog
+
+### 0.68.8
+
+- Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
 
 ### 0.68.7
 

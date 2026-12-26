@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.webdav
-version: 0.68.11
+version: 0.68.12
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism のバックアップ成果物を、ユーザーが設定した WebDAV �
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.11` |
+| バージョン | `0.68.12` |
 | プラグイン ID | `dev.turboism.plugin.webdav` |
 | カテゴリ | `workflow` |
 | タグ | backup, webdav, automation |
@@ -37,7 +37,7 @@ Cubism のバックアップ成果物を、ユーザーが設定した WebDAV �
 ## 要件と互換性
 
 - **SDK API 範囲:** `[0.70.19,)`。
-- **Cubism:** Cubism が必要です。Turboism は現在、レビュー済みの厳密な Editor 成果物 `5.0.00` から `5.3.04` を受け入れます。このプラグインは、宣言されたサービスと機能が利用可能な場合にのみ、各ホスト向け機能を公開します。
+- **Cubism:** Cubism が必要です。Turboism は現在、下記の互換性ブロックに記載されたレビュー済みの正確な Editor アーティファクト を受け入れます。このプラグインは、宣言されたサービスと機能が利用可能な場合にのみ、各ホスト向け機能を公開します。
 - **インターフェースモード:** `none`（設定項目は共有のプラグイン設定ウィンドウが描画します）。
 - **プラグインの依存関係:** 宣言されていません。
 
@@ -110,6 +110,10 @@ Cubism のバックアップ成果物を、ユーザーが設定した WebDAV �
 | アップグレード後に WebDAV 項目が 2 つ表示される | プラグインは `plugins/webdav-backup.jar` に改名されました。管理アップグレードは改名前の `backup.jar` を埋め込みプラグイン id で削除し、旧 id `dev.turboism.plugin.backup` はランタイムが拒否します。ロックされたファイルをインストーラーが削除できなかった場合のみ、残った `backup.jar` を手動で削除してください。 |
 
 ## 変更履歴
+
+### 0.68.12
+
+- ローカライズされた README を修正し、Cubism 互換性ドキュメントを自動生成の互換性マトリクスと整合させました。
 
 ### 0.1.0
 

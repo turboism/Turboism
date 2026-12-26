@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-dalsoo
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -21,11 +21,11 @@ Cubism のテクスチャアトラスワークフローに、Cubism 5.4 の輪�
 MIT ライセンスの `whitegreen/Dalsoo-Bin-Packing`（コミット `bde2a3e`）の
 独立移植です（`LICENSE`/`NOTICE` 参照）。本プラグインは Cubism 5.4 を
 同梱・呼出・互換性の主張を**しません**。現在サポートされているホスト
-（`5.2.00`〜`5.3.04`）で動作します。
+（下記の互換性ブロックを参照）で動作します。
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.7` |
+| バージョン | `0.68.8` |
 | プラグイン ID | `dev.turboism.plugin.texture-atlas-dalsoo` |
 | カテゴリ | `modeling` |
 | タグ | texture-atlas, packing, polygon, auto-layout |
@@ -54,7 +54,7 @@ MIT ライセンスの `whitegreen/Dalsoo-Bin-Packing`（コミット `bde2a3e`�
 ## 要件と互換性
 
 - **SDK API 範囲:** `[0.67.4,)`。
-- **Cubism:** 正確にレビュー済みの Editor アーティファクト `5.2.00`〜`5.3.04` のみ。Cubism 5.4 は未許可です。SDK 契約には将来の
+- **Cubism:** 下記の互換性ブロックに記載されたレビュー済みの Editor アーティファクトのみ。Cubism 5.4 は未許可です。SDK 契約には将来の
   公式 5.4 ホストネイティブ provider 用に `HOST_NATIVE` バックエンド
   スロットが予約されています。
 - **インターフェースモード:** `none`。
@@ -210,6 +210,10 @@ Dalsooは500個のホスト輪郭を取得し、矩形へのフォールバッ�
 | レイアウトが適用されない | Turboism ログで検証失敗を確認。プランは原子的に拒否されます。 |
 
 ## 変更履歴
+
+### 0.68.8
+
+- ローカライズされた README を修正し、Cubism 互換性ドキュメントを自動生成の互換性マトリクスと整合させました。
 
 ### 0.1.0
 

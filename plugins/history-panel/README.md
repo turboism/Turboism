@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.historypanel
-version: 0.68.14
+version: 0.68.15
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Projects the active document's native Undo history into a toolbar flyout with tr
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.14` |
+| Version | `0.68.15` |
 | Plugin ID | `dev.turboism.plugin.historypanel` |
 | Category | `workflow` |
 | Tags | history, navigation, floating-window |
@@ -106,7 +106,7 @@ The plugin logs lifecycle events, refresh operations, and errors. Turboism and C
 - **Status:** Preview release plugin.
 - `FULL` means targets and relevant values are complete; `PARTIAL` includes an explicit degradation code; `LABEL_ONLY` makes no semantic claim beyond the host label.
 - `TURBOISM` origin is emitted only from operation-time registry metadata. Unregistered native operations remain `HOST_UNATTRIBUTED` in SDK data, but the panel does not display that unattributed origin.
-- Native semantic decoding is authorized for the reviewed Cubism `5.2.03` and `5.3.00`–`5.3.03` selector records.
+- Native semantic decoding is authorized for the reviewed Cubism selector records listed in the compatibility block below.
 - Operation-time capture currently covers controlled SDK writes; native UI capture ingress is not yet implemented. Uncaptured native entries use conservative decoder or label-only fallback, never the current mutable target as an old after-value.
 - Two-version SDK probes passed 19 assertions each, including retained color details after later writes and Undo/Redo. These runs required task-scoped forced cleanup, so graceful exit and complete native-semantic readiness remain unverified. The latest panel summary rendering has local test coverage but has not been redeployed for host visual validation.
 - Entries without stable IDs are displayed but receive no move action. Changed snapshot binding or entry sequence rejects navigation without index fallback.
@@ -123,6 +123,10 @@ The plugin logs lifecycle events, refresh operations, and errors. Turboism and C
 | Pane does not close cleanly | Check the plugin log for host floating-frame teardown diagnostics. |
 
 ## Changelog
+
+### 0.68.15
+
+- Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
 
 ### 0.68.14
 

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.protected-export
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 项目 | 值 |
 |---|---|
-| 版本 | `0.68.7` |
+| 版本 | `0.68.8` |
 | 插件 ID | `dev.turboism.plugin.protected-export` |
 | 分类 | `workflow` |
 | 标签 | export, protected, candidate |
@@ -41,7 +41,7 @@ interface: swing
 ## 要求与兼容性
 
 - **SDK API 范围：**`[0.70.20,)`。
-- **Cubism：**需要 Cubism。按精确评审版本（当前为 `5.1.00` 至 `5.3.04`）记录准入；不支持或未评审的宿主在预检时失败关闭。
+- **Cubism：**需要 Cubism。按精确评审版本（见下方兼容性说明）记录准入；不支持或未评审的宿主在预检时失败关闭。
 - **模型：**仅允许符合条件的模型。包含不支持家族、非存储关键帧、退化几何或缺失配对的模型会收到阻塞原因，而不是部分导出。
 - **界面模式：**`swing` —— 插件通过框架动作与事件驱动的 Swing 导出预检窗口提供交互，并经对话框、通知与日志报告结果。
 
@@ -100,6 +100,10 @@ interface: swing
 - **恢复失败与否决**会连同所处阶段一起记录；在失败点附近查看插件日志即可定位阶段。
 
 ## 更新日志
+
+### 0.68.8
+
+- 修复本地化 README 并使 Cubism 兼容性文档与自动生成的兼容性矩阵保持一致。
 
 ### 0.1.0
 

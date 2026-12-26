@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.mcp
-version: 0.68.39
+version: 0.68.40
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.39` |
+| Version | `0.68.40` |
 | Plugin ID | `dev.turboism.plugin.mcp` |
 | Public catalog | 141 tools · 23 resources · 2 templates · 11 prompts |
 | Requires Cubism | Yes |
@@ -38,7 +38,7 @@ Runs a token-gated MCP Streamable HTTP server on the local loopback interface, p
 ## Requirements and compatibility
 
 - **SDK API range:** `[0.70.20,)`.
-- **Cubism:** Turboism currently admits exact reviewed Editor artifacts `5.0.00` through `5.3.04`. A host-facing resource fails closed when its public SDK capability is unavailable; it never fabricates an empty success.
+- **Cubism:** Turboism currently admits exact reviewed Editor artifacts listed in the compatibility block below. A host-facing resource fails closed when its public SDK capability is unavailable; it never fabricates an empty success.
 - **Transport:** MCP Streamable HTTP using protocol `2025-11-25`, with compatibility negotiation for the supported earlier protocol versions.
 - **Interface mode:** `swing`, with a local connection-details window.
 - **Plugin dependencies:** None declared.
@@ -354,7 +354,7 @@ Call `turboism.textures.read` with `operation: "list"`, then pass its returned *
 unchanged as `expectedState` to `turboism.textures.write`. The separate `stateToken` string is a
 read-correlation ID, not the write precondition or authorization. Re-read `state` after any write or history movement.
 
-The five operations cover exact **5.2.03 and 5.3.00–5.3.04**: `add_model_image_group` (`name`),
+The five operations cover the reviewed Cubism versions listed in the compatibility block below: `add_model_image_group` (`name`),
 `remove_model_image` (`id`), `add_texture_atlas` (`name`, `widthPixels`, `heightPixels`),
 `remove_texture_atlas` (`id`), and `remove_raw_image` (`id`). Every removal requires
 `confirmDelete: true`. Invalid arguments, duplicate group names and stale state are rejected before
@@ -571,6 +571,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Resource returns permission denied | Check the plugin descriptor grant and the specific runtime permission named above. |
 
 ## Changelog
+
+### 0.68.40
+
+- Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
 
 ### 0.68.39
 

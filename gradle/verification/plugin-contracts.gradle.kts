@@ -160,6 +160,7 @@ val checkOfficialPluginReadmesSelfTest by
         group = "verification"
         description = "Tests the README documented-version contract."
         inputs.files(
+            "compatibility/cubism/reviewed-releases.json",
             "scripts/test/check_official_plugin_readmes.py",
             "scripts/test/test_check_official_plugin_readmes.py",
         )
@@ -174,6 +175,7 @@ val checkOfficialPluginReadmes by
         description =
             "Verifies every first-party plugin has a README matching its descriptor and delivery role."
         workingDir(rootDir)
+        inputs.file("compatibility/cubism/reviewed-releases.json")
         inputs.file("packaging/release-plugins.txt")
         inputs.file("packaging/market-plugins.txt")
         inputs.file("scripts/test/check_official_plugin_readmes.py")

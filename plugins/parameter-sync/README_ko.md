@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.parameter-sync
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.6` |
+| 버전 | `0.68.7` |
 | 플러그인 ID | `dev.turboism.plugin.parameter-sync` |
 | 카테고리 | `modeling` |
 | 태그 | parameter, sync, link, workflow |
@@ -38,7 +38,7 @@ interface: swing
 ## 요구 사항 및 호환성
 
 - **SDK API 범위:** `[0.67.0,)`.
-- **Cubism:** Cubism이 필요합니다. Turboism은 현재 검토된 에디터 아티팩트 `5.0.00`부터 `5.3.04`까지 허용하며, 선언된 서비스 및 기능을 사용할 수 있을 때 호스트 기능을 노출합니다.
+- **Cubism:** Cubism이 필요합니다. Turboism은 현재 아래 호환성 블록에 나열된 검토 완료 에디터 아티팩트를 허용하며, 선언된 서비스 및 기능을 사용할 수 있을 때 호스트 기능을 노출합니다.
 - **인터페이스 모드:** `swing`.
 - **플러그인 종속성:** 선언되지 않음.
 
@@ -118,6 +118,10 @@ interface: swing
 | 동기화 일시 중지됨 | 컨텍스트 메뉴에서 매개변수 동기화 전환을 사용하거나 대화상자의 전체 스위치를 확인하십시오. |
 
 ## 변경 이력
+
+### 0.68.7
+
+- 현지화된 README를 수정하고 Cubism 호환성 문서를 자동 생성 호환성 매트릭스와 일치시켰습니다.
 
 ### 0.1.0
 

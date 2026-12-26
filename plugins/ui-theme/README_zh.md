@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.uitheme
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: none
 
 | 详情 | 值 |
 |---|---|
-| 版本 | `0.68.6` |
+| 版本 | `0.68.7` |
 | 插件 ID | `dev.turboism.plugin.uitheme` |
 | 类别 | `appearance` |
 | 标签 | theme, colors, user-interface |
@@ -37,7 +37,7 @@ interface: none
 ## 要求与兼容性
 
 - **SDK API 范围：** `[0.70.10,)`。
-- **Cubism：**本插件可在没有 Cubism 的情况下初始化。将主题应用到 Cubism 仍需要精确审核过的 Editor 构件（`5.0.00` 至 `5.3.04`）以及语义外观服务。
+- **Cubism：**本插件可在没有 Cubism 的情况下初始化。将主题应用到 Cubism 仍需要精确审核过的 Editor 构件（见下方兼容性说明）以及语义外观服务。
 - **界面模式：**`none`。
 - **插件依赖：**未声明。
 
@@ -109,6 +109,10 @@ interface: none
 | 重启后主题缺失 | 检查 `ui-theme/selection.cfg`，并确认所选用户包仍存在于插件数据中。 |
 
 ## 更新日志
+
+### 0.68.7
+
+- 修复本地化 README 并使 Cubism 兼容性文档与自动生成的兼容性矩阵保持一致。
 
 ### 0.1.0
 
