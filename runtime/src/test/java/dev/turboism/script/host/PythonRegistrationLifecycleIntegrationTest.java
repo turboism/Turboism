@@ -99,7 +99,12 @@ final class PythonRegistrationLifecycleIntegrationTest {
 
         try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
             final PythonHostManager.PluginSession session = host.initPlugin(
-                    PLUGIN_ID, entry, "", Set.of(PermissionIds.TURBOISM_EVENT_SUBSCRIBE), context, scope);
+                    PLUGIN_ID,
+                    entry,
+                    "",
+                    Set.of(PermissionIds.TURBOISM_EVENT_SUBSCRIBE, PermissionIds.TURBOISM_PLUGIN_LIFECYCLE_OBSERVE),
+                    context,
+                    scope);
             host.enablePlugin(session);
 
             assertTrue(
@@ -147,7 +152,12 @@ final class PythonRegistrationLifecycleIntegrationTest {
         try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
             host.setPluginCrashListener((pluginId, reason) -> crashLatch.countDown());
             final PythonHostManager.PluginSession session = host.initPlugin(
-                    PLUGIN_ID, entry, "", Set.of(PermissionIds.TURBOISM_EVENT_SUBSCRIBE), context, scope);
+                    PLUGIN_ID,
+                    entry,
+                    "",
+                    Set.of(PermissionIds.TURBOISM_EVENT_SUBSCRIBE, PermissionIds.TURBOISM_PLUGIN_LIFECYCLE_OBSERVE),
+                    context,
+                    scope);
             host.enablePlugin(session);
             assertTrue(broker.hasObserversFor(PluginLifecycleEvent.On.class));
             assertEquals(1, session.gatewaySession().liveRegistrationCount());
@@ -176,7 +186,12 @@ final class PythonRegistrationLifecycleIntegrationTest {
 
         try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
             final PythonHostManager.PluginSession session = host.initPlugin(
-                    PLUGIN_ID, entry, "", Set.of(PermissionIds.TURBOISM_EVENT_SUBSCRIBE), context, scope);
+                    PLUGIN_ID,
+                    entry,
+                    "",
+                    Set.of(PermissionIds.TURBOISM_EVENT_SUBSCRIBE, PermissionIds.TURBOISM_PLUGIN_LIFECYCLE_OBSERVE),
+                    context,
+                    scope);
 
             assertThrows(Exception.class, () -> host.enablePlugin(session));
             assertFalse(
@@ -207,7 +222,9 @@ final class PythonRegistrationLifecycleIntegrationTest {
         return FakePluginContext.builder()
                 .disposableScope(scope)
                 .eventBus(bus)
-                .permissions(List.of(permission(PermissionIds.TURBOISM_EVENT_SUBSCRIBE)))
+                .permissions(List.of(
+                        permission(PermissionIds.TURBOISM_EVENT_SUBSCRIBE),
+                        permission(PermissionIds.TURBOISM_PLUGIN_LIFECYCLE_OBSERVE)))
                 .build();
     }
 
