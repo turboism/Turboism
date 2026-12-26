@@ -1,6 +1,7 @@
 package dev.turboism.kernel.context;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.runtime.json.RuntimeJson;
 import java.io.IOException;
 import java.io.InputStream;
@@ -249,7 +250,7 @@ final class SdkBoundaryCapabilityContract {
 
     private static Method resolveMethod(final Class<?> owner, final String name, final Class<?>[] parameters) {
         try {
-            return owner.getMethod(name, parameters);
+            return ReflectAccess.publicMethod(owner, name, parameters);
         } catch (NoSuchMethodException missing) {
             throw new IllegalStateException(
                     "intercepted SDK method is missing: " + owner.getName() + '.' + name, missing);
