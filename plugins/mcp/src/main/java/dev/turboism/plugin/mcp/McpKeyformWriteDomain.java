@@ -77,20 +77,20 @@ final class McpKeyformWriteDomain {
         var versions = ReviewedVersions.since("5.0.00").stream().sorted().toList();
         return McpToolCatalog.of(List.of(McpRegisteredTool.typed(
                 McpKeyformWriteSchemas.manageDefinition(),
-                McpOperationEffect.TRANSACTION_CONTROL,
+                McpOperationEffect.UNDOABLE_WRITE,
                 McpExecutionAffinity.UI_THREAD,
-                false,
+                true,
                 McpVersionSupport.exact(
                         "cubism.editor-model.objects.write",
                         versions,
                         List.of(
                                 McpVersionSupport.OperationSupport.available(
                                         "manage_keyforms_batch",
-                                        McpOperationEffect.TRANSACTION_CONTROL,
-                                        false,
+                                        McpOperationEffect.UNDOABLE_WRITE,
+                                        true,
                                         McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                         versions,
-                                        "Batch create, adjust, transform, mirror, project, or delete keyforms in one Undo transaction."))),
+                                        "Batch create, adjust, transform, mirror, project, or delete keyforms in one Undo transaction or joined outer transaction."))),
                 execution,
                 this::manage)));
     }
@@ -485,50 +485,55 @@ final class McpKeyformWriteDomain {
             final var transactions = cubism.authoringTransactions();
             final int[] applied = new int[1];
             final RuntimeException[] innerFailure = new RuntimeException[1];
-            final var tx = transactions.execute(AuthoringTransactionOptions.of("MCP Manage Keyforms"), () -> {
-                try {
-                    int index = 0;
-                    while (index < ops.size()) {
-                        final Map<String, Object> first = ops.get(index);
-                        final String action = identity(first.get("action"), 32);
-                        final String objectKind = identity(first.get("objectKind"), 32);
-                        final String objectId = identity(first.get("objectId"), 4096);
-                        if (isBatchableAdjust(action)) {
-                            int end = index + 1;
-                            while (end < ops.size()) {
-                                final Map<String, Object> next = ops.get(end);
-                                if (!action.equals(next.get("action"))
-                                        || !objectKind.equals(next.get("objectKind"))
-                                        || !objectId.equals(next.get("objectId"))) {
-                                    break;
+            final var tx = McpTransactionDomain.executeOrJoin(
+                    transactions, AuthoringTransactionOptions.of("MCP Manage Keyforms"), () -> {
+                        try {
+                            int index = 0;
+                            while (index < ops.size()) {
+                                final Map<String, Object> first = ops.get(index);
+                                final String action = identity(first.get("action"), 32);
+                                final String objectKind = identity(first.get("objectKind"), 32);
+                                final String objectId = identity(first.get("objectId"), 4096);
+                                if (isBatchableAdjust(action)) {
+                                    int end = index + 1;
+                                    while (end < ops.size()) {
+                                        final Map<String, Object> next = ops.get(end);
+                                        if (!action.equals(next.get("action"))
+                                                || !objectKind.equals(next.get("objectKind"))
+                                                || !objectId.equals(next.get("objectId"))) {
+                                            break;
+                                        }
+                                        end++;
+                                    }
+                                    final List<Map<String, Object>> run = ops.subList(index, end);
+                                    switch (action) {
+                                        case "adjust_warp" -> executeWarpAdjustBatch(model, objectKind, objectId, run);
+                                        case "adjust_mesh" -> executeMeshAdjustBatch(model, objectKind, objectId, run);
+                                        case "adjust_art_path" ->
+                                            executeArtPathAdjustBatch(model, objectKind, objectId, run);
+                                        case "adjust_rotation" ->
+                                            executeRotationAdjustBatch(model, objectKind, objectId, run);
+                                        case "adjust_glue" -> executeGlueAdjustBatch(model, objectKind, objectId, run);
+                                        case "adjust_part" -> executePartAdjustBatch(model, objectKind, objectId, run);
+                                        case "adjust_alias" ->
+                                            executeAliasAdjustBatch(model, objectKind, objectId, run);
+                                        default ->
+                                            throw new IllegalArgumentException("Unsupported manage action: " + action);
+                                    }
+                                    applied[0] += run.size();
+                                    index = end;
+                                } else {
+                                    executeManageOperation(model, first);
+                                    applied[0]++;
+                                    index++;
                                 }
-                                end++;
                             }
-                            final List<Map<String, Object>> run = ops.subList(index, end);
-                            switch (action) {
-                                case "adjust_warp" -> executeWarpAdjustBatch(model, objectKind, objectId, run);
-                                case "adjust_mesh" -> executeMeshAdjustBatch(model, objectKind, objectId, run);
-                                case "adjust_art_path" -> executeArtPathAdjustBatch(model, objectKind, objectId, run);
-                                case "adjust_rotation" -> executeRotationAdjustBatch(model, objectKind, objectId, run);
-                                case "adjust_glue" -> executeGlueAdjustBatch(model, objectKind, objectId, run);
-                                case "adjust_part" -> executePartAdjustBatch(model, objectKind, objectId, run);
-                                case "adjust_alias" -> executeAliasAdjustBatch(model, objectKind, objectId, run);
-                                default -> throw new IllegalArgumentException("Unsupported manage action: " + action);
-                            }
-                            applied[0] += run.size();
-                            index = end;
-                        } else {
-                            executeManageOperation(model, first);
-                            applied[0]++;
-                            index++;
+                            return Boolean.TRUE;
+                        } catch (RuntimeException failure) {
+                            innerFailure[0] = failure;
+                            throw failure;
                         }
-                    }
-                    return Boolean.TRUE;
-                } catch (RuntimeException failure) {
-                    innerFailure[0] = failure;
-                    throw failure;
-                }
-            });
+                    });
             if (!tx.successful()) {
                 final String code = innerFailure[0] != null
                         ? classify(innerFailure[0])

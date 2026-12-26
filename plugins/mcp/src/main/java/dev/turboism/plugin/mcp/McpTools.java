@@ -884,7 +884,8 @@ final class McpTools {
             for (int start = 0; start < targets.size(); start += batchSize) {
                 final List<ModelObjectReference> chunk =
                         targets.subList(start, Math.min(start + batchSize, targets.size()));
-                final var txResult = transactions.execute(
+                final var txResult = McpTransactionDomain.executeOrJoin(
+                        transactions,
                         dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions.of("MCP reparent part meshes"),
                         () -> {
                             for (ModelObjectReference target : chunk) {

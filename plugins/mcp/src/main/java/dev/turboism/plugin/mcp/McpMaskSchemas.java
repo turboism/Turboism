@@ -81,19 +81,15 @@ final class McpMaskSchemas {
                         entry(McpMaskDomain.KIND, enumSchema(KINDS)),
                         entry("replacements", nonEmptyBoundedArray(replacement, MAX_TARGETS))),
                 List.of("replacements"));
-        final Map<String, Object> output = linked(
-                entry("type", "object"),
-                entry(
-                        "properties",
-                        properties(
-                                entry("ok", booleanSchema()),
-                                entry("error", stringSchema()),
-                                entry("message", stringSchema()),
-                                entry("appliedCount", nonNegativeInteger()),
-                                entry("transactionOutcome", stringSchema()),
-                                entry("state", Map.of("type", "object", "additionalProperties", true)))),
-                entry("required", List.of("ok")),
-                entry("additionalProperties", true));
+        final Map<String, Object> output = object(
+                properties(
+                        entry("ok", booleanSchema()),
+                        entry("error", stringSchema()),
+                        entry("message", stringSchema()),
+                        entry("appliedCount", nonNegativeInteger()),
+                        entry("transactionOutcome", stringSchema()),
+                        entry("state", authoringState())),
+                List.of("ok"));
         return linked(
                 entry("name", McpMaskDomain.WRITE),
                 entry("title", "Batch write or clear ArtMesh or Part clipping masks"),
