@@ -261,6 +261,104 @@ class Sample {
             self.assertIn("new undocumented @SuppressWarnings", result.stdout)
             self.assertIn("plugins/demo/src/main/java/dev/example/DemoPlugin.java", result.stdout)
 
+    def test_scans_nested_shared_plugin_sources_and_excludes_non_production(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_java(
+                root,
+                "plugins/shared/declarative-mesh/src/main/java/dev/example/CleanShared.java",
+                """
+                class CleanShared {
+                    @SuppressWarnings("unchecked") // documented shared cast
+                    void a() {}
+                }
+                """,
+            )
+            self._write_java(
+                root,
+                "plugins/shared/psd/src/main/java/dev/example/UndocShared.java",
+                """
+                class UndocShared {
+                    @SuppressWarnings("rawtypes")
+                    void b() {}
+                }
+                """,
+            )
+            # Test, build, and prototype directories under plugins/ must remain excluded.
+            self._write_java(
+                root,
+                "plugins/shared/psd/src/test/java/dev/example/SharedTest.java",
+                """
+                class SharedTest {
+                    @SuppressWarnings("unchecked")
+                    void c() {}
+                }
+                """,
+            )
+            self._write_java(
+                root,
+                "plugins/shared/psd/build/generated/src/main/java/dev/example/Gen.java",
+                """
+                class Gen {
+                    @SuppressWarnings("unchecked")
+                    void d() {}
+                }
+                """,
+            )
+            self._write_java(
+                root,
+                "plugins/turbo-mesh/prototypes/exp/src/main/java/dev/example/Proto.java",
+                """
+                class Proto {
+                    @SuppressWarnings("unchecked")
+                    void e() {}
+                }
+                """,
+            )
+            findings = checker.scan_repository(root)
+            self.assertEqual(
+                [(f.path, f.has_rationale) for f in findings],
+                [
+                    (
+                        "plugins/shared/declarative-mesh/src/main/java/dev/example/CleanShared.java",
+                        True,
+                    ),
+                    (
+                        "plugins/shared/psd/src/main/java/dev/example/UndocShared.java",
+                        False,
+                    ),
+                ],
+            )
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    str(root),
+                    "--ratchet",
+                    "--total-maximum",
+                    "2",
+                    "--undocumented-maximum",
+                    "0",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 1)
+            self.assertIn(
+                "plugins/shared/psd/src/main/java/dev/example/UndocShared.java",
+                result.stdout,
+            )
+
+            report = subprocess.run(
+                [sys.executable, str(SCRIPT), str(root), "--report"],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(report.returncode, 0, report.stdout + report.stderr)
+            self.assertIn("plugins/**/src/main/java: total=2, undocumented=1", report.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()

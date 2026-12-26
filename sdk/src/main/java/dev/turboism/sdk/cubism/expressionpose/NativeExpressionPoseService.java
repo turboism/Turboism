@@ -645,6 +645,8 @@ public interface NativeExpressionPoseService {
      * @param activeExpressionName name of the expression last selected for preview, or empty string
      * @param expressionCount number of loaded expressions
      * @param poseLoaded whether native pose data is loaded in the active project
+     * @param model3JsonName loaded {@code .model3.json} display name from {@code getModel3JsonName()}, or empty string
+     * @param dirty whether the loaded {@code OWData_Project} has unsaved changes from {@code isDirty()}
      */
     record ViewerWindowState(
             boolean available,
@@ -654,7 +656,9 @@ public interface NativeExpressionPoseService {
             String projectPath,
             String activeExpressionName,
             int expressionCount,
-            boolean poseLoaded) {
+            boolean poseLoaded,
+            String model3JsonName,
+            boolean dirty) {
 
         /**
          * Normalizes optional strings and validates non-negative expression count.
@@ -667,6 +671,8 @@ public interface NativeExpressionPoseService {
          * @param activeExpressionName name of the expression last selected for preview, or empty string
          * @param expressionCount number of loaded expressions
          * @param poseLoaded whether native pose data is loaded in the active project
+         * @param model3JsonName loaded {@code .model3.json} display name, or empty string
+         * @param dirty whether the loaded project has unsaved changes
          */
         public ViewerWindowState {
             if (expressionCount < 0) {
@@ -674,6 +680,42 @@ public interface NativeExpressionPoseService {
             }
             projectPath = projectPath == null ? "" : projectPath;
             activeExpressionName = activeExpressionName == null ? "" : activeExpressionName;
+            model3JsonName = model3JsonName == null ? "" : model3JsonName;
+        }
+
+        /**
+         * Backward-compatible constructor defaulting {@code model3JsonName} to empty string and
+         * {@code dirty} to {@code false}.
+         *
+         * @param available whether the native expression/pose service is installed
+         * @param open whether an {@code OWViewer} window is currently open
+         * @param active whether the {@code OWViewer} window is currently the active desktop window
+         * @param projectLoaded whether an {@code OWData_Project} is loaded in the viewer
+         * @param projectPath loaded {@code .model3.json} path, or empty string when absent
+         * @param activeExpressionName name of the expression last selected for preview, or empty string
+         * @param expressionCount number of loaded expressions
+         * @param poseLoaded whether native pose data is loaded in the active project
+         */
+        public ViewerWindowState(
+                final boolean available,
+                final boolean open,
+                final boolean active,
+                final boolean projectLoaded,
+                final String projectPath,
+                final String activeExpressionName,
+                final int expressionCount,
+                final boolean poseLoaded) {
+            this(
+                    available,
+                    open,
+                    active,
+                    projectLoaded,
+                    projectPath,
+                    activeExpressionName,
+                    expressionCount,
+                    poseLoaded,
+                    "",
+                    false);
         }
 
         /**
@@ -683,7 +725,7 @@ public interface NativeExpressionPoseService {
          * @return closed window state
          */
         public static ViewerWindowState closed(final boolean available) {
-            return new ViewerWindowState(available, false, false, false, "", "", 0, false);
+            return new ViewerWindowState(available, false, false, false, "", "", 0, false, "", false);
         }
     }
 
