@@ -143,9 +143,12 @@ history.property.atlas-size
 history.property.attr-value
 history.property.attribute
 history.property.auto-yure-config
+history.property.bake-settings
 history.property.base-parameter-map
 history.property.binding
 history.property.brush-guid
+history.property.calculation-order
+history.property.canvas-size
 history.property.clipping-masks
 history.property.closed
 history.property.col
@@ -170,6 +173,7 @@ history.property.editable
 history.property.effect-index
 history.property.effect-settings
 history.property.export-motion-file
+history.property.extended-interpolation
 history.property.fix-aspect
 history.property.form
 history.property.form-animation
@@ -179,6 +183,7 @@ history.property.frames
 history.property.generic-undo
 history.property.grid
 history.property.guide
+history.property.guides
 history.property.id
 history.property.intensity
 history.property.internal-offset
@@ -199,6 +204,7 @@ history.property.lock-marker
 history.property.lock-onion-skin-marker
 history.property.locked
 history.property.max-value
+history.property.mesh-binding
 history.property.mesh-topology
 history.property.min-value
 history.property.model-image
@@ -212,9 +218,12 @@ history.property.opacity
 history.property.origin
 history.property.original-shape
 history.property.parameter
+history.property.parameter-controller
 history.property.physics-preset
 history.property.physics-settings
 history.property.physics-settings-set
+history.property.post-processing
+history.property.presets
 history.property.previous-frame-pos
 history.property.raw-image
 history.property.reference-object-guid
@@ -244,8 +253,10 @@ history.property.tab-index
 history.property.table-cell
 history.property.table-edits
 history.property.tag
+history.property.target-assessor
 history.property.target-deformer
 history.property.target-version
+history.property.temporary-settings
 history.property.text-layer
 history.property.texture-index
 history.property.texture-input
@@ -264,7 +275,9 @@ history.property.user-data
 history.property.value
 history.property.vertex-positions
 history.property.vertex-selection
+history.property.viewer-settings
 history.property.visible
+history.property.weight-constraints
 history.property.width-coefficient
 history.relation.deformer-parent.detach
 history.relation.deformer-parent.set
@@ -281,6 +294,7 @@ history.target.anime-attr
 history.target.anime-scene
 history.target.art-mesh
 history.target.art-path
+history.target.art-path-binding
 history.target.art-path-brush
 history.target.atlas-canvas
 history.target.atlas-item
@@ -291,6 +305,7 @@ history.target.auto-deformer-node
 history.target.auto-face-deformer
 history.target.auto-yure
 history.target.blend-shape-binding
+history.target.blend-shape-constraint
 history.target.blend-shape-keyform
 history.target.child-layer
 history.target.deform-path
@@ -298,17 +313,22 @@ history.target.deformer
 history.target.design-layer
 history.target.document
 history.target.drawable
+history.target.editable-mesh
 history.target.editor-object
 history.target.effect-parameter-groups
+history.target.extended-interpolation
 history.target.extension
 history.target.form-animation
 history.target.glue
+history.target.image-canvas
 history.target.layer-input
 history.target.legacy-ui-edit
 history.target.marker-attr
 history.target.model-image
 history.target.model-image-group
 history.target.model-image-input
+history.target.model-viewer
+history.target.modeling-guide
 history.target.morph-relocator
 history.target.morph-tab
 history.target.morph-target
@@ -322,6 +342,7 @@ history.target.param-ctrl-group
 history.target.param-ctrl-marker
 history.target.param-ctrl-point
 history.target.parameter
+history.target.parameter-controller
 history.target.parameter-group
 history.target.part
 history.target.physics-preset

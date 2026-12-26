@@ -157,6 +157,46 @@
     "operations": [ "SET" ],
     "i18nKey": "history.target.animation-attribute"
   }, {
+    "type": "EDITABLE_MESH",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.editable-mesh"
+  }, {
+    "type": "MODELING_GUIDE",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.modeling-guide"
+  }, {
+    "type": "PARAMETER_CONTROLLER",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.parameter-controller"
+  }, {
+    "type": "EXTENDED_INTERPOLATION",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.extended-interpolation"
+  }, {
+    "type": "IMAGE_CANVAS",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.image-canvas"
+  }, {
+    "type": "BLEND_SHAPE_CONSTRAINT",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.blend-shape-constraint"
+  }, {
+    "type": "ART_PATH_BINDING",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.art-path-binding"
+  }, {
+    "type": "MODEL_VIEWER",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.model-viewer"
+  }, {
     "type": "MODEL_IMAGE",
     "category": "ADD_REMOVE",
     "operations": [ "ADD", "REMOVE" ],
@@ -857,6 +897,71 @@
     "category": "DOMAIN",
     "operations": [ "SET" ],
     "i18nKey": "history.property.track"
+  }, {
+    "name": "guides",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.guides"
+  }, {
+    "name": "parameterController",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.parameter-controller"
+  }, {
+    "name": "calculationOrder",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.calculation-order"
+  }, {
+    "name": "targetAssessor",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.target-assessor"
+  }, {
+    "name": "extendedInterpolation",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.extended-interpolation"
+  }, {
+    "name": "canvasSize",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.canvas-size"
+  }, {
+    "name": "weightConstraints",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.weight-constraints"
+  }, {
+    "name": "meshBinding",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.mesh-binding"
+  }, {
+    "name": "viewerSettings",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.viewer-settings"
+  }, {
+    "name": "presets",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.presets"
+  }, {
+    "name": "postProcessing",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.post-processing"
+  }, {
+    "name": "bakeSettings",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.bake-settings"
+  }, {
+    "name": "temporarySettings",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.temporary-settings"
   }, {
     "name": "affineMatrix",
     "category": "SWING_TIER2",

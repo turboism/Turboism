@@ -2,26 +2,33 @@ package dev.turboism.adapter.cubism.editor.history.decoder;
 
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
+import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryEditContext;
+import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import java.lang.reflect.Array;
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
 /**
- * Projects {@code SimpleUndo} payloads targeting verified Cubism 5 and Animation domain objects
- * or basic-data wrappers whose selectors are declared in JSON and verified per feature family via
- * {@link VerifiedMemberResolver#authorizesFeature}.
+ * Projects {@code SimpleUndo} and {@code ListUndo} payloads targeting verified Cubism 5 and
+ * Animation domain objects or basic-data wrappers whose selectors are declared in JSON and
+ * verified per feature family via {@link VerifiedMemberResolver#authorizesFeature}.
  *
  * <p>Every family fails closed when its selectors are absent or unauthorized on the connected
- * Cubism version (for example, AutoYure or Rotate3D on Cubism 5.0.x). Never invokes
- * {@link Object#toString()} on untrusted host objects.</p>
+ * Cubism version (for example, AutoYure or Rotate3D on Cubism 5.0.x, or Parameter Controllers on
+ * Cubism 5.0.x–5.1.x). Never invokes {@link Object#toString()} on untrusted host objects.</p>
  */
 final class DomainUndoDecoder {
+
+    private static final String GUID_VALUE_ALIAS = "cubism.editor-model.guid.value";
+    private static final String ID_VALUE_ALIAS = "cubism.editor-model.id.value";
+    private static final String POST_STATE_UNAVAILABLE = "history.detail.post-state-unavailable";
 
     private DomainUndoDecoder() {}
 
@@ -88,6 +95,131 @@ final class DomainUndoDecoder {
                 decodedObjectSet(boundedLabel, projected, rule.defaultProperty(), beforeSummary, afterSummary));
     }
 
+    /**
+     * Attempts to decode a non-{@code FormFamily} {@code ListUndo} payload whose elements match a
+     * verified JSON-configured {@code listTargets} rule.
+     */
+    static Optional<NativeHistoryDecodeResult> tryDecodeDomainList(
+            final VerifiedMemberResolver resolver,
+            final String boundedLabel,
+            final List<?> undoList,
+            final List<?> redoList) {
+        if (undoList.isEmpty() && redoList.isEmpty()) {
+            return Optional.empty();
+        }
+        final NativeHistoryDomainCatalog catalog = NativeHistoryDomainCatalog.instance();
+        for (final NativeHistoryDomainCatalog.TargetRule rule : catalog.listTargets()) {
+            final Set<String> required = NativeHistoryDomainCatalog.requiredAliasesForFeatureGroup(rule.featureGroup());
+            if (required.isEmpty() || !NativeHistoryDecoderRegistry.authorized(resolver, required)) {
+                continue;
+            }
+            if (!allMatchRule(resolver, rule, undoList) || !allMatchRule(resolver, rule, redoList)) {
+                continue;
+            }
+            final LinkedHashSet<HistoryTarget> projectedTargets = new LinkedHashSet<>();
+            collectListTargets(resolver, rule, undoList, projectedTargets);
+            collectListTargets(resolver, rule, redoList, projectedTargets);
+            final HistoryTarget target = projectedTargets.size() == 1
+                    ? projectedTargets.iterator().next()
+                    : new HistoryTarget(rule.targetType(), Optional.of(rule.fallbackId()), Optional.empty());
+            final Optional<String> beforeSummary = summarizeList(resolver, undoList, rule);
+            final Optional<String> afterSummary = summarizeList(resolver, redoList, rule);
+            return Optional.of(
+                    decodedObjectSet(boundedLabel, target, rule.defaultProperty(), beforeSummary, afterSummary));
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Preserves resolved domain targets when a {@code ListUndo} entry's historical post state is
+     * unavailable.
+     */
+    static Optional<NativeHistoryDecodeResult> tryDecodeDomainListWithoutPostState(
+            final VerifiedMemberResolver resolver, final String boundedLabel, final List<?> undoList) {
+        if (undoList.isEmpty()) {
+            return Optional.empty();
+        }
+        final NativeHistoryDomainCatalog catalog = NativeHistoryDomainCatalog.instance();
+        for (final NativeHistoryDomainCatalog.TargetRule rule : catalog.listTargets()) {
+            final Set<String> required = NativeHistoryDomainCatalog.requiredAliasesForFeatureGroup(rule.featureGroup());
+            if (required.isEmpty() || !NativeHistoryDecoderRegistry.authorized(resolver, required)) {
+                continue;
+            }
+            if (!allMatchRule(resolver, rule, undoList)) {
+                continue;
+            }
+            final LinkedHashSet<HistoryTarget> targets = new LinkedHashSet<>();
+            collectListTargets(resolver, rule, undoList, targets);
+            if (!targets.isEmpty()) {
+                return Optional.of(NativeHistoryDecodeResult.decoded(new HistoryEntryDetail(
+                        boundedLabel,
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.copyOf(targets),
+                        List.of(),
+                        Optional.empty(),
+                        Optional.of(POST_STATE_UNAVAILABLE))));
+            }
+        }
+        return Optional.empty();
+    }
+
+    private static boolean allMatchRule(
+            final VerifiedMemberResolver resolver,
+            final NativeHistoryDomainCatalog.TargetRule rule,
+            final List<?> items) {
+        for (final Object item : items) {
+            if (!ModelTargetProjection.matchesRule(resolver, rule, item)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static void collectListTargets(
+            final VerifiedMemberResolver resolver,
+            final NativeHistoryDomainCatalog.TargetRule rule,
+            final List<?> items,
+            final LinkedHashSet<HistoryTarget> sink) {
+        int visited = 0;
+        for (final Object item : items) {
+            if (visited >= NativeHistoryDecodeContext.MAX_NODES) {
+                break;
+            }
+            visited++;
+            final HistoryTarget projected = ModelTargetProjection.projectDomainRule(resolver, item, rule);
+            if (projected.id().isPresent()) {
+                sink.add(projected);
+            }
+        }
+    }
+
+    private static Optional<String> summarizeList(
+            final VerifiedMemberResolver resolver,
+            final List<?> items,
+            final NativeHistoryDomainCatalog.TargetRule rule) {
+        final StringBuilder out = new StringBuilder();
+        out.append("count=").append(items.size());
+        int visited = 0;
+        for (final Object item : items) {
+            if (visited >= NativeHistoryDecodeContext.MAX_NODES) {
+                break;
+            }
+            visited++;
+            final HistoryTarget projected = ModelTargetProjection.projectDomainRule(resolver, item, rule);
+            final Optional<String> itemSummary = summarizeSnapshot(resolver, item, rule);
+            final String itemId = projected.id().orElse("#" + visited);
+            final String part = itemSummary
+                    .map(summary -> "[" + itemId + ": " + summary + "]")
+                    .orElse("[" + itemId + "]");
+            if (out.length() + 2 + part.length() > NativeHistoryDecodeContext.MAX_STRING_LENGTH) {
+                break;
+            }
+            out.append(", ").append(part);
+        }
+        return Optional.of(out.toString());
+    }
+
     private static Optional<NativeHistoryDomainCatalog.TargetRule> matchDomainRule(
             final VerifiedMemberResolver resolver, final NativeHistoryDomainCatalog catalog, final Object target) {
         for (final NativeHistoryDomainCatalog.TargetRule rule : catalog.targets()) {
@@ -95,7 +227,7 @@ final class DomainUndoDecoder {
             if (required.isEmpty() || !NativeHistoryDecoderRegistry.authorized(resolver, required)) {
                 continue;
             }
-            if (resolver.isExactInstance(rule.classAlias(), target)) {
+            if (ModelTargetProjection.matchesRule(resolver, rule, target)) {
                 return Optional.of(rule);
             }
         }
@@ -108,7 +240,7 @@ final class DomainUndoDecoder {
             final NativeHistoryDomainCatalog.TargetRule rule) {
         if (snapshot == null
                 || rule.summaryFields().isEmpty()
-                || !resolver.isExactInstance(rule.classAlias(), snapshot)) {
+                || !ModelTargetProjection.matchesRule(resolver, rule, snapshot)) {
             return Optional.empty();
         }
         final StringBuilder out = new StringBuilder();
@@ -127,7 +259,7 @@ final class DomainUndoDecoder {
             } catch (RuntimeException unavailable) {
                 continue;
             }
-            final String formatted = formatSafeValue(raw);
+            final String formatted = formatSafeValue(resolver, raw);
             if (formatted == null) {
                 continue;
             }
@@ -146,7 +278,7 @@ final class DomainUndoDecoder {
         return out.isEmpty() ? Optional.empty() : Optional.of(out.toString());
     }
 
-    private static String formatSafeValue(final Object raw) {
+    private static String formatSafeValue(final VerifiedMemberResolver resolver, final Object raw) {
         if (raw == null) {
             return null;
         }
@@ -177,7 +309,24 @@ final class DomainUndoDecoder {
         if (raw.getClass().isArray()) {
             return "len=" + Array.getLength(raw);
         }
-        return null;
+        final String guidValue = tryVerifiedStringAccessor(resolver, GUID_VALUE_ALIAS, raw);
+        if (guidValue != null) {
+            return guidValue;
+        }
+        return tryVerifiedStringAccessor(resolver, ID_VALUE_ALIAS, raw);
+    }
+
+    private static String tryVerifiedStringAccessor(
+            final VerifiedMemberResolver resolver, final String alias, final Object raw) {
+        if (!resolver.hasAlias(alias)) {
+            return null;
+        }
+        try {
+            final String value = ModelTargetProjection.semanticString(resolver.invoke(alias, raw));
+            return value.isEmpty() ? null : value;
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
     }
 
     private static NativeHistoryDecodeResult decodedObjectSet(

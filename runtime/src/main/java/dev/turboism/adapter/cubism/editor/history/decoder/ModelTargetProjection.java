@@ -125,7 +125,7 @@ public final class ModelTargetProjection {
             if (required.isEmpty() || !NativeHistoryDecoderRegistry.authorized(resolver, required)) {
                 continue;
             }
-            if (!resolver.isExactInstance(rule.classAlias(), source)) {
+            if (!matchesRule(resolver, rule, source)) {
                 continue;
             }
             return Optional.of(projectDomainRule(resolver, source, rule));
@@ -133,7 +133,20 @@ public final class ModelTargetProjection {
         return Optional.empty();
     }
 
-    private static HistoryTarget projectDomainRule(
+    static boolean matchesRule(
+            final VerifiedMemberResolver resolver,
+            final NativeHistoryDomainCatalog.TargetRule rule,
+            final Object candidate) {
+        if (candidate == null) {
+            return false;
+        }
+        return switch (rule.matchMode()) {
+            case EXACT -> resolver.isExactInstance(rule.classAlias(), candidate);
+            case INSTANCE_OF -> resolver.isInstance(rule.classAlias(), candidate);
+        };
+    }
+
+    static HistoryTarget projectDomainRule(
             final VerifiedMemberResolver resolver,
             final Object source,
             final NativeHistoryDomainCatalog.TargetRule rule) {

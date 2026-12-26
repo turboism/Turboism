@@ -131,6 +131,19 @@ class SemanticHistoryContractParityTest {
                     "editor-history-domains.json defaultProperty missing from HistoryVocabulary: "
                             + rule.defaultProperty());
         }
+        assertFalse(
+                NativeHistoryDomainCatalog.instance().listTargets().isEmpty(),
+                "editor-history-domains.json must declare non-empty listTargets");
+        for (final NativeHistoryDomainCatalog.TargetRule rule :
+                NativeHistoryDomainCatalog.instance().listTargets()) {
+            assertTrue(
+                    vocabulary.target(rule.targetType()).isPresent(),
+                    "editor-history-domains.json listTarget missing from HistoryVocabulary: " + rule.targetType());
+            assertTrue(
+                    vocabulary.property(rule.defaultProperty()).isPresent(),
+                    "editor-history-domains.json listTarget defaultProperty missing from HistoryVocabulary: "
+                            + rule.defaultProperty());
+        }
         for (final NativeHistoryDomainCatalog.PropertyRule rule :
                 NativeHistoryDomainCatalog.instance().properties()) {
             assertTrue(
@@ -685,6 +698,60 @@ class SemanticHistoryContractParityTest {
                 "weight",
                 HistoryChange.Operation.REMOVE,
                 CubismOperation.UPDATE_BLEND_SHAPE_BINDING);
+
+        // Expanded SimpleUndo and ListUndo domain mappings
+        assertMapped(
+                "EDITABLE_MESH",
+                "meshTopology",
+                HistoryChange.Operation.SET,
+                CubismOperation.REPLACE_DRAWABLE_GEOMETRY);
+        assertMapped("MODELING_GUIDE", "guides", HistoryChange.Operation.SET, CubismOperation.UPDATE_EDITOR_UI_STATE);
+        assertMapped(
+                "PARAMETER_CONTROLLER",
+                "parameterController",
+                HistoryChange.Operation.SET,
+                CubismOperation.MANAGE_PARAMETER_CONTROLLERS);
+        assertMapped(
+                "PARAMETER_CONTROLLER",
+                "calculationOrder",
+                HistoryChange.Operation.SET,
+                CubismOperation.MANAGE_PARAMETER_CONTROLLERS);
+        assertMapped(
+                "PARAMETER_CONTROLLER",
+                "targetAssessor",
+                HistoryChange.Operation.SET,
+                CubismOperation.MANAGE_PARAMETER_CONTROLLERS);
+        assertMapped(
+                "EXTENDED_INTERPOLATION",
+                "extendedInterpolation",
+                HistoryChange.Operation.SET,
+                CubismOperation.SET_PARAMETER_INTERPOLATION);
+        assertMapped("IMAGE_CANVAS", "canvasSize", HistoryChange.Operation.SET, CubismOperation.UPDATE_MODEL_SETTINGS);
+        assertMapped(
+                "BLEND_SHAPE_CONSTRAINT",
+                "weightConstraints",
+                HistoryChange.Operation.SET,
+                CubismOperation.UPDATE_BLEND_SHAPE_BINDING);
+        assertMapped(
+                "ART_PATH_BINDING",
+                "meshBinding",
+                HistoryChange.Operation.SET,
+                CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
+        assertMapped(
+                "MODEL_VIEWER", "viewerSettings", HistoryChange.Operation.SET, CubismOperation.UPDATE_EDITOR_UI_STATE);
+        assertMapped(
+                "MOTION_SYNC", "presets", HistoryChange.Operation.SET, CubismOperation.REPLACE_MOTION_SYNC_SETTINGS);
+        assertMapped(
+                "MOTION_SYNC",
+                "postProcessing",
+                HistoryChange.Operation.SET,
+                CubismOperation.REPLACE_MOTION_SYNC_SETTINGS);
+        assertMapped("MOTION_SYNC", "bakeSettings", HistoryChange.Operation.SET, CubismOperation.BAKE_MOTION_SYNC);
+        assertMapped(
+                "MOTION_SYNC",
+                "temporarySettings",
+                HistoryChange.Operation.SET,
+                CubismOperation.REPLACE_MOTION_SYNC_SETTINGS);
 
         final HistoryVocabulary vocabulary = HistoryVocabulary.standard();
         final Set<HistoryChange.Operation> expectedSetAddRemove =

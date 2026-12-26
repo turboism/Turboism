@@ -124,14 +124,16 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
         if (redoForms.size() > NativeHistoryDecodeContext.MAX_NODES) {
             return NativeHistoryDecodeResult.unsupported("history.detail.node-or-depth-limit");
         }
+        final String boundedLabel = context.boundedLabel(label);
         for (final FormFamily family : FormFamily.values()) {
             if (NativeHistoryDecoderRegistry.authorized(resolver, family.requiredAliases)
                     && allForms(resolver, undoForms, family)
                     && allForms(resolver, redoForms, family)) {
-                return decodeForms(resolver, context.boundedLabel(label), undoForms, redoForms, family);
+                return decodeForms(resolver, boundedLabel, undoForms, redoForms, family);
             }
         }
-        return NativeHistoryDecodeResult.unsupported("history.semantic-operation-unmapped");
+        return DomainUndoDecoder.tryDecodeDomainList(resolver, boundedLabel, undoForms, redoForms)
+                .orElseGet(() -> NativeHistoryDecodeResult.unsupported("history.semantic-operation-unmapped"));
     }
 
     static NativeHistoryDecodeResult decodeForms(
@@ -281,7 +283,8 @@ final class ListUndoDecoder implements NativeHistoryDecoder {
                         Optional.of(POST_STATE_UNAVAILABLE)));
             }
         }
-        return NativeHistoryDecodeResult.unsupported(POST_STATE_UNAVAILABLE);
+        return DomainUndoDecoder.tryDecodeDomainListWithoutPostState(resolver, label, undoForms)
+                .orElseGet(() -> NativeHistoryDecodeResult.unsupported(POST_STATE_UNAVAILABLE));
     }
 
     private static HistoryTarget formTarget(
