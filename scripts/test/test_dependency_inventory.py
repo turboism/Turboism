@@ -217,6 +217,111 @@ class DependencyInventoryTest(unittest.TestCase):
         self.assertIn("leaf-package cycles: 1", result.stdout)
         self.assertEqual(before, self.tree.inventory.read_bytes())
 
+    def test_inline_fqn_leaf_and_top_cycles_are_detected(self):
+        tree = InventoryTree(
+            sources={
+                "dev/turboism/alpha/sub/A.java": (
+                    "package dev.turboism.alpha.sub;\n\n"
+                    "class A {\n"
+                    "    Object make() {\n"
+                    "        java.util.function.Supplier<Object> s = dev.turboism.beta.B::new;\n"
+                    "        return s.get();\n"
+                    "    }\n"
+                    "}\n"
+                ),
+                "dev/turboism/beta/B.java": (
+                    "package dev.turboism.beta;\n\n"
+                    "class B {\n"
+                    "    void call() {\n"
+                    "        dev.turboism.alpha.sub.A.ping();\n"
+                    "    }\n"
+                    "}\n"
+                ),
+            }
+        )
+        self.addCleanup(tree.cleanup)
+        inventory = tree.write_baseline()
+        self.assertEqual(
+            inventory["runtime"]["packageCycles"],
+            [["dev.turboism.alpha.sub", "dev.turboism.beta"]],
+        )
+        self.assertEqual(
+            inventory["runtime"]["topPackageCycles"],
+            [["dev.turboism.alpha", "dev.turboism.beta"]],
+        )
+        self.assertEqual(
+            inventory["runtime"]["topPackageEdges"],
+            [
+                ["dev.turboism.alpha", "dev.turboism.beta"],
+                ["dev.turboism.beta", "dev.turboism.alpha"],
+            ],
+        )
+
+    def test_inline_fqn_leaf_cycle_under_same_top_package(self):
+        tree = InventoryTree(
+            sources={
+                "dev/turboism/adapter/mesh/MeshBridge.java": (
+                    "package dev.turboism.adapter.mesh;\n\n"
+                    "class MeshBridge {\n"
+                    "    void notifyMode() {\n"
+                    "        dev.turboism.adapter.modeling.ModelingBridge.afterModeChanged();\n"
+                    "    }\n"
+                    "}\n"
+                ),
+                "dev/turboism/adapter/modeling/ModelingBridge.java": (
+                    "package dev.turboism.adapter.modeling;\n\n"
+                    "class ModelingBridge {\n"
+                    "    static void afterModeChanged() {\n"
+                    "        Runnable r = dev.turboism.adapter.mesh.MeshBridge::new;\n"
+                    "        r.run();\n"
+                    "    }\n"
+                    "}\n"
+                ),
+            }
+        )
+        self.addCleanup(tree.cleanup)
+        inventory = tree.write_baseline()
+        self.assertEqual(
+            inventory["runtime"]["packageCycles"],
+            [["dev.turboism.adapter.mesh", "dev.turboism.adapter.modeling"]],
+        )
+        self.assertEqual(inventory["runtime"]["topPackageCycles"], [])
+
+    def test_comments_and_literals_do_not_create_fqn_edges(self):
+        tree = InventoryTree(
+            sources={
+                "dev/turboism/alpha/A.java": (
+                    "package dev.turboism.alpha;\n\n"
+                    "/** Mentions dev.turboism.beta.B::new in Javadoc. */\n"
+                    "class A {\n"
+                    "    // dev.turboism.beta.B.call();\n"
+                    "    /* dev.turboism.beta.B */\n"
+                    "    static final String S1 = \"dev.turboism.beta.B\";\n"
+                    "    static final String S2 = \"\"\"\n"
+                    "        dev.turboism.beta.B.call()\n"
+                    "        \"\"\";\n"
+                    "    static final char C = 'x';\n"
+                    "}\n"
+                ),
+                "dev/turboism/beta/B.java": (
+                    "package dev.turboism.beta;\n\n"
+                    "class B {\n"
+                    "    void call() {\n"
+                    "        dev.turboism.alpha.A a = new dev.turboism.alpha.A();\n"
+                    "    }\n"
+                    "}\n"
+                ),
+            }
+        )
+        self.addCleanup(tree.cleanup)
+        inventory = tree.write_baseline()
+        self.assertEqual(
+            inventory["runtime"]["topPackageEdges"],
+            [["dev.turboism.beta", "dev.turboism.alpha"]],
+        )
+        self.assertEqual(inventory["runtime"]["packageCycles"], [])
+        self.assertEqual(inventory["runtime"]["topPackageCycles"], [])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

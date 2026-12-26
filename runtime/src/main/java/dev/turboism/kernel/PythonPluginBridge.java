@@ -3,6 +3,7 @@ package dev.turboism.kernel;
 import dev.turboism.adapter.cubism.lifecycle.DynamicHookEntrypoint;
 import dev.turboism.core.event.EventSubscriberDescriptor;
 import dev.turboism.script.host.PythonHostManager;
+import dev.turboism.script.host.PythonPluginSpec;
 import dev.turboism.sdk.cubism.CubismPlugin;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.plugin.DisposableScope;

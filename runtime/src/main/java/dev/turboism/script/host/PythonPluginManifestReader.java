@@ -1,4 +1,4 @@
-package dev.turboism.kernel;
+package dev.turboism.script.host;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -7,7 +7,6 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.turboism.core.descriptor.DescriptorParseException;
 import dev.turboism.core.descriptor.PluginDescriptorParser;
 import dev.turboism.runtime.json.RuntimeJson;
-import dev.turboism.script.host.PythonVersionSpec;
 import dev.turboism.sdk.io.BoundedInput;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.script.ScriptLanguage;

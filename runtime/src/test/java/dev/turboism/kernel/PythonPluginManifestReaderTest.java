@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.script.host.PythonPluginManifestReader;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import java.nio.charset.StandardCharsets;

@@ -1,6 +1,7 @@
 package dev.turboism.pluginmanagement;
 
 import dev.turboism.core.FrameworkBuildInfo;
+import dev.turboism.core.plugin.PluginHotReloadPort;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.core.version.PluginVersion;
 import dev.turboism.core.version.VersionRange;
@@ -9,7 +10,6 @@ import dev.turboism.distribution.PreparedPluginJar;
 import dev.turboism.internal.core.CorePluginManagement.OperationResult;
 import dev.turboism.internal.core.CorePluginManagement.PluginDetails;
 import dev.turboism.internal.core.CorePluginManagement.PluginInfo;
-import dev.turboism.kernel.PluginHotReloadCoordinator;
 import dev.turboism.pluginmanagement.PluginCatalog.CatalogPlugin;
 import dev.turboism.pluginmanagement.PluginCatalog.CatalogRelease;
 import dev.turboism.pluginmanagement.PluginCatalogClient.CatalogFetchResult;
@@ -203,7 +203,7 @@ public final class PluginMarketService implements AutoCloseable {
                 }
             });
 
-    private volatile PluginHotReloadCoordinator hotReloadCoordinator;
+    private volatile PluginHotReloadPort hotReloadCoordinator;
     private volatile PluginCatalog currentCatalog;
     /** Runtime load failures by plugin id; empty until the runtime binds its report. */
     private volatile Supplier<Map<String, String>> loadFailures = Map::of;
@@ -395,7 +395,7 @@ public final class PluginMarketService implements AutoCloseable {
      *
      * @param coordinator the active hot-reload coordinator
      */
-    public void bindHotReloadCoordinator(final PluginHotReloadCoordinator coordinator) {
+    public void bindHotReloadCoordinator(final PluginHotReloadPort coordinator) {
         this.hotReloadCoordinator = coordinator;
     }
 
@@ -1194,7 +1194,7 @@ public final class PluginMarketService implements AutoCloseable {
                 }
                 if (hotReloadCoordinator.isHotReloadSafe(candidateArtifact)) {
                     Files.createDirectories(pluginsDirectory);
-                    final PluginHotReloadCoordinator.HotReloadResult result;
+                    final PluginHotReloadPort.HotReloadResult result;
                     if (updateExisting) {
                         result = hotReloadCoordinator.hotReplace(pluginId, candidateArtifact, targetPath);
                     } else if (isPythonZip) {

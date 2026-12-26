@@ -1,4 +1,4 @@
-package dev.turboism.kernel;
+package dev.turboism.diagnostics;
 
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicReference;
@@ -11,11 +11,13 @@ public final class RecentPreviewDiagnostics {
 
     private RecentPreviewDiagnostics() {}
 
-    static void install(final Consumer<String> sink) {
+    /** Installs the active diagnostic sink for sanitized Recent Preview diagnostics. */
+    public static void install(final Consumer<String> sink) {
         SINK.set(Objects.requireNonNull(sink, "sink"));
     }
 
-    static void uninstall() {
+    /** Restores the no-op diagnostic sink. */
+    public static void uninstall() {
         SINK.set(ignored -> {});
     }
 

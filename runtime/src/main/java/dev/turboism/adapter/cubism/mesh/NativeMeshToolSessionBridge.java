@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.mesh;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Predicate;
@@ -7,6 +8,7 @@ import java.util.function.Predicate;
 /** Non-throwing static ingress called only by the exact transformed mesh-editor lifecycle methods. */
 public final class NativeMeshToolSessionBridge {
     private static final Object LOCK = new Object();
+    private static final List<EditModeListenerBinding> EDIT_MODE_LISTENERS = new ArrayList<>();
     private static Binding binding;
     private static NativeMeshToolSession current;
     private static boolean transitioning;
@@ -125,11 +127,55 @@ public final class NativeMeshToolSessionBridge {
     }
 
     /**
+     * Registers an owner-leased listener notified when a native document edit-mode transition
+     * occurs. Re-registering with the same owner replaces that owner's listener.
+     */
+    @SuppressWarnings("ReferenceEquality") // Owner identity is the generation lease.
+    public static void registerEditModeChangeListener(final Object owner, final EditModeChangeListener listener) {
+        Objects.requireNonNull(owner, "owner");
+        Objects.requireNonNull(listener, "listener");
+        synchronized (LOCK) {
+            EDIT_MODE_LISTENERS.removeIf(entry -> entry.owner == owner);
+            EDIT_MODE_LISTENERS.add(new EditModeListenerBinding(owner, listener));
+        }
+    }
+
+    /** Removes the edit-mode change listener registered by {@code owner}, if any. */
+    @SuppressWarnings("ReferenceEquality") // Owner identity is the generation lease.
+    public static void unregisterEditModeChangeListener(final Object owner) {
+        if (owner == null) return;
+        synchronized (LOCK) {
+            EDIT_MODE_LISTENERS.removeIf(entry -> entry.owner == owner);
+        }
+    }
+
+    /**
      * Revokes after a successful document mode switch, including native confirmation/cancel paths
      * that bypass {@code endMode()}. Re-entering the same mode or switching another document is a no-op.
      */
     public static void afterEditModeChanged(final Object document, final Object nextMode) {
-        dev.turboism.adapter.cubism.modeling.NativeModelingToolBridge.afterModeChanged(document, nextMode);
+        final List<EditModeChangeListener> listeners;
+        synchronized (LOCK) {
+            if (EDIT_MODE_LISTENERS.isEmpty()) {
+                listeners = List.of();
+            } else {
+                listeners = new ArrayList<>(EDIT_MODE_LISTENERS.size());
+                for (EditModeListenerBinding entry : EDIT_MODE_LISTENERS) {
+                    listeners.add(entry.listener);
+                }
+            }
+        }
+        for (EditModeChangeListener listener : listeners) {
+            try {
+                listener.afterEditModeChanged(document, nextMode);
+            } catch (Throwable failure) {
+                dev.turboism.core.runtime.work.FatalErrors.rethrowIfFatal(failure);
+                dev.turboism.runtime.log.RuntimeDiagnostics.warn(
+                        "mesh-tool-session",
+                        "edit-mode change listener failed: "
+                                + failure.getClass().getSimpleName());
+            }
+        }
         revoke(
                 "afterEditModeChanged",
                 session -> document != null
@@ -242,8 +288,16 @@ public final class NativeMeshToolSessionBridge {
             stale = current;
             current = null;
             transitioning = false;
+            EDIT_MODE_LISTENERS.clear();
         }
         if (stale != null) stale.close();
+    }
+
+    /** Receives native document edit-mode transitions observed by the mesh-tool lifecycle hook. */
+    @FunctionalInterface
+    public interface EditModeChangeListener {
+        /** Called after a successful native document edit-mode transition. */
+        void afterEditModeChanged(Object document, Object nextMode);
     }
 
     /** Receives validated session publication and exact-session revocation. */
@@ -254,6 +308,8 @@ public final class NativeMeshToolSessionBridge {
         /** Revokes the matching session and its active custom tool. */
         void closed(NativeMeshToolSession session);
     }
+
+    private record EditModeListenerBinding(Object owner, EditModeChangeListener listener) {}
 
     private record Binding(
             Object owner, long hostGeneration, MeshToolSessionResolver resolver, SessionListener listener) {}

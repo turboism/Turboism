@@ -1,5 +1,6 @@
 package dev.turboism.kernel;
 
+import dev.turboism.core.descriptor.ShellManifest;
 import dev.turboism.internal.core.ShellAdmission;
 import dev.turboism.internal.core.ShellServices;
 import java.net.URLClassLoader;
@@ -50,13 +51,21 @@ final class CoreShellRuntime implements AutoCloseable {
     }
 
     /**
-     * The production admission: constructs the built-in framework shell. Resolved lazily by the
-     * default composition paths, so a runtime carrying a {@code null} admission — the supported
-     * headless composition — never resolves the shell implementation class, which keeps a
-     * runtime artifact physically stripped of the shell package linkable.
+     * The production admission: discovers the built-in framework shell via {@link ShellAdmission}
+     * SPI. Resolved lazily when the admission is invoked, so a runtime carrying a {@code null}
+     * admission — the supported headless composition — never resolves the shell implementation
+     * class, keeping a runtime artifact physically stripped of the shell package linkable.
      */
     static ShellAdmission frameworkAdmission() {
-        return dev.turboism.shell.CoreShell::new;
+        return services -> {
+            final java.util.Iterator<ShellAdmission> providers = java.util.ServiceLoader.load(
+                            ShellAdmission.class, CoreShellRuntime.class.getClassLoader())
+                    .iterator();
+            if (!providers.hasNext()) {
+                throw new IllegalStateException("No ShellAdmission provider found on runtime classpath");
+            }
+            return providers.next().create(services);
+        };
     }
 
     /**

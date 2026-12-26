@@ -699,7 +699,7 @@ class PluginMarketWindowAsyncTest {
                 PluginCatalog.FORMAT, 2, 1L, Instant.now(), "0".repeat(64), "test-key", List.of(pyPlugin));
         final var pyDetail = new dev.turboism.pluginmanagement.PluginReleaseCompatibility.CompatibilityDetail(
                 dev.turboism.pluginmanagement.PluginReleaseCompatibility.Rejection.PYTHON_VERSION,
-                dev.turboism.kernel.PythonInterpreterPreflight.CODE_RUNTIME_UNAVAILABLE,
+                dev.turboism.script.host.PythonInterpreterPreflight.CODE_RUNTIME_UNAVAILABLE,
                 Optional.of(">=3.11"),
                 Optional.empty(),
                 Optional.empty());
