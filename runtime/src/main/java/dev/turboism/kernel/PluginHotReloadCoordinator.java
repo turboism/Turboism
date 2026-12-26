@@ -2,6 +2,8 @@ package dev.turboism.kernel;
 
 import dev.turboism.config.RuntimeConfigRepository;
 import dev.turboism.core.dependency.DependencyResolver;
+import dev.turboism.core.plugin.PluginHotReloadPort;
+import dev.turboism.script.host.PythonPluginManifestReader;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -29,7 +31,7 @@ import java.util.jar.JarFile;
  * transforms are admitted. On load failure during a reload attempt, rolls back to the previous
  * generation intact.</p>
  */
-public final class PluginHotReloadCoordinator {
+public final class PluginHotReloadCoordinator implements PluginHotReloadPort {
 
     private static final String CORE_ID = dev.turboism.internal.core.CorePluginManagement.CORE_PLUGIN_ID;
     private static final Set<String> UNSAFE_CAPABILITIES =
@@ -76,6 +78,7 @@ public final class PluginHotReloadCoordinator {
      *
      * @param pluginId unique plugin identifier
      */
+    @Override
     public void clearCrashFault(final String pluginId) {
         crashFaults.clear(pluginId);
     }
@@ -86,6 +89,7 @@ public final class PluginHotReloadCoordinator {
      * @param jarPath path to the plugin JAR
      * @return {@code true} only when all safety assertions hold
      */
+    @Override
     public boolean isHotReloadSafe(final Path jarPath) {
         if (jarPath == null || !isSupportedPluginArtifact(jarPath)) {
             return false;
@@ -147,6 +151,7 @@ public final class PluginHotReloadCoordinator {
      * @param jarPath path to the plugin JAR
      * @return the hot-load outcome
      */
+    @Override
     public synchronized HotReloadResult hotLoad(final Path jarPath) {
         if (jarPath == null || !isSupportedPluginArtifact(jarPath)) {
             return HotReloadResult.rejected("HOT_RELOAD_UNSAFE", "Plugin is not admitted for hot loading.");
@@ -183,6 +188,7 @@ public final class PluginHotReloadCoordinator {
      * @param pluginId unique plugin identifier
      * @return the hot-unload outcome
      */
+    @Override
     public synchronized HotReloadResult hotUnload(final String pluginId) {
         if (CORE_ID.equals(pluginId)) {
             return HotReloadResult.rejected("CORE_PROTECTED", "Turboism core cannot be unloaded.");
@@ -374,6 +380,7 @@ public final class PluginHotReloadCoordinator {
      * @param installedJar installed artifact to replace
      * @return immediate application or recovery outcome
      */
+    @Override
     public synchronized HotReloadResult hotReplace(
             final String pluginId, final Path stagedJar, final Path installedJar) {
         if (stagedJar == null || installedJar == null || !isSupportedPluginArtifact(stagedJar)) {
@@ -494,6 +501,7 @@ public final class PluginHotReloadCoordinator {
      * @param pluginId unique plugin identifier
      * @return {@code true} if loaded
      */
+    @Override
     public boolean isLoaded(final String pluginId) {
         return findLoaded(pluginId).isPresent();
     }
@@ -613,51 +621,6 @@ public final class PluginHotReloadCoordinator {
             }
         }
         return ordered;
-    }
-
-    /**
-     * Result of a hot lifecycle operation.
-     *
-     * @param succeeded whether the operation succeeded
-     * @param rolledBack whether a failed reload rolled back to the previous generation
-     * @param code machine-readable outcome code
-     * @param message human-readable detail message
-     */
-    /** Outcome of a hot-load, hot-unload, hot-reload, or hot-replace operation. */
-    public record HotReloadResult(boolean succeeded, boolean rolledBack, String code, String message) {
-        /**
-         * @return successful hot reload result
-         */
-        public static HotReloadResult success() {
-            return new HotReloadResult(true, false, "APPLIED", "Applied immediately.");
-        }
-
-        /**
-         * @param code failure code
-         * @param message failure message
-         * @return failed hot reload result without rollback
-         */
-        public static HotReloadResult failed(final String code, final String message) {
-            return new HotReloadResult(false, false, code, message);
-        }
-
-        /**
-         * @param code failure code
-         * @param message rollback message
-         * @return hot reload result indicating successful rollback
-         */
-        public static HotReloadResult rolledBack(final String code, final String message) {
-            return new HotReloadResult(false, true, code, message);
-        }
-
-        /**
-         * @param code rejection code
-         * @param message rejection message
-         * @return rejected hot reload result
-         */
-        public static HotReloadResult rejected(final String code, final String message) {
-            return new HotReloadResult(false, false, code, message);
-        }
     }
 
     private static boolean isSupportedPluginArtifact(final Path path) {

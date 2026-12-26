@@ -75,6 +75,7 @@ public final class EditableMeshSelectionOptimizer {
             if (selector == null) {
                 return false;
             }
+            // Verified host selector implements Iterable over mesh-point reference objects.
             @SuppressWarnings("unchecked")
             final Iterable<Object> selected = (Iterable<Object>) selector;
             final float[] vertexWeights;

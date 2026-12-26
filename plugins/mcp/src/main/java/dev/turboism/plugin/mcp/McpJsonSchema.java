@@ -722,6 +722,7 @@ final class McpJsonSchema {
      *
      * @throws IllegalArgumentException when a key is not a string
      */
+    // Every entry key is verified to be a String before narrowing to Map<String, Object>.
     @SuppressWarnings("unchecked")
     private static Map<String, Object> asSchema(final Map<?, ?> source) {
         for (Map.Entry<?, ?> entry : source.entrySet()) {

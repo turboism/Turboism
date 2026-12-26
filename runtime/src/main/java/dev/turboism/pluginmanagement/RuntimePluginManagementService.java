@@ -3,6 +3,7 @@ package dev.turboism.pluginmanagement;
 import dev.turboism.config.RuntimeConfigRepository;
 import dev.turboism.core.FrameworkBuildInfo;
 import dev.turboism.core.lifecycle.PluginLifecycleState;
+import dev.turboism.core.plugin.PluginHotReloadPort;
 import dev.turboism.core.version.PluginVersion;
 import dev.turboism.core.version.VersionRange;
 import dev.turboism.distribution.LocalPluginJarPreparer;
@@ -74,7 +75,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
     private final AtomicBoolean active = new AtomicBoolean(true);
     private final LocalizationDiagnosticSink metadataDiagnostics;
     private volatile PluginAutoUpdateControl autoUpdater = PluginAutoUpdateControl.unavailable();
-    private volatile dev.turboism.kernel.PluginHotReloadCoordinator hotReloadCoordinator;
+    private volatile dev.turboism.core.plugin.PluginHotReloadPort hotReloadCoordinator;
     private volatile Supplier<Optional<String>> cubismVersion = Optional::empty;
     private volatile Supplier<Map<String, String>> loadFailures = Map::of;
     private volatile Supplier<Map<String, String>> loadFailureCodes = Map::of;
@@ -219,7 +220,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
     }
 
     /** Binds the hot-reload coordinator for immediate runtime lifecycle operations. */
-    public void bindHotReloadCoordinator(final dev.turboism.kernel.PluginHotReloadCoordinator coordinator) {
+    public void bindHotReloadCoordinator(final dev.turboism.core.plugin.PluginHotReloadPort coordinator) {
         this.hotReloadCoordinator = coordinator;
         if (marketService != null) {
             marketService.bindHotReloadCoordinator(coordinator);
@@ -688,7 +689,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                     try {
                         if (hotReloadCoordinator.isHotReloadSafe(prepared.stagedJar())) {
                             Files.createDirectories(pluginsDirectory);
-                            final dev.turboism.kernel.PluginHotReloadCoordinator.HotReloadResult hotResult;
+                            final PluginHotReloadPort.HotReloadResult hotResult;
                             if (targetExists) {
                                 hotResult = hotReloadCoordinator.hotReplace(pluginId, prepared.stagedJar(), targetPath);
                             } else {
@@ -853,7 +854,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
                                 PythonPluginZipInstaller.extractToDirectory(prepared.stagedJar(), extractTempDir);
                         if (hotReloadCoordinator.isHotReloadSafe(candidateRoot)) {
                             Files.createDirectories(pluginsDirectory);
-                            final dev.turboism.kernel.PluginHotReloadCoordinator.HotReloadResult hotResult;
+                            final dev.turboism.core.plugin.PluginHotReloadPort.HotReloadResult hotResult;
                             if (targetExists) {
                                 hotResult = hotReloadCoordinator.hotReplace(pluginId, candidateRoot, targetDir);
                             } else {
@@ -1335,7 +1336,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
     }
 
     private static PluginInfo corePlugin() {
-        final dev.turboism.sdk.plugin.PluginDescriptor shell = dev.turboism.kernel.ShellManifest.descriptor();
+        final dev.turboism.sdk.plugin.PluginDescriptor shell = dev.turboism.core.descriptor.ShellManifest.descriptor();
         return new PluginInfo(
                 shell.id(),
                 shell.name(),
@@ -1376,7 +1377,7 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
     }
 
     private PluginDetails coreDetails(final PluginInfo plugin) {
-        final dev.turboism.sdk.plugin.PluginDescriptor shell = dev.turboism.kernel.ShellManifest.descriptor();
+        final dev.turboism.sdk.plugin.PluginDescriptor shell = dev.turboism.core.descriptor.ShellManifest.descriptor();
         return new PluginDetails(
                 plugin,
                 shell.turboismApi(),

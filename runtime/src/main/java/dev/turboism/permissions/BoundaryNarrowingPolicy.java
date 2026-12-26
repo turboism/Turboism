@@ -30,6 +30,7 @@ import java.util.function.UnaryOperator;
  * @param contextUnavailableOverride maps a zero-argument {@code PluginContext} accessor name to
  *     its fail-closed {@code unavailable()} sentinel when denied, or {@code null} when permitted
  * @param eventBusNarrower narrows the {@link EventBus} returned by {@code PluginContext.eventBus()}
+ *     without mutating the parent plugin's broker permissions
  */
 public record BoundaryNarrowingPolicy(
         List<PluginPermission> filteredPermissions,

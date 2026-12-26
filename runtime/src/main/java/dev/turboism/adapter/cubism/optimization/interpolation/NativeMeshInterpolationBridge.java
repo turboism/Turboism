@@ -553,6 +553,7 @@ public final class NativeMeshInterpolationBridge {
             }
         }
 
+        // LambdaMetafactory generates a Consumer<Object> bound to the verified host update method.
         @SuppressWarnings("unchecked")
         static Consumer<Object> directUpdate(Class<?> form) {
             if (!isHostTypeVisibleToBridge(form)) {

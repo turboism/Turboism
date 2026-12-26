@@ -200,6 +200,67 @@ class Sample {
             self.assertIn("TOTAL_SUPPRESS_WARNINGS_MAXIMUM", result.stdout)
             self.assertIn("UNDOCUMENTED_SUPPRESS_WARNINGS_MAXIMUM", result.stdout)
 
+    def test_scans_runtime_tooling_and_plugin_main_sources(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_java(
+                root,
+                "runtime/src/tooling/java/dev/example/Tool.java",
+                """
+                class Tool {
+                    @SuppressWarnings("unchecked") // documented tooling cast
+                    void a() {}
+                }
+                """,
+            )
+            self._write_java(
+                root,
+                "plugins/demo/src/main/java/dev/example/DemoPlugin.java",
+                """
+                class DemoPlugin {
+                    @SuppressWarnings("rawtypes")
+                    void b() {}
+                }
+                """,
+            )
+            # Test sources under plugins must remain out of production scope.
+            self._write_java(
+                root,
+                "plugins/demo/src/test/java/dev/example/DemoPluginTest.java",
+                """
+                class DemoPluginTest {
+                    @SuppressWarnings("unchecked")
+                    void c() {}
+                }
+                """,
+            )
+            findings = checker.scan_repository(root)
+            self.assertEqual(
+                [(f.path, f.has_rationale) for f in findings],
+                [
+                    ("runtime/src/tooling/java/dev/example/Tool.java", True),
+                    ("plugins/demo/src/main/java/dev/example/DemoPlugin.java", False),
+                ],
+            )
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    str(root),
+                    "--ratchet",
+                    "--total-maximum",
+                    "2",
+                    "--undocumented-maximum",
+                    "0",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("new undocumented @SuppressWarnings", result.stdout)
+            self.assertIn("plugins/demo/src/main/java/dev/example/DemoPlugin.java", result.stdout)
+
 
 if __name__ == "__main__":
     unittest.main()
