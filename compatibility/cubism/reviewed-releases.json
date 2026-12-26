@@ -9,6 +9,23 @@
         "size": 36091669,
         "sha256": "42ee222a05478f48739bb1fbf7e7bc7350b21004e506e1b555d1d55c584d99cd"
       },
+      "companionArtifacts": [
+        {
+          "name": "Live2DCubismCore.jar",
+          "size": 29924,
+          "sha256": "9deda4c05a69549e23196bcf7981e9e5325e387c9b7beb468145e21467ac27b0"
+        },
+        {
+          "name": "Live2DCubismMotionSync.jar",
+          "size": 25660,
+          "sha256": "e8c3765a602572ab9ba12b2107cad5a985e60d9acf734c4331bdeca80de74ead"
+        },
+        {
+          "name": "Live2DCubismPFUtils.jar",
+          "size": 11953,
+          "sha256": "5db5ce88b0d051a0835adfadaaf7c70cba3d9ae8680c47cc3cf2863070268edf"
+        }
+      ],
       "core": {
         "major": 5,
         "minor": 0,
@@ -25,6 +42,23 @@
         "size": 36099677,
         "sha256": "1aa93b1d9d8da88e8c28de06b680c41a73fc70243307d856d4a2967e6e487a0b"
       },
+      "companionArtifacts": [
+        {
+          "name": "Live2DCubismCore.jar",
+          "size": 29924,
+          "sha256": "e8b99be96fddfe907e9c83878a6df5e9463a4d147b507f28e2aaaa973e2c090a"
+        },
+        {
+          "name": "Live2DCubismMotionSync.jar",
+          "size": 25657,
+          "sha256": "c20fe407e81ad6de0dbea6ef6494231d5550ba5af41226c8235ce191ddd580cf"
+        },
+        {
+          "name": "Live2DCubismPFUtils.jar",
+          "size": 11950,
+          "sha256": "858d37286459ebf9c40c8d3216b43c9f2769c77f86330623a00dd1231755cd55"
+        }
+      ],
       "core": {
         "major": 5,
         "minor": 0,
@@ -41,6 +75,23 @@
         "size": 36100830,
         "sha256": "39e73c8238acba5270422a6e0f228c66a733177d009c710721381285ab0af072"
       },
+      "companionArtifacts": [
+        {
+          "name": "Live2DCubismCore.jar",
+          "size": 29919,
+          "sha256": "0e0bfc521255d04bd48ba00879e6a03fc8e022a3e9a45b7662f4ae7f3e6a5042"
+        },
+        {
+          "name": "Live2DCubismMotionSync.jar",
+          "size": 25657,
+          "sha256": "c20fe407e81ad6de0dbea6ef6494231d5550ba5af41226c8235ce191ddd580cf"
+        },
+        {
+          "name": "Live2DCubismPFUtils.jar",
+          "size": 11950,
+          "sha256": "1a89d82560256202e4905be508689d0de8b8141eae4f007bd7a2104c31fa5e2f"
+        }
+      ],
       "core": {
         "major": 5,
         "minor": 0,
@@ -57,6 +108,23 @@
         "size": 36098490,
         "sha256": "05bc9b872527fed3dc2641ff833b03d86e6fdafbe6faa294eb3d0afcc0f88a66"
       },
+      "companionArtifacts": [
+        {
+          "name": "Live2DCubismCore.jar",
+          "size": 29919,
+          "sha256": "f9bcef94c9b2a9c3ce6068f95499b0782af79bfe5fe6c66debb87a717e8b93ca"
+        },
+        {
+          "name": "Live2DCubismMotionSync.jar",
+          "size": 25662,
+          "sha256": "a2448c1ec361c43b53011cfae419afec2959b8f855fae71743e00cc3b3394614"
+        },
+        {
+          "name": "Live2DCubismPFUtils.jar",
+          "size": 11948,
+          "sha256": "9d369585084e17aad22741fe69b33796a96cedab5cf356e9b5c4334881e78691"
+        }
+      ],
       "core": {
         "major": 5,
         "minor": 0,
@@ -73,6 +141,23 @@
         "size": 36098501,
         "sha256": "7298c5731525a2bd5ac4e6d5246f1f08603651b0ec37cf5dc3e8ad1802ad8758"
       },
+      "companionArtifacts": [
+        {
+          "name": "Live2DCubismCore.jar",
+          "size": 29923,
+          "sha256": "c30996d9113c1584736e24b7bc4fbbba870857a60536f579f900a89c75f6df18"
+        },
+        {
+          "name": "Live2DCubismMotionSync.jar",
+          "size": 25662,
+          "sha256": "a2448c1ec361c43b53011cfae419afec2959b8f855fae71743e00cc3b3394614"
+        },
+        {
+          "name": "Live2DCubismPFUtils.jar",
+          "size": 11953,
+          "sha256": "68f2bcfb86f46fc8c67720b2fd56516bd4ed216e00716b53ea5dd3a0654b9da6"
+        }
+      ],
       "core": {
         "major": 5,
         "minor": 0,
@@ -89,6 +174,23 @@
         "size": 36644752,
         "sha256": "1225893a466d486415773b0a62ec61a75badb2cb5cb2fce8ae744b0123becec4"
       },
+      "companionArtifacts": [
+        {
+          "name": "Live2DCubismCore.jar",
+          "size": 29918,
+          "sha256": "b0b855389d388ab3fc79d3e6dbaeba1a13659b57f8f629a8758a9bf007964594"
+        },
+        {
+          "name": "Live2DCubismMotionSync.jar",
+          "size": 25662,
+          "sha256": "a2448c1ec361c43b53011cfae419afec2959b8f855fae71743e00cc3b3394614"
+        },
+        {
+          "name": "Live2DCubismPFUtils.jar",
+          "size": 11953,
+          "sha256": "dddf61e5c70872be11863b9ed47d105be383e45a92bff71a3ff93e2e0244304a"
+        }
+      ],
       "core": {
         "major": 5,
         "minor": 0,
@@ -105,6 +207,23 @@
         "size": 36677328,
         "sha256": "cbb9d9ecddb9be0252733ece055ecae7d709de5c56647b7226f6c44607e646f2"
       },
+      "companionArtifacts": [
+        {
+          "name": "Live2DCubismCore.jar",
+          "size": 30155,
+          "sha256": "c7d94635a3049912dd984d7f66420e686ef32bdcc4fe0279149e993041ff7854"
+        },
+        {
+          "name": "Live2DCubismMotionSync.jar",
+          "size": 25662,
+          "sha256": "a2448c1ec361c43b53011cfae419afec2959b8f855fae71743e00cc3b3394614"
+        },
+        {
+          "name": "Live2DCubismPFUtils.jar",
+          "size": 12186,
+          "sha256": "02dbcad46a13746bdae5e1eca481d7b029992d83d51f96728b61e6bf284617d7"
+        }
+      ],
       "core": {
         "major": 5,
         "minor": 0,
@@ -121,6 +240,23 @@
         "size": 38664130,
         "sha256": "cdda37ed4105cf5e4ecb5811f7065df35b9b9a3319bcb74f8e9189d91e8d3f05"
       },
+      "companionArtifacts": [
+        {
+          "name": "Live2DCubismCore.jar",
+          "size": 30153,
+          "sha256": "0c67858efd261c2e5600ee8755b358d09deda5c63341a620aa64a6acbcce5de1"
+        },
+        {
+          "name": "Live2DCubismMotionSync.jar",
+          "size": 25662,
+          "sha256": "a2448c1ec361c43b53011cfae419afec2959b8f855fae71743e00cc3b3394614"
+        },
+        {
+          "name": "Live2DCubismPFUtils.jar",
+          "size": 12190,
+          "sha256": "f1a0fc1790f334a00d3510c4115dad25ccb3bb59db2f547b6508d4acf6ff5ea2"
+        }
+      ],
       "core": {
         "major": 5,
         "minor": 0,
@@ -137,6 +273,23 @@
         "size": 38682375,
         "sha256": "ddb1f5569bc8da49f3c9f6b6eaec3fe57e4f7abec67c9c44079233ea51056c02"
       },
+      "companionArtifacts": [
+        {
+          "name": "Live2DCubismCore.jar",
+          "size": 30161,
+          "sha256": "6b1e530e62bc165bdb1e7677b1b5b953c3096aa635e56cc07ba57e2ecc4393bb"
+        },
+        {
+          "name": "Live2DCubismMotionSync.jar",
+          "size": 25662,
+          "sha256": "a2448c1ec361c43b53011cfae419afec2959b8f855fae71743e00cc3b3394614"
+        },
+        {
+          "name": "Live2DCubismPFUtils.jar",
+          "size": 12187,
+          "sha256": "a8f586f8d9aa5509f8fef4ba24621cbea9af3d7a2077e64ae0150f510bd907fb"
+        }
+      ],
       "core": {
         "major": 5,
         "minor": 0,
@@ -153,6 +306,23 @@
         "size": 38910839,
         "sha256": "0567130093015c969d32b91c6a48d4603c28c8224c6a14fa969491f8974f63ca"
       },
+      "companionArtifacts": [
+        {
+          "name": "Live2DCubismCore.jar",
+          "size": 30157,
+          "sha256": "16a54d40c5091e2a0d07c95332ce6ec8c03feb86c2e411b80a3e6d438b982f57"
+        },
+        {
+          "name": "Live2DCubismMotionSync.jar",
+          "size": 25662,
+          "sha256": "a2448c1ec361c43b53011cfae419afec2959b8f855fae71743e00cc3b3394614"
+        },
+        {
+          "name": "Live2DCubismPFUtils.jar",
+          "size": 12184,
+          "sha256": "711529578c6ea00e13f967b8639ac873979c47c4647ce4d23edfd725df5ae692"
+        }
+      ],
       "core": {
         "major": 5,
         "minor": 0,
@@ -169,6 +339,23 @@
         "size": 38910843,
         "sha256": "a3d916077bd7a176345233da95f1eb0a8bbdf8967fd08162776d5bf6d746009b"
       },
+      "companionArtifacts": [
+        {
+          "name": "Live2DCubismCore.jar",
+          "size": 30156,
+          "sha256": "1af6619b951a87bb52a80173816179cab91836e696e753fb546d4c14505e7a92"
+        },
+        {
+          "name": "Live2DCubismMotionSync.jar",
+          "size": 25662,
+          "sha256": "a2448c1ec361c43b53011cfae419afec2959b8f855fae71743e00cc3b3394614"
+        },
+        {
+          "name": "Live2DCubismPFUtils.jar",
+          "size": 12187,
+          "sha256": "909fdd8ca58a4364f2197607642bdffd9569683da7330f43ee2914772478b539"
+        }
+      ],
       "core": {
         "major": 5,
         "minor": 0,
@@ -185,6 +372,23 @@
         "size": 40625430,
         "sha256": "25c41c81ddb3af884b7f0d61a02eba9b09f0412bdc025997c419de7ab7158cf1"
       },
+      "companionArtifacts": [
+        {
+          "name": "Live2DCubismCore.jar",
+          "size": 36241,
+          "sha256": "9adfb1e98c0e427dc3f99790eba0c8c70c0195c0ac70efb2958c23bc22c96dab"
+        },
+        {
+          "name": "Live2DCubismMotionSync.jar",
+          "size": 25662,
+          "sha256": "a2448c1ec361c43b53011cfae419afec2959b8f855fae71743e00cc3b3394614"
+        },
+        {
+          "name": "Live2DCubismPFUtils.jar",
+          "size": 12189,
+          "sha256": "d6ddf05512d94159d5d134b6242f45ade74bbc2756d8d2f3545b582d4f315f71"
+        }
+      ],
       "core": {
         "major": 5,
         "minor": 0,
@@ -201,6 +405,23 @@
         "size": 40625435,
         "sha256": "c1b70ca8c571c4f4df4ebce63b3381f6bed1b132ab0ed539046fd0609e2b00ac"
       },
+      "companionArtifacts": [
+        {
+          "name": "Live2DCubismCore.jar",
+          "size": 36243,
+          "sha256": "13388bb610b73a3e4df550418c16fc5fb94fb97f94c819dec5afda3fa5e97e00"
+        },
+        {
+          "name": "Live2DCubismMotionSync.jar",
+          "size": 25662,
+          "sha256": "a2448c1ec361c43b53011cfae419afec2959b8f855fae71743e00cc3b3394614"
+        },
+        {
+          "name": "Live2DCubismPFUtils.jar",
+          "size": 12184,
+          "sha256": "a99396f12feee03d9fb89fad7b5f3f927d8fd6429644a680a3b4f6648b52702e"
+        }
+      ],
       "core": {
         "major": 5,
         "minor": 0,
@@ -217,6 +438,23 @@
         "size": 40626770,
         "sha256": "ba1f31a1846490c3f111a4ae99887c36bcc0c1bc1a3cf970eb5a7aeed7902aff"
       },
+      "companionArtifacts": [
+        {
+          "name": "Live2DCubismCore.jar",
+          "size": 36243,
+          "sha256": "78951b6a1bd975043b43fb067b040e3128fe9df071289a96d74c3253ba48f772"
+        },
+        {
+          "name": "Live2DCubismMotionSync.jar",
+          "size": 25662,
+          "sha256": "a2448c1ec361c43b53011cfae419afec2959b8f855fae71743e00cc3b3394614"
+        },
+        {
+          "name": "Live2DCubismPFUtils.jar",
+          "size": 12185,
+          "sha256": "ee96a58dd4f4bb899a9ceefe92dd8fcb3e7ab9caa60d7aca43f4f75f87dd7dc5"
+        }
+      ],
       "core": {
         "major": 5,
         "minor": 0,
@@ -233,6 +471,23 @@
         "size": 40805584,
         "sha256": "bcc6e34f448be33d8964f2e17f4eb7fd3780e4a9b7f60525da377c9f35d2b3dd"
       },
+      "companionArtifacts": [
+        {
+          "name": "Live2DCubismCore.jar",
+          "size": 36237,
+          "sha256": "85959a0572be02ee45d128cfdaf9046631241310b741d6b149d295a0dec7451e"
+        },
+        {
+          "name": "Live2DCubismMotionSync.jar",
+          "size": 25662,
+          "sha256": "a2448c1ec361c43b53011cfae419afec2959b8f855fae71743e00cc3b3394614"
+        },
+        {
+          "name": "Live2DCubismPFUtils.jar",
+          "size": 12180,
+          "sha256": "c6a214a1e590063ba88cf5015488ea415e13edc710ea39d979967e7de0e53c2d"
+        }
+      ],
       "core": {
         "major": 5,
         "minor": 0,
@@ -249,6 +504,23 @@
         "size": 41859315,
         "sha256": "c89dcaf17b6bfad7227db30bffc2f29cdf49b8e4b0cec1f12af2d85b1c13e767"
       },
+      "companionArtifacts": [
+        {
+          "name": "Live2DCubismCore.jar",
+          "size": 42471,
+          "sha256": "98f4dac9a9508a6e255f6f3862608409a83e29c9009a7f0fcf517e06658164e4"
+        },
+        {
+          "name": "Live2DCubismMotionSync.jar",
+          "size": 26191,
+          "sha256": "fd7347ee636cca33ca2a87c6e232d4265d0b4fd1ec6c96f405c479ab41e67a3b"
+        },
+        {
+          "name": "Live2DCubismPFUtils.jar",
+          "size": 12072,
+          "sha256": "677ae6e6b7da548e8dab0f09a3c6f2275d9be7a9aecb91b9127015acdf3f5645"
+        }
+      ],
       "core": {
         "major": 6,
         "minor": 0,
@@ -265,6 +537,23 @@
         "size": 41862401,
         "sha256": "694bb49c66ddcf15695dbd8f66e1cbaeb0097f651e2e77c327567244f801d2f4"
       },
+      "companionArtifacts": [
+        {
+          "name": "Live2DCubismCore.jar",
+          "size": 42471,
+          "sha256": "98f4dac9a9508a6e255f6f3862608409a83e29c9009a7f0fcf517e06658164e4"
+        },
+        {
+          "name": "Live2DCubismMotionSync.jar",
+          "size": 26191,
+          "sha256": "a0ff96bf28503324ee6e38d14926f038b1093a2f1780e26b8c055e6d34081fb3"
+        },
+        {
+          "name": "Live2DCubismPFUtils.jar",
+          "size": 12071,
+          "sha256": "9440cd9fae8e05cb9370a88e55bea54de1572964cdeaad78aa1fb43f5cb4ce6f"
+        }
+      ],
       "core": {
         "major": 6,
         "minor": 0,
@@ -281,6 +570,23 @@
         "size": 41922739,
         "sha256": "988ef6a8b5fede84bd43c6dc3a9a045d9a6a974986c3f49fb6f567ccf8c84f21"
       },
+      "companionArtifacts": [
+        {
+          "name": "Live2DCubismCore.jar",
+          "size": 42471,
+          "sha256": "98f4dac9a9508a6e255f6f3862608409a83e29c9009a7f0fcf517e06658164e4"
+        },
+        {
+          "name": "Live2DCubismMotionSync.jar",
+          "size": 26190,
+          "sha256": "a10a4431001b65a60297e7dc723b1074695377e57eefb985026987b2f28d860b"
+        },
+        {
+          "name": "Live2DCubismPFUtils.jar",
+          "size": 12069,
+          "sha256": "dca013ec7272b940319f13877d8d445da5d15512253cfc50ce760259b6fec8b3"
+        }
+      ],
       "core": {
         "major": 6,
         "minor": 0,
@@ -297,6 +603,23 @@
         "size": 42010633,
         "sha256": "bd0a23b9f21a56271d31e6f7f5aed0202661c4fe12444469d093bcdeb4cbf166"
       },
+      "companionArtifacts": [
+        {
+          "name": "Live2DCubismCore.jar",
+          "size": 42471,
+          "sha256": "98f4dac9a9508a6e255f6f3862608409a83e29c9009a7f0fcf517e06658164e4"
+        },
+        {
+          "name": "Live2DCubismMotionSync.jar",
+          "size": 27428,
+          "sha256": "08c9491f81218214f6035beee57a2ce1cb6dbe5a0a4c721c3eaf39e12a2f9fa5"
+        },
+        {
+          "name": "Live2DCubismPFUtils.jar",
+          "size": 13315,
+          "sha256": "6c18a4c61471e1366353d74b813cbb65b373da46140b8a8b55b277eec9aa9941"
+        }
+      ],
       "core": {
         "major": 6,
         "minor": 0,
@@ -313,6 +636,23 @@
         "size": 42203164,
         "sha256": "c9bb3e9960bf49908a531b7010421c393a8dd5f9376745eb6fdb273f41a1cf5d"
       },
+      "companionArtifacts": [
+        {
+          "name": "Live2DCubismCore.jar",
+          "size": 43708,
+          "sha256": "5458a64ebe33b38350de1437399343b0d502f2353a34a97da76d56d118c0d186"
+        },
+        {
+          "name": "Live2DCubismMotionSync.jar",
+          "size": 27434,
+          "sha256": "a08a9939cb256b01720a3ab4a92b3cb6213cf8673db050bb30d8147598a6d490"
+        },
+        {
+          "name": "Live2DCubismPFUtils.jar",
+          "size": 13321,
+          "sha256": "9478ed70d411931b74a994b12a04e9809f7ded9b07f18b940ba35217491e2111"
+        }
+      ],
       "core": {
         "major": 6,
         "minor": 0,
@@ -329,6 +669,23 @@
         "size": 42216843,
         "sha256": "8017d699d5fb77c5c6716bbb91c5c1d6945407416ca486ea6cf5f0a07056834b"
       },
+      "companionArtifacts": [
+        {
+          "name": "Live2DCubismCore.jar",
+          "size": 43708,
+          "sha256": "5458a64ebe33b38350de1437399343b0d502f2353a34a97da76d56d118c0d186"
+        },
+        {
+          "name": "Live2DCubismMotionSync.jar",
+          "size": 27434,
+          "sha256": "336fc9352ea6e33be1892d2cdd1f67bafef015585007df24b24678a6230846c7"
+        },
+        {
+          "name": "Live2DCubismPFUtils.jar",
+          "size": 13318,
+          "sha256": "9c7047176933e5d27e62918c26c4b6dec5192369033326c9a4c7ecb75d7da0fc"
+        }
+      ],
       "core": {
         "major": 6,
         "minor": 0,

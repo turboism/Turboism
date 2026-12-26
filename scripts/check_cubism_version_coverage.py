@@ -222,15 +222,33 @@ def verify_jars_against_records(
                 failures.append(
                     f"missing host artifact JAR for reviewed release {version}: {jar_path}"
                 )
-                continue
-            sha256, size = _sha256_and_size(jar_path)
-            verified_jars[jar_path] = (sha256, size)
-            if size != artifact.get("size") or sha256 != artifact.get("sha256"):
-                failures.append(
-                    f"host artifact identity mismatch for {version}/{jar_name}: "
-                    f"got size={size} sha256={sha256}, expected size={artifact.get('size')} "
-                    f"sha256={artifact.get('sha256')}"
-                )
+            else:
+                sha256, size = _sha256_and_size(jar_path)
+                verified_jars[jar_path] = (sha256, size)
+                if size != artifact.get("size") or sha256 != artifact.get("sha256"):
+                    failures.append(
+                        f"host artifact identity mismatch for {version}/{jar_name}: "
+                        f"got size={size} sha256={sha256}, expected size={artifact.get('size')} "
+                        f"sha256={artifact.get('sha256')}"
+                    )
+
+            for companion in release.get("companionArtifacts") or ():
+                comp_name = companion.get("name")
+                comp_path = cubism_ref / version / comp_name
+                if not comp_path.is_file():
+                    failures.append(
+                        f"missing companion host artifact JAR for reviewed release {version}: "
+                        f"{comp_path}"
+                    )
+                    continue
+                comp_sha256, comp_size = _sha256_and_size(comp_path)
+                verified_jars[comp_path] = (comp_sha256, comp_size)
+                if comp_size != companion.get("size") or comp_sha256 != companion.get("sha256"):
+                    failures.append(
+                        f"companion host artifact identity mismatch for {version}/{comp_name}: "
+                        f"got size={comp_size} sha256={comp_sha256}, "
+                        f"expected size={companion.get('size')} sha256={companion.get('sha256')}"
+                    )
 
         for filename, raw in sorted(materialized_records.items()):
             document = json.loads(raw.decode("utf-8"))

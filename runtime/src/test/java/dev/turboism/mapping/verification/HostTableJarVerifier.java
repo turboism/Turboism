@@ -43,6 +43,7 @@ final class HostTableJarVerifier {
     private static final String MEMBER_KIND_SUFFIX = ".memberKind";
     private static final String PREFIX_KEY_SUFFIX = "Prefix";
     private static final String SIDECAR_KIND_MEMBER = "member";
+    private static final String SIDECAR_KIND_EXTERNAL_MEMBER = "external_member";
     private static final String SIDECAR_KIND_CLASS = "class";
     private static final String SIDECAR_KIND_LITERAL = "literal";
     private static final String SIDECAR_KIND_NON_HOST_DESCRIPTOR = "non_host_descriptor";
@@ -88,11 +89,13 @@ final class HostTableJarVerifier {
     record MethodKey(String name, String descriptor) {}
 
     /**
-     * Class inventory and optional ASM bytecode member reader for a single Cubism host JAR.
+     * Class inventory and optional ASM bytecode member reader for an ordered set of Cubism host JARs
+     * (primary JAR followed by companion host JARs).
      */
     static final class JarInventory implements AutoCloseable {
         private final Set<String> classes;
-        private final JarFile jarFile;
+        private final List<JarFile> jarFiles;
+        private final Map<String, JarFile> classOwners;
         private final boolean memberInspectionEnabled;
         private final Map<String, ClassMembers> memberCache;
         private final Map<String, byte[]> syntheticBytecode;
@@ -100,12 +103,14 @@ final class HostTableJarVerifier {
 
         private JarInventory(
                 final Set<String> classes,
-                final JarFile jarFile,
+                final List<JarFile> jarFiles,
+                final Map<String, JarFile> classOwners,
                 final boolean memberInspectionEnabled,
                 final Map<String, ClassMembers> initialMembers,
                 final Map<String, byte[]> syntheticBytecode) {
             this.classes = Collections.unmodifiableSet(new LinkedHashSet<>(classes));
-            this.jarFile = jarFile;
+            this.jarFiles = List.copyOf(jarFiles);
+            this.classOwners = Collections.unmodifiableMap(new HashMap<>(classOwners));
             this.memberInspectionEnabled = memberInspectionEnabled;
             this.memberCache = new HashMap<>(initialMembers);
             this.syntheticBytecode = new HashMap<>(syntheticBytecode);
@@ -114,12 +119,12 @@ final class HostTableJarVerifier {
 
         /** Creates a class-only inventory without bytecode member inspection. */
         static JarInventory fromClasses(final Set<String> classes) {
-            return new JarInventory(classes, null, false, Map.of(), Map.of());
+            return new JarInventory(classes, List.of(), Map.of(), false, Map.of(), Map.of());
         }
 
         /** Creates an offline synthetic inventory with explicit class and member definitions. */
         static JarInventory fromClassesAndMembers(final Set<String> classes, final Map<String, ClassMembers> members) {
-            return new JarInventory(classes, null, true, members, Map.of());
+            return new JarInventory(classes, List.of(), Map.of(), true, members, Map.of());
         }
 
         /** Creates an offline synthetic inventory backed by raw class bytecode for full member and slot checks. */
@@ -128,25 +133,60 @@ final class HostTableJarVerifier {
             for (final Map.Entry<String, byte[]> entry : classBytes.entrySet()) {
                 members.put(entry.getKey(), parseClassMembers(entry.getValue()));
             }
-            return new JarInventory(classes, null, true, members, classBytes);
+            return new JarInventory(classes, List.of(), Map.of(), true, members, classBytes);
         }
 
-        /** Opens a real JAR file and enables lazy, cached ASM9 bytecode member inspection. */
+        /** Opens a single real JAR file and enables lazy, cached ASM9 bytecode member inspection. */
         static JarInventory fromJar(final Path jarPath) throws IOException {
-            final JarFile jar = new JarFile(jarPath.toFile());
+            return fromJars(List.of(jarPath));
+        }
+
+        /**
+         * Opens an ordered list of real JAR files (primary JAR first, then companion JARs) and
+         * enables lazy, cached ASM9 bytecode member inspection across the combined class inventory.
+         * When duplicate class names appear across JARs, the earliest JAR in the list takes
+         * deterministic precedence and a warning is emitted to stderr.
+         */
+        static JarInventory fromJars(final List<Path> jarPaths) throws IOException {
+            if (jarPaths == null || jarPaths.isEmpty()) {
+                throw new IllegalArgumentException("jarPaths must not be empty");
+            }
+            final List<JarFile> opened = new ArrayList<>(jarPaths.size());
             try {
                 final Set<String> classes = new LinkedHashSet<>();
-                final var entries = jar.entries();
-                while (entries.hasMoreElements()) {
-                    final JarEntry entry = entries.nextElement();
-                    final String name = entry.getName();
-                    if (!entry.isDirectory() && name.endsWith(CLASS_SUFFIX)) {
-                        classes.add(name.substring(0, name.length() - CLASS_SUFFIX.length()));
+                final Map<String, JarFile> classOwners = new HashMap<>();
+                for (final Path jarPath : jarPaths) {
+                    final JarFile jar = new JarFile(jarPath.toFile());
+                    opened.add(jar);
+                    final var entries = jar.entries();
+                    while (entries.hasMoreElements()) {
+                        final JarEntry entry = entries.nextElement();
+                        final String name = entry.getName();
+                        if (!entry.isDirectory() && name.endsWith(CLASS_SUFFIX)) {
+                            final String internalName = name.substring(0, name.length() - CLASS_SUFFIX.length());
+                            final JarFile existing = classOwners.putIfAbsent(internalName, jar);
+                            if (existing != null) {
+                                System.err.println("[HostTableJarVerifier] Duplicate class '"
+                                        + internalName
+                                        + "' in "
+                                        + jar.getName()
+                                        + "; keeping primary-first owner "
+                                        + existing.getName());
+                            } else {
+                                classes.add(internalName);
+                            }
+                        }
                     }
                 }
-                return new JarInventory(classes, jar, true, Map.of(), Map.of());
-            } catch (RuntimeException failure) {
-                jar.close();
+                return new JarInventory(classes, opened, classOwners, true, Map.of(), Map.of());
+            } catch (IOException | RuntimeException failure) {
+                for (final JarFile jar : opened) {
+                    try {
+                        jar.close();
+                    } catch (IOException closeFailure) {
+                        failure.addSuppressed(closeFailure);
+                    }
+                }
                 throw failure;
             }
         }
@@ -206,22 +246,35 @@ final class HostTableJarVerifier {
             if (synthetic != null) {
                 return synthetic;
             }
-            if (jarFile == null) {
+            final JarFile ownerJar = classOwners.get(internalClassName);
+            if (ownerJar == null) {
                 return null;
             }
-            final JarEntry entry = jarFile.getJarEntry(internalClassName + CLASS_SUFFIX);
+            final JarEntry entry = ownerJar.getJarEntry(internalClassName + CLASS_SUFFIX);
             if (entry == null) {
                 return null;
             }
-            try (InputStream input = jarFile.getInputStream(entry)) {
+            try (InputStream input = ownerJar.getInputStream(entry)) {
                 return input.readAllBytes();
             }
         }
 
         @Override
         public void close() throws IOException {
-            if (jarFile != null) {
-                jarFile.close();
+            IOException firstFailure = null;
+            for (final JarFile jar : jarFiles) {
+                try {
+                    jar.close();
+                } catch (IOException failure) {
+                    if (firstFailure == null) {
+                        firstFailure = failure;
+                    } else {
+                        firstFailure.addSuppressed(failure);
+                    }
+                }
+            }
+            if (firstFailure != null) {
+                throw firstFailure;
             }
         }
     }
@@ -657,6 +710,7 @@ final class HostTableJarVerifier {
             verifySidecarBindingOffline(
                     tableName,
                     key,
+                    value,
                     sidecarSpec,
                     resolvedValues,
                     resolvedHostSymbols,
@@ -679,6 +733,7 @@ final class HostTableJarVerifier {
     private static void verifySidecarBindingOffline(
             final String tableName,
             final String key,
+            final String value,
             final JsonNode sidecarSpec,
             final Map<String, String> resolvedValues,
             final Map<String, String> resolvedHostSymbols,
@@ -690,8 +745,33 @@ final class HostTableJarVerifier {
             return;
         }
         final String kind = binding.kind();
-        if (SIDECAR_KIND_LITERAL.equals(kind)
-                || SIDECAR_KIND_NON_HOST_DESCRIPTOR.equals(kind)
+        if (SIDECAR_KIND_LITERAL.equals(kind)) {
+            if (isMemberLikeKey(key) && !isBooleanLiteralValue(value)) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<forbidden literal binding for member key '"
+                                + key
+                                + "' (value='"
+                                + value
+                                + "'): declare kind='member' or kind='external_member' with reason>",
+                        version);
+            }
+            return;
+        }
+        if (SIDECAR_KIND_EXTERNAL_MEMBER.equals(kind)) {
+            if (binding.reason() == null || binding.reason().isBlank()) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<external_member binding requires non-blank 'reason'>",
+                        version);
+            }
+            return;
+        }
+        if (SIDECAR_KIND_NON_HOST_DESCRIPTOR.equals(kind)
                 || SIDECAR_KIND_PREFIX.equals(kind)
                 || SIDECAR_KIND_SYNTHETIC.equals(kind)
                 || SIDECAR_KIND_CLASS.equals(kind)) {
@@ -701,16 +781,22 @@ final class HostTableJarVerifier {
             recordMissing(missingByKey, tableName, "values." + key, "<invalid sidecar kind '" + kind + "'>", version);
             return;
         }
-        final String owner =
-                resolveSidecarOwner(binding.owner(), resolvedValues, resolvedHostSymbols, catalogSymbols, version);
-        if (owner == null || owner.isBlank()) {
-            recordMissing(
-                    missingByKey,
-                    tableName,
-                    "values." + key,
-                    "<unresolved sidecar owner '" + binding.owner() + "'>",
-                    version);
+        if (binding.owners().isEmpty()) {
+            recordMissing(missingByKey, tableName, "values." + key, "<unresolved sidecar owner 'null'>", version);
             return;
+        }
+        for (final String rawOwner : binding.owners()) {
+            final String owner =
+                    resolveSidecarOwner(rawOwner, resolvedValues, resolvedHostSymbols, catalogSymbols, version);
+            if (owner == null || owner.isBlank()) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<unresolved sidecar owner '" + rawOwner + "'>",
+                        version);
+                return;
+            }
         }
         if (binding.descriptor() != null && binding.descriptor().startsWith(VALUE_REF_PREFIX)) {
             final String descriptor = resolveSidecarDescriptor(binding.descriptor(), resolvedValues);
@@ -959,8 +1045,33 @@ final class HostTableJarVerifier {
             return;
         }
         final String kind = binding.kind();
-        if (SIDECAR_KIND_LITERAL.equals(kind)
-                || SIDECAR_KIND_NON_HOST_DESCRIPTOR.equals(kind)
+        if (SIDECAR_KIND_LITERAL.equals(kind)) {
+            if (isMemberLikeKey(key) && !isBooleanLiteralValue(value)) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<forbidden literal binding for member key '"
+                                + key
+                                + "' (value='"
+                                + value
+                                + "'): declare kind='member' or kind='external_member' with reason>",
+                        version);
+            }
+            return;
+        }
+        if (SIDECAR_KIND_EXTERNAL_MEMBER.equals(kind)) {
+            if (binding.reason() == null || binding.reason().isBlank()) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<external_member binding requires non-blank 'reason'>",
+                        version);
+            }
+            return;
+        }
+        if (SIDECAR_KIND_NON_HOST_DESCRIPTOR.equals(kind)
                 || SIDECAR_KIND_PREFIX.equals(kind)
                 || SIDECAR_KIND_SYNTHETIC.equals(kind)) {
             return;
@@ -976,33 +1087,48 @@ final class HostTableJarVerifier {
             recordMissing(missingByKey, tableName, "values." + key, "<invalid sidecar kind '" + kind + "'>", version);
             return;
         }
-        final String owner =
-                resolveSidecarOwner(binding.owner(), resolvedValues, resolvedHostSymbols, catalogSymbols, version);
-        if (owner == null || owner.isBlank()) {
-            recordMissing(
-                    missingByKey,
-                    tableName,
-                    "values." + key,
-                    "<unresolved sidecar owner '" + binding.owner() + "'>",
-                    version);
+        if (binding.owners().isEmpty()) {
+            recordMissing(missingByKey, tableName, "values." + key, "<unresolved sidecar owner 'null'>", version);
             return;
         }
-        if (!inventory.classes().contains(owner)) {
-            recordMissing(missingByKey, tableName, "values." + key, owner, version);
-            return;
-        }
-        if (inventory.hasMemberInspection()) {
-            final String descriptor = resolveSidecarDescriptor(binding.descriptor(), resolvedValues);
-            verifyExplicitMember(
-                    tableName, key, owner, value, descriptor, binding.memberKind(), inventory, missingByKey, version);
+        final String descriptor = resolveSidecarDescriptor(binding.descriptor(), resolvedValues);
+        for (final String rawOwner : binding.owners()) {
+            final String owner =
+                    resolveSidecarOwner(rawOwner, resolvedValues, resolvedHostSymbols, catalogSymbols, version);
+            if (owner == null || owner.isBlank()) {
+                recordMissing(
+                        missingByKey,
+                        tableName,
+                        "values." + key,
+                        "<unresolved sidecar owner '" + rawOwner + "'>",
+                        version);
+                continue;
+            }
+            if (!inventory.classes().contains(owner)) {
+                recordMissing(missingByKey, tableName, "values." + key, owner, version);
+                continue;
+            }
+            if (inventory.hasMemberInspection()) {
+                verifyExplicitMember(
+                        tableName,
+                        key,
+                        owner,
+                        value,
+                        descriptor,
+                        binding.memberKind(),
+                        inventory,
+                        missingByKey,
+                        version);
+            }
         }
     }
 
     private static ResolvedSidecarBinding resolveSidecarBinding(final JsonNode spec, final String version) {
         String kind = textOrNull(spec.get("kind"));
-        String owner = textOrNull(spec.get("owner"));
+        List<String> owners = readSidecarOwners(spec);
         String memberKind = textOrNull(spec.get("memberKind"));
         String descriptor = textOrNull(spec.get("descriptor"));
+        String reason = textOrNull(spec.get("reason"));
 
         final JsonNode overrides = spec.get("overrides");
         if (overrides != null && overrides.isObject()) {
@@ -1014,16 +1140,16 @@ final class HostTableJarVerifier {
                 }
                 final JsonNode patch = entry.getValue();
                 if (patch == null || patch.isNull()) {
-                    return new ResolvedSidecarBinding(null, null, null, null, true);
+                    return new ResolvedSidecarBinding(null, List.of(), null, null, null, true);
                 }
                 if (patch.isTextual()) {
-                    owner = patch.asText();
+                    owners = List.of(patch.asText());
                 } else if (patch.isObject()) {
                     if (patch.has("kind")) {
                         kind = textOrNull(patch.get("kind"));
                     }
-                    if (patch.has("owner")) {
-                        owner = textOrNull(patch.get("owner"));
+                    if (patch.has("owner") || patch.has("owners")) {
+                        owners = readSidecarOwners(patch);
                     }
                     if (patch.has("memberKind")) {
                         memberKind = textOrNull(patch.get("memberKind"));
@@ -1031,13 +1157,33 @@ final class HostTableJarVerifier {
                     if (patch.has("descriptor")) {
                         descriptor = textOrNull(patch.get("descriptor"));
                     }
+                    if (patch.has("reason")) {
+                        reason = textOrNull(patch.get("reason"));
+                    }
                 }
             }
         }
-        if (kind == null && (owner != null || memberKind != null)) {
+        if (kind == null && (!owners.isEmpty() || memberKind != null)) {
             kind = SIDECAR_KIND_MEMBER;
         }
-        return new ResolvedSidecarBinding(kind, owner, memberKind, descriptor, false);
+        return new ResolvedSidecarBinding(kind, List.copyOf(owners), memberKind, descriptor, reason, false);
+    }
+
+    private static List<String> readSidecarOwners(final JsonNode node) {
+        final JsonNode ownersNode = node.get("owners");
+        if (ownersNode != null && ownersNode.isArray()) {
+            return readStringArray(ownersNode);
+        }
+        final String singleOwner = textOrNull(node.get("owner"));
+        return singleOwner != null ? List.of(singleOwner) : List.of();
+    }
+
+    private static boolean isMemberLikeKey(final String key) {
+        return key.endsWith("Method") || key.endsWith("Getter") || key.endsWith("Setter") || key.endsWith("Field");
+    }
+
+    private static boolean isBooleanLiteralValue(final String value) {
+        return "true".equals(value) || "false".equals(value);
     }
 
     private static String resolveSidecarOwner(
@@ -1357,7 +1503,7 @@ final class HostTableJarVerifier {
     }
 
     private record ResolvedSidecarBinding(
-            String kind, String owner, String memberKind, String descriptor, boolean skipped) {}
+            String kind, List<String> owners, String memberKind, String descriptor, String reason, boolean skipped) {}
 
     private record MissingKey(String tableName, String entryKey, String className) {}
 }
