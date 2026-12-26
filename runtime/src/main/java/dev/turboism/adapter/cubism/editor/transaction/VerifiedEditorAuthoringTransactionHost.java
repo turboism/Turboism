@@ -325,14 +325,26 @@ public final class VerifiedEditorAuthoringTransactionHost implements EditorAutho
     }
 
     /** A full native Undo window can lose only its oldest entry on a single append. */
+    @SuppressWarnings("ReferenceEquality")
     static boolean preservesHistory(
             final List<HistoryEntry> prior, final List<HistoryEntry> committed, final int retained) {
         if (committed.isEmpty() || retained < 0 || retained > prior.size()) return false;
         final int last = committed.size() - 1;
         final var appendedId = committed.get(last).entryId();
-        if (appendedId.isEmpty()
-                || prior.stream().anyMatch(entry -> entry.entryId().equals(appendedId))) return false;
-        if (last == retained) return prior.subList(0, retained).equals(committed.subList(0, last));
+        if (appendedId.isEmpty()) return false;
+        for (int index = 0; index < prior.size(); index++) {
+            if (prior.get(index).entryId().equals(appendedId)) return false;
+        }
+        if (last == retained) {
+            for (int index = 0; index < retained; index++) {
+                final HistoryEntry old = prior.get(index);
+                final HistoryEntry current = committed.get(index);
+                if (old != current && !old.equals(current)) {
+                    return false;
+                }
+            }
+            return true;
+        }
         if (retained != prior.size() || committed.size() != retained) return false;
         for (int index = 0; index < last; index++) {
             final HistoryEntry old = prior.get(index + 1);
@@ -343,7 +355,7 @@ public final class VerifiedEditorAuthoringTransactionHost implements EditorAutho
                     || old.significant() != current.significant()
                     || !old.action().equals(current.action())
                     || !old.transactionId().equals(current.transactionId())
-                    || !old.detail().equals(current.detail())) return false;
+                    || (old.detail() != current.detail() && !old.detail().equals(current.detail()))) return false;
         }
         return true;
     }
