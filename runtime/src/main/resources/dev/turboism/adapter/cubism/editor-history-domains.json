@@ -297,7 +297,7 @@
     "fallbackId": "texture-atlas",
     "defaultProperty": "atlasLayout",
     "summaryFields": [ {
-      "label": "name",
+      "valueToken": "DOMAIN_NAME",
       "alias": "cubism.editor-model.texture-atlas.name"
     } ]
   }, {
@@ -311,7 +311,7 @@
     "fallbackId": "model-image",
     "defaultProperty": "textureImage",
     "summaryFields": [ {
-      "label": "name",
+      "valueToken": "DOMAIN_NAME",
       "alias": "cubism.editor-model.model-image.name"
     } ]
   }, {
@@ -326,7 +326,7 @@
     "fallbackId": "raw-image-wrapper",
     "defaultProperty": "rawImage",
     "summaryFields": [ {
-      "label": "replaced",
+      "valueToken": "DOMAIN_REPLACED",
       "alias": "cubism.editor-model.layered-image-wrapper.replaced"
     } ]
   }, {
@@ -337,7 +337,7 @@
     "fallbackId": "layer-selector-map",
     "defaultProperty": "textureInput",
     "summaryFields": [ {
-      "label": "layerInputs",
+      "valueToken": "DOMAIN_LAYER_INPUTS",
       "alias": "cubism.editor-model.layer-selector-map.image-to-layer-input"
     } ]
   }, {
@@ -350,7 +350,7 @@
     "fallbackId": "model-image-input",
     "defaultProperty": "textureInput",
     "summaryFields": [ {
-      "label": "hasLayerInput",
+      "valueToken": "DOMAIN_HAS_LAYER_INPUT",
       "alias": "cubism.editor-model.model-image-filter-env.has-layer-input-data"
     } ]
   }, {

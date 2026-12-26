@@ -94,7 +94,7 @@ public final class NativeHistoryOperations {
             return Optional.empty();
         }
         if (resolved == CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT
-                && (!"MODEL_IMAGE_INPUT".equals(targetType) || detail.changes().size() != 2)) {
+                && !isValidTextureInputRebindLeaf(targetType, detail.changes())) {
             return Optional.empty();
         }
         return Optional.of(new Resolution(resolved, subjectOf(detail)));
@@ -171,6 +171,23 @@ public final class NativeHistoryOperations {
             return CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT;
         }
         return null;
+    }
+
+    /**
+     * Verifies that a leaf resolved to {@link CubismOperation#REBIND_ARTMESH_TEXTURE_INPUT} is
+     * either a single {@code SET textureInputBinding} projection on {@code MODEL_IMAGE_INPUT} or a
+     * single promoted remove+add pair on {@code MODEL_IMAGE_INPUT}.
+     */
+    private static boolean isValidTextureInputRebindLeaf(final String targetType, final List<HistoryChange> changes) {
+        if (!"MODEL_IMAGE_INPUT".equals(targetType)) {
+            return false;
+        }
+        if (changes.size() == 1) {
+            final HistoryChange single = changes.get(0);
+            return single.operation() == HistoryChange.Operation.SET
+                    && "textureInputBinding".equals(single.property().orElse(null));
+        }
+        return changes.size() == 2;
     }
 
     /**

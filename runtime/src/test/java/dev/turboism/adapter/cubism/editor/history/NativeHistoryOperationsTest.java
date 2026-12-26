@@ -861,6 +861,10 @@ class NativeHistoryOperationsTest {
                         addRemoveLeaf("MODEL_IMAGE_INPUT", "ImgOld2", HistoryChange.Operation.REMOVE),
                         addInput)));
 
+        // Single-change SET textureInputBinding on MODEL_IMAGE_INPUT also resolves directly
+        assertTyped(
+                "MODEL_IMAGE_INPUT", "ImgInput1", "textureInputBinding", CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT);
+
         // Cross-target texture updates combined with MODEL_IMAGE_INPUT ADD stay generic
         assertEquals(
                 new NativeHistoryOperations.Resolution(CubismOperation.EXECUTE_EDITOR_COMMAND, Optional.empty()),
