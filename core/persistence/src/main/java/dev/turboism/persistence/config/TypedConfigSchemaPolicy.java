@@ -110,7 +110,7 @@ public final class TypedConfigSchemaPolicy {
         // immutableDefault preserves the ConfigKey<T> value type.
         @SuppressWarnings("unchecked")
         final T defaultValue = (T) TypedConfigCodecSupport.immutableDefault(key);
-        return new ConfigKey<>(key.configId(), key.name(), defaultValue, key.codec());
+        return new ConfigKey<>(key.configId(), key.name(), defaultValue, key.codec(), key.portable());
     }
 
     private static boolean validIdentifier(final String value) {
