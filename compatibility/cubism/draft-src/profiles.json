@@ -45,6 +45,7 @@
   "ow-userdata",
   "ow-motion",
   "ow-hitarea",
+  "shape-copy-paste",
   "core-model-read",
   "file-chooser-history"
  ],
@@ -81,7 +82,8 @@
     "cubism-${version}-ow-hitarea",
     "cubism-${version}-ow-motion",
     "cubism-${version}-ow-userdata",
-    "cubism-${version}-ow-model-settings"
+    "cubism-${version}-ow-model-settings",
+    "cubism-${version}-shape-copy-paste"
    ]
   },
   "5.3.02": {
@@ -117,7 +119,8 @@
     "cubism-${version}-ow-hitarea",
     "cubism-${version}-ow-motion",
     "cubism-${version}-ow-userdata",
-    "cubism-${version}-ow-model-settings"
+    "cubism-${version}-ow-model-settings",
+    "cubism-${version}-shape-copy-paste"
    ]
   },
   "5.3.03": {
@@ -153,7 +156,8 @@
     "cubism-${version}-ow-hitarea",
     "cubism-${version}-ow-motion",
     "cubism-${version}-ow-userdata",
-    "cubism-${version}-ow-model-settings"
+    "cubism-${version}-ow-model-settings",
+    "cubism-${version}-shape-copy-paste"
    ]
   }
  }
