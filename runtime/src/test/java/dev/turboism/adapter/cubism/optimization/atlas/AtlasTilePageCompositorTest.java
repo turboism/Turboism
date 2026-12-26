@@ -428,6 +428,86 @@ final class AtlasTilePageCompositorTest {
     }
 
     @Test
+    void serialShortCircuitSkipsWavePlannerAndMatchesParallelParity() throws Exception {
+        final Random rng = new Random(0x5E21_A101L);
+        final CompositorHostEnv env = CompositorHostEnv.create();
+        final List<TileSpec> tiles = new ArrayList<>();
+        for (int i = 0; i < 12; i++) {
+            final BufferedImage src = createPatternImage(rng, 48, 48);
+            tiles.add(new TileSpec("tile-" + i, src, AffineTransform.getTranslateInstance((i % 4) * 56, (i / 4) * 56)));
+        }
+
+        // Parallel baseline invokes wave planner.
+        final List<TileSpec> parCopies = new ArrayList<>(tiles.size());
+        for (final TileSpec t : tiles) {
+            parCopies.add(new TileSpec(t.name, copyImage(t.src), new AffineTransform(t.transform)));
+        }
+        final Object parAtlas = env.newAtlas("par-baseline", 256, 256, parCopies);
+        final long beforePar = DisjointTileWavePlanner.planWavesInvocations();
+        final Object parBaked =
+                AtlasTilePageCompositor.bakeAtlasWritableImage(env.atlasClass, parAtlas, true, null, true);
+        assertNotNull(parBaked);
+        assertEquals(
+                beforePar + 1,
+                DisjointTileWavePlanner.planWavesInvocations(),
+                "Parallel bake with >= 2 tiles must invoke DisjointTileWavePlanner.planWaves");
+        final byte[] expectedHash = sha256(env.getWritableBufferedImage(parBaked));
+
+        // 1) allowParallelTiles == false skips wave planner completely and matches bit-for-bit.
+        final List<TileSpec> serialFlagCopies = new ArrayList<>(tiles.size());
+        for (final TileSpec t : tiles) {
+            serialFlagCopies.add(new TileSpec(t.name, copyImage(t.src), new AffineTransform(t.transform)));
+        }
+        final Object serialFlagAtlas = env.newAtlas("serial-flag-skip", 256, 256, serialFlagCopies);
+        final long beforeSerialFlag = DisjointTileWavePlanner.planWavesInvocations();
+        final Object serialFlagBaked =
+                AtlasTilePageCompositor.bakeAtlasWritableImage(env.atlasClass, serialFlagAtlas, true, null, false);
+        assertNotNull(serialFlagBaked);
+        assertEquals(
+                beforeSerialFlag,
+                DisjointTileWavePlanner.planWavesInvocations(),
+                "allowParallelTiles=false must skip DisjointTileWavePlanner.planWaves");
+        assertArrayEquals(expectedHash, sha256(env.getWritableBufferedImage(serialFlagBaked)));
+
+        // 2) Inside multi-page worker skips wave planner completely even when allowParallelTiles == true.
+        final List<TileSpec> multiCopies = new ArrayList<>(tiles.size());
+        for (final TileSpec t : tiles) {
+            multiCopies.add(new TileSpec(t.name, copyImage(t.src), new AffineTransform(t.transform)));
+        }
+        final Object multiAtlas = env.newAtlas("multi-worker-skip", 256, 256, multiCopies);
+        final long beforeMulti = DisjointTileWavePlanner.planWavesInvocations();
+        final Object multiBaked;
+        AtlasTilePageCompositor.enterMultiPageWorker();
+        try {
+            multiBaked = AtlasTilePageCompositor.bakeAtlasWritableImage(env.atlasClass, multiAtlas, true, null, true);
+        } finally {
+            AtlasTilePageCompositor.exitMultiPageWorker();
+        }
+        assertNotNull(multiBaked);
+        assertEquals(
+                beforeMulti,
+                DisjointTileWavePlanner.planWavesInvocations(),
+                "inMultiPageWorker() must skip DisjointTileWavePlanner.planWaves");
+        assertArrayEquals(expectedHash, sha256(env.getWritableBufferedImage(multiBaked)));
+
+        // 3) Fewer than MIN_PARALLEL_WAVE_TILES (1 tile) skips wave planner completely.
+        final Object singleTileAtlas = env.newAtlas(
+                "single-tile-skip",
+                128,
+                128,
+                List.of(new TileSpec(
+                        "only-tile", createPatternImage(rng, 32, 32), AffineTransform.getTranslateInstance(8, 8))));
+        final long beforeSingleTile = DisjointTileWavePlanner.planWavesInvocations();
+        final Object singleTileBaked =
+                AtlasTilePageCompositor.bakeAtlasWritableImage(env.atlasClass, singleTileAtlas, true, null, true);
+        assertNotNull(singleTileBaked);
+        assertEquals(
+                beforeSingleTile,
+                DisjointTileWavePlanner.planWavesInvocations(),
+                "Single-tile page (< MIN_PARALLEL_WAVE_TILES) must skip DisjointTileWavePlanner.planWaves");
+    }
+
+    @Test
     void prewarmCacheDeduplicatesSharedModelImageAndResourceAcrossPages() throws Exception {
         final CompositorHostEnv env = CompositorHostEnv.create();
         final BufferedImage sharedSrc = new BufferedImage(32, 32, BufferedImage.TYPE_INT_ARGB);

@@ -165,7 +165,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                 }
             }
             if (!Float.isFinite(effective)) throw new IllegalArgumentException("Deformer opacity must be finite.");
-            final boolean legacy = broker == null;
+            final boolean legacy = broker == null && registrations.hasRegistrations();
             final boolean hasOn = observed(broker, DeformerOpacityEvent.On.class);
             final boolean hasAfter = observed(broker, DeformerOpacityEvent.After.class);
             final float oldValue = legacy || hasOn ? deformer.getOpacity() : 0.0F;
@@ -251,7 +251,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                         }
                 }
             }
-            final boolean legacy = broker == null;
+            final boolean legacy = broker == null && registrations.hasRegistrations();
             final boolean hasOn = observed(broker, DeformerVisibilityEvent.On.class);
             final boolean hasAfter = observed(broker, DeformerVisibilityEvent.After.class);
             final boolean oldValue = legacy || hasOn ? deformer.visible() : false;
@@ -337,7 +337,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                         }
                 }
             }
-            final boolean legacy = broker == null;
+            final boolean legacy = broker == null && registrations.hasRegistrations();
             final boolean hasOn = observed(broker, DeformerLockEvent.On.class);
             final boolean hasAfter = observed(broker, DeformerLockEvent.After.class);
             final boolean oldValue = legacy || hasOn ? deformer.locked() : false;
@@ -428,7 +428,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                         }
                 }
             }
-            final boolean legacy = broker == null;
+            final boolean legacy = broker == null && registrations.hasRegistrations();
             final boolean hasOn = observed(broker, WarpDeformerGridEvent.On.class);
             final boolean hasAfter = observed(broker, WarpDeformerGridEvent.After.class);
             final WarpGrid oldValue = legacy || hasOn ? deformer.grid() : null;
@@ -522,7 +522,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
             }
             if (!Float.isFinite(effective))
                 throw new IllegalArgumentException("Rotation Deformer base angle must be finite.");
-            final boolean legacy = broker == null;
+            final boolean legacy = broker == null && registrations.hasRegistrations();
             final boolean hasOn = observed(broker, RotationDeformerBaseAngleEvent.On.class);
             final boolean hasAfter = observed(broker, RotationDeformerBaseAngleEvent.After.class);
             final float oldValue = legacy || hasOn ? deformer.baseAngle() : 0.0F;
@@ -619,7 +619,7 @@ public final class DeformerLifecycleCoordinator implements AutoCloseable {
                         }
                 }
             }
-            final boolean legacy = broker == null;
+            final boolean legacy = broker == null && registrations.hasRegistrations();
             final boolean hasOn = observed(broker, RotationDeformerFormEvent.On.class);
             final boolean hasAfter = observed(broker, RotationDeformerFormEvent.After.class);
             final RotationDeformerForm oldValue = legacy || hasOn ? deformer.form() : null;

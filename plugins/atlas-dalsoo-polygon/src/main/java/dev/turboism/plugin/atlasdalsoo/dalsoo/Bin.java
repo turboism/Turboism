@@ -35,6 +35,8 @@ final class Bin {
     private final Map<Integer, double[][]> perPolyTrigos = new HashMap<>();
     private final List<List<PackedPoly>> grid;
     private final StrictRingIndex candidateIndex = new StrictRingIndex();
+    private StrictRingIndex[] rotationIndexes = new StrictRingIndex[0];
+    private double[][] rotationCentroids = new double[0][];
     private int queryStamp;
     private Convex cntConvex;
 
@@ -316,6 +318,8 @@ final class Bin {
         final double[][][] rotatedOutpolys = new double[rotCount][][];
         final double[][][] rotatedInpolys = new double[rotCount][][];
         final double[][] rotatedBbs = new double[rotCount][];
+        final double[][] rotatedOutCentroids = ensureRotationCentroids(rotCount);
+        final StrictRingIndex[] rotIndexes = ensureRotationIndexes(rotCount);
         // Scratch is local to this search; reusing it cannot mutate a saved hull or placed polygon.
         final double[][] candidate = new double[stp.outpts.length][2];
         final double[][] transRotInpoly = new double[stp.inpts.length][2];
@@ -326,6 +330,10 @@ final class Bin {
             final double[][] rotatedOutpoly = Geom.rotate(stp.outpts, trigos[i]);
             final double[][] rotatedInpoly = Geom.rotate(stp.inpts, trigos[i]);
             final double[] rotatedBb = Geom.boundingBox(rotatedOutpoly);
+            final double[] rotatedOutCentroid = rotatedOutCentroids[i];
+            Geom.centroidInto(rotatedOutpoly, rotatedOutCentroid);
+            final StrictRingIndex rotIndex = rotIndexes[i];
+            rotIndex.reset(rotatedOutpoly);
             rotatedOutpolys[i] = rotatedOutpoly;
             rotatedInpolys[i] = rotatedInpoly;
             rotatedBbs[i] = rotatedBb;
@@ -338,14 +346,14 @@ final class Bin {
                     if (!insideBin(rotatedBb, tx, ty)) {
                         continue;
                     }
-                    translateInto(tx, ty, rotatedOutpoly, candidate);
                     scratchCandidateBb[0] = rotatedBb[0] + tx;
                     scratchCandidateBb[1] = rotatedBb[1] + ty;
                     scratchCandidateBb[2] = rotatedBb[2] + tx;
                     scratchCandidateBb[3] = rotatedBb[3] + ty;
-                    if (isFeasible(candidate, scratchCandidateBb)) {
+                    if (isFeasibleTranslated(
+                            rotatedOutpoly, rotatedOutCentroid, rotIndex, tx, ty, candidate, scratchCandidateBb)) {
                         translateInto(tx, ty, rotatedInpoly, transRotInpoly);
-                        final double area = scoreIntoTrial(transRotInpoly, candidate);
+                        final double area = scoreIntoTrial(transRotInpoly, rotatedOutpoly, tx, ty);
                         if (minArea > area) {
                             minArea = area;
                             minRotid = i;
@@ -373,6 +381,8 @@ final class Bin {
                     final double[][] rotatedOutpoly = rotatedOutpolys[i];
                     final double[][] rotatedInpoly = rotatedInpolys[i];
                     final double[] bb = rotatedBbs[i];
+                    final double[] rotatedOutCentroid = rotatedOutCentroids[i];
+                    final StrictRingIndex rotIndex = rotIndexes[i];
                     // Iterate the same y-major Cartesian product without retaining
                     // (2 * placed + 1)^2 small coordinate arrays per rotation.
                     for (final double y : axes.ys) {
@@ -383,14 +393,20 @@ final class Bin {
                             if (!insideBin(bb, tx, ty)) {
                                 continue;
                             }
-                            translateInto(tx, ty, rotatedOutpoly, candidate);
                             scratchCandidateBb[0] = bb[0] + tx;
                             scratchCandidateBb[1] = bb[1] + ty;
                             scratchCandidateBb[2] = bb[2] + tx;
                             scratchCandidateBb[3] = bb[3] + ty;
-                            if (isFeasible(candidate, scratchCandidateBb)) {
+                            if (isFeasibleTranslated(
+                                    rotatedOutpoly,
+                                    rotatedOutCentroid,
+                                    rotIndex,
+                                    tx,
+                                    ty,
+                                    candidate,
+                                    scratchCandidateBb)) {
                                 translateInto(tx, ty, rotatedInpoly, transRotInpoly);
-                                final double area = scoreIntoTrial(transRotInpoly, candidate);
+                                final double area = scoreIntoTrial(transRotInpoly, rotatedOutpoly, tx, ty);
                                 if (minArea > area) {
                                     minArea = area;
                                     minRotid = i;
@@ -467,7 +483,8 @@ final class Bin {
     }
 
     /** Scores a feasible placement into {@link #trialConvex}: container-hull growth times distance preference. */
-    private double scoreIntoTrial(final double[][] transRotInpoly, final double[][] transRotOutpoly) {
+    private double scoreIntoTrial(
+            final double[][] transRotInpoly, final double[][] rotatedOutpoly, final double tx, final double ty) {
         if (cntConvex == null) {
             trialConvex.resetFrom(transRotInpoly);
         } else {
@@ -477,8 +494,96 @@ final class Bin {
             }
         }
         final double conarea = AREA_SC * trialConvex.area();
-        Geom.centroidInto(transRotOutpoly, scratchCenter);
+        Geom.centroidTranslatedInto(rotatedOutpoly, tx, ty, scratchCenter);
         return conarea * (preferX * Math.abs(scratchCenter[0]) + (1 - preferX) * Math.abs(scratchCenter[1]));
+    }
+
+    private StrictRingIndex[] ensureRotationIndexes(final int rotCount) {
+        if (rotationIndexes.length < rotCount) {
+            final int prev = rotationIndexes.length;
+            rotationIndexes = Arrays.copyOf(rotationIndexes, rotCount);
+            for (int i = prev; i < rotCount; i++) {
+                rotationIndexes[i] = new StrictRingIndex();
+            }
+        }
+        return rotationIndexes;
+    }
+
+    private double[][] ensureRotationCentroids(final int rotCount) {
+        if (rotationCentroids.length < rotCount) {
+            final int prev = rotationCentroids.length;
+            rotationCentroids = Arrays.copyOf(rotationCentroids, rotCount);
+            for (int i = prev; i < rotCount; i++) {
+                rotationCentroids[i] = new double[2];
+            }
+        }
+        return rotationCentroids;
+    }
+
+    /**
+     * Feasibility for pure-translation trials of a pre-rotated ring: filters by
+     * spatial grid and placed bounding boxes before materializing translated
+     * vertices, and reuses the rotation's prepared {@link StrictRingIndex}.
+     */
+    private boolean isFeasibleTranslated(
+            final double[][] rotatedOutpoly,
+            final double[] rotatedOutCentroid,
+            final StrictRingIndex rotIndex,
+            final double tx,
+            final double ty,
+            final double[][] candidate,
+            final double[] bb) {
+        if (bb[0] < -Geom.PRECISION
+                || bb[2] > binWidth + Geom.PRECISION
+                || bb[1] < -Geom.PRECISION
+                || bb[3] > binHeight + Geom.PRECISION) {
+            return false;
+        }
+        scratchCenter[0] = rotatedOutCentroid[0] + tx;
+        scratchCenter[1] = rotatedOutCentroid[1] + ty;
+        boolean translated = false;
+        final int stamp = ++queryStamp;
+        final int x0 = cellX(bb[0]);
+        final int x1 = cellX(bb[2]);
+        final int y0 = cellY(bb[1]);
+        final int y1 = cellY(bb[3]);
+        for (int cy = y0; cy <= y1; cy++) {
+            for (int cx = x0; cx <= x1; cx++) {
+                final List<PackedPoly> cell = grid.get(cy * gridW + cx);
+                if (cell == null) {
+                    continue;
+                }
+                for (final PackedPoly fixed : cell) {
+                    if (fixed.lastQuery == stamp) {
+                        continue;
+                    }
+                    fixed.lastQuery = stamp;
+                    final double[] fixedBb = fixed.outBb;
+                    if (bb[0] > fixedBb[2] || fixedBb[0] > bb[2] || bb[1] > fixedBb[3] || fixedBb[1] > bb[3]) {
+                        continue;
+                    }
+                    if (!translated) {
+                        translateInto(tx, ty, rotatedOutpoly, candidate);
+                        rotIndex.setTranslation(tx, ty);
+                        translated = true;
+                    }
+                    if (rotatedOutpoly.length < 16 && fixed.outpts.length < 16
+                            ? Geom.overlapStrict(candidate, bb, scratchCenter, fixed.outpts, fixedBb, fixed.outCentroid)
+                            : Geom.overlapStrict(
+                                    candidate,
+                                    bb,
+                                    scratchCenter,
+                                    rotIndex,
+                                    fixed.outpts,
+                                    fixedBb,
+                                    fixed.outCentroid,
+                                    fixed.outIndex)) {
+                        return false;
+                    }
+                }
+            }
+        }
+        return true;
     }
 
     /**

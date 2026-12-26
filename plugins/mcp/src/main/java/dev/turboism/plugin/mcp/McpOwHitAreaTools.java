@@ -1,6 +1,8 @@
 package dev.turboism.plugin.mcp;
 
 import static dev.turboism.plugin.mcp.McpSchemas.*;
+import static dev.turboism.plugin.mcp.McpToolArgParsers.optionalTrimmedText;
+import static dev.turboism.plugin.mcp.McpToolArgParsers.requiredTrimmedText;
 import static dev.turboism.plugin.mcp.McpWriteResults.envelope;
 
 import dev.turboism.sdk.cubism.CubismFacade;
@@ -75,7 +77,7 @@ final class McpOwHitAreaTools {
     }
 
     private Map<String, Object> dispatch(final Map<String, Object> args) {
-        final String action = requiredText(args, ARG_ACTION);
+        final String action = requiredTrimmedText(args, ARG_ACTION, MAX_NAME_LENGTH);
         try {
             return switch (action) {
                 case ACTION_LIST -> {
@@ -84,7 +86,7 @@ final class McpOwHitAreaTools {
                     yield envelope(listPayload(action, items));
                 }
                 case ACTION_GET -> {
-                    final String idOrName = requiredText(args, ARG_ID_OR_NAME);
+                    final String idOrName = requiredTrimmedText(args, ARG_ID_OR_NAME, MAX_NAME_LENGTH);
                     final HitAreaSnapshot item = execution.ui(() -> service().hitArea(idOrName));
                     yield envelope(singlePayload(action, item));
                 }
@@ -98,26 +100,26 @@ final class McpOwHitAreaTools {
                     yield envelope(out);
                 }
                 case ACTION_CREATE -> {
-                    final String drawableId = requiredText(args, ARG_DRAWABLE_ID);
-                    final String name = optionalText(args, ARG_NAME);
+                    final String drawableId = requiredTrimmedText(args, ARG_DRAWABLE_ID, MAX_NAME_LENGTH);
+                    final String name = optionalTrimmedText(args, ARG_NAME, MAX_NAME_LENGTH);
                     final HitAreaSnapshot created = execution.ui(() -> service().createHitArea(drawableId, name));
                     yield envelope(singlePayload(action, created));
                 }
                 case ACTION_RENAME -> {
-                    final String idOrName = requiredText(args, ARG_ID_OR_NAME);
-                    final String newName = requiredText(args, ARG_NEW_NAME);
+                    final String idOrName = requiredTrimmedText(args, ARG_ID_OR_NAME, MAX_NAME_LENGTH);
+                    final String newName = requiredTrimmedText(args, ARG_NEW_NAME, MAX_NAME_LENGTH);
                     final HitAreaSnapshot renamed = execution.ui(() -> service().renameHitArea(idOrName, newName));
                     yield envelope(singlePayload(action, renamed));
                 }
                 case ACTION_BIND_DRAWABLE -> {
-                    final String idOrName = requiredText(args, ARG_ID_OR_NAME);
-                    final String newDrawableId = requiredText(args, ARG_NEW_DRAWABLE_ID);
+                    final String idOrName = requiredTrimmedText(args, ARG_ID_OR_NAME, MAX_NAME_LENGTH);
+                    final String newDrawableId = requiredTrimmedText(args, ARG_NEW_DRAWABLE_ID, MAX_NAME_LENGTH);
                     final HitAreaSnapshot rebound =
                             execution.ui(() -> service().bindHitAreaDrawable(idOrName, newDrawableId));
                     yield envelope(singlePayload(action, rebound));
                 }
                 case ACTION_DELETE -> {
-                    final String idOrName = requiredText(args, ARG_ID_OR_NAME);
+                    final String idOrName = requiredTrimmedText(args, ARG_ID_OR_NAME, MAX_NAME_LENGTH);
                     final List<HitAreaSnapshot> remaining =
                             execution.ui(() -> service().deleteHitArea(idOrName));
                     yield envelope(listPayload(action, remaining));
@@ -152,32 +154,6 @@ final class McpOwHitAreaTools {
         out.put("name", item.name());
         out.put("drawableId", item.drawableId());
         return out;
-    }
-
-    private static String requiredText(final Map<String, Object> args, final String key) {
-        final String value = optionalText(args, key);
-        if (value == null) {
-            throw new IllegalArgumentException(key + " is required");
-        }
-        return value;
-    }
-
-    private static String optionalText(final Map<String, Object> args, final String key) {
-        final Object raw = args.get(key);
-        if (raw == null) {
-            return null;
-        }
-        if (!(raw instanceof String text)) {
-            throw new IllegalArgumentException(key + " must be a string");
-        }
-        final String trimmed = text.trim();
-        if (trimmed.isEmpty()) {
-            return null;
-        }
-        if (trimmed.length() > MAX_NAME_LENGTH) {
-            throw new IllegalArgumentException(key + " exceeds maximum length " + MAX_NAME_LENGTH);
-        }
-        return trimmed;
     }
 
     private static Map<String, Object> inputSchema() {
