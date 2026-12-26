@@ -29,8 +29,8 @@ import java.util.function.UnaryOperator;
  *     {@code narrowedChecker}
  * @param contextUnavailableOverride maps a zero-argument {@code PluginContext} accessor name to
  *     its fail-closed {@code unavailable()} sentinel when denied, or {@code null} when permitted
- * @param eventBusNarrower wraps the plugin's {@link EventBus} with narrowed subscription and
- *     delivery filtering without mutating the parent plugin's broker permissions
+ * @param eventBusNarrower narrows the {@link EventBus} returned by {@code PluginContext.eventBus()}
+ *     without mutating the parent plugin's broker permissions
  */
 public record BoundaryNarrowingPolicy(
         List<PluginPermission> filteredPermissions,
@@ -49,7 +49,7 @@ public record BoundaryNarrowingPolicy(
      * @param narrowedServiceGates per-interface service-gate tables; must not be null
      * @param contextUnavailableOverride direct context-accessor unavailable override; must not be
      *     null
-     * @param eventBusNarrower wrapper narrowing {@link EventBus} instances; must not be null
+     * @param eventBusNarrower event bus narrowing operator; must not be null
      */
     public BoundaryNarrowingPolicy {
         filteredPermissions = List.copyOf(Objects.requireNonNull(filteredPermissions, "filteredPermissions"));
@@ -61,7 +61,7 @@ public record BoundaryNarrowingPolicy(
     }
 
     /**
-     * Creates a narrowing policy without an {@link EventBus} wrapper.
+     * Creates a narrowing policy without custom {@link EventBus} narrowing.
      *
      * @param filteredPermissions effective permission list; must not be null
      * @param servicePermitted service visibility predicate; must not be null
@@ -118,13 +118,13 @@ public record BoundaryNarrowingPolicy(
     }
 
     /**
-     * Narrows the given {@link EventBus} according to this policy, or returns {@code null} when
-     * {@code delegate} is {@code null}.
+     * Narrows the host {@link EventBus} returned by {@code PluginContext.eventBus()}, or returns
+     * {@code null} when {@code eventBus} is {@code null}.
      *
-     * @param delegate the underlying event bus, or {@code null}
+     * @param eventBus the host event bus
      * @return the narrowed event bus, or {@code null}
      */
-    public EventBus narrowEventBus(final EventBus delegate) {
-        return delegate == null ? null : eventBusNarrower.apply(delegate);
+    public EventBus narrowEventBus(final EventBus eventBus) {
+        return eventBus == null ? null : eventBusNarrower.apply(eventBus);
     }
 }

@@ -2,12 +2,16 @@ package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.ArrayList;
 import java.util.List;
 import org.objectweb.asm.*;
 
 /** Three reviewed fresh-edge sites; runtime equality guard preserves unknown edge semantics. */
 final class FreshTriangulationEdgePatcher implements Opcodes {
+
+    private static final String CONTRACT_ID = "triangulation-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final String P = "com/live2d/graphics3d/editableMesh/triangulation/";
     private static final String INIT = P + OptimizationHostNames.INIT + P + "TriPoint;L" + P + "TriPoint;)V";
     private static final String LIST = "java/util/ArrayList";

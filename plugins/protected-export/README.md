@@ -7,9 +7,9 @@ status: preview
 delivery: store-candidate
 category: workflow
 tags: export, protected, candidate
-turboismApi: "[0.70.0,)"
+turboismApi: "[0.70.20,)"
 requiresCubism: true
-interface: none
+interface: swing
 ---
 
 # Protected Export
@@ -25,7 +25,7 @@ Runs a protected runtime-model export on a task-owned copy of the active model: 
 | Category | `workflow` |
 | Tags | export, protected, candidate |
 | Requires Cubism | Yes |
-| Interface | `none` |
+| Interface | `swing` |
 | License | Project License |
 
 ## What it does
@@ -40,10 +40,10 @@ Runs a protected runtime-model export on a task-owned copy of the active model: 
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.70.0,)`.
+- **SDK API range:** `[0.70.20,)`.
 - **Cubism:** Requires Cubism. Admissions are recorded per exact reviewed Editor version (`5.1.00`–`5.3.04` at this time); unsupported or unreviewed hosts fail closed during preflight.
 - **Models:** Only eligible models are admitted. Models with unsupported families, non-stored keyforms, degenerate geometry, or missing pairs are vetoed with a blocker reason instead of partially exported.
-- **Interface mode:** `none` — the plugin drives the export through framework actions and reports through notifications and logs.
+- **Interface mode:** `swing` — the plugin drives the export through framework actions, provides an event-driven Swing export preflight window, and reports through dialogs, notifications, and logs.
 
 <!-- compatibility:begin -->
 **Cubism Editor version support (generated):** all reviewed versions (5.0.00–5.0.06, 5.1.00–5.1.03, 5.2.00–5.2.03, 5.3.00–5.3.05; 21 exact versions).

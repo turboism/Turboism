@@ -175,6 +175,20 @@ public final class RedundantStateElisionTransformer implements ClassFileTransfor
             final int[] sites = {0};
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                final int version,
+                                final int access,
+                                final String className,
+                                final String signature,
+                                final String superName,
+                                final String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, className, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 final int access,
@@ -188,14 +202,14 @@ public final class RedundantStateElisionTransformer implements ClassFileTransfor
                             final Integer site = RedundantStateElisionTarget.SITES.get(method + descriptor);
                             if (site != null) {
                                 sites[0]++;
-                                return new Consult(original, site, locals.get(method + descriptor));
+                                return new Consult(original, classVersion, site, locals.get(method + descriptor));
                             }
                             if ((access & Opcodes.ACC_STATIC) == 0 && RedundantStateElisionTarget.invalidates(method)) {
                                 final int invalidatorSite =
                                         RedundantStateElisionTarget.INVALIDATOR_BASE + invalidatorNames.size();
                                 invalidatorNames.put(invalidatorSite, method);
                                 sites[0]++;
-                                return new Notify(original, invalidatorSite);
+                                return new Notify(original, classVersion, invalidatorSite);
                             }
                             return original;
                         }
@@ -217,14 +231,16 @@ public final class RedundantStateElisionTransformer implements ClassFileTransfor
 
     /** Tracked-setter observer: entry consult with early return, body wrapped catch-all. */
     private static final class Consult extends MethodVisitor {
+        private final int classVersion;
         private final int site;
         private final int base;
         private final int arity;
         private final List<Handler> originalHandlers = new ArrayList<>();
         private final Label bodyStart = new Label(), bodyEnd = new Label(), exceptionalExit = new Label();
 
-        Consult(final MethodVisitor visitor, final int site, final int base) {
+        Consult(final MethodVisitor visitor, final int classVersion, final int site, final int base) {
             super(Opcodes.ASM9, visitor);
+            this.classVersion = classVersion;
             this.site = site;
             this.base = base;
             this.arity = RedundantStateElisionTarget.SITE_ARITY[site];
@@ -242,7 +258,8 @@ public final class RedundantStateElisionTransformer implements ClassFileTransfor
             final Label discard = new Label(), done = new Label();
             super.visitTryCatchBlock(start, end, failure, "java/lang/Throwable");
             super.visitLabel(start);
-            SlotBridgeEmitter.emitMethodHandleConsult(this, RedundantStateElisionBridge.CONSULT_PROPERTY, discard);
+            SlotBridgeEmitter.emitMethodHandleConsult(
+                    this, classVersion, RedundantStateElisionBridge.CONSULT_PROPERTY, discard);
             super.visitVarInsn(Opcodes.ALOAD, 0);
             pushInt(site);
             for (int i = 0; i < 4; i++) {
@@ -291,7 +308,8 @@ public final class RedundantStateElisionTransformer implements ClassFileTransfor
             final Label discard = new Label(), done = new Label();
             super.visitTryCatchBlock(start, end, failure, "java/lang/Throwable");
             super.visitLabel(start);
-            SlotBridgeEmitter.emitMethodHandleConsult(this, RedundantStateElisionBridge.EXCEPTION_PROPERTY, discard);
+            SlotBridgeEmitter.emitMethodHandleConsult(
+                    this, classVersion, RedundantStateElisionBridge.EXCEPTION_PROPERTY, discard);
             super.visitVarInsn(Opcodes.ALOAD, 0);
             super.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL,
@@ -324,10 +342,12 @@ public final class RedundantStateElisionTransformer implements ClassFileTransfor
      * safe rather than tracking stale state.
      */
     private static final class Notify extends MethodVisitor {
+        private final int classVersion;
         private final int site;
 
-        Notify(final MethodVisitor visitor, final int site) {
+        Notify(final MethodVisitor visitor, final int classVersion, final int site) {
             super(Opcodes.ASM9, visitor);
+            this.classVersion = classVersion;
             this.site = site;
         }
 
@@ -338,7 +358,8 @@ public final class RedundantStateElisionTransformer implements ClassFileTransfor
             final Label discard = new Label(), done = new Label();
             super.visitTryCatchBlock(start, end, failure, "java/lang/Throwable");
             super.visitLabel(start);
-            SlotBridgeEmitter.emitMethodHandleConsult(this, RedundantStateElisionBridge.INVALIDATE_PROPERTY, discard);
+            SlotBridgeEmitter.emitMethodHandleConsult(
+                    this, classVersion, RedundantStateElisionBridge.INVALIDATE_PROPERTY, discard);
             super.visitVarInsn(Opcodes.ALOAD, 0);
             pushInt(site);
             super.visitMethodInsn(
@@ -364,7 +385,8 @@ public final class RedundantStateElisionTransformer implements ClassFileTransfor
             final Label discard = new Label(), done = new Label();
             super.visitTryCatchBlock(start, end, failure, "java/lang/Throwable");
             super.visitLabel(start);
-            SlotBridgeEmitter.emitMethodHandleConsult(this, RedundantStateElisionBridge.EXCEPTION_PROPERTY, discard);
+            SlotBridgeEmitter.emitMethodHandleConsult(
+                    this, classVersion, RedundantStateElisionBridge.EXCEPTION_PROPERTY, discard);
             super.visitVarInsn(Opcodes.ALOAD, 0);
             super.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL,

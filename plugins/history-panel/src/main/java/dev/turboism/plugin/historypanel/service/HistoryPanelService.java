@@ -29,7 +29,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -71,8 +70,7 @@ public final class HistoryPanelService {
     private static final String WARP_DEFORMER_TYPE = "WARP_DEFORMER";
     private static final String ROTATION_DEFORMER_TYPE = "ROTATION_DEFORMER";
     private static final int MAX_GROUP_TRAVERSAL_DEPTH = 8;
-    private static final Set<String> GENERIC_SWING_DOMAINS =
-            Set.of("SWING.UNKNOWN", "SWING.COMPOUND", "SWING.MANAGER", "SWING.BRIDGE");
+    private static final int MAX_VALUE_TOKEN_DEPTH = 4;
 
     private final PluginLocalization localization;
     private final HistoryRelationLabelFormatter relationLabelFormatter;
@@ -300,16 +298,16 @@ public final class HistoryPanelService {
     }
 
     private String subEditorHeader(final HistorySnapshot sub) {
-        String commonDomain = null;
+        HistoryVocabulary.SubEditorDomainEntry commonDomain = null;
         for (final HistoryEntry entry : sub.entries()) {
-            final Optional<String> entryDomain = resolveSubEditorDomain(entry);
+            final Optional<HistoryVocabulary.SubEditorDomainEntry> entryDomain = resolveSubEditorDomain(entry);
             if (entryDomain.isEmpty()) {
                 return localization.format(
                         "history.panel.sub-editor.header", sub.entries().size());
             }
             if (commonDomain == null) {
                 commonDomain = entryDomain.orElseThrow();
-            } else if (!commonDomain.equals(entryDomain.orElseThrow())) {
+            } else if (!commonDomain.domain().equals(entryDomain.orElseThrow().domain())) {
                 return localization.format(
                         "history.panel.sub-editor.header", sub.entries().size());
             }
@@ -318,72 +316,37 @@ public final class HistoryPanelService {
             return localization.format(
                     "history.panel.sub-editor.header", sub.entries().size());
         }
-        final Optional<HistoryVocabulary.TargetEntry> targetEntry = VOCABULARY.target(commonDomain);
-        if (targetEntry.isEmpty()) {
-            return localization.format(
-                    "history.panel.sub-editor.header", sub.entries().size());
-        }
-        final String domainName = localization.text(targetEntry.orElseThrow().i18nKey());
+        final String domainName = localization.text(commonDomain.i18nKey());
         return localization.format(
                 "history.panel.sub-editor.domain-header",
                 domainName,
                 sub.entries().size());
     }
 
-    private static Optional<String> resolveSubEditorDomain(final HistoryEntry entry) {
-        final Optional<String> fromLabel = specificSwingDomain(entry.label());
+    private static Optional<HistoryVocabulary.SubEditorDomainEntry> resolveSubEditorDomain(final HistoryEntry entry) {
+        final Optional<HistoryVocabulary.SubEditorDomainEntry> fromLabel = VOCABULARY.subEditorDomain(entry.label());
         if (fromLabel.isPresent()) {
             return fromLabel;
         }
-        final Optional<String> fromSummary = specificSwingDomain(entry.detail().summary());
+        final Optional<HistoryVocabulary.SubEditorDomainEntry> fromSummary =
+                VOCABULARY.subEditorDomain(entry.detail().summary());
         if (fromSummary.isPresent()) {
             return fromSummary;
         }
-        String inferred = null;
+        HistoryVocabulary.SubEditorDomainEntry inferred = null;
         for (final HistoryTarget target : collectUniqueTargets(entry.detail())) {
-            final Optional<String> candidate = domainForTargetType(target.type());
+            final Optional<HistoryVocabulary.SubEditorDomainEntry> candidate =
+                    VOCABULARY.subEditorDomain(target.type());
             if (candidate.isEmpty()) {
                 continue;
             }
             if (inferred == null) {
                 inferred = candidate.orElseThrow();
-            } else if (!inferred.equals(candidate.orElseThrow())) {
+            } else if (!inferred.domain().equals(candidate.orElseThrow().domain())) {
                 return Optional.empty();
             }
         }
         return Optional.ofNullable(inferred);
-    }
-
-    private static Optional<String> specificSwingDomain(final String token) {
-        if (token == null
-                || !token.startsWith("SWING.")
-                || GENERIC_SWING_DOMAINS.contains(token)
-                || VOCABULARY.target(token).isEmpty()) {
-            return Optional.empty();
-        }
-        return Optional.of(token);
-    }
-
-    private static Optional<String> domainForTargetType(final String type) {
-        final Optional<String> direct = specificSwingDomain(type);
-        if (direct.isPresent()) {
-            return direct;
-        }
-        return switch (type) {
-            case "ATLAS_CANVAS", "ATLAS_ITEM", "ATLAS_LAYER", "ATLAS_TAB" -> Optional.of("SWING.ATLAS_EDITOR");
-            case "PHYSICS_SETTINGS", "PHYSICS_PRESET", "PHYSICS_SETTINGS_SET" -> Optional.of("SWING.PHYSICS");
-            case "MOVIE_EFFECT", "MOVIE_SCENE" -> Optional.of("SWING.MOVIE_EDITOR");
-            case "MOVIE_ATTR", "MOVIE_TRACK" -> Optional.of("SWING.MOVIE_TRACK");
-            case "MORPH_TEXTURE", "MORPH_RELOCATOR", "MORPH_TAB" -> Optional.of("SWING.MORPH_EDITOR");
-            case "DESIGN_LAYER" -> Optional.of("SWING.DESIGN_LAYER");
-            case "ANIME_ATTR", "ANIME_SCENE" -> Optional.of("SWING.ANIME");
-            case "SCENE_BLENDING_SETTINGS" -> Optional.of("SWING.SCENE_BLENDING");
-            case "TEMPLATE_TRANSFORM" -> Optional.of("SWING.TEMPLATE");
-            case "SWING_TABLE_CELL", "SWING_TABLE" -> Optional.of("SWING.SWING_UI");
-            case "SWING_STATE" -> Optional.of("SWING.SWING_CORE");
-            case "LEGACY_UI_EDIT" -> Optional.of("SWING.LEGACY_UI");
-            default -> Optional.empty();
-        };
     }
 
     private PanelView renderSubEditorEntry(final int cursor, final HistoryEntry entry) {
@@ -501,7 +464,13 @@ public final class HistoryPanelService {
             return Optional.empty();
         }
 
-        return subjectActionLabel(icon, displayName.orElseThrow(), action.orElseThrow() + unavailable);
+        final Optional<UiInlineLabel> full =
+                subjectActionLabel(icon, displayName.orElseThrow(), action.orElseThrow() + unavailable);
+        if (full.isPresent()) {
+            return full;
+        }
+        return conciseRichAction(change)
+                .flatMap(concise -> subjectActionLabel(icon, displayName.orElseThrow(), concise + unavailable));
     }
 
     private Optional<UiInlineLabel> meshActionLabel(final HistoryEntryDetail detail, final String unavailable) {
@@ -581,7 +550,8 @@ public final class HistoryPanelService {
         final HistoryTarget primary = targets.get(0);
         final Optional<IconSpec> icon = iconFor(primary.type());
         final Optional<HistoryChange> primaryChange = firstGroupedChange(detail, 0);
-        if (icon.isEmpty() || primaryChange.isEmpty()) {
+        if (primaryChange.isEmpty()
+                || (icon.isEmpty() && VOCABULARY.target(primary.type()).isEmpty())) {
             return Optional.empty();
         }
         final HistoryChange change = primaryChange.orElseThrow();
@@ -589,7 +559,8 @@ public final class HistoryPanelService {
             return subjectActionLabel(
                     icon, deformerNames(targets), localization.text(CONTROL_POINT_EDIT_KEY) + unavailable);
         }
-        final String subject = targetNames(targets);
+        final String displayNames = targetNames(targets);
+        final String subject = displayNames.isEmpty() ? targetNamesOrIds(targets) : displayNames;
         if (subject.isEmpty()) {
             return Optional.empty();
         }
@@ -599,7 +570,11 @@ public final class HistoryPanelService {
         if (action.isEmpty()) {
             return Optional.empty();
         }
-        return subjectActionLabel(icon, subject, action.orElseThrow() + unavailable);
+        final Optional<UiInlineLabel> full = subjectActionLabel(icon, subject, action.orElseThrow() + unavailable);
+        if (full.isPresent()) {
+            return full;
+        }
+        return conciseRichAction(change).flatMap(concise -> subjectActionLabel(icon, subject, concise + unavailable));
     }
 
     private static List<HistoryTarget> collectUniqueTargets(final HistoryEntryDetail detail) {
@@ -687,6 +662,25 @@ public final class HistoryPanelService {
     private Optional<String> richAction(final HistoryChange change) {
         return switch (change.operation()) {
             case SET ->
+                change.property().flatMap(this::property).map(property -> formatRichSetAction(property, change));
+            case ADD ->
+                change.property().isEmpty()
+                                || change.property().flatMap(this::property).isPresent()
+                        ? Optional.of(localization.text("history.entry.action.add"))
+                        : Optional.empty();
+            case REMOVE ->
+                change.property().isEmpty()
+                                || change.property().flatMap(this::property).isPresent()
+                        ? Optional.of(localization.text("history.entry.action.remove"))
+                        : Optional.empty();
+            case MOVE -> Optional.of(localization.text("history.entry.action.move"));
+            case UNKNOWN -> Optional.empty();
+        };
+    }
+
+    private Optional<String> conciseRichAction(final HistoryChange change) {
+        return switch (change.operation()) {
+            case SET ->
                 change.property()
                         .flatMap(this::property)
                         .map(property -> localization.format("history.entry.action.set", property));
@@ -703,6 +697,79 @@ public final class HistoryPanelService {
             case MOVE -> Optional.of(localization.text("history.entry.action.move"));
             case UNKNOWN -> Optional.empty();
         };
+    }
+
+    private String formatRichSetAction(final String property, final HistoryChange change) {
+        final String base;
+        if (change.before().isPresent() && change.after().isPresent()) {
+            base = localization.format(
+                    "history.entry.action.set-range",
+                    property,
+                    localizeValue(change.before().orElseThrow()),
+                    localizeValue(change.after().orElseThrow()));
+        } else if (change.after().isPresent()) {
+            base = localization.format(
+                    "history.entry.action.set-after",
+                    property,
+                    localizeValue(change.after().orElseThrow()));
+        } else {
+            base = localization.format("history.entry.action.set", property);
+        }
+        return actionContext(change.context())
+                .map(ctx -> localization.format("history.entry.action.with-context", base, ctx))
+                .orElse(base);
+    }
+
+    private Optional<String> actionContext(final HistoryEditContext context) {
+        return switch (context.kind()) {
+            case OBJECT, DOCUMENT, UNKNOWN -> Optional.empty();
+            case DEFAULT_FORM -> Optional.of(localization.text("history.entry.action.context.default-form"));
+            case KEYFORM -> {
+                if (context.coordinates().isEmpty()) {
+                    yield Optional.empty();
+                }
+                final List<String> coordinates = new ArrayList<>();
+                for (final var coordinate : context.coordinates()) {
+                    final Optional<String> parameter =
+                            coordinate.parameter().displayName().or(coordinate.parameter()::id);
+                    if (parameter.isEmpty()) {
+                        yield Optional.empty();
+                    }
+                    coordinates.add(localization.format(
+                            "history.entry.context.coordinate", parameter.orElseThrow(), coordinate.value()));
+                }
+                yield Optional.of(
+                        localization.format("history.entry.action.context.keyform", String.join(", ", coordinates)));
+            }
+        };
+    }
+
+    private String localizeValue(final String raw) {
+        return localizeValue(raw, 0);
+    }
+
+    private String localizeValue(final String raw, final int depth) {
+        if (raw == null || raw.isEmpty() || depth >= MAX_VALUE_TOKEN_DEPTH) {
+            return raw == null ? "" : raw;
+        }
+        final Optional<HistoryVocabulary.ParsedValueToken> parsed = VOCABULARY.parseValueToken(raw);
+        if (parsed.isEmpty()) {
+            return raw;
+        }
+        final HistoryVocabulary.ParsedValueToken token = parsed.orElseThrow();
+        final List<String> rawArgs = token.arguments();
+        final String[] localizedArgs = new String[rawArgs.size()];
+        for (int i = 0; i < rawArgs.size(); i++) {
+            localizedArgs[i] = localizeValue(rawArgs.get(i), depth + 1);
+        }
+        if (token.entry().arity() == -1) {
+            final String separator = localization.text(token.entry().i18nKey());
+            return String.join(separator, localizedArgs);
+        }
+        if (localizedArgs.length == 0) {
+            return localization.text(token.entry().i18nKey());
+        }
+        return localization.format(token.entry().i18nKey(), (Object[]) localizedArgs);
     }
 
     private static Optional<IconSpec> iconFor(final String type) {
@@ -774,13 +841,11 @@ public final class HistoryPanelService {
         if (labelOnly || !hoisted) {
             semanticChange = Optional.empty();
         } else if (named) {
-            semanticChange = effective.detailLevel() == HistoryAction.DetailLevel.FULL
-                            && effective.changes().size() > 1
-                    ? effective.changes().stream()
-                            .map(change -> namedSemanticAction(effective, change))
-                            .flatMap(Optional::stream)
-                            .findFirst()
-                    : Optional.empty();
+            final boolean singleChange = effective.changes().size() == 1;
+            semanticChange = effective.changes().stream()
+                    .map(change -> namedSemanticAction(effective, change, singleChange))
+                    .flatMap(Optional::stream)
+                    .findFirst();
         } else {
             semanticChange = effective.changes().stream()
                     .map(change -> change(effective, change))
@@ -870,14 +935,40 @@ public final class HistoryPanelService {
                 .collect(java.util.stream.Collectors.joining(TARGET_NAME_SEPARATOR));
     }
 
-    private Optional<String> namedSemanticAction(final HistoryEntryDetail detail, final HistoryChange change) {
+    private String targetNamesOrIds(final List<HistoryTarget> targets) {
+        return targets.stream()
+                .map(target -> target.displayName().or(target::id))
+                .flatMap(Optional::stream)
+                .filter(name -> !name.isBlank())
+                .map(this::localizeValue)
+                .collect(java.util.stream.Collectors.joining(TARGET_NAME_SEPARATOR));
+    }
+
+    private Optional<String> namedSemanticAction(
+            final HistoryEntryDetail detail, final HistoryChange change, final boolean detailed) {
+        final Optional<HistoryTarget> target = change.targetIndex()
+                .filter(index -> index < detail.targets().size())
+                .map(detail.targets()::get)
+                .or(() -> detail.targets().isEmpty()
+                        ? Optional.empty()
+                        : Optional.of(detail.targets().get(0)));
+        if (target.isEmpty() || VOCABULARY.target(target.orElseThrow().type()).isEmpty()) {
+            return Optional.empty();
+        }
+        if (change.operation() != HistoryChange.Operation.MOVE
+                && ((change.context().kind() == HistoryEditContext.Kind.UNKNOWN
+                                && detail.group().isEmpty())
+                        || (change.context().kind() == HistoryEditContext.Kind.KEYFORM
+                                && change.context().coordinates().isEmpty()))) {
+            return Optional.empty();
+        }
         if (isVertexMoveChange(change, detail.targets())) {
             return Optional.of(localization.text("history.entry.action.vertex-move"));
         }
         if (isControlPointChange(change, detail.targets())) {
             return Optional.of(localization.text(CONTROL_POINT_EDIT_KEY));
         }
-        return richAction(change);
+        return detailed ? richAction(change) : conciseRichAction(change);
     }
 
     private static boolean isVertexMoveChange(final HistoryChange change, final List<HistoryTarget> targets) {
@@ -928,8 +1019,8 @@ public final class HistoryPanelService {
                         targetText.orElseThrow(),
                         contextText.orElseThrow(),
                         propertyText.orElseThrow(),
-                        change.before().orElseThrow(),
-                        change.after().orElseThrow()));
+                        localizeValue(change.before().orElseThrow()),
+                        localizeValue(change.after().orElseThrow())));
             }
             if (change.after().isPresent()) {
                 return Optional.of(localization.format(
@@ -937,7 +1028,7 @@ public final class HistoryPanelService {
                         targetText.orElseThrow(),
                         contextText.orElseThrow(),
                         propertyText.orElseThrow(),
-                        change.after().orElseThrow()));
+                        localizeValue(change.after().orElseThrow())));
             }
         }
         if (change.operation() == HistoryChange.Operation.ADD) {
@@ -951,10 +1042,10 @@ public final class HistoryPanelService {
         if (change.operation() == HistoryChange.Operation.MOVE) {
             final String amount;
             if (change.before().isPresent() && change.after().isPresent()) {
-                amount = " " + change.before().orElseThrow() + "→"
-                        + change.after().orElseThrow();
+                amount = " " + localizeValue(change.before().orElseThrow()) + "→"
+                        + localizeValue(change.after().orElseThrow());
             } else {
-                amount = change.after().map(value -> " " + value).orElse("");
+                amount = change.after().map(value -> " " + localizeValue(value)).orElse("");
             }
             return Optional.of(localization.format(
                     "history.entry.change.move", targetText.orElseThrow(), contextText.orElseThrow(), amount));
@@ -1001,6 +1092,7 @@ public final class HistoryPanelService {
         final String type = localization.text(entry.orElseThrow().i18nKey());
         return Optional.of(target.displayName()
                 .or(target::id)
+                .map(this::localizeValue)
                 .map(name -> localization.format("history.entry.target.named", type, name))
                 .orElse(type));
     }
