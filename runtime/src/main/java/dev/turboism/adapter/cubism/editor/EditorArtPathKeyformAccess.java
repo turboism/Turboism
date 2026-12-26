@@ -4,12 +4,12 @@ import dev.turboism.adapter.cubism.editor.EditorKeyformSelectionSupport.AxisView
 import dev.turboism.adapter.cubism.editor.EditorKeyformSelectionSupport.CellView;
 import dev.turboism.adapter.cubism.editor.EditorKeyformSelectionSupport.CoordinateView;
 import dev.turboism.adapter.cubism.editor.EditorKeyformSelectionSupport.Selection;
+import dev.turboism.adapter.cubism.editor.EditorKeyformWriteSupport.BatchGrid;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorArtPathKeyformSelectorContract;
 import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.model.ArtPathAuthoringSnapshot;
-import dev.turboism.sdk.cubism.model.ArtPathAuthoringSnapshot.Cell;
 import dev.turboism.sdk.cubism.model.ArtPathAuthoringSnapshot.Coordinate;
 import dev.turboism.sdk.cubism.model.ArtPathAuthoringSnapshot.Form;
 import dev.turboism.sdk.cubism.model.ArtPathKeyform;
@@ -24,7 +24,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -38,23 +37,6 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
     private static final String COLOR_WRITE_UNAVAILABLE = "verified stored ordinary color writing is unavailable";
     private static final String DEFAULT_EDIT_DENIED =
             "default ArtPath keyform cannot be edited through ordinary keyform writes";
-    private static final String NULL_COLOR_MESSAGE = "stored drawable color is null";
-
-    @FunctionalInterface
-    interface Writer {
-        void write(
-                Object form,
-                String property,
-                String label,
-                Runnable mutation,
-                BooleanSupplier applied,
-                Runnable compensation,
-                BooleanSupplier restored);
-
-        default boolean ownsParentRecovery() {
-            return false;
-        }
-    }
 
     private final VerifiedMemberResolver resolver;
     private final ArtPathId id;
@@ -65,7 +47,7 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
     private final Selection selection;
     private final Optional<String> defaultFormGuid;
     private final Runnable requireTransaction;
-    private final Writer writer;
+    private final EditorKeyformWriter writer;
 
     static ArtPathKeyform open(
             final VerifiedMemberResolver resolver,
@@ -73,7 +55,7 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
             final Supplier<Object> currentSource,
             final List<Coordinate> coordinates,
             final Runnable requireTransaction,
-            final Writer writer) {
+            final EditorKeyformWriter writer) {
         final List<Coordinate> input = List.copyOf(coordinates);
         return EditorHostThread.dispatch(
                 "ArtPath ordinary keyform lookup",
@@ -87,7 +69,7 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
             final ArtPathAuthoringSnapshot expected,
             final List<ArtPathKeyformValues> edits,
             final Runnable requireTransaction,
-            final Writer writer) {
+            final EditorKeyformWriter writer) {
         Objects.requireNonNull(expected, "expected");
         final var input = List.copyOf(edits);
         if (input.size() > MAX_BATCH_TARGETS) {
@@ -139,7 +121,7 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
             final Supplier<Object> currentSource,
             final List<Coordinate> coordinates,
             final Runnable requireTransaction,
-            final Writer writer) {
+            final EditorKeyformWriter writer) {
         this.resolver = Objects.requireNonNull(resolver);
         this.id = Objects.requireNonNull(id);
         this.currentSource = Objects.requireNonNull(currentSource);
@@ -163,7 +145,7 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
             final ArtPathId id,
             final Supplier<Object> currentSource,
             final Runnable requireTransaction,
-            final Writer writer) {
+            final EditorKeyformWriter writer) {
         this.resolver = Objects.requireNonNull(resolver);
         this.id = Objects.requireNonNull(id);
         this.currentSource = Objects.requireNonNull(currentSource);
@@ -232,9 +214,7 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
 
     @Override
     public void setDrawOrder(final int drawOrder) {
-        if (drawOrder < 0 || drawOrder > 1000) {
-            throw new IllegalArgumentException("keyform draw order must be between 0 and 1000");
-        }
+        EditorKeyformWriteSupport.requireDrawOrder(drawOrder);
         EditorHostThread.dispatch("ArtPath stored keyform draw order edit", () -> {
             authorizeWrite(resolver);
             requireTransaction.run();
@@ -270,7 +250,7 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
                     expected,
                     "drawOrder",
                     "Set ArtPath keyform draw order",
-                    () -> setNativeDrawOrder(form, drawOrder),
+                    () -> EditorKeyformWriteSupport.setNativeDrawOrder(resolver, form, drawOrder),
                     false,
                     false);
             return null;
@@ -279,9 +259,7 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
 
     @Override
     public void setOpacity(final float opacity) {
-        if (!Float.isFinite(opacity) || opacity < 0f || opacity > 1f) {
-            throw new IllegalArgumentException("ordinary opacity outside 0..1");
-        }
+        EditorKeyformWriteSupport.requireUnitOpacity(opacity);
         EditorHostThread.dispatch("ArtPath stored keyform opacity edit", () -> {
             authorizeWrite(resolver);
             authorizeOpacityWrite(resolver);
@@ -289,12 +267,8 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
             final ArtPathAuthoringSnapshot before = checked();
             EditorKeyformSelectionSupport.requireNotDefaultForm(
                     defaultFormGuid, selection.formGuid(), DEFAULT_EDIT_DENIED);
-            final Form old = target(before);
-            final float currentOpacity = old.opacity()
-                    .orElseThrow(() -> new UnsupportedOperationException("stored ordinary opacity is unknown"));
-            if (currentOpacity < 0f || currentOpacity > 1f) {
-                throw new UnsupportedOperationException("stored ordinary opacity is outside supported range");
-            }
+            final float currentOpacity = EditorKeyformWriteSupport.requireStoredOpacity(
+                    target(before).opacity());
             if (Float.compare(currentOpacity, opacity) == 0) {
                 return null;
             }
@@ -324,7 +298,7 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
                     expected,
                     "opacity",
                     "Set ArtPath keyform opacity",
-                    () -> setNativeOpacity(form, opacity),
+                    () -> EditorKeyformWriteSupport.setNativeOpacity(resolver, form, opacity),
                     true,
                     false);
             return null;
@@ -339,7 +313,7 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
                 "ArtPath stored keyform multiply color edit",
                 "multiplyColor",
                 "Set ArtPath keyform multiply color",
-                "cubism.editor-model.drawable-form.multiply-color",
+                EditorKeyformWriteSupport.MULTIPLY_COLOR_ALIAS,
                 true);
     }
 
@@ -351,7 +325,7 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
                 "ArtPath stored keyform screen color edit",
                 "screenColor",
                 "Set ArtPath keyform screen color",
-                "cubism.editor-model.drawable-form.screen-color",
+                EditorKeyformWriteSupport.SCREEN_COLOR_ALIAS,
                 false);
     }
 
@@ -396,29 +370,21 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
                     before.cells(),
                     forms,
                     before.morphKeys());
-            write(before, expected, property, actionLabel, () -> applyColor(colorAlias, form, color), false, true);
+            write(
+                    before,
+                    expected,
+                    property,
+                    actionLabel,
+                    () -> EditorKeyformWriteSupport.setNativeColor(resolver, colorAlias, form, color),
+                    false,
+                    true);
             return null;
         });
     }
 
     private void writeBatchEntries(
             final List<ArtPathKeyformValues> entries, final boolean restoreOpacity, final boolean restoreColor) {
-        for (final var axis : layout.axes()) {
-            if (new HashSet<>(axis.keys()).size() != axis.keys().size()) {
-                throw new IllegalArgumentException("ambiguous declared keys");
-            }
-        }
-        final var cells = new HashMap<Map<String, Float>, Cell>();
-        final var references = new HashMap<String, Integer>();
-        for (final var cell : layout.cells()) {
-            final var coords = EditorKeyformSelectionSupport.tuple(
-                    coordinateViews(cell.coordinates()), "duplicate ordinary coordinate dimension");
-            if (cells.put(coords, cell) != null) {
-                throw new IllegalArgumentException("duplicate grid tuple");
-            }
-            references.merge(cell.formGuid(), 1, Integer::sum);
-        }
-        layout.morphKeys().forEach(k -> references.merge(k.formGuid(), 1, Integer::sum));
+        final BatchGrid grid = BatchGrid.index(axisViews(layout), cellViews(layout), morphFormGuids(layout));
         final var formsByGuid = new HashMap<String, Form>();
         layout.forms().forEach(f -> formsByGuid.put(f.formGuid(), f));
 
@@ -431,24 +397,8 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
         final var screenColors = new HashMap<String, Color>();
 
         for (final var entry : entries) {
-            final var coordinates = EditorKeyformSelectionSupport.tuple(
-                    coordinateViews(entry.coordinates()), "duplicate ordinary coordinate dimension");
-            if (coordinates.size() != layout.axes().size()
-                    || layout.axes().stream()
-                            .anyMatch(a -> !coordinates.containsKey(a.parameterGuid())
-                                    || !a.keys().contains(coordinates.get(a.parameterGuid())))) {
-                throw new IllegalArgumentException("batch requires every declared parameter/key");
-            }
-            if (!seenTuples.add(coordinates)) {
-                throw new IllegalArgumentException("duplicate batch coordinate target");
-            }
-            final var cell = cells.get(coordinates);
-            if (cell == null || !cell.formGuid().equals(entry.formGuid())) {
-                throw new IllegalArgumentException("missing or mismatched batch target");
-            }
-            if (references.getOrDefault(entry.formGuid(), 0) != 1) {
-                throw new IllegalArgumentException("ordinary keyform aliases another cell or morph target");
-            }
+            grid.validateTarget(coordinateViews(entry.coordinates()), entry.formGuid(), seenTuples);
+            grid.requireUniqueForm(entry.formGuid(), "ordinary keyform aliases another cell or morph target");
             EditorKeyformSelectionSupport.requireNotDefaultForm(defaultFormGuid, entry.formGuid(), DEFAULT_EDIT_DENIED);
             final var before = formsByGuid.get(entry.formGuid());
             if (before == null) {
@@ -462,23 +412,15 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
             });
             entry.drawOrder().ifPresent(order -> orders.put(entry.formGuid(), order));
             entry.opacity().ifPresent(value -> {
-                final float old = before.opacity()
-                        .orElseThrow(() -> new UnsupportedOperationException("stored ordinary opacity is unknown"));
-                if (old < 0f || old > 1f) {
-                    throw new UnsupportedOperationException("stored ordinary opacity is outside supported range");
-                }
+                EditorKeyformWriteSupport.requireStoredOpacity(before.opacity());
                 opacities.put(entry.formGuid(), value);
             });
             entry.multiplyColor().ifPresent(value -> {
-                if (before.multiplyColor().isEmpty()) {
-                    throw new UnsupportedOperationException("stored ordinary multiply color is unknown");
-                }
+                EditorKeyformWriteSupport.requireStoredMultiplyColor(before.multiplyColor());
                 multiplyColors.put(entry.formGuid(), value);
             });
             entry.screenColor().ifPresent(value -> {
-                if (before.screenColor().isEmpty()) {
-                    throw new UnsupportedOperationException("stored ordinary screen color is unknown");
-                }
+                EditorKeyformWriteSupport.requireStoredScreenColor(before.screenColor());
                 screenColors.put(entry.formGuid(), value);
             });
             editedFormGuids.add(entry.formGuid());
@@ -511,65 +453,46 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
         if (expected.equals(layout)) {
             return;
         }
-        final Map<String, Object> nativeForms = EditorKeyformSelectionSupport.nativeForms(
-                resolver, currentSource, source, KEYFORMS_ALIAS, false, EditorArtPathKeyformAccess::stale);
-        if (!nativeForms
-                .keySet()
-                .equals(layout.forms().stream().map(Form::formGuid).collect(Collectors.toSet()))) {
-            throw stale();
-        }
+        final Map<String, Object> nativeForms = EditorKeyformWriteSupport.requireMatchingNativeForms(
+                resolver,
+                currentSource,
+                source,
+                KEYFORMS_ALIAS,
+                false,
+                formsByGuid.keySet(),
+                EditorArtPathKeyformAccess::stale);
         final Set<String> admittedTargets = Set.copyOf(editedFormGuids);
         final Object anchorForm = nativeForms.get(admittedTargets.iterator().next());
-        writer.write(
+        EditorKeyformWriteSupport.writeBatch(
+                writer,
                 anchorForm,
                 "keyformValuesBatch",
                 "Set ArtPath ordinary keyform values",
+                layout,
+                expected,
+                () -> verifyIdentities(nativeForms),
                 () -> {
-                    if (!read().equals(layout)) {
-                        throw stale();
-                    }
-                    verifyIdentities(nativeForms);
                     for (final var old : layout.forms()) {
                         final var points = replacements.get(old.formGuid());
                         if (points != null && !points.equals(old.controlPoints())) {
                             setNativeControlPoints(nativeForms.get(old.formGuid()), points);
                         }
-                        final var order = orders.get(old.formGuid());
-                        if (order != null && order != old.drawOrder()) {
-                            setNativeDrawOrder(nativeForms.get(old.formGuid()), order);
-                        }
-                        final var opacity = opacities.get(old.formGuid());
-                        if (opacity != null
-                                && Float.compare(opacity, old.opacity().orElseThrow()) != 0) {
-                            setNativeOpacity(nativeForms.get(old.formGuid()), opacity);
-                        }
-                        final var multiplyColor = multiplyColors.get(old.formGuid());
-                        if (multiplyColor != null
-                                && !multiplyColor.equals(old.multiplyColor().orElseThrow())) {
-                            applyColor(
-                                    "cubism.editor-model.drawable-form.multiply-color",
-                                    nativeForms.get(old.formGuid()),
-                                    multiplyColor);
-                        }
-                        final var screenColor = screenColors.get(old.formGuid());
-                        if (screenColor != null
-                                && !screenColor.equals(old.screenColor().orElseThrow())) {
-                            applyColor(
-                                    "cubism.editor-model.drawable-form.screen-color",
-                                    nativeForms.get(old.formGuid()),
-                                    screenColor);
-                        }
+                        EditorKeyformWriteSupport.applyBatchDrawableProperties(
+                                resolver,
+                                nativeForms.get(old.formGuid()),
+                                old.drawOrder(),
+                                old.opacity(),
+                                old.multiplyColor(),
+                                old.screenColor(),
+                                orders.get(old.formGuid()),
+                                opacities.get(old.formGuid()),
+                                multiplyColors.get(old.formGuid()),
+                                screenColors.get(old.formGuid()));
                     }
                 },
-                () -> {
-                    verifyIdentities(nativeForms);
-                    return read().equals(expected);
-                },
-                () -> {
-                    verifyIdentities(nativeForms);
-                    restoreSnapshot(layout, restoreOpacity, restoreColor, admittedTargets);
-                },
-                () -> read().equals(layout));
+                this::read,
+                EditorArtPathKeyformAccess::stale,
+                () -> restoreSnapshot(layout, restoreOpacity, restoreColor, admittedTargets));
     }
 
     private void write(
@@ -580,18 +503,18 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
             final Runnable mutation,
             final boolean restoreOpacity,
             final boolean restoreColor) {
-        final Set<String> admittedTargets = Set.of(selection.formGuid());
-        writer.write(
+        EditorKeyformWriteSupport.writeSingleField(
+                writer,
                 form,
+                selection.formGuid(),
                 property,
-                label + " [" + selection.formGuid() + "]",
-                () -> {
-                    checked();
-                    mutation.run();
-                },
-                () -> read().equals(expected),
-                () -> restoreSnapshot(before, restoreOpacity, restoreColor, admittedTargets),
-                () -> read().equals(before));
+                label,
+                before,
+                expected,
+                this::checked,
+                mutation,
+                this::read,
+                admittedTargets -> restoreSnapshot(before, restoreOpacity, restoreColor, admittedTargets));
     }
 
     private void restoreSnapshot(
@@ -603,29 +526,11 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
         if (!sameLayout(before, now)) {
             throw stale();
         }
-        final Map<String, Integer> references = new HashMap<>();
-        before.cells().forEach(cell -> references.merge(cell.formGuid(), 1, Integer::sum));
-        final Set<String> morphGuids = new HashSet<>();
-        before.morphKeys().forEach(key -> morphGuids.add(key.formGuid()));
-        final Set<String> restorable = new HashSet<>();
-        for (final var entry : references.entrySet()) {
-            final String guid = entry.getKey();
-            if (morphGuids.contains(guid)) {
-                continue;
-            }
-            final boolean independentNonDefault =
-                    entry.getValue() == 1 && !EditorKeyformSelectionSupport.isDefaultForm(defaultFormGuid, guid);
-            if (independentNonDefault || admittedTargets.contains(guid)) {
-                restorable.add(guid);
-            }
-        }
-        for (int i = 0; i < before.forms().size(); i++) {
-            final Form old = before.forms().get(i);
-            if (!writer.ownsParentRecovery()
-                    && !restorable.contains(old.formGuid())
-                    && !old.equals(now.forms().get(i))) {
-                return;
-            }
+        final Set<String> restorable = EditorKeyformWriteSupport.restorableFormGuids(
+                cellViews(before), morphFormGuids(before), defaultFormGuid, admittedTargets);
+        if (EditorKeyformWriteSupport.hasUnprotectedDrift(
+                writer, before.forms(), now.forms(), Form::formGuid, restorable)) {
+            return;
         }
         for (int i = 0; i < before.forms().size(); i++) {
             final Form old = before.forms().get(i);
@@ -633,35 +538,22 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
             if (!old.controlPoints().equals(current.controlPoints())) {
                 setNativeControlPoints(formByGuid(old.formGuid()), old.controlPoints());
             }
-            if (old.drawOrder() != current.drawOrder()) {
-                setNativeDrawOrder(formByGuid(old.formGuid()), old.drawOrder());
-            }
-            if (restoreOpacity && !old.opacity().equals(current.opacity())) {
-                if (!restorable.contains(old.formGuid())
-                        || old.opacity().isEmpty()
-                        || old.opacity().get() < 0f
-                        || old.opacity().get() > 1f) {
-                    return;
-                }
-                setNativeOpacity(formByGuid(old.formGuid()), old.opacity().get());
-            }
-            if (restoreColor && !old.multiplyColor().equals(current.multiplyColor())) {
-                if (!restorable.contains(old.formGuid()) || old.multiplyColor().isEmpty()) {
-                    return;
-                }
-                applyColor(
-                        "cubism.editor-model.drawable-form.multiply-color",
-                        formByGuid(old.formGuid()),
-                        old.multiplyColor().get());
-            }
-            if (restoreColor && !old.screenColor().equals(current.screenColor())) {
-                if (!restorable.contains(old.formGuid()) || old.screenColor().isEmpty()) {
-                    return;
-                }
-                applyColor(
-                        "cubism.editor-model.drawable-form.screen-color",
-                        formByGuid(old.formGuid()),
-                        old.screenColor().get());
+            if (!EditorKeyformWriteSupport.restoreDrawableProperties(
+                    resolver,
+                    () -> formByGuid(old.formGuid()),
+                    old.formGuid(),
+                    restorable,
+                    old.drawOrder(),
+                    current.drawOrder(),
+                    old.opacity(),
+                    current.opacity(),
+                    old.multiplyColor(),
+                    current.multiplyColor(),
+                    old.screenColor(),
+                    current.screenColor(),
+                    restoreOpacity,
+                    restoreColor)) {
+                return;
             }
         }
     }
@@ -691,10 +583,6 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
                 EditorArtPathKeyformSelectorContract.CAPABILITY_ID,
                 EditorArtPathKeyformSelectorContract.COLOR_REQUIRED_ALIASES,
                 COLOR_WRITE_UNAVAILABLE);
-    }
-
-    private void applyColor(final String colorAlias, final Object target, final Color color) {
-        EditorKeyformSelectionSupport.setNativeColor(resolver, colorAlias, target, color, NULL_COLOR_MESSAGE);
     }
 
     private Object formByGuid(final String formGuid) {
@@ -764,14 +652,6 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
         }
     }
 
-    private void setNativeDrawOrder(final Object target, final int drawOrder) {
-        resolver.invoke("cubism.editor-model.drawable-form.set-draw-order", target, drawOrder);
-    }
-
-    private void setNativeOpacity(final Object target, final float opacity) {
-        resolver.invoke("cubism.editor-model.drawable-form.set-opacity", target, opacity);
-    }
-
     private Form target(final ArtPathAuthoringSnapshot snapshot) {
         return snapshot.forms().stream()
                 .filter(value -> value.formGuid().equals(selection.formGuid()))
@@ -798,15 +678,11 @@ final class EditorArtPathKeyformAccess implements ArtPathKeyform {
     }
 
     private static List<CoordinateView> coordinateViews(final List<Coordinate> coordinates) {
-        return coordinates.stream()
-                .map(c -> new CoordinateView(c.parameterGuid(), c.value()))
-                .toList();
+        return EditorKeyformSelectionSupport.coordinateViews(coordinates, Coordinate::parameterGuid, Coordinate::value);
     }
 
     private static List<Coordinate> toCoordinates(final List<CoordinateView> coordinates) {
-        return coordinates.stream()
-                .map(c -> new Coordinate(c.parameterGuid(), c.value()))
-                .toList();
+        return EditorKeyformSelectionSupport.toCoordinates(coordinates, Coordinate::new);
     }
 
     static boolean sameLayout(final ArtPathAuthoringSnapshot before, final ArtPathAuthoringSnapshot after) {

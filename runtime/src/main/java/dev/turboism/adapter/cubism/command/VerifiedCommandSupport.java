@@ -195,6 +195,7 @@ final class VerifiedCommandSupport {
     void requireCommonModelingSelectors(
             final VerifiedMemberResolver modelingCommandResolver, final String... extraModelingAliases) {
         requireModelingContextSelectors();
+        requireResolvable(Aliases.CANVAS_MARK_DIRTY);
         requireResolvable(
                 modelingCommandResolver,
                 Aliases.MODELING_SELECTOR,
@@ -231,8 +232,10 @@ final class VerifiedCommandSupport {
         }
     }
 
-    void endModelingEditAndRefresh(final VerifiedMemberResolver modelingCommandResolver, final Object editMode) {
+    void endModelingEditAndRefresh(
+            final VerifiedMemberResolver modelingCommandResolver, final Object editMode, final Object document) {
         modelingCommandResolver.invoke(Aliases.MODELING_EDIT_MODE_END_EDIT, editMode, false, null);
+        resolver.invoke(Aliases.CANVAS_MARK_DIRTY, document);
         refreshModelingInspector(modelingCommandResolver);
     }
 
@@ -271,7 +274,7 @@ final class VerifiedCommandSupport {
                 rollbackEdit(context.editMode(), undoPosBefore);
                 return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, commandId);
             }
-            endModelingEditAndRefresh(modelingCommandResolver, context.editMode());
+            endModelingEditAndRefresh(modelingCommandResolver, context.editMode(), context.document());
             return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, commandId);
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: rollback and cleanup merge with fatal prioritized before rethrow

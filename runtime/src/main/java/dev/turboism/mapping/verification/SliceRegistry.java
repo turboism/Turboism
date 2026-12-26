@@ -75,6 +75,11 @@ public final class SliceRegistry {
             EditorModelVerificationManifest::forArtifact,
             EditorModelRuntimeScope::runtimeScopeFor);
 
+    /** Native Model Template slice descriptor. */
+    public static final SliceDescriptor EDITOR_MODEL_TEMPLATE = new SliceDescriptor(
+            EditorModelTemplateVerificationManifest.ADAPTER_SLICE_ID,
+            EditorModelTemplateVerificationManifest::forArtifact);
+
     /** Embedded panel slice descriptor. */
     public static final SliceDescriptor EMBEDDED_PANEL = new SliceDescriptor(
             EmbeddedPanelVerificationManifest.ADAPTER_SLICE_ID, EmbeddedPanelVerificationManifest::forArtifact);
@@ -121,6 +126,7 @@ public final class SliceRegistry {
             EDITOR_COMMAND_MODELING,
             EDITOR_FILE_COMMANDS,
             EDITOR_MODEL,
+            EDITOR_MODEL_TEMPLATE,
             EMBEDDED_PANEL,
             EXTERNAL_APP_INTEGRATION,
             HOST_CONFLICT_POLYGONS,

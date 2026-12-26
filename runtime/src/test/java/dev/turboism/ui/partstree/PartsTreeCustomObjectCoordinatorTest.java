@@ -90,33 +90,47 @@ final class PartsTreeCustomObjectCoordinatorTest {
                 new PartsTreeCustomObjectHandler() {});
 
         final long initialRev = coordinator.revision();
+        assertFalse(coordinator.hasAnyObjects());
         final Registration typeReg = registry.registerType(type);
         assertTrue(coordinator.revision() > initialRev);
+        assertFalse(coordinator.hasAnyObjects());
 
-        final PartsTreeCustomObject obj = PartsTreeCustomObject.builder(
-                        "model-1", "rel-1", "mirror-relation", "Left <-> Right")
-                .parentPartId(Optional.of(new PartId("PartEye")))
-                .status(PartsTreeCustomObjectStatus.ACTIVE)
-                .statusBadge("SYNC")
-                .build();
-        final Registration objReg = registry.upsertObject(obj);
-        assertEquals(1, coordinator.entriesForModel("model-1").size());
-        assertEquals(
-                "Left <-> Right [SYNC]",
-                coordinator.entriesForModel("model-1").get(0).formattedLabel());
-        assertEquals(2, refreshes.get());
+        try (AutoCloseable ignored = NativePartsTreeCustomObjectBridge.install(coordinator)) {
+            assertFalse(NativePartsTreeCustomObjectBridge.hasAnyObjects());
 
-        objReg.close();
-        assertTrue(coordinator.entriesForModel("model-1").isEmpty());
-        assertFalse(registry.removeObject("model-1", "rel-1"));
+            final PartsTreeCustomObject obj = PartsTreeCustomObject.builder(
+                            "model-1", "rel-1", "mirror-relation", "Left <-> Right")
+                    .parentPartId(Optional.of(new PartId("PartEye")))
+                    .status(PartsTreeCustomObjectStatus.ACTIVE)
+                    .statusBadge("SYNC")
+                    .build();
+            final Registration objReg = registry.upsertObject(obj);
+            assertTrue(coordinator.hasAnyObjects());
+            assertTrue(NativePartsTreeCustomObjectBridge.hasAnyObjects());
+            assertEquals(1, coordinator.entriesForModel("model-1").size());
+            assertEquals(
+                    "Left <-> Right [SYNC]",
+                    coordinator.entriesForModel("model-1").get(0).formattedLabel());
+            assertEquals(2, refreshes.get());
 
-        registry.upsertObject(obj);
-        assertEquals(1, coordinator.entriesForModel("model-1").size());
+            objReg.close();
+            assertFalse(coordinator.hasAnyObjects());
+            assertFalse(NativePartsTreeCustomObjectBridge.hasAnyObjects());
+            assertTrue(coordinator.entriesForModel("model-1").isEmpty());
+            assertFalse(registry.removeObject("model-1", "rel-1"));
 
-        scope.close();
-        assertTrue(coordinator.entriesForModel("model-1").isEmpty());
-        assertThrows(IllegalStateException.class, () -> registry.upsertObject(obj));
-        typeReg.close();
+            registry.upsertObject(obj);
+            assertTrue(coordinator.hasAnyObjects());
+            assertEquals(1, coordinator.entriesForModel("model-1").size());
+
+            scope.close();
+            assertFalse(coordinator.hasAnyObjects());
+            assertFalse(NativePartsTreeCustomObjectBridge.hasAnyObjects());
+            assertTrue(coordinator.entriesForModel("model-1").isEmpty());
+            assertThrows(IllegalStateException.class, () -> registry.upsertObject(obj));
+            typeReg.close();
+        }
+        assertFalse(NativePartsTreeCustomObjectBridge.hasAnyObjects());
     }
 
     @Test

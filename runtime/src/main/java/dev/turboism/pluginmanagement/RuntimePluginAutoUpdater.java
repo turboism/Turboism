@@ -922,8 +922,18 @@ public final class RuntimePluginAutoUpdater implements PluginAutoUpdateControl {
                             .contains(FrameworkBuildInfo.current().apiVersion())) {
                 return JarCheckResult.INVALID;
             }
-            if (release.requiresCubism() && activeCubism.isEmpty()) {
-                return JarCheckResult.CUBISM_SIDECAR_INCOMPATIBLE;
+            if (release.requiresCubism()) {
+                if (activeCubism.isEmpty()) {
+                    return JarCheckResult.CUBISM_SIDECAR_INCOMPATIBLE;
+                }
+                final Read sidecar = validated.cubismSidecar();
+                if (sidecar instanceof Read.Malformed) {
+                    return JarCheckResult.INVALID;
+                }
+                if (sidecar instanceof Read.Declared declared
+                        && !declared.declaration().supportedVersions().contains(activeCubism.orElseThrow())) {
+                    return JarCheckResult.CUBISM_SIDECAR_INCOMPATIBLE;
+                }
             }
             if (validated.requiresPython().isPresent()) {
                 final PythonInterpreterPreflight.CheckResult pyCheck =
