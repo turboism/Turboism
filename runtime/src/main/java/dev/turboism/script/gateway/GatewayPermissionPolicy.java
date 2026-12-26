@@ -43,6 +43,7 @@ import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.cubism.warp.WarpAltMirrorParticipation;
 import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeService;
 import dev.turboism.sdk.diagnostics.DiagnosticReport;
+import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.event.EventThreadAffinity;
@@ -443,6 +444,7 @@ final class GatewayPermissionPolicy {
         final boolean canReceivePropagatedScope = !publicSdkTypes.isEmpty() && !topLevelService;
 
         return new ClassPermissionMetadata(
+                concreteClass,
                 publicSdkTypes,
                 primarySdkTypeName,
                 List.copyOf(serviceGates),
@@ -1072,6 +1074,11 @@ final class GatewayPermissionPolicy {
                     requirePermission(grantedPermissionIds, requiredPermission);
                 }
             }
+        } else if (CancellableEvent.class.isAssignableFrom(metadata.concreteClass())) {
+            throw new CubismPermissionException("Unmapped CancellableEvent mutation denied: "
+                    + metadata.concreteClass().getName()
+                    + "#"
+                    + memberName);
         } else if (metadata.cubismEventPayload()) {
             requireAnyPermission(
                     grantedPermissionIds,
@@ -1322,19 +1329,16 @@ final class GatewayPermissionPolicy {
                         if ("services".equals(method.getName())) {
                             return narrowedDirectory;
                         }
+                        if ("eventBus".equals(method.getName())) {
+                            return narrowingPolicy.narrowEventBus(delegate.eventBus());
+                        }
                         final Object unavailable = narrowingPolicy.unavailableContextAccessor(method.getName());
                         if (unavailable != null) {
                             return unavailable;
                         }
                     }
                     try {
-                        final Object result = invokeContextMethod(delegate, method, args);
-                        if (argCount == 0
-                                && "eventBus".equals(method.getName())
-                                && result instanceof EventBus delegateEventBus) {
-                            return narrowingPolicy.narrowEventBus(delegateEventBus);
-                        }
-                        return result;
+                        return invokeContextMethod(delegate, method, args);
                     } catch (InvocationTargetException targetFailure) {
                         final Throwable cause = targetFailure.getCause();
                         FatalErrors.rethrowIfFatal(cause);
@@ -1838,6 +1842,7 @@ final class GatewayPermissionPolicy {
     }
 
     record ClassPermissionMetadata(
+            Class<?> concreteClass,
             List<Class<?>> publicSdkTypes,
             String primarySdkTypeName,
             List<ServiceGateBinding> serviceGates,

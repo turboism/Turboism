@@ -86,13 +86,15 @@ final class McpAnimationSchemas {
                                 "removeTrackUserDataEvent",
                                 "moveChildTrack",
                                 "removeChildTrack",
-                                "setSceneTrackSettings")));
+                                "setSceneTrackSettings",
+                                "setTextStyle")));
         input.put("sceneGuid", text(256));
         input.put("trackGuid", text(256));
         input.put("childTrackGuid", text(256));
         input.put("trackKind", Map.of("enum", TRACK_KINDS));
         input.put("assetGrantId", text(128));
         input.put("textContent", Map.of("type", "string", "maxLength", 65536));
+        input.put("textStyle", textStyleSchema());
         input.put("linkedSceneGuid", text(256));
         input.put("name", text(256));
         input.put("value", text(4096));
@@ -132,7 +134,7 @@ final class McpAnimationSchemas {
                 "title",
                 "Write animation scenes and tracks",
                 "description",
-                "Mutates animation scene lifecycle (create, duplicate, reorder, delete), scene settings (rename, activate, default parameter/part curve types, timing, canvas, aspect ratio lock, looping, loop motion edit assist on 5.2+, work area, tag, markers, marker lock, freeze frame mode/position, motion export flag), and track hierarchy/properties (including solo switch, internal offset, origin point, and nested scene track work-area and time remapping configuration) using verified host operations inside a native Undo envelope. bindTrackAsset accepts resetEffects=false to replace a referenced scene while keeping existing placement and time remapping curves.",
+                "Mutates animation scene lifecycle (create, duplicate, reorder, delete), scene settings (rename, activate, default parameter/part curve types, timing, canvas, aspect ratio lock, looping, loop motion edit assist on 5.2+, work area, tag, markers, marker lock, freeze frame mode/position, motion export flag), and track hierarchy/properties (including solo switch, internal offset, origin point, text track typography/color/stroke styling via setTextStyle/setTrackProperties/textStyle, and nested scene track work-area and time remapping configuration) using verified host operations inside a native Undo envelope. bindTrackAsset accepts resetEffects=false to replace a referenced scene while keeping existing placement and time remapping curves.",
                 "inputSchema",
                 object(input, List.of("operationId", "action")),
                 "outputSchema",
@@ -756,6 +758,46 @@ final class McpAnimationSchemas {
         success.put("bakedParameterIds", Map.of("type", "array", "items", text(256)));
         success.put("keyframesByParameter", Map.of("type", "object"));
         return object(success, List.of("ok", "operationId", "action"));
+    }
+
+    private static Map<String, Object> rgbaColorSchema() {
+        var props = new LinkedHashMap<String, Object>();
+        props.put("red", Map.of("type", "number", "minimum", 0, "maximum", 1));
+        props.put("green", Map.of("type", "number", "minimum", 0, "maximum", 1));
+        props.put("blue", Map.of("type", "number", "minimum", 0, "maximum", 1));
+        props.put("alpha", Map.of("type", "number", "minimum", 0, "maximum", 1));
+        return object(props, List.of("red", "green", "blue", "alpha"));
+    }
+
+    private static Map<String, Object> textStyleSchema() {
+        var props = new LinkedHashMap<String, Object>();
+        props.put("fontName", text(256));
+        props.put("fontStyle", integer(0, 3));
+        props.put("fontSize", Map.of("type", "number", "exclusiveMinimum", 0));
+        props.put("fillColor", rgbaColorSchema());
+        props.put("strokeColor", rgbaColorSchema());
+        props.put("strokeWidth", Map.of("type", "number", "minimum", 0));
+        props.put("lineFeed", Map.of("type", "number", "minimum", 0));
+        props.put("verticalLine", Map.of("type", "boolean"));
+        props.put("textAlign", Map.of("enum", List.of("ALIGN_LEFT_OR_TOP", "ALIGN_CENTER", "ALIGN_RIGHT_OR_BOTTOM")));
+        props.put("cap", integer(0, 2));
+        props.put("join", integer(0, 2));
+        props.put("miterLimit", Map.of("type", "number"));
+        return object(
+                props,
+                List.of(
+                        "fontName",
+                        "fontStyle",
+                        "fontSize",
+                        "fillColor",
+                        "strokeColor",
+                        "strokeWidth",
+                        "lineFeed",
+                        "verticalLine",
+                        "textAlign",
+                        "cap",
+                        "join",
+                        "miterLimit"));
     }
 
     private static Map<String, Object> handleSchema() {
