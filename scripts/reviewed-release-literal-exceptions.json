@@ -115,6 +115,9 @@
     "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/OwModelSettingsVerificationManifest.java",
     "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/OwModelSettingsVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."
   }, {
+    "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/OwPreviewDiagnosticsVerificationManifest.java",
+    "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/OwPreviewDiagnosticsVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."
+  }, {
     "path": "scripts/verification-sources/templates/dev/turboism/mapping/verification/ShapeCopyPasteVerificationManifest.java",
     "evidence": "scripts/verification-sources/templates/dev/turboism/mapping/verification/ShapeCopyPasteVerificationManifest.java: Verification manifest record-version table derived from the verification records it admits."
   } ]
