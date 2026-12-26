@@ -100,12 +100,12 @@ final class MultiUndoManagerHistoryIntegrationTest {
         session.bind(2L, resolver);
 
         // Primary manager mutation must be deduplicated by object identity
-        NativeUndoManagerBridge.ingress().accept(primaryManager, new Entry("Primary 2", true));
+        NativeUndoManagerBridge.ingress().test(primaryManager, new Entry("Primary 2", true));
         assertTrue(observedKinds.isEmpty(), "primary document CUndoManager must not be reported as standalone");
 
         // Standalone managers must flow through NativeUndoManagerBridge -> observer -> subEditorSnapshots
-        NativeUndoManagerBridge.ingress().accept(motionSyncManager, new Entry("MS Edit", true));
-        NativeUndoManagerBridge.ingress().accept(physicsGroupManager, NativeUndoManagerBridge.OP_UNDO);
+        NativeUndoManagerBridge.ingress().test(motionSyncManager, new Entry("MS Edit", true));
+        NativeUndoManagerBridge.ingress().test(physicsGroupManager, NativeUndoManagerBridge.OP_UNDO);
 
         assertEquals(List.of(HistoryLifecycleEvent.Kind.RECORD, HistoryLifecycleEvent.Kind.UNDO), observedKinds);
 
@@ -158,12 +158,12 @@ final class MultiUndoManagerHistoryIntegrationTest {
         session.bind(2L, resolver);
 
         // Enqueue 6 events across 2 standalone managers before running a single EDT drain batch
-        NativeUndoManagerBridge.ingress().accept(motionSyncManager, new Entry("MS Edit 1", true));
-        NativeUndoManagerBridge.ingress().accept(motionSyncManager, new Entry("MS Edit 2", true));
-        NativeUndoManagerBridge.ingress().accept(motionSyncManager, NativeUndoManagerBridge.OP_UNDO);
-        NativeUndoManagerBridge.ingress().accept(physicsGroupManager, new Entry("Physics Edit 1", true));
-        NativeUndoManagerBridge.ingress().accept(physicsGroupManager, NativeUndoManagerBridge.OP_REDO);
-        NativeUndoManagerBridge.ingress().accept(motionSyncManager, NativeUndoManagerBridge.OP_REDO);
+        NativeUndoManagerBridge.ingress().test(motionSyncManager, new Entry("MS Edit 1", true));
+        NativeUndoManagerBridge.ingress().test(motionSyncManager, new Entry("MS Edit 2", true));
+        NativeUndoManagerBridge.ingress().test(motionSyncManager, NativeUndoManagerBridge.OP_UNDO);
+        NativeUndoManagerBridge.ingress().test(physicsGroupManager, new Entry("Physics Edit 1", true));
+        NativeUndoManagerBridge.ingress().test(physicsGroupManager, NativeUndoManagerBridge.OP_REDO);
+        NativeUndoManagerBridge.ingress().test(motionSyncManager, NativeUndoManagerBridge.OP_REDO);
 
         assertEquals(1, postedDrains.size(), "multiple standalone events must coalesce into one scheduled drain");
         postedDrains.remove(0).run();

@@ -36,6 +36,8 @@ import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.RenderingHints;
 import java.awt.Window;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.awt.geom.Path2D;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -43,6 +45,7 @@ import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -52,6 +55,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
+import java.util.function.BiFunction;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -101,6 +105,7 @@ final class PluginMarketWindow {
     private static final int DETAIL_ACTIONS_HGAP = 6;
     private static final int LIKE_ICON_SIZE = 12;
     private static final int MAX_OPERATION_QUEUE_SIZE = 64;
+    private static final int MAX_README_CACHE_SIZE = 32;
 
     enum StatusFilter {
         ALL,
@@ -114,6 +119,19 @@ final class PluginMarketWindow {
         LOAD_FAILED,
         NO_SELECTION,
         FILTER_EMPTY
+    }
+
+    /** Lifecycle phase of a plugin operation in the market window. */
+    enum PluginOperationPhase {
+        IDLE,
+        ROLLBACK_PREFLIGHT,
+        QUEUED,
+        RUNNING
+    }
+
+    @FunctionalInterface
+    interface RollbackConfirmer {
+        boolean confirm(String pluginName, String currentVersion, String targetVersion, List<String> brokenDependents);
     }
 
     private final PluginLocalization i18n;
@@ -157,9 +175,13 @@ final class PluginMarketWindow {
     private CompletableFuture<?> pendingReadme;
     private DownloadControl currentDownload;
     private String pendingDeepLinkTarget;
+    private long pendingDeepLinkGeneration = -1L;
+    private DeepLinkConfirmation activeDeepLinkConfirmation;
     private BiPredicate<CatalogPlugin, CatalogRelease> permissionConfirmer;
     private BiPredicate<CatalogPlugin, InstallPlan> dependencyInstallConfirmer;
-    private final Set<String> activeOperations = new HashSet<>();
+    private RollbackConfirmer rollbackConfirmer;
+    private BiFunction<String, String, CompletionStage<List<String>>> rollbackDependentsChecker;
+    private final Map<String, PluginOperationPhase> operationPhases = new HashMap<>();
     private final Deque<QueuedOperation> operationQueue = new ArrayDeque<>();
     private QueuedOperation currentOperation;
     private BulkBatchState activeBulkBatch;
@@ -168,6 +190,14 @@ final class PluginMarketWindow {
     private final Map<String, MetricCounts> metricsById = new HashMap<>();
     private final Set<String> likedPluginIds = new HashSet<>();
     private final Set<String> togglingLikes = new HashSet<>();
+    private final Map<ReadmeCacheKey, String> readmeMarkdownCache =
+            new LinkedHashMap<>(MAX_README_CACHE_SIZE, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(final Map.Entry<ReadmeCacheKey, String> eldest) {
+                    return size() > MAX_README_CACHE_SIZE;
+                }
+            };
+    private ReadmeCacheKey displayedReadmeKey;
 
     PluginMarketWindow(
             final PluginLocalization i18n,
@@ -204,6 +234,8 @@ final class PluginMarketWindow {
         this.openPluginManagement = openPluginManagement;
         this.permissionConfirmer = this::confirmPermissions;
         this.dependencyInstallConfirmer = this::confirmDependencyInstall;
+        this.rollbackConfirmer = this::confirmRollback;
+        this.rollbackDependentsChecker = marketService::checkRollbackDependents;
     }
 
     /** Test seam to replace the interactive permission confirmation dialog. */
@@ -214,6 +246,73 @@ final class PluginMarketWindow {
     /** Test seam to replace the interactive merged dependency installation confirmation dialog. */
     void setDependencyInstallConfirmer(final BiPredicate<CatalogPlugin, InstallPlan> confirmer) {
         this.dependencyInstallConfirmer = Objects.requireNonNull(confirmer, "confirmer");
+    }
+
+    /** Test seam to replace the interactive rollback confirmation dialog. */
+    void setRollbackConfirmer(final RollbackConfirmer confirmer) {
+        this.rollbackConfirmer = Objects.requireNonNull(confirmer, "confirmer");
+    }
+
+    /** Test seam to replace the asynchronous rollback dependency check. */
+    void setRollbackDependentsChecker(final BiFunction<String, String, CompletionStage<List<String>>> checker) {
+        this.rollbackDependentsChecker = Objects.requireNonNull(checker, "checker");
+    }
+
+    /** Returns the current operation lifecycle phase for the given plugin ID. */
+    PluginOperationPhase operationPhase(final String pluginId) {
+        return operationPhases.getOrDefault(pluginId, PluginOperationPhase.IDLE);
+    }
+
+    private boolean isPluginBusy(final String pluginId) {
+        return operationPhase(pluginId) != PluginOperationPhase.IDLE;
+    }
+
+    private void setOperationPhase(final String pluginId, final PluginOperationPhase phase) {
+        if (phase == null || phase == PluginOperationPhase.IDLE) {
+            operationPhases.remove(pluginId);
+        } else {
+            operationPhases.put(pluginId, phase);
+        }
+    }
+
+    /** Reports whether a non-blocking deep-link confirmation banner is currently active. */
+    boolean hasActiveDeepLinkConfirmation() {
+        return activeDeepLinkConfirmation != null;
+    }
+
+    /** Returns the plugin ID of the active deep-link confirmation banner, or {@code null} if none. */
+    String activeDeepLinkConfirmationPluginId() {
+        return activeDeepLinkConfirmation != null
+                ? activeDeepLinkConfirmation.plugin().id()
+                : null;
+    }
+
+    /** Confirms the active deep-link banner and enqueues the requested install or update. */
+    boolean confirmActiveDeepLink() {
+        final DeepLinkConfirmation confirmation = activeDeepLinkConfirmation;
+        if (confirmation == null || isPluginBusy(confirmation.plugin().id())) {
+            return false;
+        }
+        activeDeepLinkConfirmation = null;
+        startPlannedInstallOrUpdate(confirmation.plugin(), confirmation.localized(), confirmation.release(), true);
+        return true;
+    }
+
+    /** Dismisses the active deep-link banner without starting any download or installation. */
+    void cancelActiveDeepLink() {
+        if (activeDeepLinkConfirmation == null) {
+            return;
+        }
+        activeDeepLinkConfirmation = null;
+        if (selectedPlugin != null && detailContainer != null) {
+            updateDetailPane(selectedPlugin);
+        }
+    }
+
+    private void clearDeepLinkState() {
+        pendingDeepLinkTarget = null;
+        pendingDeepLinkGeneration = -1L;
+        activeDeepLinkConfirmation = null;
     }
 
     void show() {
@@ -249,14 +348,13 @@ final class PluginMarketWindow {
                 dialog.requestFocus();
             }
             if (validated == null) {
-                pendingDeepLinkTarget = null;
+                clearDeepLinkState();
                 if (actionFeedback != null) {
                     actionFeedback.showError(i18n.text("market.deeplink.invalid"), null);
                 }
                 return;
             }
-            pendingDeepLinkTarget = validated;
-            refreshCatalog(false);
+            refreshCatalog(false, validated);
         });
     }
 
@@ -265,7 +363,10 @@ final class PluginMarketWindow {
             refreshGeneration++;
             detailGeneration++;
             windowGeneration++;
-            pendingDeepLinkTarget = null;
+            clearDeepLinkState();
+            operationPhases.clear();
+            displayedReadmeKey = null;
+            readmeMarkdownCache.clear();
             if (pendingReadme != null) pendingReadme.cancel(false);
             cancelAllQueuedOperations();
             if (dialog != null) {
@@ -279,6 +380,12 @@ final class PluginMarketWindow {
         final JDialog win = CoreDialogs.create(i18n.text("market.title"), 1050, 680);
         if (win == null) return null;
         win.setLayout(new BorderLayout(0, 0));
+        win.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(final WindowEvent event) {
+                clearDeepLinkState();
+            }
+        });
 
         tableModel = new MarketTableModel();
         pluginStatsLabel = new JLabel(" ");
@@ -318,9 +425,19 @@ final class PluginMarketWindow {
                 if (viewRow >= 0) {
                     final int modelRow = table.convertRowIndexToModel(viewRow);
                     selectedPlugin = tableModel.getPlugin(modelRow);
+                    if (activeDeepLinkConfirmation != null
+                            && (selectedPlugin == null
+                                    || !selectedPlugin
+                                            .id()
+                                            .equals(activeDeepLinkConfirmation
+                                                    .plugin()
+                                                    .id()))) {
+                        activeDeepLinkConfirmation = null;
+                    }
                     updateDetailPane(selectedPlugin);
                 } else {
                     selectedPlugin = null;
+                    activeDeepLinkConfirmation = null;
                     updateDetailPane(null);
                 }
             }
@@ -497,7 +614,18 @@ final class PluginMarketWindow {
     }
 
     private void refreshCatalog(final boolean forceNetwork) {
+        refreshCatalog(forceNetwork, null);
+    }
+
+    private void refreshCatalog(final boolean forceNetwork, final String deepLinkTarget) {
         final long generation = ++refreshGeneration;
+        if (deepLinkTarget != null) {
+            pendingDeepLinkTarget = deepLinkTarget;
+            pendingDeepLinkGeneration = generation;
+            activeDeepLinkConfirmation = null;
+        } else {
+            clearDeepLinkState();
+        }
         catalogLoading = true;
         catalogLoadFailed = false;
         catalogLoadErrorDetail = null;
@@ -511,11 +639,16 @@ final class PluginMarketWindow {
         marketService
                 .loadSnapshot(forceNetwork)
                 .thenAccept(value -> CoreDialogs.onEdt(() -> {
-                    if (generation == refreshGeneration) applySnapshot(value, " ", false);
+                    if (generation == refreshGeneration) applySnapshot(value, " ", false, generation);
                 }))
                 .exceptionally(err -> {
                     CoreDialogs.onEdt(() -> {
+                        if (generation == pendingDeepLinkGeneration) {
+                            pendingDeepLinkTarget = null;
+                            pendingDeepLinkGeneration = -1L;
+                        }
                         if (generation != refreshGeneration) return;
+                        clearDeepLinkState();
                         catalogLoading = false;
                         catalogLoadFailed = true;
                         catalogLoadErrorDetail = UpdateFailureFormatter.format(i18n, err);
@@ -538,6 +671,11 @@ final class PluginMarketWindow {
     }
 
     private void applySnapshot(final MarketSnapshot value, final String feedback, final boolean successTone) {
+        applySnapshot(value, feedback, successTone, refreshGeneration);
+    }
+
+    private void applySnapshot(
+            final MarketSnapshot value, final String feedback, final boolean successTone, final long generation) {
         final String selection = selectedPlugin == null ? null : selectedPlugin.id();
         catalogLoading = false;
         catalogLoadFailed = false;
@@ -554,9 +692,11 @@ final class PluginMarketWindow {
                 actionFeedback.showIdle(feedback);
             }
         }
-        if (pendingDeepLinkTarget != null) {
+        if (pendingDeepLinkTarget != null
+                && (pendingDeepLinkGeneration < 0L || pendingDeepLinkGeneration == generation)) {
             final String target = pendingDeepLinkTarget;
             pendingDeepLinkTarget = null;
+            pendingDeepLinkGeneration = -1L;
             handleDeepLinkSelection(value, target);
             return;
         }
@@ -579,6 +719,7 @@ final class PluginMarketWindow {
         final CatalogPlugin matched =
                 value.catalog().findPluginByIdOrSlug(target).orElse(null);
         if (matched == null) {
+            activeDeepLinkConfirmation = null;
             if (table.getRowCount() > 0) {
                 table.setRowSelectionInterval(0, 0);
             } else {
@@ -589,6 +730,18 @@ final class PluginMarketWindow {
                 actionFeedback.showError(i18n.format("market.deeplink.not-found", target), null);
             }
             return;
+        }
+        final PluginMarketStatus status = value.statuses().get(matched.id());
+        final CatalogPluginLocalized loc = PluginMarketService.localizePlugin(matched, currentLocale);
+        if (status != null
+                && (status.type() == StatusType.NOT_INSTALLED || status.type() == StatusType.UPDATE_AVAILABLE)) {
+            final CatalogRelease targetRel =
+                    status.targetRelease().orElse(matched.releases().get(0));
+            selectedVersionByPlugin.put(matched.id(), targetRel.version());
+            activeDeepLinkConfirmation =
+                    new DeepLinkConfirmation(matched, loc, targetRel, status.type() == StatusType.UPDATE_AVAILABLE);
+        } else {
+            activeDeepLinkConfirmation = null;
         }
         clearFilters();
         int matchedViewRow = -1;
@@ -601,32 +754,32 @@ final class PluginMarketWindow {
                 break;
             }
         }
-        if (matchedViewRow >= 0) {
+        if (matchedViewRow >= 0 && table.getSelectedRow() != matchedViewRow) {
             table.setRowSelectionInterval(matchedViewRow, matchedViewRow);
             table.scrollRectToVisible(table.getCellRect(matchedViewRow, 0, true));
+        } else {
+            if (matchedViewRow >= 0) {
+                table.scrollRectToVisible(table.getCellRect(matchedViewRow, 0, true));
+            }
+            selectedPlugin = matched;
+            updateDetailPane(matched);
         }
-        selectedPlugin = matched;
-        updateDetailPane(matched);
         if (dialog != null) {
             dialog.toFront();
             dialog.requestFocus();
         }
-        final PluginMarketStatus status = value.statuses().get(matched.id());
         if (status == null) {
             return;
         }
-        final CatalogPluginLocalized loc = PluginMarketService.localizePlugin(matched, currentLocale);
-        if (status.type() == StatusType.NOT_INSTALLED || status.type() == StatusType.UPDATE_AVAILABLE) {
-            final CatalogRelease targetRel =
-                    status.targetRelease().orElse(matched.releases().get(0));
-            startDeepLinkInstallOrUpdate(matched, loc, targetRel);
-        } else if (status.type() == StatusType.INSTALLED) {
+        if (status.type() == StatusType.INSTALLED) {
             if (actionFeedback != null) {
                 actionFeedback.showIdle(i18n.format("market.deeplink.already-installed", loc.name()));
             }
-        } else if (actionFeedback != null) {
-            actionFeedback.showError(
-                    i18n.format("market.deeplink.unavailable", loc.name(), formatStatusText(status)), null);
+        } else if (status.type() != StatusType.NOT_INSTALLED && status.type() != StatusType.UPDATE_AVAILABLE) {
+            if (actionFeedback != null) {
+                actionFeedback.showError(
+                        i18n.format("market.deeplink.unavailable", loc.name(), formatStatusText(status)), null);
+            }
         }
     }
 
@@ -639,7 +792,8 @@ final class PluginMarketWindow {
     }
 
     private void enqueueOperation(final QueuedOperation operation) {
-        if (activeOperations.contains(operation.pluginId())) {
+        final PluginOperationPhase phase = operationPhase(operation.pluginId());
+        if (phase == PluginOperationPhase.QUEUED || phase == PluginOperationPhase.RUNNING) {
             return;
         }
         if (operationQueue.size() >= MAX_OPERATION_QUEUE_SIZE) {
@@ -648,7 +802,7 @@ final class PluginMarketWindow {
             }
             return;
         }
-        activeOperations.add(operation.pluginId());
+        setOperationPhase(operation.pluginId(), PluginOperationPhase.QUEUED);
         operationQueue.addLast(operation);
         updateUpdateAllButton();
         if (selectedPlugin != null && selectedPlugin.id().equals(operation.pluginId())) {
@@ -669,6 +823,7 @@ final class PluginMarketWindow {
         }
         currentOperation = next;
         currentDownload = next.downloadControl();
+        setOperationPhase(next.pluginId(), PluginOperationPhase.RUNNING);
         final long generation = ++refreshGeneration;
         final long window = windowGeneration;
         final BulkBatchState batch = next.batch() != null ? next.batch() : (next.bulkItem() ? activeBulkBatch : null);
@@ -705,7 +860,7 @@ final class PluginMarketWindow {
             final Throwable failure,
             final long generation,
             final long window) {
-        activeOperations.remove(completed.pluginId());
+        setOperationPhase(completed.pluginId(), PluginOperationPhase.IDLE);
         if (Objects.equals(currentOperation, completed)) {
             currentOperation = null;
         }
@@ -863,7 +1018,7 @@ final class PluginMarketWindow {
         int count = 0;
         while (!operationQueue.isEmpty()) {
             final QueuedOperation pending = operationQueue.pollFirst();
-            activeOperations.remove(pending.pluginId());
+            setOperationPhase(pending.pluginId(), PluginOperationPhase.IDLE);
             if (pending.downloadControl() != null) {
                 pending.downloadControl().cancel();
             }
@@ -879,7 +1034,7 @@ final class PluginMarketWindow {
             final QueuedOperation pending = iterator.next();
             if (pending.batch() == batch) {
                 iterator.remove();
-                activeOperations.remove(pending.pluginId());
+                setOperationPhase(pending.pluginId(), PluginOperationPhase.IDLE);
                 if (pending.downloadControl() != null) {
                     pending.downloadControl().cancel();
                 }
@@ -964,7 +1119,7 @@ final class PluginMarketWindow {
             if (st != null
                     && st.type() == StatusType.UPDATE_AVAILABLE
                     && st.targetRelease().isPresent()
-                    && !activeOperations.contains(plugin.id())) {
+                    && !isPluginBusy(plugin.id())) {
                 final CatalogPluginLocalized loc = PluginMarketService.localizePlugin(plugin, currentLocale);
                 updates.add(new UpdateCandidate(plugin, loc, st.targetRelease().get()));
             }
@@ -1264,6 +1419,7 @@ final class PluginMarketWindow {
         if (pendingReadme != null) pendingReadme.cancel(false);
         detailContainer.removeAll();
         if (plugin == null) {
+            displayedReadmeKey = null;
             detailContainer.add(createDetailEmptyView(resolveDetailEmptyState()), BorderLayout.CENTER);
             detailContainer.revalidate();
             detailContainer.repaint();
@@ -1304,7 +1460,7 @@ final class PluginMarketWindow {
         final boolean isInstalled = status.type() == StatusType.INSTALLED
                 || status.type() == StatusType.UPDATE_AVAILABLE
                 || status.type() == StatusType.LOAD_FAILED;
-        final boolean pluginBusy = activeOperations.contains(plugin.id());
+        final boolean pluginBusy = isPluginBusy(plugin.id());
 
         int versionCompare = 0;
         boolean hasComparableInstalled = false;
@@ -1470,6 +1626,13 @@ final class PluginMarketWindow {
 
         final JPanel topStack = new JPanel();
         topStack.setLayout(new BoxLayout(topStack, BoxLayout.Y_AXIS));
+        if (activeDeepLinkConfirmation != null
+                && activeDeepLinkConfirmation.plugin().id().equals(plugin.id())) {
+            final JPanel deepLinkBanner =
+                    createDeepLinkConfirmationBanner(activeDeepLinkConfirmation, pluginBusy, dark);
+            deepLinkBanner.setAlignmentX(Component.LEFT_ALIGNMENT);
+            topStack.add(deepLinkBanner);
+        }
         headerCard.setAlignmentX(Component.LEFT_ALIGNMENT);
         metadataStrip.setAlignmentX(Component.LEFT_ALIGNMENT);
         topStack.add(headerCard);
@@ -1513,7 +1676,23 @@ final class PluginMarketWindow {
         final String fallbackMarkdown = "# " + loc.name() + "\n\n" + loc.summary() + "\n\n> "
                 + i18n.text("market.readme.unavailable") + "\n\n[" + i18n.text("market.action.open-browser") + "]("
                 + MARKET_BASE_URL + plugin.slug() + ")";
-        if (!activeOperations.contains(plugin.id())) {
+        final ReadmeCacheKey readmeKey =
+                new ReadmeCacheKey(plugin.id(), targetRel.version(), currentLocale.toLanguageTag());
+        final String cachedReadme = readmeMarkdownCache.get(readmeKey);
+        if (cachedReadme != null) {
+            if (!readmeKey.equals(displayedReadmeKey)) {
+                readmePane.setText(renderReadmeHtml(cachedReadme));
+                readmePane.setCaretPosition(0);
+                displayedReadmeKey = readmeKey;
+            }
+        } else if (pluginBusy) {
+            if (!readmeKey.equals(displayedReadmeKey)) {
+                displayedReadmeKey = null;
+                readmePane.setText(renderReadmeHtml(i18n.text("market.readme.operation-in-progress")));
+                readmePane.setCaretPosition(0);
+            }
+        } else {
+            displayedReadmeKey = null;
             readmePane.setText(renderReadmeHtml(i18n.text("market.readme.loading")));
             readmePane.setCaretPosition(0);
             final long catalogVersion = snapshot != null ? snapshot.catalog().catalogVersion() : 0L;
@@ -1522,23 +1701,29 @@ final class PluginMarketWindow {
                     .toCompletableFuture();
             pendingReadme = readmeRequest;
             readmeRequest
-                    .thenApply(readme -> readme.map(this::renderReadmeHtml))
-                    .thenAccept(html -> CoreDialogs.onEdt(() -> {
+                    .thenAccept(readme -> CoreDialogs.onEdt(() -> {
                         if (generation != detailGeneration) return;
-                        readmePane.setText(html.orElseGet(() -> renderReadmeHtml(fallbackMarkdown)));
-                        readmePane.setCaretPosition(0);
+                        if (readme.isPresent()) {
+                            final String markdown = readme.get();
+                            readmeMarkdownCache.put(readmeKey, markdown);
+                            displayedReadmeKey = readmeKey;
+                            readmePane.setText(renderReadmeHtml(markdown));
+                            readmePane.setCaretPosition(0);
+                        } else {
+                            displayedReadmeKey = null;
+                            readmePane.setText(renderReadmeHtml(fallbackMarkdown));
+                            readmePane.setCaretPosition(0);
+                        }
                     }))
                     .exceptionally(ignored -> {
                         CoreDialogs.onEdt(() -> {
                             if (generation != detailGeneration) return;
+                            displayedReadmeKey = null;
                             readmePane.setText(renderReadmeHtml(fallbackMarkdown));
                             readmePane.setCaretPosition(0);
                         });
                         return null;
                     });
-        } else {
-            readmePane.setText(renderReadmeHtml(fallbackMarkdown));
-            readmePane.setCaretPosition(0);
         }
 
         final JScrollPane readmeScroll = new JScrollPane(readmePane);
@@ -1709,6 +1894,10 @@ final class PluginMarketWindow {
             final String version = picked.release().version();
             if (!Objects.equals(selectedVersionByPlugin.get(plugin.id()), version)) {
                 selectedVersionByPlugin.put(plugin.id(), version);
+                if (activeDeepLinkConfirmation != null
+                        && activeDeepLinkConfirmation.plugin().id().equals(plugin.id())) {
+                    activeDeepLinkConfirmation = null;
+                }
                 if (selectedPlugin != null && selectedPlugin.id().equals(plugin.id())) {
                     updateDetailPane(selectedPlugin);
                 }
@@ -1722,23 +1911,70 @@ final class PluginMarketWindow {
             final CatalogPluginLocalized loc,
             final String installedVersion,
             final CatalogRelease targetRel) {
-        if (activeOperations.contains(plugin.id())) return;
+        if (isPluginBusy(plugin.id())) return;
+        setOperationPhase(plugin.id(), PluginOperationPhase.ROLLBACK_PREFLIGHT);
+        if (actionFeedback != null) {
+            actionFeedback.showBusy(i18n.format("market.rollback.checking-dependents", loc.name()));
+        }
+        if (selectedPlugin != null && selectedPlugin.id().equals(plugin.id()) && detailContainer != null) {
+            updateDetailPane(selectedPlugin);
+        }
         final long window = windowGeneration;
-        marketService
-                .checkRollbackDependents(plugin.id(), targetRel.version())
-                .whenComplete((brokenDependents, failure) -> CoreDialogs.onEdt(() -> {
-                    if (window != windowGeneration || activeOperations.contains(plugin.id())) {
-                        return;
-                    }
-                    final List<String> warnings = brokenDependents != null ? brokenDependents : List.of();
-                    if (!confirmRollback(loc.name(), installedVersion, targetRel.version(), warnings)) {
-                        return;
-                    }
-                    if (!plugin.isOfficial() && !permissionConfirmer.test(plugin, targetRel)) {
-                        return;
-                    }
-                    enqueueInstallOrUpdate(plugin, loc, targetRel, true, false);
-                }));
+        final CompletionStage<List<String>> checkStage;
+        try {
+            checkStage = rollbackDependentsChecker.apply(plugin.id(), targetRel.version());
+        } catch (RuntimeException failure) {
+            onRollbackPreflightCompleted(plugin, loc, installedVersion, targetRel, window, null, failure);
+            return;
+        }
+        checkStage.whenComplete((brokenDependents, failure) -> CoreDialogs.onEdt(() -> onRollbackPreflightCompleted(
+                plugin, loc, installedVersion, targetRel, window, brokenDependents, failure)));
+    }
+
+    private void onRollbackPreflightCompleted(
+            final CatalogPlugin plugin,
+            final CatalogPluginLocalized loc,
+            final String installedVersion,
+            final CatalogRelease targetRel,
+            final long window,
+            final List<String> brokenDependents,
+            final Throwable failure) {
+        if (window != windowGeneration || operationPhase(plugin.id()) != PluginOperationPhase.ROLLBACK_PREFLIGHT) {
+            return;
+        }
+        setOperationPhase(plugin.id(), PluginOperationPhase.IDLE);
+        if (failure != null) {
+            if (selectedPlugin != null && selectedPlugin.id().equals(plugin.id()) && detailContainer != null) {
+                updateDetailPane(selectedPlugin);
+            }
+            if (actionFeedback != null) {
+                actionFeedback.showFailure(
+                        "market.rollback.check-failed",
+                        failure,
+                        () -> startRollback(plugin, loc, installedVersion, targetRel));
+            }
+            return;
+        }
+        final List<String> warnings = brokenDependents != null ? brokenDependents : List.of();
+        if (!rollbackConfirmer.confirm(loc.name(), installedVersion, targetRel.version(), warnings)) {
+            if (actionFeedback != null) {
+                actionFeedback.showIdle(" ");
+            }
+            if (selectedPlugin != null && selectedPlugin.id().equals(plugin.id()) && detailContainer != null) {
+                updateDetailPane(selectedPlugin);
+            }
+            return;
+        }
+        if (!plugin.isOfficial() && !permissionConfirmer.test(plugin, targetRel)) {
+            if (actionFeedback != null) {
+                actionFeedback.showIdle(" ");
+            }
+            if (selectedPlugin != null && selectedPlugin.id().equals(plugin.id()) && detailContainer != null) {
+                updateDetailPane(selectedPlugin);
+            }
+            return;
+        }
+        enqueueInstallOrUpdate(plugin, loc, targetRel, true, false, installedVersion);
     }
 
     boolean confirmRollback(
@@ -1767,32 +2003,29 @@ final class PluginMarketWindow {
 
     private void startInstallOrUpdate(
             final CatalogPlugin plugin, final CatalogPluginLocalized loc, final CatalogRelease targetRel) {
+        if (activeDeepLinkConfirmation != null
+                && activeDeepLinkConfirmation.plugin().id().equals(plugin.id())) {
+            activeDeepLinkConfirmation = null;
+        }
         startPlannedInstallOrUpdate(plugin, loc, targetRel, false);
-    }
-
-    private void startDeepLinkInstallOrUpdate(
-            final CatalogPlugin plugin, final CatalogPluginLocalized loc, final CatalogRelease targetRel) {
-        // Protocol deep links must never install silently: always require explicit user confirmation.
-        startPlannedInstallOrUpdate(plugin, loc, targetRel, true);
     }
 
     private void startPlannedInstallOrUpdate(
             final CatalogPlugin plugin,
             final CatalogPluginLocalized loc,
             final CatalogRelease targetRel,
-            final boolean requireExplicitConfirm) {
-        if (activeOperations.contains(plugin.id())) return;
+            final boolean skipPermissionConfirm) {
+        if (isPluginBusy(plugin.id())) return;
         final boolean hasRequiredDependencies =
                 targetRel.dependencies().stream().anyMatch(PluginCatalog.CatalogDependency::isRequired);
         if (!hasRequiredDependencies) {
-            final boolean needsPermissionConfirm = requireExplicitConfirm || !plugin.isOfficial();
-            if (needsPermissionConfirm && !permissionConfirmer.test(plugin, targetRel)) {
+            if (!skipPermissionConfirm && !plugin.isOfficial() && !permissionConfirmer.test(plugin, targetRel)) {
                 if (actionFeedback != null && currentOperation == null) {
                     actionFeedback.showIdle(i18n.text("market.status.cancelled"));
                 }
                 return;
             }
-            enqueueInstallOrUpdate(plugin, loc, targetRel, false, false, null);
+            enqueueInstallOrUpdate(plugin, loc, targetRel, false, false, null, "");
             return;
         }
         final long window = windowGeneration;
@@ -1802,7 +2035,7 @@ final class PluginMarketWindow {
         marketService
                 .resolveInstallPlan(plugin, targetRel)
                 .whenComplete((plan, failure) -> CoreDialogs.onEdt(() -> {
-                    if (window != windowGeneration || activeOperations.contains(plugin.id())) {
+                    if (window != windowGeneration || isPluginBusy(plugin.id())) {
                         return;
                     }
                     if (failure != null) {
@@ -1810,7 +2043,7 @@ final class PluginMarketWindow {
                             actionFeedback.showFailure(
                                     "market.status.install-failed",
                                     failure,
-                                    () -> startPlannedInstallOrUpdate(plugin, loc, targetRel, requireExplicitConfirm));
+                                    () -> startPlannedInstallOrUpdate(plugin, loc, targetRel, skipPermissionConfirm));
                         }
                         return;
                     }
@@ -1826,14 +2059,15 @@ final class PluginMarketWindow {
                         return;
                     }
                     if (plan.dependencySteps().isEmpty()) {
-                        final boolean needsPermissionConfirm = requireExplicitConfirm || !plugin.isOfficial();
-                        if (needsPermissionConfirm && !permissionConfirmer.test(plugin, targetRel)) {
+                        if (!skipPermissionConfirm
+                                && !plugin.isOfficial()
+                                && !permissionConfirmer.test(plugin, targetRel)) {
                             if (actionFeedback != null && currentOperation == null) {
                                 actionFeedback.showIdle(i18n.text("market.status.cancelled"));
                             }
                             return;
                         }
-                        enqueueInstallOrUpdate(plugin, loc, targetRel, false, false, null);
+                        enqueueInstallOrUpdate(plugin, loc, targetRel, false, false, null, "");
                         return;
                     }
                     final List<InstallPlanStep> steps = plan.steps();
@@ -1844,7 +2078,7 @@ final class PluginMarketWindow {
                         return;
                     }
                     for (InstallPlanStep step : steps) {
-                        if (activeOperations.contains(step.plugin().id())) {
+                        if (isPluginBusy(step.plugin().id())) {
                             if (actionFeedback != null) {
                                 actionFeedback.showError(i18n.text("plugins.result.pending-busy"), null);
                             }
@@ -1861,7 +2095,8 @@ final class PluginMarketWindow {
                     for (InstallPlanStep step : steps) {
                         final CatalogPluginLocalized stepLoc =
                                 PluginMarketService.localizePlugin(step.plugin(), currentLocale);
-                        enqueueInstallOrUpdate(step.plugin(), stepLoc, step.release(), false, true, dependencyBatch);
+                        enqueueInstallOrUpdate(
+                                step.plugin(), stepLoc, step.release(), false, true, dependencyBatch, "");
                     }
                 }));
     }
@@ -1871,8 +2106,9 @@ final class PluginMarketWindow {
             final CatalogPluginLocalized loc,
             final CatalogRelease targetRel,
             final boolean allowDowngrade,
-            final boolean bulkItem) {
-        enqueueInstallOrUpdate(plugin, loc, targetRel, allowDowngrade, bulkItem, bulkItem ? activeBulkBatch : null);
+            final boolean bulkItem,
+            final BulkBatchState batch) {
+        enqueueInstallOrUpdate(plugin, loc, targetRel, allowDowngrade, bulkItem, batch, "");
     }
 
     private void enqueueInstallOrUpdate(
@@ -1881,7 +2117,25 @@ final class PluginMarketWindow {
             final CatalogRelease targetRel,
             final boolean allowDowngrade,
             final boolean bulkItem,
-            final BulkBatchState batch) {
+            final String installedVersionForRollback) {
+        enqueueInstallOrUpdate(
+                plugin,
+                loc,
+                targetRel,
+                allowDowngrade,
+                bulkItem,
+                bulkItem ? activeBulkBatch : null,
+                installedVersionForRollback);
+    }
+
+    private void enqueueInstallOrUpdate(
+            final CatalogPlugin plugin,
+            final CatalogPluginLocalized loc,
+            final CatalogRelease targetRel,
+            final boolean allowDowngrade,
+            final boolean bulkItem,
+            final BulkBatchState batch,
+            final String installedVersionForRollback) {
         final DownloadControl control = new DownloadControl();
         final long window = windowGeneration;
         final AtomicInteger lastPercent = new AtomicInteger(-1);
@@ -1917,12 +2171,16 @@ final class PluginMarketWindow {
                     });
                 },
                 allowDowngrade);
-        final Runnable retry = allowDowngrade ? null : () -> startInstallOrUpdate(plugin, loc, targetRel);
+        final Runnable retry = bulkItem
+                ? null
+                : (allowDowngrade
+                        ? () -> startRollback(plugin, loc, installedVersionForRollback, targetRel)
+                        : () -> startInstallOrUpdate(plugin, loc, targetRel));
         enqueueOperation(new QueuedOperation(plugin.id(), loc.name(), control, action, retry, bulkItem, batch));
     }
 
     private void confirmAndUninstall(final CatalogPlugin plugin, final CatalogPluginLocalized loc) {
-        if (activeOperations.contains(plugin.id())) return;
+        if (isPluginBusy(plugin.id())) return;
         if (!CoreDialogs.confirm(
                 dialog, i18n.text("market.action.uninstall"), i18n.format("plugins.uninstall.confirm", loc.name()))) {
             return;
@@ -2037,17 +2295,20 @@ final class PluginMarketWindow {
     }
 
     private boolean confirmPermissions(final CatalogPlugin plugin, final CatalogRelease release) {
-        final JEditorPane permissions =
-                PluginMarketReasonView.permissions(i18n, release, MARKET_BASE_URL + plugin.slug(), this::openUrl);
+        final CatalogPluginLocalized loc = PluginMarketService.localizePlugin(plugin, currentLocale);
+        final JEditorPane permissions = PluginMarketReasonView.permissions(
+                i18n, loc.name(), plugin.isOfficial(), release, MARKET_BASE_URL + plugin.slug(), this::openUrl);
         final JScrollPane scroll = new JScrollPane(permissions);
         scroll.setPreferredSize(new Dimension(560, 320));
         final Object[] options = permissionConfirmOptions();
+        final boolean thirdPartyWithPermissions =
+                !plugin.isOfficial() && !release.permissions().isEmpty();
         final int choice = JOptionPane.showOptionDialog(
                 dialog,
                 scroll,
                 i18n.text("market.permission.confirm.title"),
                 JOptionPane.OK_CANCEL_OPTION,
-                JOptionPane.WARNING_MESSAGE,
+                thirdPartyWithPermissions ? JOptionPane.WARNING_MESSAGE : JOptionPane.QUESTION_MESSAGE,
                 null,
                 options,
                 options[1]);
@@ -2137,6 +2398,135 @@ final class PluginMarketWindow {
 
     private String formatStatusText(final PluginMarketStatus status) {
         return ShellResultLocalizer.formatMarketStatus(i18n, status);
+    }
+
+    private JPanel createDeepLinkConfirmationBanner(
+            final DeepLinkConfirmation confirmation, final boolean pluginBusy, final boolean dark) {
+        final CatalogPlugin plugin = confirmation.plugin();
+        final CatalogPluginLocalized loc = confirmation.localized();
+        final CatalogRelease targetRel = confirmation.release();
+        final List<PluginCatalog.CatalogPermission> perms = targetRel.permissions();
+
+        long highCount = 0;
+        long mediumCount = 0;
+        long standardCount = 0;
+        for (PluginCatalog.CatalogPermission perm : perms) {
+            switch (PluginMarketReasonView.classifyRisk(perm.id())) {
+                case HIGH -> highCount++;
+                case MEDIUM -> mediumCount++;
+                case STANDARD -> standardCount++;
+            }
+        }
+
+        final Color accentColor = !plugin.isOfficial() && highCount > 0
+                ? ShellThemeTokens.warningForeground(dark)
+                : ShellThemeTokens.primaryActionBackground(dark);
+
+        final JPanel banner = new JPanel();
+        banner.setName("market.deeplink.banner");
+        banner.setLayout(new BoxLayout(banner, BoxLayout.Y_AXIS));
+        banner.setOpaque(true);
+        banner.setBackground(ShellThemeTokens.cardBackground(dark));
+        banner.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(0, 3, 1, 0, accentColor),
+                BorderFactory.createCompoundBorder(
+                        BorderFactory.createMatteBorder(0, 0, 1, 0, ShellThemeTokens.borderColor(dark)),
+                        BorderFactory.createEmptyBorder(10, 12, 10, 14))));
+
+        final JPanel headerRow = new JPanel(new WrapFlowLayout(FlowLayout.LEFT, DETAIL_META_HGAP, 2));
+        headerRow.setOpaque(false);
+        headerRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        final JLabel title = new JLabel(i18n.text(
+                confirmation.update()
+                        ? "market.deeplink.banner.title.update"
+                        : "market.deeplink.banner.title.install"));
+        title.setName("market.deeplink.banner.title");
+        title.setFont(title.getFont().deriveFont(Font.BOLD, 12f));
+        title.setForeground(accentColor);
+        headerRow.add(title);
+
+        final JLabel trustBadge = createPill(
+                plugin.isOfficial() ? i18n.text("market.official") : i18n.text("market.third-party"),
+                plugin.isOfficial() ? ShellThemeTokens.officialBadge(dark) : ShellThemeTokens.thirdPartyBadge(dark));
+        trustBadge.setName("market.deeplink.banner.trust");
+        headerRow.add(trustBadge);
+
+        final JLabel versionBadge = createPill("v" + targetRel.version(), ShellThemeTokens.neutralBadge(dark));
+        versionBadge.setName("market.deeplink.banner.version");
+        headerRow.add(versionBadge);
+
+        final String messageKey = confirmation.update()
+                ? "market.deeplink.banner.message.update"
+                : "market.deeplink.banner.message.install";
+        final javax.swing.JTextArea message = createWrappingBannerText(
+                i18n.format(messageKey, loc.name(), targetRel.version()), UIManager.getColor("Label.foreground"));
+        message.setName("market.deeplink.banner.message");
+
+        banner.add(headerRow);
+        banner.add(Box.createVerticalStrut(4));
+        banner.add(message);
+        banner.add(Box.createVerticalStrut(4));
+
+        if (!perms.isEmpty()) {
+            final JPanel riskRow = new JPanel(new WrapFlowLayout(FlowLayout.LEFT, DETAIL_META_HGAP, 2));
+            riskRow.setOpaque(false);
+            riskRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+            if (highCount > 0) {
+                final JLabel highPill = createPill(
+                        i18n.text("market.permission.risk.high") + " · " + highCount,
+                        ShellThemeTokens.thirdPartyBadge(dark));
+                highPill.setName("market.deeplink.banner.risk.high");
+                riskRow.add(highPill);
+            }
+            if (mediumCount > 0) {
+                final JLabel mediumPill = createPill(
+                        i18n.text("market.permission.risk.medium") + " · " + mediumCount,
+                        ShellThemeTokens.hotReloadRestartBadge(dark));
+                mediumPill.setName("market.deeplink.banner.risk.medium");
+                riskRow.add(mediumPill);
+            }
+            if (standardCount > 0) {
+                final JLabel standardPill = createPill(
+                        i18n.text("market.permission.risk.standard") + " · " + standardCount,
+                        ShellThemeTokens.neutralBadge(dark));
+                standardPill.setName("market.deeplink.banner.risk.standard");
+                riskRow.add(standardPill);
+            }
+            banner.add(riskRow);
+            banner.add(Box.createVerticalStrut(2));
+        }
+
+        final javax.swing.JTextArea permSummary = createWrappingBannerText(
+                PluginMarketReasonView.formatPermissionSummary(i18n, perms), ShellThemeTokens.mutedForeground(dark));
+        permSummary.setName("market.deeplink.banner.permissions");
+        banner.add(permSummary);
+        banner.add(Box.createVerticalStrut(8));
+
+        final JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+        actions.setOpaque(false);
+        actions.setAlignmentX(Component.LEFT_ALIGNMENT);
+
+        final JButton confirmBtn = new JButton(i18n.text(
+                confirmation.update()
+                        ? "market.deeplink.banner.confirm.update"
+                        : "market.deeplink.banner.confirm.install"));
+        confirmBtn.setName("market.deeplink.banner.confirm");
+        confirmBtn.setEnabled(!pluginBusy);
+        if (!pluginBusy) {
+            confirmBtn.setBackground(ShellThemeTokens.primaryActionBackground(dark));
+            confirmBtn.setForeground(ShellThemeTokens.primaryActionForeground(dark));
+        }
+        confirmBtn.addActionListener(ignored -> confirmActiveDeepLink());
+
+        final JButton cancelBtn = new JButton(i18n.text("common.cancel"));
+        cancelBtn.setName("market.deeplink.banner.cancel");
+        cancelBtn.addActionListener(ignored -> cancelActiveDeepLink());
+
+        actions.add(confirmBtn);
+        actions.add(cancelBtn);
+        banner.add(actions);
+        return banner;
     }
 
     private JPanel createPythonGuidanceBanner(
@@ -2316,6 +2706,11 @@ final class PluginMarketWindow {
             CoreDialogs.message(dialog, i18n.text("common.turboism"), i18n.text("plugins.details.open-failed"));
         }
     }
+
+    private record DeepLinkConfirmation(
+            CatalogPlugin plugin, CatalogPluginLocalized localized, CatalogRelease release, boolean update) {}
+
+    private record ReadmeCacheKey(String pluginId, String version, String localeTag) {}
 
     private record ReleaseOption(CatalogRelease release, String label) {
         @Override

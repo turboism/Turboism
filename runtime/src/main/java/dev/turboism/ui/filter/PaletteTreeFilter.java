@@ -1,33 +1,34 @@
 package dev.turboism.ui.filter;
 
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.runtime.exec.RuntimeThreads;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
 import javax.swing.JTree;
-import javax.swing.Timer;
 import javax.swing.event.TreeModelEvent;
 import javax.swing.event.TreeModelListener;
 import javax.swing.tree.TreeModel;
 import javax.swing.tree.TreePath;
 
-/** Debounced deformer-tree filtering and the filtering tree model. */
+/** Event-driven coalesced deformer-tree filtering and the EDT-confined filtering tree model. */
 final class FilteredTreeModel implements TreeModel {
+    private record VisibleChildren(List<Object> list, IdentityHashMap<Object, Integer> indexByIdentity) {
+        static final VisibleChildren EMPTY = new VisibleChildren(List.of(), new IdentityHashMap<>(0));
+    }
+
     final TreeModel delegate;
     final Function<Object, String> searchText;
     final List<TreeModelListener> listeners = new ArrayList<>();
-    // Host nodes may have colliding equals/hashCode, so cache by identity. The caches are
-    // written by the background pre-warm thread and read by the EDT, hence synchronized maps.
-    final Map<Object, List<Object>> childrenCache =
-            java.util.Collections.synchronizedMap(new java.util.IdentityHashMap<>());
-    final Map<Object, Boolean> matchCache = java.util.Collections.synchronizedMap(new java.util.IdentityHashMap<>());
+    // Host nodes may have colliding equals/hashCode, so cache by identity.
+    // Runtime accesses are confined to the EDT, so plain lock-free IdentityHashMaps suffice.
+    final IdentityHashMap<Object, VisibleChildren> childrenCache = new IdentityHashMap<>();
+    final IdentityHashMap<Object, Boolean> matchCache = new IdentityHashMap<>();
     final TreeModelListener delegateListener;
     volatile String keyword = "";
     volatile boolean disposed;
-    volatile long generation;
 
     FilteredTreeModel(final TreeModel delegate, final String keyword, final Function<Object, String> searchText) {
         this.delegate = Objects.requireNonNull(delegate, "delegate");
@@ -72,34 +73,9 @@ final class FilteredTreeModel implements TreeModel {
         fireStructureChanged();
     }
 
-    /** Normalized keyword used to build this model (for apply-time supersession checks). */
+    /** Normalized keyword used to build this model. */
     String keyword() {
         return keyword;
-    }
-
-    /**
-     * Eagerly walks the whole delegate tree to fill {@link #childrenCache} and
-     * {@link #matchCache}, so the EDT only performs cached lookups once the model is installed.
-     * Runs on the background filter executor; best-effort (any failure leaves the caches
-     * partially warm and the model falls back to lazy traversal on the EDT).
-     */
-    void prewarm() {
-        final long atGeneration = generation;
-        final Object root = delegate.getRoot();
-        if (root != null) {
-            prewarmNode(root);
-        }
-        if (generation != atGeneration) {
-            // The delegate changed mid-walk; drop the stale entries so the EDT re-computes.
-            childrenCache.clear();
-            matchCache.clear();
-        }
-    }
-
-    void prewarmNode(final Object node) {
-        for (Object child : visibleChildren(node)) {
-            prewarmNode(child);
-        }
     }
 
     void dispose() {
@@ -108,10 +84,10 @@ final class FilteredTreeModel implements TreeModel {
         }
         disposed = true;
         delegate.removeTreeModelListener(delegateListener);
+        invalidate();
     }
 
     void invalidate() {
-        generation++;
         childrenCache.clear();
         matchCache.clear();
     }
@@ -134,12 +110,12 @@ final class FilteredTreeModel implements TreeModel {
 
     @Override
     public Object getChild(final Object parent, final int index) {
-        return visibleChildren(parent).get(index);
+        return visibleChildren(parent).list().get(index);
     }
 
     @Override
     public int getChildCount(final Object parent) {
-        return visibleChildren(parent).size();
+        return visibleChildren(parent).list().size();
     }
 
     @Override
@@ -149,7 +125,11 @@ final class FilteredTreeModel implements TreeModel {
 
     @Override
     public int getIndexOfChild(final Object parent, final Object child) {
-        return visibleChildren(parent).indexOf(child);
+        if (parent == null || child == null) {
+            return -1;
+        }
+        final Integer index = visibleChildren(parent).indexByIdentity().get(child);
+        return index == null ? -1 : index;
     }
 
     @Override
@@ -167,24 +147,39 @@ final class FilteredTreeModel implements TreeModel {
         listeners.remove(listener);
     }
 
-    List<Object> visibleChildren(final Object parent) {
-        final List<Object> cached = childrenCache.get(parent);
+    VisibleChildren visibleChildren(final Object parent) {
+        if (parent == null) {
+            return VisibleChildren.EMPTY;
+        }
+        final VisibleChildren cached = childrenCache.get(parent);
         if (cached != null) {
             return cached;
         }
-        final List<Object> visible = new ArrayList<>();
         final int count = delegate.getChildCount(parent);
+        if (count <= 0) {
+            childrenCache.put(parent, VisibleChildren.EMPTY);
+            return VisibleChildren.EMPTY;
+        }
+        final List<Object> visible = new ArrayList<>();
+        final IdentityHashMap<Object, Integer> indexByIdentity = new IdentityHashMap<>();
         for (int index = 0; index < count; index++) {
             final Object child = delegate.getChild(parent, index);
             if (matchesNodeOrDescendant(child)) {
+                indexByIdentity.putIfAbsent(child, visible.size());
                 visible.add(child);
             }
         }
-        childrenCache.put(parent, visible);
-        return visible;
+        final VisibleChildren entry = visible.isEmpty()
+                ? VisibleChildren.EMPTY
+                : new VisibleChildren(Collections.unmodifiableList(visible), indexByIdentity);
+        childrenCache.put(parent, entry);
+        return entry;
     }
 
     boolean matchesNodeOrDescendant(final Object node) {
+        if (node == null) {
+            return false;
+        }
         final Boolean cached = matchCache.get(node);
         if (cached != null) {
             return cached;
@@ -209,32 +204,29 @@ final class PaletteTreeFilter {
 
     private PaletteTreeFilter() {}
 
-    /** Debounce window for deformer-tree filter keystrokes (continuous typing rebuilds once). */
-    static final int FILTER_DEBOUNCE_MS = 200;
-
     /**
-     * Daemon executor that pre-warms the filtered tree model caches off the EDT; the EDT only
-     * installs the model and expands rows once the (read-only) reflection traversal is done.
-     */
-    static final java.util.concurrent.ExecutorService TREE_FILTER_EXECUTOR =
-            RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName("turboism-palette-tree-filter"));
-
-    /**
-     * Debounced deformer-tree filter application (last change wins within the debounce window).
-     * Package-visible for the filter regression tests.
+     * Event-driven coalesced deformer-tree filter scheduling on the EDT (last change wins within
+     * the current EDT turn). Package-visible for the filter regression tests.
      */
     static void scheduleTreeFilter(
             final PaletteFilterHostOperations host, final PaletteFilterState state, final String text) {
-        // Record the keyword synchronously: the debounce timer applies state.filterText when it
-        // fires, so it must always reflect the latest keystroke (last-change-wins semantics).
         state.filterText = PaletteFilterHostOperations.normalize(text);
-        if (state.treeFilterTimer == null) {
-            state.treeFilterTimer = new Timer(FILTER_DEBOUNCE_MS, event -> {
-                applyTreeFilter(host, state, state.tree, state.filterText);
-            });
-            state.treeFilterTimer.setRepeats(false);
+        if (state.treeFilterScheduled) {
+            return;
         }
-        state.treeFilterTimer.restart();
+        state.treeFilterScheduled = true;
+        final long generation = ++state.treeFilterGeneration;
+        PaletteFilterHostOperations.deferOnEdt(() -> {
+            if (state.treeFilterGeneration != generation) {
+                return;
+            }
+            state.treeFilterScheduled = false;
+            final JTree tree = state.tree;
+            if (tree == null) {
+                return;
+            }
+            applyTreeFilter(host, state, tree, state.filterText);
+        });
     }
 
     static void applyTreeFilter(
@@ -281,60 +273,30 @@ final class PaletteTreeFilter {
                 host.lastAttachStatus.put(state.kind, nodeSourceUnavailable);
                 return;
             }
-            // A fresh model per keyword: the old applied model stays installed while the new one
-            // pre-warms its caches on the background executor, so the EDT never performs the full
-            // reflective tree walk. The EDT only swaps the model and expands rows afterwards.
-            final FilteredTreeModel filtered = new FilteredTreeModel(original, keyword, host::deformerNodeSearchText);
-            final TreeModel installed = tree.getModel();
-            final FilteredTreeModel applied = installed instanceof FilteredTreeModel model ? model : null;
-            if (state.pendingFilteredTreeModel != null && state.pendingFilteredTreeModel != applied) {
-                state.pendingFilteredTreeModel.dispose();
-            }
-            state.pendingFilteredTreeModel = filtered;
-            TREE_FILTER_EXECUTOR.execute(() -> {
-                try {
-                    filtered.prewarm();
-                } catch (Throwable ignored) {
-                    FatalErrors.rethrowIfFatal(ignored);
-                    // Best-effort: on failure the model falls back to lazy EDT traversal (legacy behavior).
+            final FilteredTreeModel filtered;
+            if (current instanceof FilteredTreeModel existing
+                    && existing == state.filteredTreeModel
+                    && existing.delegate == original
+                    && !existing.disposed) {
+                filtered = existing;
+                filtered.setKeyword(keyword);
+            } else {
+                filtered = new FilteredTreeModel(original, keyword, host::deformerNodeSearchText);
+                final FilteredTreeModel previous = state.filteredTreeModel;
+                state.filteredTreeModel = filtered;
+                tree.setModel(filtered);
+                if (previous != null && previous != filtered) {
+                    previous.dispose();
                 }
-                PaletteFilterHostOperations.onEdt(() -> {
-                    if (state.pendingFilteredTreeModel != filtered) {
-                        filtered.dispose(); // superseded by a newer keyword before install
-                        return;
-                    }
-                    state.pendingFilteredTreeModel = null;
-                    final TreeModel appliedModel = tree.getModel();
-                    if (appliedModel != original && appliedModel != applied) {
-                        // The host replaced the model while pre-warming; keep the host model and let
-                        // the next reconcile/keystroke rebuild against it (legacy re-apply semantics).
-                        host.lastAttachStatus.put(
-                                state.kind,
-                                "tree-filter:host-model-replaced \""
-                                        + appliedModel.getClass().getName());
-                        state.treeModel = appliedModel;
-                        state.filteredTreeModel = null;
-                        if (applied != null) applied.dispose();
-                        filtered.dispose();
-                        return;
-                    }
-                    state.filteredTreeModel = filtered;
-                    if (appliedModel != filtered) {
-                        tree.setModel(filtered);
-                    }
-                    if (applied != null && applied != filtered) {
-                        applied.dispose();
-                    }
-                    expandFilteredTree(tree);
-                    PaletteComponentFinder.refreshTableModel(state.table);
-                    host.lastAttachStatus.put(
-                            state.kind,
-                            "tree-filter keyword=" + keyword
-                                    + " original=" + original.getClass().getSimpleName()
-                                    + " treeRows=" + tree.getRowCount()
-                                    + " tableRows=" + (state.table == null ? -1 : state.table.getRowCount()));
-                });
-            });
+            }
+            expandFilteredTree(tree);
+            PaletteComponentFinder.refreshTableModel(state.table);
+            host.lastAttachStatus.put(
+                    state.kind,
+                    "tree-filter keyword=" + keyword
+                            + " original=" + original.getClass().getSimpleName()
+                            + " treeRows=" + tree.getRowCount()
+                            + " tableRows=" + (state.table == null ? -1 : state.table.getRowCount()));
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             host.lastAttachStatus.put(
@@ -349,8 +311,10 @@ final class PaletteTreeFilter {
         }
     }
 
-    /** Restores the original tree model and disposes any installed or pending filtered model. */
+    /** Restores the original tree model and disposes any installed filtered model. */
     static void restoreOriginalDeformerTree(final PaletteFilterState state, final JTree tree) {
+        state.treeFilterGeneration++;
+        state.treeFilterScheduled = false;
         final TreeModel original = state.treeModel;
         if (original != null && tree.getModel() != original) {
             tree.setModel(original);
@@ -359,10 +323,6 @@ final class PaletteTreeFilter {
         if (state.filteredTreeModel != null) {
             state.filteredTreeModel.dispose();
             state.filteredTreeModel = null;
-        }
-        if (state.pendingFilteredTreeModel != null) {
-            state.pendingFilteredTreeModel.dispose();
-            state.pendingFilteredTreeModel = null;
         }
     }
 }

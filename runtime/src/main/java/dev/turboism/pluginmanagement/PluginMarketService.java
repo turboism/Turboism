@@ -294,6 +294,7 @@ public final class PluginMarketService implements AutoCloseable {
 
     private volatile PluginHotReloadCoordinator hotReloadCoordinator;
     private volatile PluginCatalog currentCatalog;
+    private volatile PluginCatalog lastSnapshotCatalog;
     /** Runtime load failures by plugin id; empty until the runtime binds its report. */
     private volatile Supplier<Map<String, String>> loadFailures = Map::of;
 
@@ -516,7 +517,7 @@ public final class PluginMarketService implements AutoCloseable {
     }
 
     private MarketSnapshot executeSnapshot(final PluginCatalog catalog) {
-        currentCatalog = catalog;
+        lastSnapshotCatalog = catalog;
         final List<PluginInfo> installed = List.copyOf(managementService.plugins());
         final Map<String, PluginInfo> byId = new LinkedHashMap<>();
         installed.forEach(plugin -> byId.put(plugin.id(), plugin));
@@ -1064,7 +1065,11 @@ public final class PluginMarketService implements AutoCloseable {
         Objects.requireNonNull(targetPlugin, "targetPlugin");
         Objects.requireNonNull(targetRelease, "targetRelease");
         return submitReadTask(() -> resolveInstallPlanSync(
-                targetPlugin, targetRelease, currentCatalog, managementService.plugins(), cubismVersionSupplier.get()));
+                targetPlugin,
+                targetRelease,
+                currentCatalog != null ? currentCatalog : lastSnapshotCatalog,
+                managementService.plugins(),
+                cubismVersionSupplier.get()));
     }
 
     InstallPlan resolveInstallPlanSync(
