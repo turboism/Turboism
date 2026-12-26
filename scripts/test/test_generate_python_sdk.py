@@ -3359,9 +3359,7 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 (plugin_dir / "plugin.json").write_text(json.dumps(legacy_v2), encoding="utf-8")
                 self.assertEqual(cli.validate_directory(plugin_dir), [])
                 with self.assertRaises(ValueError) as pkg_ctx:
-                    cli.package_plugin(
-                        plugin_dir, output=tmp_path / "legacy.zip", skip_vendor=True
-                    )
+                    cli.package_plugin(plugin_dir, output=tmp_path / "legacy.zip", skip_vendor=True)
                 self.assertIn("PLUGIN_META_MISSING", str(pkg_ctx.exception))
                 self.assertIn("turboismApi", str(pkg_ctx.exception))
 
@@ -3652,9 +3650,7 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
                     access=ACC_PUBLIC,
                     name="compute",
                     descriptor="(I)Ljava/lang/String;",
-                    attributes=Attributes(
-                        visible_annotations=[_dep_ann("0.70.18")]
-                    ),
+                    attributes=Attributes(visible_annotations=[_dep_ann("0.70.18")]),
                 ),
                 MethodInfo(
                     access=ACC_PUBLIC,

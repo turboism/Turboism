@@ -1181,7 +1181,9 @@ def _check_python_deprecations(
 
         for cname, cinfo in sorted(new_mod.get("constants", {}).items()):
             old_c = old_mod.get("constants", {}).get(cname, {})
-            entries.append((f"{mod_name}.{cname}", cinfo.get("deprecation"), old_c.get("deprecation")))
+            entries.append(
+                (f"{mod_name}.{cname}", cinfo.get("deprecation"), old_c.get("deprecation"))
+            )
 
         old_type_vars = old_mod.get("type_vars") or {}
         new_type_vars = new_mod.get("type_vars") or {}

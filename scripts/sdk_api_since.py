@@ -446,7 +446,9 @@ def python_plugin_floors(
             if version_key(need) > version_key(best_ver):
                 best_ver = need
                 culprits = [ref]
-            elif need == best_ver and need != baseline and len(culprits) < 3 and ref not in culprits:
+            elif (
+                need == best_ver and need != baseline and len(culprits) < 3 and ref not in culprits
+            ):
                 culprits.append(ref)
         floors[plugin] = (best_ver, culprits)
     return floors
@@ -513,7 +515,9 @@ def check_python_plugins(
         refs_by_plugin[plugin] = extract_python_plugin_sdk_refs(pdir)
     floors = python_plugin_floors(python_table, refs_by_plugin)
     for plugin in sorted(dirs_by_plugin):
-        need, culprits = floors.get(plugin, (str(python_table.get("baseline", PYTHON_BASELINE)), []))
+        need, culprits = floors.get(
+            plugin, (str(python_table.get("baseline", PYTHON_BASELINE)), [])
+        )
         try:
             lower = declared_python_lower(dirs_by_plugin[plugin])
         except ValueError as err:

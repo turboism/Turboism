@@ -1954,9 +1954,15 @@ class Service:
                 base_surface, bad_surface, current_version="0.70.20"
             )
             bad_pairs = {(v.code, v.symbol) for v in bad_violations}
-            self.assertIn(("PY_DEPRECATED_MISSING_SINCE", "turboism.demo.Color.OLD_BLUE"), bad_pairs)
-            self.assertIn(("PY_DEPRECATED_INVALID_SINCE", "turboism.demo.Service.MAX_ITEMS"), bad_pairs)
-            self.assertIn(("PY_DEPRECATED_MISSING_SINCE", "turboism.demo.Service.run[overload#0]"), bad_pairs)
+            self.assertIn(
+                ("PY_DEPRECATED_MISSING_SINCE", "turboism.demo.Color.OLD_BLUE"), bad_pairs
+            )
+            self.assertIn(
+                ("PY_DEPRECATED_INVALID_SINCE", "turboism.demo.Service.MAX_ITEMS"), bad_pairs
+            )
+            self.assertIn(
+                ("PY_DEPRECATED_MISSING_SINCE", "turboism.demo.Service.run[overload#0]"), bad_pairs
+            )
 
             # 2. Direct active -> for_removal=True must fail with PY_PREMATURE_FOR_REMOVAL.
             direct_rm_py = """from __future__ import annotations
@@ -2026,7 +2032,9 @@ class Service:
         return ""
 """
             soft_surface = _build_pkg("soft-dep", soft_dep_py, base_pyi)
-            promoted_py = soft_dep_py.replace('since="0.70.19")', 'since="0.70.19", for_removal=True)')
+            promoted_py = soft_dep_py.replace(
+                'since="0.70.19")', 'since="0.70.19", for_removal=True)'
+            )
             promoted_surface = _build_pkg("promoted", promoted_py, base_pyi)
 
             v_same_minor = check_python_compatibility(

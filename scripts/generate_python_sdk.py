@@ -3996,7 +3996,11 @@ def render_class_def(
                 f", deprecated_for_removal={use_for_removal!r}"
             )
             field_doc = _with_deprecation_doc(
-                field_doc, f"{cls_py_qual}.{const.python_name}", use_since, use_note, use_for_removal
+                field_doc,
+                f"{cls_py_qual}.{const.python_name}",
+                use_since,
+                use_note,
+                use_for_removal,
             )
         field_doc_lines = _format_docstring_lines(field_doc, indent + "    ")
         if const.literal_expr is not None:
