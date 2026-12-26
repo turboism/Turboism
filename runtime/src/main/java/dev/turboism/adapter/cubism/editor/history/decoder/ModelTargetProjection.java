@@ -47,26 +47,37 @@ public final class ModelTargetProjection {
 
     /** Resolves an exact model or animation source instance into a typed history target. */
     public static Optional<HistoryTarget> resolve(final VerifiedMemberResolver resolver, final Object source) {
+        return resolveWithDefaultProperty(resolver, source).map(ProjectedTarget::target);
+    }
+
+    /**
+     * Resolves an exact model, animation, or domain source instance together with its declared
+     * domain {@code defaultProperty} when matched via {@link NativeHistoryDomainCatalog}.
+     */
+    static Optional<ProjectedTarget> resolveWithDefaultProperty(
+            final VerifiedMemberResolver resolver, final Object source) {
         if (source == null) {
             return Optional.empty();
         }
-        if (resolver.isExactInstance(PART_CLASS, source)) {
-            return buildTarget(resolver, source, TYPE_PART, PART_ID, PART_ID_VALUE, CONTROLLABLE_NAME);
+        if (isExactInstanceIfPresent(resolver, PART_CLASS, source)) {
+            return buildTarget(resolver, source, TYPE_PART, PART_ID, PART_ID_VALUE, CONTROLLABLE_NAME)
+                    .map(target -> new ProjectedTarget(target, Optional.empty()));
         }
         final String targetType = exactNonPartType(resolver, source);
         if (targetType != null) {
-            return buildTarget(resolver, source, targetType, CONTROLLABLE_ID, ID_VALUE, CONTROLLABLE_NAME);
+            return buildTarget(resolver, source, targetType, CONTROLLABLE_ID, ID_VALUE, CONTROLLABLE_NAME)
+                    .map(target -> new ProjectedTarget(target, Optional.empty()));
         }
         if (isExactInstanceIfPresent(resolver, ART_PATH_BRUSH_CLASS, source)) {
-            return resolveArtPathBrush(resolver, source);
+            return resolveArtPathBrush(resolver, source).map(target -> new ProjectedTarget(target, Optional.empty()));
         }
         if (isExactInstanceIfPresent(resolver, SCENE_CLASS, source)) {
-            return resolveScene(resolver, source);
+            return resolveScene(resolver, source).map(target -> new ProjectedTarget(target, Optional.empty()));
         }
         if (isInstanceIfPresent(resolver, TRACK_CLASS, source)) {
-            return resolveTrack(resolver, source);
+            return resolveTrack(resolver, source).map(target -> new ProjectedTarget(target, Optional.empty()));
         }
-        return resolveDomain(resolver, source);
+        return resolveDomainWithDefaultProperty(resolver, source);
     }
 
     /** Resolves an ArtPath brush source into an {@code ART_PATH_BRUSH} target. */
@@ -116,6 +127,11 @@ public final class ModelTargetProjection {
      *     target
      */
     public static Optional<HistoryTarget> resolveDomain(final VerifiedMemberResolver resolver, final Object source) {
+        return resolveDomainWithDefaultProperty(resolver, source).map(ProjectedTarget::target);
+    }
+
+    static Optional<ProjectedTarget> resolveDomainWithDefaultProperty(
+            final VerifiedMemberResolver resolver, final Object source) {
         if (source == null) {
             return Optional.empty();
         }
@@ -128,10 +144,14 @@ public final class ModelTargetProjection {
             if (!resolver.isExactInstance(rule.classAlias(), source)) {
                 continue;
             }
-            return Optional.of(projectDomainRule(resolver, source, rule));
+            return Optional.of(new ProjectedTarget(
+                    projectDomainRule(resolver, source, rule), Optional.of(rule.defaultProperty())));
         }
         return Optional.empty();
     }
+
+    /** Projected target together with the matched domain rule's default property when present. */
+    record ProjectedTarget(HistoryTarget target, Optional<String> defaultProperty) {}
 
     private static HistoryTarget projectDomainRule(
             final VerifiedMemberResolver resolver,
@@ -139,7 +159,9 @@ public final class ModelTargetProjection {
             final NativeHistoryDomainCatalog.TargetRule rule) {
         String id = "";
         String name = "";
-        if (rule.nameAlias().isPresent() && resolver.hasAlias(rule.nameAlias().orElseThrow())) {
+        if (rule.idStrategy() != NativeHistoryDomainCatalog.IdStrategy.UNWRAPPED_GUID_VALUE
+                && rule.nameAlias().isPresent()
+                && resolver.hasAlias(rule.nameAlias().orElseThrow())) {
             name = semanticString(resolver.invoke(rule.nameAlias().orElseThrow(), source));
         }
         switch (rule.idStrategy()) {
@@ -148,6 +170,25 @@ public final class ModelTargetProjection {
                     final Object rawId = resolver.invoke(rule.idAlias().orElseThrow(), source);
                     if (rawId != null) {
                         id = semanticString(resolver.invoke(rule.idValueAlias().orElseThrow(), rawId));
+                    }
+                }
+            }
+            case UNWRAPPED_GUID_VALUE -> {
+                if (rule.ownerAlias().isPresent()) {
+                    final Object unwrapped = resolver.invoke(rule.ownerAlias().orElseThrow(), source);
+                    if (unwrapped != null) {
+                        if (rule.idAlias().isPresent() && rule.idValueAlias().isPresent()) {
+                            final Object rawId = resolver.invoke(rule.idAlias().orElseThrow(), unwrapped);
+                            if (rawId != null) {
+                                id = semanticString(
+                                        resolver.invoke(rule.idValueAlias().orElseThrow(), rawId));
+                            }
+                        }
+                        if (rule.nameAlias().isPresent()
+                                && resolver.hasAlias(rule.nameAlias().orElseThrow())) {
+                            name = semanticString(
+                                    resolver.invoke(rule.nameAlias().orElseThrow(), unwrapped));
+                        }
                     }
                 }
             }
@@ -210,7 +251,7 @@ public final class ModelTargetProjection {
     }
 
     private static String exactNonPartType(final VerifiedMemberResolver resolver, final Object source) {
-        if (resolver.isExactInstance(ART_MESH_CLASS, source)) {
+        if (isExactInstanceIfPresent(resolver, ART_MESH_CLASS, source)) {
             return TYPE_ART_MESH;
         }
         if (isExactInstanceIfPresent(resolver, ART_PATH_CLASS, source)) {
@@ -219,13 +260,13 @@ public final class ModelTargetProjection {
         if (isExactInstanceIfPresent(resolver, ALIAS_CLASS, source)) {
             return TYPE_ALIAS;
         }
-        if (resolver.isExactInstance(WARP_CLASS, source)) {
+        if (isExactInstanceIfPresent(resolver, WARP_CLASS, source)) {
             return TYPE_WARP_DEFORMER;
         }
-        if (resolver.isExactInstance(ROTATION_CLASS, source)) {
+        if (isExactInstanceIfPresent(resolver, ROTATION_CLASS, source)) {
             return TYPE_ROTATION_DEFORMER;
         }
-        if (resolver.isExactInstance(GLUE_CLASS, source)) {
+        if (isExactInstanceIfPresent(resolver, GLUE_CLASS, source)) {
             return TYPE_GLUE;
         }
         return null;

@@ -69,7 +69,7 @@
   }, {
     "type": "DRAWABLE",
     "category": "CORE",
-    "operations": [ "ADD", "REMOVE" ],
+    "operations": [ "SET", "ADD", "REMOVE" ],
     "i18nKey": "history.target.drawable"
   }, {
     "type": "MORPH_TARGET",
@@ -159,7 +159,7 @@
   }, {
     "type": "MODEL_IMAGE",
     "category": "ADD_REMOVE",
-    "operations": [ "ADD", "REMOVE" ],
+    "operations": [ "SET", "ADD", "REMOVE" ],
     "i18nKey": "history.target.model-image"
   }, {
     "type": "MODEL_IMAGE_GROUP",
@@ -174,12 +174,12 @@
   }, {
     "type": "RAW_IMAGE_WRAPPER",
     "category": "ADD_REMOVE",
-    "operations": [ "ADD", "REMOVE" ],
+    "operations": [ "SET", "ADD", "REMOVE" ],
     "i18nKey": "history.target.raw-image-wrapper"
   }, {
     "type": "MODEL_IMAGE_INPUT",
     "category": "ADD_REMOVE",
-    "operations": [ "ADD", "REMOVE" ],
+    "operations": [ "SET", "ADD", "REMOVE" ],
     "i18nKey": "history.target.model-image-input"
   }, {
     "type": "LAYER_INPUT",
@@ -1065,12 +1065,12 @@
   }, {
     "name": "rawImage",
     "category": "CORE",
-    "operations": [ "ADD" ],
+    "operations": [ "SET", "ADD" ],
     "i18nKey": "history.property.raw-image"
   }, {
     "name": "modelImage",
     "category": "CORE",
-    "operations": [ "ADD" ],
+    "operations": [ "SET", "ADD" ],
     "i18nKey": "history.property.model-image"
   }, {
     "name": "textureInput",
@@ -1097,6 +1097,11 @@
     "category": "CORE",
     "operations": [ "SET" ],
     "i18nKey": "history.property.repeat"
+  }, {
+    "name": "layerInput",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.layer-input"
   } ],
   "degradations": [ {
     "code": "history.detail.group-truncated",
@@ -1702,6 +1707,24 @@
     "code": "history.value-codec-unavailable",
     "category": "DETAIL",
     "i18nKey": "history.entry.fallback.value-codec-unavailable",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.lambda-undo-target-projected",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.lambda-target-projected",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.lambda-undo-closure-classified",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.lambda-closure-classified",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.local-simple-undo-closure-classified",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.local-simple-closure-classified",
     "groupBehavior": "NONE",
     "preferDomainTarget": false
   } ],

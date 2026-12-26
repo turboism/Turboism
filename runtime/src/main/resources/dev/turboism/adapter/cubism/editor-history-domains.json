@@ -284,6 +284,74 @@
       "label": "keyFrames",
       "alias": "cubism.editor-model.attr.key-frames"
     } ]
+  }, {
+    "targetType": "TEXTURE_ATLAS",
+    "classAlias": "cubism.editor-model.texture-atlas.class",
+    "featureGroup": "TEXTURE_PSD",
+    "idStrategy": "GUID_VALUE",
+    "idAlias": "cubism.editor-model.texture-atlas.guid",
+    "idValueAlias": "cubism.editor-model.guid.value",
+    "nameAlias": "cubism.editor-model.texture-atlas.name",
+    "fallbackId": "texture-atlas",
+    "defaultProperty": "atlasLayout",
+    "summaryFields": [ {
+      "label": "name",
+      "alias": "cubism.editor-model.texture-atlas.name"
+    } ]
+  }, {
+    "targetType": "MODEL_IMAGE",
+    "classAlias": "cubism.editor-model.model-image.class",
+    "featureGroup": "TEXTURE_PSD",
+    "idStrategy": "GUID_VALUE",
+    "idAlias": "cubism.editor-model.model-image.guid",
+    "idValueAlias": "cubism.editor-model.guid.value",
+    "nameAlias": "cubism.editor-model.model-image.name",
+    "fallbackId": "model-image",
+    "defaultProperty": "modelImage",
+    "summaryFields": [ {
+      "label": "name",
+      "alias": "cubism.editor-model.model-image.name"
+    } ]
+  }, {
+    "targetType": "RAW_IMAGE_WRAPPER",
+    "classAlias": "cubism.editor-model.layered-image-wrapper.class",
+    "featureGroup": "TEXTURE_PSD",
+    "idStrategy": "UNWRAPPED_GUID_VALUE",
+    "ownerAlias": "cubism.editor-model.layered-image-wrapper.image",
+    "idAlias": "cubism.editor-model.layered-image.guid",
+    "idValueAlias": "cubism.editor-model.guid.value",
+    "nameAlias": "cubism.editor-model.layered-image.name",
+    "fallbackId": "raw-image-wrapper",
+    "defaultProperty": "rawImage",
+    "summaryFields": [ ]
+  }, {
+    "targetType": "MODEL_IMAGE_INPUT",
+    "classAlias": "cubism.editor-model.texture-input-model-image.class",
+    "featureGroup": "TEXTURE_PSD",
+    "idStrategy": "GUID_VALUE",
+    "idAlias": "cubism.editor-model.texture-input-model-image.model-image-guid",
+    "idValueAlias": "cubism.editor-model.guid.value",
+    "fallbackId": "model-image-input",
+    "defaultProperty": "textureInput",
+    "summaryFields": [ ]
+  }, {
+    "targetType": "MODEL_IMAGE_INPUT",
+    "classAlias": "cubism.editor-model.layer-selector-map.class",
+    "featureGroup": "TEXTURE_PSD",
+    "idStrategy": "SINGLETON",
+    "fallbackId": "layer-selector-map",
+    "defaultProperty": "layerInput",
+    "summaryFields": [ ]
+  }, {
+    "targetType": "MODEL_IMAGE_INPUT",
+    "classAlias": "cubism.editor-model.model-image-filter-env.class",
+    "featureGroup": "TEXTURE_PSD",
+    "idStrategy": "GUID_VALUE",
+    "idAlias": "cubism.editor-model.model-image-filter-env.current-image-guid",
+    "idValueAlias": "cubism.editor-model.guid.value",
+    "fallbackId": "model-image-filter-env",
+    "defaultProperty": "layerInput",
+    "summaryFields": [ ]
   } ],
   "properties": [ {
     "targetType": "PHYSICS_SETTINGS",
@@ -355,6 +423,31 @@
     "property": "attribute",
     "valueKind": "TEXT",
     "operation": "UPDATE_ANIMATION_ATTRIBUTE"
+  }, {
+    "targetType": "MODEL_IMAGE",
+    "property": "modelImage",
+    "valueKind": "TEXT",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "RAW_IMAGE_WRAPPER",
+    "property": "rawImage",
+    "valueKind": "TEXT",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "MODEL_IMAGE_INPUT",
+    "property": "textureInput",
+    "valueKind": "TEXT",
+    "operation": "REBIND_ARTMESH_TEXTURE_INPUT"
+  }, {
+    "targetType": "MODEL_IMAGE_INPUT",
+    "property": "layerInput",
+    "valueKind": "TEXT",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "DRAWABLE",
+    "property": "labelColor",
+    "valueKind": "COLOR",
+    "operation": "UPDATE_DRAWABLE_PROPERTIES"
   } ],
   "propertyAliases": {
     "settings": "settings",

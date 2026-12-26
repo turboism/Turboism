@@ -385,3 +385,7 @@ history.value.texture-count
 history.value.unknown
 plugin.description
 plugin.name
+history.entry.fallback.lambda-target-projected
+history.entry.fallback.lambda-closure-classified
+history.entry.fallback.local-simple-closure-classified
+history.property.layer-input

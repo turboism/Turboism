@@ -702,6 +702,49 @@ class SemanticHistoryContractParityTest {
                 Set.copyOf(
                         vocabulary.target("BLEND_SHAPE_BINDING").orElseThrow().operations()),
                 "BLEND_SHAPE_BINDING operations must match editor-history-operations.json");
+
+        // Texture/PSD & labelColor Stage 1/2 properties
+        assertMapped("MODEL_IMAGE", "modelImage", HistoryChange.Operation.SET, CubismOperation.UPDATE_MODEL_TEXTURES);
+        assertMapped(
+                "RAW_IMAGE_WRAPPER", "rawImage", HistoryChange.Operation.SET, CubismOperation.UPDATE_MODEL_TEXTURES);
+        assertMapped(
+                "MODEL_IMAGE_INPUT",
+                "textureInput",
+                HistoryChange.Operation.SET,
+                CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT);
+        assertMapped(
+                "MODEL_IMAGE_INPUT", "layerInput", HistoryChange.Operation.SET, CubismOperation.UPDATE_MODEL_TEXTURES);
+        assertMapped("DRAWABLE", "labelColor", HistoryChange.Operation.SET, CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
+    }
+
+    @Test
+    void closureClassificationRulesAndSelectorContractsStayAlignedWithVocabularyAndOperations() {
+        final NativeHistoryClosureRuleCatalog catalog = NativeHistoryClosureRuleCatalog.instance();
+        assertTrue(catalog.isLoaded(), "editor-history-closure-rules.json must load cleanly");
+        assertEquals(9, catalog.rules().size(), "Expected 5 LambdaUndo + 4 LocalSimpleUndo closure rules");
+
+        final HistoryVocabulary vocabulary = HistoryVocabulary.standard();
+        for (final NativeHistoryClosureRuleCatalog.ClosureRule rule : catalog.rules()) {
+            assertTrue(
+                    vocabulary.target(rule.targetType()).isPresent(),
+                    "Closure rule targetType missing from HistoryVocabulary: " + rule.id() + " -> "
+                            + rule.targetType());
+            assertTrue(
+                    vocabulary.property(rule.property()).isPresent(),
+                    "Closure rule property missing from HistoryVocabulary: " + rule.id() + " -> " + rule.property());
+            assertNotEquals(
+                    CubismOperation.EXECUTE_EDITOR_COMMAND,
+                    rule.operation(),
+                    "Closure rule must resolve to a specific CubismOperation: " + rule.id());
+            assertMapped(rule.targetType(), rule.property(), HistoryChange.Operation.SET, rule.operation());
+        }
+
+        assertTrue(EditorHistorySemanticSelectorContract.REQUIRED_ALIASES.containsAll(
+                EditorHistorySemanticSelectorContract.LAMBDA_UNDO_CLOSURE_REQUIRED_ALIASES));
+        assertTrue(EditorHistorySemanticSelectorContract.REQUIRED_ALIASES.containsAll(
+                EditorHistorySemanticSelectorContract.LOCAL_SIMPLE_UNDO_CLOSURE_REQUIRED_ALIASES));
+        assertTrue(EditorHistorySemanticSelectorContract.REQUIRED_ALIASES.containsAll(
+                EditorHistorySemanticSelectorContract.TEXTURE_PSD_DOMAIN_REQUIRED_ALIASES));
     }
 
     private static void assertMapped(

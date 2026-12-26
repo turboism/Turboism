@@ -16,6 +16,7 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
+import dev.turboism.sdk.cubism.history.HistoryEditContext;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -627,6 +628,539 @@ class ExpandedHistoryDecodersTest {
         assertEquals(NativeHistoryDecodeResult.Outcome.UNSUPPORTED, unsupported.outcome());
         assertEquals("history.detail.class-unsupported", unsupported.diagnosticId());
         assertTrue(unsupported.detail().isEmpty());
+    }
+
+    @Test
+    void lambdaUndoStage1ProjectsAllSixTexturePsdDomainsAndAutoYureWithoutInvokingCallbacks() {
+        final VerifiedMemberResolver resolver = resolver(closureAndTextureSelectors());
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+        final AtomicInteger invocations = new AtomicInteger();
+
+        // 1. CTextureAtlas -> TEXTURE_ATLAS / atlasLayout / UPDATE_MODEL_TEXTURES
+        assertLambdaStage1Projection(
+                registry,
+                resolver,
+                new ClosureLambdaUndoDouble(invocations, new TextureAtlasDouble("atlas-1", "Atlas 1"), null, null),
+                "TEXTURE_ATLAS",
+                "atlas-1",
+                "Atlas 1",
+                "atlasLayout",
+                CubismOperation.UPDATE_MODEL_TEXTURES);
+
+        // 2. CModelImage -> MODEL_IMAGE / modelImage / UPDATE_MODEL_TEXTURES
+        assertLambdaStage1Projection(
+                registry,
+                resolver,
+                new ClosureLambdaUndoDouble(invocations, new ModelImageDouble("img-1", "BodyTex"), null, null),
+                "MODEL_IMAGE",
+                "img-1",
+                "BodyTex",
+                "modelImage",
+                CubismOperation.UPDATE_MODEL_TEXTURES);
+
+        // 3. LayeredImageWrapper -> RAW_IMAGE_WRAPPER / rawImage / UPDATE_MODEL_TEXTURES (UNWRAPPED_GUID_VALUE)
+        assertLambdaStage1Projection(
+                registry,
+                resolver,
+                new ClosureLambdaUndoDouble(
+                        invocations,
+                        new LayeredImageWrapperDouble(new LayeredImageDouble("psd-1", "Character.psd")),
+                        null,
+                        null),
+                "RAW_IMAGE_WRAPPER",
+                "psd-1",
+                "Character.psd",
+                "rawImage",
+                CubismOperation.UPDATE_MODEL_TEXTURES);
+
+        // 4. CTextureInput_ModelImage -> MODEL_IMAGE_INPUT / textureInput / REBIND_ARTMESH_TEXTURE_INPUT
+        assertLambdaStage1Projection(
+                registry,
+                resolver,
+                new ClosureLambdaUndoDouble(invocations, new TextureInputModelImageDouble("img-src-1"), null, null),
+                "MODEL_IMAGE_INPUT",
+                "img-src-1",
+                null,
+                "textureInput",
+                CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT);
+
+        // 5. CLayerSelectorMap -> MODEL_IMAGE_INPUT / layerInput / UPDATE_MODEL_TEXTURES
+        assertLambdaStage1Projection(
+                registry,
+                resolver,
+                new ClosureLambdaUndoDouble(invocations, new LayerSelectorMapDouble(), null, null),
+                "MODEL_IMAGE_INPUT",
+                "layer-selector-map",
+                null,
+                "layerInput",
+                CubismOperation.UPDATE_MODEL_TEXTURES);
+
+        // 6. ModelImageFilterEnv -> MODEL_IMAGE_INPUT / layerInput / UPDATE_MODEL_TEXTURES
+        assertLambdaStage1Projection(
+                registry,
+                resolver,
+                new ClosureLambdaUndoDouble(invocations, new ModelImageFilterEnvDouble("filter-img-1"), null, null),
+                "MODEL_IMAGE_INPUT",
+                "filter-img-1",
+                null,
+                "layerInput",
+                CubismOperation.UPDATE_MODEL_TEXTURES);
+
+        // 7. CAutoYureConfigExtension -> AUTO_YURE / binding / UPDATE_AUTO_YURE_BINDING
+        assertLambdaStage1Projection(
+                registry,
+                resolver,
+                new ClosureLambdaUndoDouble(
+                        invocations,
+                        new AutoYureConfigExtensionDouble(new WarpSourceDouble("warp-yure-1", "HairWarp")),
+                        null,
+                        null),
+                "AUTO_YURE",
+                "warp-yure-1",
+                "HairWarp",
+                "binding",
+                CubismOperation.UPDATE_AUTO_YURE_BINDING);
+
+        assertEquals(0, invocations.get(), "Stage 1 projection must never invoke any closure callbacks");
+    }
+
+    @Test
+    void stage2ClosureClassificationCoversAllNineLambdaAndLocalSimpleRulesWithBoundedOneHopExtraction() {
+        final VerifiedMemberResolver resolver = resolver(closureAndTextureSelectors());
+        final NativeHistoryClosureRuleCatalog testCatalog = testClosureRuleCatalog();
+        assertTrue(testCatalog.isLoaded(), "Test closure catalog must parse cleanly");
+        final GenericUndoableDecoder decoder = new GenericUndoableDecoder(testCatalog);
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+        final NativeHistoryDecodeContext ctx = new NativeHistoryDecodeContext(resolver);
+        final AtomicInteger invocations = new AtomicInteger();
+
+        // 4 UUUndo$LocalSimpleUndoImpl rules
+        assertStage2Closure(
+                decoder,
+                registry,
+                ctx,
+                new ClosureLocalSimpleUndoDouble(invocations, new DeformPathClosureDouble(invocations), null),
+                GenericUndoableDecoder.DIAGNOSTIC_LOCAL_SIMPLE_UNDO_CLOSURE_CLASSIFIED,
+                "DEFORM_PATH",
+                "deform-path",
+                null,
+                "controller",
+                CubismOperation.MANAGE_PARAMETERS);
+
+        // 1-hop captured CModelImage extraction
+        assertStage2Closure(
+                decoder,
+                registry,
+                ctx,
+                new ClosureLocalSimpleUndoDouble(
+                        invocations,
+                        new ModelTextureClosureDouble(invocations, new ModelImageDouble("img-99", "FaceTex")),
+                        null),
+                GenericUndoableDecoder.DIAGNOSTIC_LOCAL_SIMPLE_UNDO_CLOSURE_CLASSIFIED,
+                "MODEL_IMAGE",
+                "img-99",
+                "FaceTex",
+                "modelImage",
+                CubismOperation.UPDATE_MODEL_TEXTURES);
+
+        // 1-hop captured CTextureAtlas extraction (sortModelImage)
+        assertStage2Closure(
+                decoder,
+                registry,
+                ctx,
+                new ClosureLocalSimpleUndoDouble(
+                        invocations,
+                        new AtlasSortClosureDouble(invocations, new TextureAtlasDouble("atlas-77", "Atlas77")),
+                        null),
+                GenericUndoableDecoder.DIAGNOSTIC_LOCAL_SIMPLE_UNDO_CLOSURE_CLASSIFIED,
+                "TEXTURE_ATLAS",
+                "atlas-77",
+                "Atlas77",
+                "atlasLayout",
+                CubismOperation.UPDATE_MODEL_TEXTURES);
+
+        // 1-hop captured CTextureAtlas extraction (setPartGuid) via secondary redo closure
+        assertStage2Closure(
+                decoder,
+                registry,
+                ctx,
+                new ClosureLocalSimpleUndoDouble(
+                        invocations,
+                        null,
+                        new AtlasPartGuidClosureDouble(invocations, new TextureAtlasDouble("atlas-88", "Atlas88"))),
+                GenericUndoableDecoder.DIAGNOSTIC_LOCAL_SIMPLE_UNDO_CLOSURE_CLASSIFIED,
+                "TEXTURE_ATLAS",
+                "atlas-88",
+                "Atlas88",
+                "atlasLayout",
+                CubismOperation.UPDATE_MODEL_TEXTURES);
+
+        // 5 non-domain LambdaUndo rules
+        assertStage2Closure(
+                decoder,
+                registry,
+                ctx,
+                new ClosureLambdaUndoDouble(invocations, null, new SceneHandlerClosureDouble(invocations), null),
+                GenericUndoableDecoder.DIAGNOSTIC_LAMBDA_UNDO_CLOSURE_CLASSIFIED,
+                "ANIMATION_SCENE",
+                "animation-scene",
+                null,
+                "scene",
+                CubismOperation.UPDATE_ANIMATION_SCENE);
+
+        assertStage2Closure(
+                decoder,
+                registry,
+                ctx,
+                new ClosureLambdaUndoDouble(
+                        invocations, null, new ParameterControllableClosureDouble(invocations), null),
+                GenericUndoableDecoder.DIAGNOSTIC_LAMBDA_UNDO_CLOSURE_CLASSIFIED,
+                "DRAWABLE",
+                "parameter-controllable",
+                null,
+                "labelColor",
+                CubismOperation.UPDATE_DRAWABLE_PROPERTIES);
+
+        assertStage2Closure(
+                decoder,
+                registry,
+                ctx,
+                new ClosureLambdaUndoDouble(invocations, null, new AutoYureLambdaClosureDouble(invocations), null),
+                GenericUndoableDecoder.DIAGNOSTIC_LAMBDA_UNDO_CLOSURE_CLASSIFIED,
+                "AUTO_YURE",
+                "auto-yure",
+                null,
+                "binding",
+                CubismOperation.UPDATE_AUTO_YURE_BINDING);
+
+        assertStage2Closure(
+                decoder,
+                registry,
+                ctx,
+                new ClosureLambdaUndoDouble(invocations, null, new PhysicsGroupListClosureDouble(invocations), null),
+                GenericUndoableDecoder.DIAGNOSTIC_LAMBDA_UNDO_CLOSURE_CLASSIFIED,
+                "PHYSICS_SETTINGS",
+                "physics-settings",
+                null,
+                "settings",
+                CubismOperation.UPDATE_PHYSICS_SETTINGS);
+
+        assertStage2Closure(
+                decoder,
+                registry,
+                ctx,
+                new ClosureLambdaUndoDouble(invocations, null, new GraphEditorClosureDouble(invocations), null),
+                GenericUndoableDecoder.DIAGNOSTIC_LAMBDA_UNDO_CLOSURE_CLASSIFIED,
+                "ANIMATION_ATTRIBUTE",
+                "graph-editor",
+                null,
+                "attribute",
+                CubismOperation.UPDATE_ANIMATION_ATTRIBUTE);
+
+        assertEquals(0, invocations.get(), "Stage 2 closure classification must never invoke any closure callbacks");
+    }
+
+    @Test
+    void stage2ClosureClassificationFailsClosedOnUnmatchedNullUnauthorizedOrForeignClassLoaderInputs() {
+        final VerifiedMemberResolver fullResolver = resolver(closureAndTextureSelectors());
+        final NativeHistoryClosureRuleCatalog testCatalog = testClosureRuleCatalog();
+        final GenericUndoableDecoder decoder = new GenericUndoableDecoder(testCatalog);
+        final NativeHistoryDecoderRegistry registry = new NativeHistoryDecoderRegistry();
+        final NativeHistoryDecodeContext ctx = new NativeHistoryDecodeContext(fullResolver);
+        final AtomicInteger invocations = new AtomicInteger();
+
+        // 1. Unmatched LambdaUndo closure -> DOCUMENT / genericUndo / EXECUTE_EDITOR_COMMAND
+        final HistoryEntryDetail unmatchedLambda = decoder.decode(
+                        new ClosureLambdaUndoDouble(invocations, null, new UnmatchedClosureDouble(invocations), null),
+                        "Unmatched lambda",
+                        ctx,
+                        0,
+                        registry)
+                .detail()
+                .orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, unmatchedLambda.detailLevel());
+        assertEquals("DOCUMENT", unmatchedLambda.targets().get(0).type());
+        assertEquals("genericUndo", unmatchedLambda.changes().get(0).property().orElseThrow());
+        assertEquals(
+                GenericUndoableDecoder.DIAGNOSTIC_LAMBDA_UNDO,
+                unmatchedLambda.degradationCode().orElseThrow());
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(unmatchedLambda).operation());
+
+        // 2. Unmatched LocalSimpleUndo closure -> DOCUMENT / genericUndo / EXECUTE_EDITOR_COMMAND
+        final HistoryEntryDetail unmatchedLocal = decoder.decode(
+                        new ClosureLocalSimpleUndoDouble(invocations, new UnmatchedClosureDouble(invocations), null),
+                        "Unmatched local",
+                        ctx,
+                        0,
+                        registry)
+                .detail()
+                .orElseThrow();
+        assertEquals("DOCUMENT", unmatchedLocal.targets().get(0).type());
+        assertEquals("genericUndo", unmatchedLocal.changes().get(0).property().orElseThrow());
+        assertEquals(
+                GenericUndoableDecoder.DIAGNOSTIC_LOCAL_SIMPLE_UNDO,
+                unmatchedLocal.degradationCode().orElseThrow());
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(unmatchedLocal).operation());
+
+        // 3. Null captured field on matching LocalSimpleUndo rule -> falls back to rule fallbackId safely
+        final HistoryEntryDetail nullCapturedField = decoder.decode(
+                        new ClosureLocalSimpleUndoDouble(
+                                invocations, new ModelTextureClosureDouble(invocations, null), null),
+                        "Null captured field",
+                        ctx,
+                        0,
+                        registry)
+                .detail()
+                .orElseThrow();
+        assertEquals("MODEL_IMAGE", nullCapturedField.targets().get(0).type());
+        assertEquals("model-image", nullCapturedField.targets().get(0).id().orElseThrow());
+        assertEquals(
+                CubismOperation.UPDATE_MODEL_TEXTURES,
+                NativeHistoryOperations.resolve(nullCapturedField).operation());
+
+        // 4. Foreign classloader closure object (bootstrap String) -> fails closed to DOCUMENT / EXECUTE_EDITOR_COMMAND
+        final HistoryEntryDetail foreignLoader = decoder.decode(
+                        new ClosureLambdaUndoDouble(invocations, null, "bootstrap-string-not-host", null),
+                        "Foreign loader",
+                        ctx,
+                        0,
+                        registry)
+                .detail()
+                .orElseThrow();
+        assertEquals("DOCUMENT", foreignLoader.targets().get(0).type());
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(foreignLoader).operation());
+
+        // 5. Unauthorized resolver (missing closure getter selectors) -> fails closed without throwing
+        final VerifiedMemberResolver unauthorizedResolver = resolver(allSelectors());
+        final NativeHistoryDecodeContext unauthorizedCtx = new NativeHistoryDecodeContext(unauthorizedResolver);
+        final HistoryEntryDetail unauthorized = decoder.decode(
+                        new ClosureLambdaUndoDouble(
+                                invocations, null, new SceneHandlerClosureDouble(invocations), null),
+                        "Unauthorized",
+                        unauthorizedCtx,
+                        0,
+                        registry)
+                .detail()
+                .orElseThrow();
+        assertEquals("DOCUMENT", unauthorized.targets().get(0).type());
+        assertEquals("genericUndo", unauthorized.changes().get(0).property().orElseThrow());
+        assertEquals(
+                CubismOperation.EXECUTE_EDITOR_COMMAND,
+                NativeHistoryOperations.resolve(unauthorized).operation());
+
+        // 6. Malformed JSON catalog -> fails closed to empty
+        final NativeHistoryClosureRuleCatalog malformed = NativeHistoryClosureRuleCatalog.parse("{not-valid-json");
+        assertFalse(malformed.isLoaded());
+        assertTrue(malformed.rules().isEmpty());
+
+        // 7. Version-range filtering on bundled catalog (AutoYure LambdaUndo only exists in 5.1.00+)
+        final NativeHistoryClosureRuleCatalog bundled = NativeHistoryClosureRuleCatalog.instance();
+        assertTrue(bundled.match(
+                        NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO,
+                        "5.0.00",
+                        "com/live2d/cubism/doc/model/deformer/autoYure/M")
+                .isEmpty());
+        assertTrue(bundled.match(
+                        NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO,
+                        "5.1.00",
+                        "com/live2d/cubism/doc/model/deformer/autoYure/B")
+                .isPresent());
+        assertTrue(bundled.match(
+                        NativeHistoryClosureRuleCatalog.EntryKind.LAMBDA_UNDO,
+                        "5.3.05",
+                        "com/live2d/cubism/doc/model/deformer/autoYure/M")
+                .isPresent());
+
+        assertEquals(0, invocations.get(), "Fail-closed paths must never invoke any closure callbacks");
+    }
+
+    private static void assertLambdaStage1Projection(
+            final NativeHistoryDecoderRegistry registry,
+            final VerifiedMemberResolver resolver,
+            final Object entry,
+            final String expectedTargetType,
+            final String expectedId,
+            final String expectedName,
+            final String expectedProperty,
+            final CubismOperation expectedOperation) {
+        final HistoryEntryDetail detail = decodeOk(registry, resolver, entry, "Lambda Stage 1");
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, detail.detailLevel());
+        assertEquals(
+                GenericUndoableDecoder.DIAGNOSTIC_LAMBDA_UNDO_TARGET_PROJECTED,
+                detail.degradationCode().orElseThrow());
+        assertEquals(expectedTargetType, detail.targets().get(0).type());
+        assertEquals(expectedId, detail.targets().get(0).id().orElseThrow());
+        if (expectedName != null) {
+            assertEquals(expectedName, detail.targets().get(0).displayName().orElseThrow());
+        }
+        assertEquals(expectedProperty, detail.changes().get(0).property().orElseThrow());
+        assertEquals(
+                HistoryEditContext.Kind.OBJECT,
+                detail.changes().get(0).context().kind());
+        assertEquals(expectedOperation, NativeHistoryOperations.resolve(detail).operation());
+    }
+
+    private static void assertStage2Closure(
+            final GenericUndoableDecoder decoder,
+            final NativeHistoryDecoderRegistry registry,
+            final NativeHistoryDecodeContext ctx,
+            final Object entry,
+            final String expectedDiagnostic,
+            final String expectedTargetType,
+            final String expectedId,
+            final String expectedName,
+            final String expectedProperty,
+            final CubismOperation expectedOperation) {
+        final NativeHistoryDecodeResult result = decoder.decode(entry, "Stage 2 Closure", ctx, 0, registry);
+        assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, result.outcome(), result.diagnosticId());
+        final HistoryEntryDetail detail = result.detail().orElseThrow();
+        assertEquals(HistoryAction.DetailLevel.PARTIAL, detail.detailLevel());
+        assertEquals(expectedDiagnostic, detail.degradationCode().orElseThrow());
+        assertEquals(expectedTargetType, detail.targets().get(0).type());
+        assertEquals(expectedId, detail.targets().get(0).id().orElseThrow());
+        if (expectedName != null) {
+            assertEquals(expectedName, detail.targets().get(0).displayName().orElseThrow());
+        }
+        assertEquals(expectedProperty, detail.changes().get(0).property().orElseThrow());
+        assertEquals(
+                HistoryEditContext.Kind.OBJECT,
+                detail.changes().get(0).context().kind());
+        assertEquals(expectedOperation, NativeHistoryOperations.resolve(detail).operation());
+    }
+
+    private static NativeHistoryClosureRuleCatalog testClosureRuleCatalog() {
+        final String json = """
+                {
+                  "format": "turboism.editor-history-closure-rules/v1",
+                  "schemaVersion": 1,
+                  "rules": [
+                    {
+                      "id": "lambda.scene-handler.parameter-bookmark",
+                      "entryKind": "LAMBDA_UNDO",
+                      "targetType": "ANIMATION_SCENE",
+                      "fallbackId": "animation-scene",
+                      "property": "scene",
+                      "operation": "UPDATE_ANIMATION_SCENE",
+                      "capturedTargetFields": [],
+                      "versionRanges": [
+                        { "minVersion": "5.0.00", "maxVersion": "5.3.05", "closureClasses": ["%s"] }
+                      ]
+                    },
+                    {
+                      "id": "lambda.parameter-controllable-handler.label-color",
+                      "entryKind": "LAMBDA_UNDO",
+                      "targetType": "DRAWABLE",
+                      "fallbackId": "parameter-controllable",
+                      "property": "labelColor",
+                      "operation": "UPDATE_DRAWABLE_PROPERTIES",
+                      "capturedTargetFields": [],
+                      "versionRanges": [
+                        { "minVersion": "5.0.00", "maxVersion": "5.3.05", "closureClasses": ["%s"] }
+                      ]
+                    },
+                    {
+                      "id": "lambda.auto-yure-edit-manager.save-local-config",
+                      "entryKind": "LAMBDA_UNDO",
+                      "targetType": "AUTO_YURE",
+                      "fallbackId": "auto-yure",
+                      "property": "binding",
+                      "operation": "UPDATE_AUTO_YURE_BINDING",
+                      "capturedTargetFields": [],
+                      "versionRanges": [
+                        { "minVersion": "5.0.00", "maxVersion": "5.3.05", "closureClasses": ["%s"] }
+                      ]
+                    },
+                    {
+                      "id": "lambda.viewer-physics-group-list.group-edit",
+                      "entryKind": "LAMBDA_UNDO",
+                      "targetType": "PHYSICS_SETTINGS",
+                      "fallbackId": "physics-settings",
+                      "property": "settings",
+                      "operation": "UPDATE_PHYSICS_SETTINGS",
+                      "capturedTargetFields": [],
+                      "versionRanges": [
+                        { "minVersion": "5.0.00", "maxVersion": "5.3.05", "closureClasses": ["%s"] }
+                      ]
+                    },
+                    {
+                      "id": "lambda.graph-editor.curve-edit",
+                      "entryKind": "LAMBDA_UNDO",
+                      "targetType": "ANIMATION_ATTRIBUTE",
+                      "fallbackId": "graph-editor",
+                      "property": "attribute",
+                      "operation": "UPDATE_ANIMATION_ATTRIBUTE",
+                      "capturedTargetFields": [],
+                      "versionRanges": [
+                        { "minVersion": "5.0.00", "maxVersion": "5.3.05", "closureClasses": ["%s"] }
+                      ]
+                    },
+                    {
+                      "id": "local-simple.deform-path-controller.set-corner",
+                      "entryKind": "LOCAL_SIMPLE_UNDO",
+                      "targetType": "DEFORM_PATH",
+                      "fallbackId": "deform-path",
+                      "property": "controller",
+                      "operation": "MANAGE_PARAMETERS",
+                      "capturedTargetFields": [],
+                      "versionRanges": [
+                        { "minVersion": "5.0.00", "maxVersion": "5.3.05", "closureClasses": ["%s"] }
+                      ]
+                    },
+                    {
+                      "id": "local-simple.model-texture.set-current-raw-image",
+                      "entryKind": "LOCAL_SIMPLE_UNDO",
+                      "targetType": "MODEL_IMAGE",
+                      "fallbackId": "model-image",
+                      "property": "modelImage",
+                      "operation": "UPDATE_MODEL_TEXTURES",
+                      "capturedTargetFields": ["a"],
+                      "versionRanges": [
+                        { "minVersion": "5.0.00", "maxVersion": "5.3.05", "closureClasses": ["%s"] }
+                      ]
+                    },
+                    {
+                      "id": "local-simple.texture-atlas.sort-model-image",
+                      "entryKind": "LOCAL_SIMPLE_UNDO",
+                      "targetType": "TEXTURE_ATLAS",
+                      "fallbackId": "texture-atlas",
+                      "property": "atlasLayout",
+                      "operation": "UPDATE_MODEL_TEXTURES",
+                      "capturedTargetFields": ["a"],
+                      "versionRanges": [
+                        { "minVersion": "5.0.00", "maxVersion": "5.3.05", "closureClasses": ["%s"] }
+                      ]
+                    },
+                    {
+                      "id": "local-simple.texture-atlas.set-part-guid",
+                      "entryKind": "LOCAL_SIMPLE_UNDO",
+                      "targetType": "TEXTURE_ATLAS",
+                      "fallbackId": "texture-atlas",
+                      "property": "atlasLayout",
+                      "operation": "UPDATE_MODEL_TEXTURES",
+                      "capturedTargetFields": ["a"],
+                      "versionRanges": [
+                        { "minVersion": "5.0.00", "maxVersion": "5.3.05", "closureClasses": ["%s"] }
+                      ]
+                    }
+                  ]
+                }
+                """.formatted(
+                        internal(SceneHandlerClosureDouble.class),
+                        internal(ParameterControllableClosureDouble.class),
+                        internal(AutoYureLambdaClosureDouble.class),
+                        internal(PhysicsGroupListClosureDouble.class),
+                        internal(GraphEditorClosureDouble.class),
+                        internal(DeformPathClosureDouble.class),
+                        internal(ModelTextureClosureDouble.class),
+                        internal(AtlasSortClosureDouble.class),
+                        internal(AtlasPartGuidClosureDouble.class));
+        return NativeHistoryClosureRuleCatalog.parse(json);
     }
 
     @Test
@@ -1278,6 +1812,88 @@ class ExpandedHistoryDecodersTest {
         return List.copyOf(s);
     }
 
+    private static List<StaticSelector> closureAndTextureSelectors() {
+        final ArrayList<StaticSelector> s = new ArrayList<>();
+        for (final StaticSelector selector : allSelectors()) {
+            final String alias = selector.alias();
+            if ("cubism.editor-history.semantic.lambda-undo.class".equals(alias)
+                    || "cubism.editor-history.semantic.lambda-undo.target-data".equals(alias)
+                    || "cubism.editor-history.semantic.local-simple-undo.class".equals(alias)) {
+                continue;
+            }
+            s.add(selector);
+        }
+        // Closure-aware LambdaUndo and LocalSimpleUndo doubles
+        s.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.lambda-undo.class", internal(ClosureLambdaUndoDouble.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.lambda-undo.target-data",
+                ClosureLambdaUndoDouble.class,
+                "getTargetData",
+                "()Ljava/lang/Object;"));
+        s.add(method(
+                "cubism.editor-history.semantic.lambda-undo.undo-func",
+                ClosureLambdaUndoDouble.class,
+                "getUndoFunc",
+                "()Ljava/lang/Object;"));
+        s.add(method(
+                "cubism.editor-history.semantic.lambda-undo.redo-func",
+                ClosureLambdaUndoDouble.class,
+                "getRedoFunc",
+                "()Ljava/lang/Object;"));
+        s.add(StaticSelector.classSelector(
+                "cubism.editor-history.semantic.local-simple-undo.class",
+                internal(ClosureLocalSimpleUndoDouble.class)));
+        s.add(method(
+                "cubism.editor-history.semantic.local-simple-undo.on-undo",
+                ClosureLocalSimpleUndoDouble.class,
+                "getOnUndo",
+                "()Ljava/lang/Object;"));
+        s.add(method(
+                "cubism.editor-history.semantic.local-simple-undo.on-redo",
+                ClosureLocalSimpleUndoDouble.class,
+                "getOnRedo",
+                "()Ljava/lang/Object;"));
+
+        // Texture/PSD Stage 1 domain classes and identity selectors
+        s.add(StaticSelector.classSelector(
+                "cubism.editor-model.texture-atlas.class", internal(TextureAtlasDouble.class)));
+        s.add(method(
+                "cubism.editor-model.texture-atlas.guid", TextureAtlasDouble.class, "getGuid", desc(GuidDouble.class)));
+        s.add(StaticSelector.classSelector("cubism.editor-model.model-image.class", internal(ModelImageDouble.class)));
+        s.add(method(
+                "cubism.editor-model.model-image.guid", ModelImageDouble.class, "getGuid", desc(GuidDouble.class)));
+        s.add(StaticSelector.classSelector(
+                "cubism.editor-model.layered-image-wrapper.class", internal(LayeredImageWrapperDouble.class)));
+        s.add(StaticSelector.classSelector(
+                "cubism.editor-model.texture-input-model-image.class", internal(TextureInputModelImageDouble.class)));
+        s.add(method(
+                "cubism.editor-model.texture-input-model-image.model-image-guid",
+                TextureInputModelImageDouble.class,
+                "getModelImageGuid",
+                desc(GuidDouble.class)));
+        s.add(StaticSelector.classSelector(
+                "cubism.editor-model.layer-selector-map.class", internal(LayerSelectorMapDouble.class)));
+        s.add(StaticSelector.classSelector(
+                "cubism.editor-model.model-image-filter-env.class", internal(ModelImageFilterEnvDouble.class)));
+        s.add(method(
+                "cubism.editor-model.model-image-filter-env.current-image-guid",
+                ModelImageFilterEnvDouble.class,
+                "getCurrentImageGuid",
+                desc(GuidDouble.class)));
+
+        // AutoYure extension domain selectors
+        s.add(StaticSelector.classSelector(
+                "cubism.editor-model.auto-yure-config-extension.class", internal(AutoYureConfigExtensionDouble.class)));
+        s.add(method(
+                "cubism.editor-model.editable-mesh-extension.owner",
+                AutoYureConfigExtensionDouble.class,
+                "getOwner",
+                desc(ControllableBase.class)));
+
+        return List.copyOf(s);
+    }
+
     // ---- Test doubles ----
 
     public static class BaseUndoable {}
@@ -1506,10 +2122,20 @@ class ExpandedHistoryDecodersTest {
     public record IdDouble(String value) {}
 
     public static final class TextureAtlasDouble {
+        private final GuidDouble guid;
         private final String name;
 
         TextureAtlasDouble(final String name) {
+            this(name, name);
+        }
+
+        TextureAtlasDouble(final String guid, final String name) {
+            this.guid = new GuidDouble(guid);
             this.name = name;
+        }
+
+        public GuidDouble getGuid() {
+            return guid;
         }
 
         public String getName() {
@@ -1518,10 +2144,20 @@ class ExpandedHistoryDecodersTest {
     }
 
     public static final class ModelImageDouble {
+        private final GuidDouble guid;
         private final String name;
 
         ModelImageDouble(final String name) {
+            this(name, name);
+        }
+
+        ModelImageDouble(final String guid, final String name) {
+            this.guid = new GuidDouble(guid);
             this.name = name;
+        }
+
+        public GuidDouble getGuid() {
+            return guid;
         }
 
         public String getName() {
@@ -2219,6 +2855,204 @@ class ExpandedHistoryDecodersTest {
         public void undo() {
             invocations.incrementAndGet();
             throw new AssertionError("undo() must never be invoked");
+        }
+    }
+
+    public static final class TextureInputModelImageDouble {
+        private final GuidDouble modelImageGuid;
+
+        TextureInputModelImageDouble(final String guid) {
+            this.modelImageGuid = new GuidDouble(guid);
+        }
+
+        public GuidDouble getModelImageGuid() {
+            return modelImageGuid;
+        }
+    }
+
+    public static final class LayerSelectorMapDouble {}
+
+    public static final class ModelImageFilterEnvDouble {
+        private final GuidDouble currentImageGuid;
+
+        ModelImageFilterEnvDouble(final String guid) {
+            this.currentImageGuid = new GuidDouble(guid);
+        }
+
+        public GuidDouble getCurrentImageGuid() {
+            return currentImageGuid;
+        }
+    }
+
+    public static final class AutoYureConfigExtensionDouble {
+        private final ControllableBase owner;
+
+        AutoYureConfigExtensionDouble(final ControllableBase owner) {
+            this.owner = owner;
+        }
+
+        public ControllableBase getOwner() {
+            return owner;
+        }
+    }
+
+    public static final class ClosureLambdaUndoDouble extends BaseUndoable {
+        private final AtomicInteger invocations;
+        private final Object targetData;
+        private final Object undoFunc;
+        private final Object redoFunc;
+
+        ClosureLambdaUndoDouble(
+                final AtomicInteger invocations,
+                final Object targetData,
+                final Object undoFunc,
+                final Object redoFunc) {
+            this.invocations = invocations;
+            this.targetData = targetData;
+            this.undoFunc = undoFunc;
+            this.redoFunc = redoFunc;
+        }
+
+        public Object getTargetData() {
+            return targetData;
+        }
+
+        public Object getUndoFunc() {
+            return undoFunc;
+        }
+
+        public Object getRedoFunc() {
+            return redoFunc;
+        }
+
+        public void undo() {
+            invocations.incrementAndGet();
+            throw new AssertionError("undo() must never be invoked");
+        }
+
+        public void redo() {
+            invocations.incrementAndGet();
+            throw new AssertionError("redo() must never be invoked");
+        }
+    }
+
+    public static final class ClosureLocalSimpleUndoDouble extends BaseUndoable {
+        private final AtomicInteger invocations;
+        private final Object onUndo;
+        private final Object onRedo;
+
+        ClosureLocalSimpleUndoDouble(final AtomicInteger invocations, final Object onUndo, final Object onRedo) {
+            this.invocations = invocations;
+            this.onUndo = onUndo;
+            this.onRedo = onRedo;
+        }
+
+        public Object getOnUndo() {
+            return onUndo;
+        }
+
+        public Object getOnRedo() {
+            return onRedo;
+        }
+
+        public void undo() {
+            invocations.incrementAndGet();
+            throw new AssertionError("undo() must never be invoked");
+        }
+
+        public void redo() {
+            invocations.incrementAndGet();
+            throw new AssertionError("redo() must never be invoked");
+        }
+    }
+
+    public abstract static class NonExecutableClosureDouble {
+        private final AtomicInteger invocations;
+
+        NonExecutableClosureDouble(final AtomicInteger invocations) {
+            this.invocations = invocations;
+        }
+
+        public Object invoke() {
+            invocations.incrementAndGet();
+            throw new AssertionError("closure invoke() must never be invoked");
+        }
+
+        public Object invoke(final Object arg) {
+            invocations.incrementAndGet();
+            throw new AssertionError("closure invoke(Object) must never be invoked");
+        }
+    }
+
+    public static final class SceneHandlerClosureDouble extends NonExecutableClosureDouble {
+        SceneHandlerClosureDouble(final AtomicInteger invocations) {
+            super(invocations);
+        }
+    }
+
+    public static final class ParameterControllableClosureDouble extends NonExecutableClosureDouble {
+        ParameterControllableClosureDouble(final AtomicInteger invocations) {
+            super(invocations);
+        }
+    }
+
+    public static final class AutoYureLambdaClosureDouble extends NonExecutableClosureDouble {
+        AutoYureLambdaClosureDouble(final AtomicInteger invocations) {
+            super(invocations);
+        }
+    }
+
+    public static final class PhysicsGroupListClosureDouble extends NonExecutableClosureDouble {
+        PhysicsGroupListClosureDouble(final AtomicInteger invocations) {
+            super(invocations);
+        }
+    }
+
+    public static final class GraphEditorClosureDouble extends NonExecutableClosureDouble {
+        GraphEditorClosureDouble(final AtomicInteger invocations) {
+            super(invocations);
+        }
+    }
+
+    public static final class DeformPathClosureDouble extends NonExecutableClosureDouble {
+        DeformPathClosureDouble(final AtomicInteger invocations) {
+            super(invocations);
+        }
+    }
+
+    public static final class ModelTextureClosureDouble extends NonExecutableClosureDouble {
+        @SuppressWarnings("unused")
+        private final ModelImageDouble a;
+
+        ModelTextureClosureDouble(final AtomicInteger invocations, final ModelImageDouble a) {
+            super(invocations);
+            this.a = a;
+        }
+    }
+
+    public static final class AtlasSortClosureDouble extends NonExecutableClosureDouble {
+        @SuppressWarnings("unused")
+        private final TextureAtlasDouble a;
+
+        AtlasSortClosureDouble(final AtomicInteger invocations, final TextureAtlasDouble a) {
+            super(invocations);
+            this.a = a;
+        }
+    }
+
+    public static final class AtlasPartGuidClosureDouble extends NonExecutableClosureDouble {
+        @SuppressWarnings("unused")
+        private final TextureAtlasDouble a;
+
+        AtlasPartGuidClosureDouble(final AtomicInteger invocations, final TextureAtlasDouble a) {
+            super(invocations);
+            this.a = a;
+        }
+    }
+
+    public static final class UnmatchedClosureDouble extends NonExecutableClosureDouble {
+        UnmatchedClosureDouble(final AtomicInteger invocations) {
+            super(invocations);
         }
     }
 }
