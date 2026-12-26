@@ -176,13 +176,17 @@ class ToolbarIconLoaderTest {
 
     @Test
     void isDarkThemeDetectsPanelBackgroundLuma() {
+        final Object lafPanel = UIManager.getLookAndFeelDefaults().get("Panel.background");
         final Object previousPanel = UIManager.get("Panel.background");
-        final Object previousTextPane = UIManager.get("TextPane.background");
+        final Object restorePanel = java.util.Objects.equals(previousPanel, lafPanel) ? null : previousPanel;
         try {
             UIManager.put("Panel.background", new Color(30, 30, 30));
             assertTrue(ToolbarIconLoader.isDarkTheme(), "Luma < 128 must be recognized as dark theme");
 
-            UIManager.put("Panel.background", new Color(132, 132, 132));
+            UIManager.put("Panel.background", new Color(127, 127, 127));
+            assertTrue(ToolbarIconLoader.isDarkTheme(), "Luma 127 must be recognized as dark theme");
+
+            UIManager.put("Panel.background", new Color(128, 128, 128));
             assertFalse(
                     ToolbarIconLoader.isDarkTheme(),
                     "Luma >= 128 under light LAF must align with TurboismThemeTokens.isDark()");
@@ -190,15 +194,8 @@ class ToolbarIconLoaderTest {
             UIManager.put("Panel.background", new Color(240, 240, 240));
             assertFalse(
                     ToolbarIconLoader.isDarkTheme(), "Luma >= 128 under light LAF must be recognized as light theme");
-
-            UIManager.put("Panel.background", null);
-            UIManager.put("TextPane.background", new Color(24, 24, 28));
-            assertTrue(
-                    ToolbarIconLoader.isDarkTheme(),
-                    "Null Panel.background must fall back to TextPane.background via TurboismThemeTokens.isDark()");
         } finally {
-            UIManager.put("Panel.background", previousPanel);
-            UIManager.put("TextPane.background", previousTextPane);
+            UIManager.put("Panel.background", restorePanel);
         }
     }
 

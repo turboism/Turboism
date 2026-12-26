@@ -284,7 +284,7 @@
     "satisfiesFrId": "FR15",
     "summary": "Out-of-process runtime, permission-scoped McpConnectionService and ScriptService, plus mcp, acp, and command-palette plugins.",
     "modules": [ ":runtime", ":runtime", ":plugins:mcp", ":plugins:acp", ":plugins:command-palette" ],
-    "codePaths": [ "runtime/src/main/java/dev/turboism/script", "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/McpParameterDomain.java", "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/McpPoseGridDomain.java", "plugins/acp/src/main/java" ]
+    "codePaths": [ "runtime/src/main/java/dev/turboism/script", "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/McpParameterDomain.java", "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/McpPoseGridDomain.java", "plugins/acp/src/main/java" ]
   }, {
     "id": "DP16",
     "satisfiesFrId": "FR16",
@@ -1012,7 +1012,7 @@
     "relation": "AFFECTS",
     "evidenceStatus": "OBSERVED",
     "effectSummary": "MCP write domains execute through AuthoringTransactionService and contend cleanly on the shared editScopeGate.",
-    "evidencePaths": [ "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/McpPoseGridDomain.java", "runtime/src/main/java/dev/turboism/adapter/cubism/editor/transaction/EditorAuthoringTransactionCoordinator.java" ]
+    "evidencePaths": [ "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/McpPoseGridDomain.java", "runtime/src/main/java/dev/turboism/adapter/cubism/editor/transaction/EditorAuthoringTransactionCoordinator.java" ]
   }, {
     "frId": "FR15",
     "dpId": "DP9",
@@ -1020,7 +1020,7 @@
     "relation": "AFFECTS",
     "evidenceStatus": "OBSERVED",
     "effectSummary": "McpParameterDomain and McpPoseGridDomain invoke Parameter.setValue, so locked parameters in DP9 retain their locked values against external automation writes.",
-    "evidencePaths": [ "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/McpParameterDomain.java", "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/McpPoseGridDomain.java", "plugins/parameter-lock/src/main/java/dev/turboism/plugin/parameterlock/ParameterLockPlugin.java" ]
+    "evidencePaths": [ "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/McpParameterDomain.java", "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/McpPoseGridDomain.java", "plugins/parameter-lock/src/main/java/dev/turboism/plugin/parameterlock/ParameterLockPlugin.java" ]
   }, {
     "frId": "FR15",
     "dpId": "DP10",
@@ -1028,7 +1028,7 @@
     "relation": "AFFECTS",
     "evidenceStatus": "OBSERVED",
     "effectSummary": "Standalone external MCP or script Parameter.setValue calls emit ParameterValueEvent.On and propagate to synchronized DP10 partners, whereas grouped AuthoringTransaction sweeps suppress completion observers.",
-    "evidencePaths": [ "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/McpParameterDomain.java", "runtime/src/main/java/dev/turboism/adapter/cubism/editor/EditorBackedCubismModelAccess.java", "testing/integration-tests/src/test/java/dev/turboism/tests/architecture/ParameterLockSyncInteractionTest.java" ]
+    "evidencePaths": [ "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/McpParameterDomain.java", "runtime/src/main/java/dev/turboism/adapter/cubism/editor/EditorBackedCubismModelAccess.java", "testing/integration-tests/src/test/java/dev/turboism/tests/architecture/ParameterLockSyncInteractionTest.java" ]
   }, {
     "frId": "FR15",
     "dpId": "DP15",
@@ -1036,7 +1036,7 @@
     "relation": "PRIMARY",
     "evidenceStatus": "OBSERVED",
     "effectSummary": "Graal-host, MCP server/bridge, ACP window, and command-palette deliver external and keyboard automation.",
-    "evidencePaths": [ "runtime/src/main/java/dev/turboism/script", "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/McpParameterDomain.java", "plugins/acp/src/main/java" ]
+    "evidencePaths": [ "runtime/src/main/java/dev/turboism/script", "plugins/mcp/src/main/java/dev/turboism/plugin/mcp/domain/McpParameterDomain.java", "plugins/acp/src/main/java" ]
   }, {
     "frId": "FR16",
     "dpId": "DP1",
