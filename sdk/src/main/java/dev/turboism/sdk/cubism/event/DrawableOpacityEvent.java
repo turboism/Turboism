@@ -20,6 +20,7 @@ public sealed interface DrawableOpacityEvent extends TurboismEvent
     Drawable drawable();
 
     /** Synchronous state published before the host opacity write. */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT)
     final class Before implements DrawableOpacityEvent, CancellableEvent {
         private final Drawable drawable;
         private final float requestedOpacity;
@@ -173,6 +174,7 @@ public sealed interface DrawableOpacityEvent extends TurboismEvent
      * @param oldOpacity the old opacity
      * @param newOpacity the new opacity
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record On(Drawable drawable, float oldOpacity, float newOpacity) implements DrawableOpacityEvent {
         /**
          * Creates a new {@code On} instance.
@@ -192,6 +194,7 @@ public sealed interface DrawableOpacityEvent extends TurboismEvent
      * @param drawable the drawable
      * @param finalOpacity the final opacity
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record After(Drawable drawable, float finalOpacity) implements DrawableOpacityEvent {
         /**
          * Creates a new {@code After} instance.

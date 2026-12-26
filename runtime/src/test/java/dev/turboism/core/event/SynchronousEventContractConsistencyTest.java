@@ -66,7 +66,9 @@ final class SynchronousEventContractConsistencyTest {
                 RuntimeEventContractCatalog.synchronousTransformBeforeTypes().size());
 
         final Set<Class<?>> discoveredSyncEvents = new LinkedHashSet<>();
-        final Set<Class<?>> discoveredAsyncBeforeEvents = new LinkedHashSet<>();
+        final Set<Class<?>> discoveredPythonSyncEvents = new LinkedHashSet<>();
+        final Set<Class<?>> discoveredSyncObservationEvents = new LinkedHashSet<>();
+        final Set<Class<?>> discoveredLifecycleBarrierEvents = new LinkedHashSet<>();
 
         for (final Class<? extends EventBus.TurboismEvent> family :
                 RuntimeEventContractCatalog.runtimeOwnedFamilies()) {
@@ -74,42 +76,84 @@ final class SynchronousEventContractConsistencyTest {
                     RuntimeEventContractCatalog.isSynchronousEventType(family),
                     () -> "Event family root must not be classified as synchronous: " + family.getName());
             for (final Class<?> candidate : collectConcreteEventTypes(family)) {
+                final var mode = dev.turboism.sdk.event.TurboismEvent.declaredDeliveryMode(candidate);
+                assertTrue(
+                        mode.isPresent(),
+                        () -> "Concrete runtime-owned event must declare @TurboismEvent.Delivery: "
+                                + candidate.getName());
                 if (RuntimeEventContractCatalog.isSynchronousEventType(candidate)) {
                     discoveredSyncEvents.add(candidate);
-                    assertFalse(
-                            candidate.isRecord(),
-                            () -> "Immutable record event must not be classified as synchronous: "
-                                    + candidate.getName());
-                } else if ("Before".equals(candidate.getSimpleName())
-                        || candidate.getSimpleName().endsWith("Before")) {
-                    discoveredAsyncBeforeEvents.add(candidate);
-                    assertTrue(
-                            candidate.isRecord(),
-                            () -> "Non-record Before event is missing from synchronous contract: "
-                                    + candidate.getName());
+                }
+                if (RuntimeEventContractCatalog.isPythonSynchronousEventType(candidate)) {
+                    discoveredPythonSyncEvents.add(candidate);
+                }
+                if (mode.get() == dev.turboism.sdk.event.TurboismEvent.DeliveryMode.SYNCHRONOUS_OBSERVATION) {
+                    discoveredSyncObservationEvents.add(candidate);
+                } else if (mode.get()
+                        == dev.turboism.sdk.event.TurboismEvent.DeliveryMode.SYNCHRONOUS_LIFECYCLE_BARRIER) {
+                    discoveredLifecycleBarrierEvents.add(candidate);
                 }
             }
         }
 
-        final Set<Class<?>> expectedAllSyncEvents = new LinkedHashSet<>(EXPECTED_TRANSFORM_BEFORE_TYPES);
-        expectedAllSyncEvents.add(PluginConfigChangedEvent.Before.class);
-        expectedAllSyncEvents.add(ProjectFileLifecycleEvent.BeforeVeto.class);
-        expectedAllSyncEvents.add(EditorExitEvent.BeforeVeto.class);
-        expectedAllSyncEvents.add(ActionInvocationEvent.BeforeVeto.class);
-        expectedAllSyncEvents.add(BackupLifecycleEvent.BeforeVeto.class);
-        expectedAllSyncEvents.add(HistoryLifecycleEvent.BeforeVeto.class);
-        expectedAllSyncEvents.add(EditorClipboardLifecycleEvent.BeforeVeto.class);
-        expectedAllSyncEvents.add(TextureAtlasLifecycleEvent.BeforeVeto.class);
+        final Set<Class<?>> expectedInterceptEvents = new LinkedHashSet<>(EXPECTED_TRANSFORM_BEFORE_TYPES);
+        expectedInterceptEvents.add(PluginConfigChangedEvent.Before.class);
+        expectedInterceptEvents.add(ProjectFileLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(EditorExitEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(ActionInvocationEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(BackupLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(HistoryLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(EditorClipboardLifecycleEvent.BeforeVeto.class);
+        expectedInterceptEvents.add(TextureAtlasLifecycleEvent.BeforeVeto.class);
+
+        final Set<Class<?>> expectedLifecycleBarriers = Set.of(
+                EditorExitEvent.Before.class,
+                EditorExitEvent.On.class,
+                EditorExitEvent.After.class,
+                ProjectFileLifecycleEvent.Before.class,
+                ProjectFileLifecycleEvent.On.class,
+                ProjectFileLifecycleEvent.After.class);
+
+        final Set<Class<?>> expectedSyncObservations = Set.of(
+                ActionInvocationEvent.Before.class,
+                dev.turboism.sdk.appearance.AppearanceChangedEvent.Before.class,
+                BackupLifecycleEvent.Before.class,
+                CubismOperationLifecycleEvent.Before.class,
+                EditorClipboardLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.event.EditorStartupEvent.Before.class,
+                HistoryLifecycleEvent.Before.class,
+                ModelUpdateEvent.Before.class,
+                PluginLifecycleEvent.Before.class,
+                dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Before.class,
+                TextureAtlasLifecycleEvent.Before.class);
+
+        final Set<Class<?>> expectedAllSyncEvents = new LinkedHashSet<>(expectedInterceptEvents);
+        expectedAllSyncEvents.addAll(expectedLifecycleBarriers);
+        expectedAllSyncEvents.addAll(expectedSyncObservations);
+
+        final Set<Class<?>> expectedPythonSyncEvents = new LinkedHashSet<>(expectedInterceptEvents);
+        expectedPythonSyncEvents.addAll(expectedLifecycleBarriers);
+
+        assertEquals(expectedLifecycleBarriers, discoveredLifecycleBarrierEvents);
+        assertEquals(expectedSyncObservations, discoveredSyncObservationEvents);
         assertEquals(expectedAllSyncEvents, discoveredSyncEvents);
+        assertEquals(38, discoveredSyncEvents.size());
+        assertEquals(expectedPythonSyncEvents, discoveredPythonSyncEvents);
+        assertEquals(27, discoveredPythonSyncEvents.size());
 
         assertTrue(RuntimeEventContractCatalog.isSynchronousEventType(CancellableEvent.class));
-        assertTrue(discoveredAsyncBeforeEvents.contains(CubismOperationLifecycleEvent.Before.class));
-        assertTrue(discoveredAsyncBeforeEvents.contains(ModelUpdateEvent.Before.class));
-        assertTrue(discoveredAsyncBeforeEvents.contains(PluginLifecycleEvent.Before.class));
+        assertTrue(RuntimeEventContractCatalog.includesSynchronousSubtypes(dev.turboism.sdk.event.TurboismEvent.class));
+        assertTrue(RuntimeEventContractCatalog.includesSynchronousSubtypes(ParameterValueEvent.class));
+        assertTrue(RuntimeEventContractCatalog.includesSynchronousSubtypes(EditorExitEvent.class));
+        assertTrue(RuntimeEventContractCatalog.includesSynchronousSubtypes(ProjectFileLifecycleEvent.class));
         assertFalse(RuntimeEventContractCatalog.isSynchronousEventType(null));
         assertFalse(RuntimeEventContractCatalog.isSynchronousEventType(String.class));
+        assertFalse(
+                RuntimeEventContractCatalog.isPythonSynchronousEventType(CubismOperationLifecycleEvent.Before.class));
+        assertFalse(RuntimeEventContractCatalog.isPythonSynchronousEventType(ModelUpdateEvent.Before.class));
+        assertFalse(RuntimeEventContractCatalog.isPythonSynchronousEventType(PluginLifecycleEvent.Before.class));
 
-        final Path coverageDoc = locateEventCoverageDoc();
+        final Path coverageDoc = locateDoc("sdk/event-coverage.md");
         final String coverageText = Files.readString(coverageDoc);
         for (final Class<? extends EventBus.TurboismEvent> transformBefore : EXPECTED_TRANSFORM_BEFORE_TYPES) {
             final String familySimpleName = transformBefore.getEnclosingClass().getSimpleName();
@@ -120,6 +164,24 @@ final class SynchronousEventContractConsistencyTest {
         assertTrue(
                 coverageText.contains("`PluginConfigChangedEvent.Before`"),
                 "sdk/event-coverage.md must document PluginConfigChangedEvent.Before as cancellable");
+        assertTrue(
+                coverageText.contains("SYNCHRONOUS_LIFECYCLE_BARRIER"),
+                "sdk/event-coverage.md must document SYNCHRONOUS_LIFECYCLE_BARRIER");
+        assertTrue(
+                coverageText.contains("SYNCHRONOUS_OBSERVATION"),
+                "sdk/event-coverage.md must document SYNCHRONOUS_OBSERVATION");
+
+        final Path contractsDoc = locateDoc("docs/architecture/EVENT_CONTRACTS.md");
+        final String contractsText = Files.readString(contractsDoc);
+        assertTrue(
+                contractsText.contains("SYNCHRONOUS_LIFECYCLE_BARRIER"),
+                "docs/architecture/EVENT_CONTRACTS.md must document SYNCHRONOUS_LIFECYCLE_BARRIER");
+        assertTrue(
+                contractsText.contains("SYNCHRONOUS_OBSERVATION"),
+                "docs/architecture/EVENT_CONTRACTS.md must document SYNCHRONOUS_OBSERVATION");
+        assertTrue(
+                contractsText.contains("EventThreadAffinity.UI"),
+                "docs/architecture/EVENT_CONTRACTS.md must document EventThreadAffinity.UI rules");
     }
 
     private static Set<Class<?>> collectConcreteEventTypes(final Class<?> root) {
@@ -148,14 +210,14 @@ final class SynchronousEventContractConsistencyTest {
         }
     }
 
-    private static Path locateEventCoverageDoc() {
+    private static Path locateDoc(final String relativePath) {
         final Path cwd = Path.of("").toAbsolutePath().normalize();
         for (Path dir = cwd; dir != null; dir = dir.getParent()) {
-            final Path candidate = dir.resolve("sdk/event-coverage.md");
+            final Path candidate = dir.resolve(relativePath);
             if (Files.isRegularFile(candidate)) {
                 return candidate;
             }
         }
-        throw new IllegalStateException("Unable to locate sdk/event-coverage.md from " + cwd);
+        throw new IllegalStateException("Unable to locate " + relativePath + " from " + cwd);
     }
 }

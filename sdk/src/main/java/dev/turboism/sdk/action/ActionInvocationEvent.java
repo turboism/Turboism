@@ -9,9 +9,10 @@ import java.util.Optional;
  * Runtime-owned observation that an action was accepted for asynchronous execution.
  *
  * <p>The record itself is the accepted-invocation fact. Its nested states report the phases
- * around that fact: {@link Before} when the runtime accepts the invocation, {@link On} when the
- * handler actually starts on the scheduler, and {@link After} when it settles. All three are
- * asynchronous observations, so a subscriber can never veto or mutate the invocation.</p>
+ * around that fact: {@link BeforeVeto} is a synchronous pre-dispatch veto state before the runtime
+ * accepts the invocation, {@link Before} is a synchronous observation when the handler lane begins,
+ * {@link On} is an asynchronous observation when the handler actually starts on the scheduler, and
+ * {@link After} is an asynchronous observation when it settles.</p>
  *
  * @param pluginId the plugin that registered the action, never blank
  * @param actionId the invoked action id, never blank
@@ -19,6 +20,7 @@ import java.util.Optional;
  * @param contextMenuInvocation whether a context-menu selection triggered the invocation
  * @param panelTabInvocation whether a panel-tab selection triggered the invocation
  */
+@TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
 public record ActionInvocationEvent(
         String pluginId,
         String actionId,
@@ -57,6 +59,7 @@ public record ActionInvocationEvent(
      * <p>A subscriber may veto the action invocation via {@link #cancel(String)}; the first
      * supplied reason is retained and prevents the handler from being scheduled or executed.</p>
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT)
     public static final class BeforeVeto implements Family, CancellableEvent {
 
         private final ActionInvocationEvent invocation;
@@ -176,6 +179,7 @@ public record ActionInvocationEvent(
      *
      * @param invocation the invocation
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_OBSERVATION)
     public record Before(ActionInvocationEvent invocation) implements Family {
         /**
          * Creates a new {@code Before} instance.
@@ -192,6 +196,7 @@ public record ActionInvocationEvent(
      *
      * @param invocation the invocation
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     public record On(ActionInvocationEvent invocation) implements Family {
         /**
          * Creates a new {@code On} instance.
@@ -211,6 +216,7 @@ public record ActionInvocationEvent(
      * @param durationNanos handler wall-clock duration, never negative
      * @param failureType the thrown exception's type name, empty on success
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     public record After(
             ActionInvocationEvent invocation, boolean succeeded, long durationNanos, Optional<String> failureType)
             implements Family {

@@ -20,6 +20,7 @@ public sealed interface PartNameEvent extends TurboismEvent
     Part part();
 
     /** Synchronous state published before the host rename. */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT)
     final class Before implements PartNameEvent, CancellableEvent {
         private final Part part;
         private final String requestedName;
@@ -170,6 +171,7 @@ public sealed interface PartNameEvent extends TurboismEvent
      * @param oldName the old name
      * @param newName the new name
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record On(Part part, String oldName, String newName) implements PartNameEvent {
         /**
          * Creates a new {@code On} instance.
@@ -191,6 +193,7 @@ public sealed interface PartNameEvent extends TurboismEvent
      * @param part the part
      * @param finalName the final name
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record After(Part part, String finalName) implements PartNameEvent {
         /**
          * Creates a new {@code After} instance.

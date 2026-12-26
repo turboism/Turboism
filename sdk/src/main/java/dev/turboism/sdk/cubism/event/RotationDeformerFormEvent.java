@@ -21,6 +21,7 @@ public sealed interface RotationDeformerFormEvent extends TurboismEvent
     RotationDeformer deformer();
 
     /** Synchronous state published before the host form replacement. */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT)
     final class Before implements RotationDeformerFormEvent, CancellableEvent {
         private final RotationDeformer deformer;
         private final RotationDeformerForm requestedForm;
@@ -182,6 +183,7 @@ public sealed interface RotationDeformerFormEvent extends TurboismEvent
      * @param oldForm the old form
      * @param newForm the new form
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record On(RotationDeformer deformer, RotationDeformerForm oldForm, RotationDeformerForm newForm)
             implements RotationDeformerFormEvent {
         /**
@@ -204,6 +206,7 @@ public sealed interface RotationDeformerFormEvent extends TurboismEvent
      * @param deformer the deformer
      * @param finalForm the final form
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record After(RotationDeformer deformer, RotationDeformerForm finalForm) implements RotationDeformerFormEvent {
         /**
          * Creates a new {@code After} instance.

@@ -19,6 +19,7 @@ import java.util.Objects;
  * @param occurredAt timestamp when the notification was observed
  */
 @CubismEditor(from = "5.1.00")
+@TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
 public record ExternalAppLinkStateChangedEvent(
         ExternalAppLinkStatus status, List<ExternalAppSessionSummary> activeSessions, Instant occurredAt)
         implements TurboismEvent {

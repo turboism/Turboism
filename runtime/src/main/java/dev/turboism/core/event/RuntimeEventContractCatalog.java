@@ -37,6 +37,7 @@ import dev.turboism.sdk.cubism.worktime.ProjectWorkTimeChangedEvent;
 import dev.turboism.sdk.event.CancellableEvent;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.event.EventThreadAffinity;
+import dev.turboism.sdk.event.TurboismEvent;
 import dev.turboism.sdk.performance.PerformanceSampleEvent;
 import dev.turboism.sdk.runtime.CubismLogBatchEvent;
 import dev.turboism.sdk.runtime.PluginLifecycleEvent;
@@ -47,6 +48,7 @@ import dev.turboism.sdk.ui.table.SceneTableItemOrderEvent;
 import dev.turboism.sdk.ui.table.SceneTableSnapshotEvent;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -100,7 +102,23 @@ public final class RuntimeEventContractCatalog {
     private static final ClassValue<Boolean> SYNCHRONOUS_CONTRACT_CACHE = new ClassValue<>() {
         @Override
         protected Boolean computeValue(final Class<?> eventType) {
-            return isSynchronousEventType(eventType);
+            return TurboismEvent.isSynchronous(eventType);
+        }
+    };
+
+    private static final ClassValue<Boolean> INCLUDES_SYNCHRONOUS_SUBTYPES_CACHE = new ClassValue<>() {
+        @Override
+        protected Boolean computeValue(final Class<?> eventType) {
+            return TurboismEvent.includesSynchronousSubtypes(eventType);
+        }
+    };
+
+    private static final ClassValue<Boolean> PYTHON_SYNCHRONOUS_CONTRACT_CACHE = new ClassValue<>() {
+        @Override
+        protected Boolean computeValue(final Class<?> eventType) {
+            return TurboismEvent.declaredDeliveryMode(eventType)
+                    .map(TurboismEvent.DeliveryMode::isPythonSynchronous)
+                    .orElse(false);
         }
     };
 
@@ -184,29 +202,47 @@ public final class RuntimeEventContractCatalog {
     }
 
     /**
-     * Reports whether an event type requires synchronous dispatch because it is either a
-     * {@link CancellableEvent} or one of the 13 mutable object-state {@code Before} transform
-     * event types.
+     * Reports whether an event type declares a synchronous delivery contract via
+     * {@link TurboismEvent.Delivery} (or implements {@link CancellableEvent}).
      *
      * @param type candidate event class or interface, may be {@code null}
-     * @return {@code true} when callbacks receiving {@code type} must execute synchronously
+     * @return {@code true} when callbacks receiving {@code type} execute synchronously on the triggering thread
      */
     public static boolean isSynchronousEventType(final Class<?> type) {
         if (type == null) {
             return false;
         }
-        if (CancellableEvent.class.isAssignableFrom(type)) {
-            return true;
-        }
-        if (!EventBus.TurboismEvent.class.isAssignableFrom(type)) {
+        return SYNCHRONOUS_CONTRACT_CACHE.get(type);
+    }
+
+    /**
+     * Reports whether subscribing to {@code type} can receive any synchronous event, either because
+     * {@code type} itself is synchronous or because it is a supertype/sealed family root containing
+     * synchronous concrete subtypes.
+     *
+     * @param type candidate event class or interface, may be {@code null}
+     * @return {@code true} if {@code type} is synchronous or can match synchronous subtypes
+     */
+    public static boolean includesSynchronousSubtypes(final Class<?> type) {
+        if (type == null) {
             return false;
         }
-        for (Class<? extends EventBus.TurboismEvent> syncType : SYNCHRONOUS_TRANSFORM_BEFORE_TYPES) {
-            if (syncType.isAssignableFrom(type)) {
-                return true;
-            }
+        return INCLUDES_SYNCHRONOUS_SUBTYPES_CACHE.get(type);
+    }
+
+    /**
+     * Reports whether Python plugin subscribers must execute synchronously for {@code type}
+     * ({@link TurboismEvent.DeliveryMode#SYNCHRONOUS_INTERCEPT} or
+     * {@link TurboismEvent.DeliveryMode#SYNCHRONOUS_LIFECYCLE_BARRIER}).
+     *
+     * @param type candidate event class or interface, may be {@code null}
+     * @return {@code true} when Python subscribers must wait synchronously for {@code type}
+     */
+    public static boolean isPythonSynchronousEventType(final Class<?> type) {
+        if (type == null) {
+            return false;
         }
-        return false;
+        return PYTHON_SYNCHRONOUS_CONTRACT_CACHE.get(type);
     }
 
     static List<Class<? extends EventBus.TurboismEvent>> runtimeOwnedFamilies() {
@@ -237,21 +273,79 @@ public final class RuntimeEventContractCatalog {
         return deliveryLane(eventType) == DeliveryLane.CRITICAL;
     }
 
-    /** Reports whether {@code eventType} is a synchronous transform or cancellable contract. */
+    /** Reports whether {@code eventType} is a synchronous delivery contract. */
     static boolean isSynchronousContract(final Class<?> eventType) {
         return SYNCHRONOUS_CONTRACT_CACHE.get(Objects.requireNonNull(eventType, "eventType"));
     }
 
     /**
-     * Rejects {@link EventThreadAffinity#UI} on synchronous transform or cancellable contracts,
-     * which must always execute synchronously on the invoking host thread.
+     * Rejects {@link EventThreadAffinity#UI} on synchronous event contracts and supertype/sealed
+     * family roots containing synchronous subtypes.
+     *
+     * @param eventType subscribed event class or interface
+     * @param threadAffinity requested delivery thread affinity
      */
-    static void requireThreadAffinityAllowed(final Class<?> eventType, final EventThreadAffinity threadAffinity) {
+    public static void requireThreadAffinityAllowed(
+            final Class<?> eventType, final EventThreadAffinity threadAffinity) {
         final Class<?> type = Objects.requireNonNull(eventType, "eventType");
         final EventThreadAffinity affinity = Objects.requireNonNull(threadAffinity, "threadAffinity");
-        if (affinity == EventThreadAffinity.UI && isSynchronousContract(type)) {
+        if (affinity == EventThreadAffinity.UI && includesSynchronousSubtypes(type)) {
             throw new IllegalArgumentException(
-                    "EventThreadAffinity.UI is not allowed for synchronous event contract: " + type.getName());
+                    "EventThreadAffinity.UI is not permitted for synchronous event type or family root: "
+                            + type.getName()
+                            + "; use EventThreadAffinity.ASYNC");
+        }
+    }
+
+    /** Rejects publishing a synchronous event contract through the asynchronous runtime publish path. */
+    static void requireAsyncDispatchAllowed(final Class<?> eventType) {
+        final Class<?> type = Objects.requireNonNull(eventType, "eventType");
+        if (isSynchronousContract(type)) {
+            throw new IllegalArgumentException("Synchronous event contract "
+                    + type.getName()
+                    + " cannot be published via asynchronous publishRuntime; use a synchronous publishRuntime* method");
+        }
+    }
+
+    /**
+     * Rejects publishing an explicitly asynchronous or intercept-only event contract through
+     * {@link RuntimeEventBroker#publishRuntimeSync}.
+     */
+    static void requireSyncObservationDispatchAllowed(final Class<?> eventType) {
+        final Class<?> type = Objects.requireNonNull(eventType, "eventType");
+        final Optional<TurboismEvent.DeliveryMode> declared = TurboismEvent.declaredDeliveryMode(type);
+        if (declared.isEmpty()) {
+            return;
+        }
+        final TurboismEvent.DeliveryMode mode = declared.get();
+        if (mode == TurboismEvent.DeliveryMode.ASYNC) {
+            throw new IllegalArgumentException("Asynchronous event contract "
+                    + type.getName()
+                    + " cannot be published via publishRuntimeSync; use publishRuntime");
+        }
+        if (mode == TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT) {
+            throw new IllegalArgumentException(
+                    "Intercept/cancellable event contract "
+                            + type.getName()
+                            + " cannot be published via publishRuntimeSync; use publishRuntimeCancellable* or publishRuntimeTransform");
+        }
+    }
+
+    /**
+     * Rejects publishing a non-intercept event contract through
+     * {@link RuntimeEventBroker#publishRuntimeTransform},
+     * {@link RuntimeEventBroker#publishRuntimeCancellableTransform}, or
+     * {@link RuntimeEventBroker#publishRuntimeCancellableScoped}.
+     */
+    static void requireSyncInterceptDispatchAllowed(final Class<?> eventType) {
+        final Class<?> type = Objects.requireNonNull(eventType, "eventType");
+        final Optional<TurboismEvent.DeliveryMode> declared = TurboismEvent.declaredDeliveryMode(type);
+        if (declared.isPresent() && declared.get() != TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT) {
+            throw new IllegalArgumentException("Event contract "
+                    + type.getName()
+                    + " declares "
+                    + declared.get()
+                    + " and cannot be published via synchronous intercept/transform dispatch");
         }
     }
 }

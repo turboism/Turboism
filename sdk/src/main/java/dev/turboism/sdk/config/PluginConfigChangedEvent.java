@@ -30,6 +30,7 @@ public sealed interface PluginConfigChangedEvent extends TurboismEvent
      * Synchronous pre-write state. A subscriber may veto the write through
      * {@link #cancel(String)}; the first supplied reason is retained.
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT)
     final class Before implements PluginConfigChangedEvent, CancellableEvent {
 
         private final String pluginId;
@@ -164,6 +165,7 @@ public sealed interface PluginConfigChangedEvent extends TurboismEvent
      * @param documentPath the document-relative configuration path, never blank
      * @param key the written key, empty for a whole-document write
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record On(String pluginId, String documentPath, Optional<String> key) implements PluginConfigChangedEvent {
         /**
          * Creates a new {@code On} instance.
@@ -187,6 +189,7 @@ public sealed interface PluginConfigChangedEvent extends TurboismEvent
      * @param key the written key, empty for a whole-document write
      * @param succeeded whether the write committed
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record After(String pluginId, String documentPath, Optional<String> key, boolean succeeded)
             implements PluginConfigChangedEvent {
         /**

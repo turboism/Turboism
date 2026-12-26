@@ -20,6 +20,7 @@ public sealed interface DeformerLockEvent extends TurboismEvent
     Deformer deformer();
 
     /** Synchronous state published before the host lock-state write. */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT)
     final class Before implements DeformerLockEvent, CancellableEvent {
         private final Deformer deformer;
         private final boolean requestedLocked;
@@ -173,6 +174,7 @@ public sealed interface DeformerLockEvent extends TurboismEvent
      * @param oldLocked the old locked
      * @param newLocked the new locked
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record On(Deformer deformer, boolean oldLocked, boolean newLocked) implements DeformerLockEvent {
         /**
          * Creates a new {@code On} instance.
@@ -192,6 +194,7 @@ public sealed interface DeformerLockEvent extends TurboismEvent
      * @param deformer the deformer
      * @param finalLocked the final locked
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record After(Deformer deformer, boolean finalLocked) implements DeformerLockEvent {
         /**
          * Creates a new {@code After} instance.

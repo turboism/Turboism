@@ -22,6 +22,7 @@ public sealed interface CubismOperationLifecycleEvent extends TurboismEvent
      *
      * @param operation the operation
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_OBSERVATION)
     record Before(CubismOperationEvent operation) implements CubismOperationLifecycleEvent {
         /**
          * Creates a new {@code Before} instance.
@@ -38,6 +39,7 @@ public sealed interface CubismOperationLifecycleEvent extends TurboismEvent
      *
      * @param operation the operation
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record On(CubismOperationEvent operation) implements CubismOperationLifecycleEvent {
         /**
          * Creates a new {@code On} instance.
@@ -55,6 +57,7 @@ public sealed interface CubismOperationLifecycleEvent extends TurboismEvent
      * @param operation the operation
      * @param confirmed the confirmed
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record After(CubismOperationEvent operation, boolean confirmed) implements CubismOperationLifecycleEvent {
         /**
          * Creates a new {@code After} instance.

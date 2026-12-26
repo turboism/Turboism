@@ -16,6 +16,7 @@ import java.util.Optional;
  * @param source the focused preview source when {@link Kind#FOCUSED}, empty when {@link Kind#CLEARED}
  */
 @CubismEditor(from = "5.0.00")
+@TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
 public record PreviewFocusEvent(Kind kind, Optional<PreviewFrameSource> source) implements TurboismEvent {
 
     /** Focus and lifecycle transition kind for a preview surface. */

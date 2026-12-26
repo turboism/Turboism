@@ -13,6 +13,7 @@ import java.util.Optional;
  * <p>{@link #cancel(String)} records the first reason a subscriber supplied; later calls are
  * ignored, so the reported reason always names the veto that stopped the operation.</p>
  */
+@TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT)
 public interface CancellableEvent extends TurboismEvent {
 
     /**

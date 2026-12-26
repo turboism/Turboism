@@ -619,7 +619,7 @@ public class NativeEditIngressSessionTest {
                         Optional.empty(),
                         "DocB",
                         Optional.empty());
-                broker.publishRuntime(new dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.After(
+                broker.publishRuntimeSync(new dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.After(
                         new dev.turboism.sdk.cubism.ProjectFileOperationResult(
                                 closeRequest, Optional.empty(), true, Optional.empty())));
                 final Runnable closeRebind = posted.poll(5, java.util.concurrent.TimeUnit.SECONDS);

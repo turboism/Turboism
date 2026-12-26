@@ -8,6 +8,7 @@ import java.util.Objects;
  *
  * @param click the click
  */
+@TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
 public record SceneTableHeaderClickEvent(SceneTableService.HeaderClick click) implements TurboismEvent {
     /**
      * Creates a new {@code SceneTableHeaderClickEvent} instance.

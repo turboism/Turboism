@@ -13,6 +13,7 @@ import java.util.Objects;
  * @param message optional diagnostic detail
  */
 @CubismEditor
+@TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
 public record MirrorRelationHealthEvent(
         String relationId, String modelGuid, MirrorRelationHealthStatus status, String message)
         implements TurboismEvent {

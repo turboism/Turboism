@@ -2,12 +2,18 @@ package dev.turboism.sdk.event;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
+import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayDeque;
 import java.util.Arrays;
+import java.util.Deque;
+import java.util.EnumMap;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
@@ -149,5 +155,98 @@ class SdkEventStratificationContractTest {
             final Class<?> type = Class.forName(className);
             assertFalse(TurboismEvent.class.isAssignableFrom(type), className + " is a non-EventBus value carrier");
         }
+    }
+
+    @Test
+    void everyConcreteSdkTurboismEventDeclaresExplicitDeliveryMode() throws ClassNotFoundException {
+        final Map<TurboismEvent.DeliveryMode, Set<String>> byMode = new EnumMap<>(TurboismEvent.DeliveryMode.class);
+        for (final TurboismEvent.DeliveryMode mode : TurboismEvent.DeliveryMode.values()) {
+            byMode.put(mode, new TreeSet<>());
+        }
+
+        final Set<String> roots = new TreeSet<>();
+        roots.addAll(TIER_1_THREE_PHASE_EVENTS);
+        roots.addAll(TIER_2_SINGLE_POINT_BUS_EVENTS);
+
+        for (final String rootName : roots) {
+            final Deque<Class<?>> stack = new ArrayDeque<>();
+            stack.push(Class.forName(rootName));
+            while (!stack.isEmpty()) {
+                final Class<?> candidate = stack.pop();
+                for (final Class<?> nested : candidate.getDeclaredClasses()) {
+                    stack.push(nested);
+                }
+                if (!TurboismEvent.class.isAssignableFrom(candidate)
+                        || candidate.isInterface()
+                        || Modifier.isAbstract(candidate.getModifiers())) {
+                    continue;
+                }
+                final TurboismEvent.Delivery declared = candidate.getDeclaredAnnotation(TurboismEvent.Delivery.class);
+                assertNotNull(
+                        declared, candidate.getName() + " must declare an explicit @TurboismEvent.Delivery annotation");
+                final TurboismEvent.DeliveryMode mode = declared.value();
+                byMode.get(mode).add(candidate.getName());
+                if (CancellableEvent.class.isAssignableFrom(candidate)) {
+                    assertEquals(
+                            TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT,
+                            mode,
+                            candidate.getName() + " implements CancellableEvent and must use SYNCHRONOUS_INTERCEPT");
+                } else {
+                    assertFalse(
+                            mode == TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT,
+                            candidate.getName()
+                                    + " declares SYNCHRONOUS_INTERCEPT without implementing CancellableEvent");
+                }
+            }
+        }
+
+        assertEquals(
+                21, byMode.get(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT).size());
+        assertEquals(
+                Set.of(
+                        "dev.turboism.sdk.cubism.event.EditorExitEvent$Before",
+                        "dev.turboism.sdk.cubism.event.EditorExitEvent$On",
+                        "dev.turboism.sdk.cubism.event.EditorExitEvent$After",
+                        "dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent$Before",
+                        "dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent$On",
+                        "dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent$After"),
+                byMode.get(TurboismEvent.DeliveryMode.SYNCHRONOUS_LIFECYCLE_BARRIER));
+        assertEquals(
+                11,
+                byMode.get(TurboismEvent.DeliveryMode.SYNCHRONOUS_OBSERVATION).size());
+        assertEquals(71, byMode.get(TurboismEvent.DeliveryMode.ASYNC).size());
+    }
+
+    @Test
+    void threadAffinityRejectsUiForSynchronousEventsAndFamilyRoots() throws ClassNotFoundException {
+        assertTrue(TurboismEvent.includesSynchronousSubtypes(TurboismEvent.class));
+        assertTrue(TurboismEvent.includesSynchronousSubtypes(EventBus.TurboismEvent.class));
+        assertTrue(TurboismEvent.includesSynchronousSubtypes(CancellableEvent.class));
+        assertFalse(TurboismEvent.allowsThreadAffinity(TurboismEvent.class, EventThreadAffinity.UI));
+        assertFalse(TurboismEvent.allowsThreadAffinity(EventBus.TurboismEvent.class, EventThreadAffinity.UI));
+        assertFalse(TurboismEvent.allowsThreadAffinity(CancellableEvent.class, EventThreadAffinity.UI));
+        assertTrue(TurboismEvent.allowsThreadAffinity(TurboismEvent.class, EventThreadAffinity.ASYNC));
+
+        final Class<?> parameterRoot = Class.forName("dev.turboism.sdk.cubism.event.ParameterValueEvent");
+        final Class<?> parameterBefore = Class.forName("dev.turboism.sdk.cubism.event.ParameterValueEvent$Before");
+        final Class<?> parameterAfter = Class.forName("dev.turboism.sdk.cubism.event.ParameterValueEvent$After");
+        final Class<?> editorExitRoot = Class.forName("dev.turboism.sdk.cubism.event.EditorExitEvent");
+        final Class<?> editorExitAfter = Class.forName("dev.turboism.sdk.cubism.event.EditorExitEvent$After");
+        final Class<?> selectionChanged = Class.forName("dev.turboism.sdk.cubism.event.SelectionChangedEvent");
+
+        assertTrue(TurboismEvent.includesSynchronousSubtypes(parameterRoot));
+        assertFalse(TurboismEvent.allowsThreadAffinity(parameterRoot, EventThreadAffinity.UI));
+        assertTrue(TurboismEvent.isSynchronous(parameterBefore));
+        assertFalse(TurboismEvent.allowsThreadAffinity(parameterBefore, EventThreadAffinity.UI));
+        assertFalse(TurboismEvent.isSynchronous(parameterAfter));
+        assertTrue(TurboismEvent.allowsThreadAffinity(parameterAfter, EventThreadAffinity.UI));
+
+        assertTrue(TurboismEvent.includesSynchronousSubtypes(editorExitRoot));
+        assertFalse(TurboismEvent.allowsThreadAffinity(editorExitRoot, EventThreadAffinity.UI));
+        assertTrue(TurboismEvent.isSynchronous(editorExitAfter));
+        assertFalse(TurboismEvent.allowsThreadAffinity(editorExitAfter, EventThreadAffinity.UI));
+
+        assertFalse(TurboismEvent.includesSynchronousSubtypes(selectionChanged));
+        assertTrue(TurboismEvent.allowsThreadAffinity(selectionChanged, EventThreadAffinity.UI));
     }
 }

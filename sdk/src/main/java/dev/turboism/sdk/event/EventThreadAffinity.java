@@ -3,9 +3,10 @@ package dev.turboism.sdk.event;
 /**
  * Declares which thread context delivers asynchronous observation events to a subscriber.
  *
- * <p>Thread affinity applies only to asynchronous observation deliveries. Synchronous transform
- * and cancellable event contracts always run on the invoking host thread and must not declare
- * {@link #UI}.</p>
+ * <p>Thread affinity applies only to asynchronous observation deliveries. Synchronous event
+ * contracts ({@link TurboismEvent.DeliveryMode#isSynchronous()}) always run on the invoking
+ * thread, so neither synchronous event types nor supertypes containing synchronous subtypes may
+ * declare {@link #UI}.</p>
  */
 public enum EventThreadAffinity {
     /** Delivers events on the runtime's asynchronous event worker lane (default). */

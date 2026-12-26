@@ -8,6 +8,7 @@ import java.util.Objects;
  *
  * @param change the change
  */
+@TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
 public record SceneTableItemOrderEvent(SceneTableService.ItemOrderChanged change) implements TurboismEvent {
     /**
      * Creates a new {@code SceneTableItemOrderEvent} instance.

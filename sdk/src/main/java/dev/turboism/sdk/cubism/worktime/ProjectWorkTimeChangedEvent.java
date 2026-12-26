@@ -16,6 +16,7 @@ import java.util.Objects;
  * @param snapshot the updated work-time snapshot
  */
 @CubismEditor
+@TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
 public record ProjectWorkTimeChangedEvent(ProjectWorkTimeSnapshot snapshot) implements TurboismEvent {
     /**
      * Creates a new {@code ProjectWorkTimeChangedEvent} instance.

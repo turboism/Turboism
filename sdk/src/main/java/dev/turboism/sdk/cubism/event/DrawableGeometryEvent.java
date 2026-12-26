@@ -21,6 +21,7 @@ public sealed interface DrawableGeometryEvent extends TurboismEvent
     Drawable drawable();
 
     /** Synchronous state published before the host geometry replacement. */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT)
     final class Before implements DrawableGeometryEvent, CancellableEvent {
         private final Drawable drawable;
         private final ArtMeshGeometry requestedGeometry;
@@ -176,6 +177,7 @@ public sealed interface DrawableGeometryEvent extends TurboismEvent
      * @param oldGeometry the old geometry
      * @param newGeometry the new geometry
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record On(Drawable drawable, ArtMeshGeometry oldGeometry, ArtMeshGeometry newGeometry)
             implements DrawableGeometryEvent {
         /**
@@ -198,6 +200,7 @@ public sealed interface DrawableGeometryEvent extends TurboismEvent
      * @param drawable the drawable
      * @param finalGeometry the final geometry
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record After(Drawable drawable, ArtMeshGeometry finalGeometry) implements DrawableGeometryEvent {
         /**
          * Creates a new {@code After} instance.

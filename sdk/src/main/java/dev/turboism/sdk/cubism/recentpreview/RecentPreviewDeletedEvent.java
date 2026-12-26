@@ -18,6 +18,7 @@ import java.util.Objects;
  * @param id the ID
  */
 @CubismEditor
+@TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
 public record RecentPreviewDeletedEvent(RecentFileId id) implements TurboismEvent {
 
     /**

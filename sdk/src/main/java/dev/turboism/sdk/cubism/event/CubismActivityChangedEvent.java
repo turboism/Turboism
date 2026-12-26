@@ -17,6 +17,7 @@ import java.util.Objects;
  * @param current the activity that replaced it
  */
 @CubismEditor
+@TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
 public record CubismActivityChangedEvent(CubismActivitySnapshot previous, CubismActivitySnapshot current)
         implements TurboismEvent {
     /**
