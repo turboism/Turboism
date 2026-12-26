@@ -18,6 +18,8 @@ history.entry.change.move
 history.entry.change.remove
 history.entry.change.set
 history.entry.change.set-after
+history.entry.change.set-before
+history.entry.change.set-property
 history.entry.context.coordinate
 history.entry.context.default-form
 history.entry.context.keyform
