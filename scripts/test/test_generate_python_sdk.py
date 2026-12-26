@@ -10,6 +10,7 @@ import importlib
 import importlib.util
 import inspect
 import io
+import json
 import pkgutil
 import re
 import struct
@@ -1263,12 +1264,15 @@ class GeneratePythonSdkTest(unittest.TestCase):
                 "()Ldev/turboism/sdk/cubism/id/ArtMeshId;",
             )
         )
-        self.assertTrue(classify("dev/turboism/sdk/cubism/model/Drawable", "opacity", "()F"))
+        self.assertTrue(classify("dev/turboism/sdk/cubism/model/Drawable", "getOpacity", "()F"))
+        self.assertFalse(
+            classify("dev/turboism/sdk/cubism/model/Drawable", "unregisteredFutureMethod", "()F")
+        )
         self.assertTrue(classify("dev/turboism/sdk/cubism/model/Drawable", "visible", "()Z"))
         self.assertTrue(classify("dev/turboism/sdk/cubism/model/Drawable", "locked", "()Z"))
         self.assertTrue(classify("dev/turboism/sdk/cubism/model/Part", "index", "()I"))
         self.assertTrue(
-            classify("dev/turboism/sdk/cubism/model/Part", "guid", "()Ljava/util/Optional;")
+            classify("dev/turboism/sdk/cubism/model/Part", "name", "()Ljava/util/Optional;")
         )
 
         # Non-void mutating, dialog, and Registration-returning methods remain read_only=False
@@ -3445,6 +3449,526 @@ class RuntimeDeprecationWarningTest(unittest.TestCase):
                     runtime_mod._current_connection = prev_conn
             finally:
                 sys.path.remove(str(out_dir))
+                for k in list(sys.modules):
+                    if k == "turboism" or k.startswith("turboism."):
+                        sys.modules.pop(k, None)
+                sys.modules.update(saved_modules)
+
+    def test_read_only_manifest_schema_overload_builder_and_drift_fixes(self) -> None:
+        def classify(
+            owner: str,
+            name: str,
+            desc: str,
+            *,
+            is_static: bool = False,
+            owner_is_pure_builder: bool = False,
+            manifest: gen.ReadOnlyManifest | None = None,
+        ) -> bool:
+            params, ret = gen.parse_method_descriptor(desc)
+            return gen.method_is_read_only(
+                owner,
+                name,
+                is_static,
+                False,
+                ret,
+                False,
+                descriptor=desc,
+                params=params,
+                owner_is_pure_builder=owner_is_pure_builder,
+                manifest=manifest,
+            )
+
+        # 6 confirmed mutating drift fixes + PhysicsSimulatorService write methods must be read_only=False
+        self.assertFalse(
+            classify(
+                "dev/turboism/sdk/cubism/model/AnimationDocument",
+                "relinkResource",
+                "(Ljava/lang/String;Ldev/turboism/sdk/ui/UserFileHandle;)Ldev/turboism/sdk/cubism/model/AnimationResourceEntry;",
+            )
+        )
+        self.assertFalse(
+            classify(
+                "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+                "controlOwAudio",
+                "(Ldev/turboism/sdk/cubism/motionsync/MotionSyncService$OwAudioControlRequest;)Ldev/turboism/sdk/cubism/motionsync/MotionSyncService$OwAudioPreviewState;",
+            )
+        )
+        self.assertFalse(
+            classify(
+                "dev/turboism/sdk/cubism/owmotion/OwMotionService",
+                "previewPlay",
+                "(Ljava/lang/String;)Ldev/turboism/sdk/cubism/owmotion/OwMotionService$MotionPreviewState;",
+            )
+        )
+        self.assertFalse(
+            classify(
+                "dev/turboism/sdk/cubism/owmotion/OwMotionService",
+                "previewStop",
+                "()Ldev/turboism/sdk/cubism/owmotion/OwMotionService$MotionPreviewState;",
+            )
+        )
+        self.assertFalse(
+            classify(
+                "dev/turboism/sdk/cubism/owuserdata/OwUserDataService",
+                "unloadUserData",
+                "()Ldev/turboism/sdk/cubism/owuserdata/OwUserDataService$UserDataSnapshot;",
+            )
+        )
+        self.assertFalse(
+            classify(
+                "dev/turboism/sdk/cubism/textureatlas/TextureAtlasEditorSession",
+                "confirmEditor",
+                "()Z",
+            )
+        )
+        self.assertFalse(
+            classify(
+                "dev/turboism/sdk/cubism/physics/PhysicsSimulatorService",
+                "simulate",
+                "(Ldev/turboism/sdk/cubism/physics/PhysicsSimulatorService$SimulationRequest;)Ldev/turboism/sdk/cubism/physics/PhysicsSimulatorService$SimulationResult;",
+            )
+        )
+        self.assertFalse(
+            classify(
+                "dev/turboism/sdk/cubism/physics/PhysicsSimulatorService",
+                "cleanInvalidParameters",
+                "()I",
+            )
+        )
+
+        # Confirmed read-only drift fixes (in-memory exports, Builder, read-only getters) must be read_only=True
+        self.assertTrue(
+            classify(
+                "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+                "exportPresetsXml",
+                "()[B",
+            )
+        )
+        self.assertTrue(
+            classify(
+                "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+                "exportPresetsJson",
+                "(Ljava/util/List;)Ldev/turboism/sdk/cubism/motionsync/MotionSyncService$MotionSyncJsonExportResult;",
+            )
+        )
+        self.assertTrue(
+            classify(
+                "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+                "exportMotionSyncJson",
+                "()Ldev/turboism/sdk/cubism/motionsync/MotionSyncService$MotionSyncJsonExportResult;",
+            )
+        )
+        # File-writing overload remains read_only=False via descriptor-level manifest entry
+        self.assertFalse(
+            classify(
+                "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+                "exportMotionSyncJson",
+                "(Ldev/turboism/sdk/ui/UserFileHandle;)Ldev/turboism/sdk/cubism/motionsync/MotionSyncService$MotionSyncJsonExportResult;",
+            )
+        )
+        self.assertTrue(
+            classify(
+                "dev/turboism/sdk/cubism/physics/PhysicsSimulatorService",
+                "exportPresetsXml",
+                "()[B",
+            )
+        )
+        self.assertTrue(
+            classify(
+                "dev/turboism/sdk/cubism/physics/PhysicsSimulatorService",
+                "exportPhysicsJson",
+                "(Z)Ldev/turboism/sdk/cubism/physics/PhysicsSimulatorService$PhysicsJsonExportResult;",
+            )
+        )
+        self.assertTrue(
+            classify(
+                "dev/turboism/sdk/cubism/model/CubismMocExportSettings$Builder",
+                "exportType",
+                "(Ldev/turboism/sdk/cubism/model/CubismMocExportType;)Ldev/turboism/sdk/cubism/model/CubismMocExportSettings$Builder;",
+                owner_is_pure_builder=True,
+            )
+        )
+        self.assertTrue(
+            classify(
+                "dev/turboism/sdk/cubism/model/CubismMocExportSettings$Builder",
+                "exportType",
+                "(Ljava/util/Optional;)Ldev/turboism/sdk/cubism/model/CubismMocExportSettings$Builder;",
+                owner_is_pure_builder=True,
+            )
+        )
+        self.assertTrue(
+            classify(
+                "dev/turboism/sdk/cubism/backup/BackupLifecycleEvent$BeforeVeto",
+                "trigger",
+                "()Ljava/lang/String;",
+            )
+        )
+        self.assertTrue(
+            classify(
+                "dev/turboism/sdk/cubism/filechooser/FileChooserHistoryService",
+                "exportRecentDirectory",
+                "()Ljava/util/Optional;",
+            )
+        )
+        self.assertTrue(
+            classify(
+                "dev/turboism/sdk/cubism/filechooser/FileChooserHistoryService",
+                "exportSeparationEnabled",
+                "()Z",
+            )
+        )
+
+        # Pure in-memory *Builder rule allows fluent config setters but fails closed for void/Registration/IO/callbacks
+        empty_manifest = gen.ReadOnlyManifest(by_owner_method={}, by_owner_method_descriptor={})
+        self.assertTrue(
+            classify(
+                "dev/turboism/sdk/cubism/model/SyntheticConfig$Builder",
+                "exportMode",
+                "(I)Ldev/turboism/sdk/cubism/model/SyntheticConfig$Builder;",
+                owner_is_pure_builder=True,
+                manifest=empty_manifest,
+            )
+        )
+        self.assertFalse(
+            classify(
+                "dev/turboism/sdk/cubism/model/SyntheticConfig$Builder",
+                "reset",
+                "()V",
+                owner_is_pure_builder=True,
+                manifest=empty_manifest,
+            )
+        )
+        self.assertFalse(
+            classify(
+                "dev/turboism/sdk/cubism/model/SyntheticConfig$Builder",
+                "register",
+                "()Ldev/turboism/sdk/plugin/Registration;",
+                owner_is_pure_builder=True,
+                manifest=empty_manifest,
+            )
+        )
+        self.assertFalse(
+            classify(
+                "dev/turboism/sdk/cubism/model/SyntheticConfig$Builder",
+                "writeTo",
+                "(Ldev/turboism/sdk/ui/UserFileHandle;)Ldev/turboism/sdk/cubism/model/SyntheticConfig$Builder;",
+                owner_is_pure_builder=True,
+                manifest=empty_manifest,
+            )
+        )
+        self.assertFalse(
+            classify(
+                "dev/turboism/sdk/cubism/model/SyntheticConfig$Builder",
+                "onCommit",
+                "(Ljava/util/function/Consumer;)Ldev/turboism/sdk/cubism/model/SyntheticConfig$Builder;",
+                owner_is_pure_builder=True,
+                manifest=empty_manifest,
+            )
+        )
+
+        # AutoCloseable *Builder is not considered a pure in-memory builder
+        closable_builder = _make_class(
+            "dev/turboism/sdk/cubism/model/Session$Builder",
+            interfaces=["java/lang/AutoCloseable"],
+        )
+        pure_builder = _make_class("dev/turboism/sdk/cubism/model/PureConfig$Builder")
+        self.assertFalse(gen._is_pure_memory_builder_class(closable_builder, {}))
+        self.assertTrue(gen._is_pure_memory_builder_class(pure_builder, {}))
+
+        # Manifest schema validation rejects duplicates, mixed descriptor/base entries, and invalid schemaVersion
+        with tempfile.TemporaryDirectory() as tmp:
+            bad_dup = Path(tmp) / "dup.json"
+            bad_dup.write_text(
+                json.dumps(
+                    {
+                        "schemaVersion": 1,
+                        "entries": [
+                            {"owner": "dev/turboism/sdk/cubism/A", "method": "foo", "readOnly": True},
+                            {"owner": "dev/turboism/sdk/cubism/A", "method": "foo", "readOnly": False},
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "Duplicate manifest entry"):
+                gen.load_read_only_manifest(bad_dup)
+
+            bad_mix = Path(tmp) / "mix.json"
+            bad_mix.write_text(
+                json.dumps(
+                    {
+                        "schemaVersion": 1,
+                        "entries": [
+                            {"owner": "dev/turboism/sdk/cubism/A", "method": "foo", "readOnly": True},
+                            {
+                                "owner": "dev/turboism/sdk/cubism/A",
+                                "method": "foo",
+                                "descriptor": "()I",
+                                "readOnly": False,
+                            },
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "Ambiguous manifest entries"):
+                gen.load_read_only_manifest(bad_mix)
+
+            bad_ver = Path(tmp) / "ver.json"
+            bad_ver.write_text(
+                json.dumps({"schemaVersion": 2, "entries": []}),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(ValueError, "Unsupported read-only manifest schemaVersion"):
+                gen.load_read_only_manifest(bad_ver)
+
+        # Overload aggregation: READ_ONLY_BITS distinguishes per methodId while Python stub stays conservative
+        ms_cls = _make_class(
+            "dev/turboism/sdk/cubism/motionsync/MotionSyncService",
+            access=ACC_PUBLIC | ACC_INTERFACE,
+        )
+        m_mem = _make_member(
+            0,
+            ms_cls.name,
+            "exportMotionSyncJson",
+            "()Ljava/lang/String;",
+        )
+        m_mem.is_read_only = True
+        m_file = _make_member(
+            1,
+            ms_cls.name,
+            "exportMotionSyncJson",
+            "(Ljava/lang/String;)Ljava/lang/String;",
+        )
+        m_file.is_read_only = False
+        with tempfile.TemporaryDirectory() as tmp:
+            java_out = Path(tmp) / "GeneratedSdkDispatcher.java"
+            pkg_out = Path(tmp) / "pkg"
+            gen.render_java_dispatcher([ms_cls], [m_mem, m_file], java_out)
+            gen.render_python_sdk_package([ms_cls], [m_mem, m_file], {}, pkg_out)
+            java_src = java_out.read_text(encoding="utf-8")
+            self.assertIn(
+                "private static final long[] READ_ONLY_BITS = new long[] {0x0000000000000001L};",
+                java_src,
+            )
+            py_src = (pkg_out / "turboism" / "cubism" / "motionsync" / "__init__.py").read_text(
+                encoding="utf-8"
+            )
+            self.assertIn(
+                'self._invoke_overload("dev.turboism.sdk.cubism.motionsync.MotionSyncService", "exportMotionSyncJson", args, read_only=False',
+                py_src,
+            )
+
+    def test_read_only_manifest_fail_closed_stale_and_unclassified_cubism_methods(self) -> None:
+        sdk_dir = _find_compiled_sdk_dir()
+        if sdk_dir is None:
+            self.skipTest("Compiled :sdk classes not found; run :sdk:classes first")
+
+        # 1. Default manifest validates cleanly against compiled :sdk classes
+        gen.collect_sdk_model(
+            sdk_dir,
+            read_only_manifest=gen.DEFAULT_READ_ONLY_MANIFEST_PATH,
+            validate_manifest=True,
+        )
+
+        raw_manifest = json.loads(
+            gen.DEFAULT_READ_ONLY_MANIFEST_PATH.read_text(encoding="utf-8")
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            # 2. Stale entry causes fail-closed validation failure
+            stale_manifest = json.loads(json.dumps(raw_manifest))
+            stale_manifest["entries"].append(
+                {
+                    "owner": "dev/turboism/sdk/cubism/model/CubismModel",
+                    "method": "deletedLegacyMethod",
+                    "readOnly": True,
+                }
+            )
+            stale_path = Path(tmp) / "stale.json"
+            stale_path.write_text(json.dumps(stale_manifest), encoding="utf-8")
+            with self.assertRaisesRegex(
+                ValueError,
+                r"(?s)Stale entries in read-only manifest.*CubismModel#deletedLegacyMethod",
+            ):
+                gen.collect_sdk_model(
+                    sdk_dir,
+                    read_only_manifest=stale_path,
+                    validate_manifest=True,
+                )
+
+            # 3. Missing entry for a Cubism non-void method causes fail-closed validation failure
+            missing_manifest = json.loads(json.dumps(raw_manifest))
+            missing_manifest["entries"] = [
+                e
+                for e in missing_manifest["entries"]
+                if not (
+                    e["owner"] == "dev/turboism/sdk/cubism/model/AnimationDocument"
+                    and e["method"] == "relinkResource"
+                )
+            ]
+            missing_path = Path(tmp) / "missing.json"
+            missing_path.write_text(json.dumps(missing_manifest), encoding="utf-8")
+            with self.assertRaisesRegex(
+                ValueError,
+                r"(?s)Unclassified non-void dev\.turboism\.sdk\.cubism\.\* methods.*AnimationDocument#relinkResource",
+            ):
+                gen.collect_sdk_model(
+                    sdk_dir,
+                    read_only_manifest=missing_path,
+                    validate_manifest=True,
+                )
+
+            # 4. Simulated newly added non-void Cubism method compiled into a fixture fails validation
+            src_dir = Path(tmp) / "src" / "dev" / "turboism" / "sdk" / "cubism" / "fixture"
+            classes_dir = Path(tmp) / "classes"
+            src_dir.mkdir(parents=True)
+            classes_dir.mkdir(parents=True)
+            java_file = src_dir / "SampleCubismService.java"
+            java_file.write_text(
+                "package dev.turboism.sdk.cubism.fixture;\n"
+                "public interface SampleCubismService {\n"
+                "    String uncategorizedAction();\n"
+                "    void voidAction();\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            subprocess.run(
+                ["javac", "-d", str(classes_dir), str(java_file)],
+                check=True,
+                capture_output=True,
+                text=True,
+            )
+            empty_manifest_path = Path(tmp) / "empty.json"
+            empty_manifest_path.write_text(
+                json.dumps({"schemaVersion": 1, "entries": []}),
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(
+                ValueError,
+                r"dev/turboism/sdk/cubism/fixture/SampleCubismService#uncategorizedAction\(\)Ljava/lang/String;",
+            ):
+                gen.collect_sdk_model(
+                    classes_dir,
+                    read_only_manifest=empty_manifest_path,
+                    validate_manifest=True,
+                )
+
+    def test_authoring_transaction_batches_six_mutating_cubism_methods(self) -> None:
+        sdk_dir = _find_compiled_sdk_dir()
+        if sdk_dir is None:
+            self.skipTest("Compiled :sdk classes not found; run :sdk:classes first")
+
+        admitted, members, constants_by_owner, _by_name = gen.collect_sdk_model(
+            sdk_dir,
+            read_only_manifest=gen.DEFAULT_READ_ONLY_MANIFEST_PATH,
+            validate_manifest=True,
+        )
+        expected_method_ids: dict[tuple[str, str], int] = {}
+        for m in members:
+            key = (m.owner_internal, m.name)
+            if key in {
+                ("dev/turboism/sdk/cubism/model/AnimationDocument", "relinkResource"),
+                ("dev/turboism/sdk/cubism/motionsync/MotionSyncService", "controlOwAudio"),
+                ("dev/turboism/sdk/cubism/owmotion/OwMotionService", "previewPlay"),
+                ("dev/turboism/sdk/cubism/owmotion/OwMotionService", "previewStop"),
+                ("dev/turboism/sdk/cubism/owuserdata/OwUserDataService", "unloadUserData"),
+                ("dev/turboism/sdk/cubism/textureatlas/TextureAtlasEditorSession", "confirmEditor"),
+            }:
+                self.assertFalse(m.is_read_only, f"{key} must be read_only=False")
+                expected_method_ids[key] = m.method_id
+        self.assertEqual(len(expected_method_ids), 6)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            pkg_out = Path(tmp) / "pkg"
+            gen.render_python_sdk_package(admitted, members, constants_by_owner, pkg_out)
+
+            saved_modules = {
+                k: v
+                for k, v in sys.modules.items()
+                if k == "turboism" or k.startswith("turboism.")
+            }
+            for k in list(saved_modules):
+                sys.modules.pop(k, None)
+            sys.path.insert(0, str(pkg_out))
+            try:
+                runtime_mod = importlib.import_module("turboism._runtime")
+                model_mod = importlib.import_module("turboism.cubism.model")
+                ms_mod = importlib.import_module("turboism.cubism.motionsync")
+                owm_mod = importlib.import_module("turboism.cubism.owmotion")
+                owu_mod = importlib.import_module("turboism.cubism.owuserdata")
+                ta_mod = importlib.import_module("turboism.cubism.textureatlas")
+
+                conn = runtime_mod.BridgeConnection(
+                    io.BufferedReader(io.BytesIO()), io.BufferedWriter(io.BytesIO())
+                )
+                live_calls: list[object] = []
+                committed_batches: list[tuple[str, list[dict[str, object]]]] = []
+
+                def fail_live_invoke(**kwargs: object) -> object:
+                    live_calls.append(kwargs)
+                    raise AssertionError(f"Mutating call bypassed authoring_transaction: {kwargs}")
+
+                def record_commit(label: str, ops: list[dict[str, object]]) -> object:
+                    committed_batches.append((label, list(ops)))
+                    return types.SimpleNamespace(value=[None] * len(ops))
+
+                conn.invoke_method = fail_live_invoke  # type: ignore[method-assign]
+                conn.invoke_overload = fail_live_invoke  # type: ignore[method-assign]
+                conn.commit_transaction_batch = record_commit  # type: ignore[method-assign]
+
+                runtime_mod._THREAD_STATE.connection = conn
+                try:
+                    anim_doc = model_mod.AnimationDocument(101, conn)
+                    motion_sync = ms_mod.MotionSyncService(102, conn)
+                    ow_motion = owm_mod.OwMotionService(103, conn)
+                    ow_user_data = owu_mod.OwUserDataService(104, conn)
+                    atlas_session = ta_mod.TextureAtlasEditorSession(105, conn)
+
+                    with runtime_mod.authoring_transaction("Batch 6 Mutating Cubism Calls"):
+                        anim_doc.relink_resource("res-1", None)
+                        motion_sync.control_ow_audio(None)
+                        ow_motion.preview_play("motion-1")
+                        ow_motion.preview_stop()
+                        ow_user_data.unload_user_data()
+                        atlas_session.confirm_editor()
+
+                    self.assertEqual(live_calls, [])
+                    self.assertEqual(len(committed_batches), 1)
+                    label, ops = committed_batches[0]
+                    self.assertEqual(label, "Batch 6 Mutating Cubism Calls")
+                    self.assertEqual(len(ops), 6)
+                    recorded_ids = [op["m"] for op in ops]
+                    self.assertEqual(
+                        recorded_ids,
+                        [
+                            expected_method_ids[
+                                ("dev/turboism/sdk/cubism/model/AnimationDocument", "relinkResource")
+                            ],
+                            expected_method_ids[
+                                ("dev/turboism/sdk/cubism/motionsync/MotionSyncService", "controlOwAudio")
+                            ],
+                            expected_method_ids[
+                                ("dev/turboism/sdk/cubism/owmotion/OwMotionService", "previewPlay")
+                            ],
+                            expected_method_ids[
+                                ("dev/turboism/sdk/cubism/owmotion/OwMotionService", "previewStop")
+                            ],
+                            expected_method_ids[
+                                ("dev/turboism/sdk/cubism/owuserdata/OwUserDataService", "unloadUserData")
+                            ],
+                            expected_method_ids[
+                                (
+                                    "dev/turboism/sdk/cubism/textureatlas/TextureAtlasEditorSession",
+                                    "confirmEditor",
+                                )
+                            ],
+                        ],
+                    )
+                finally:
+                    runtime_mod._THREAD_STATE.connection = None
+            finally:
+                sys.path.remove(str(pkg_out))
                 for k in list(sys.modules):
                     if k == "turboism" or k.startswith("turboism."):
                         sys.modules.pop(k, None)
