@@ -625,7 +625,7 @@ class CubismVersionCoverageTests(unittest.TestCase):
             comp_source = (
                 "package com.live2d.sdk.cubism.core;\n"
                 "public class CompanionSample {\n"
-                "    public String getId() { return \"id\"; }\n"
+                '    public String getId() { return "id"; }\n'
                 "}\n"
             )
             comp_50_sha, comp_50_size = _build_synthetic_jar(
