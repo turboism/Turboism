@@ -114,6 +114,8 @@ public final class CubismFacadeImpl implements CubismFacade {
     private static final String OW_USER_DATA_WRITE = "owUserData.write";
     private static final String OW_MODEL_SETTINGS_READ = "owModelSettings.read";
     private static final String OW_MODEL_SETTINGS_WRITE = "owModelSettings.write";
+    private static final String ANIMATION_BOOKMARKS_READ = "animation.bookmarks.read";
+    private static final String ANIMATION_BOOKMARKS_WRITE = "animation.bookmarks.write";
 
     @Override
     public dev.turboism.sdk.cubism.skinning.SkinningService skinning() {
@@ -1236,6 +1238,114 @@ public final class CubismFacadeImpl implements CubismFacade {
     @Override
     public dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService owModelSettings() {
         return owModelSettings(editorBridgeServices.owModelSettings());
+    }
+
+    @Override
+    public dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService animationParameterBookmarks() {
+        return animationParameterBookmarks(
+                dev.turboism.adapter.cubism.editor.NativeAnimationParameterBookmarkService.createLiveService());
+    }
+
+    dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService animationParameterBookmarks(
+            final dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService live) {
+        requireActiveScope();
+        Objects.requireNonNull(live, "live");
+        final dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService unavailable =
+                dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService.unavailable();
+        return new dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService() {
+            @Override
+            public ParameterBookmarkSceneSnapshot scene() {
+                requireModelRead(ANIMATION_BOOKMARKS_READ);
+                if (!source.isHostPresent()) return unavailable.scene();
+                return live.scene();
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot scene(final String sceneName) {
+                requireModelRead(ANIMATION_BOOKMARKS_READ);
+                if (!source.isHostPresent()) return unavailable.scene(sceneName);
+                return live.scene(sceneName);
+            }
+
+            @Override
+            public java.util.List<ParameterBookmarkSceneSnapshot> scenes() {
+                requireModelRead(ANIMATION_BOOKMARKS_READ);
+                if (!source.isHostPresent()) return unavailable.scenes();
+                return live.scenes();
+            }
+
+            @Override
+            public ParameterBookmarkSnapshot createLabel(final ParameterBookmarkCreateRequest request) {
+                requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
+                Objects.requireNonNull(request, "request");
+                if (!source.isHostPresent()) return unavailable.createLabel(request);
+                return live.createLabel(request);
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot renameLabel(
+                    final String sceneName, final String trackGuid, final int labelIndex, final String title) {
+                requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
+                if (!source.isHostPresent()) return unavailable.renameLabel(sceneName, trackGuid, labelIndex, title);
+                return live.renameLabel(sceneName, trackGuid, labelIndex, title);
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot updateLabelParameters(
+                    final String sceneName,
+                    final String trackGuid,
+                    final int labelIndex,
+                    final java.util.List<dev.turboism.sdk.cubism.id.ParameterId> paramIds) {
+                requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
+                if (!source.isHostPresent())
+                    return unavailable.updateLabelParameters(sceneName, trackGuid, labelIndex, paramIds);
+                return live.updateLabelParameters(sceneName, trackGuid, labelIndex, paramIds);
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot updateLabelPosition(
+                    final String sceneName,
+                    final String trackGuid,
+                    final int labelIndex,
+                    final ParameterBookmarkPosition position) {
+                requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
+                if (!source.isHostPresent())
+                    return unavailable.updateLabelPosition(sceneName, trackGuid, labelIndex, position);
+                return live.updateLabelPosition(sceneName, trackGuid, labelIndex, position);
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot deleteLabel(
+                    final String sceneName, final String trackGuid, final int labelIndex) {
+                requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
+                if (!source.isHostPresent()) return unavailable.deleteLabel(sceneName, trackGuid, labelIndex);
+                return live.deleteLabel(sceneName, trackGuid, labelIndex);
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot moveLabel(
+                    final String sceneName, final String trackGuid, final int fromIndex, final int toIndex) {
+                requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
+                if (!source.isHostPresent()) return unavailable.moveLabel(sceneName, trackGuid, fromIndex, toIndex);
+                return live.moveLabel(sceneName, trackGuid, fromIndex, toIndex);
+            }
+
+            @Override
+            public ParameterBookmarkSceneSnapshot moveCarrierTrack(
+                    final String sceneName, final String trackGuid, final int toIndex) {
+                requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
+                if (!source.isHostPresent()) return unavailable.moveCarrierTrack(sceneName, trackGuid, toIndex);
+                return live.moveCarrierTrack(sceneName, trackGuid, toIndex);
+            }
+
+            @Override
+            public ParameterBookmarkCopyResult copyLabels(final ParameterBookmarkCopyRequest request) {
+                requireModelWrite(ANIMATION_BOOKMARKS_WRITE);
+                Objects.requireNonNull(request, "request");
+                if (!source.isHostPresent()) return unavailable.copyLabels(request);
+                return live.copyLabels(request);
+            }
+        };
     }
 
     dev.turboism.sdk.cubism.owmodelsettings.OwModelSettingsService owModelSettings(

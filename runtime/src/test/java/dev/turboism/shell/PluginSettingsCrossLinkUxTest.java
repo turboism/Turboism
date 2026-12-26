@@ -15,7 +15,9 @@ import dev.turboism.sdk.ui.settings.SettingsBinding;
 import dev.turboism.sdk.ui.settings.SettingsContribution;
 import dev.turboism.sdk.ui.settings.SettingsControl;
 import dev.turboism.sdk.ui.settings.SettingsTab;
+import dev.turboism.ui.panel.CollapsibleSection;
 import dev.turboism.ui.settings.SettingsContributionStore;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.GraphicsEnvironment;
@@ -28,6 +30,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.text.MessageFormat;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -38,6 +41,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -46,6 +50,7 @@ import javax.swing.JTabbedPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
+import javax.swing.border.Border;
 import javax.swing.table.TableColumnModel;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
@@ -440,6 +445,222 @@ class PluginSettingsCrossLinkUxTest {
     }
 
     @Test
+    void pluginSettingsSearchMatchesControlsSectionsNotesChoicesAndHighlightsNavigation() throws Exception {
+        Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing dialog test requires a display");
+        final PluginLocalization i18n = loadLocalization("META-INF/turboism/i18n/messages.properties", Locale.ENGLISH);
+
+        final SettingsContributionStore store = new SettingsContributionStore();
+        // Single-tab plugin with a collapsible section.
+        final SettingsTab alphaTab = new SettingsTab("alpha.general", "Alpha General");
+        store.register(
+                "dev.turboism.alpha",
+                new SettingsContribution(
+                        "section.render",
+                        alphaTab,
+                        OptionalInt.of(1),
+                        new SettingsControl.Note("section.render", "Rendering Pipeline")));
+        store.register(
+                "dev.turboism.alpha",
+                new SettingsContribution(
+                        "alpha.accel",
+                        alphaTab,
+                        OptionalInt.of(2),
+                        new SettingsControl.Toggle(
+                                "alpha.accel", "Hardware Sync Acceleration", SettingsBinding.of(() -> true, v -> {}))));
+
+        // Multi-tab plugin with a collapsible section on the second tab containing Text, Note, and Choice.
+        final SettingsTab betaBasic = new SettingsTab("beta.basic", "Beta Basic", OptionalInt.of(1));
+        final SettingsTab betaAdvanced = new SettingsTab("beta.advanced", "Beta Advanced", OptionalInt.of(2));
+        store.register(
+                "dev.turboism.beta",
+                new SettingsContribution(
+                        "beta.autosave",
+                        betaBasic,
+                        OptionalInt.of(1),
+                        new SettingsControl.Toggle(
+                                "beta.autosave", "Auto Save", SettingsBinding.of(() -> true, v -> {}))));
+        store.register(
+                "dev.turboism.beta",
+                new SettingsContribution(
+                        "section.network",
+                        betaAdvanced,
+                        OptionalInt.of(1),
+                        new SettingsControl.Note("section.network", "Network Proxy")));
+        store.register(
+                "dev.turboism.beta",
+                new SettingsContribution(
+                        "beta.port",
+                        betaAdvanced,
+                        OptionalInt.of(2),
+                        new SettingsControl.Text(
+                                "beta.port", "Proxy Sync Port", 10, SettingsBinding.of(() -> "8080", v -> {}))));
+        store.register(
+                "dev.turboism.beta",
+                new SettingsContribution(
+                        "beta.tls-note",
+                        betaAdvanced,
+                        OptionalInt.of(3),
+                        new SettingsControl.Note("beta.tls-note", "Requires restart for TLS certificates")));
+        store.register(
+                "dev.turboism.beta",
+                new SettingsContribution(
+                        "beta.protocol",
+                        betaAdvanced,
+                        OptionalInt.of(4),
+                        new SettingsControl.Choice(
+                                "beta.protocol",
+                                "Transport Protocol",
+                                List.of(
+                                        new SettingsControl.Option("tcp", "Standard TCP"),
+                                        new SettingsControl.Option("quic", "QUIC Experimental")),
+                                SettingsBinding.of(() -> "tcp", v -> {}))));
+
+        final List<CorePluginManagement.PluginInfo> resolvedPlugins = List.of(
+                new CorePluginManagement.PluginInfo(
+                        "dev.turboism.alpha",
+                        "Alpha Renderer",
+                        "1.0.0",
+                        "",
+                        "ENABLED",
+                        "ENABLED",
+                        false,
+                        Optional.empty(),
+                        "rendering",
+                        List.of()),
+                new CorePluginManagement.PluginInfo(
+                        "dev.turboism.beta",
+                        "Beta Networking",
+                        "1.0.0",
+                        "",
+                        "ENABLED",
+                        "ENABLED",
+                        false,
+                        Optional.empty(),
+                        "network",
+                        List.of()));
+
+        final List<Runnable> metadataTasks = new ArrayList<>();
+        final PluginSettingsWindow.ControlRenderer renderer = (owner, panel, row, control) -> {
+            final JLabel label = new JLabel(control.label());
+            label.setName("label." + control.id());
+            ShellWindowHost.addFormRow(panel, row, label, new JLabel());
+            return () -> true;
+        };
+        final PluginSettingsWindow window = new PluginSettingsWindow(
+                i18n, store, stubManagement(resolvedPlugins), renderer, metadataTasks::add, null, null);
+
+        SwingUtilities.invokeAndWait(() -> {
+            final JDialog dialog = (JDialog) invoke(window, "createDialog", Optional.class, Optional.empty());
+            try {
+                final JList<?> list = findComponent(dialog, JList.class);
+                final JTextField search = findTextFieldByName(dialog, PluginSettingsWindow.SEARCH_FIELD_NAME);
+                final JTabbedPane betaTabs = findComponent(dialog, JTabbedPane.class);
+                assertNotNull(list);
+                assertNotNull(search);
+                assertNotNull(betaTabs);
+
+                final JLabel portLabel = findLabelByName(dialog, "label.beta.port");
+                final JLabel noteLabel = findLabelByName(dialog, "label.beta.tls-note");
+                final JLabel protocolLabel = findLabelByName(dialog, "label.beta.protocol");
+                final JLabel accelLabel = findLabelByName(dialog, "label.alpha.accel");
+                assertNotNull(portLabel);
+                assertNotNull(noteLabel);
+                assertNotNull(protocolLabel);
+                assertNotNull(accelLabel);
+
+                final Color originalPortBg = portLabel.getBackground();
+                final Border originalPortBorder = portLabel.getBorder();
+                final boolean originalPortOpaque = portLabel.isOpaque();
+
+                final JPanel betaSection = findCollapsibleSectionContaining(dialog, portLabel);
+                final JPanel alphaSection = findCollapsibleSectionContaining(dialog, accelLabel);
+                assertNotNull(betaSection, "Beta collapsible section must exist");
+                assertNotNull(alphaSection, "Alpha collapsible section must exist");
+
+                // 1. Control label match switches tab, expands collapsed section, and highlights only matched row.
+                betaTabs.setSelectedIndex(0);
+                CollapsibleSection.setExpanded(betaSection, false);
+                assertFalse(CollapsibleSection.isExpanded(betaSection));
+
+                search.setText("Proxy Sync Port");
+                assertEquals(1, list.getModel().getSize());
+                assertEquals(1, betaTabs.getSelectedIndex(), "must switch to tab containing matched control");
+                assertTrue(CollapsibleSection.isExpanded(betaSection), "must expand collapsed section");
+                assertTrue(isSearchHighlighted(portLabel), "matched control label must be highlighted");
+                assertFalse(isSearchHighlighted(protocolLabel), "unmatched sibling must not be highlighted");
+
+                // 2. Note description match expands section and highlights Note label.
+                CollapsibleSection.setExpanded(betaSection, false);
+                search.setText("TLS certificates");
+                assertEquals(1, list.getModel().getSize());
+                assertEquals(1, betaTabs.getSelectedIndex());
+                assertTrue(CollapsibleSection.isExpanded(betaSection));
+                assertTrue(isSearchHighlighted(noteLabel), "matched Note label must be highlighted");
+                assertFalse(isSearchHighlighted(portLabel), "previous match highlight must be cleared");
+
+                // 3. Choice option label match filters to Beta, switches tab, expands section, highlights Choice row.
+                betaTabs.setSelectedIndex(0);
+                CollapsibleSection.setExpanded(betaSection, false);
+                search.setText("QUIC Experimental");
+                assertEquals(1, list.getModel().getSize());
+                assertEquals(1, betaTabs.getSelectedIndex());
+                assertTrue(CollapsibleSection.isExpanded(betaSection));
+                assertTrue(isSearchHighlighted(protocolLabel), "matched Choice row must be highlighted");
+
+                // 4. Collapsible section title match on single-tab plugin expands section and highlights controls.
+                CollapsibleSection.setExpanded(alphaSection, false);
+                search.setText("Rendering Pipeline");
+                assertEquals(1, list.getModel().getSize());
+                assertTrue(list.getModel().getElementAt(0).toString().contains("Alpha"));
+                assertTrue(CollapsibleSection.isExpanded(alphaSection), "single-tab section must expand on match");
+                assertTrue(isSearchHighlighted(accelLabel), "control in matched section must be highlighted");
+
+                // 5. Async display-name refresh preserves setting index and highlight state.
+                assertFalse(metadataTasks.isEmpty(), "async metadata refresh task should be queued");
+                for (Runnable task : metadataTasks) {
+                    task.run();
+                }
+                assertEquals(1, list.getModel().getSize());
+                assertTrue(list.getModel().getElementAt(0).toString().contains("Alpha Renderer"));
+                assertTrue(isSearchHighlighted(accelLabel), "highlight must survive async display-name refresh");
+
+                // 6. Switching plugins while a shared search keyword is active moves highlights to the newly selected
+                // plugin.
+                search.setText("Sync");
+                assertEquals(2, list.getModel().getSize());
+                assertTrue(isSearchHighlighted(accelLabel), "initially selected plugin must be highlighted");
+                assertFalse(isSearchHighlighted(portLabel));
+
+                list.setSelectedIndex(1);
+                assertFalse(isSearchHighlighted(accelLabel), "previous plugin highlight must clear on switch");
+                assertTrue(isSearchHighlighted(portLabel), "newly selected plugin match must be highlighted");
+                assertEquals(1, betaTabs.getSelectedIndex());
+
+                // 7. Plugin ID-only match does not force tab switch, expand collapsed sections, or highlight controls.
+                betaTabs.setSelectedIndex(0);
+                CollapsibleSection.setExpanded(betaSection, false);
+                search.setText("dev.turboism.beta");
+                assertEquals(1, list.getModel().getSize());
+                assertEquals(0, betaTabs.getSelectedIndex(), "ID-only match must not force tab switch");
+                assertFalse(
+                        CollapsibleSection.isExpanded(betaSection), "ID-only match must not expand collapsed sections");
+                assertTrue(findHighlightedComponents(dialog).isEmpty(), "ID-only match must not highlight controls");
+
+                // 8. Clearing search restores original background, border, and opaque properties.
+                search.setText("Proxy Sync Port");
+                assertTrue(isSearchHighlighted(portLabel));
+                search.setText("");
+                assertTrue(findHighlightedComponents(dialog).isEmpty(), "clearing search must remove all highlights");
+                assertEquals(originalPortOpaque, portLabel.isOpaque());
+                assertEquals(originalPortBg, portLabel.getBackground());
+                assertEquals(originalPortBorder, portLabel.getBorder());
+            } finally {
+                dialog.dispose();
+            }
+        });
+    }
+
+    @Test
     void allSixLocaleBundlesContainAllNewKeys() throws Exception {
         final List<String> requiredKeys = List.of(
                 "plugins.settings",
@@ -636,6 +857,55 @@ class PluginSettingsCrossLinkUxTest {
             }
         }
         return null;
+    }
+
+    private static JLabel findLabelByName(final Container root, final String name) {
+        for (Component child : root.getComponents()) {
+            if (child instanceof JLabel label && name.equals(label.getName())) {
+                return label;
+            }
+            if (child instanceof Container nested) {
+                final JLabel found = findLabelByName(nested, name);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static JPanel findCollapsibleSectionContaining(final Container root, final Component target) {
+        Container current = target.getParent();
+        while (current != null && current != root) {
+            if (current instanceof JPanel panel
+                    && panel.getBorder() != null
+                    && panel.getBorder().getClass().getName().contains("CollapsibleTitledBorder")) {
+                return panel;
+            }
+            current = current.getParent();
+        }
+        return null;
+    }
+
+    private static boolean isSearchHighlighted(final JComponent component) {
+        return Boolean.TRUE.equals(component.getClientProperty(PluginSettingsWindow.SEARCH_HIGHLIGHT_PROPERTY));
+    }
+
+    private static List<JComponent> findHighlightedComponents(final Container root) {
+        final List<JComponent> highlighted = new ArrayList<>();
+        collectHighlightedComponents(root, highlighted);
+        return highlighted;
+    }
+
+    private static void collectHighlightedComponents(final Container root, final List<JComponent> out) {
+        for (Component child : root.getComponents()) {
+            if (child instanceof JComponent jc && isSearchHighlighted(jc)) {
+                out.add(jc);
+            }
+            if (child instanceof Container nested) {
+                collectHighlightedComponents(nested, out);
+            }
+        }
     }
 
     private static Object get(final Object target, final String name) {

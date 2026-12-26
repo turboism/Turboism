@@ -112,8 +112,8 @@ final class ShellGenerationContent implements AdmittedGeneration.Content<ShellGe
             final long startupStartedAt = System.nanoTime();
             resources = shellResourceLoader();
             shared.scope = new DisposableScope();
-            context = contexts.create(
-                    ShellManifest.descriptor(), resources, shared.scope, () -> !shared.guard.isFenced());
+            context =
+                    contexts.create(ShellManifest.descriptor(), resources, shared.scope, shared.guard.generationGate());
             shared.eventOwner = context.eventOwner();
             log.info(ShellManifest.ID, "Shell startup: begin");
             context.eventOwner().beginInitializing();

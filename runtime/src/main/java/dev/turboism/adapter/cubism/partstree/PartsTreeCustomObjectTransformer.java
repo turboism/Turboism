@@ -145,6 +145,20 @@ public final class PartsTreeCustomObjectTransformer implements TargetedClassFile
         final int[] sites = {0};
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -161,12 +175,12 @@ public final class PartsTreeCustomObjectTransformer implements TargetedClassFile
                                 && profile.buildTreeMethod().equals(name)
                                 && descriptor.startsWith(profile.buildTreeDescPrefix())) {
                             sites[0]++;
-                            return new AfterBuildTreeVisitor(delegate);
+                            return new AfterBuildTreeVisitor(delegate, classVersion);
                         }
                         if (profile.attachTableMethod().equals(name)
                                 && profile.attachTableDesc().equals(descriptor)) {
                             sites[0]++;
-                            return new AfterAttachTableVisitor(delegate);
+                            return new AfterAttachTableVisitor(delegate, classVersion);
                         }
                         return delegate;
                     }
@@ -186,6 +200,20 @@ public final class PartsTreeCustomObjectTransformer implements TargetedClassFile
         final boolean[] matched = {false};
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -201,7 +229,7 @@ public final class PartsTreeCustomObjectTransformer implements TargetedClassFile
                         if (profile.tableValueMethod().equals(name)
                                 && profile.tableValueDesc().equals(descriptor)) {
                             matched[0] = true;
-                            return new ExtraColumnGuardVisitor(delegate);
+                            return new ExtraColumnGuardVisitor(delegate, classVersion);
                         }
                         return delegate;
                     }
@@ -220,6 +248,20 @@ public final class PartsTreeCustomObjectTransformer implements TargetedClassFile
         final boolean[] matched = {false};
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -235,7 +277,7 @@ public final class PartsTreeCustomObjectTransformer implements TargetedClassFile
                         if (profile.inspectorSetSelectionMethod().equals(name)
                                 && profile.inspectorSetSelectionDesc().equals(descriptor)) {
                             matched[0] = true;
-                            return new BeforeInspectorUpdateVisitor(delegate);
+                            return new BeforeInspectorUpdateVisitor(delegate, classVersion);
                         }
                         return delegate;
                     }
@@ -254,6 +296,20 @@ public final class PartsTreeCustomObjectTransformer implements TargetedClassFile
         final boolean[] matched = {false};
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -268,7 +324,7 @@ public final class PartsTreeCustomObjectTransformer implements TargetedClassFile
                         }
                         if (RENDER_CELL_METHOD.equals(name) && RENDER_CELL_DESC.equals(descriptor)) {
                             matched[0] = true;
-                            return new AfterRenderCellVisitor(delegate);
+                            return new AfterRenderCellVisitor(delegate, classVersion);
                         }
                         return delegate;
                     }
@@ -283,8 +339,11 @@ public final class PartsTreeCustomObjectTransformer implements TargetedClassFile
 
     private static final class AfterBuildTreeVisitor extends MethodVisitor {
 
-        private AfterBuildTreeVisitor(final MethodVisitor delegate) {
+        private final int classVersion;
+
+        private AfterBuildTreeVisitor(final MethodVisitor delegate, final int classVersion) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
         }
 
         @Override
@@ -294,7 +353,7 @@ public final class PartsTreeCustomObjectTransformer implements TargetedClassFile
                 final Label done = new Label();
                 // Stack top holds the constructed root tree node; preserve it across slot dispatch.
                 mv.visitInsn(Opcodes.DUP);
-                SlotBridgeEmitter.emitGetSlot(mv, PartsTreeCustomObjectBridge.AFTER_BUILD_TREE_SLOT);
+                SlotBridgeEmitter.emitGetSlot(mv, classVersion, PartsTreeCustomObjectBridge.AFTER_BUILD_TREE_SLOT);
                 mv.visitInsn(Opcodes.DUP);
                 mv.visitTypeInsn(Opcodes.INSTANCEOF, BICONSUMER_OWNER);
                 mv.visitJumpInsn(Opcodes.IFEQ, fallback);
@@ -316,8 +375,11 @@ public final class PartsTreeCustomObjectTransformer implements TargetedClassFile
 
     private static final class AfterAttachTableVisitor extends MethodVisitor {
 
-        private AfterAttachTableVisitor(final MethodVisitor delegate) {
+        private final int classVersion;
+
+        private AfterAttachTableVisitor(final MethodVisitor delegate, final int classVersion) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
         }
 
         @Override
@@ -325,7 +387,7 @@ public final class PartsTreeCustomObjectTransformer implements TargetedClassFile
             if (opcode == Opcodes.RETURN) {
                 final Label fallback = new Label();
                 final Label done = new Label();
-                SlotBridgeEmitter.emitGetSlot(mv, PartsTreeCustomObjectBridge.AFTER_ATTACH_TABLE_SLOT);
+                SlotBridgeEmitter.emitGetSlot(mv, classVersion, PartsTreeCustomObjectBridge.AFTER_ATTACH_TABLE_SLOT);
                 mv.visitInsn(Opcodes.DUP);
                 mv.visitTypeInsn(Opcodes.INSTANCEOF, CONSUMER_OWNER);
                 mv.visitJumpInsn(Opcodes.IFEQ, fallback);
@@ -343,8 +405,11 @@ public final class PartsTreeCustomObjectTransformer implements TargetedClassFile
 
     private static final class ExtraColumnGuardVisitor extends MethodVisitor {
 
-        private ExtraColumnGuardVisitor(final MethodVisitor delegate) {
+        private final int classVersion;
+
+        private ExtraColumnGuardVisitor(final MethodVisitor delegate, final int classVersion) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
         }
 
         @Override
@@ -355,7 +420,8 @@ public final class PartsTreeCustomObjectTransformer implements TargetedClassFile
             mv.visitVarInsn(Opcodes.ILOAD, SLOT_COL_ARG);
             mv.visitIntInsn(Opcodes.BIPUSH, EXTRA_COLUMN_START_INDEX);
             mv.visitJumpInsn(Opcodes.IF_ICMPLT, continueNative);
-            SlotBridgeEmitter.emitPredicateConsult(mv, PartsTreeCustomObjectBridge.IS_SYNTHETIC_NODE_SLOT, fallback);
+            SlotBridgeEmitter.emitPredicateConsult(
+                    mv, classVersion, PartsTreeCustomObjectBridge.IS_SYNTHETIC_NODE_SLOT, fallback);
             mv.visitVarInsn(Opcodes.ALOAD, SLOT_NODE_ARG);
             SlotBridgeEmitter.emitTest(mv);
             mv.visitJumpInsn(Opcodes.IFEQ, continueNative);
@@ -369,8 +435,11 @@ public final class PartsTreeCustomObjectTransformer implements TargetedClassFile
 
     private static final class BeforeInspectorUpdateVisitor extends MethodVisitor {
 
-        private BeforeInspectorUpdateVisitor(final MethodVisitor delegate) {
+        private final int classVersion;
+
+        private BeforeInspectorUpdateVisitor(final MethodVisitor delegate, final int classVersion) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
         }
 
         @Override
@@ -378,7 +447,7 @@ public final class PartsTreeCustomObjectTransformer implements TargetedClassFile
             super.visitCode();
             final Label fallback = new Label();
             final Label done = new Label();
-            SlotBridgeEmitter.emitGetSlot(mv, PartsTreeCustomObjectBridge.BEFORE_INSPECTOR_UPDATE_SLOT);
+            SlotBridgeEmitter.emitGetSlot(mv, classVersion, PartsTreeCustomObjectBridge.BEFORE_INSPECTOR_UPDATE_SLOT);
             mv.visitInsn(Opcodes.DUP);
             mv.visitTypeInsn(Opcodes.INSTANCEOF, BICONSUMER_OWNER);
             mv.visitJumpInsn(Opcodes.IFEQ, fallback);
@@ -395,8 +464,11 @@ public final class PartsTreeCustomObjectTransformer implements TargetedClassFile
 
     private static final class AfterRenderCellVisitor extends MethodVisitor {
 
-        private AfterRenderCellVisitor(final MethodVisitor delegate) {
+        private final int classVersion;
+
+        private AfterRenderCellVisitor(final MethodVisitor delegate, final int classVersion) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
         }
 
         @Override
@@ -406,7 +478,7 @@ public final class PartsTreeCustomObjectTransformer implements TargetedClassFile
                 final Label done = new Label();
                 // Preserve the native renderer Component while styling synthetic rows without replacing the renderer.
                 mv.visitInsn(Opcodes.DUP);
-                SlotBridgeEmitter.emitGetSlot(mv, PartsTreeCustomObjectBridge.AFTER_RENDER_CELL_SLOT);
+                SlotBridgeEmitter.emitGetSlot(mv, classVersion, PartsTreeCustomObjectBridge.AFTER_RENDER_CELL_SLOT);
                 mv.visitInsn(Opcodes.DUP);
                 mv.visitTypeInsn(Opcodes.INSTANCEOF, BICONSUMER_OWNER);
                 mv.visitJumpInsn(Opcodes.IFEQ, fallback);

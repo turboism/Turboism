@@ -317,6 +317,23 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
             final CorePluginContext.Dependencies dependencies,
             final dev.turboism.task.RuntimePluginTaskScheduler pluginTasks,
             final java.util.function.BooleanSupplier generationAdmission) {
+        return create(
+                dependencies,
+                pluginTasks,
+                generationAdmission,
+                new SdkBoundaryProxy(BoundaryPolicy.forAvailability(new BoundaryPolicy.AvailabilityPolicy(
+                        cubismEditorVersion, admittedCubismCapabilities, admittedCubismGeneration))));
+    }
+
+    @Override
+    @SuppressWarnings("deprecation") // Retains deprecated PhysicsEditorService wiring for plugin compatibility
+    public CubismContextServices create(
+            final CorePluginContext.Dependencies dependencies,
+            final dev.turboism.task.RuntimePluginTaskScheduler pluginTasks,
+            final java.util.function.BooleanSupplier generationAdmission,
+            final SdkBoundaryProxy boundaryProxy) {
+        final SdkBoundaryProxy effectiveBoundaryProxy =
+                java.util.Objects.requireNonNull(boundaryProxy, "boundaryProxy");
         final java.util.function.BooleanSupplier checkedGenerationAdmission =
                 java.util.Objects.requireNonNull(generationAdmission, "generationAdmission");
         final CubismPermissionGate permissionGate = new CubismPermissionGate(
@@ -404,7 +421,32 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 pluginTasks,
                 permissionChecker);
         dependencies.disposableScope().register(backupCoordinator::close);
-        @SuppressWarnings("deprecation") // Retains deprecated PhysicsEditorService wiring for plugin compatibility
+        final boolean hasModelWritePermission = dependencies.permissions().stream()
+                .anyMatch(permission -> CubismFacadeImpl.MODEL_WRITE_PERMISSION.equals(permission.id()));
+        if (hasModelWritePermission) {
+            final BoundaryPolicy boundaryPolicy = effectiveBoundaryProxy.policy();
+            final java.util.function.BooleanSupplier scopeLive = () -> !scopeClosed.get();
+            final Class<dev.turboism.sdk.cubism.physics.PhysicsEditorService> physicsApi =
+                    dev.turboism.sdk.cubism.physics.PhysicsEditorService.class;
+            boundaryPolicy.registerServiceGate(
+                    physicsApi,
+                    permissionChecker,
+                    dependencies.disposableScope(),
+                    scopeLive,
+                    ServiceGateInstaller.rowsFor(physicsApi));
+            boundaryPolicy.registerServiceGate(
+                    dev.turboism.sdk.ui.table.HostTableSurfaceService.class,
+                    permissionChecker,
+                    dependencies.disposableScope(),
+                    scopeLive,
+                    ServiceGateInstaller.rowsFor(dev.turboism.sdk.ui.table.HostTableSurfaceService.class));
+            boundaryPolicy.registerServiceGate(
+                    dev.turboism.sdk.ui.surface.HostPanelSurfaceService.class,
+                    permissionChecker,
+                    dependencies.disposableScope(),
+                    scopeLive,
+                    ServiceGateInstaller.rowsFor(dev.turboism.sdk.ui.surface.HostPanelSurfaceService.class));
+        }
         final CubismContextServices services = new CubismContextServices(
                 facade,
                 new SelectionQueryServiceImpl(
@@ -419,36 +461,14 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 readCapabilityService,
                 new dev.turboism.adapter.cubism.model.RuntimeModelObjectService(
                         pluginModelAccess, permissionChecker, () -> !scopeClosed.get()),
-                dependencies.permissions().stream()
-                                .anyMatch(permission -> CubismFacadeImpl.MODEL_WRITE_PERMISSION.equals(permission.id()))
-                        ? ServiceGateInstaller.install(
-                                dev.turboism.sdk.cubism.physics.PhysicsEditorService.class,
-                                physicsEditorCoordinator.asPhysicsEditorService(),
-                                permissionChecker,
-                                dependencies.disposableScope(),
-                                () -> !scopeClosed.get(),
-                                ServiceGateInstaller.rowsFor(
-                                        dev.turboism.sdk.cubism.physics.PhysicsEditorService.class))
+                hasModelWritePermission
+                        ? physicsEditorCoordinator.asPhysicsEditorService()
                         : dev.turboism.sdk.cubism.physics.PhysicsEditorService.unavailable(),
-                dependencies.permissions().stream()
-                                .anyMatch(permission -> CubismFacadeImpl.MODEL_WRITE_PERMISSION.equals(permission.id()))
-                        ? ServiceGateInstaller.install(
-                                dev.turboism.sdk.ui.table.HostTableSurfaceService.class,
-                                physicsEditorCoordinator,
-                                permissionChecker,
-                                dependencies.disposableScope(),
-                                () -> !scopeClosed.get(),
-                                ServiceGateInstaller.rowsFor(dev.turboism.sdk.ui.table.HostTableSurfaceService.class))
+                hasModelWritePermission
+                        ? physicsEditorCoordinator
                         : dev.turboism.sdk.ui.table.HostTableSurfaceService.unavailable(),
-                dependencies.permissions().stream()
-                                .anyMatch(permission -> CubismFacadeImpl.MODEL_WRITE_PERMISSION.equals(permission.id()))
-                        ? ServiceGateInstaller.install(
-                                dev.turboism.sdk.ui.surface.HostPanelSurfaceService.class,
-                                physicsEditorCoordinator,
-                                permissionChecker,
-                                dependencies.disposableScope(),
-                                () -> !scopeClosed.get(),
-                                ServiceGateInstaller.rowsFor(dev.turboism.sdk.ui.surface.HostPanelSurfaceService.class))
+                hasModelWritePermission
+                        ? physicsEditorCoordinator
                         : dev.turboism.sdk.ui.surface.HostPanelSurfaceService.unavailable(),
                 new CubismClipMaskServiceImpl(readCapabilityService, pluginModelAccess),
                 new dev.turboism.adapter.cubism.command.RuntimeEditorCommandService(
@@ -458,9 +478,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                         () -> !scopeClosed.get(),
                         editorObjectLifecycle.semantic()),
                 backupCoordinator);
-        return new CubismEditorApiAvailabilityInterceptor(
-                        cubismEditorVersion, admittedCubismCapabilities, admittedCubismGeneration)
-                .intercept(services);
+        return CubismEditorApiAvailabilityInterceptor.intercept(services, effectiveBoundaryProxy);
     }
 
     /**

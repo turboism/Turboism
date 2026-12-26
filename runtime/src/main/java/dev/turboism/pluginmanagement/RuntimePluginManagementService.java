@@ -3,12 +3,15 @@ package dev.turboism.pluginmanagement;
 import dev.turboism.config.RuntimeConfigRepository;
 import dev.turboism.core.FrameworkBuildInfo;
 import dev.turboism.core.lifecycle.PluginLifecycleState;
+import dev.turboism.core.version.PluginVersion;
 import dev.turboism.core.version.VersionRange;
+import dev.turboism.distribution.LocalPluginJarPreparer;
 import dev.turboism.distribution.PreparedPluginJar;
 import dev.turboism.i18n.LocalizationDiagnosticSink;
 import dev.turboism.internal.core.CorePluginManagement;
 import dev.turboism.internal.core.CoreUpdateService;
 import dev.turboism.runtime.exec.RuntimeThreads;
+import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
 import dev.turboism.ui.host.EdtDispatch;
@@ -440,6 +443,124 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         }
     }
 
+    @Override
+    public void requestInstallPath(final Path packagePath, final Consumer<OperationResult> completion) {
+        requestInstallPaths(packagePath == null ? List.of() : List.of(packagePath), completion);
+    }
+
+    @Override
+    public void requestInstallPaths(final List<Path> packagePaths, final Consumer<OperationResult> completion) {
+        final Consumer<OperationResult> requested = java.util.Objects.requireNonNull(completion, "completion");
+        if (!active.get()) {
+            requested.accept(cancelledInstall());
+            return;
+        }
+        if (pending.recoveryRequired()) {
+            requested.accept(pendingRecoveryRequired());
+            return;
+        }
+        if (packagePaths == null || packagePaths.isEmpty()) {
+            requested.accept(cancelledInstall());
+            return;
+        }
+        final List<Path> paths = new ArrayList<>(packagePaths.size());
+        for (final Path candidate : packagePaths) {
+            if (!isSupportedLocalPackagePath(candidate)) {
+                requested.accept(OperationResult.rejected(
+                        "PLUGIN_UNSUPPORTED_PACKAGE_FORMAT", "Only .jar and .zip plugin packages are supported."));
+                return;
+            }
+            paths.add(candidate);
+        }
+        final InstallRequest request = new InstallRequest(requested);
+        if (!currentInstall.compareAndSet(null, request)) {
+            requested.accept(OperationResult.rejected(
+                    "PLUGIN_INSTALL_BUSY", "Another plugin installation is already in progress."));
+            return;
+        }
+        if (!active.get()) {
+            request.settle(cancelledInstall());
+            return;
+        }
+        try {
+            installExecutor.execute(() -> {
+                if (!active.get()) {
+                    request.settle(cancelledInstall());
+                    return;
+                }
+                OperationResult result;
+                try {
+                    result = installPathsSequentially(paths);
+                } catch (RuntimeException failure) {
+                    result = failedInstall();
+                }
+                request.settle(result);
+            });
+        } catch (RejectedExecutionException closed) {
+            request.settle(active.get() ? failedInstall() : cancelledInstall());
+        }
+    }
+
+    static boolean isSupportedLocalPackagePath(final Path path) {
+        if (path == null) {
+            return false;
+        }
+        if (Files.isDirectory(path)) {
+            return false;
+        }
+        final Path fileName = path.getFileName();
+        if (fileName == null) {
+            return false;
+        }
+        final String lower = fileName.toString().toLowerCase(Locale.ROOT);
+        return lower.endsWith(".jar") || lower.endsWith(".zip");
+    }
+
+    private OperationResult installPathsSequentially(final List<Path> paths) {
+        if (paths.size() == 1) {
+            return stage(Optional.of(paths.get(0)));
+        }
+        int hotApplied = 0;
+        int stagedPending = 0;
+        int failed = 0;
+        OperationResult firstFailure = null;
+        for (final Path path : paths) {
+            if (!active.get()) {
+                return cancelledInstall();
+            }
+            final OperationResult single = stage(Optional.of(path));
+            if (single.accepted()) {
+                if ("PLUGIN_HOT_APPLIED".equals(single.code())) {
+                    hotApplied++;
+                } else {
+                    stagedPending++;
+                }
+            } else {
+                failed++;
+                if (firstFailure == null) {
+                    firstFailure = single;
+                }
+            }
+        }
+        final int succeeded = hotApplied + stagedPending;
+        if (failed == 0) {
+            if (stagedPending == 0) {
+                return OperationResult.accepted(
+                        "PLUGIN_HOT_APPLIED",
+                        "Installed and enabled " + hotApplied + " plugin package(s) immediately.");
+            }
+            return OperationResult.accepted(
+                    "PLUGIN_INSTALL_PENDING",
+                    "Installed " + succeeded + " plugin package(s); restart Cubism to apply pending changes.");
+        }
+        if (succeeded == 0 && firstFailure != null) {
+            return firstFailure;
+        }
+        return OperationResult.rejected(
+                "PLUGIN_BATCH_PARTIAL_FAILED",
+                "Installed " + succeeded + " of " + paths.size() + " plugin package(s); " + failed + " failed.");
+    }
+
     private void selected(final Optional<Path> selection, final InstallRequest request) {
         if (!active.get()) {
             request.settle(cancelledInstall());
@@ -477,18 +598,207 @@ public final class RuntimePluginManagementService implements CorePluginManagemen
         if (PythonPluginZipInstaller.isZipFile(chosen)) {
             return installPythonZip(chosen);
         }
+        return installLocalJar(chosen);
+    }
+
+    OperationResult installLocalJar(final Path jarPath) {
         synchronized (PluginUpdateGate.rootLock(home)) {
             synchronized (mutationLock) {
-                final PendingPluginOperations.StagedInstall result = pending.stage(chosen);
-                if (result.accepted()) {
-                    return OperationResult.accepted(
-                            result.code(), "Plugin installation is pending; restart Cubism to apply it.");
+                if (pending.recoveryRequired()) {
+                    return pendingRecoveryRequired();
                 }
-                return result.code().equals("PLUGIN_PENDING_RECOVERY_REQUIRED")
+                final Path stagingRoot = home.resolve("state/runtime/plugin-management");
+                final Path packagesDir = stagingRoot.resolve("packages");
+                final LocalPluginJarPreparer.Preparation prep =
+                        new LocalPluginJarPreparer().prepare(jarPath, packagesDir);
+                if (prep instanceof LocalPluginJarPreparer.PreparationRejected rejected) {
+                    return OperationResult.rejected(rejected.code(), "Plugin package was rejected safely.");
+                }
+                final PreparedPluginJar prepared = ((LocalPluginJarPreparer.Prepared) prep).value();
+                final String pluginId = prepared.descriptor().id();
+                final String version = prepared.descriptor().version();
+
+                if (CORE_PLUGIN_ID.equals(pluginId)) {
+                    pending.discardIfUnreferenced(prepared.stagedJar());
+                    return OperationResult.rejected("PLUGIN_RESERVED_ID", "Core plugin ID is reserved.");
+                }
+
+                final VersionRange apiRange;
+                try {
+                    apiRange = VersionRange.parse(prepared.descriptor().turboismApi());
+                } catch (IllegalArgumentException invalid) {
+                    pending.discardIfUnreferenced(prepared.stagedJar());
+                    return OperationResult.rejected(
+                            "PLUGIN_META_BAD_VERSION_RANGE",
+                            "Plugin declares an invalid Turboism API version range: "
+                                    + prepared.descriptor().turboismApi());
+                }
+                if (!apiRange.contains(FrameworkBuildInfo.current().apiVersion())) {
+                    pending.discardIfUnreferenced(prepared.stagedJar());
+                    return OperationResult.rejected(
+                            "TURBOISM_API_INCOMPATIBLE",
+                            "Plugin requires Turboism API "
+                                    + prepared.descriptor().turboismApi());
+                }
+
+                final LocalDependencyCheck depCheck = checkLocalRequiredDependencies(prepared.descriptor());
+                if (!depCheck.satisfied()) {
+                    pending.discardIfUnreferenced(prepared.stagedJar());
+                    return depCheck.rejection();
+                }
+
+                boolean pendingForPlugin = false;
+                try {
+                    for (PendingPluginOperations.Operation operation : pending.operations()) {
+                        if (!operation.pluginId().equals(pluginId)) {
+                            continue;
+                        }
+                        if (PendingPluginOperations.TYPE_UNINSTALL.equals(operation.type())) {
+                            pending.discardIfUnreferenced(prepared.stagedJar());
+                            return OperationResult.rejected(
+                                    "PLUGIN_PENDING_CONFLICT",
+                                    "Plugin has a pending uninstall operation; restart before applying another change.");
+                        }
+                        pendingForPlugin = true;
+                    }
+                } catch (RuntimeException invalid) {
+                    pendingForPlugin = true;
+                }
+
+                InstalledPluginResolver.ResolvedInstallation resolved;
+                try {
+                    resolved = InstalledPluginResolver.resolve(confinedFiles, pluginsDirectory, pluginId);
+                } catch (IOException | RuntimeException resolutionFailure) {
+                    resolved = null;
+                }
+                final Path canonicalTarget = pluginsDirectory.resolve(pluginId + ".jar");
+                final Optional<Path> existingJar =
+                        resolved != null ? resolved.singleTargetFor(false) : Optional.empty();
+                final Path targetPath = existingJar.orElse(canonicalTarget);
+                final boolean targetExists = existingJar.isPresent();
+                final boolean otherArtifactExists = resolved == null || resolved.hasOtherArtifactType(false);
+                final boolean hotEligible = hotReloadCoordinator != null
+                        && resolved != null
+                        && prepared.descriptor().hotReload()
+                        && !depCheck.requiresRestartForDependency()
+                        && !pendingForPlugin
+                        && pending.canHotApply(pluginId, false)
+                        && !otherArtifactExists;
+                if (hotEligible) {
+                    try {
+                        if (hotReloadCoordinator.isHotReloadSafe(prepared.stagedJar())) {
+                            Files.createDirectories(pluginsDirectory);
+                            final dev.turboism.kernel.PluginHotReloadCoordinator.HotReloadResult hotResult;
+                            if (targetExists) {
+                                hotResult = hotReloadCoordinator.hotReplace(pluginId, prepared.stagedJar(), targetPath);
+                            } else {
+                                UpdateFileSupport.copyAtomic(prepared.stagedJar(), targetPath);
+                                hotResult = hotReloadCoordinator.hotLoad(targetPath);
+                                if (!hotResult.succeeded()) {
+                                    Files.deleteIfExists(targetPath);
+                                }
+                            }
+                            if (hotResult.succeeded()) {
+                                installedSummaryCache.clear();
+                                pending.completeHotApply(prepared);
+                                return OperationResult.accepted(
+                                        "PLUGIN_HOT_APPLIED",
+                                        "Plugin " + pluginId + " (" + version
+                                                + ") was installed and enabled immediately.");
+                            }
+                            if (hotResult.rolledBack() && "HOT_RELOAD_FAILED".equals(hotResult.code())) {
+                                installedSummaryCache.clear();
+                                pending.completeHotApply(prepared);
+                                return OperationResult.rejected(
+                                        "PLUGIN_HOT_UPDATE_ROLLED_BACK",
+                                        "Plugin " + pluginId + " (" + version
+                                                + ") failed to start; previous version restored.");
+                            }
+                        }
+                    } catch (IOException | RuntimeException ignored) {
+                        // Fall back to staging for restart.
+                    }
+                }
+
+                final PendingPluginOperations.StagedInstall staged = pending.stage(prepared);
+                if (staged.accepted()) {
+                    return OperationResult.accepted(
+                            staged.code(), "Plugin installation is pending; restart Cubism to apply it.");
+                }
+                pending.discardIfUnreferenced(prepared.stagedJar());
+                return staged.code().equals("PLUGIN_PENDING_RECOVERY_REQUIRED")
                         ? pendingRecoveryRequired()
-                        : OperationResult.rejected(result.code(), "Plugin package was rejected safely.");
+                        : OperationResult.rejected(staged.code(), "Plugin package was rejected safely.");
             }
         }
+    }
+
+    private record LocalDependencyCheck(
+            boolean satisfied, boolean requiresRestartForDependency, OperationResult rejection) {}
+
+    private LocalDependencyCheck checkLocalRequiredDependencies(final PluginDescriptor descriptor) {
+        final List<PluginDescriptor.DependencyRef> deps = descriptor.dependencies();
+        if (deps == null || deps.isEmpty()) {
+            return new LocalDependencyCheck(true, false, null);
+        }
+        final List<PluginInfo> installed = plugins();
+        final Map<String, PluginInfo> byId = new HashMap<>();
+        for (final PluginInfo info : installed) {
+            byId.put(info.id(), info);
+        }
+        boolean pendingDep = false;
+        for (final PluginDescriptor.DependencyRef dep : deps) {
+            if (!"required".equalsIgnoreCase(dep.type())) {
+                continue;
+            }
+            final VersionRange range;
+            try {
+                range = VersionRange.parse(dep.version());
+            } catch (IllegalArgumentException invalid) {
+                return new LocalDependencyCheck(
+                        false,
+                        false,
+                        OperationResult.rejected(
+                                "PLUGIN_DEPENDENCY_INCOMPATIBLE",
+                                "Plugin declares an invalid required dependency version range for " + dep.id() + ": "
+                                        + dep.version()));
+            }
+            final PluginInfo present = byId.get(dep.id());
+            if (present == null) {
+                return new LocalDependencyCheck(
+                        false,
+                        false,
+                        OperationResult.rejected(
+                                "PLUGIN_DEPENDENCY_MISSING",
+                                "Missing required dependency " + dep.id() + " " + dep.version()
+                                        + ". Install it from the Plugin Market first."));
+            }
+            final PluginVersion presentVersion;
+            try {
+                presentVersion = PluginVersion.parse(present.version());
+            } catch (IllegalArgumentException invalid) {
+                return new LocalDependencyCheck(
+                        false,
+                        false,
+                        OperationResult.rejected(
+                                "PLUGIN_DEPENDENCY_INCOMPATIBLE",
+                                "Required dependency " + dep.id() + " has an unparsable version " + present.version()));
+            }
+            if (!range.contains(presentVersion)) {
+                return new LocalDependencyCheck(
+                        false,
+                        false,
+                        OperationResult.rejected(
+                                "PLUGIN_DEPENDENCY_INCOMPATIBLE",
+                                "Required dependency " + dep.id() + " " + dep.version()
+                                        + " is not satisfied by installed version " + presentVersion
+                                        + ". Update it in the Plugin Market first."));
+            }
+            if ("NOT_INSTALLED".equalsIgnoreCase(present.effectiveState())) {
+                pendingDep = true;
+            }
+        }
+        return new LocalDependencyCheck(true, pendingDep, null);
     }
 
     OperationResult installPythonZip(final Path zipPath) {

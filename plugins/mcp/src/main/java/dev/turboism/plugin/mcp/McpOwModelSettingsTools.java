@@ -1,6 +1,12 @@
 package dev.turboism.plugin.mcp;
 
 import static dev.turboism.plugin.mcp.McpSchemas.*;
+import static dev.turboism.plugin.mcp.McpToolArgParsers.optionalBoolean;
+import static dev.turboism.plugin.mcp.McpToolArgParsers.optionalFloat;
+import static dev.turboism.plugin.mcp.McpToolArgParsers.optionalNonNegativeInt;
+import static dev.turboism.plugin.mcp.McpToolArgParsers.optionalNullableBoolean;
+import static dev.turboism.plugin.mcp.McpToolArgParsers.optionalTrimmedText;
+import static dev.turboism.plugin.mcp.McpToolArgParsers.requiredTrimmedText;
 import static dev.turboism.plugin.mcp.McpWriteResults.envelope;
 
 import dev.turboism.sdk.cubism.CubismFacade;
@@ -104,7 +110,7 @@ final class McpOwModelSettingsTools {
     }
 
     private Map<String, Object> dispatch(final Map<String, Object> args) {
-        final String action = requiredText(args, ARG_ACTION);
+        final String action = requiredTrimmedText(args, ARG_ACTION, MAX_NAME_LENGTH);
         try {
             return switch (action) {
                 case ACTION_CAPABILITIES -> {
@@ -168,7 +174,7 @@ final class McpOwModelSettingsTools {
                 case ACTION_UPDATE_TEXTURES -> {
                     final Boolean mipmap = optionalNullableBoolean(args, ARG_MIPMAP_ENABLED);
                     final Integer textureIndex = optionalNonNegativeInt(args, ARG_TEXTURE_INDEX, MAX_TEXTURE_INDEX);
-                    final String grantId = optionalText(args, ARG_GRANT_ID);
+                    final String grantId = optionalTrimmedText(args, ARG_GRANT_ID, MAX_NAME_LENGTH);
                     final TextureSettingsSnapshot updated;
                     if (grantId != null) {
                         final String session = McpRequestRegistry.currentSessionId();
@@ -268,78 +274,6 @@ final class McpOwModelSettingsTools {
         out.put("index", tex.index());
         out.put("filePath", tex.filePath());
         return out;
-    }
-
-    private static String requiredText(final Map<String, Object> args, final String key) {
-        final String value = optionalText(args, key);
-        if (value == null) {
-            throw new IllegalArgumentException(key + " is required");
-        }
-        return value;
-    }
-
-    private static String optionalText(final Map<String, Object> args, final String key) {
-        final Object raw = args.get(key);
-        if (raw == null) {
-            return null;
-        }
-        if (!(raw instanceof String text)) {
-            throw new IllegalArgumentException(key + " must be a string");
-        }
-        final String trimmed = text.trim();
-        if (trimmed.isEmpty()) {
-            return null;
-        }
-        if (trimmed.length() > MAX_NAME_LENGTH) {
-            throw new IllegalArgumentException(key + " exceeds maximum length " + MAX_NAME_LENGTH);
-        }
-        return trimmed;
-    }
-
-    private static boolean optionalBoolean(final Map<String, Object> args, final String key, final boolean fallback) {
-        final Boolean value = optionalNullableBoolean(args, key);
-        return value == null ? fallback : value.booleanValue();
-    }
-
-    private static Boolean optionalNullableBoolean(final Map<String, Object> args, final String key) {
-        final Object raw = args.get(key);
-        if (raw == null) {
-            return null;
-        }
-        if (raw instanceof Boolean b) {
-            return b;
-        }
-        throw new IllegalArgumentException(key + " must be a boolean");
-    }
-
-    private static Integer optionalNonNegativeInt(final Map<String, Object> args, final String key, final int max) {
-        final Object raw = args.get(key);
-        if (raw == null) {
-            return null;
-        }
-        if (!(raw instanceof Number number)) {
-            throw new IllegalArgumentException(key + " must be an integer");
-        }
-        final int value = number.intValue();
-        if (value < 0 || value > max) {
-            throw new IllegalArgumentException(key + " must be between 0 and " + max);
-        }
-        return value;
-    }
-
-    private static Float optionalFloat(final Map<String, Object> args, final String key) {
-        final Object raw = args.get(key);
-        if (raw == null) {
-            return null;
-        }
-        if (!(raw instanceof Number number)) {
-            throw new IllegalArgumentException(key + " must be a number");
-        }
-        final float value = number.floatValue();
-        if (!Float.isFinite(value)) {
-            throw new IllegalArgumentException(key + " must be finite");
-        }
-        return value;
     }
 
     private static Map<String, Object> inputSchema() {

@@ -221,12 +221,7 @@ final class BackupPluginTest {
         final java.nio.file.Path artifact = java.nio.file.Files.createTempFile("turboism-backup-test-", ".cmo3");
         java.nio.file.Files.writeString(artifact, "backup");
         context.backupArtifacts = List.of(TestBackupArtifactHandle.of(artifact));
-        plugin.onModelSaved(new dev.turboism.sdk.cubism.ProjectContentSnapshot(
-                "model:test",
-                "model.cmo3",
-                dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
-                java.util.Optional.empty(),
-                List.of()));
+        fireModelSaved(plugin, "model:test", "model.cmo3");
         assertTrue(
                 context.awaitLog("WEBDAV_SYNC_UPLOAD file=" + artifact.getFileName(), Duration.ofSeconds(2)),
                 "the command result must reach the sync target built from the saved config");
@@ -251,12 +246,7 @@ final class BackupPluginTest {
         final java.nio.file.Path artifact = java.nio.file.Files.createTempFile("turboism-backup-rejected-", ".cmo3");
         java.nio.file.Files.writeString(artifact, "backup");
         context.backupArtifacts = List.of(TestBackupArtifactHandle.of(artifact));
-        plugin.onModelSaved(new dev.turboism.sdk.cubism.ProjectContentSnapshot(
-                "model:test",
-                "model.cmo3",
-                dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
-                java.util.Optional.empty(),
-                List.of()));
+        fireModelSaved(plugin, "model:test", "model.cmo3");
         assertTrue(context.awaitLog("WEBDAV_SYNC_REJECTED reason=RUNTIME_UNAVAILABLE", Duration.ofSeconds(2)));
         assertFalse(
                 context.hasLog("WEBDAV_SYNC_UPLOAD"),
@@ -281,12 +271,7 @@ final class BackupPluginTest {
         final java.nio.file.Path artifact = java.nio.file.Files.createTempFile("turboism-backup-lazy-", ".cmo3");
         java.nio.file.Files.writeString(artifact, "backup");
         context.backupArtifacts = List.of(TestBackupArtifactHandle.of(artifact));
-        plugin.onModelSaved(new dev.turboism.sdk.cubism.ProjectContentSnapshot(
-                "model:test",
-                "model.cmo3",
-                dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
-                java.util.Optional.empty(),
-                List.of()));
+        fireModelSaved(plugin, "model:test", "model.cmo3");
         assertTrue(
                 context.awaitLog("WEBDAV_TARGET_LAZY_REBUILT", ASYNC_LOG_WAIT),
                 "a nulled target must be rebuilt lazily from the last saved config");
@@ -545,12 +530,7 @@ final class BackupPluginTest {
         context.registry.completeSchema();
         assertTrue(context.awaitLog("WebDAV backup sync binding initialized", Duration.ofSeconds(2)));
         plugin.enable();
-        plugin.onModelSaved(new dev.turboism.sdk.cubism.ProjectContentSnapshot(
-                "model:test",
-                "model.cmo3",
-                dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
-                java.util.Optional.empty(),
-                List.of()));
+        fireModelSaved(plugin, "model:test", "model.cmo3");
         plugin.shutdown();
         plugins.remove(plugin);
 
@@ -572,12 +552,7 @@ final class BackupPluginTest {
         java.nio.file.Path artifact = tempDir.resolve("model_backup2026_08_08_120000.cmo3");
         java.nio.file.Files.writeString(artifact, "temp-content");
         context.backupArtifacts = List.of(TestBackupArtifactHandle.of(artifact));
-        plugin.onModelSaved(new dev.turboism.sdk.cubism.ProjectContentSnapshot(
-                "model:test",
-                "model.cmo3",
-                dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
-                java.util.Optional.empty(),
-                List.of()));
+        fireModelSaved(plugin, "model:test", "model.cmo3");
         assertTrue(
                 context.awaitLog("WEBDAV_TEMP_CLEANUP file=model_backup2026_08_08_120000.cmo3", Duration.ofSeconds(2)),
                 "the temp artifact must be cleaned up after the upload attempt");
@@ -599,12 +574,7 @@ final class BackupPluginTest {
         context.backupArtifacts = List.of(TestBackupArtifactHandle.of(artifact));
         putGate = new java.util.concurrent.CountDownLatch(1);
         try {
-            plugin.onModelSaved(new dev.turboism.sdk.cubism.ProjectContentSnapshot(
-                    "model:test",
-                    "model.cmo3",
-                    dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
-                    java.util.Optional.empty(),
-                    List.of()));
+            fireModelSaved(plugin, "model:test", "model.cmo3");
             assertTrue(
                     context.awaitLog("WEBDAV_SYNC_UPLOAD file=", Duration.ofSeconds(2)),
                     "the upload task must be in flight so the artifact stays pending");
@@ -635,12 +605,7 @@ final class BackupPluginTest {
         java.nio.file.Path artifact = java.nio.file.Files.createTempFile("turboism-backup-threads-", ".cmo3");
         java.nio.file.Files.writeString(artifact, "backup");
         context.backupArtifacts = List.of(TestBackupArtifactHandle.of(artifact));
-        plugin.onModelSaved(new dev.turboism.sdk.cubism.ProjectContentSnapshot(
-                "model:test",
-                "model.cmo3",
-                dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
-                java.util.Optional.empty(),
-                List.of()));
+        fireModelSaved(plugin, "model:test", "model.cmo3");
         assertTrue(
                 context.awaitLog("WEBDAV_SYNC_COMPLETED", Duration.ofSeconds(4)),
                 "the upload must finish so the reader threads demonstrably ran");
@@ -721,12 +686,7 @@ final class BackupPluginTest {
         plugin.enable();
         applyConfig(context, plugin, savedConfig());
 
-        plugin.onModelSaved(new dev.turboism.sdk.cubism.ProjectContentSnapshot(
-                "model:test",
-                "haru_v4.cmo3",
-                dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
-                java.util.Optional.empty(),
-                List.of()));
+        fireModelSaved(plugin, "model:test", "haru_v4.cmo3");
 
         assertTrue(context.awaitLog("SAVE_BACKUP_FAILED", Duration.ofSeconds(2)));
         assertTrue(awaitNotification(ui), "save backup failure must notify the status bar");
@@ -756,12 +716,7 @@ final class BackupPluginTest {
         final java.nio.file.Path artifact = java.nio.file.Files.createTempFile("turboism-rejected-status-", ".cmo3");
         java.nio.file.Files.writeString(artifact, "backup");
         context.backupArtifacts = List.of(TestBackupArtifactHandle.of(artifact));
-        plugin.onModelSaved(new dev.turboism.sdk.cubism.ProjectContentSnapshot(
-                "model:test",
-                "model.cmo3",
-                dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
-                java.util.Optional.empty(),
-                List.of()));
+        fireModelSaved(plugin, "model:test", "model.cmo3");
 
         assertTrue(context.awaitLog("WEBDAV_SYNC_REJECTED", Duration.ofSeconds(2)));
         assertTrue(awaitNotification(ui), "rejected upload must notify the status bar");
@@ -920,12 +875,7 @@ final class BackupPluginTest {
         };
 
         try {
-            plugin.onModelSaved(new dev.turboism.sdk.cubism.ProjectContentSnapshot(
-                    "model:test",
-                    "model.cmo3",
-                    dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
-                    java.util.Optional.empty(),
-                    List.of()));
+            fireModelSaved(plugin, "model:test", "model.cmo3");
 
             assertTrue(
                     context.awaitLog("WEBDAV_SYNC_COMPLETED files=6", ASYNC_LOG_WAIT),
@@ -1062,12 +1012,7 @@ final class BackupPluginTest {
         context.backupArtifacts = handles;
         putGate = new java.util.concurrent.CountDownLatch(1);
         try {
-            plugin.onModelSaved(new dev.turboism.sdk.cubism.ProjectContentSnapshot(
-                    "model:test",
-                    "model.cmo3",
-                    dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
-                    java.util.Optional.empty(),
-                    List.of()));
+            fireModelSaved(plugin, "model:test", "model.cmo3");
             assertTrue(
                     context.awaitLog("WEBDAV_SYNC_UPLOAD file=", Duration.ofSeconds(2)),
                     "batch uploads must be active before disable()");
@@ -1480,6 +1425,15 @@ final class BackupPluginTest {
 
         assertTrue(restoreResult.success(), "restoreRemoteBackup must succeed: " + restoreResult.message());
         assertEquals("miku_rig_02-copy-1.cmo3", restoreResult.savedFileName());
+        assertEquals(restoredDir.toAbsolutePath().normalize().toString(), restoreResult.savedDirectory());
+        assertTrue(
+                restoreResult.message().contains("miku_rig_02-copy-1.cmo3"),
+                "restore message must contain saved filename: " + restoreResult.message());
+        assertTrue(
+                restoreResult
+                        .message()
+                        .contains(restoredDir.toAbsolutePath().normalize().toString()),
+                "restore message must contain saved directory path: " + restoreResult.message());
         assertEquals(
                 "existing-do-not-overwrite",
                 java.nio.file.Files.readString(restoredDir.resolve("miku_rig_02.cmo3")),
@@ -1498,6 +1452,65 @@ final class BackupPluginTest {
                         dev.turboism.sdk.storage.StorageRoot.DATA, "restored")),
                 ui.openedDirectories,
                 "restoreRemoteBackup must open the restored directory via UiHostCapabilityService.openDirectory");
+    }
+
+    @Test
+    void openRestoredDirectoryInvokesHostCapabilityAndFallsBackWithPathWhenUnavailable() throws Exception {
+        final SettingsHost ui = new SettingsHost();
+        final FakeContext context = new FakeContext(null, ui);
+        context.pluginDataDir = java.nio.file.Files.createTempDirectory("webdav-open-dir-");
+        final BackupPlugin plugin =
+                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        plugins.add(plugin);
+        plugin.init(context);
+        plugin.enable();
+
+        final java.nio.file.Path restoredDir = context.paths().dataDir().resolve("restored");
+        final String expectedPath = restoredDir.toAbsolutePath().normalize().toString();
+
+        final var okResult = plugin.openRestoredDirectory();
+        assertTrue(okResult.success(), "openRestoredDirectory should succeed when host supports openDirectory");
+        assertEquals(expectedPath, okResult.directoryPath());
+        assertTrue(java.nio.file.Files.isDirectory(restoredDir), "restored directory should be created if missing");
+        assertEquals(
+                List.of(new dev.turboism.sdk.storage.StoragePath(
+                        dev.turboism.sdk.storage.StorageRoot.DATA, "restored")),
+                ui.openedDirectories);
+
+        // Now verify unavailable host falls back with localized path guidance.
+        final dev.turboism.test.ui.RecordingUiHost failingUi = new dev.turboism.test.ui.RecordingUiHost() {
+            @Override
+            public dev.turboism.sdk.plugin.Registration contributeSettings(
+                    final dev.turboism.sdk.ui.settings.SettingsContribution contribution) {
+                return () -> {};
+            }
+
+            @Override
+            public void openDirectory(final dev.turboism.sdk.storage.StoragePath directory) {
+                throw new UnsupportedOperationException("no desktop environment");
+            }
+        };
+        final FakeContext failingContext = new FakeContext(null, failingUi);
+        failingContext.pluginDataDir = java.nio.file.Files.createTempDirectory("webdav-open-dir-fail-");
+        final BackupPlugin failingPlugin =
+                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        plugins.add(failingPlugin);
+        failingPlugin.init(failingContext);
+        failingPlugin.enable();
+
+        final String failingExpectedPath = failingContext
+                .paths()
+                .dataDir()
+                .resolve("restored")
+                .toAbsolutePath()
+                .normalize()
+                .toString();
+        final var failResult = failingPlugin.openRestoredDirectory();
+        assertFalse(failResult.success(), "openRestoredDirectory must report failure when host throws");
+        assertEquals(failingExpectedPath, failResult.directoryPath());
+        assertTrue(
+                failResult.message().contains(failingExpectedPath),
+                "fallback message must include directory path: " + failResult.message());
     }
 
     /** Live threads owned by plugin worker executors. */
@@ -1606,6 +1619,101 @@ final class BackupPluginTest {
                 2,
                 500L,
                 30);
+    }
+
+    @Test
+    void animationSaveLifecycleEventTriggersSaveBackupUpload() throws Exception {
+        final FakeContext context = new FakeContext();
+        final BackupPlugin plugin =
+                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        plugins.add(plugin);
+        plugin.init(context);
+        plugin.enable();
+        applyConfig(context, plugin, savedConfig());
+        assertTrue(context.awaitLog("WEBDAV_TARGET_READY", Duration.ofSeconds(2)));
+
+        final java.nio.file.Path artifact = java.nio.file.Files.createTempFile("turboism-anim-backup-test-", ".can3");
+        java.nio.file.Files.writeString(artifact, "animation-backup");
+        context.backupArtifacts = List.of(TestBackupArtifactHandle.of(artifact));
+        fireProjectFileLifecycleOn(
+                plugin,
+                dev.turboism.sdk.cubism.ProjectContentKind.ANIMATION,
+                dev.turboism.sdk.cubism.ProjectFileOperationType.SAVE,
+                "anim:test",
+                "scene.can3");
+
+        assertTrue(
+                context.awaitLog("WEBDAV_SYNC_UPLOAD file=" + artifact.getFileName(), Duration.ofSeconds(2)),
+                "animation SAVE lifecycle event must trigger save-triggered backup upload");
+    }
+
+    @Test
+    void nonSaveAndNonOnProjectFileLifecycleEventsAreIgnored() throws Exception {
+        final FakeContext context = new FakeContext();
+        context.backupAfterSave = CompletableFuture.failedFuture(new IllegalStateException("must not be called"));
+        final BackupPlugin plugin =
+                new BackupPlugin(new BackupPlugin.RetryPolicy(List.of(Duration.ofMillis(50), Duration.ofHours(1))));
+        plugins.add(plugin);
+        plugin.init(context);
+        plugin.enable();
+        applyConfig(context, plugin, savedConfig());
+        assertTrue(context.awaitLog("WEBDAV_TARGET_READY", Duration.ofSeconds(2)));
+
+        for (dev.turboism.sdk.cubism.ProjectContentKind kind : List.of(
+                dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
+                dev.turboism.sdk.cubism.ProjectContentKind.ANIMATION)) {
+            for (dev.turboism.sdk.cubism.ProjectFileOperationType op : List.of(
+                    dev.turboism.sdk.cubism.ProjectFileOperationType.CREATE,
+                    dev.turboism.sdk.cubism.ProjectFileOperationType.OPEN,
+                    dev.turboism.sdk.cubism.ProjectFileOperationType.CLOSE)) {
+                fireProjectFileLifecycleOn(plugin, kind, op, "doc:test", "doc.cmo3");
+            }
+        }
+
+        final dev.turboism.sdk.cubism.ProjectFileOperation saveOp = new dev.turboism.sdk.cubism.ProjectFileOperation(
+                dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
+                dev.turboism.sdk.cubism.ProjectFileOperationType.SAVE,
+                java.util.Optional.of("model:test"),
+                "model.cmo3",
+                java.util.Optional.of("model.cmo3"));
+        final dev.turboism.sdk.cubism.ProjectContentSnapshot snapshot =
+                new dev.turboism.sdk.cubism.ProjectContentSnapshot(
+                        "model:test",
+                        "model.cmo3",
+                        dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
+                        java.util.Optional.empty(),
+                        List.of());
+        plugin.onProjectFileLifecycle(new dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.Before(saveOp));
+        plugin.onProjectFileLifecycle(new dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.After(
+                dev.turboism.sdk.cubism.ProjectFileOperationResult.succeeded(saveOp, snapshot)));
+
+        assertFalse(context.hasLog("SAVE_BACKUP_FAILED"), "non-SAVE and non-On events must not trigger backup");
+        assertFalse(context.hasLog("BACKUP_AFTER_SAVE_OK"), "non-SAVE and non-On events must not trigger backup");
+        assertFalse(context.hasLog("WEBDAV_SYNC_UPLOAD"), "non-SAVE and non-On events must not trigger upload");
+    }
+
+    private static void fireModelSaved(final BackupPlugin plugin, final String contentId, final String name) {
+        fireProjectFileLifecycleOn(
+                plugin,
+                dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
+                dev.turboism.sdk.cubism.ProjectFileOperationType.SAVE,
+                contentId,
+                name);
+    }
+
+    private static void fireProjectFileLifecycleOn(
+            final BackupPlugin plugin,
+            final dev.turboism.sdk.cubism.ProjectContentKind kind,
+            final dev.turboism.sdk.cubism.ProjectFileOperationType operationType,
+            final String contentId,
+            final String name) {
+        final dev.turboism.sdk.cubism.ProjectContentSnapshot snapshot =
+                new dev.turboism.sdk.cubism.ProjectContentSnapshot(
+                        contentId, name, kind, java.util.Optional.empty(), List.of());
+        final dev.turboism.sdk.cubism.ProjectFileOperation operation = new dev.turboism.sdk.cubism.ProjectFileOperation(
+                kind, operationType, java.util.Optional.of(contentId), name, java.util.Optional.of(name));
+        plugin.onProjectFileLifecycle(
+                new dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.On(operation, snapshot));
     }
 
     private static dev.turboism.sdk.cubism.backup.BackupCompletedEvent completedEvent() {

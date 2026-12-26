@@ -8,6 +8,7 @@ import dev.turboism.failure.RuntimeFailureCollector;
 import dev.turboism.hostread.SharedAsyncHostReadLane;
 import dev.turboism.i18n.CubismHostLocale;
 import dev.turboism.i18n.RuntimePluginLocalization;
+import dev.turboism.kernel.context.BoundaryPolicy;
 import dev.turboism.kernel.context.CorePluginContext;
 import dev.turboism.kernel.context.PluginContextEnvironment;
 import dev.turboism.script.host.PythonHostConfiguration;
@@ -169,7 +170,17 @@ final class KernelPluginContextFactory implements AutoCloseable {
     PluginContextBundle create(
             final PluginDescriptor descriptor, final ClassLoader pluginClassLoader, final DisposableScope scope)
             throws IOException {
-        return create(descriptor, pluginClassLoader, scope, () -> true);
+        return create(descriptor, pluginClassLoader, scope, () -> true, null);
+    }
+
+    PluginContextBundle create(
+            final PluginDescriptor descriptor,
+            final ClassLoader pluginClassLoader,
+            final DisposableScope scope,
+            final BoundaryPolicy.GenerationGate generationGate)
+            throws IOException {
+        Objects.requireNonNull(generationGate, "generationGate");
+        return create(descriptor, pluginClassLoader, scope, () -> !generationGate.isFenced(), generationGate);
     }
 
     PluginContextBundle create(
@@ -177,6 +188,16 @@ final class KernelPluginContextFactory implements AutoCloseable {
             final ClassLoader pluginClassLoader,
             final DisposableScope scope,
             final java.util.function.BooleanSupplier generationAdmission)
+            throws IOException {
+        return create(descriptor, pluginClassLoader, scope, generationAdmission, null);
+    }
+
+    private PluginContextBundle create(
+            final PluginDescriptor descriptor,
+            final ClassLoader pluginClassLoader,
+            final DisposableScope scope,
+            final java.util.function.BooleanSupplier generationAdmission,
+            final BoundaryPolicy.GenerationGate generationGate)
             throws IOException {
         final PluginDescriptor requestedDescriptor = Objects.requireNonNull(descriptor, "descriptor");
         final ClassLoader requestedClassLoader = Objects.requireNonNull(pluginClassLoader, "pluginClassLoader");
@@ -205,6 +226,7 @@ final class KernelPluginContextFactory implements AutoCloseable {
                     servicesFactory.create(requestedDescriptor, requestedClassLoader, requestedScope, eventOwner);
             final PluginContextEnvironment environment = PluginContextEnvironment.builder(hostAccess)
                     .generationAdmission(checkedGenerationAdmission)
+                    .generationGate(generationGate)
                     .localization(services.localization())
                     .taskScheduler(services.taskScheduler())
                     .pluginStorage(services.pluginStorage())
