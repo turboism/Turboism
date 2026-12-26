@@ -75,30 +75,47 @@ public final class NativeHistoryOperations {
         if (isMoveOnly(detail)) {
             return moveOperation(detail).map(operation -> new Resolution(operation, subjectOf(detail)));
         }
-        if (detail.targets().size() != 1 || detail.changes().isEmpty()) {
+        if (detail.targets().isEmpty() || detail.changes().isEmpty()) {
             return Optional.empty();
         }
-        final String targetType = detail.targets().get(0).type();
+        final List<HistoryTarget> targets = detail.targets();
         CubismOperation resolved = null;
+        boolean promotedTextureRebind = false;
         for (final HistoryChange change : detail.changes()) {
+            final String targetType;
+            if (targets.size() == 1) {
+                targetType = targets.get(0).type();
+            } else {
+                final Optional<Integer> idx = change.targetIndex();
+                if (idx.isEmpty() || idx.orElseThrow() < 0 || idx.orElseThrow() >= targets.size()) {
+                    return Optional.empty();
+                }
+                targetType = targets.get(idx.orElseThrow()).type();
+            }
             final Optional<CubismOperation> next = changeOperation(targetType, change);
             if (next.isEmpty()) {
                 return Optional.empty();
             }
-            resolved = combineOperations(resolved, next.orElseThrow());
-            if (resolved == null) {
+            final CubismOperation nextOp = next.orElseThrow();
+            final CubismOperation combined = combineOperations(resolved, nextOp);
+            if (combined == null) {
                 return Optional.empty();
             }
+            if (resolved != null && resolved != nextOp && combined == CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT) {
+                promotedTextureRebind = true;
+            }
+            resolved = combined;
         }
         if (resolved == null || resolved == CubismOperation.EXECUTE_EDITOR_COMMAND) {
             return Optional.empty();
         }
-        if (resolved == CubismOperation.REBIND_ARTMESH_TEXTURE_INPUT
-                && (!"MODEL_IMAGE_INPUT".equals(targetType)
-                        || (detail.changes().size() != 2 && !isDirectTextureInputBindingChange(detail.changes())))) {
+        if (promotedTextureRebind
+                && (targets.size() != 1
+                        || !"MODEL_IMAGE_INPUT".equals(targets.get(0).type())
+                        || detail.changes().size() != 2)) {
             return Optional.empty();
         }
-        return Optional.of(new Resolution(resolved, subjectOf(detail)));
+        return Optional.of(new Resolution(resolved, targets.size() == 1 ? subjectOf(detail) : Optional.empty()));
     }
 
     /**
@@ -199,15 +216,6 @@ public final class NativeHistoryOperations {
             final CubismOperation first,
             final CubismOperation second) {
         return (left == first && right == second) || (left == second && right == first);
-    }
-
-    private static boolean isDirectTextureInputBindingChange(final List<HistoryChange> changes) {
-        if (changes.size() != 1) {
-            return false;
-        }
-        final HistoryChange change = changes.get(0);
-        return change.operation() == HistoryChange.Operation.SET
-                && "textureInputBinding".equals(change.property().orElse(null));
     }
 
     /**

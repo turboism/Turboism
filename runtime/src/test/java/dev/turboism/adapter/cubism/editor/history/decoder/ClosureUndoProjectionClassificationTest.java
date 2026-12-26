@@ -185,7 +185,7 @@ class ClosureUndoProjectionClassificationTest {
                                 null,
                                 "DEFORM_PATH",
                                 "controller",
-                                CubismOperation.MANAGE_PARAMETERS),
+                                CubismOperation.UPDATE_DEFORMER_PROPERTIES),
                         rule(
                                 "texture-model-image-local-simple",
                                 NativeHistoryClosureRuleCatalog.EntryKind.LOCAL_SIMPLE_UNDO,

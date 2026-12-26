@@ -986,6 +986,111 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-history.semantic.track-basic-data.class",
             "cubism.editor-history.semantic.track-basic-data.original");
 
+    /** Required selector aliases for decoding Mesh Editor ({@code GEditableMesh2}, {@code EditMeshMemory}, {@code StrokeData}) domain history targets. */
+    public static final Set<String> MESH_EDITOR_DOMAIN_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.editable-mesh.class",
+            "cubism.editor-model.editable-mesh.mesh-guid",
+            "cubism.editor-model.editable-mesh.point-count",
+            "cubism.editor-model.editable-mesh.points",
+            "cubism.editor-model.editable-mesh.edges",
+            "cubism.editor-model.editable-mesh.use-delaunay",
+            "cubism.editor-model.stroke-mesh-memory.class",
+            "cubism.editor-model.stroke-mesh-memory.target-meshes",
+            "cubism.editor-model.stroke-data.class",
+            "cubism.editor-model.stroke-data.stroked-paths",
+            "cubism.editor-model.stroke-data.merged-path",
+            "cubism.editor-model.stroke-data.weight-info",
+            "cubism.editor-model.guid.value");
+
+    /** Required selector aliases for decoding Modeling Guides ({@code CGuidesSetting}, {@code CGuide_Modeling}) domain history targets. */
+    public static final Set<String> MODELING_GUIDES_DOMAIN_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.guides-setting.class",
+            "cubism.editor-model.guides-setting.guides-modeling",
+            "cubism.editor-model.guide-modeling.class",
+            "cubism.editor-model.guide-modeling.guid",
+            "cubism.editor-model.guide-modeling.position",
+            "cubism.editor-model.guide-modeling.memo",
+            "cubism.editor-model.guid.value");
+
+    /**
+     * Independently authorized Cubism 5.2.00+ Parameter Controller domain history selectors.
+     * Deliberately excluded from {@link #REQUIRED_ALIASES} so Cubism 5.0.00 through 5.1.03 remain
+     * authorized without Parameter Controller classes.
+     */
+    public static final Set<String> PARAMETER_CONTROLLER_DOMAIN_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.param-ctrl-marker.class",
+            "cubism.editor-model.param-ctrl-marker.guid",
+            "cubism.editor-model.param-ctrl-marker.name",
+            "cubism.editor-model.param-ctrl-marker.stand-alone",
+            "cubism.editor-model.param-ctrl-marker.control-param-ids",
+            "cubism.editor-model.param-ctrl-marker.point-guids",
+            "cubism.editor-model.param-ctrl-calc-order-set.class",
+            "cubism.editor-model.param-ctrl-calc-order-set.list",
+            "cubism.editor-model.param-ctrl-target-assessor.class",
+            "cubism.editor-model.param-ctrl-target-assessor.owner-marker-guid",
+            "cubism.editor-model.param-ctrl-target-assessor.target-marker-guid",
+            "cubism.editor-model.param-ctrl-target-assessor.target-track-guid",
+            "cubism.editor-model.guid.value");
+
+    /** Required selector aliases for decoding Extended Interpolation extension domain history targets. */
+    public static final Set<String> EXTENDED_INTERPOLATION_DOMAIN_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.extended-interpolation.class",
+            "cubism.editor-model.extended-interpolation.enabled",
+            "cubism.editor-model.extended-interpolation.forms",
+            "cubism.editor-model.extended-interpolation.morph-forms",
+            "cubism.editor-model.editable-mesh-extension.owner",
+            "cubism.editor-model.parameter-controllable-source.id",
+            "cubism.editor-model.id.value");
+
+    /** Required selector aliases for decoding Canvas ({@code CImageCanvas}) domain history targets. */
+    public static final Set<String> CANVAS_DOMAIN_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.image-canvas.class",
+            "cubism.editor-model.image-canvas.width",
+            "cubism.editor-model.image-canvas.height");
+
+    /** Required selector aliases for decoding BlendShape constraint ({@code MorphTargetBlendWeightConstraintSet}) domain history targets. */
+    public static final Set<String> BLEND_SHAPE_CONSTRAINT_DOMAIN_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.morph-constraints.class",
+            "cubism.editor-model.morph-constraints.owner",
+            "cubism.editor-model.morph-constraints.entries",
+            "cubism.editor-model.parameter-controllable-source.id",
+            "cubism.editor-model.id.value");
+
+    /** Required selector aliases for decoding ArtPath point-to-ArtMesh binding extension domain history targets. */
+    public static final Set<String> ART_PATH_BINDING_DOMAIN_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.art-path-point-to-art-mesh-extension.class",
+            "cubism.editor-model.art-path-point-to-art-mesh-extension.bindings",
+            "cubism.editor-model.editable-mesh-extension.owner",
+            "cubism.editor-model.parameter-controllable-source.id",
+            "cubism.editor-model.id.value");
+
+    /** Required selector aliases for decoding Model Viewer ({@code ModelViewerSetting}) domain history targets. */
+    public static final Set<String> MODEL_VIEWER_DOMAIN_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.model-viewer-setting.class",
+            "cubism.editor-model.official-export.track-cursor-settings");
+
+    /** Required selector aliases for decoding extended MotionSync (presets, post-processing, bake, temporary bindings) domain history targets. */
+    public static final Set<String> MOTION_SYNC_EXTENDED_DOMAIN_REQUIRED_ALIASES = Set.of(
+            "cubism.editor-model.motion-sync-preset-manager.class",
+            "cubism.editor-model.motion-sync-preset-manager.existed-preset-names",
+            "cubism.editor-model.motion-sync-preset-manager.has-customized-presets",
+            "cubism.editor-model.motion-sync-post-proc.class",
+            "cubism.editor-model.motion-sync-post-proc.blend-percentage",
+            "cubism.editor-model.motion-sync-post-proc.smooth-amount",
+            "cubism.editor-model.motion-sync-post-proc.sample-rate",
+            "cubism.editor-model.motion-sync-bake-setting.class",
+            "cubism.editor-model.motion-sync-bake-setting.making-curve",
+            "cubism.editor-model.motion-sync-bake-setting.adjust-tracks-len",
+            "cubism.editor-model.motion-sync-bake-setting.audio-level-limit",
+            "cubism.editor-model.motion-sync-bake-setting.mic-input",
+            "cubism.editor-model.motion-sync-bake-setting.audio-level-effect-ratio",
+            "cubism.editor-model.motion-sync-temp-setting-info.class",
+            "cubism.editor-model.motion-sync-temp-setting-info.track-id",
+            "cubism.editor-model.motion-sync-temp-setting-info.setting-id",
+            "cubism.editor-model.motion-sync-temp-setting-info.temporary",
+            "cubism.editor-model.guid.value",
+            "cubism.editor-model.id.value");
+
     /** Required selector aliases for decoding texture atlas, model image, and PSD wrapper domain targets. */
     public static final Set<String> TEXTURE_RESOURCES_DOMAIN_REQUIRED_ALIASES = Set.of(
             "cubism.editor-model.texture-atlas.class",
@@ -1004,7 +1109,6 @@ public final class EditorHistorySemanticSelectorContract {
             "cubism.editor-model.model-image.guid",
             "cubism.editor-model.model-image.name",
             "cubism.editor-model.guid.value");
-
     /** Admission union: every decoder subset this capability can project. */
     public static final Set<String> REQUIRED_ALIASES = unionAll(
             GROUP_REQUIRED_ALIASES,
