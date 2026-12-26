@@ -221,7 +221,7 @@ val checkReviewedReleases by
                     "core/event-processor/src/main/**/*.java",
                     "buildSrc/src/main/**/*.java",
                     "packaging/java-installer/listener-src/**/*.java",
-                    "plugins/*/src/main/**/*.java",
+                    "plugins/**/src/main/**/*.java",
                     "plugins/mcp/src/main/resources/META-INF/turboism/mcp-sdk-coverage.json",
                     "runtime/src/main/resources/dev/turboism/adapter/cubism/target-classes/*.json",
                     "testing/integration-tests/src/test/java/dev/turboism/tests/plugin/Windows*.java",
