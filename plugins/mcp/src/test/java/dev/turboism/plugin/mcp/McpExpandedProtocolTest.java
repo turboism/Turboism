@@ -522,6 +522,24 @@ final class McpExpandedProtocolTest {
                 Map.of("ok", false, "error", Map.of("code", "UNAVAILABLE", "message", "unavailable")));
         final Map<String, Object> internalToolUnavailableError = rpcError(internalToolUnavailable, 5);
         assertEquals(-32003L, ((Number) internalToolUnavailableError.get("code")).longValue());
+
+        final McpProtocol staleException = protocolWithResourceFailure(new McpExpectedState.ValidationException(
+                "STALE_STATE",
+                "Expected state generation/revision no longer matches. " + McpListQuery.STALE_RECOVERY_HINT));
+        final Map<String, Object> staleExceptionError = rpcError(staleException, 6);
+        assertEquals(-32005L, ((Number) staleExceptionError.get("code")).longValue());
+        assertEquals("Resource state stale", staleExceptionError.get("message"));
+        assertEquals("STALE_STATE", object(staleExceptionError.get("data")).get("code"));
+        assertTrue(object(staleExceptionError.get("data"))
+                .get("recovery")
+                .toString()
+                .contains("page 1"));
+
+        final McpProtocol internalToolStale = protocolWithResourceOutput(
+                Map.of("ok", false, "error", Map.of("code", "STALE_STATE", "message", "stale snapshot")));
+        final Map<String, Object> internalToolStaleError = rpcError(internalToolStale, 7);
+        assertEquals(-32005L, ((Number) internalToolStaleError.get("code")).longValue());
+        assertEquals("STALE_STATE", object(internalToolStaleError.get("data")).get("code"));
     }
 
     private static McpProtocol protocolWithResourceFailure(final RuntimeException failure) {
