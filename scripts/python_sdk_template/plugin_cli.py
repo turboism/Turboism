@@ -156,6 +156,7 @@ _FALLBACK_PERMISSION_IDS = frozenset(
     }
 )
 
+
 def _load_fallback_reviewed_cubism_versions() -> tuple[str, ...]:
     try:
         candidate = (
@@ -1813,16 +1814,12 @@ def init_project(
             f"Invalid category: {category!r} (expected one of {sorted(OFFICIAL_CATEGORIES)})"
         )
     if full_feature_versions is not None and not requires_cubism and cubism_versions is None:
-        raise ValueError(
-            "--full-feature-versions requires --requires-cubism or --cubism-versions"
-        )
+        raise ValueError("--full-feature-versions requires --requires-cubism or --cubism-versions")
 
     sidecar_bytes: bytes | None = None
     if requires_cubism or cubism_versions is not None:
         supported_versions = (
-            list(cubism_versions)
-            if cubism_versions is not None
-            else list(REVIEWED_CUBISM_VERSIONS)
+            list(cubism_versions) if cubism_versions is not None else list(REVIEWED_CUBISM_VERSIONS)
         )
         sidecar_payload: dict[str, Any] = {
             "format": CUBISM_SIDECAR_FORMAT,

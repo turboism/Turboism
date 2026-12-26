@@ -3247,7 +3247,9 @@ class PluginCliAndWheelTests(unittest.TestCase):
                 sidecar_doc = json.loads(sidecar_path.read_text(encoding="utf-8"))
                 self.assertEqual(sidecar_doc["format"], "turboism.plugin-cubism-versions/v1")
                 self.assertEqual(sidecar_doc["plugin"], "com.example.cubism-py")
-                self.assertEqual(sidecar_doc["supportedVersions"], list(cli.REVIEWED_CUBISM_VERSIONS))
+                self.assertEqual(
+                    sidecar_doc["supportedVersions"], list(cli.REVIEWED_CUBISM_VERSIONS)
+                )
                 self.assertEqual(cli.validate_directory(cubism_dir), [])
 
                 # Package deterministically includes cubism-versions.json and passes post-build check
