@@ -30,7 +30,7 @@ record HostCapabilityBundle(
     static HostCapabilityBundle create(
             final RuntimeHostAdapterAccess hostAccess,
             final PluginContextEnvironment env,
-            final CubismEditorApiAvailabilityInterceptor editorApiAvailability) {
+            final SdkBoundaryProxy boundaryProxy) {
         final PluginLocalization localization = env.localization();
         final PluginTaskScheduler taskScheduler = env.taskScheduler();
         final PluginStorage pluginStorage = env.pluginStorage();
@@ -41,10 +41,10 @@ record HostCapabilityBundle(
         final RuntimeSettingsService runtimeSettings = env.runtimeSettings();
         final FileChooserHistoryService fileChooserHistory = env.fileChooserHistory() == null
                 ? null
-                : editorApiAvailability.wrapForTesting(env.fileChooserHistory(), FileChooserHistoryService.class);
+                : boundaryProxy.wrap(env.fileChooserHistory(), FileChooserHistoryService.class);
         final ExportSettingsContributionService exportSettings = env.exportSettings() == null
                 ? ExportSettingsContributionService.unavailable()
-                : editorApiAvailability.wrapForTesting(env.exportSettings(), ExportSettingsContributionService.class);
+                : boundaryProxy.wrap(env.exportSettings(), ExportSettingsContributionService.class);
 
         return new HostCapabilityBundle(
                 localization,

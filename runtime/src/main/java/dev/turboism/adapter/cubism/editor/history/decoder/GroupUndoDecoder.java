@@ -12,6 +12,7 @@ import dev.turboism.sdk.cubism.history.HistoryTarget;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 
 /** Bounded decoder for the exact verified {@code GroupUndo} class. */
 final class GroupUndoDecoder implements NativeHistoryDecoder {
@@ -75,9 +76,9 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
         final boolean full = !truncated
                 && !children.isEmpty()
                 && children.stream().allMatch(child -> child.detailLevel() == HistoryAction.DetailLevel.FULL);
-        final int observedChildCount = !truncated && noChangeCount > 0
-                ? children.size()
-                : Math.max(count, Math.max(nativeChildren.size(), children.size()));
+        final int nativeGroupCount = Math.max(count, nativeChildren.size());
+        final int observedChildCount =
+                !truncated && noChangeCount > 0 ? children.size() : Math.max(nativeGroupCount, children.size());
         final Optional<HistoryGroup> group =
                 Optional.of(new HistoryGroup(Optional.empty(), observedChildCount, children, truncated));
         // A group whose every child proves the same change on the same object is one operator
@@ -87,7 +88,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
             final Optional<HistoryEntryDetail> hoisted =
                     hoistUniformSubject(children, context.boundedLabel(label), group);
             if (hoisted.isPresent()) {
-                return NativeHistoryDecodeResult.decoded(hoisted.orElseThrow());
+                return NativeHistoryDecodeResult.decoded(hoisted.orElseThrow(), OptionalInt.of(nativeGroupCount));
             }
         }
         final HistoryEntryDetail detail = new HistoryEntryDetail(
@@ -100,7 +101,7 @@ final class GroupUndoDecoder implements NativeHistoryDecoder {
                 full
                         ? Optional.empty()
                         : Optional.of(truncated ? "history.detail.group-truncated" : "history.detail.group-partial"));
-        return NativeHistoryDecodeResult.decoded(detail);
+        return NativeHistoryDecodeResult.decoded(detail, OptionalInt.of(nativeGroupCount));
     }
 
     /**
