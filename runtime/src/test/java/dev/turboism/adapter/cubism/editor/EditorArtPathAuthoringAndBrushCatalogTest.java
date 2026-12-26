@@ -104,7 +104,7 @@ final class EditorArtPathAuthoringAndBrushCatalogTest {
         final FakeArtPathSource source = new FakeArtPathSource();
         final VerifiedMemberResolver resolver = authoringResolver(true, true);
         final AtomicInteger writeCalls = new AtomicInteger();
-        final EditorArtPathKeyformAccess.Writer writer = (form, prop, label, mutation, applied, comp, restored) -> {
+        final EditorKeyformWriter writer = (form, prop, label, mutation, applied, comp, restored) -> {
             writeCalls.incrementAndGet();
             mutation.run();
             assertTrue(applied.getAsBoolean(), "expected applied check to hold");
@@ -274,7 +274,7 @@ final class EditorArtPathAuthoringAndBrushCatalogTest {
         final FakeArtPathSource source = new FakeArtPathSource();
         final VerifiedMemberResolver resolver = authoringResolverWithColors();
         final AtomicInteger writeCalls = new AtomicInteger();
-        final EditorArtPathKeyformAccess.Writer writer = (form, prop, label, mutation, applied, comp, restored) -> {
+        final EditorKeyformWriter writer = (form, prop, label, mutation, applied, comp, restored) -> {
             writeCalls.incrementAndGet();
             mutation.run();
             assertTrue(applied.getAsBoolean(), "expected applied check to hold");

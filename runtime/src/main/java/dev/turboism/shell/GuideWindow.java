@@ -3,20 +3,29 @@ package dev.turboism.shell;
 import dev.turboism.internal.TurboismEndpoints;
 import dev.turboism.internal.core.CorePluginManagement;
 import dev.turboism.pluginmanagement.PluginCategoryRegistry;
+import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.ui.window.TurboismCardPageView;
+import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.Component;
+import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
+import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.Executor;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -26,7 +35,9 @@ import javax.swing.JCheckBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
 import javax.swing.ScrollPaneConstants;
+import javax.swing.Scrollable;
 
 /**
  * The one-time product guide: a frameless card with three pages built on {@link FramelessCardWindow},
@@ -45,7 +56,8 @@ final class GuideWindow {
 
     private static final String PLUGIN_CATEGORY_PREFIX = "plugin.category.";
     private static final String PLUGINS_EMPTY_KEY = "guide.plugins.empty";
-    private static final String PLUGINS_TOGGLE_FAILED_KEY = "guide.plugins.toggle-failed";
+    private static final String GUIDE_PLUGIN_OP_THREAD_NAME = "turboism-guide-plugin-op";
+    private static final int DESCRIPTION_FALLBACK_WIDTH = CARD_WIDTH - 96;
     private static final List<String> CATEGORY_DISPLAY_ORDER = List.of(
             "modeling",
             "workflow",
@@ -56,12 +68,6 @@ final class GuideWindow {
             "system",
             "development",
             PluginCategoryRegistry.FALLBACK);
-    private static final Color CATEGORY_HEADING_COLOR = new Color(0x1F2937);
-    private static final Color DESCRIPTION_COLOR = new Color(0x5A6577);
-    private static final Color NOTICE_BG = new Color(0xFFF7E6);
-    private static final Color NOTICE_BORDER = new Color(0xE6B800);
-    private static final Color NOTICE_FG = new Color(0x664D03);
-    private static final Color ERROR_FG = new Color(0xB42318);
 
     /** Static page model: localized text keys plus fixed first-party links, never feed data. */
     private static final List<Page> PAGES = List.of(
@@ -89,10 +95,17 @@ final class GuideWindow {
                             new Link("guide.link.issues", ISSUES_URL),
                             new Link("guide.link.docs", DOCUMENTATION_URL))));
 
+    private final PluginLocalization i18n;
+    private final CorePluginManagement plugins;
+    private final Executor pluginOperationExecutor;
+    private final ExecutorService ownedPluginExecutor;
+    private final BooleanSupplier hostClosed;
+    private final AtomicBoolean disposed = new AtomicBoolean();
     private final FramelessCardWindow window;
+    private InteractivePluginsController pluginsController;
 
     GuideWindow(final PluginLocalization i18n, final Runnable onDismissed) {
-        this(i18n, null, null, onDismissed);
+        this(i18n, null, null, null, () -> false, onDismissed);
     }
 
     GuideWindow(
@@ -100,15 +113,38 @@ final class GuideWindow {
             final CorePluginManagement plugins,
             final Runnable importProfileAction,
             final Runnable onDismissed) {
-        Objects.requireNonNull(i18n, "i18n");
+        this(i18n, plugins, importProfileAction, null, () -> false, onDismissed);
+    }
+
+    GuideWindow(
+            final PluginLocalization i18n,
+            final CorePluginManagement plugins,
+            final Runnable importProfileAction,
+            final Executor pluginOperationExecutor,
+            final BooleanSupplier hostClosed,
+            final Runnable onDismissed) {
+        this.i18n = Objects.requireNonNull(i18n, "i18n");
+        this.plugins = plugins;
+        this.hostClosed = hostClosed != null ? hostClosed : () -> false;
         Objects.requireNonNull(onDismissed, "onDismissed");
+        if (pluginOperationExecutor != null) {
+            this.pluginOperationExecutor = pluginOperationExecutor;
+            this.ownedPluginExecutor = null;
+        } else if (plugins != null) {
+            this.ownedPluginExecutor =
+                    RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName(GUIDE_PLUGIN_OP_THREAD_NAME));
+            this.pluginOperationExecutor = this.ownedPluginExecutor;
+        } else {
+            this.pluginOperationExecutor = null;
+            this.ownedPluginExecutor = null;
+        }
         this.window = new FramelessCardWindow(
                 i18n,
                 i18n.text("guide.window.title"),
                 i18n.text("guide.window.close"),
                 linkOpener -> plugins == null && importProfileAction == null
                         ? buildPages(i18n, linkOpener)
-                        : buildPages(i18n, plugins, importProfileAction, linkOpener),
+                        : buildInteractivePages(importProfileAction, linkOpener),
                 onDismissed);
     }
 
@@ -124,7 +160,22 @@ final class GuideWindow {
 
     /** Releases the native window during shell teardown without recording a dismissal. */
     void dispose() {
+        disposed.set(true);
+        if (ownedPluginExecutor != null) {
+            ownedPluginExecutor.shutdownNow();
+        }
         window.dispose();
+    }
+
+    /** Synchronizes plugin checkbox selections from live metadata and shows the restart banner when needed. */
+    void syncPluginStates(final boolean restartRequired) {
+        if (isInactive()) {
+            return;
+        }
+        final InteractivePluginsController controller = pluginsController;
+        if (controller != null) {
+            controller.syncFromPlugins(restartRequired);
+        }
     }
 
     void next() {
@@ -159,6 +210,10 @@ final class GuideWindow {
         return PAGES;
     }
 
+    private boolean isInactive() {
+        return disposed.get() || hostClosed.getAsBoolean();
+    }
+
     static List<TurboismCardPageView> buildPages(final PluginLocalization i18n, final Consumer<String> linkOpener) {
         final List<TurboismCardPageView> views = new ArrayList<>(PAGES.size());
         final int lastPage = PAGES.size() - 1;
@@ -174,13 +229,29 @@ final class GuideWindow {
             final CorePluginManagement plugins,
             final Runnable importProfileAction,
             final Consumer<String> linkOpener) {
+        return buildPages(i18n, plugins, importProfileAction, null, () -> false, linkOpener);
+    }
+
+    static List<TurboismCardPageView> buildPages(
+            final PluginLocalization i18n,
+            final CorePluginManagement plugins,
+            final Runnable importProfileAction,
+            final Executor pluginOperationExecutor,
+            final BooleanSupplier inactive,
+            final Consumer<String> linkOpener) {
         final List<TurboismCardPageView> views = new ArrayList<>(PAGES.size());
         final int lastPage = PAGES.size() - 1;
         final TurboismCardPageView.ClosingSection authorSupport = FramelessCardWindow.authorSupport(i18n);
         for (int index = 0; index < PAGES.size(); index++) {
             final Page page = PAGES.get(index);
             if (index == 1) {
-                views.add(createInteractivePluginsPage(i18n, page, plugins, importProfileAction, linkOpener));
+                final InteractivePluginsController controller = new InteractivePluginsController(
+                        i18n,
+                        plugins,
+                        importProfileAction,
+                        pluginOperationExecutor,
+                        inactive != null ? inactive : () -> false);
+                views.add(controller.createPageView(page, linkOpener));
             } else {
                 views.add(createPage(i18n, page, linkOpener, index == lastPage ? authorSupport : null));
             }
@@ -188,109 +259,262 @@ final class GuideWindow {
         return List.copyOf(views);
     }
 
-    private static TurboismCardPageView createInteractivePluginsPage(
-            final PluginLocalization i18n,
-            final Page page,
-            final CorePluginManagement plugins,
-            final Runnable importProfileAction,
-            final Consumer<String> linkOpener) {
-        final JPanel root = new JPanel();
-        root.setLayout(new BoxLayout(root, BoxLayout.Y_AXIS));
-        root.setOpaque(false);
+    private List<TurboismCardPageView> buildInteractivePages(
+            final Runnable importProfileAction, final Consumer<String> linkOpener) {
+        final List<TurboismCardPageView> views = new ArrayList<>(PAGES.size());
+        final int lastPage = PAGES.size() - 1;
+        final TurboismCardPageView.ClosingSection authorSupport = FramelessCardWindow.authorSupport(i18n);
+        for (int index = 0; index < PAGES.size(); index++) {
+            final Page page = PAGES.get(index);
+            if (index == 1) {
+                final InteractivePluginsController controller = new InteractivePluginsController(
+                        i18n, plugins, importProfileAction, pluginOperationExecutor, this::isInactive);
+                this.pluginsController = controller;
+                views.add(controller.createPageView(page, linkOpener));
+            } else {
+                views.add(createPage(i18n, page, linkOpener, index == lastPage ? authorSupport : null));
+            }
+        }
+        return List.copyOf(views);
+    }
 
-        final JPanel statusBanner = new JPanel(new BorderLayout());
-        statusBanner.setBackground(NOTICE_BG);
-        statusBanner.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(NOTICE_BORDER), BorderFactory.createEmptyBorder(6, 8, 6, 8)));
-        final JLabel statusLabel = new JLabel(wrapBannerHtml(i18n.text(RESTART_NOTICE_KEY)));
-        statusLabel.setForeground(NOTICE_FG);
-        statusLabel.setFont(statusLabel.getFont().deriveFont(Font.BOLD, 12f));
-        statusBanner.add(statusLabel, BorderLayout.CENTER);
-        statusBanner.setAlignmentX(Component.LEFT_ALIGNMENT);
-        statusBanner.setVisible(false);
-        final Component statusSpacer = Box.createVerticalStrut(8);
-        statusSpacer.setVisible(false);
-        root.add(statusBanner);
-        root.add(statusSpacer);
+    private static final class InteractivePluginsController {
+        private final PluginLocalization i18n;
+        private final CorePluginManagement plugins;
+        private final Runnable importProfileAction;
+        private final Executor pluginOperationExecutor;
+        private final BooleanSupplier inactive;
+        private final Map<String, JCheckBox> pluginCheckBoxes = new LinkedHashMap<>();
+        private JPanel root;
+        private JPanel statusBanner;
+        private JLabel statusLabel;
+        private Component statusSpacer;
 
-        if (importProfileAction != null) {
-            final JPanel actionRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
-            actionRow.setOpaque(false);
-            actionRow.setAlignmentX(Component.LEFT_ALIGNMENT);
-            final JButton importButton = new JButton(i18n.text(IMPORT_PROFILE_BUTTON_KEY));
-            importButton.addActionListener(ignored -> importProfileAction.run());
-            actionRow.add(importButton);
-            actionRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, actionRow.getPreferredSize().height + 4));
-            root.add(actionRow);
-            root.add(Box.createVerticalStrut(10));
+        private InteractivePluginsController(
+                final PluginLocalization i18n,
+                final CorePluginManagement plugins,
+                final Runnable importProfileAction,
+                final Executor pluginOperationExecutor,
+                final BooleanSupplier inactive) {
+            this.i18n = i18n;
+            this.plugins = plugins;
+            this.importProfileAction = importProfileAction;
+            this.pluginOperationExecutor = pluginOperationExecutor;
+            this.inactive = inactive;
         }
 
-        final Map<String, List<CorePluginManagement.PluginInfo>> grouped = groupPluginsByCategory(plugins);
-        if (grouped.isEmpty()) {
-            final JLabel empty = new JLabel(i18n.text(PLUGINS_EMPTY_KEY));
-            empty.setForeground(DESCRIPTION_COLOR);
-            empty.setAlignmentX(Component.LEFT_ALIGNMENT);
-            root.add(empty);
-        } else {
-            for (Map.Entry<String, List<CorePluginManagement.PluginInfo>> entry : grouped.entrySet()) {
-                final JLabel categoryLabel = new JLabel(i18n.text(PLUGIN_CATEGORY_PREFIX + entry.getKey()));
-                categoryLabel.setForeground(CATEGORY_HEADING_COLOR);
-                categoryLabel.setFont(categoryLabel.getFont().deriveFont(Font.BOLD, 13f));
-                categoryLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
-                categoryLabel.setBorder(BorderFactory.createEmptyBorder(6, 0, 4, 0));
-                root.add(categoryLabel);
+        private TurboismCardPageView createPageView(final Page page, final Consumer<String> linkOpener) {
+            root = new JPanel();
+            root.setLayout(new BoxLayout(root, BoxLayout.Y_AXIS));
+            root.setOpaque(false);
 
-                for (CorePluginManagement.PluginInfo plugin : entry.getValue()) {
-                    final boolean initialEnabled = !"DISABLED".equalsIgnoreCase(plugin.desiredState());
-                    final JCheckBox checkBox = new JCheckBox(plugin.name(), initialEnabled);
-                    checkBox.setOpaque(false);
-                    checkBox.setAlignmentX(Component.LEFT_ALIGNMENT);
-                    checkBox.setActionCommand(plugin.id());
-                    checkBox.addActionListener(ignored -> {
-                        final boolean desired = checkBox.isSelected();
-                        final CorePluginManagement.OperationResult result = plugins.setEnabled(plugin.id(), desired);
-                        if (result.accepted()) {
-                            statusLabel.setForeground(NOTICE_FG);
-                            statusLabel.setText(wrapBannerHtml(i18n.text(RESTART_NOTICE_KEY)));
-                            statusBanner.setMaximumSize(
-                                    new Dimension(Integer.MAX_VALUE, statusBanner.getPreferredSize().height + 2));
-                            statusBanner.setVisible(true);
-                            statusSpacer.setVisible(true);
-                        } else {
-                            checkBox.setSelected(!desired);
-                            statusLabel.setForeground(ERROR_FG);
-                            final String detail = result.message().isBlank()
-                                    ? i18n.text(PLUGINS_TOGGLE_FAILED_KEY)
-                                    : result.message();
-                            statusLabel.setText(wrapBannerHtml(detail));
-                            statusBanner.setMaximumSize(
-                                    new Dimension(Integer.MAX_VALUE, statusBanner.getPreferredSize().height + 2));
-                            statusBanner.setVisible(true);
-                            statusSpacer.setVisible(true);
+            final ShellThemeTokens.BadgeColors noticeColors = ShellThemeTokens.hotReloadRestartBadge();
+            statusBanner = new JPanel(new BorderLayout());
+            statusBanner.setBackground(noticeColors.background());
+            statusBanner.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(noticeColors.border()),
+                    BorderFactory.createEmptyBorder(6, 8, 6, 8)));
+            statusLabel = new JLabel(wrapBannerHtml(i18n.text(RESTART_NOTICE_KEY)));
+            statusLabel.setForeground(noticeColors.foreground());
+            statusLabel.setFont(statusLabel.getFont().deriveFont(Font.BOLD, 12f));
+            statusBanner.add(statusLabel, BorderLayout.CENTER);
+            statusBanner.setAlignmentX(Component.LEFT_ALIGNMENT);
+            statusBanner.setVisible(false);
+            statusSpacer = Box.createVerticalStrut(8);
+            statusSpacer.setVisible(false);
+            root.add(statusBanner);
+            root.add(statusSpacer);
+
+            if (importProfileAction != null) {
+                final JPanel actionRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 0, 0));
+                actionRow.setOpaque(false);
+                actionRow.setAlignmentX(Component.LEFT_ALIGNMENT);
+                final JButton importButton = new JButton(i18n.text(IMPORT_PROFILE_BUTTON_KEY));
+                importButton.addActionListener(ignored -> importProfileAction.run());
+                actionRow.add(importButton);
+                actionRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, actionRow.getPreferredSize().height + 4));
+                root.add(actionRow);
+                root.add(Box.createVerticalStrut(10));
+            }
+
+            final Map<String, List<CorePluginManagement.PluginInfo>> grouped = groupPluginsByCategory(plugins);
+            if (grouped.isEmpty()) {
+                final JLabel empty = new JLabel(i18n.text(PLUGINS_EMPTY_KEY));
+                empty.setForeground(ShellThemeTokens.mutedForeground());
+                empty.setAlignmentX(Component.LEFT_ALIGNMENT);
+                root.add(empty);
+            } else {
+                for (Map.Entry<String, List<CorePluginManagement.PluginInfo>> entry : grouped.entrySet()) {
+                    final JLabel categoryLabel = new JLabel(i18n.text(PLUGIN_CATEGORY_PREFIX + entry.getKey()));
+                    categoryLabel.setForeground(TurboismThemeTokens.textPrimary());
+                    categoryLabel.setFont(categoryLabel.getFont().deriveFont(Font.BOLD, 13f));
+                    categoryLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+                    categoryLabel.setBorder(BorderFactory.createEmptyBorder(6, 0, 4, 0));
+                    root.add(categoryLabel);
+
+                    for (CorePluginManagement.PluginInfo plugin : entry.getValue()) {
+                        final boolean initialEnabled = !"DISABLED".equalsIgnoreCase(plugin.desiredState());
+                        final JCheckBox checkBox = new JCheckBox(plugin.name(), initialEnabled);
+                        checkBox.setOpaque(false);
+                        checkBox.setAlignmentX(Component.LEFT_ALIGNMENT);
+                        checkBox.setActionCommand(plugin.id());
+                        checkBox.addActionListener(ignored -> togglePluginAsync(plugin.id(), checkBox));
+                        pluginCheckBoxes.put(plugin.id(), checkBox);
+                        root.add(checkBox);
+                        if (!plugin.description().isBlank()) {
+                            root.add(createWrappingDescription(plugin.description(), checkBox.getFont()));
                         }
-                        root.revalidate();
-                        root.repaint();
-                    });
-                    root.add(checkBox);
-                    if (!plugin.description().isBlank()) {
-                        final JLabel desc = new JLabel(plugin.description());
-                        desc.setForeground(DESCRIPTION_COLOR);
-                        desc.setFont(desc.getFont().deriveFont(11.5f));
-                        desc.setBorder(BorderFactory.createEmptyBorder(0, 24, 4, 0));
-                        desc.setAlignmentX(Component.LEFT_ALIGNMENT);
-                        root.add(desc);
                     }
+                }
+            }
+
+            statusBanner.setMaximumSize(new Dimension(Integer.MAX_VALUE, statusBanner.getPreferredSize().height + 2));
+
+            final List<TurboismCardPageView.Link> links = page.links().stream()
+                    .map(link -> new TurboismCardPageView.Link(i18n.text(link.labelKey()), link.url()))
+                    .toList();
+            return createInteractiveCardPage(
+                    i18n.text(page.titleKey()), i18n.text(page.introKey()), root, links, linkOpener);
+        }
+
+        private void togglePluginAsync(final String pluginId, final JCheckBox checkBox) {
+            if (inactive.getAsBoolean() || plugins == null) {
+                return;
+            }
+            final boolean desired = checkBox.isSelected();
+            checkBox.setEnabled(false);
+            final Runnable workerTask = () -> {
+                if (inactive.getAsBoolean()) {
+                    return;
+                }
+                CorePluginManagement.OperationResult result;
+                try {
+                    result = plugins.setEnabled(pluginId, desired);
+                } catch (RuntimeException failure) {
+                    result = CorePluginManagement.OperationResult.rejected(
+                            "PLUGIN_OPERATION_FAILED", failure.getMessage() == null ? "" : failure.getMessage());
+                }
+                final CorePluginManagement.OperationResult finalResult = result;
+                CoreDialogs.onEdt(() -> completeToggleOnEdt(checkBox, desired, finalResult));
+            };
+            if (pluginOperationExecutor == null) {
+                completeToggleOnEdt(
+                        checkBox,
+                        desired,
+                        CorePluginManagement.OperationResult.rejected("PLUGIN_OPERATION_FAILED", ""));
+                return;
+            }
+            try {
+                pluginOperationExecutor.execute(workerTask);
+            } catch (RejectedExecutionException rejected) {
+                if (!inactive.getAsBoolean()) {
+                    checkBox.setEnabled(true);
+                    checkBox.setSelected(!desired);
                 }
             }
         }
 
-        statusBanner.setMaximumSize(new Dimension(Integer.MAX_VALUE, statusBanner.getPreferredSize().height + 2));
+        private void completeToggleOnEdt(
+                final JCheckBox checkBox, final boolean desired, final CorePluginManagement.OperationResult result) {
+            if (inactive.getAsBoolean()) {
+                return;
+            }
+            checkBox.setEnabled(true);
+            if (result != null && result.accepted()) {
+                showNoticeBanner(ShellResultLocalizer.formatAccepted(i18n, result));
+            } else {
+                checkBox.setSelected(!desired);
+                showErrorBanner(ShellResultLocalizer.formatRejected(i18n, result));
+            }
+            root.revalidate();
+            root.repaint();
+        }
 
-        final List<TurboismCardPageView.Link> links = page.links().stream()
-                .map(link -> new TurboismCardPageView.Link(i18n.text(link.labelKey()), link.url()))
-                .toList();
-        return createInteractiveCardPage(
-                i18n.text(page.titleKey()), i18n.text(page.introKey()), root, links, linkOpener);
+        private void syncFromPlugins(final boolean restartRequired) {
+            if (inactive.getAsBoolean() || plugins == null || root == null) {
+                return;
+            }
+            final Map<String, Boolean> desiredStates = new HashMap<>();
+            for (CorePluginManagement.PluginInfo info : plugins.plugins()) {
+                desiredStates.put(info.id(), !"DISABLED".equalsIgnoreCase(info.desiredState()));
+            }
+            for (Map.Entry<String, JCheckBox> entry : pluginCheckBoxes.entrySet()) {
+                final Boolean enabled = desiredStates.get(entry.getKey());
+                if (enabled != null) {
+                    entry.getValue().setSelected(enabled);
+                }
+            }
+            if (restartRequired) {
+                showNoticeBanner(i18n.text(RESTART_NOTICE_KEY));
+            }
+            root.revalidate();
+            root.repaint();
+        }
+
+        private void showNoticeBanner(final String message) {
+            final ShellThemeTokens.BadgeColors noticeColors = ShellThemeTokens.hotReloadRestartBadge();
+            statusBanner.setBackground(noticeColors.background());
+            statusBanner.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(noticeColors.border()),
+                    BorderFactory.createEmptyBorder(6, 8, 6, 8)));
+            statusLabel.setForeground(noticeColors.foreground());
+            statusLabel.setText(wrapBannerHtml(message));
+            statusBanner.setMaximumSize(new Dimension(Integer.MAX_VALUE, statusBanner.getPreferredSize().height + 2));
+            statusBanner.setVisible(true);
+            statusSpacer.setVisible(true);
+        }
+
+        private void showErrorBanner(final String message) {
+            final TurboismThemeTokens.BannerColors errorColors = TurboismThemeTokens.errorBanner();
+            statusBanner.setBackground(errorColors.background());
+            statusBanner.setBorder(BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(errorColors.border()), BorderFactory.createEmptyBorder(6, 8, 6, 8)));
+            statusLabel.setForeground(ShellThemeTokens.errorForeground());
+            statusLabel.setText(wrapBannerHtml(message));
+            statusBanner.setMaximumSize(new Dimension(Integer.MAX_VALUE, statusBanner.getPreferredSize().height + 2));
+            statusBanner.setVisible(true);
+            statusSpacer.setVisible(true);
+        }
+    }
+
+    private static JTextArea createWrappingDescription(final String description, final Font baseFont) {
+        final JTextArea desc = new JTextArea(description) {
+            @Override
+            public Dimension getPreferredSize() {
+                final int targetWidth = resolveWrapWidth(this);
+                if (targetWidth > 0 && getWidth() == 0) {
+                    setSize(new Dimension(targetWidth, Short.MAX_VALUE));
+                }
+                final Dimension preferred = super.getPreferredSize();
+                return targetWidth > 0 ? new Dimension(targetWidth, preferred.height) : preferred;
+            }
+
+            @Override
+            public Dimension getMaximumSize() {
+                return new Dimension(Integer.MAX_VALUE, getPreferredSize().height);
+            }
+        };
+        desc.setEditable(false);
+        desc.setFocusable(false);
+        desc.setOpaque(false);
+        desc.setLineWrap(true);
+        desc.setWrapStyleWord(true);
+        desc.setForeground(ShellThemeTokens.mutedForeground());
+        desc.setFont(baseFont.deriveFont(11.5f));
+        desc.setBorder(BorderFactory.createEmptyBorder(0, 24, 4, 0));
+        desc.setAlignmentX(Component.LEFT_ALIGNMENT);
+        return desc;
+    }
+
+    private static int resolveWrapWidth(final Component component) {
+        Container parent = component.getParent();
+        while (parent != null) {
+            if (parent.getWidth() > 0) {
+                return parent.getWidth();
+            }
+            parent = parent.getParent();
+        }
+        return DESCRIPTION_FALLBACK_WIDTH;
     }
 
     /**
@@ -315,7 +539,7 @@ final class GuideWindow {
                 }
             }
         }
-        final JPanel bodyContainer = new JPanel(new BorderLayout());
+        final JPanel bodyContainer = new ViewportWidthTrackingPanel();
         bodyContainer.setOpaque(false);
         bodyContainer.add(interactiveContent, BorderLayout.NORTH);
 
@@ -329,6 +553,39 @@ final class GuideWindow {
         pageView.add(scroll, BorderLayout.CENTER);
         pageView.revalidate();
         return pageView;
+    }
+
+    /** Panel that tracks the enclosing {@link JScrollPane} viewport width so wrapped text never clips horizontally. */
+    private static final class ViewportWidthTrackingPanel extends JPanel implements Scrollable {
+        private ViewportWidthTrackingPanel() {
+            super(new BorderLayout());
+        }
+
+        @Override
+        public Dimension getPreferredScrollableViewportSize() {
+            return getPreferredSize();
+        }
+
+        @Override
+        public int getScrollableUnitIncrement(final Rectangle visibleRect, final int orientation, final int direction) {
+            return 24;
+        }
+
+        @Override
+        public int getScrollableBlockIncrement(
+                final Rectangle visibleRect, final int orientation, final int direction) {
+            return Math.max(24, visibleRect.height);
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportWidth() {
+            return true;
+        }
+
+        @Override
+        public boolean getScrollableTracksViewportHeight() {
+            return false;
+        }
     }
 
     private static String wrapBannerHtml(final String raw) {

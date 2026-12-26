@@ -10,17 +10,8 @@ import java.awt.event.MouseEvent;
 /** Keeps the rendered handles and their input targets in the same camera space. */
 final class NativeMeshMirrorAxisGesture {
 
-    private static final String CAMERA = "getCameraManager";
-
-    private static final String SCENE_GRAPH = "getSceneGraph";
-    private static final String EDIT_MODE = "getCurrentEditMode";
-    private static final String SAFE_PLANE = "isSafeEditOnPlaneXY";
-    private static final String TO_COMPONENT = "documentToComponent";
-    private static final String TO_DOCUMENT = "componentToDocument";
     private static final String MOUSE_EVENT = hostSymbol("mouseEvent");
     private static final String COMPONENT_POINT = hostSymbol("componentPoint");
-    private static final String X = "getX";
-    private static final String Y = "getY";
     private static final String AXIS_POSITION_INPUT = "getAxisSlidable";
     private static final String SET_VALUE = "setValue";
     private static final String GET_VALUE = "getValue";
@@ -84,8 +75,8 @@ final class NativeMeshMirrorAxisGesture {
             return;
         }
         try {
-            final Object camera = invoke(view, CAMERA);
-            if (!Boolean.TRUE.equals(invoke(camera, SAFE_PLANE))) {
+            final Object camera = viewCameraManager(view);
+            if (!cameraIsSafeEditOnPlaneXY(camera)) {
                 clearWidgets();
                 guide = null;
                 return;
@@ -102,7 +93,7 @@ final class NativeMeshMirrorAxisGesture {
                             MirrorAxisColors.MUTED_AXIS_GREEN,
                             MirrorAxisColors.MUTED_AXIS_BLUE)
                     : color;
-            final Object graph = invoke(view, SCENE_GRAPH);
+            final Object graph = viewSceneGraph(view);
             if (!centerHandle.draw(graph, move.x(), move.y(), locked)) {
                 drawMarker(view, camera, drawer, handleColor, new Point[] {
                     new Point(move.x() - MOVE_RADIUS, move.y()),
@@ -128,7 +119,7 @@ final class NativeMeshMirrorAxisGesture {
                         : color;
                 drawFallbackLockButton(view, camera, drawer, lockColor, lock, locked);
             }
-            guide = new Guide(view, invoke(view, EDIT_MODE), center, line.direction());
+            guide = new Guide(view, viewCurrentEditMode(view), center, line.direction());
         } catch (ReflectiveOperationException | RuntimeException ignored) {
             clearWidgets();
             guide = null;
@@ -179,14 +170,14 @@ final class NativeMeshMirrorAxisGesture {
                             || mouse.isControlDown()
                             || mouse.isShiftDown()
                             || mouse.isMetaDown())) return false;
-            if (invoke(view, EDIT_MODE) != visible.editMode()) return consume;
+            if (viewCurrentEditMode(view) != visible.editMode()) return consume;
             final Object mirror = NativeMeshMirrorCounterpartOps.hostMirror(view);
             if (mirror == null || !Boolean.TRUE.equals(invoke(mirror, MIRROR_METHOD, visible.editMode())))
                 return consume;
-            final Object camera = invoke(view, CAMERA);
-            if (!Boolean.TRUE.equals(invoke(camera, SAFE_PLANE))) return consume;
+            final Object camera = viewCameraManager(view);
+            if (!cameraIsSafeEditOnPlaneXY(camera)) return consume;
             final Object componentPoint = invoke(event, COMPONENT_POINT);
-            final Point document = read(invoke(camera, TO_DOCUMENT, componentPoint));
+            final Point document = read(cameraComponentToDocument(camera, componentPoint));
             if (pressed) {
                 final Handles handles = projectHandles(view, camera, visible.center(), visible.direction());
                 final Point screen = read(componentPoint);
@@ -258,10 +249,10 @@ final class NativeMeshMirrorAxisGesture {
     private static Handles projectHandles(
             final Object view, final Object camera, final Point center, final Point direction)
             throws ReflectiveOperationException {
-        final Point move = read(invoke(camera, TO_COMPONENT, vector(view, center)));
+        final Point move = read(cameraDocumentToComponent(camera, vector(view, center)));
         final Point probe =
                 new Point(center.x() + direction.x() * PROJECTION_PROBE, center.y() + direction.y() * PROJECTION_PROBE);
-        final Point end = read(invoke(camera, TO_COMPONENT, vector(view, probe)));
+        final Point end = read(cameraDocumentToComponent(camera, vector(view, probe)));
         final float dx = end.x() - move.x();
         final float dy = end.y() - move.y();
         final double length = Math.hypot(dx, dy);
@@ -330,21 +321,15 @@ final class NativeMeshMirrorAxisGesture {
         final Object[] points = new Object[vertices.length];
         for (int index = 0; index < vertices.length; index++) {
             final Point vertex = vertices[index];
-            points[index] = invoke(
-                    camera,
-                    TO_DOCUMENT,
-                    point(view.getClass().getClassLoader(), Math.round(vertex.x()), Math.round(vertex.y())));
+            points[index] = cameraComponentToDocument(
+                    camera, point(view.getClass().getClassLoader(), Math.round(vertex.x()), Math.round(vertex.y())));
         }
         final int segmentCount = closed ? points.length : points.length - 1;
         for (int index = 0; index < segmentCount; index++) {
-            invoke(
-                    drawer,
-                    MIRROR_METHOD,
-                    points[index],
-                    points[(index + 1) % points.length],
-                    color,
-                    MARKER_WIDTH,
-                    MARKER_DEPTH);
+            if (!drawAxesLine(
+                    drawer, points[index], points[(index + 1) % points.length], color, MARKER_WIDTH, MARKER_DEPTH)) {
+                throw new NoSuchMethodException(MIRROR_METHOD);
+            }
         }
     }
 
@@ -353,7 +338,7 @@ final class NativeMeshMirrorAxisGesture {
     }
 
     private static Point read(final Object point) throws ReflectiveOperationException {
-        return new Point(coordinate(point, X), coordinate(point, Y));
+        return new Point(vectorX(point), vectorY(point));
     }
 
     private record Guide(Object view, Object editMode, Point center, Point direction) {}

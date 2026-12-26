@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor.history.decoder;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistorySemanticSelectorContract;
 import dev.turboism.runtime.json.RuntimeJson;
 import dev.turboism.sdk.cubism.event.CubismOperation;
@@ -16,8 +17,8 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Immutable JSON-driven catalog of Cubism 5 and Animation history targets, properties, undo
- * entry aliases, and semantic operation mappings.
+ * Immutable JSON-driven catalog of Cubism 5 and Animation history targets, properties,
+ * and semantic operation mappings.
  *
  * <p>Loaded once from {@code /dev/turboism/adapter/cubism/editor-history-domains.json}. Fails
  * closed to an empty catalog if the resource cannot be parsed so runtime history decoding never
@@ -29,18 +30,19 @@ public final class NativeHistoryDomainCatalog {
     private static final NativeHistoryDomainCatalog INSTANCE = load();
 
     private final List<TargetRule> targets;
+    private final List<ListTargetRule> listTargets;
     private final Map<String, TargetRule> targetsByType;
     private final List<PropertyRule> properties;
     private final Map<PropertyKey, CubismOperation> operations;
     private final Map<String, String> propertyAliases;
-    private final Map<String, Map<String, String>> undoEntries;
 
     private NativeHistoryDomainCatalog(
             final List<TargetRule> targets,
+            final List<ListTargetRule> listTargets,
             final List<PropertyRule> properties,
-            final Map<String, String> propertyAliases,
-            final Map<String, Map<String, String>> undoEntries) {
+            final Map<String, String> propertyAliases) {
         this.targets = List.copyOf(targets);
+        this.listTargets = List.copyOf(listTargets);
         final Map<String, TargetRule> byType = new HashMap<>();
         for (final TargetRule rule : targets) {
             byType.putIfAbsent(rule.targetType(), rule);
@@ -53,7 +55,6 @@ public final class NativeHistoryDomainCatalog {
         }
         this.operations = Collections.unmodifiableMap(ops);
         this.propertyAliases = Map.copyOf(propertyAliases);
-        this.undoEntries = Map.copyOf(undoEntries);
     }
 
     /**
@@ -68,6 +69,11 @@ public final class NativeHistoryDomainCatalog {
     /** Returns all JSON-configured domain target rules. */
     List<TargetRule> targets() {
         return targets;
+    }
+
+    /** Returns all JSON-configured domain list-element target rules. */
+    List<ListTargetRule> listTargets() {
+        return listTargets;
     }
 
     /** Looks up the default property name for a projected domain target type. */
@@ -97,11 +103,6 @@ public final class NativeHistoryDomainCatalog {
         return propertyAliases;
     }
 
-    /** Returns one named undo-entry alias group from {@code undoEntries}. */
-    Map<String, String> undoEntry(final String key) {
-        return undoEntries.getOrDefault(key, Map.of());
-    }
-
     /** Resolves the required selector alias set for a JSON feature group name. */
     static Set<String> requiredAliasesForFeatureGroup(final String featureGroup) {
         return switch (featureGroup) {
@@ -115,6 +116,20 @@ public final class NativeHistoryDomainCatalog {
                 EditorHistorySemanticSelectorContract.AUTO_YURE_EXTENSION_DOMAIN_REQUIRED_ALIASES;
             case "ROTATE_3D" -> EditorHistorySemanticSelectorContract.ROTATE_3D_DOMAIN_REQUIRED_ALIASES;
             case "ANIMATION" -> EditorHistorySemanticSelectorContract.ANIMATION_DOMAIN_REQUIRED_ALIASES;
+            case "MESH_EDITOR" -> EditorHistorySemanticSelectorContract.MESH_EDITOR_DOMAIN_REQUIRED_ALIASES;
+            case "MODELING_GUIDES" -> EditorHistorySemanticSelectorContract.MODELING_GUIDES_DOMAIN_REQUIRED_ALIASES;
+            case "PARAMETER_CONTROLLER" ->
+                EditorHistorySemanticSelectorContract.PARAMETER_CONTROLLER_DOMAIN_REQUIRED_ALIASES;
+            case "EXTENDED_INTERPOLATION" ->
+                EditorHistorySemanticSelectorContract.EXTENDED_INTERPOLATION_DOMAIN_REQUIRED_ALIASES;
+            case "CANVAS" -> EditorHistorySemanticSelectorContract.CANVAS_DOMAIN_REQUIRED_ALIASES;
+            case "BLEND_SHAPE_CONSTRAINT" ->
+                EditorHistorySemanticSelectorContract.BLEND_SHAPE_CONSTRAINT_DOMAIN_REQUIRED_ALIASES;
+            case "ART_PATH_BINDING" -> EditorHistorySemanticSelectorContract.ART_PATH_BINDING_DOMAIN_REQUIRED_ALIASES;
+            case "MODEL_VIEWER" -> EditorHistorySemanticSelectorContract.MODEL_VIEWER_DOMAIN_REQUIRED_ALIASES;
+            case "MOTION_SYNC_EXTENDED" ->
+                EditorHistorySemanticSelectorContract.MOTION_SYNC_EXTENDED_DOMAIN_REQUIRED_ALIASES;
+            case "TEXTURE_RESOURCES" -> EditorHistorySemanticSelectorContract.TEXTURE_RESOURCES_DOMAIN_REQUIRED_ALIASES;
             default -> Set.of();
         };
     }
@@ -127,13 +142,10 @@ public final class NativeHistoryDomainCatalog {
             final JsonNode root = RuntimeJson.strict().readTree(stream);
             final List<TargetRule> targets = new ArrayList<>();
             for (final JsonNode node : root.path("targets")) {
-                final List<SummaryField> summaryFields = new ArrayList<>();
-                for (final JsonNode fieldNode : node.path("summaryFields")) {
-                    summaryFields.add(new SummaryField(text(fieldNode, "label"), text(fieldNode, "alias")));
-                }
                 targets.add(new TargetRule(
                         text(node, "targetType"),
                         text(node, "classAlias"),
+                        optionalBoolean(node, "matchSubtypes"),
                         text(node, "featureGroup"),
                         IdStrategy.valueOf(text(node, "idStrategy")),
                         optionalText(node, "idAlias"),
@@ -142,7 +154,24 @@ public final class NativeHistoryDomainCatalog {
                         optionalText(node, "ownerAlias"),
                         text(node, "fallbackId"),
                         text(node, "defaultProperty"),
-                        List.copyOf(summaryFields)));
+                        parseSummaryFields(node)));
+            }
+            final List<ListTargetRule> listTargets = new ArrayList<>();
+            for (final JsonNode node : root.path("listTargets")) {
+                listTargets.add(new ListTargetRule(
+                        text(node, "targetType"),
+                        text(node, "classAlias"),
+                        optionalBoolean(node, "matchSubtypes"),
+                        text(node, "featureGroup"),
+                        IdStrategy.valueOf(text(node, "idStrategy")),
+                        optionalText(node, "idAlias"),
+                        optionalText(node, "idValueAlias"),
+                        optionalText(node, "nameAlias"),
+                        optionalText(node, "ownerAlias"),
+                        text(node, "fallbackId"),
+                        text(node, "defaultProperty"),
+                        CubismOperation.valueOf(text(node, "operation")),
+                        parseSummaryFields(node)));
             }
             final List<PropertyRule> properties = new ArrayList<>();
             for (final JsonNode node : root.path("properties")) {
@@ -158,23 +187,23 @@ public final class NativeHistoryDomainCatalog {
                     .forEachRemaining(entry -> propertyAliases.put(
                             entry.getKey().toLowerCase(Locale.ROOT),
                             entry.getValue().asText()));
-            final Map<String, Map<String, String>> undoEntries = new HashMap<>();
-            root.path("undoEntries").fields().forEachRemaining(entry -> {
-                final Map<String, String> fields = new HashMap<>();
-                entry.getValue()
-                        .fields()
-                        .forEachRemaining(
-                                f -> fields.put(f.getKey(), f.getValue().asText()));
-                undoEntries.put(entry.getKey(), Map.copyOf(fields));
-            });
-            return new NativeHistoryDomainCatalog(targets, properties, propertyAliases, undoEntries);
+            return new NativeHistoryDomainCatalog(targets, listTargets, properties, propertyAliases);
         } catch (IOException | RuntimeException ignored) {
             return empty();
         }
     }
 
+    private static List<SummaryField> parseSummaryFields(final JsonNode node) {
+        final List<SummaryField> summaryFields = new ArrayList<>();
+        for (final JsonNode fieldNode : node.path("summaryFields")) {
+            summaryFields.add(new SummaryField(
+                    text(fieldNode, "valueToken"), text(fieldNode, "alias"), optionalText(fieldNode, "valueAlias")));
+        }
+        return List.copyOf(summaryFields);
+    }
+
     private static NativeHistoryDomainCatalog empty() {
-        return new NativeHistoryDomainCatalog(List.of(), List.of(), Map.of(), Map.of());
+        return new NativeHistoryDomainCatalog(List.of(), List.of(), List.of(), Map.of());
     }
 
     private static String text(final JsonNode node, final String field) {
@@ -193,22 +222,35 @@ public final class NativeHistoryDomainCatalog {
         return Optional.of(value.asText());
     }
 
+    private static boolean optionalBoolean(final JsonNode node, final String field) {
+        final JsonNode value = node.path(field);
+        if (value.isMissingNode() || value.isNull()) {
+            return false;
+        }
+        if (!value.isBoolean()) {
+            throw new IllegalArgumentException("Expected boolean field: " + field);
+        }
+        return value.asBoolean();
+    }
+
     /** Strategy for extracting a non-empty subject identifier from a verified domain source object. */
     enum IdStrategy {
         ID_VALUE,
         GUID_VALUE,
+        DELEGATE_GUID_VALUE,
         OWNER_CONTROLLABLE,
         NAME_OR_FALLBACK,
         SINGLETON
     }
 
     /** One JSON-configured read-only field used to summarize a domain snapshot. */
-    record SummaryField(String label, String alias) {}
+    record SummaryField(String valueToken, String alias, Optional<String> valueAlias) {}
 
     /** One JSON-configured target source projection rule. */
     record TargetRule(
             String targetType,
             String classAlias,
+            boolean matchSubtypes,
             String featureGroup,
             IdStrategy idStrategy,
             Optional<String> idAlias,
@@ -217,7 +259,62 @@ public final class NativeHistoryDomainCatalog {
             Optional<String> ownerAlias,
             String fallbackId,
             String defaultProperty,
-            List<SummaryField> summaryFields) {}
+            List<SummaryField> summaryFields) {
+
+        /**
+         * Returns whether {@code candidate} matches this rule's host class selector, using subtype
+         * matching when {@link #matchSubtypes()} is {@code true} and exact class matching otherwise.
+         */
+        boolean matches(final VerifiedMemberResolver resolver, final Object candidate) {
+            if (candidate == null) {
+                return false;
+            }
+            try {
+                return matchSubtypes
+                        ? resolver.isInstance(classAlias, candidate)
+                        : resolver.isExactInstance(classAlias, candidate);
+            } catch (RuntimeException unavailable) {
+                return false;
+            }
+        }
+    }
+
+    /** One JSON-configured {@code ListUndo} domain element projection rule. */
+    record ListTargetRule(
+            String targetType,
+            String classAlias,
+            boolean matchSubtypes,
+            String featureGroup,
+            IdStrategy idStrategy,
+            Optional<String> idAlias,
+            Optional<String> idValueAlias,
+            Optional<String> nameAlias,
+            Optional<String> ownerAlias,
+            String fallbackId,
+            String defaultProperty,
+            CubismOperation operation,
+            List<SummaryField> summaryFields) {
+
+        boolean matches(final VerifiedMemberResolver resolver, final Object candidate) {
+            return asTargetRule().matches(resolver, candidate);
+        }
+
+        TargetRule asTargetRule() {
+            return new TargetRule(
+                    targetType,
+                    classAlias,
+                    matchSubtypes,
+                    featureGroup,
+                    idStrategy,
+                    idAlias,
+                    idValueAlias,
+                    nameAlias,
+                    ownerAlias,
+                    fallbackId,
+                    defaultProperty,
+                    summaryFields);
+        }
+    }
 
     /** One JSON-configured domain property descriptor and operation mapping. */
     record PropertyRule(

@@ -26,7 +26,6 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
-import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
@@ -66,8 +65,13 @@ public final class SdkBoundaryProxy {
 
     private static final String UI_TEARDOWN_OPERATION = "runUiTeardown";
 
-    private static final Map<Class<?>, Set<String>> REQUIRED_CAPABILITIES = requiredCapabilities();
-    private static final Map<Method, Set<String>> METHOD_CAPABILITIES = methodCapabilities();
+    private static final SdkBoundaryCapabilityContract CAPABILITY_CONTRACT =
+            SdkBoundaryCapabilityContract.loadDefault();
+    private static final Map<Class<?>, Set<String>> REQUIRED_CAPABILITIES = CAPABILITY_CONTRACT.requiredCapabilities();
+    private static final Map<Method, Set<String>> METHOD_CAPABILITIES = CAPABILITY_CONTRACT.methodCapabilities();
+    private static final Class<?> TEXTURE_WRITE_OWNER = CAPABILITY_CONTRACT.textureWriteOwner();
+    private static final Set<String> TEXTURE_WRITE_METHODS = CAPABILITY_CONTRACT.textureWriteMethods();
+    private static final String TEXTURE_WRITE_CAPABILITY = CAPABILITY_CONTRACT.textureWriteCapability();
 
     private static final ClassValue<Boolean> SDK_PACKAGE_INTERFACE = new ClassValue<>() {
         @Override
@@ -665,129 +669,12 @@ public final class SdkBoundaryProxy {
                 .asType(MethodType.methodType(Object.class, Object.class, Object[].class));
     }
 
-    @SuppressWarnings(
-            "deprecation") // Retains deprecated PhysicsEditorService capability mapping for plugin compatibility
-    private static Map<Class<?>, Set<String>> requiredCapabilities() {
-        final Map<Class<?>, Set<String>> required = new LinkedHashMap<>();
-        final Set<String> editorRead = Set.of("cubism.editor-model.read");
-        required.put(dev.turboism.sdk.cubism.CubismFacade.class, editorRead);
-        required.put(dev.turboism.sdk.cubism.service.query.SelectionQueryService.class, editorRead);
-        required.put(dev.turboism.sdk.cubism.service.query.ModelHierarchyQueryService.class, editorRead);
-        required.put(dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService.class, editorRead);
-        required.put(dev.turboism.sdk.cubism.model.ModelObjectService.class, editorRead);
-        required.put(dev.turboism.sdk.cubism.model.CubismModel.class, editorRead);
-        required.put(dev.turboism.sdk.cubism.model.ModelTextures.class, Set.of("cubism.editor-model.texture.read"));
-        required.put(
-                dev.turboism.sdk.cubism.physics.PhysicsEditorService.class, Set.of("cubism.editor-model.physics.read"));
-        required.put(
-                dev.turboism.sdk.ui.table.HostTableSurfaceService.class, Set.of("cubism.editor-model.physics.read"));
-        required.put(
-                dev.turboism.sdk.ui.surface.HostPanelSurfaceService.class, Set.of("cubism.editor-model.physics.read"));
-        required.put(
-                dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService.class, Set.of("cubism.clipmask.read"));
-        required.put(dev.turboism.sdk.cubism.command.EditorCommandService.class, Set.of("cubism.editor-ui.top-menu"));
-        required.put(
-                dev.turboism.sdk.cubism.backup.EditorAutoBackupService.class,
-                Set.of("cubism.autobackup.settings", "cubism.autobackup.backup"));
-        required.put(dev.turboism.sdk.cubism.history.CubismHistory.class, Set.of("cubism.editor-history.read"));
-        required.put(
-                dev.turboism.sdk.cubism.transaction.AuthoringTransactionService.class,
-                Set.of("cubism.editor-model.write"));
-        required.put(
-                dev.turboism.sdk.cubism.edit.EditSessionService.class,
-                Set.of("cubism.editor-model.edit.session.edit-begin"));
-        required.put(dev.turboism.sdk.cubism.mirror.WarpMirrorService.class, Set.of("cubism.editor-model.warp-mirror"));
-        return Map.copyOf(required);
-    }
-
-    private static Map<Method, Set<String>> methodCapabilities() {
-        final Map<Method, Set<String>> overrides = new LinkedHashMap<>();
-        final Class<?> commandService = dev.turboism.sdk.cubism.command.EditorCommandService.class;
-        overrides.put(
-                method(commandService, "execute", dev.turboism.sdk.cubism.command.EditorFileCommandRequest.class),
-                Set.of("cubism.editor-ui.file-commands"));
-        overrides.put(method(commandService, "isAvailable"), Set.of());
-        final Class<?> cubismModel = dev.turboism.sdk.cubism.model.CubismModel.class;
-        overrides.put(
-                method(cubismModel, "physicsSettings"),
-                Set.of("cubism.editor-model.read", "cubism.editor-model.physics.read"));
-        overrides.put(
-                method(
-                        cubismModel,
-                        "replacePhysicsSettings",
-                        dev.turboism.sdk.cubism.model.PhysicsSettings.DocumentSpec.class),
-                Set.of("cubism.editor-model.read", "cubism.editor-model.physics.write"));
-        final Class<?> bindingOps = dev.turboism.sdk.cubism.model.ParameterBindingOperations.class;
-        overrides.put(
-                method(bindingOps, "interpolation", dev.turboism.sdk.cubism.model.ParameterBindingTarget.class),
-                Set.of("cubism.editor-model.art-mesh.parameter-interpolation.read"));
-        overrides.put(
-                method(
-                        bindingOps,
-                        "interpolationDiagnostics",
-                        dev.turboism.sdk.cubism.model.ParameterBindingTarget.class),
-                Set.of("cubism.editor-model.art-mesh.parameter-interpolation.read"));
-        overrides.put(
-                method(
-                        bindingOps,
-                        "setInterpolation",
-                        dev.turboism.sdk.cubism.model.ParameterBindingTarget.class,
-                        dev.turboism.sdk.cubism.model.ParameterInterpolation.class),
-                Set.of("cubism.editor-model.art-mesh.parameter-interpolation.write"));
-        final Class<?> morphTargets = dev.turboism.sdk.cubism.model.MorphTargets.class;
-        overrides.put(
-                method(morphTargets, "interpolationDiagnostics", dev.turboism.sdk.cubism.id.ParameterId.class),
-                Set.of("cubism.editor-model.art-mesh.parameter-interpolation.read"));
-        final Class<?> blendShapeOps = dev.turboism.sdk.cubism.model.BlendShapeOperations.class;
-        overrides.put(
-                method(blendShapeOps, "interpolation"),
-                Set.of("cubism.editor-model.art-mesh.parameter-interpolation.read"));
-        overrides.put(
-                method(blendShapeOps, "interpolationDiagnostics"),
-                Set.of("cubism.editor-model.art-mesh.parameter-interpolation.read"));
-        overrides.put(
-                method(blendShapeOps, "setInterpolation", dev.turboism.sdk.cubism.model.ParameterInterpolation.class),
-                Set.of("cubism.editor-model.art-mesh.parameter-interpolation.write"));
-        overrides.put(
-                method(blendShapeOps, "removeInterpolation"),
-                Set.of("cubism.editor-model.art-mesh.parameter-interpolation.write"));
-        overrides.put(
-                method(blendShapeOps, "bakeExtendedInterpolation"),
-                Set.of("cubism.editor-model.art-mesh.parameter-interpolation.write"));
-        final Class<?> bindingBatchOps = dev.turboism.sdk.cubism.model.ParameterBindingBatchOperations.class;
-        overrides.put(
-                method(
-                        bindingBatchOps,
-                        "setInterpolations",
-                        dev.turboism.sdk.cubism.model.ParameterBindingTarget.class,
-                        Map.class),
-                Set.of("cubism.editor-model.art-mesh.parameter-interpolation.write"));
-        return Map.copyOf(overrides);
-    }
-
-    private static Method method(final Class<?> owner, final String name, final Class<?>... parameters) {
-        try {
-            return owner.getMethod(name, parameters);
-        } catch (NoSuchMethodException missing) {
-            throw new IllegalStateException(
-                    "intercepted SDK method is missing: " + owner.getName() + '.' + name, missing);
-        }
+    static String textureWriteCapability() {
+        return TEXTURE_WRITE_CAPABILITY;
     }
 
     private static boolean isTextureWrite(final Method method) {
-        if (method.getDeclaringClass() != dev.turboism.sdk.cubism.model.ModelTextures.class) {
-            return false;
-        }
-        return switch (method.getName()) {
-            case "addModelImageGroup",
-                    "removeModelImage",
-                    "addTextureAtlas",
-                    "removeTextureAtlas",
-                    "resizeTextureAtlas",
-                    "removeRawImage",
-                    "appendTextureAtlasPages" -> true;
-            default -> false;
-        };
+        return method.getDeclaringClass() == TEXTURE_WRITE_OWNER && TEXTURE_WRITE_METHODS.contains(method.getName());
     }
 
     private static boolean declaresAnnotatedMethod(final Class<?> type) {

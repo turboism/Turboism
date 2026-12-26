@@ -32,6 +32,7 @@ class VerifiedSliceResolverFactoryTest {
             Map.entry(SliceRegistry.EDITOR_COMMAND_MODELING, "editor-command-modeling"),
             Map.entry(SliceRegistry.EDITOR_FILE_COMMANDS, "editor-file-commands"),
             Map.entry(SliceRegistry.EDITOR_MODEL, "editor-model"),
+            Map.entry(SliceRegistry.EDITOR_MODEL_TEMPLATE, "editor-model-template"),
             Map.entry(SliceRegistry.EMBEDDED_PANEL, "ui-embedded-panel"),
             Map.entry(SliceRegistry.EXTERNAL_APP_INTEGRATION, "integration-external-app"),
             Map.entry(SliceRegistry.HOST_CONFLICT_POLYGONS, "host-conflict-polygons"),

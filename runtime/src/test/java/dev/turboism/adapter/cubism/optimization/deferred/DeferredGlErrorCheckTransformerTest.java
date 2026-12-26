@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.deferred;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -1044,9 +1045,15 @@ class DeferredGlErrorCheckTransformerTest {
             try (var bridge = new DeferredGlErrorCheckBridge(frameAccessors, deferredAccessors, null)) {
                 bridge.install();
                 final var render3d = frameClass.getMethod("render3d", frameArgType);
-                final var reportsField = DeferredGlErrorCheckBridge.class.getDeclaredField("deferredReports");
+                final var stateField = DeferredGlErrorCheckBridge.class.getDeclaredField("frameState");
+                stateField.setAccessible(true);
+                final var frameState =
+                        (dev.turboism.adapter.cubism.optimization.DeferredGlFrameState) stateField.get(bridge);
+                final var reportsField =
+                        dev.turboism.adapter.cubism.optimization.DeferredGlFrameState.class.getDeclaredField(
+                                "deferredReports");
                 reportsField.setAccessible(true);
-                final var reportsMap = (java.util.Map<?, ?>) reportsField.get(bridge);
+                final var reportsSlot = (ThreadLocal<?>) reportsField.get(frameState);
 
                 // Exceptional exit with an armed GL error consumes the report and attaches it as suppressed.
                 final RuntimeException renderAbort = new IllegalStateException("render aborted");
@@ -1059,7 +1066,8 @@ class DeferredGlErrorCheckTransformerTest {
                 assertTrue(
                         renderAbort.getSuppressed()[0].getMessage().contains("draw-0: glError GL_INVALID_OPERATION"));
                 assertNull(bridge.consumeReport(), "exceptional exit must consume the armed report");
-                assertTrue(reportsMap.isEmpty(), "deferredReports must be empty after exceptional exit");
+                assertNull(reportsSlot.get(), "deferredReports ThreadLocal must be cleared after exceptional exit");
+                reportsSlot.remove();
 
                 // Normal return error throw remains unchanged.
                 frameClass.getField("failureToThrow").set(null, null);
@@ -1068,9 +1076,10 @@ class DeferredGlErrorCheckTransformerTest {
                         assertThrows(InvocationTargetException.class, () -> render3d.invoke(frameInstance, frameArg));
                 assertTrue(normalThrown.getCause().getMessage().contains("draw-0: glError GL_INVALID_OPERATION"));
                 assertEquals(0, normalThrown.getCause().getSuppressed().length);
-                assertTrue(reportsMap.isEmpty(), "deferredReports must be empty after normal error throw");
+                assertNull(reportsSlot.get(), "deferredReports ThreadLocal must be cleared after normal error throw");
+                reportsSlot.remove();
 
-                // Unconsumed report from a terminated thread must not strongly retain the Thread key.
+                // Unconsumed report from a terminated thread must not strongly retain the Thread instance.
                 final var threadRef =
                         new java.util.concurrent.atomic.AtomicReference<java.lang.ref.WeakReference<Thread>>();
                 Thread worker = new Thread(() -> {
@@ -1089,11 +1098,11 @@ class DeferredGlErrorCheckTransformerTest {
                 }
                 assertNull(threadRef.get().get(), "terminated thread must not be strongly retained by deferredReports");
                 assertNull(bridge.consumeReport());
-                assertTrue(reportsMap.isEmpty(), "expired weak thread entry must be cleared");
             }
         } finally {
             if (priorEnabled == null) System.clearProperty(DeferredGlErrorCheckTransformer.ENABLE_PROPERTY);
             else System.setProperty(DeferredGlErrorCheckTransformer.ENABLE_PROPERTY, priorEnabled);
+            DeferredGlErrorCheckTransformer.refreshEnabled();
         }
     }
 
@@ -1217,6 +1226,190 @@ class DeferredGlErrorCheckTransformerTest {
         } finally {
             System.getProperties().remove(UniformLocationHookBridge.BEGIN_PROPERTY);
             System.getProperties().remove(UniformLocationHookBridge.END_PROPERTY);
+        }
+    }
+
+    @Test
+    void standaloneBridgeReusesSnapshotsZeroAllocAndUsesCachedPreferences() throws Exception {
+        final String priorEnabled = System.getProperty(DeferredGlErrorCheckTransformer.ENABLE_PROPERTY);
+        System.setProperty(DeferredGlErrorCheckTransformer.ENABLE_PROPERTY, "true");
+        DeferredGlErrorCheckTransformer.refreshEnabled();
+        try {
+            final Object ctx = new Object();
+            final Object gl = new Object();
+            final var frameAccessors =
+                    new dev.turboism.adapter.cubism.optimization.DeferredGlErrorReporter.FrameContextAccessors(
+                            MethodHandles.identity(Object.class),
+                            MethodHandles.dropArguments(MethodHandles.constant(Object.class, ctx), 0, Object.class),
+                            MethodHandles.constant(Object.class, ctx),
+                            MethodHandles.dropArguments(MethodHandles.constant(boolean.class, false), 0, Object.class),
+                            MethodHandles.dropArguments(MethodHandles.constant(boolean.class, true), 0, Object.class));
+            final var deferredAccessors = new DeferredGlErrorAccessors(
+                    MethodHandles.dropArguments(MethodHandles.constant(int.class, 0), 0, Object.class),
+                    new Object(),
+                    MethodHandles.empty(MethodType.methodType(
+                            void.class,
+                            Object.class,
+                            Object.class,
+                            boolean.class,
+                            String.class,
+                            int.class,
+                            Object.class)),
+                    null);
+
+            try (var bridge = new DeferredGlErrorCheckBridge(frameAccessors, deferredAccessors, null)) {
+                bridge.install();
+                final var activeSlot = (java.util.concurrent.atomic.AtomicReference<?>)
+                        System.getProperties().get(UniformLocationHookBridge.DEFER_ACTIVE_PROPERTY);
+
+                // Frame 1 establishes cached non-throwing and throwing snapshots.
+                long scope = bridge.begin(gl);
+                assertEquals(0, bridge.deferQuery(gl, "non-throw", false));
+                final Object[] firstNonThrow = (Object[]) activeSlot.get();
+                assertEquals(0, bridge.deferQuery(gl, "throw", true));
+                final Object[] firstThrow = (Object[]) activeSlot.get();
+                bridge.end(scope);
+                assertNull(bridge.consumeReport());
+
+                // Frame 2 reuses the exact same Object[3] snapshot instances.
+                scope = bridge.begin(gl);
+                assertEquals(0, bridge.deferQuery(gl, "non-throw", false));
+                assertSame(firstNonThrow, activeSlot.get(), "steady-state non-throwing snapshot must be reused");
+                assertEquals(0, bridge.deferQuery(gl, "throw", true));
+                assertSame(firstThrow, activeSlot.get(), "steady-state throwing snapshot must be reused");
+                bridge.end(scope);
+                assertNull(bridge.consumeReport());
+
+                // Steady-state zero allocation across repeated frames (warm up MethodHandle LambdaForms first).
+                for (int i = 0; i < 4096; i++) {
+                    final long warm = bridge.begin(gl);
+                    assertEquals(0, bridge.deferQuery(gl, "warm", false));
+                    assertEquals(0, bridge.deferQuery(gl, "warm-throw", true));
+                    bridge.end(warm);
+                    assertNull(bridge.consumeReport());
+                }
+                final var mx = java.lang.management.ManagementFactory.getThreadMXBean();
+                if (mx instanceof com.sun.management.ThreadMXBean counters
+                        && counters.isThreadAllocatedMemorySupported()) {
+                    final boolean wasEnabled = counters.isThreadAllocatedMemoryEnabled();
+                    if (!wasEnabled) counters.setThreadAllocatedMemoryEnabled(true);
+                    try {
+                        // Warm up the ThreadMXBean counter itself before measuring steady-state frames.
+                        counters.getCurrentThreadAllocatedBytes();
+                        long minAllocated = Long.MAX_VALUE;
+                        for (int pass = 0; pass < 3; pass++) {
+                            final long before = counters.getCurrentThreadAllocatedBytes();
+                            for (int i = 0; i < 1000; i++) {
+                                final long s = bridge.begin(gl);
+                                final int r1 = bridge.deferQuery(gl, "steady", false);
+                                final int r2 = bridge.deferQuery(gl, "steady", true);
+                                bridge.end(s);
+                                final Object rep = bridge.consumeReport();
+                                if (s == 0L || r1 != 0 || r2 != 0 || rep != null) {
+                                    throw new AssertionError("unexpected steady-state frame outcome");
+                                }
+                            }
+                            final long allocated = counters.getCurrentThreadAllocatedBytes() - before;
+                            if (allocated < minAllocated) {
+                                minAllocated = allocated;
+                            }
+                        }
+                        assertEquals(0L, minAllocated, "steady-state frames must allocate zero heap bytes");
+                    } finally {
+                        if (!wasEnabled) counters.setThreadAllocatedMemoryEnabled(false);
+                    }
+                }
+
+                // Event-driven preference caching: mutating property without refreshEnabled() is NOT polled.
+                System.setProperty(DeferredGlErrorCheckTransformer.ENABLE_PROPERTY, "false");
+                scope = bridge.begin(gl);
+                assertEquals(
+                        0,
+                        bridge.deferQuery(gl, "still-cached-enabled", true),
+                        "property mutation without refreshEnabled() must not be polled per frame");
+                bridge.end(scope);
+
+                // Calling refreshEnabled() propagates immediately.
+                assertFalse(DeferredGlErrorCheckTransformer.refreshEnabled());
+                scope = bridge.begin(gl);
+                assertEquals(
+                        UniformLocationHookBridge.DEFERRED_FALLBACK,
+                        bridge.deferQuery(gl, "now-disabled", true),
+                        "refreshEnabled() must propagate disabled preference immediately");
+                bridge.end(scope);
+            }
+        } finally {
+            if (priorEnabled == null) System.clearProperty(DeferredGlErrorCheckTransformer.ENABLE_PROPERTY);
+            else System.setProperty(DeferredGlErrorCheckTransformer.ENABLE_PROPERTY, priorEnabled);
+            DeferredGlErrorCheckTransformer.refreshEnabled();
+        }
+    }
+
+    @Test
+    void standaloneBridgeHandlesConcurrentCloseInterleavingFailClosed() throws Exception {
+        final String priorEnabled = System.getProperty(DeferredGlErrorCheckTransformer.ENABLE_PROPERTY);
+        System.setProperty(DeferredGlErrorCheckTransformer.ENABLE_PROPERTY, "true");
+        DeferredGlErrorCheckTransformer.refreshEnabled();
+        try {
+            final Object ctx = new Object();
+            final Object gl = new Object();
+            final var frameAccessors =
+                    new dev.turboism.adapter.cubism.optimization.DeferredGlErrorReporter.FrameContextAccessors(
+                            MethodHandles.identity(Object.class),
+                            MethodHandles.dropArguments(MethodHandles.constant(Object.class, ctx), 0, Object.class),
+                            MethodHandles.constant(Object.class, ctx),
+                            MethodHandles.dropArguments(MethodHandles.constant(boolean.class, false), 0, Object.class),
+                            MethodHandles.dropArguments(MethodHandles.constant(boolean.class, true), 0, Object.class));
+            final var deferredAccessors = new DeferredGlErrorAccessors(
+                    MethodHandles.dropArguments(MethodHandles.constant(int.class, 0), 0, Object.class),
+                    new Object(),
+                    MethodHandles.empty(MethodType.methodType(
+                            void.class,
+                            Object.class,
+                            Object.class,
+                            boolean.class,
+                            String.class,
+                            int.class,
+                            Object.class)),
+                    null);
+
+            for (int round = 0; round < 32; round++) {
+                final var bridge = new DeferredGlErrorCheckBridge(frameAccessors, deferredAccessors, null);
+                bridge.install();
+                final var activeSlot = (java.util.concurrent.atomic.AtomicReference<?>)
+                        System.getProperties().get(UniformLocationHookBridge.DEFER_ACTIVE_PROPERTY);
+                final var startGate = new java.util.concurrent.CountDownLatch(1);
+                final var failureRef = new java.util.concurrent.atomic.AtomicReference<Throwable>();
+                final Thread closer = new Thread(() -> {
+                    try {
+                        startGate.await();
+                        Thread.yield();
+                        bridge.close();
+                    } catch (Throwable t) {
+                        failureRef.compareAndSet(null, t);
+                    }
+                });
+                closer.start();
+                startGate.countDown();
+                for (int i = 0; i < 64; i++) {
+                    final long scope = bridge.begin(gl);
+                    bridge.deferQuery(gl, "race", true);
+                    bridge.end(scope);
+                    bridge.consumeReport();
+                }
+                closer.join(5_000L);
+                assertNull(failureRef.get(), "concurrent close must not throw");
+                assertNull(activeSlot.get(), "deferredActive must remain null after close()");
+                assertEquals(
+                        UniformLocationHookBridge.DEFERRED_FALLBACK,
+                        bridge.deferQuery(gl, "post-close", true),
+                        "deferQuery after close() must fail closed");
+                assertNull(activeSlot.get(), "deferredActive must stay null after post-close deferQuery");
+            }
+        } finally {
+            if (priorEnabled == null) System.clearProperty(DeferredGlErrorCheckTransformer.ENABLE_PROPERTY);
+            else System.setProperty(DeferredGlErrorCheckTransformer.ENABLE_PROPERTY, priorEnabled);
+            DeferredGlErrorCheckTransformer.refreshEnabled();
         }
     }
 
