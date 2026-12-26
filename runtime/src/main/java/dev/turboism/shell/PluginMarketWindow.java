@@ -11,6 +11,8 @@ import dev.turboism.pluginmanagement.PluginCatalog.CatalogRelease;
 import dev.turboism.pluginmanagement.PluginCatalogClient.DownloadControl;
 import dev.turboism.pluginmanagement.PluginMarketService;
 import dev.turboism.pluginmanagement.PluginMarketService.CatalogPluginLocalized;
+import dev.turboism.pluginmanagement.PluginMarketService.InstallPlan;
+import dev.turboism.pluginmanagement.PluginMarketService.InstallPlanStep;
 import dev.turboism.pluginmanagement.PluginMarketService.MarketSnapshot;
 import dev.turboism.pluginmanagement.PluginMarketService.PluginMarketStatus;
 import dev.turboism.pluginmanagement.PluginMarketService.StatusType;
@@ -176,6 +178,7 @@ final class PluginMarketWindow {
     private long pendingDeepLinkGeneration = -1L;
     private DeepLinkConfirmation activeDeepLinkConfirmation;
     private BiPredicate<CatalogPlugin, CatalogRelease> permissionConfirmer;
+    private BiPredicate<CatalogPlugin, InstallPlan> dependencyInstallConfirmer;
     private RollbackConfirmer rollbackConfirmer;
     private BiFunction<String, String, CompletionStage<List<String>>> rollbackDependentsChecker;
     private final Map<String, PluginOperationPhase> operationPhases = new HashMap<>();
@@ -230,6 +233,7 @@ final class PluginMarketWindow {
         this.openPluginSettings = openPluginSettings != null ? openPluginSettings : (owner, pluginId) -> {};
         this.openPluginManagement = openPluginManagement;
         this.permissionConfirmer = this::confirmPermissions;
+        this.dependencyInstallConfirmer = this::confirmDependencyInstall;
         this.rollbackConfirmer = this::confirmRollback;
         this.rollbackDependentsChecker = marketService::checkRollbackDependents;
     }
@@ -237,6 +241,11 @@ final class PluginMarketWindow {
     /** Test seam to replace the interactive permission confirmation dialog. */
     void setPermissionConfirmer(final BiPredicate<CatalogPlugin, CatalogRelease> confirmer) {
         this.permissionConfirmer = Objects.requireNonNull(confirmer, "confirmer");
+    }
+
+    /** Test seam to replace the interactive merged dependency installation confirmation dialog. */
+    void setDependencyInstallConfirmer(final BiPredicate<CatalogPlugin, InstallPlan> confirmer) {
+        this.dependencyInstallConfirmer = Objects.requireNonNull(confirmer, "confirmer");
     }
 
     /** Test seam to replace the interactive rollback confirmation dialog. */
@@ -285,8 +294,7 @@ final class PluginMarketWindow {
             return false;
         }
         activeDeepLinkConfirmation = null;
-        enqueueInstallOrUpdate(
-                confirmation.plugin(), confirmation.localized(), confirmation.release(), false, false, "");
+        startPlannedInstallOrUpdate(confirmation.plugin(), confirmation.localized(), confirmation.release(), true);
         return true;
     }
 
@@ -780,7 +788,7 @@ final class PluginMarketWindow {
             final Supplier<CompletionStage<OperationResult>> action,
             final Runnable onRetry) {
         final CatalogPluginLocalized loc = PluginMarketService.localizePlugin(plugin, currentLocale);
-        enqueueOperation(new QueuedOperation(plugin.id(), loc.name(), null, action, onRetry, false));
+        enqueueOperation(new QueuedOperation(plugin.id(), loc.name(), null, action, onRetry, false, null));
     }
 
     private void enqueueOperation(final QueuedOperation operation) {
@@ -818,15 +826,16 @@ final class PluginMarketWindow {
         setOperationPhase(next.pluginId(), PluginOperationPhase.RUNNING);
         final long generation = ++refreshGeneration;
         final long window = windowGeneration;
-        final BulkBatchState batch = next.bulkItem() ? activeBulkBatch : null;
+        final BulkBatchState batch = next.batch() != null ? next.batch() : (next.bulkItem() ? activeBulkBatch : null);
         final Runnable cancelAction = next.downloadControl() != null || !operationQueue.isEmpty() || batch != null
                 ? this::cancelActiveAndPendingOperations
                 : null;
         if (actionFeedback != null) {
             if (batch != null) {
                 final int index = batch.completed + 1;
-                actionFeedback.showBusy(
-                        i18n.format("market.bulk.progress", index, batch.total, next.displayName()), cancelAction);
+                final String progressKey =
+                        batch.abortOnFailure ? "market.dependencies.progress" : "market.bulk.progress";
+                actionFeedback.showBusy(i18n.format(progressKey, index, batch.total, next.displayName()), cancelAction);
             } else if (next.downloadControl() != null) {
                 actionFeedback.showBusy(i18n.format("market.status.installing", next.displayName()), cancelAction);
             }
@@ -861,31 +870,50 @@ final class PluginMarketWindow {
         if (window != windowGeneration) {
             return;
         }
-        final BulkBatchState batch = completed.bulkItem() ? activeBulkBatch : null;
+        final BulkBatchState batch =
+                completed.batch() != null ? completed.batch() : (completed.bulkItem() ? activeBulkBatch : null);
         if (batch != null) {
             batch.completed++;
+            final boolean stepSucceeded;
+            final boolean stepCancelled;
             if (failure != null) {
                 batch.failed++;
+                stepSucceeded = false;
+                stepCancelled = false;
                 if (UpdateFailureFormatter.isPendingReviewOrRecovery(failure)) {
                     batch.pendingRecoveryBlocked = true;
                 }
             } else if (ShellResultLocalizer.isCancellation(result)) {
                 batch.cancelled++;
+                stepSucceeded = false;
+                stepCancelled = true;
             } else if (result != null && result.accepted()) {
                 batch.succeeded++;
+                stepSucceeded = true;
+                stepCancelled = false;
             } else {
                 batch.failed++;
+                stepSucceeded = false;
+                stepCancelled = false;
                 if (result != null
                         && UpdateFailureFormatter.isPendingReviewOrRecovery(result.code(), result.message())) {
                     batch.pendingRecoveryBlocked = true;
                 }
             }
-            if (!operationQueue.isEmpty()) {
+            if (!stepSucceeded && batch.abortOnFailure) {
+                final int aborted = cancelPendingOperationsForBatch(batch);
+                batch.cancelled += aborted;
+                batch.abortedByStepName = completed.displayName();
+                batch.abortedDueToCancellation = stepCancelled;
+            }
+            if (hasQueuedOperationsForBatch(batch)) {
                 drainNextOperation();
                 return;
             }
-            activeBulkBatch = null;
-            final String summary = formatBulkSummary(batch);
+            if (activeBulkBatch == batch) {
+                activeBulkBatch = null;
+            }
+            final String summary = formatBatchSummary(batch);
             final boolean allSucceeded = batch.failed == 0 && batch.cancelled == 0;
             if (actionFeedback != null) {
                 if (allSucceeded) {
@@ -902,6 +930,10 @@ final class PluginMarketWindow {
             }
             updateUpdateAllButton();
             updateDetailPane(selectedPlugin);
+            if (!operationQueue.isEmpty()) {
+                drainNextOperation();
+                return;
+            }
             if (batch.succeeded > 0 && snapshot != null) {
                 refreshSnapshotAfterOperations(generation, summary, allSucceeded);
             }
@@ -995,8 +1027,49 @@ final class PluginMarketWindow {
         return count;
     }
 
+    private int cancelPendingOperationsForBatch(final BulkBatchState batch) {
+        int count = 0;
+        final var iterator = operationQueue.iterator();
+        while (iterator.hasNext()) {
+            final QueuedOperation pending = iterator.next();
+            if (pending.batch() == batch) {
+                iterator.remove();
+                setOperationPhase(pending.pluginId(), PluginOperationPhase.IDLE);
+                if (pending.downloadControl() != null) {
+                    pending.downloadControl().cancel();
+                }
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private boolean hasQueuedOperationsForBatch(final BulkBatchState batch) {
+        for (QueuedOperation pending : operationQueue) {
+            if (pending.batch() == batch) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     int queuedOperationCount() {
         return operationQueue.size();
+    }
+
+    private String formatBatchSummary(final BulkBatchState batch) {
+        if (batch.abortOnFailure) {
+            if (batch.failed == 0 && batch.cancelled == 0) {
+                return i18n.format("market.dependencies.completed", batch.targetDisplayName, batch.succeeded);
+            }
+            final String failedStep =
+                    batch.abortedByStepName != null ? batch.abortedByStepName : batch.targetDisplayName;
+            if (batch.abortedDueToCancellation) {
+                return i18n.format("market.dependencies.cancelled", batch.targetDisplayName, failedStep);
+            }
+            return i18n.format("market.dependencies.aborted", batch.targetDisplayName, failedStep);
+        }
+        return formatBulkSummary(batch);
     }
 
     private String formatBulkSummary(final BulkBatchState batch) {
@@ -1076,10 +1149,11 @@ final class PluginMarketWindow {
             }
             return;
         }
-        activeBulkBatch = new BulkBatchState(cappedCount);
+        final BulkBatchState bulkBatch = new BulkBatchState(cappedCount, false, null);
+        activeBulkBatch = bulkBatch;
         for (int i = 0; i < cappedCount; i++) {
             final UpdateCandidate item = updates.get(i);
-            enqueueInstallOrUpdate(item.plugin(), item.localized(), item.release(), false, true);
+            enqueueInstallOrUpdate(item.plugin(), item.localized(), item.release(), false, true, bulkBatch);
         }
     }
 
@@ -1929,24 +2003,102 @@ final class PluginMarketWindow {
 
     private void startInstallOrUpdate(
             final CatalogPlugin plugin, final CatalogPluginLocalized loc, final CatalogRelease targetRel) {
-        if (isPluginBusy(plugin.id())) return;
         if (activeDeepLinkConfirmation != null
                 && activeDeepLinkConfirmation.plugin().id().equals(plugin.id())) {
             activeDeepLinkConfirmation = null;
         }
-        if (!plugin.isOfficial() && !permissionConfirmer.test(plugin, targetRel)) {
-            return;
-        }
-        enqueueInstallOrUpdate(plugin, loc, targetRel, false, false, "");
+        startPlannedInstallOrUpdate(plugin, loc, targetRel, false);
     }
 
-    private void enqueueInstallOrUpdate(
+    private void startPlannedInstallOrUpdate(
             final CatalogPlugin plugin,
             final CatalogPluginLocalized loc,
             final CatalogRelease targetRel,
-            final boolean allowDowngrade,
-            final boolean bulkItem) {
-        enqueueInstallOrUpdate(plugin, loc, targetRel, allowDowngrade, bulkItem, "");
+            final boolean skipPermissionConfirm) {
+        if (isPluginBusy(plugin.id())) return;
+        final boolean hasRequiredDependencies =
+                targetRel.dependencies().stream().anyMatch(PluginCatalog.CatalogDependency::isRequired);
+        if (!hasRequiredDependencies) {
+            if (!skipPermissionConfirm && !plugin.isOfficial() && !permissionConfirmer.test(plugin, targetRel)) {
+                if (actionFeedback != null && currentOperation == null) {
+                    actionFeedback.showIdle(i18n.text("market.status.cancelled"));
+                }
+                return;
+            }
+            enqueueInstallOrUpdate(plugin, loc, targetRel, false, false, null, "");
+            return;
+        }
+        final long window = windowGeneration;
+        if (actionFeedback != null && currentOperation == null) {
+            actionFeedback.showBusy(i18n.format("market.dependencies.resolving", loc.name()));
+        }
+        marketService
+                .resolveInstallPlan(plugin, targetRel)
+                .whenComplete((plan, failure) -> CoreDialogs.onEdt(() -> {
+                    if (window != windowGeneration || isPluginBusy(plugin.id())) {
+                        return;
+                    }
+                    if (failure != null) {
+                        if (actionFeedback != null) {
+                            actionFeedback.showFailure(
+                                    "market.status.install-failed",
+                                    failure,
+                                    () -> startPlannedInstallOrUpdate(plugin, loc, targetRel, skipPermissionConfirm));
+                        }
+                        return;
+                    }
+                    if (plan == null || !plan.resolved()) {
+                        if (actionFeedback != null) {
+                            final String detailText =
+                                    plan != null && plan.failureDetail().isPresent()
+                                            ? ShellResultLocalizer.formatCompatibilityDetail(
+                                                    i18n, plan.failureDetail().orElseThrow())
+                                            : i18n.text("market.incompatible.generic");
+                            actionFeedback.showError(i18n.format("market.dependencies.blocked", detailText), null);
+                        }
+                        return;
+                    }
+                    if (plan.dependencySteps().isEmpty()) {
+                        if (!skipPermissionConfirm
+                                && !plugin.isOfficial()
+                                && !permissionConfirmer.test(plugin, targetRel)) {
+                            if (actionFeedback != null && currentOperation == null) {
+                                actionFeedback.showIdle(i18n.text("market.status.cancelled"));
+                            }
+                            return;
+                        }
+                        enqueueInstallOrUpdate(plugin, loc, targetRel, false, false, null, "");
+                        return;
+                    }
+                    final List<InstallPlanStep> steps = plan.steps();
+                    if (operationQueue.size() + steps.size() > MAX_OPERATION_QUEUE_SIZE) {
+                        if (actionFeedback != null) {
+                            actionFeedback.showError(i18n.text("market.bulk.queue-full"), null);
+                        }
+                        return;
+                    }
+                    for (InstallPlanStep step : steps) {
+                        if (isPluginBusy(step.plugin().id())) {
+                            if (actionFeedback != null) {
+                                actionFeedback.showError(i18n.text("plugins.result.pending-busy"), null);
+                            }
+                            return;
+                        }
+                    }
+                    if (!dependencyInstallConfirmer.test(plugin, plan)) {
+                        if (actionFeedback != null && currentOperation == null) {
+                            actionFeedback.showIdle(i18n.text("market.status.cancelled"));
+                        }
+                        return;
+                    }
+                    final BulkBatchState dependencyBatch = new BulkBatchState(steps.size(), true, loc.name());
+                    for (InstallPlanStep step : steps) {
+                        final CatalogPluginLocalized stepLoc =
+                                PluginMarketService.localizePlugin(step.plugin(), currentLocale);
+                        enqueueInstallOrUpdate(
+                                step.plugin(), stepLoc, step.release(), false, true, dependencyBatch, "");
+                    }
+                }));
     }
 
     private void enqueueInstallOrUpdate(
@@ -1955,6 +2107,34 @@ final class PluginMarketWindow {
             final CatalogRelease targetRel,
             final boolean allowDowngrade,
             final boolean bulkItem,
+            final BulkBatchState batch) {
+        enqueueInstallOrUpdate(plugin, loc, targetRel, allowDowngrade, bulkItem, batch, "");
+    }
+
+    private void enqueueInstallOrUpdate(
+            final CatalogPlugin plugin,
+            final CatalogPluginLocalized loc,
+            final CatalogRelease targetRel,
+            final boolean allowDowngrade,
+            final boolean bulkItem,
+            final String installedVersionForRollback) {
+        enqueueInstallOrUpdate(
+                plugin,
+                loc,
+                targetRel,
+                allowDowngrade,
+                bulkItem,
+                bulkItem ? activeBulkBatch : null,
+                installedVersionForRollback);
+    }
+
+    private void enqueueInstallOrUpdate(
+            final CatalogPlugin plugin,
+            final CatalogPluginLocalized loc,
+            final CatalogRelease targetRel,
+            final boolean allowDowngrade,
+            final boolean bulkItem,
+            final BulkBatchState batch,
             final String installedVersionForRollback) {
         final DownloadControl control = new DownloadControl();
         final long window = windowGeneration;
@@ -1974,9 +2154,11 @@ final class PluginMarketWindow {
                             return;
                         }
                         if (actionFeedback != null) {
-                            final BulkBatchState batch = bulkItem ? activeBulkBatch : null;
-                            final String prefix =
-                                    batch != null ? "[" + (batch.completed + 1) + "/" + batch.total + "] " : "";
+                            final BulkBatchState activeBatch =
+                                    batch != null ? batch : (bulkItem ? activeBulkBatch : null);
+                            final String prefix = activeBatch != null
+                                    ? "[" + (activeBatch.completed + 1) + "/" + activeBatch.total + "] "
+                                    : "";
                             if (percent == 100) {
                                 actionFeedback.showBusy(prefix + i18n.text("market.status.verifying"));
                             } else {
@@ -1994,7 +2176,7 @@ final class PluginMarketWindow {
                 : (allowDowngrade
                         ? () -> startRollback(plugin, loc, installedVersionForRollback, targetRel)
                         : () -> startInstallOrUpdate(plugin, loc, targetRel));
-        enqueueOperation(new QueuedOperation(plugin.id(), loc.name(), control, action, retry, bulkItem));
+        enqueueOperation(new QueuedOperation(plugin.id(), loc.name(), control, action, retry, bulkItem, batch));
     }
 
     private void confirmAndUninstall(final CatalogPlugin plugin, final CatalogPluginLocalized loc) {
@@ -2144,6 +2326,49 @@ final class PluginMarketWindow {
                 i18n.text("market.permission.confirm.title"),
                 JOptionPane.OK_CANCEL_OPTION,
                 JOptionPane.WARNING_MESSAGE,
+                null,
+                options,
+                options[1]);
+        return choice == 0;
+    }
+
+    boolean confirmDependencyInstall(final CatalogPlugin targetPlugin, final InstallPlan plan) {
+        final CatalogPluginLocalized targetLoc = PluginMarketService.localizePlugin(targetPlugin, currentLocale);
+        final InstallPlanStep targetStep = plan.steps().get(plan.steps().size() - 1);
+        final List<PluginMarketReasonView.DependencyInstallItem> dependencies = plan.dependencySteps().stream()
+                .map(step -> {
+                    final CatalogPluginLocalized depLoc =
+                            PluginMarketService.localizePlugin(step.plugin(), currentLocale);
+                    return new PluginMarketReasonView.DependencyInstallItem(
+                            depLoc.name(),
+                            step.plugin().id(),
+                            step.release().version(),
+                            step.plugin().isOfficial());
+                })
+                .toList();
+        final List<PluginMarketReasonView.BulkPermissionItem> permissionItems = plan.steps().stream()
+                .filter(step -> !step.plugin().isOfficial())
+                .map(step -> {
+                    final CatalogPluginLocalized stepLoc =
+                            PluginMarketService.localizePlugin(step.plugin(), currentLocale);
+                    return new PluginMarketReasonView.BulkPermissionItem(
+                            stepLoc.name(),
+                            step.release().version(),
+                            step.release(),
+                            MARKET_BASE_URL + step.plugin().slug());
+                })
+                .toList();
+        final JEditorPane view = PluginMarketReasonView.dependencyInstallConfirmation(
+                i18n, targetLoc.name(), targetStep.release().version(), dependencies, permissionItems, this::openUrl);
+        final JScrollPane scroll = new JScrollPane(view);
+        scroll.setPreferredSize(new Dimension(560, permissionItems.isEmpty() ? 260 : 380));
+        final Object[] options = permissionConfirmOptions();
+        final int choice = JOptionPane.showOptionDialog(
+                dialog,
+                scroll,
+                i18n.text("market.dependencies.confirm.title"),
+                JOptionPane.OK_CANCEL_OPTION,
+                permissionItems.isEmpty() ? JOptionPane.QUESTION_MESSAGE : JOptionPane.WARNING_MESSAGE,
                 null,
                 options,
                 options[1]);
@@ -2500,20 +2725,27 @@ final class PluginMarketWindow {
             DownloadControl downloadControl,
             Supplier<CompletionStage<OperationResult>> action,
             Runnable onRetry,
-            boolean bulkItem) {}
+            boolean bulkItem,
+            BulkBatchState batch) {}
 
     private record UpdateCandidate(CatalogPlugin plugin, CatalogPluginLocalized localized, CatalogRelease release) {}
 
     private static final class BulkBatchState {
         final int total;
+        final boolean abortOnFailure;
+        final String targetDisplayName;
         int completed;
         int succeeded;
         int failed;
         int cancelled;
         boolean pendingRecoveryBlocked;
+        String abortedByStepName;
+        boolean abortedDueToCancellation;
 
-        BulkBatchState(final int total) {
+        BulkBatchState(final int total, final boolean abortOnFailure, final String targetDisplayName) {
             this.total = total;
+            this.abortOnFailure = abortOnFailure;
+            this.targetDisplayName = targetDisplayName;
         }
     }
 

@@ -4,6 +4,8 @@ import dev.turboism.sdk.action.ActionCatalogService;
 import dev.turboism.sdk.action.ActionDescriptor;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
+import dev.turboism.sdk.cubism.recentfile.RecentFileService;
+import dev.turboism.sdk.cubism.recentfile.RecentFileSummary;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
 import java.util.ArrayList;
@@ -43,15 +45,19 @@ final class CommandCatalog {
             "turboism.core.plugins.install",
             "turboism.core.plugins.update.check");
 
+    /** Extension identifying Cubism animation project files. */
+    private static final String ANIMATION_PROJECT_EXTENSION = ".can3";
+
     private CommandCatalog() {}
 
     /**
-     * Returns all palette entries — host commands and plugin actions — ordered by
-     * display name. Never throws: absent or failing services contribute nothing.
+     * Returns all palette entries — host commands, plugin actions, and recent projects — ordered
+     * by display name. Never throws: absent or failing services contribute nothing.
      */
     static List<CommandMatcher.Entry> entries(final PluginContext context) {
         final List<CommandMatcher.Entry> entries = new ArrayList<>(commands(context));
         entries.addAll(actions(context));
+        entries.addAll(projects(context));
         entries.sort(Comparator.comparing(CommandMatcher.Entry::name, String.CASE_INSENSITIVE_ORDER));
         return List.copyOf(entries);
     }
@@ -129,6 +135,60 @@ final class CommandCatalog {
     }
 
     /**
+     * Returns recently opened Cubism projects ({@code .cmo3} and {@code .can3}) from
+     * {@link RecentFileService}. Fails closed: an absent service, denied permission, or runtime
+     * exception yields an empty list without affecting commands or actions.
+     */
+    static List<CommandMatcher.Entry> projects(final PluginContext context) {
+        Objects.requireNonNull(context, "context");
+        final RecentFileService service = recentFileService(context);
+        if (service == null) {
+            return List.of();
+        }
+        final List<RecentFileSummary> files;
+        try {
+            files = service.list();
+        } catch (RuntimeException failure) {
+            return List.of();
+        }
+        if (files == null || files.isEmpty()) {
+            return List.of();
+        }
+        final List<CommandMatcher.Entry> entries = new ArrayList<>(files.size());
+        for (final RecentFileSummary file : files) {
+            if (file == null) {
+                continue;
+            }
+            final String badge = isAnimationProject(file) ? ".can3" : ".cmo3";
+            entries.add(CommandMatcher.Entry.project(
+                    file.id(), file.displayName(), file.path().orElse(null), badge));
+        }
+        return List.copyOf(entries);
+    }
+
+    static boolean isAnimationProject(final RecentFileSummary file) {
+        if (file == null) {
+            return false;
+        }
+        if (file.displayName().toLowerCase(Locale.ROOT).endsWith(ANIMATION_PROJECT_EXTENSION)) {
+            return true;
+        }
+        return file.path()
+                .map(path -> path.toLowerCase(Locale.ROOT).endsWith(ANIMATION_PROJECT_EXTENSION))
+                .orElse(false);
+    }
+
+    static boolean isAnimationProject(final CommandMatcher.Entry entry) {
+        if (entry == null || entry.kind() != CommandMatcher.Kind.PROJECT) {
+            return false;
+        }
+        if (entry.name().toLowerCase(Locale.ROOT).endsWith(ANIMATION_PROJECT_EXTENSION)) {
+            return true;
+        }
+        return entry.path() != null && entry.path().toLowerCase(Locale.ROOT).endsWith(ANIMATION_PROJECT_EXTENSION);
+    }
+
+    /**
      * Catalog key for one command: {@code command.<id>} with a digit-led segment folded
      * into the previous one ({@code edit.level.1} becomes {@code command.edit.level1})
      * because catalog keys require every dot segment to start with a letter.
@@ -176,6 +236,13 @@ final class CommandCatalog {
         return context.services()
                 .find(ActionCatalogService.class)
                 .filter(ActionCatalogService::isAvailable)
+                .orElse(null);
+    }
+
+    private static RecentFileService recentFileService(final PluginContext context) {
+        return context.services()
+                .find(RecentFileService.class)
+                .filter(RecentFileService::isAvailable)
                 .orElse(null);
     }
 }

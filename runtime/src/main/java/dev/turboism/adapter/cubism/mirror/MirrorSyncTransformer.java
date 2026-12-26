@@ -85,6 +85,20 @@ final class MirrorSyncTransformer implements TargetedClassFileTransformer {
         final int[] count = {0};
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -98,25 +112,25 @@ final class MirrorSyncTransformer implements TargetedClassFileTransformer {
                                 && UPDATE_METHOD.equals(name)
                                 && UPDATE_DESC.equals(descriptor)) {
                             count[0]++;
-                            return new UpdateEntryVisitor(mv);
+                            return new UpdateEntryVisitor(mv, classVersion);
                         }
                         if (EDIT_MODE_OWNER.equals(className)
                                 && BEGIN_EDIT_METHOD.equals(name)
                                 && BEGIN_EDIT_DESC.equals(descriptor)) {
                             count[0]++;
-                            return new BeginEditReturnVisitor(mv, scratchLocal);
+                            return new BeginEditReturnVisitor(mv, classVersion, scratchLocal);
                         }
                         if (EDIT_MODE_OWNER.equals(className)
                                 && END_EDIT_METHOD.equals(name)
                                 && END_EDIT_DESC.equals(descriptor)) {
                             count[0]++;
-                            return new EndEditVisitor(mv, scratchLocal);
+                            return new EndEditVisitor(mv, classVersion, scratchLocal);
                         }
                         if (UNDO_MANAGER_OWNER.equals(className)
                                 && (UNDO_METHOD.equals(name) || REDO_METHOD.equals(name))
                                 && VOID_DESC.equals(descriptor)) {
                             count[0]++;
-                            return new UndoScopeVisitor(mv, scratchLocal);
+                            return new UndoScopeVisitor(mv, classVersion, scratchLocal);
                         }
                         return mv;
                     }
@@ -180,10 +194,16 @@ final class MirrorSyncTransformer implements TargetedClassFileTransformer {
     /** Defers original exception handlers so injected callback guards always match first. */
     private abstract static class GuardedMethodVisitor extends MethodVisitor {
 
+        private final int classVersion;
         private final List<Handler> originalHandlers = new ArrayList<>();
 
-        GuardedMethodVisitor(final MethodVisitor mv) {
+        GuardedMethodVisitor(final MethodVisitor mv, final int classVersion) {
             super(Opcodes.ASM9, mv);
+            this.classVersion = classVersion;
+        }
+
+        int classVersion() {
+            return classVersion;
         }
 
         @Override
@@ -210,8 +230,8 @@ final class MirrorSyncTransformer implements TargetedClassFileTransformer {
 
     private static final class UpdateEntryVisitor extends GuardedMethodVisitor {
 
-        UpdateEntryVisitor(final MethodVisitor mv) {
-            super(mv);
+        UpdateEntryVisitor(final MethodVisitor mv, final int classVersion) {
+            super(mv, classVersion);
         }
 
         @Override
@@ -225,8 +245,8 @@ final class MirrorSyncTransformer implements TargetedClassFileTransformer {
 
         private final int resultLocal;
 
-        BeginEditReturnVisitor(final MethodVisitor mv, final int resultLocal) {
-            super(mv);
+        BeginEditReturnVisitor(final MethodVisitor mv, final int classVersion, final int resultLocal) {
+            super(mv, classVersion);
             this.resultLocal = resultLocal;
         }
 
@@ -245,8 +265,8 @@ final class MirrorSyncTransformer implements TargetedClassFileTransformer {
 
         private final int returnLocal;
 
-        EndEditVisitor(final MethodVisitor mv, final int returnLocal) {
-            super(mv);
+        EndEditVisitor(final MethodVisitor mv, final int classVersion, final int returnLocal) {
+            super(mv, classVersion);
             this.returnLocal = returnLocal;
         }
 
@@ -276,7 +296,7 @@ final class MirrorSyncTransformer implements TargetedClassFileTransformer {
             final Label done = new Label();
             visitor.emitGuardedTryCatch(start, end, handler);
             out.visitLabel(start);
-            SlotBridgeEmitter.emitGetSlot(out, MirrorSyncBridge.BEFORE_END_EDIT_PROPERTY);
+            SlotBridgeEmitter.emitGetSlot(out, visitor.classVersion(), MirrorSyncBridge.BEFORE_END_EDIT_PROPERTY);
             out.visitInsn(Opcodes.DUP);
             out.visitTypeInsn(Opcodes.INSTANCEOF, BI_PREDICATE_OWNER);
             out.visitJumpInsn(Opcodes.IFEQ, discard);
@@ -308,8 +328,8 @@ final class MirrorSyncTransformer implements TargetedClassFileTransformer {
 
         private final int throwLocal;
 
-        UndoScopeVisitor(final MethodVisitor mv, final int throwLocal) {
-            super(mv);
+        UndoScopeVisitor(final MethodVisitor mv, final int classVersion, final int throwLocal) {
+            super(mv, classVersion);
             this.throwLocal = throwLocal;
         }
 
@@ -340,7 +360,7 @@ final class MirrorSyncTransformer implements TargetedClassFileTransformer {
             final Label done = new Label();
             visitor.emitGuardedTryCatch(start, end, handler);
             out.visitLabel(start);
-            SlotBridgeEmitter.emitGetSlot(out, MirrorSyncBridge.UNDO_REDO_SCOPE_PROPERTY);
+            SlotBridgeEmitter.emitGetSlot(out, visitor.classVersion(), MirrorSyncBridge.UNDO_REDO_SCOPE_PROPERTY);
             out.visitInsn(Opcodes.DUP);
             out.visitTypeInsn(Opcodes.INSTANCEOF, BI_CONSUMER_OWNER);
             out.visitJumpInsn(Opcodes.IFEQ, discard);
@@ -373,7 +393,7 @@ final class MirrorSyncTransformer implements TargetedClassFileTransformer {
         final Label done = new Label();
         visitor.emitGuardedTryCatch(start, end, handler);
         out.visitLabel(start);
-        SlotBridgeEmitter.emitGetSlot(out, propertyKey);
+        SlotBridgeEmitter.emitGetSlot(out, visitor.classVersion(), propertyKey);
         out.visitInsn(Opcodes.DUP);
         out.visitTypeInsn(Opcodes.INSTANCEOF, CONSUMER_OWNER);
         out.visitJumpInsn(Opcodes.IFEQ, discard);
@@ -400,7 +420,7 @@ final class MirrorSyncTransformer implements TargetedClassFileTransformer {
         final Label done = new Label();
         visitor.emitGuardedTryCatch(start, end, handler);
         out.visitLabel(start);
-        SlotBridgeEmitter.emitGetSlot(out, propertyKey);
+        SlotBridgeEmitter.emitGetSlot(out, visitor.classVersion(), propertyKey);
         out.visitInsn(Opcodes.DUP);
         out.visitTypeInsn(Opcodes.INSTANCEOF, BI_CONSUMER_OWNER);
         out.visitJumpInsn(Opcodes.IFEQ, discard);

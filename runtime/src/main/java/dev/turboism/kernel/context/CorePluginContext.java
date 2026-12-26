@@ -6,6 +6,8 @@ import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.diagnostics.CubismFacadeAuditEvent;
 import dev.turboism.failure.RuntimeFailureSink;
+import dev.turboism.permissions.BoundaryNarrowingPolicy;
+import dev.turboism.permissions.SdkBoundaryNarrowable;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.config.PluginConfigRegistry;
 import dev.turboism.sdk.cubism.CubismFacade;
@@ -50,12 +52,13 @@ import java.util.function.Consumer;
  * services and never gets a reference to anything the runtime did not hand it. The context holds
  * only SDK-facing types; native Editor objects stay behind the runtime services it exposes.
  */
-public final class CorePluginContext implements PluginContext {
+public final class CorePluginContext implements PluginContext, SdkBoundaryNarrowable {
 
     private final Dependencies dependencies;
     private final CubismContextServices cubismServices;
     private final HostCapabilityBundle hostCapabilities;
     private final List<PluginCapabilityBundle> capabilityBundles;
+    private final SdkBoundaryProxy boundaryProxy;
     private volatile ScriptService scriptService = ScriptService.unavailable();
     private volatile McpConnectionService mcpConnectionService = McpConnectionService.unavailable();
     private volatile dev.turboism.sdk.performance.PerformanceProbeService performanceStatsService;
@@ -92,6 +95,7 @@ public final class CorePluginContext implements PluginContext {
         this.cubismServices = composition.cubismServices();
         this.hostCapabilities = composition.hostCapabilities();
         this.capabilityBundles = composition.capabilityBundles();
+        this.boundaryProxy = composition.boundaryProxy();
         final PluginContextEnvironment env = Objects.requireNonNull(environment, "environment");
         if (env.scriptService() != null) {
             this.scriptService = env.scriptService();
@@ -135,6 +139,21 @@ public final class CorePluginContext implements PluginContext {
         for (final PluginCapabilityBundle bundle : capabilityBundles) {
             bundle.registerServices(serviceDirectory);
         }
+    }
+
+    /**
+     * Returns the unified SDK boundary proxy shared by this plugin context and its capability
+     * bundles.
+     *
+     * @return the shared boundary proxy
+     */
+    public SdkBoundaryProxy boundaryProxy() {
+        return boundaryProxy;
+    }
+
+    @Override
+    public PluginContext narrow(final BoundaryNarrowingPolicy narrowingPolicy) {
+        return boundaryProxy.deriveNarrowed(narrowingPolicy).wrap(this, PluginContext.class);
     }
 
     @Override

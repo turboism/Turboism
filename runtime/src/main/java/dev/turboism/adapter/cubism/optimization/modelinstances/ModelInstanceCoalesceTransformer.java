@@ -179,6 +179,20 @@ public final class ModelInstanceCoalesceTransformer implements ClassFileTransfor
             final int[] transformed = {0};
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                final int version,
+                                final int access,
+                                final String name,
+                                final String signature,
+                                final String superName,
+                                final String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, name, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 final int access,
@@ -191,7 +205,7 @@ public final class ModelInstanceCoalesceTransformer implements ClassFileTransfor
                             final Injection injection = spec.byMethod().get(method + descriptor);
                             if (injection == null) return visitor;
                             transformed[0]++;
-                            return new InjectionVisitor(visitor, injection);
+                            return new InjectionVisitor(visitor, classVersion, injection);
                         }
                     },
                     ClassReader.EXPAND_FRAMES);
@@ -221,11 +235,13 @@ public final class ModelInstanceCoalesceTransformer implements ClassFileTransfor
             String method, String descriptor, String entryKey, boolean entryPredicate, String afterKey) {}
 
     private static final class InjectionVisitor extends MethodVisitor {
+        private final int classVersion;
         private final Injection injection;
         private final List<Handler> handlers = new ArrayList<>();
 
-        InjectionVisitor(final MethodVisitor visitor, final Injection injection) {
+        InjectionVisitor(final MethodVisitor visitor, final int classVersion, final Injection injection) {
             super(Opcodes.ASM9, visitor);
+            this.classVersion = classVersion;
             this.injection = injection;
         }
 
@@ -264,7 +280,7 @@ public final class ModelInstanceCoalesceTransformer implements ClassFileTransfor
             final Label discard = new Label(), nativePath = new Label();
             super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
             super.visitLabel(start);
-            SlotBridgeEmitter.emitGetSlot(this, injection.entryKey());
+            SlotBridgeEmitter.emitGetSlot(this, classVersion, injection.entryKey());
             super.visitInsn(Opcodes.DUP);
             super.visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/Predicate");
             super.visitJumpInsn(Opcodes.IFEQ, discard);
@@ -289,7 +305,7 @@ public final class ModelInstanceCoalesceTransformer implements ClassFileTransfor
             final Label discard = new Label(), done = new Label();
             super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
             super.visitLabel(start);
-            SlotBridgeEmitter.emitGetSlot(this, injection.entryKey());
+            SlotBridgeEmitter.emitGetSlot(this, classVersion, injection.entryKey());
             super.visitInsn(Opcodes.DUP);
             super.visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/Consumer");
             super.visitJumpInsn(Opcodes.IFEQ, discard);
@@ -313,7 +329,7 @@ public final class ModelInstanceCoalesceTransformer implements ClassFileTransfor
             final Label discard = new Label(), done = new Label();
             super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
             super.visitLabel(start);
-            SlotBridgeEmitter.emitGetSlot(this, injection.afterKey());
+            SlotBridgeEmitter.emitGetSlot(this, classVersion, injection.afterKey());
             super.visitInsn(Opcodes.DUP);
             super.visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/Consumer");
             super.visitJumpInsn(Opcodes.IFEQ, discard);

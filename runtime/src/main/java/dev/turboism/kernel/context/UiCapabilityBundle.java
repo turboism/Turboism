@@ -98,7 +98,7 @@ record UiCapabilityBundle(
             final RuntimeHostAdapters adapters,
             final CorePluginContext.Dependencies dependencies,
             final PluginLocalization localization,
-            final CubismEditorApiAvailabilityInterceptor editorApiAvailability,
+            final SdkBoundaryProxy boundaryProxy,
             final RecentPreviewCacheRegistry recentPreviewCacheRegistry,
             final SharedScreenshotCaptureEngine sharedScreenshotEngine) {
         final MainToolbarRegistry mainToolbar = dependencies.mainToolbar();
@@ -188,8 +188,7 @@ record UiCapabilityBundle(
         final WorkspaceService rawWorkspace = hostAccess == null
                 ? WorkspaceService.unavailable()
                 : new RuntimeWorkspaceService(uiPermissionChecker, hostAccess.workspaceCoordinator());
-        final WorkspaceService workspaceService =
-                editorApiAvailability.wrapForTesting(rawWorkspace, WorkspaceService.class);
+        final WorkspaceService workspaceService = boundaryProxy.wrap(rawWorkspace, WorkspaceService.class);
         if (rawWorkspace instanceof RuntimeWorkspaceService runtimeWorkspace) {
             dependencies.disposableScope().register(runtimeWorkspace);
         }

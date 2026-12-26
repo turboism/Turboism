@@ -91,7 +91,7 @@ public final class NativeEditBeginTransformer implements TargetedClassFileTransf
                 loader,
                 methodName,
                 descriptor,
-                delegate -> {
+                (delegate, classVersion) -> {
                     transformed[0] = true;
                     return new MethodVisitor(Opcodes.ASM9, delegate) {
                         @Override
@@ -106,7 +106,7 @@ public final class NativeEditBeginTransformer implements TargetedClassFileTransf
                             final Label failure = new Label();
                             visitTryCatchBlock(start, end, failure, "java/lang/Throwable");
                             visitLabel(start);
-                            SlotBridgeEmitter.emitGetSlot(mv, callbackKey);
+                            SlotBridgeEmitter.emitGetSlot(mv, classVersion, callbackKey);
                             visitInsn(Opcodes.DUP);
                             visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/Consumer");
                             visitJumpInsn(Opcodes.IFNE, receiver);
