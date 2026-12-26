@@ -1385,6 +1385,114 @@ class EditorHistorySnapshotProviderTest {
     }
 
     @Test
+    void mergesTrailingNativeEntriesIntoOneUndoGroup() {
+        final Manager manager = new Manager();
+        manager.entries.add(new Entry("Before", true));
+        manager.position = 1;
+        Host.document = new Document(manager);
+        final EditorHistorySnapshotProvider provider =
+                new EditorHistorySnapshotProvider(() -> Optional.of(mergeResolver()), () -> 9);
+        final HistorySnapshot before = provider.snapshot();
+        manager.entries.add(new Entry("Paste", true));
+        manager.entries.add(new Entry("Placement", true));
+        manager.position = 3;
+
+        assertTrue(provider.mergeEntriesSince(before, "Turboism: Paste in Place"));
+
+        assertEquals(2, manager.entries.size());
+        assertEquals(2, manager.position);
+        final MergeGroup group = (MergeGroup) manager.entries.get(1);
+        assertEquals("Turboism: Paste in Place", group.presentationName());
+        assertEquals(2, group.children().size());
+    }
+
+    @Test
+    void mergeEntriesSinceCompensatesWhenHostPrunesTrailingInsignificantEntries() {
+        final Manager manager = new Manager();
+        manager.entries.add(new Entry("Select A", false));
+        manager.entries.add(new Entry("Select B", false));
+        manager.entries.add(new Entry("Select C", false));
+        manager.entries.add(new Entry("Select D", false));
+        manager.position = 4;
+        Host.document = new Document(manager);
+
+        final EditorHistorySnapshotProvider provider =
+                new EditorHistorySnapshotProvider(() -> Optional.of(mergeResolver()), () -> 11);
+        final HistorySnapshot before = provider.snapshot();
+        assertEquals(4, before.position());
+
+        manager.addEditEntry(new Entry("Paste", true));
+        manager.addEditEntry(new Entry("Reparent", true));
+        manager.addEditEntry(new Entry("Delete TemporaryDeformer", true));
+        assertEquals(3, manager.position);
+
+        assertTrue(provider.mergeEntriesSince(before, "Turboism: Paste to Targets"));
+
+        assertEquals(1, manager.entries.size());
+        assertEquals(1, manager.position);
+        final MergeGroup group = (MergeGroup) manager.entries.get(0);
+        assertEquals("Turboism: Paste to Targets", group.presentationName());
+        assertEquals(3, group.children().size());
+    }
+
+    private static VerifiedMemberResolver mergeResolver() {
+        return TestVerifiedResolvers.create(
+                "5.3.02",
+                "adapter.editor-model.readwrite",
+                Set.of("cubism.editor-model.read", "cubism.editor-history.read", "cubism.editor-history.move"),
+                List.of(
+                        StaticSelector.classSelector("cubism.editor-model.app-controller.class", internal(Host.class)),
+                        StaticSelector.staticMethod(
+                                "cubism.editor-model.app-controller.instance",
+                                internal(Host.class),
+                                "instance",
+                                desc(Host.class),
+                                StaticSelector.ACCESS_PUBLIC | StaticSelector.ACCESS_STATIC),
+                        method(
+                                "cubism.editor-model.app-controller.current-document",
+                                Host.class,
+                                "currentDocument",
+                                desc(Document.class)),
+                        StaticSelector.classSelector(
+                                "cubism.editor-model.modeling-document.class", internal(Document.class)),
+                        method(
+                                "cubism.editor-history.document.undo-manager",
+                                Document.class,
+                                "undoManager",
+                                desc(Manager.class)),
+                        StaticSelector.classSelector("cubism.editor-history.manager.class", internal(Manager.class)),
+                        method("cubism.editor-history.manager.entries", Manager.class, "entries", "()Ljava/util/List;"),
+                        method("cubism.editor-history.manager.position", Manager.class, "position", "()I"),
+                        method("cubism.editor-history.manager.set-position", Manager.class, "setCurrentPos", "(I)V"),
+                        method("cubism.editor-history.manager.can-undo", Manager.class, "canUndo", "()Z"),
+                        method("cubism.editor-history.manager.can-redo", Manager.class, "canRedo", "()Z"),
+                        method(
+                                "cubism.editor-history.manager.add-edit",
+                                Manager.class,
+                                "addEditEntry",
+                                "(L" + internal(Entry.class) + ";)Z"),
+                        StaticSelector.classSelector("cubism.editor-history.entry.class", internal(Entry.class)),
+                        method(
+                                "cubism.editor-history.entry.presentation-name",
+                                Entry.class,
+                                "presentationName",
+                                "()Ljava/lang/String;"),
+                        method("cubism.editor-history.entry.significant", Entry.class, "significant", "()Z"),
+                        StaticSelector.constructor(
+                                "cubism.editor-model.group-undo.create",
+                                internal(MergeGroup.class),
+                                "(Ljava/lang/String;)V",
+                                StaticSelector.ACCESS_PUBLIC),
+                        method(
+                                "cubism.editor-model.undo.add",
+                                MergeGroup.class,
+                                "addUndo",
+                                "(L" + internal(Entry.class) + ";Z)Z"),
+                        StaticSelector.classSelector("cubism.editor-model.undo.class", internal(MergeGroup.class))),
+                Host.class.getClassLoader());
+    }
+
+    @Test
     void exact5303RuntimeAuthorizationFailsClosedWithoutHistoryCapabilityOrSelectors() {
         final VerifiedMemberResolver resolver5303 = TestVerifiedResolvers.create(
                 "5.3.03",
@@ -1563,6 +1671,47 @@ class EditorHistorySnapshotProviderTest {
         public void moveTo(final int target) {
             moveCalls++;
             position = target;
+        }
+
+        public void setCurrentPos(final int target) {
+            position = target;
+        }
+
+        public boolean addEditEntry(final Entry entry) {
+            if (entry.significant() && position > 1) {
+                for (int index = position - 1; index >= 0; index--) {
+                    if (!entries.get(index).significant()) {
+                        entries.remove(index);
+                        position--;
+                    } else {
+                        break;
+                    }
+                }
+            }
+            while (entries.size() > position) {
+                entries.remove(entries.size() - 1);
+            }
+            entries.add(entry);
+            position++;
+            return true;
+        }
+    }
+
+    /** Fake native GroupUndo carrying merged entries. */
+    public static final class MergeGroup extends Entry {
+        private final List<Entry> children = new ArrayList<>();
+
+        public MergeGroup(final String label) {
+            super(label, true);
+        }
+
+        public boolean addUndo(final Entry entry, final boolean force) {
+            children.add(entry);
+            return true;
+        }
+
+        List<Entry> children() {
+            return children;
         }
     }
 

@@ -79,6 +79,12 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin {
     static final int HEADER_TEXT_WIDTH = 360;
     /** Header control cell height; the controls are centered inside it. */
     static final int HEADER_CONTROL_HEIGHT = 34;
+    /** Search input width in the shared header control row. */
+    private static final int FILTER_SEARCH_WIDTH = 220;
+    /** Type selector width in the shared header control row. */
+    private static final int FILTER_TYPE_WIDTH = 150;
+    /** Bottom inset of the header block before the board content. */
+    private static final int HEADER_BOTTOM_INSET = 6;
     /** Thumbnail column width of one single-row card. */
     static final int ROW_PREVIEW_WIDTH = 96;
     /** Thumbnail height of one single-row card; the card is only slightly taller. */
@@ -122,8 +128,6 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin {
     private static final String UNPIN_ICON_NAME = "pin-off";
 
     /** Bundled Lucide mask used by the header clear-filter control. */
-    private static final String CLEAR_FILTER_ICON_NAME = "x";
-
     private static final StoragePath LAYOUT_PATH = new StoragePath(StorageRoot.DATA, "recent-project-board/layout.txt");
 
     private static final DateTimeFormatter MODIFIED_FORMAT =
@@ -523,40 +527,14 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin {
         return PanelView.column(children.toArray(PanelView[]::new));
     }
 
-    /** Board header: title + create/layout controls above the search and type-filter toolbar. */
+    /** Board header: title at left and filters plus create/layout controls in one row at right. */
     private PanelView header(final String title, final String subtitle) {
-        final PanelView titleAndControls = PanelView.spaceBetween(
-                PanelView.centered(
-                        PanelView.column(PanelView.text(title), PanelView.text(subtitle, true)), HEADER_TEXT_WIDTH, 0),
-                PanelView.centered(headerControls(), 0, HEADER_CONTROL_HEIGHT));
+        final PanelView titleBlock = PanelView.centered(
+                PanelView.column(PanelView.text(title), PanelView.text(subtitle, true)), HEADER_TEXT_WIDTH, 0);
+        final PanelView titleAndControls =
+                PanelView.spaceBetween(titleBlock, PanelView.centered(headerControls(), 0, HEADER_CONTROL_HEIGHT));
         return PanelView.padded(
-                PanelView.column(titleAndControls, filterToolbar()),
-                HEADER_TOP_INSET,
-                HEADER_LEFT_INSET,
-                6,
-                HEADER_LEFT_INSET);
-    }
-
-    private PanelView filterToolbar() {
-        final List<PanelView> controls = new ArrayList<>();
-        controls.add(PanelView.textInput(
-                SEARCH_ACTION_ID,
-                localization.text("board.filter.search.label", "Search"),
-                searchQuery,
-                SEARCH_ACTION_ID));
-        controls.add(PanelView.select(
-                TYPE_FILTER_ACTION_ID,
-                localization.text("board.filter.type.label", "Type"),
-                typeFilterOptions(),
-                typeFilter.value(),
-                TYPE_FILTER_ACTION_ID));
-        if (hasActiveFilter()) {
-            controls.add(iconControl(
-                    CLEAR_FILTER_ICON_NAME,
-                    CLEAR_FILTER_ACTION_ID,
-                    localization.text("board.filter.clear", "Clear Filters")));
-        }
-        return PanelView.padded(PanelView.row(controls.toArray(PanelView[]::new)), 6, 0, 0, 0);
+                titleAndControls, HEADER_TOP_INSET, HEADER_LEFT_INSET, HEADER_BOTTOM_INSET, HEADER_LEFT_INSET);
     }
 
     private List<PanelView.Option> typeFilterOptions() {
@@ -604,10 +582,10 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin {
                             imageSize);
         }
         final String modified = file.lastModified().map(MODIFIED_FORMAT::format).orElse("");
-        final PanelView pinButton = pinControl(file);
-        final PanelView topBar = animation
-                ? PanelView.centered(PanelView.spaceBetween(pinButton, PanelView.text("")), 0, CARD_ACTION_BAR_HEIGHT)
-                : PanelView.centered(PanelView.spaceBetween(pinButton, deleteControl(file)), 0, CARD_ACTION_BAR_HEIGHT);
+        final PanelView cardActions =
+                animation ? PanelView.row(pinControl(file)) : PanelView.row(pinControl(file), deleteControl(file));
+        final PanelView topBar =
+                PanelView.centered(PanelView.spaceBetween(PanelView.text(""), cardActions), 0, CARD_ACTION_BAR_HEIGHT);
         return PanelView.flatCard(
                 file.id().value(),
                 OPEN_ACTION_ID,
@@ -735,12 +713,29 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin {
     }
 
     /**
-     * Header controls: one icon-only button per create action the host currently admits, then the
-     * layout control. A control the host cannot dispatch is omitted, so the header never offers an
-     * action that would only log a warning.
+     * Header controls: search and type filters, then one icon-only button per create action the host
+     * currently admits, and the layout control. A control the host cannot dispatch is omitted, so
+     * the header never offers an action that would only log a warning.
      */
     private PanelView headerControls() {
         final List<PanelView> controls = new ArrayList<>();
+        controls.add(PanelView.centered(
+                PanelView.searchInput(
+                        SEARCH_ACTION_ID,
+                        localization.text("board.filter.search.label", "Search"),
+                        searchQuery,
+                        SEARCH_ACTION_ID),
+                FILTER_SEARCH_WIDTH,
+                HEADER_CONTROL_HEIGHT));
+        controls.add(PanelView.centered(
+                PanelView.select(
+                        TYPE_FILTER_ACTION_ID,
+                        localization.text("board.filter.type.label", "Type"),
+                        typeFilterOptions(),
+                        typeFilter.value(),
+                        TYPE_FILTER_ACTION_ID),
+                FILTER_TYPE_WIDTH,
+                HEADER_CONTROL_HEIGHT));
         if (canCreateNewProject()) {
             controls.add(iconControl(
                     CREATE_ICON_NAME, CREATE_ACTION_ID, localization.text("board.create", "Create New Project")));
@@ -936,13 +931,17 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin {
         if (trimmed.isEmpty()) {
             return true;
         }
-        final String needle = trimmed.toLowerCase(Locale.ROOT);
-        if (file.displayName().toLowerCase(Locale.ROOT).contains(needle)) {
+        final String needle = normalizeSearchText(trimmed);
+        if (normalizeSearchText(file.displayName()).contains(needle)) {
             return true;
         }
         return file.path()
-                .map(path -> path.toLowerCase(Locale.ROOT).contains(needle))
+                .map(path -> normalizeSearchText(path).contains(needle))
                 .orElse(false);
+    }
+
+    private static String normalizeSearchText(final String value) {
+        return value.replace('\\', '/').toLowerCase(Locale.ROOT);
     }
 
     void togglePin(final String idValue) {

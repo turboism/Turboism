@@ -90489,6 +90489,44 @@
           "id": "cubism.mapping.v5_3_02.editor_model.method.param-ctrl-marker_set-select-lock"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.manager.set-position",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/undo/CUndoManager",
+        "memberName": "setCurrentPos",
+        "descriptor": "(I)V",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_history.method.set_position"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_history.method.set_position"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_history.method.set_position"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -92404,7 +92442,8 @@
         2388,
         2389,
         2390,
-        2391
+        2391,
+        2410
       ]
     },
     {
@@ -94321,7 +94360,8 @@
         2388,
         2389,
         2390,
-        2391
+        2391,
+        2410
       ]
     },
     {
@@ -96239,7 +96279,8 @@
         2388,
         2389,
         2390,
-        2391
+        2391,
+        2410
       ]
     },
     {
@@ -98157,7 +98198,8 @@
         2388,
         2389,
         2390,
-        2391
+        2391,
+        2410
       ]
     },
     {
@@ -100171,7 +100213,8 @@
         2388,
         2389,
         2390,
-        2391
+        2391,
+        2410
       ]
     },
     {
@@ -102190,7 +102233,8 @@
         2388,
         2389,
         2390,
-        2391
+        2391,
+        2410
       ]
     },
     {
@@ -104209,7 +104253,8 @@
         2388,
         2389,
         2390,
-        2391
+        2391,
+        2410
       ]
     },
     {
@@ -106351,7 +106396,8 @@
         2404,
         2405,
         2406,
-        2407
+        2407,
+        2410
       ]
     },
     {
@@ -108493,7 +108539,8 @@
         2404,
         2405,
         2406,
-        2407
+        2407,
+        2410
       ]
     },
     {
@@ -110718,7 +110765,8 @@
         2406,
         2407,
         2408,
-        2409
+        2409,
+        2410
       ]
     },
     {
@@ -112951,7 +112999,8 @@
         2406,
         2407,
         2408,
-        2409
+        2409,
+        2410
       ]
     },
     {
@@ -115184,7 +115233,8 @@
         2406,
         2407,
         2408,
-        2409
+        2409,
+        2410
       ]
     },
     {
@@ -117417,7 +117467,8 @@
         2406,
         2407,
         2408,
-        2409
+        2409,
+        2410
       ]
     },
     {
@@ -119650,7 +119701,8 @@
         2406,
         2407,
         2408,
-        2409
+        2409,
+        2410
       ]
     }
   ],

@@ -170,6 +170,44 @@ final class PaletteComponentFinder {
 
     static final String PARAM_DELETE_COMMAND = "CMD_PARAMETER_PALETTE_DELETE_OBJECT";
 
+    /**
+     * Action-command and localized tooltip fragments of the three native parameter toolbar controls.
+     *
+     * <p>Cubism localizes these tooltips and leaves the action command empty on current releases, so
+     * the detector checks all shipped editor languages instead of one locale.</p>
+     */
+    private static final List<String> PARAMETER_ADD_HINTS = List.of(
+            "add_new_parameter",
+            "newparameter",
+            "createparameter",
+            "create new parameter",
+            "create parameter",
+            "创建新参数",
+            "新規パラメータの作成",
+            "パラメータ作成",
+            "새 파라미터 생성");
+
+    private static final List<String> PARAMETER_FOLDER_HINTS = List.of(
+            "new_folder",
+            "newfolder",
+            "createfolder",
+            "create new folder",
+            "create folder",
+            "创建新文件夹",
+            "新規フォルダの作成",
+            "フォルダ作成",
+            "새 폴더 만들기");
+
+    private static final List<String> PARAMETER_DELETE_HINTS = List.of(
+            "delete",
+            "remove",
+            "delete selected",
+            "delete selected element",
+            "删除选定的元素",
+            "削除",
+            "選択している要素の削除",
+            "선택한 요소 삭제");
+
     static boolean isParameterToolbar(final Component component) {
         if (!(component instanceof Container container)) {
             return false;
@@ -185,32 +223,27 @@ final class PaletteComponentFinder {
             final String action = PaletteFilterHostOperations.normalize(button.getActionCommand());
             final String tooltip = PaletteFilterHostOperations.normalize(button.getToolTipText());
             final String text = PaletteFilterHostOperations.normalize(button.getText());
-            // Exact legacy command first; fall back to multi-language labels.
-            hasAdd |= action.equals(PaletteFilterHostOperations.normalize(PARAM_ADD_COMMAND))
-                    || action.contains("add_new_parameter")
-                    || action.contains("newparameter")
-                    || action.contains("createparameter")
-                    || tooltip.contains("创建新参数")
-                    || tooltip.contains("create parameter")
-                    || tooltip.contains("パラメータ作成")
-                    || text.contains("创建新参数");
-            hasFolder |= action.equals(PaletteFilterHostOperations.normalize(PARAM_FOLDER_COMMAND))
-                    || action.contains("new_folder")
-                    || action.contains("newfolder")
-                    || action.contains("createfolder")
-                    || tooltip.contains("创建新文件夹")
-                    || tooltip.contains("create folder")
-                    || tooltip.contains("フォルダ作成")
-                    || text.contains("创建新文件夹");
-            hasDelete |= action.equals(PaletteFilterHostOperations.normalize(PARAM_DELETE_COMMAND))
-                    || action.contains("delete")
-                    || action.contains("remove")
-                    || tooltip.contains("删除选定的元素")
-                    || tooltip.contains("delete selected")
-                    || tooltip.contains("削除")
-                    || text.contains("删除");
+            // Current Cubism sets localized tooltips and leaves the action command empty.
+            hasAdd |= matchesAny(action, PARAMETER_ADD_HINTS)
+                    || matchesAny(tooltip, PARAMETER_ADD_HINTS)
+                    || matchesAny(text, PARAMETER_ADD_HINTS);
+            hasFolder |= matchesAny(action, PARAMETER_FOLDER_HINTS)
+                    || matchesAny(tooltip, PARAMETER_FOLDER_HINTS)
+                    || matchesAny(text, PARAMETER_FOLDER_HINTS);
+            hasDelete |= matchesAny(action, PARAMETER_DELETE_HINTS)
+                    || matchesAny(tooltip, PARAMETER_DELETE_HINTS)
+                    || matchesAny(text, PARAMETER_DELETE_HINTS);
         }
         return hasAdd && hasFolder && hasDelete;
+    }
+
+    private static boolean matchesAny(final String value, final List<String> needles) {
+        for (String needle : needles) {
+            if (value.contains(needle)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     static List<AbstractButton> collectButtons(final Container root, final int depth) {

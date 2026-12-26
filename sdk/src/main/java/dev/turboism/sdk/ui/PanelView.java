@@ -18,6 +18,7 @@ public sealed interface PanelView
                 PanelView.HostImage,
                 PanelView.Button,
                 PanelView.TextInput,
+                PanelView.SearchInput,
                 PanelView.Select,
                 PanelView.Toggle,
                 PanelView.Chart,
@@ -264,6 +265,20 @@ public sealed interface PanelView
      */
     static TextInput textInput(final String id, final String label, final String value, final String actionId) {
         return new TextInput(id, label, value, actionId);
+    }
+
+    /**
+     * Creates a labeled live-search text field with an inline clear control whose edits dispatch
+     * {@code actionId} immediately.
+     *
+     * @param id the ID
+     * @param label the label
+     * @param value the value
+     * @param actionId the action ID
+     * @return the search input
+     */
+    static SearchInput searchInput(final String id, final String label, final String value, final String actionId) {
+        return new SearchInput(id, label, value, actionId);
     }
 
     /**
@@ -935,6 +950,32 @@ public sealed interface PanelView
          * @param actionId the action ID
          */
         public TextInput {
+            id = requireText(id, "id");
+            label = requireText(label, "label");
+            value = Objects.requireNonNull(value, "value");
+            actionId = requireText(actionId, "actionId");
+        }
+    }
+
+    /**
+     * Labeled live-search field with an inline clear button whose edits dispatch {@code actionId}
+     * immediately.
+     *
+     * @param id the ID
+     * @param label the label
+     * @param value the value
+     * @param actionId the action ID
+     */
+    record SearchInput(String id, String label, String value, String actionId) implements PanelView {
+        /**
+         * Creates a new {@code SearchInput} instance.
+         *
+         * @param id the ID
+         * @param label the label
+         * @param value the value
+         * @param actionId the action ID
+         */
+        public SearchInput {
             id = requireText(id, "id");
             label = requireText(label, "label");
             value = Objects.requireNonNull(value, "value");

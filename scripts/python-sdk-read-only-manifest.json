@@ -1479,6 +1479,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/history/CubismHistory",
+    "method": "mergeEntriesSince",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/history/CubismHistory",
     "method": "moveTo",
     "readOnly": false
   }, {

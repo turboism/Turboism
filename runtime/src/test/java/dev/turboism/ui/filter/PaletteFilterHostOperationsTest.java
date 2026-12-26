@@ -15,6 +15,8 @@ import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.ui.filter.PaletteFilterRegistry;
 import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import dev.turboism.test.concurrent.Await;
+import dev.turboism.ui.appearance.control.PaletteAppearanceCoordinator;
+import dev.turboism.ui.appearance.control.ParameterControlAppearanceProvider;
 import dev.turboism.ui.toolbar.PaletteToolbarContributionDescriptor;
 import dev.turboism.ui.toolbar.PaletteToolbarHostOperations;
 import java.awt.BorderLayout;
@@ -30,6 +32,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.JButton;
 import javax.swing.JComponent;
+import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
@@ -1689,6 +1692,34 @@ class PaletteFilterHostOperationsTest {
     }
 
     @Test
+    void parameterToolbarDetectionRecognizesLocalizedTooltipsWithoutActionCommands() {
+        onEdt(() -> {
+            for (List<String> tooltips : List.of(
+                    List.of("Create new parameter", "Create new folder", "Delete selected element"),
+                    List.of("创建新参数", "创建新文件夹", "删除选定的元素"),
+                    List.of("新規パラメータの作成", "新規フォルダの作成", "選択している要素の削除"),
+                    List.of("새 파라미터 생성", "새 폴더 만들기", "선택한 요소 삭제"))) {
+                final JPanel toolbar = new JPanel();
+                for (String tooltip : tooltips) {
+                    final JButton button = new JButton();
+                    button.setToolTipText(tooltip);
+                    toolbar.add(button);
+                }
+                assertTrue(
+                        PaletteComponentFinder.isParameterToolbar(toolbar),
+                        "toolbar must match localized tooltips: " + tooltips);
+            }
+            final JPanel unrelated = new JPanel();
+            for (int index = 0; index < 4; index++) {
+                unrelated.add(new JButton("Other"));
+            }
+            assertFalse(
+                    PaletteComponentFinder.isParameterToolbar(unrelated),
+                    "toolbar must not match an unrelated button row");
+        });
+    }
+
+    @Test
     void parameterRowsMatchNameOrEditableIdAndKeepAncestorGroups() {
         final JPanel root = new JPanel();
         final JPanel folder = new JPanel();
@@ -1800,6 +1831,99 @@ class PaletteFilterHostOperationsTest {
             assertTrue(second.isVisible());
             assertTrue(child.isVisible());
         });
+    }
+
+    @Test
+    void activeParameterSearchReappliesAfterNativeRowRefreshAndRebuild() throws Exception {
+        final javax.swing.JFrame frame = onEdt(() -> visibleCubismFrame("CubismParameterSearch"));
+        final JPanel parameterHost = new JPanel(new BorderLayout());
+        final JPanel toolbar = new JPanel();
+        for (String command : List.of(
+                "CMD_PARAMETER_PALETTE_ADD_NEW_PARAMETER",
+                "CMD_PARAMETER_PALETTE_NEW_FOLDER",
+                "CMD_PARAMETER_PALETTE_DELETE_OBJECT")) {
+            final JButton button = new JButton();
+            button.setActionCommand(command);
+            toolbar.add(button);
+        }
+        final JPanel content = new JPanel();
+        parameterHost.add(toolbar, BorderLayout.NORTH);
+        parameterHost.add(content, BorderLayout.CENTER);
+        onEdt(() -> {
+            frame.getContentPane().add(parameterHost, BorderLayout.CENTER);
+            frame.validate();
+        });
+        final PaletteAppearanceCoordinator coordinator = new PaletteAppearanceCoordinator();
+        coordinator.replaceHostGeneration(1);
+        final ParameterControlAppearanceProvider provider = new ParameterControlAppearanceProvider(1, coordinator);
+        final AtomicReference<com.live2d.ui.swingImpl.p> angleRow = new AtomicReference<>();
+        final AtomicReference<com.live2d.ui.swingImpl.p> mouthRow = new AtomicReference<>();
+        onEdt(() -> {
+            final com.live2d.ui.swingImpl.p angle = new com.live2d.ui.swingImpl.p();
+            final JLabel angleLabel = new JLabel("Angle X");
+            angle.add(angleLabel);
+            final com.live2d.ui.swingImpl.p mouth = new com.live2d.ui.swingImpl.p();
+            final JLabel mouthLabel = new JLabel("Mouth Open");
+            mouth.add(mouthLabel);
+            content.add(angle);
+            content.add(mouth);
+            angleRow.set(angle);
+            mouthRow.set(mouth);
+            provider.bind(ParameterControlAppearanceProvider.Kind.PARAMETER, "ParamAngleX", angleLabel);
+            provider.bind(ParameterControlAppearanceProvider.Kind.PARAMETER, "ParamMouth", mouthLabel);
+        });
+        final PaletteFilterHostOperations host = new PaletteFilterHostOperations(
+                kind -> kind == PaletteFilterHostOperations.PaletteKind.PARAMETER ? content : null);
+        try {
+            host.bindParameterRows(coordinator);
+            host.onPaletteFilterVisibilityChanged("probe", List.of(contribution("param", "PARAMETER")));
+            host.connect(getClass().getClassLoader());
+            flushEdt();
+            final JTextField field = findFilterField(parameterHost);
+            assertNotNull(field, host.attachStatus().toString());
+
+            onEdt(() -> field.setText("angle"));
+            flushEdt();
+            assertTrue(angleRow.get().isVisible());
+            assertFalse(mouthRow.get().isVisible());
+
+            onEdt(() -> mouthRow.get().setVisible(true));
+            flushEdt();
+            assertFalse(mouthRow.get().isVisible(), "active keyword must survive a native visibility refresh");
+
+            final AtomicReference<com.live2d.ui.swingImpl.p> rebuiltAngle = new AtomicReference<>();
+            final AtomicReference<com.live2d.ui.swingImpl.p> rebuiltMouth = new AtomicReference<>();
+            onEdt(() -> {
+                content.removeAll();
+                final com.live2d.ui.swingImpl.p angle = new com.live2d.ui.swingImpl.p();
+                final JLabel angleLabel = new JLabel("Angle Y");
+                angle.add(angleLabel);
+                final com.live2d.ui.swingImpl.p mouth = new com.live2d.ui.swingImpl.p();
+                final JLabel mouthLabel = new JLabel("Mouth Open Y");
+                mouth.add(mouthLabel);
+                content.add(angle);
+                content.add(mouth);
+                rebuiltAngle.set(angle);
+                rebuiltMouth.set(mouth);
+                provider.bind(ParameterControlAppearanceProvider.Kind.PARAMETER, "ParamAngleY", angleLabel);
+                provider.bind(ParameterControlAppearanceProvider.Kind.PARAMETER, "ParamMouthY", mouthLabel);
+            });
+            flushEdt();
+            assertTrue(rebuiltAngle.get().isVisible());
+            assertFalse(rebuiltMouth.get().isVisible(), "rebuilt rows must inherit the active keyword filter");
+
+            onEdt(() -> field.setText(""));
+            flushEdt();
+            assertTrue(rebuiltAngle.get().isVisible());
+            assertTrue(rebuiltMouth.get().isVisible());
+        } finally {
+            host.close();
+            onEdt(() -> {
+                provider.close();
+                coordinator.close();
+                frame.dispose();
+            });
+        }
     }
 
     private static final class CountingParent extends JPanel {

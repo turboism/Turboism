@@ -939,6 +939,176 @@ public final class EditorHistorySnapshotProvider implements CubismHistory {
     }
 
     @Override
+    public boolean mergeEntriesSince(final HistorySnapshot since, final String label) {
+        Objects.requireNonNull(since, "since");
+        Objects.requireNonNull(label, "label");
+        final String groupLabel = label.strip();
+        if (since.availability() != HistorySnapshot.Availability.AVAILABLE
+                || since.generation() <= 0
+                || since.documentBindingId().isEmpty()
+                || since.managerBindingId().isEmpty()
+                || groupLabel.isEmpty()) {
+            return false;
+        }
+        final long expectedGeneration = generation.getAsLong();
+        if (expectedGeneration <= 0 || expectedGeneration != since.generation()) {
+            return false;
+        }
+        final Optional<VerifiedMemberResolver> available = resolver.get();
+        if (available.isEmpty() || !authorizesRead(available.orElseThrow())) {
+            return false;
+        }
+        try {
+            return onEdt(() -> mergeEntriesOnEdt(available.orElseThrow(), since, groupLabel, expectedGeneration));
+        } catch (Exception unavailable) {
+            return false;
+        }
+    }
+
+    private boolean mergeEntriesOnEdt(
+            final VerifiedMemberResolver activeResolver,
+            final HistorySnapshot since,
+            final String label,
+            final long expectedGeneration) {
+        if (generation.getAsLong() != expectedGeneration) {
+            return false;
+        }
+        final Binding binding;
+        try {
+            binding = currentBinding(activeResolver);
+        } catch (IllegalStateException unavailable) {
+            return false;
+        }
+        if (!documentBindingId(binding.document()).equals(since.documentBindingId())
+                || !managerBindingId(binding.manager()).equals(since.managerBindingId())) {
+            return false;
+        }
+        final Object manager = binding.manager();
+        final Object rawEntries = activeResolver.invoke("cubism.editor-history.manager.entries", manager);
+        if (!(rawEntries instanceof List<?> entries)) {
+            return false;
+        }
+        final int position = number(activeResolver.invoke("cubism.editor-history.manager.position", manager));
+        final int start = resolveMergeStart(activeResolver, since, entries, position);
+        if (position < 0 || position > entries.size() || start < 0 || start > position) {
+            return false;
+        }
+        if (position - start < MIN_MERGEABLE_ENTRIES) {
+            return true;
+        }
+        final Object group;
+        try {
+            group = activeResolver.construct("cubism.editor-model.group-undo.create", label);
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+        for (int index = start; index < position; index++) {
+            try {
+                final Object accepted =
+                        activeResolver.invoke("cubism.editor-model.undo.add", group, entries.get(index), Boolean.TRUE);
+                if (!Boolean.TRUE.equals(accepted)) {
+                    return false;
+                }
+            } catch (RuntimeException unavailable) {
+                return false;
+            }
+        }
+        @SuppressWarnings("unchecked")
+        final List<Object> mutableEntries = (List<Object>) entries;
+        final List<Object> mergedEntries = new ArrayList<>(mutableEntries.subList(start, position));
+        try {
+            for (int index = position - 1; index >= start; index--) {
+                mutableEntries.remove(index);
+            }
+            setManagerPosition(activeResolver, manager, start);
+            final Object accepted = activeResolver.invoke("cubism.editor-history.manager.add-edit", manager, group);
+            final int afterPosition = number(activeResolver.invoke("cubism.editor-history.manager.position", manager));
+            if (!Boolean.TRUE.equals(accepted) || afterPosition != start + 1) {
+                restoreMergedEntries(activeResolver, manager, mutableEntries, mergedEntries, start, position);
+                return false;
+            }
+            return true;
+        } catch (RuntimeException failure) {
+            restoreMergedEntries(activeResolver, manager, mutableEntries, mergedEntries, start, position);
+            return false;
+        }
+    }
+
+    private static final int INSIGNIFICANT_PRUNE_MIN_POSITION = 2;
+    private static final int MIN_MERGEABLE_ENTRIES = 2;
+
+    /**
+     * Resolves the first entry index added after {@code since}, compensating for native
+     * {@code CUndoManager.addEdit} pruning trailing insignificant entries before a significant edit.
+     */
+    private static int resolveMergeStart(
+            final VerifiedMemberResolver activeResolver,
+            final HistorySnapshot since,
+            final List<?> entries,
+            final int position) {
+        final int recordedStart = since.position();
+        if (recordedStart < INSIGNIFICANT_PRUNE_MIN_POSITION) {
+            return recordedStart;
+        }
+        final int lastSignificantEnd = lastSignificantEnd(since);
+        if (lastSignificantEnd >= recordedStart || lastSignificantEnd > position) {
+            return recordedStart;
+        }
+        return containsSignificantEntry(activeResolver, entries, lastSignificantEnd, position)
+                ? lastSignificantEnd
+                : recordedStart;
+    }
+
+    private static int lastSignificantEnd(final HistorySnapshot snapshot) {
+        final List<HistoryEntry> entries = snapshot.entries();
+        final int bound = Math.min(snapshot.position(), entries.size());
+        for (int index = bound - 1; index >= 0; index--) {
+            if (entries.get(index).significant()) {
+                return index + 1;
+            }
+        }
+        return 0;
+    }
+
+    private static boolean containsSignificantEntry(
+            final VerifiedMemberResolver activeResolver,
+            final List<?> entries,
+            final int startInclusive,
+            final int endExclusive) {
+        for (int index = startInclusive; index < endExclusive; index++) {
+            if (flag(activeResolver.invoke("cubism.editor-history.entry.significant", entries.get(index)))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static void setManagerPosition(
+            final VerifiedMemberResolver activeResolver, final Object manager, final int position) {
+        activeResolver.invoke("cubism.editor-history.manager.set-position", manager, Integer.valueOf(position));
+    }
+
+    private static void restoreMergedEntries(
+            final VerifiedMemberResolver activeResolver,
+            final Object manager,
+            final List<Object> entries,
+            final List<Object> mergedEntries,
+            final int start,
+            final int originalPosition) {
+        try {
+            for (int index = entries.size() - 1; index >= start; index--) {
+                entries.remove(index);
+            }
+            for (int index = 0; index < mergedEntries.size(); index++) {
+                entries.add(start + index, mergedEntries.get(index));
+            }
+            setManagerPosition(activeResolver, manager, originalPosition);
+        } catch (RuntimeException ignored) {
+            // Best-effort rollback of a failed grouping attempt; the host manager stays usable.
+        }
+    }
+
+    @Override
     public HistoryMoveResult moveTo(final long expectedGeneration, final long expectedRevision, final int position) {
         return observedMove(
                 HistoryLifecycleEvent.Kind.MOVE_TO,

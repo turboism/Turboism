@@ -45,12 +45,18 @@ import javax.swing.SwingUtilities;
 public final class SwingPanelViewRenderer {
 
     private static final String VIEW_STATE = "turboism.panel.view";
+    private static final String SELECT_SYNCING = "turboism.panel.select.syncing";
+    private static final String CLEAR_BUTTON_SUFFIX = ".clear";
     private static final String ACCENT_COLOR_KEY = "Component.accentColor";
     private static final String LINK_COLOR_KEY = "Component.linkColor";
     private static final String FOREGROUND_COLOR_KEY = "CubismCommon.foreground";
     private static final String MUTED_COLOR_KEY = "CubismCommon.mutedForeground";
     private static final int STACK_CHILD_STRIDE = 2;
     private static final int ICON_SIZE = 20;
+    private static final int SEARCH_CLEAR_BUTTON_SIZE = 18;
+    private static final int SEARCH_CLEAR_RIGHT_GAP = 4;
+    private static final int SEARCH_CLEAR_GLYPH_INSET = 5;
+    private static final float SEARCH_CLEAR_STROKE_WIDTH = 1.4f;
     private static final java.awt.Color FALLBACK_MUTED_COLOR = new java.awt.Color(0x999999);
     private static final BiFunction<UiIconRef, Boolean, Optional<Icon>> EMPTY_ICON_RESOLVER =
             (reference, disabled) -> Optional.empty();
@@ -181,11 +187,68 @@ public final class SwingPanelViewRenderer {
                 && current instanceof JPanel panel) {
             updateStack(panel, next.children(), action, locale, iconResolver, hostImageResolver);
             retained = true;
+        } else if (previous instanceof PanelView.Row old
+                && view instanceof PanelView.Row next
+                && old.children().size() == next.children().size()
+                && current instanceof JPanel panel) {
+            updateRow(panel, next.children(), action, locale, iconResolver, hostImageResolver);
+            retained = true;
+        } else if (previous instanceof PanelView.Padded old
+                && view instanceof PanelView.Padded next
+                && old.top() == next.top()
+                && old.left() == next.left()
+                && old.bottom() == next.bottom()
+                && old.right() == next.right()
+                && current instanceof JPanel panel) {
+            updateBorderChild(
+                    panel, BorderLayout.CENTER, next.child(), action, locale, iconResolver, hostImageResolver);
+            retained = true;
+        } else if (previous instanceof PanelView.Centered old
+                && view instanceof PanelView.Centered next
+                && old.preferredWidth() == next.preferredWidth()
+                && old.preferredHeight() == next.preferredHeight()
+                && current instanceof JPanel panel
+                && panel.getComponentCount() == 1) {
+            updateCenteredChild(panel, next.child(), action, locale, iconResolver, hostImageResolver);
+            retained = true;
         } else if (previous instanceof PanelView.SpaceBetween
                 && view instanceof PanelView.SpaceBetween next
                 && current instanceof JPanel panel) {
             updateBorderChild(panel, BorderLayout.CENTER, next.left(), action, locale, iconResolver, hostImageResolver);
             updateBorderChild(panel, BorderLayout.EAST, next.right(), action, locale, iconResolver, hostImageResolver);
+            retained = true;
+        } else if (previous instanceof PanelView.SearchInput old
+                && view instanceof PanelView.SearchInput next
+                && old.id().equals(next.id())
+                && old.actionId().equals(next.actionId())
+                && old.label().equals(next.label())
+                && current instanceof JPanel panel
+                && ((BorderLayout) panel.getLayout()).getLayoutComponent(BorderLayout.CENTER)
+                        instanceof SearchInputPanel searchPanel) {
+            searchPanel.syncValue(next.value());
+            retained = true;
+        } else if (previous instanceof PanelView.TextInput old
+                && view instanceof PanelView.TextInput next
+                && old.id().equals(next.id())
+                && old.actionId().equals(next.actionId())
+                && old.label().equals(next.label())
+                && current instanceof JPanel panel
+                && ((BorderLayout) panel.getLayout()).getLayoutComponent(BorderLayout.CENTER)
+                        instanceof JTextField field) {
+            if (!field.getText().equals(next.value())) {
+                field.setText(next.value());
+            }
+            retained = true;
+        } else if (previous instanceof PanelView.Select old
+                && view instanceof PanelView.Select next
+                && old.id().equals(next.id())
+                && old.actionId().equals(next.actionId())
+                && old.label().equals(next.label())
+                && old.options().equals(next.options())
+                && current instanceof JPanel panel
+                && ((BorderLayout) panel.getLayout()).getLayoutComponent(BorderLayout.CENTER)
+                        instanceof JComboBox<?> combo) {
+            syncSelectedOption(combo, next);
             retained = true;
         } else if (previous instanceof PanelView.Toggle old
                 && view instanceof PanelView.Toggle next
@@ -251,6 +314,65 @@ public final class SwingPanelViewRenderer {
                 updated.setMaximumSize(new Dimension(Integer.MAX_VALUE, updated.getMaximumSize().height));
                 panel.remove(componentIndex);
                 panel.add(updated, componentIndex);
+            }
+        }
+    }
+
+    private static void updateRow(
+            final JPanel panel,
+            final java.util.List<PanelView> children,
+            final BiConsumer<String, Optional<UiActionEvent>> action,
+            final java.util.Locale locale,
+            final BiFunction<UiIconRef, Boolean, Optional<Icon>> iconResolver,
+            final Function<PanelView.HostImageKind, Optional<BufferedImage>> hostImageResolver) {
+        for (int index = 0; index < children.size(); index++) {
+            final int componentIndex = index * STACK_CHILD_STRIDE;
+            final JComponent child = (JComponent) panel.getComponent(componentIndex);
+            final JComponent updated =
+                    update(child, children.get(index), action, locale, iconResolver, hostImageResolver);
+            if (updated != child) {
+                updated.setAlignmentY(Component.CENTER_ALIGNMENT);
+                panel.remove(componentIndex);
+                panel.add(updated, componentIndex);
+            }
+        }
+    }
+
+    private static void updateCenteredChild(
+            final JPanel panel,
+            final PanelView view,
+            final BiConsumer<String, Optional<UiActionEvent>> action,
+            final java.util.Locale locale,
+            final BiFunction<UiIconRef, Boolean, Optional<Icon>> iconResolver,
+            final Function<PanelView.HostImageKind, Optional<BufferedImage>> hostImageResolver) {
+        final JComponent child = (JComponent) panel.getComponent(0);
+        final JComponent updated = update(child, view, action, locale, iconResolver, hostImageResolver);
+        if (updated != child) {
+            final GridBagLayout layout = (GridBagLayout) panel.getLayout();
+            final GridBagConstraints constraints = layout.getConstraints(child);
+            panel.remove(child);
+            panel.add(updated, constraints);
+        }
+    }
+
+    private static void syncSelectedOption(final JComboBox<?> combo, final PanelView.Select next) {
+        final Object currentSelected = combo.getSelectedItem();
+        if (currentSelected instanceof PanelView.Option option && option.value().equals(next.selectedValue())) {
+            return;
+        }
+        final PanelView.Option target = next.options().stream()
+                .filter(option -> option.value().equals(next.selectedValue()))
+                .findFirst()
+                .orElseThrow();
+        final boolean[] syncing = (boolean[]) combo.getClientProperty(SELECT_SYNCING);
+        if (syncing != null) {
+            syncing[0] = true;
+        }
+        try {
+            combo.setSelectedItem(target);
+        } finally {
+            if (syncing != null) {
+                syncing[0] = false;
             }
         }
     }
@@ -529,15 +651,24 @@ public final class SwingPanelViewRenderer {
                     action.accept(input.actionId(), Optional.of(UiActionEvent.text(input.id(), component.getText()))));
             return labelled(input.label(), component);
         }
+        if (view instanceof PanelView.SearchInput input) {
+            final SearchInputPanel component = new SearchInputPanel(input, action);
+            return labelled(input.label(), component);
+        }
         if (view instanceof PanelView.Select select) {
             final JComboBox<PanelView.Option> component =
                     new JComboBox<>(select.options().toArray(PanelView.Option[]::new));
+            final boolean[] syncing = {false};
+            component.putClientProperty(SELECT_SYNCING, syncing);
             component.setName(select.id());
             component.setSelectedItem(select.options().stream()
                     .filter(option -> option.value().equals(select.selectedValue()))
                     .findFirst()
                     .orElseThrow());
             component.addActionListener(ignored -> {
+                if (syncing[0]) {
+                    return;
+                }
                 final PanelView.Option selected = (PanelView.Option) component.getSelectedItem();
                 if (selected != null) {
                     action.accept(
@@ -1160,11 +1291,158 @@ public final class SwingPanelViewRenderer {
 
     private static JPanel labelled(final String label, final JComponent control) {
         final JPanel panel = new JPanel(new BorderLayout(8, 0));
+        panel.setOpaque(false);
         final JLabel caption = new JLabel(label);
         caption.setLabelFor(control);
         panel.add(caption, BorderLayout.WEST);
         panel.add(control, BorderLayout.CENTER);
         panel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 0));
         return panel;
+    }
+
+    /**
+     * Live-search input wrapping a standard text field with an inline right-aligned clear button.
+     */
+    private static final class SearchInputPanel extends JPanel {
+        private final JTextField field;
+        private final JButton clearButton;
+        private boolean syncing;
+
+        private SearchInputPanel(
+                final PanelView.SearchInput input, final BiConsumer<String, Optional<UiActionEvent>> action) {
+            super(null);
+            setOpaque(false);
+            this.field = new JTextField(input.value());
+            this.field.setName(input.id());
+            final java.awt.Insets margin = this.field.getMargin();
+            final int rightReserve = SEARCH_CLEAR_BUTTON_SIZE + SEARCH_CLEAR_RIGHT_GAP;
+            this.field.setMargin(new java.awt.Insets(
+                    margin == null ? 0 : margin.top,
+                    margin == null ? 0 : margin.left,
+                    margin == null ? 0 : margin.bottom,
+                    (margin == null ? 0 : margin.right) + rightReserve));
+
+            this.clearButton = new JButton(new ClearGlyphIcon());
+            this.clearButton.setName(input.id() + CLEAR_BUTTON_SUFFIX);
+            this.clearButton.setOpaque(false);
+            this.clearButton.setContentAreaFilled(false);
+            this.clearButton.setBorderPainted(false);
+            this.clearButton.setFocusPainted(false);
+            this.clearButton.setFocusable(false);
+            this.clearButton.setMargin(new java.awt.Insets(0, 0, 0, 0));
+            this.clearButton.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+            this.clearButton.setVisible(!input.value().isEmpty());
+            this.clearButton.addActionListener(ignored -> {
+                field.setText("");
+                field.requestFocusInWindow();
+            });
+
+            final Runnable dispatchLiveChange = () -> {
+                final String currentText = field.getText();
+                clearButton.setVisible(!currentText.isEmpty());
+                if (!syncing) {
+                    action.accept(input.actionId(), Optional.of(UiActionEvent.text(input.id(), currentText)));
+                }
+            };
+            this.field.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+                @Override
+                public void insertUpdate(final javax.swing.event.DocumentEvent event) {
+                    dispatchLiveChange.run();
+                }
+
+                @Override
+                public void removeUpdate(final javax.swing.event.DocumentEvent event) {
+                    dispatchLiveChange.run();
+                }
+
+                @Override
+                public void changedUpdate(final javax.swing.event.DocumentEvent event) {
+                    dispatchLiveChange.run();
+                }
+            });
+            // Keep the clear button ahead in Z-order so it paints over the text field's right edge.
+            add(this.clearButton);
+            add(this.field);
+        }
+
+        private void syncValue(final String value) {
+            if (!field.getText().equals(value)) {
+                syncing = true;
+                try {
+                    field.setText(value);
+                } finally {
+                    syncing = false;
+                }
+            }
+            clearButton.setVisible(!field.getText().isEmpty());
+        }
+
+        @Override
+        public boolean isOptimizedDrawingEnabled() {
+            return false;
+        }
+
+        @Override
+        public void doLayout() {
+            final int width = getWidth();
+            final int height = getHeight();
+            field.setBounds(0, 0, width, height);
+            final java.awt.Insets borderInsets = field.getInsets();
+            final int rightInset = borderInsets == null ? SEARCH_CLEAR_RIGHT_GAP : Math.min(borderInsets.right, 6);
+            final int x = Math.max(0, width - rightInset - SEARCH_CLEAR_BUTTON_SIZE);
+            final int y = Math.max(0, (height - SEARCH_CLEAR_BUTTON_SIZE) / 2);
+            clearButton.setBounds(x, y, SEARCH_CLEAR_BUTTON_SIZE, SEARCH_CLEAR_BUTTON_SIZE);
+        }
+
+        @Override
+        public Dimension getPreferredSize() {
+            return field.getPreferredSize();
+        }
+
+        @Override
+        public Dimension getMinimumSize() {
+            return field.getMinimumSize();
+        }
+
+        @Override
+        public Dimension getMaximumSize() {
+            return field.getMaximumSize();
+        }
+    }
+
+    /** Crisp vector X icon for inline search clear controls. */
+    private static final class ClearGlyphIcon implements Icon {
+        @Override
+        public int getIconWidth() {
+            return SEARCH_CLEAR_BUTTON_SIZE;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return SEARCH_CLEAR_BUTTON_SIZE;
+        }
+
+        @Override
+        public void paintIcon(final Component component, final java.awt.Graphics graphics, final int x, final int y) {
+            final Graphics2D g = (Graphics2D) graphics.create();
+            try {
+                g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                java.awt.Color color = javax.swing.UIManager.getColor(MUTED_COLOR_KEY);
+                if (color == null) {
+                    color = component == null ? FALLBACK_MUTED_COLOR : component.getForeground();
+                }
+                g.setColor(color == null ? FALLBACK_MUTED_COLOR : color);
+                g.setStroke(new java.awt.BasicStroke(
+                        SEARCH_CLEAR_STROKE_WIDTH, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND));
+                final int x1 = x + SEARCH_CLEAR_GLYPH_INSET;
+                final int y1 = y + SEARCH_CLEAR_GLYPH_INSET;
+                final int x2 = x + SEARCH_CLEAR_BUTTON_SIZE - SEARCH_CLEAR_GLYPH_INSET - 1;
+                final int y2 = y + SEARCH_CLEAR_BUTTON_SIZE - SEARCH_CLEAR_GLYPH_INSET - 1;
+                g.drawLine(x1, y1, x2, y2);
+                g.drawLine(x2, y1, x1, y2);
+            } finally {
+                g.dispose();
+            }
+        }
     }
 }

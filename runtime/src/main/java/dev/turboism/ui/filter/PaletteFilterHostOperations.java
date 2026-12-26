@@ -379,10 +379,10 @@ public class PaletteFilterHostOperations
             }
             if (isInsideBoundPalette(container, state)) {
                 insideBoundPalette = true;
-                if (affectsPaletteStructure(child, state)) {
+                if (affectsPaletteStructure(child, state) || affectsParameterRowFiltering(child, state)) {
                     affectedBoundMask |= kindBit(kind);
                 }
-            } else if (affectsPaletteStructure(child, state)) {
+            } else if (affectsPaletteStructure(child, state) || affectsParameterRowFiltering(child, state)) {
                 affectedBoundMask |= kindBit(kind);
             }
         }
@@ -412,7 +412,8 @@ public class PaletteFilterHostOperations
             }
             if (root == source || SwingUtilities.isDescendingFrom(root, source)) {
                 affectedMask |= kindBit(kind);
-            } else if (SwingUtilities.isDescendingFrom(source, root) && affectsPaletteStructure(source, state)) {
+            } else if (SwingUtilities.isDescendingFrom(source, root)
+                    && (affectsPaletteStructure(source, state) || affectsParameterRowFiltering(source, state))) {
                 affectedMask |= kindBit(kind);
             }
         }
@@ -460,6 +461,41 @@ public class PaletteFilterHostOperations
             }
         }
         return false;
+    }
+
+    /**
+     * Returns whether a component mutation can stale the active parameter keyword filter.
+     *
+     * <p>The check stays inactive while no keyword is set so native palette visibility changes keep
+     * their own behavior. Removed rows still count by identity after detachment.</p>
+     */
+    private static boolean affectsParameterRowFiltering(final Component changed, final PaletteFilterState state) {
+        if (changed == null
+                || state.kind != PaletteKind.PARAMETER
+                || state.filterText.isEmpty()
+                || state.root == null) {
+            return false;
+        }
+        for (ParameterFilterRow row : state.rows) {
+            if (row.component() == changed) {
+                return true;
+            }
+        }
+        if (!SwingUtilities.isDescendingFrom(changed, state.root)) {
+            return false;
+        }
+        for (Component current = changed; current != null && current != state.root; current = current.getParent()) {
+            if (isParameterRowComponent(current)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isParameterRowComponent(final Component component) {
+        final String className = component.getClass().getName();
+        return className.equals(CubismPaletteHostProfile.PARAMETER_ROW_CLASS)
+                || className.equals(CubismPaletteHostProfile.PARAMETER_FOLDER_CLASS);
     }
 
     private static boolean isSameOrDescendant(final Component candidate, final Component ancestor) {
@@ -739,6 +775,9 @@ public class PaletteFilterHostOperations
                     && state.attached
                     && state.appliedContributionVersion == currentVersion
                     && bindingIsCurrent(state)) {
+                if (kindDirty && filter != null && state.kind == PaletteKind.PARAMETER && !state.filterText.isEmpty()) {
+                    PaletteParameterRows.refreshAndApplyParameterFilter(this, state, state.filterText);
+                }
                 continue;
             }
             if (!attach(state, filter, currentVersion, allowDiscovery)) {
@@ -1139,24 +1178,18 @@ public class PaletteFilterHostOperations
         }
         state.toolbar = toolbar;
         if (contribution != null) {
-            final List<ParameterFilterRow> rows =
-                    PaletteParameterRows.parameterFilterRows(PaletteFilterHostOperations.this, component);
-            if (rows.isEmpty()) {
+            if (!PaletteParameterRows.captureRows(PaletteFilterHostOperations.this, state, component)) {
                 lastAttachStatus.put(
                         state.kind,
                         "parameter-rows-not-found root=" + component.getClass().getName());
                 return false;
             }
-            state.rows = rows;
-            final Set<JComponent> live = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-            for (ParameterFilterRow row : rows) {
-                live.add(row.component());
-                state.originalRowVisibility.putIfAbsent(
-                        row.component(), row.component().isVisible());
-            }
-            PaletteParameterRows.restoreDiscardedParameterRows(state.originalRowVisibility, live);
             PaletteToolbarSupport.ensureFilterBox(
-                    state, toolbar, contribution, text -> PaletteParameterRows.applyParameterFilter(state, text));
+                    state,
+                    toolbar,
+                    contribution,
+                    text -> PaletteParameterRows.refreshAndApplyParameterFilter(
+                            PaletteFilterHostOperations.this, state, text));
             PaletteParameterRows.applyParameterFilter(state, state.filterText);
         } else {
             PaletteParameterRows.restoreParameterRows(state);

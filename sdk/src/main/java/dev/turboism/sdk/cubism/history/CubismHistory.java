@@ -35,6 +35,25 @@ public interface CubismHistory {
     }
 
     /**
+     * Merges the native Undo entries recorded after {@code since} into one group labelled
+     * {@code label}, so one Undo reverses the whole batch.
+     *
+     * <p>The snapshot binds the target document and Undo manager; unrelated history and the
+     * document state stay unchanged. Implementations fail closed with {@code false} when the
+     * host cannot merge safely.</p>
+     *
+     * @param since snapshot captured before the entries to merge; must not be {@code null}
+     * @param label native Undo group label; must not be blank
+     * @return {@code true} when the entries form one Undo group, including when fewer than two
+     *     entries were recorded; {@code false} when the merge is unavailable or unsafe
+     */
+    default boolean mergeEntriesSince(final HistorySnapshot since, final String label) {
+        Objects.requireNonNull(since, "since");
+        Objects.requireNonNull(label, "label");
+        return false;
+    }
+
+    /**
      * Moves the history cursor to {@code position} when the observed generation and revision
      * still match.
      *

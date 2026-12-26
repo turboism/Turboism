@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: workflow
 tags: paste, duplicate, parts, layers
-turboismApi: "[0.70.19,)"
+turboismApi: "[0.70.20,)"
 requiresCubism: true
 interface: none
 ---
@@ -38,7 +38,7 @@ Duplicates the selected Parts, Deformers and ArtMeshes in place so every copy st
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.70.19,)`.
+- **SDK API range:** `[0.70.20,)`.
 - **Cubism:** 5.1.02 through 5.3.05. The plugin needs the ordered `GetPartStructure` palette read, the native Copy/Paste editor commands, and model-object reparenting.
 - **Interface mode:** `none`.
 - **Plugin dependencies:** None declared.
@@ -59,7 +59,7 @@ Turboism bundles this plugin in standard release packages and publishes it in th
 2. Select one or more Parts, Deformers or ArtMeshes. Select only top-level objects, not a parent and one of its children.
 3. Right-click the selection and choose **Paste in Place (Duplicate Selection)**.
 4. Each duplicate appears directly above its source under the same parent; nested children come with their duplicated parent.
-5. Use Cubism Undo to reverse the paste and, separately, the placement transaction.
+5. Use Cubism Undo once to reverse the paste together with its placement changes.
 6. You can also copy a multi-selection in the same model and paste it normally; the pasted copies return to their source positions.
 7. Choose **Paste to Targets** from the context menu to pick each copy's destination parent, name and ID before applying the paste.
 
@@ -103,7 +103,7 @@ No telemetry is sent by this module. Lifecycle and safe-failure records can appe
 
 - Nested selections are refused rather than guessed: select top-level objects only.
 - Glue and ArtPath objects cannot be repositioned and are refused.
-- The native Paste is one Undo step and the placement transaction is another, so reversing a run may take two Undo actions.
+- A run is grouped into one native Undo step, so one Cubism Undo reverses both the paste and the placement changes.
 - Each run overwrites the Cubism clipboard with the same selection it duplicates.
 
 ## Troubleshooting

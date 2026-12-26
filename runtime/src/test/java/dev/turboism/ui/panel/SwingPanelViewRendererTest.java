@@ -103,6 +103,76 @@ class SwingPanelViewRendererTest {
     }
 
     @Test
+    void searchInputEmitsLiveChangesProvidesInlineClearAndRetainsControlsOnUpdate() throws Exception {
+        final List<String> receivedQueries = new ArrayList<>();
+        final List<String> receivedTypes = new ArrayList<>();
+        final List<PanelView.Option> options =
+                List.of(PanelView.option("all", "All"), PanelView.option("model", "Models"));
+        final PanelView initial = PanelView.column(
+                PanelView.padded(
+                        PanelView.row(
+                                PanelView.centered(
+                                        PanelView.searchInput("search", "Search", "", "board.search"), 220, 32),
+                                PanelView.centered(
+                                        PanelView.select("type", "Type", options, "all", "board.type"), 140, 32)),
+                        4,
+                        8,
+                        4,
+                        8),
+                PanelView.text("Body A"));
+        final PanelView updatedView = PanelView.column(
+                PanelView.padded(
+                        PanelView.row(
+                                PanelView.centered(
+                                        PanelView.searchInput("search", "Search", "cat", "board.search"), 220, 32),
+                                PanelView.centered(
+                                        PanelView.select("type", "Type", options, "model", "board.type"), 140, 32)),
+                        4,
+                        8,
+                        4,
+                        8),
+                PanelView.text("Body B"));
+
+        SwingUtilities.invokeAndWait(() -> {
+            final java.util.function.BiConsumer<String, Optional<UiActionEvent>> handler = (action, event) -> {
+                if ("board.search".equals(action)
+                        && event.isPresent()
+                        && event.get().value() instanceof UiActionEvent.TextValue textValue) {
+                    receivedQueries.add(textValue.value());
+                } else if ("board.type".equals(action)
+                        && event.isPresent()
+                        && event.get().value() instanceof UiActionEvent.SelectionValue selectionValue) {
+                    receivedTypes.add(selectionValue.value());
+                }
+            };
+            final JComponent rendered = SwingPanelViewRenderer.render(initial, handler);
+            final JTextField field = assertInstanceOf(JTextField.class, named(rendered, "search"));
+            final JButton clear = assertInstanceOf(JButton.class, named(rendered, "search.clear"));
+            @SuppressWarnings("unchecked")
+            final JComboBox<PanelView.Option> combo =
+                    (JComboBox<PanelView.Option>) assertInstanceOf(JComboBox.class, named(rendered, "type"));
+
+            assertFalse(clear.isVisible(), "clear button starts hidden when query is empty");
+
+            field.setText("cat");
+            assertTrue(clear.isVisible(), "clear button appears once search text is non-empty");
+            assertEquals(List.of("cat"), receivedQueries);
+
+            final JComponent afterUpdate =
+                    SwingPanelViewRenderer.update(rendered, updatedView, handler, java.util.Locale.ROOT);
+            assertSame(rendered, afterUpdate);
+            assertSame(field, named(afterUpdate, "search"), "search field must be retained across updates");
+            assertSame(combo, named(afterUpdate, "type"), "type select must be retained across updates");
+            assertTrue(receivedTypes.isEmpty(), "programmatic select sync must not re-fire action");
+
+            clear.doClick();
+            assertEquals("", field.getText());
+            assertFalse(clear.isVisible(), "clear button hides again after clearing");
+            assertEquals(List.of("cat", ""), receivedQueries);
+        });
+    }
+
+    @Test
     void rendersCollapsibleSectionWithBorderChildrenAndToggleClick() throws Exception {
         SwingUtilities.invokeAndWait(() -> {
             JComponent rendered = SwingPanelViewRenderer.render(

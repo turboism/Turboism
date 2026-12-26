@@ -2202,6 +2202,16 @@
     "supportedVersions": [ ],
     "reason": "Runtime-internal stale-binding proof used by guarded history control."
   }, {
+    "sdkMethod": "dev.turboism.sdk.cubism.history.CubismHistory#mergeEntriesSince(Ldev/turboism/sdk/cubism/history/HistorySnapshot;Ljava/lang/String;)Z",
+    "classification": "EXCLUDED_WITH_REASON",
+    "endpoint": "",
+    "operation": "",
+    "effect": "HISTORY_CONTROL",
+    "transactionEligible": false,
+    "undoVerification": "UNVERIFIED",
+    "supportedVersions": [ ],
+    "reason": "Native Undo grouping helper reserved for official authoring plugins; not a public MCP operation."
+  }, {
     "sdkMethod": "dev.turboism.sdk.cubism.history.CubismHistory#moveTo(JJI)Ldev/turboism/sdk/cubism/history/HistoryMoveResult;",
     "classification": "EXCLUDED_WITH_REASON",
     "endpoint": "",

@@ -125,6 +125,14 @@ final class CubismFacadeAdapters {
             }
 
             @Override
+            public boolean mergeEntriesSince(
+                    final dev.turboism.sdk.cubism.history.HistorySnapshot since, final String label) {
+                facade.requireActiveScope();
+                facade.permissionGate.require(CubismFacadeImpl.MODEL_WRITE_PERMISSION, "history.mergeEntriesSince");
+                return delegate.mergeEntriesSince(since, label);
+            }
+
+            @Override
             public dev.turboism.sdk.cubism.history.HistoryMoveResult moveTo(
                     final long expectedGeneration, final long expectedRevision, final int position) {
                 facade.requireActiveScope();

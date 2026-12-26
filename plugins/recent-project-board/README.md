@@ -7,7 +7,7 @@ status: preview
 delivery: store-candidate
 category: workflow
 tags: recent-files, preview, viewport, navigation
-turboismApi: "[0.70.7,)"
+turboismApi: "[0.70.20,)"
 requiresCubism: true
 interface: swing
 ---
@@ -44,7 +44,7 @@ Replaces the empty Cubism modeling viewport with a board of recent project thumb
 
 ## Requirements and compatibility
 
-- **SDK API range:** `[0.70.7,)`.
+- **SDK API range:** `[0.70.20,)`.
 - **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts `5.0.00` through `5.3.04`; each host-facing feature is exposed only when its declared services and capabilities are available.
 - **Interface mode:** `swing`.
 - **Plugin dependencies:** `dev.turboism.plugin.recent-preview` (required, ordered after the provider).
@@ -169,7 +169,7 @@ No telemetry is sent by this plugin.
 
 ### 0.68.2
 
-- Raised the minimum Turboism API to `[0.70.7,)` because the board requests a cached-preview replay through `RecentPreviewCacheService.requestReplay()`, which first shipped in `[0.70.7,)`.
+- Raised the minimum Turboism API to `[0.70.20,)` because the board requests a cached-preview replay through `RecentPreviewCacheService.requestReplay()`, which first shipped in `[0.70.20,)`.
 
 ### 0.68.1
 
