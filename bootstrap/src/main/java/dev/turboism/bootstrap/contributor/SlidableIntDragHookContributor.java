@@ -21,6 +21,11 @@ public final class SlidableIntDragHookContributor implements HookContributor {
     }
 
     @Override
+    public boolean defersWeave() {
+        return true;
+    }
+
+    @Override
     public boolean admitted(final HookEnvironment environment) {
         if (!environment.hookRuntimeAdmitted() || !environment.instrumentation().isRetransformClassesSupported()) {
             return false;

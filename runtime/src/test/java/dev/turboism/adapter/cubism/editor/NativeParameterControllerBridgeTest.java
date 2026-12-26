@@ -9,6 +9,8 @@ import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.Color;
+import dev.turboism.sdk.cubism.model.ParameterControllerAssessorMode;
 import dev.turboism.sdk.cubism.model.ParameterControllerKind;
 import dev.turboism.sdk.cubism.model.ParameterControllerPoint;
 import dev.turboism.sdk.cubism.model.ParameterControllerPointKind;
@@ -17,8 +19,10 @@ import dev.turboism.sdk.cubism.model.ParameterControllerTrianglePoint;
 import dev.turboism.sdk.cubism.model.ParameterControllers;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -574,24 +578,558 @@ final class NativeParameterControllerBridgeTest {
         assertTrue(commits.get(0).contains("model-1:parameter-controller:preview-bake"));
     }
 
+    @Test
+    void allFourAssessorModesCreateReadUpdateAndValidateModeCompatibility() {
+        final FakeParamCtrlHost host = new FakeParamCtrlHost();
+        final VerifiedMemberResolver resolver = host.resolver();
+        final List<String> commits = new ArrayList<>();
+        final PhysicsAuthoringRuntime runtime = host.authoringRuntime(resolver, commits);
+
+        // Create base targets: one SINGLE_POINT and one DIRECTION
+        NativeParameterControllerBridge.upsertController(
+                resolver,
+                (id, m) -> {},
+                runtime,
+                "model-1",
+                host.modelSource,
+                host.model,
+                new ParameterControllers.ControllerSpec(
+                        null, "SingleTarget", ParameterControllerKind.SINGLE_POINT, false, List.of(), null));
+        final String singleTargetGuid = host.groupSet.markers.get(0).guid.value;
+
+        NativeParameterControllerBridge.upsertController(
+                resolver,
+                (id, m) -> {},
+                runtime,
+                "model-1",
+                host.modelSource,
+                host.model,
+                new ParameterControllers.ControllerSpec(
+                        null, "LineTarget", ParameterControllerKind.DIRECTION, false, List.of(), null));
+        final String lineTargetGuid = host.groupSet.markers.get(1).guid.value;
+
+        // 1. SINGLE_POINT -> SINGLE_POINT (SINGLE_POINT_POSITION)
+        NativeParameterControllerBridge.upsertController(
+                resolver,
+                (id, m) -> {},
+                runtime,
+                "model-1",
+                host.modelSource,
+                host.model,
+                new ParameterControllers.ControllerSpec(
+                        null,
+                        "SingleFollower",
+                        ParameterControllerKind.SINGLE_POINT,
+                        false,
+                        List.of(),
+                        new ParameterControllerTargetTracking(
+                                singleTargetGuid,
+                                55.0f,
+                                ParameterControllerAssessorMode.SINGLE_POINT_POSITION,
+                                false,
+                                false,
+                                null)));
+
+        // 2. DIRECTION -> DIRECTION (DIRECTION)
+        NativeParameterControllerBridge.upsertController(
+                resolver,
+                (id, m) -> {},
+                runtime,
+                "model-1",
+                host.modelSource,
+                host.model,
+                new ParameterControllers.ControllerSpec(
+                        null,
+                        "DirFollower",
+                        ParameterControllerKind.DIRECTION,
+                        false,
+                        List.of(),
+                        new ParameterControllerTargetTracking(
+                                lineTargetGuid, 60.0f, ParameterControllerAssessorMode.DIRECTION, false, false, null)));
+
+        // 3. DIRECTION -> SINGLE_POINT (AIM with contact flags)
+        NativeParameterControllerBridge.upsertController(
+                resolver,
+                (id, m) -> {},
+                runtime,
+                "model-1",
+                host.modelSource,
+                host.model,
+                new ParameterControllers.ControllerSpec(
+                        null,
+                        "AimFollower",
+                        ParameterControllerKind.DIRECTION,
+                        false,
+                        List.of(),
+                        new ParameterControllerTargetTracking(
+                                singleTargetGuid, 70.0f, ParameterControllerAssessorMode.AIM, true, false, null)));
+
+        // 4. SINGLE_POINT -> DIRECTION (AREA_POSITION with contact flags)
+        NativeParameterControllerBridge.upsertController(
+                resolver,
+                (id, m) -> {},
+                runtime,
+                "model-1",
+                host.modelSource,
+                host.model,
+                new ParameterControllers.ControllerSpec(
+                        null,
+                        "AreaFollower",
+                        ParameterControllerKind.SINGLE_POINT,
+                        false,
+                        List.of(),
+                        new ParameterControllerTargetTracking(
+                                lineTargetGuid,
+                                80.0f,
+                                ParameterControllerAssessorMode.AREA_POSITION,
+                                false,
+                                true,
+                                null)));
+
+        final var listed = NativeParameterControllerBridge.listControllers(resolver, host.modelSource);
+        assertEquals(6, listed.size());
+
+        final var singleFollower = listed.stream()
+                .filter(m -> "SingleFollower".equals(m.name()))
+                .findFirst()
+                .orElseThrow();
+        final var singleTrack = singleFollower.targetTracking().orElseThrow();
+        assertEquals(ParameterControllerAssessorMode.SINGLE_POINT_POSITION, singleTrack.mode());
+        assertEquals(singleTargetGuid, singleTrack.targetControllerGuid());
+        assertEquals(55.0f, singleTrack.weight());
+        assertEquals("track-guid-1", singleTrack.targetTrackGuid());
+
+        final var dirFollower = listed.stream()
+                .filter(m -> "DirFollower".equals(m.name()))
+                .findFirst()
+                .orElseThrow();
+        final var dirTrack = dirFollower.targetTracking().orElseThrow();
+        assertEquals(ParameterControllerAssessorMode.DIRECTION, dirTrack.mode());
+        assertEquals(lineTargetGuid, dirTrack.targetControllerGuid());
+        assertEquals(60.0f, dirTrack.weight());
+
+        final var aimFollower = listed.stream()
+                .filter(m -> "AimFollower".equals(m.name()))
+                .findFirst()
+                .orElseThrow();
+        final var aimTrack = aimFollower.targetTracking().orElseThrow();
+        assertEquals(ParameterControllerAssessorMode.AIM, aimTrack.mode());
+        assertEquals(singleTargetGuid, aimTrack.targetControllerGuid());
+        assertTrue(aimTrack.enablePreStartContact());
+        assertFalse(aimTrack.enablePostEndContact());
+        assertEquals(70.0f, aimTrack.weight());
+
+        final var areaFollower = listed.stream()
+                .filter(m -> "AreaFollower".equals(m.name()))
+                .findFirst()
+                .orElseThrow();
+        final var areaTrack = areaFollower.targetTracking().orElseThrow();
+        assertEquals(ParameterControllerAssessorMode.AREA_POSITION, areaTrack.mode());
+        assertEquals(lineTargetGuid, areaTrack.targetControllerGuid());
+        assertFalse(areaTrack.enablePreStartContact());
+        assertTrue(areaTrack.enablePostEndContact());
+        assertEquals(80.0f, areaTrack.weight());
+
+        // Update contact flags on AIM follower and verify read-back
+        NativeParameterControllerBridge.upsertController(
+                resolver,
+                (id, m) -> {},
+                runtime,
+                "model-1",
+                host.modelSource,
+                host.model,
+                new ParameterControllers.ControllerSpec(
+                        aimFollower.guid(),
+                        "AimFollower",
+                        ParameterControllerKind.DIRECTION,
+                        false,
+                        List.of(),
+                        new ParameterControllerTargetTracking(
+                                singleTargetGuid, 72.5f, ParameterControllerAssessorMode.AIM, false, true, null)));
+        final var updatedAim = NativeParameterControllerBridge.listControllers(resolver, host.modelSource).stream()
+                .filter(m -> aimFollower.guid().equals(m.guid()))
+                .findFirst()
+                .orElseThrow()
+                .targetTracking()
+                .orElseThrow();
+        assertFalse(updatedAim.enablePreStartContact());
+        assertTrue(updatedAim.enablePostEndContact());
+        assertEquals(72.5f, updatedAim.weight());
+
+        // Incompatible explicit mode must fail fast with IllegalArgumentException
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> NativeParameterControllerBridge.upsertController(
+                        resolver,
+                        (id, m) -> {},
+                        runtime,
+                        "model-1",
+                        host.modelSource,
+                        host.model,
+                        new ParameterControllers.ControllerSpec(
+                                null,
+                                "BadMode",
+                                ParameterControllerKind.DIRECTION,
+                                false,
+                                List.of(),
+                                new ParameterControllerTargetTracking(
+                                        singleTargetGuid,
+                                        50.0f,
+                                        ParameterControllerAssessorMode.DIRECTION,
+                                        false,
+                                        false,
+                                        null))));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> NativeParameterControllerBridge.upsertController(
+                        resolver,
+                        (id, m) -> {},
+                        runtime,
+                        "model-1",
+                        host.modelSource,
+                        host.model,
+                        new ParameterControllers.ControllerSpec(
+                                null,
+                                "BadMode2",
+                                ParameterControllerKind.SINGLE_POINT,
+                                false,
+                                List.of(),
+                                new ParameterControllerTargetTracking(
+                                        singleTargetGuid,
+                                        50.0f,
+                                        ParameterControllerAssessorMode.AIM,
+                                        false,
+                                        false,
+                                        null))));
+    }
+
+    @Test
+    void crossTrackTargetTrackingResolvesExplicitUniqueAndRejectsAmbiguous() {
+        final FakeParamCtrlHost host = FakeParamCtrlHost.withSecondaryTrack();
+        final VerifiedMemberResolver resolver = host.resolver();
+        final List<String> commits = new ArrayList<>();
+        final PhysicsAuthoringRuntime runtime = host.authoringRuntime(resolver, commits);
+
+        // Add target marker on secondary track (track-guid-2)
+        final FakeSingleMarker remoteTarget = new FakeSingleMarker();
+        remoteTarget.name = "RemoteTarget";
+        host.secondaryGroupSet.addMarker(remoteTarget);
+        final String remoteTargetGuid = remoteTarget.guid.value;
+
+        // 1. Explicit targetTrackGuid = "track-guid-2"
+        NativeParameterControllerBridge.upsertController(
+                resolver,
+                (id, m) -> {},
+                runtime,
+                "model-1",
+                host.modelSource,
+                host.model,
+                new ParameterControllers.ControllerSpec(
+                        null,
+                        "ExplicitCrossTrack",
+                        ParameterControllerKind.SINGLE_POINT,
+                        false,
+                        List.of(),
+                        new ParameterControllerTargetTracking(
+                                remoteTargetGuid,
+                                90.0f,
+                                ParameterControllerAssessorMode.SINGLE_POINT_POSITION,
+                                false,
+                                false,
+                                "track-guid-2")));
+
+        // 2. Omitted targetTrackGuid resolves uniquely across scene tracks
+        NativeParameterControllerBridge.upsertController(
+                resolver,
+                (id, m) -> {},
+                runtime,
+                "model-1",
+                host.modelSource,
+                host.model,
+                new ParameterControllers.ControllerSpec(
+                        null,
+                        "ImplicitCrossTrack",
+                        ParameterControllerKind.SINGLE_POINT,
+                        false,
+                        List.of(),
+                        new ParameterControllerTargetTracking(remoteTargetGuid, 45.0f)));
+
+        final var listed = NativeParameterControllerBridge.listControllers(resolver, host.modelSource);
+        assertEquals(2, listed.size());
+        for (final var marker : listed) {
+            final var tt = marker.targetTracking().orElseThrow();
+            assertEquals(remoteTargetGuid, tt.targetControllerGuid());
+            assertEquals("track-guid-2", tt.targetTrackGuid());
+        }
+
+        // 3. Duplicate target GUID on track-1 makes omitted targetTrackGuid ambiguous -> fail fast
+        final FakeSingleMarker duplicateOnTrack1 = new FakeSingleMarker(remoteTargetGuid);
+        host.groupSet.addMarker(duplicateOnTrack1);
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> NativeParameterControllerBridge.upsertController(
+                        resolver,
+                        (id, m) -> {},
+                        runtime,
+                        "model-1",
+                        host.modelSource,
+                        host.model,
+                        new ParameterControllers.ControllerSpec(
+                                null,
+                                "AmbiguousFollower",
+                                ParameterControllerKind.SINGLE_POINT,
+                                false,
+                                List.of(),
+                                new ParameterControllerTargetTracking(remoteTargetGuid, 50.0f))));
+
+        // 4. Explicit targetTrackGuid disambiguates and succeeds
+        NativeParameterControllerBridge.upsertController(
+                resolver,
+                (id, m) -> {},
+                runtime,
+                "model-1",
+                host.modelSource,
+                host.model,
+                new ParameterControllers.ControllerSpec(
+                        null,
+                        "DisambiguatedFollower",
+                        ParameterControllerKind.SINGLE_POINT,
+                        false,
+                        List.of(),
+                        new ParameterControllerTargetTracking(
+                                remoteTargetGuid,
+                                50.0f,
+                                ParameterControllerAssessorMode.SINGLE_POINT_POSITION,
+                                false,
+                                false,
+                                "track-guid-2")));
+        final var disambiguated = NativeParameterControllerBridge.listControllers(resolver, host.modelSource).stream()
+                .filter(m -> "DisambiguatedFollower".equals(m.name()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(
+                "track-guid-2", disambiguated.targetTracking().orElseThrow().targetTrackGuid());
+    }
+
+    @Test
+    void reverseLineControllerDirectionPreservesAimAssessorContactFlagsCrossTrackColorAndSelectLock() {
+        final FakeParamCtrlHost host = FakeParamCtrlHost.withSecondaryTrack();
+        final VerifiedMemberResolver resolver = host.resolver();
+        final List<String> commits = new ArrayList<>();
+        final PhysicsAuthoringRuntime runtime = host.authoringRuntime(resolver, commits);
+
+        final FakeSingleMarker remoteTarget = new FakeSingleMarker();
+        remoteTarget.name = "RemoteSingleTarget";
+        host.secondaryGroupSet.addMarker(remoteTarget);
+        final String remoteTargetGuid = remoteTarget.guid.value;
+
+        final Color customColor = new Color(0.2f, 0.4f, 0.8f, 0.9f);
+        NativeParameterControllerBridge.upsertController(
+                resolver,
+                (id, m) -> {},
+                runtime,
+                "model-1",
+                host.modelSource,
+                host.model,
+                new ParameterControllers.ControllerSpec(
+                        null,
+                        "AimLine",
+                        ParameterControllerKind.DIRECTION,
+                        true,
+                        List.of(new ParameterId("ParamAngleX")),
+                        new ParameterControllerTargetTracking(
+                                remoteTargetGuid,
+                                65.0f,
+                                ParameterControllerAssessorMode.AIM,
+                                true,
+                                true,
+                                "track-guid-2"),
+                        List.of(),
+                        List.of(
+                                new ParameterControllers.PointSpec(
+                                        null,
+                                        ParameterControllerPointKind.INSTANT_DRAG,
+                                        null,
+                                        null,
+                                        new Point2(0f, 10f)),
+                                new ParameterControllers.PointSpec(
+                                        null,
+                                        ParameterControllerPointKind.INSTANT_DRAG,
+                                        null,
+                                        null,
+                                        new Point2(0f, -10f))),
+                        customColor,
+                        Boolean.TRUE));
+
+        final var before = NativeParameterControllerBridge.listControllers(resolver, host.modelSource)
+                .get(0);
+        assertEquals(2, before.pointGuids().size());
+        final String origStart = before.pointGuids().get(0);
+        final String origEnd = before.pointGuids().get(1);
+
+        final String reversedGuid = NativeParameterControllerBridge.reverseLineControllerDirection(
+                resolver, (id, m) -> {}, runtime, "model-1", host.modelSource, host.model, before.guid());
+        assertTrue(reversedGuid != null && !reversedGuid.isBlank());
+
+        final var afterList = NativeParameterControllerBridge.listControllers(resolver, host.modelSource);
+        assertEquals(1, afterList.size());
+        final var reversed = afterList.get(0);
+        assertEquals(reversedGuid, reversed.guid());
+        assertEquals(List.of(origEnd, origStart), reversed.pointGuids());
+        assertTrue(reversed.standAlone());
+        assertEquals(List.of(new ParameterId("ParamAngleX")), reversed.controlParameterIds());
+        assertEquals(Optional.of(customColor), reversed.pointColor());
+        assertEquals(Optional.of(Boolean.TRUE), reversed.selectLock());
+
+        final var tt = reversed.targetTracking().orElseThrow();
+        assertEquals(ParameterControllerAssessorMode.AIM, tt.mode());
+        assertEquals(remoteTargetGuid, tt.targetControllerGuid());
+        assertEquals("track-guid-2", tt.targetTrackGuid());
+        assertTrue(tt.enablePreStartContact());
+        assertTrue(tt.enablePostEndContact());
+        assertEquals(65.0f, tt.weight());
+    }
+
+    @Test
+    void pointColorAndVersionGatedSelectLockBehavior() {
+        final FakeParamCtrlHost host = new FakeParamCtrlHost();
+        final VerifiedMemberResolver resolver53 = host.resolver(true);
+        final VerifiedMemberResolver resolver52 = host.resolver(false);
+        final List<String> commits = new ArrayList<>();
+        final PhysicsAuthoringRuntime runtime53 = host.authoringRuntime(resolver53, commits);
+        final PhysicsAuthoringRuntime runtime52 = host.authoringRuntime(resolver52, commits);
+
+        final Color coral = new Color(0.95f, 0.35f, 0.25f, 0.85f);
+
+        // 5.3.05: pointColor and selectLock round-trip
+        NativeParameterControllerBridge.upsertController(
+                resolver53,
+                (id, m) -> {},
+                runtime53,
+                "model-1",
+                host.modelSource,
+                host.model,
+                new ParameterControllers.ControllerSpec(
+                        null,
+                        "ColoredLocked",
+                        ParameterControllerKind.SINGLE_POINT,
+                        false,
+                        List.of(),
+                        null,
+                        List.of(),
+                        List.of(),
+                        coral,
+                        Boolean.TRUE));
+        final var marker53 = NativeParameterControllerBridge.listControllers(resolver53, host.modelSource)
+                .get(0);
+        assertEquals(Optional.of(coral), marker53.pointColor());
+        assertEquals(Optional.of(Boolean.TRUE), marker53.selectLock());
+
+        // 5.2.03: read returns pointColor present and selectLock Optional.empty()
+        final var marker52 = NativeParameterControllerBridge.listControllers(resolver52, host.modelSource)
+                .get(0);
+        assertEquals(Optional.of(coral), marker52.pointColor());
+        assertEquals(Optional.empty(), marker52.selectLock());
+
+        // 5.2.03: updating pointColor with selectLock == null succeeds
+        final Color teal = new Color(0.1f, 0.8f, 0.7f, 1.0f);
+        NativeParameterControllerBridge.upsertController(
+                resolver52,
+                (id, m) -> {},
+                runtime52,
+                "model-1",
+                host.modelSource,
+                host.model,
+                new ParameterControllers.ControllerSpec(
+                        marker53.guid(),
+                        "ColoredLocked",
+                        ParameterControllerKind.SINGLE_POINT,
+                        false,
+                        List.of(),
+                        null,
+                        List.of(),
+                        List.of(),
+                        teal,
+                        null));
+        assertEquals(
+                Optional.of(teal),
+                NativeParameterControllerBridge.listControllers(resolver52, host.modelSource)
+                        .get(0)
+                        .pointColor());
+
+        // 5.2.03: writing selectLock != null fails closed with UnsupportedOperationException
+        assertThrows(
+                UnsupportedOperationException.class,
+                () -> NativeParameterControllerBridge.upsertController(
+                        resolver52,
+                        (id, m) -> {},
+                        runtime52,
+                        "model-1",
+                        host.modelSource,
+                        host.model,
+                        new ParameterControllers.ControllerSpec(
+                                marker53.guid(),
+                                "ColoredLocked",
+                                ParameterControllerKind.SINGLE_POINT,
+                                false,
+                                List.of(),
+                                null,
+                                List.of(),
+                                List.of(),
+                                null,
+                                Boolean.FALSE)));
+    }
+
     private static final class FakeParamCtrlHost {
-        final FakeModelSource modelSource = new FakeModelSource();
+        final FakeModelSource modelSource = new FakeModelSource("model-guid-1");
         final Object model = new Object();
-        final FakeGroupSet groupSet = new FakeGroupSet();
+        final FakeGroupSet groupSet = new FakeGroupSet(new FakeGuid("track-guid-1"));
         final FakeGroupEffect groupEffect = new FakeGroupEffect();
         final FakeCalcOrderSet calcOrderSet = new FakeCalcOrderSet();
         final FakeBakeUtils bakeUtils = new FakeBakeUtils();
-        final FakeTrackModel track = new FakeTrackModel(modelSource, groupSet, groupEffect);
-        final FakeScene scene = new FakeScene(track, calcOrderSet);
-        final FakeAnimation animation = new FakeAnimation(scene);
-        final FakeAnimFileContent animFileContent = new FakeAnimFileContent(animation);
-        final FakeProject project = new FakeProject(animFileContent);
-        final FakeAppController app = new FakeAppController(project);
+        final FakeTrackModel track =
+                new FakeTrackModel(new FakeGuid("track-guid-1"), modelSource, groupSet, groupEffect);
+        final FakeModelSource secondaryModelSource;
+        final FakeGroupSet secondaryGroupSet;
+        final FakeGroupEffect secondaryGroupEffect;
+        final FakeTrackModel secondaryTrack;
+        final FakeScene scene;
+        final FakeAnimation animation;
+        final FakeAnimFileContent animFileContent;
+        final FakeProject project;
+        final FakeAppController app;
         FakeUndoEdit lastEdit = new FakeUndoEdit();
 
         FakeParamCtrlHost() {
+            this(false);
+        }
+
+        private FakeParamCtrlHost(final boolean withSecondary) {
+            if (withSecondary) {
+                this.secondaryModelSource = new FakeModelSource("model-guid-2");
+                this.secondaryGroupSet = new FakeGroupSet(new FakeGuid("track-guid-2"));
+                this.secondaryGroupEffect = new FakeGroupEffect();
+                this.secondaryTrack = new FakeTrackModel(
+                        new FakeGuid("track-guid-2"), secondaryModelSource, secondaryGroupSet, secondaryGroupEffect);
+                this.scene = new FakeScene(new FakeTrackGroup(List.of(track, secondaryTrack)), calcOrderSet);
+            } else {
+                this.secondaryModelSource = null;
+                this.secondaryGroupSet = null;
+                this.secondaryGroupEffect = null;
+                this.secondaryTrack = null;
+                this.scene = new FakeScene(track, calcOrderSet);
+            }
+            this.animation = new FakeAnimation(scene);
+            this.animFileContent = new FakeAnimFileContent(animation);
+            this.project = new FakeProject(animFileContent);
+            this.app = new FakeAppController(project);
             FakeAppController.INSTANCE = app;
             FakeBakeUtils.INSTANCE = bakeUtils;
+        }
+
+        static FakeParamCtrlHost withSecondaryTrack() {
+            return new FakeParamCtrlHost(true);
         }
 
         PhysicsAuthoringRuntime authoringRuntime(final VerifiedMemberResolver resolver, final List<String> commits) {
@@ -610,6 +1148,10 @@ final class NativeParameterControllerBridgeTest {
         }
 
         VerifiedMemberResolver resolver() {
+            return resolver(true);
+        }
+
+        VerifiedMemberResolver resolver(final boolean includeSelectLock) {
             final List<dev.turboism.mapping.verification.StaticSelector> selectors = new ArrayList<>();
             selectors.add(dev.turboism.mapping.verification.StaticSelector.staticMethod(
                     "cubism.editor-model.app-controller.instance",
@@ -648,7 +1190,7 @@ final class NativeParameterControllerBridgeTest {
                     "cubism.editor-model.scene-source.root-track",
                     FakeScene.class,
                     "rootTrack",
-                    "()L" + EditorTestFixtures.internal(FakeTrackModel.class) + ";"));
+                    "()Ljava/lang/Object;"));
             selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
                     "cubism.editor-model.track-group.class", EditorTestFixtures.internal(FakeTrackGroup.class)));
             selectors.add(EditorTestFixtures.method(
@@ -809,8 +1351,38 @@ final class NativeParameterControllerBridgeTest {
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.param-ctrl-marker.track-guid",
                     FakeMarker.class,
-                    "guid",
+                    "trackGuid",
                     "()L" + EditorTestFixtures.internal(FakeGuid.class) + ";"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-marker.point-color",
+                    FakeMarker.class,
+                    "pointColor",
+                    "()L" + EditorTestFixtures.internal(FakeFloatColor.class) + ";"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.float-color.red", FakeFloatColor.class, "red", "()F"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.float-color.green", FakeFloatColor.class, "green", "()F"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.float-color.blue", FakeFloatColor.class, "blue", "()F"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.float-color.alpha", FakeFloatColor.class, "alpha", "()F"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.float-color.set-red", FakeFloatColor.class, "setRed", "(F)V"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.float-color.set-green", FakeFloatColor.class, "setGreen", "(F)V"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.float-color.set-blue", FakeFloatColor.class, "setBlue", "(F)V"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.float-color.set-alpha", FakeFloatColor.class, "setAlpha", "(F)V"));
+            if (includeSelectLock) {
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.param-ctrl-marker.select-lock", FakeMarker.class, "isSelectLock", "()Z"));
+                selectors.add(EditorTestFixtures.method(
+                        "cubism.editor-model.param-ctrl-marker.set-select-lock",
+                        FakeMarker.class,
+                        "setSelectLock",
+                        "(Z)V"));
+            }
             selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
                     "cubism.editor-model.param-ctrl-single-marker.class",
                     EditorTestFixtures.internal(FakeSingleMarker.class)));
@@ -860,18 +1432,87 @@ final class NativeParameterControllerBridgeTest {
                     FakeAssessor.class,
                     "targetGuid",
                     "()L" + EditorTestFixtures.internal(FakeGuid.class) + ";"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-target-assessor.target-track-guid",
+                    FakeAssessor.class,
+                    "targetTrackGuid",
+                    "()L" + EditorTestFixtures.internal(FakeGuid.class) + ";"));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                    "cubism.editor-model.param-ctrl-single-assessor.class",
+                    EditorTestFixtures.internal(FakeSingleAssessor.class)));
             selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
                     "cubism.editor-model.param-ctrl-single-assessor.create",
-                    EditorTestFixtures.internal(FakeAssessor.class),
-                    "(L" + EditorTestFixtures.internal(FakeMarker.class) + ";L"
-                            + EditorTestFixtures.internal(FakeMarker.class) + ";)V",
+                    EditorTestFixtures.internal(FakeSingleAssessor.class),
+                    "(L" + EditorTestFixtures.internal(FakeSingleMarker.class) + ";L"
+                            + EditorTestFixtures.internal(FakeSingleMarker.class) + ";)V",
                     dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                    "cubism.editor-model.param-ctrl-direction-assessor.class",
+                    EditorTestFixtures.internal(FakeDirectionAssessor.class)));
             selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
                     "cubism.editor-model.param-ctrl-direction-assessor.create",
-                    EditorTestFixtures.internal(FakeAssessor.class),
-                    "(L" + EditorTestFixtures.internal(FakeMarker.class) + ";L"
-                            + EditorTestFixtures.internal(FakeMarker.class) + ";)V",
+                    EditorTestFixtures.internal(FakeDirectionAssessor.class),
+                    "(L" + EditorTestFixtures.internal(FakeLineMarker.class) + ";L"
+                            + EditorTestFixtures.internal(FakeLineMarker.class) + ";)V",
                     dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                    "cubism.editor-model.param-ctrl-aim-assessor.class",
+                    EditorTestFixtures.internal(FakeAimAssessor.class)));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+                    "cubism.editor-model.param-ctrl-aim-assessor.create",
+                    EditorTestFixtures.internal(FakeAimAssessor.class),
+                    "(L" + EditorTestFixtures.internal(FakeLineMarker.class) + ";L"
+                            + EditorTestFixtures.internal(FakeSingleMarker.class) + ";)V",
+                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-aim-assessor.enable-pre-start-contact",
+                    FakeAimAssessor.class,
+                    "isEnablePreStartContact",
+                    "()Z"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-aim-assessor.set-enable-pre-start-contact",
+                    FakeAimAssessor.class,
+                    "setEnablePreStartContact",
+                    "(Z)V"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-aim-assessor.enable-post-end-contact",
+                    FakeAimAssessor.class,
+                    "isEnablePostEndContact",
+                    "()Z"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-aim-assessor.set-enable-post-end-contact",
+                    FakeAimAssessor.class,
+                    "setEnablePostEndContact",
+                    "(Z)V"));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
+                    "cubism.editor-model.param-ctrl-area-assessor.class",
+                    EditorTestFixtures.internal(FakeAreaAssessor.class)));
+            selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
+                    "cubism.editor-model.param-ctrl-area-assessor.create",
+                    EditorTestFixtures.internal(FakeAreaAssessor.class),
+                    "(L" + EditorTestFixtures.internal(FakeSingleMarker.class) + ";L"
+                            + EditorTestFixtures.internal(FakeLineMarker.class) + ";)V",
+                    dev.turboism.mapping.verification.StaticSelector.ACCESS_PUBLIC));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-area-assessor.enable-pre-start-contact",
+                    FakeAreaAssessor.class,
+                    "isEnablePreStartContact",
+                    "()Z"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-area-assessor.set-enable-pre-start-contact",
+                    FakeAreaAssessor.class,
+                    "setEnablePreStartContact",
+                    "(Z)V"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-area-assessor.enable-post-end-contact",
+                    FakeAreaAssessor.class,
+                    "isEnablePostEndContact",
+                    "()Z"));
+            selectors.add(EditorTestFixtures.method(
+                    "cubism.editor-model.param-ctrl-area-assessor.set-enable-post-end-contact",
+                    FakeAreaAssessor.class,
+                    "setEnablePostEndContact",
+                    "(Z)V"));
             selectors.add(dev.turboism.mapping.verification.StaticSelector.constructor(
                     "cubism.editor-model.c-array-list.create",
                     EditorTestFixtures.internal(ArrayList.class),
@@ -1104,22 +1745,39 @@ final class NativeParameterControllerBridgeTest {
             final List<String> allAliases = selectors.stream()
                     .map(dev.turboism.mapping.verification.StaticSelector::alias)
                     .toList();
+            final java.util.LinkedHashSet<String> caps = new java.util.LinkedHashSet<>();
+            caps.add(
+                    dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract
+                            .CAPABILITY_ID);
+            caps.add(
+                    dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract
+                            .CAPABILITY_ID);
+            final Map<String, List<String>> capAliases = new LinkedHashMap<>();
+            capAliases.put(
+                    dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract
+                            .CAPABILITY_ID,
+                    allAliases);
+            capAliases.put(
+                    dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract
+                            .CAPABILITY_ID,
+                    allAliases);
+            if (includeSelectLock) {
+                caps.add(
+                        dev.turboism.mapping.verification.selector.EditorParameterControllerSelectLockSelectorContract
+                                .CAPABILITY_ID);
+                capAliases.put(
+                        dev.turboism.mapping.verification.selector.EditorParameterControllerSelectLockSelectorContract
+                                .CAPABILITY_ID,
+                        List.of(
+                                "cubism.editor-model.param-ctrl-marker.select-lock",
+                                "cubism.editor-model.param-ctrl-marker.set-select-lock"));
+            }
             return TestVerifiedResolvers.create(
-                    "5.3.05",
+                    includeSelectLock ? "5.3.05" : "5.2.03",
                     dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract
                             .ADAPTER_SLICE_ID,
-                    Set.of(
-                            dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract
-                                    .CAPABILITY_ID,
-                            dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract
-                                    .CAPABILITY_ID),
-                    Map.of(
-                            dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract
-                                    .CAPABILITY_ID,
-                            allAliases,
-                            dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract
-                                    .CAPABILITY_ID,
-                            allAliases),
+                    caps,
+                    capAliases,
                     selectors,
                     NativeParameterControllerBridgeTest.class.getClassLoader());
         }
@@ -1179,10 +1837,10 @@ final class NativeParameterControllerBridgeTest {
     }
 
     public static final class FakeScene {
-        final FakeTrackModel root;
+        final Object root;
         final FakeCalcOrderSet calcOrderSet;
 
-        FakeScene(final FakeTrackModel root, final FakeCalcOrderSet calcOrderSet) {
+        FakeScene(final Object root, final FakeCalcOrderSet calcOrderSet) {
             this.root = root;
             this.calcOrderSet = calcOrderSet;
         }
@@ -1191,7 +1849,7 @@ final class NativeParameterControllerBridgeTest {
             return "Scene1";
         }
 
-        public FakeTrackModel rootTrack() {
+        public Object rootTrack() {
             return root;
         }
 
@@ -1201,18 +1859,29 @@ final class NativeParameterControllerBridgeTest {
     }
 
     public static final class FakeTrackGroup {
+        final List<Object> children;
+
+        FakeTrackGroup(final List<Object> children) {
+            this.children = children;
+        }
+
         public List<Object> children() {
-            return List.of();
+            return children;
         }
     }
 
     public static final class FakeTrackModel {
-        final FakeGuid guid = new FakeGuid("track-guid-1");
+        final FakeGuid guid;
         final FakeModelSource model;
         final FakeGroupSet groupSet;
         final FakeGroupEffect groupEffect;
 
-        FakeTrackModel(final FakeModelSource model, final FakeGroupSet groupSet, final FakeGroupEffect groupEffect) {
+        FakeTrackModel(
+                final FakeGuid guid,
+                final FakeModelSource model,
+                final FakeGroupSet groupSet,
+                final FakeGroupEffect groupEffect) {
+            this.guid = guid;
             this.model = model;
             this.groupSet = groupSet;
             this.groupEffect = groupEffect;
@@ -1240,7 +1909,11 @@ final class NativeParameterControllerBridgeTest {
     }
 
     public static final class FakeModelSource {
-        final FakeGuid guid = new FakeGuid("model-guid-1");
+        final FakeGuid guid;
+
+        FakeModelSource(final String guidValue) {
+            this.guid = new FakeGuid(guidValue);
+        }
 
         public FakeGuid guid() {
             return guid;
@@ -1354,15 +2027,21 @@ final class NativeParameterControllerBridgeTest {
     }
 
     public static final class FakeGroupSet {
+        final FakeGuid trackGuid;
         final List<FakeMarker> markers = new ArrayList<>();
         final List<FakePoint> points = new ArrayList<>();
         boolean dirty;
+
+        FakeGroupSet(final FakeGuid trackGuid) {
+            this.trackGuid = trackGuid;
+        }
 
         public List<FakeMarker> markers() {
             return markers;
         }
 
         public Object addMarker(final FakeMarker marker) {
+            marker.trackGuid = trackGuid;
             markers.add(marker);
             return "add-marker-undo:" + marker.guid.value;
         }
@@ -1402,16 +2081,89 @@ final class NativeParameterControllerBridgeTest {
         }
     }
 
+    public static final class FakeFloatColor {
+        float red;
+        float green;
+        float blue;
+        float alpha;
+
+        FakeFloatColor(final float red, final float green, final float blue, final float alpha) {
+            this.red = red;
+            this.green = green;
+            this.blue = blue;
+            this.alpha = alpha;
+        }
+
+        public float red() {
+            return red;
+        }
+
+        public float green() {
+            return green;
+        }
+
+        public float blue() {
+            return blue;
+        }
+
+        public float alpha() {
+            return alpha;
+        }
+
+        public void setRed(final float red) {
+            this.red = red;
+        }
+
+        public void setGreen(final float green) {
+            this.green = green;
+        }
+
+        public void setBlue(final float blue) {
+            this.blue = blue;
+        }
+
+        public void setAlpha(final float alpha) {
+            this.alpha = alpha;
+        }
+    }
+
     public abstract static class FakeMarker {
         private static int nextId = 1;
-        final FakeGuid guid = new FakeGuid("marker-guid-" + (nextId++));
+        final FakeGuid guid;
+        FakeGuid trackGuid = new FakeGuid("track-guid-1");
         String name = "";
         boolean standAlone;
         final List<FakeId> controlParams = new ArrayList<>();
         FakeAssessor assessor;
+        final FakeFloatColor pointColor = new FakeFloatColor(1.0f, 0.5f, 0.25f, 1.0f);
+        boolean selectLock;
+
+        FakeMarker() {
+            this.guid = new FakeGuid("marker-guid-" + (nextId++));
+        }
+
+        FakeMarker(final String explicitGuid) {
+            this.guid = new FakeGuid(explicitGuid);
+        }
 
         public FakeGuid guid() {
             return guid;
+        }
+
+        public FakeGuid trackGuid() {
+            return trackGuid;
+        }
+
+        public FakeFloatColor pointColor() {
+            return pointColor;
+        }
+
+        public boolean isSelectLock() {
+            return selectLock;
+        }
+
+        public void setSelectLock(final boolean selectLock) {
+            this.selectLock = selectLock;
         }
 
         public String name() {
@@ -1463,7 +2215,12 @@ final class NativeParameterControllerBridgeTest {
 
         public FakeSingleMarker() {}
 
+        public FakeSingleMarker(final String explicitGuid) {
+            super(explicitGuid);
+        }
+
         public FakeSingleMarker(final FakeGuid trackGuid, final FakePoint point, final String name) {
+            this.trackGuid = trackGuid;
             this.pointGuid = point.guid;
             this.name = name;
         }
@@ -1659,15 +2416,83 @@ final class NativeParameterControllerBridgeTest {
         }
     }
 
-    public static final class FakeAssessor {
+    public abstract static class FakeAssessor {
         final FakeGuid targetGuid;
+        final FakeGuid targetTrackGuid;
 
-        public FakeAssessor(final FakeMarker owner, final FakeMarker target) {
+        protected FakeAssessor(final FakeMarker owner, final FakeMarker target) {
             this.targetGuid = target.guid;
+            this.targetTrackGuid = target.trackGuid;
         }
 
         public FakeGuid targetGuid() {
             return targetGuid;
+        }
+
+        public FakeGuid targetTrackGuid() {
+            return targetTrackGuid;
+        }
+    }
+
+    public static final class FakeSingleAssessor extends FakeAssessor {
+        public FakeSingleAssessor(final FakeSingleMarker owner, final FakeSingleMarker target) {
+            super(owner, target);
+        }
+    }
+
+    public static final class FakeDirectionAssessor extends FakeAssessor {
+        public FakeDirectionAssessor(final FakeLineMarker owner, final FakeLineMarker target) {
+            super(owner, target);
+        }
+    }
+
+    public static final class FakeAimAssessor extends FakeAssessor {
+        boolean enablePreStartContact;
+        boolean enablePostEndContact;
+
+        public FakeAimAssessor(final FakeLineMarker owner, final FakeSingleMarker target) {
+            super(owner, target);
+        }
+
+        public boolean isEnablePreStartContact() {
+            return enablePreStartContact;
+        }
+
+        public void setEnablePreStartContact(final boolean enablePreStartContact) {
+            this.enablePreStartContact = enablePreStartContact;
+        }
+
+        public boolean isEnablePostEndContact() {
+            return enablePostEndContact;
+        }
+
+        public void setEnablePostEndContact(final boolean enablePostEndContact) {
+            this.enablePostEndContact = enablePostEndContact;
+        }
+    }
+
+    public static final class FakeAreaAssessor extends FakeAssessor {
+        boolean enablePreStartContact;
+        boolean enablePostEndContact;
+
+        public FakeAreaAssessor(final FakeSingleMarker owner, final FakeLineMarker target) {
+            super(owner, target);
+        }
+
+        public boolean isEnablePreStartContact() {
+            return enablePreStartContact;
+        }
+
+        public void setEnablePreStartContact(final boolean enablePreStartContact) {
+            this.enablePreStartContact = enablePreStartContact;
+        }
+
+        public boolean isEnablePostEndContact() {
+            return enablePostEndContact;
+        }
+
+        public void setEnablePostEndContact(final boolean enablePostEndContact) {
+            this.enablePostEndContact = enablePostEndContact;
         }
     }
 

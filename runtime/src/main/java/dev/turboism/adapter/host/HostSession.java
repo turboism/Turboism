@@ -308,6 +308,11 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
     }
 
     @Override
+    public dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService externalAppLink() {
+        return coordinators.dynamicExternalAppLink();
+    }
+
+    @Override
     public ParameterLifecycleCoordinator parameterLifecycle() {
         return coordinators.parameterLifecycle();
     }
@@ -559,6 +564,7 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
                 modelAppearanceSource(),
                 coordinators.dynamicCoreRuntime(),
                 coordinators.dynamicEditorCommands(),
+                coordinators.dynamicExternalAppLink(),
                 parameterLifecycle(),
                 partLifecycle(),
                 textureAtlasLayouts(),

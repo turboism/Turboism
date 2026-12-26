@@ -8,10 +8,13 @@ import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipTarge
 import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipTransformer;
 import dev.turboism.config.RuntimeStartupConfig;
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Exact model-update entry admission, dependency-body verification and restoration.
@@ -100,6 +103,30 @@ final class VerifiedModelUpdateSkipInstaller implements VerifiedHookInstaller {
                         instanceof ReviewedHostContract.Bound<ModelUpdateSkipTarget> bound
                 ? Optional.of(bound)
                 : Optional.empty();
+    }
+
+    /**
+     * Declares every dependency owner verified during installation so the phase pass can
+     * pre-capture their loaded bytes in a single batch.
+     */
+    static Collection<Class<?>> precaptureTargets(final HookEnvironment environment) {
+        final InstallContext context = InstallContext.of(environment);
+        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature(), () -> true)) {
+            return List.of();
+        }
+        final Optional<ReviewedHostContract.Bound<ModelUpdateSkipTarget>> resolved = resolve(context);
+        if (resolved.isEmpty()) {
+            return List.of();
+        }
+        final ModelUpdateSkipTarget target = resolved.get().contract();
+        final Set<Class<?>> targets = new LinkedHashSet<>();
+        for (final ModelUpdateSkipTarget.Dep dep : target.dependencies()) {
+            VerifiedHookInstallerSupport.addPrecaptureClass(
+                    targets,
+                    context.instrumentation(),
+                    VerifiedHookInstallerSupport.loadClassForPrecapture(context.hostLoader(), dep.owner()));
+        }
+        return targets;
     }
 
     private static List<WeaveTarget> targets(

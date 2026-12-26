@@ -135,6 +135,22 @@ public interface HookContributor {
     }
 
     /**
+     * Optional read-only declaration of already-loaded classes whose bytecode this contributor
+     * intends to observe via {@link VerifiedHookInstallerSupport#captureLoadedBytes}.
+     *
+     * <p>The phase pipeline unions these targets across all admitted contributors before concurrent
+     * binding and warms the phase-scoped {@link LoadedBytesCache} in one batched retransformation.
+     * Implementations must resolve class names exclusively from reviewed contracts or target
+     * definitions, load with {@code initialize = false}, and never trigger retransformation.</p>
+     *
+     * @param environment the resolved bootstrap environment for this phase
+     * @return classes to pre-capture before binding, or an empty collection when none apply
+     */
+    default java.util.Collection<Class<?>> precaptureTargets(final HookEnvironment environment) {
+        return java.util.List.of();
+    }
+
+    /**
      * @return {@code true} when the returned handle also closes on the
      *     process-exit path (before {@code runtime.closeForProcessExit()}),
      *     matching the hooks the pre-registry agent tore down with a

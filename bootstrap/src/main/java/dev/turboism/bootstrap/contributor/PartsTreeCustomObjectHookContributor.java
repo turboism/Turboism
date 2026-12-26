@@ -23,6 +23,11 @@ public final class PartsTreeCustomObjectHookContributor implements HookContribut
     }
 
     @Override
+    public boolean defersWeave() {
+        return true;
+    }
+
+    @Override
     public Set<String> runtimeHookIds() {
         return Set.of("parts-tree-custom-objects");
     }
