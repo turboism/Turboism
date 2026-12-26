@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.optimization.FastPngEncoder;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorMocExportSelectorContract;
@@ -12,6 +13,7 @@ import dev.turboism.sdk.cubism.model.CubismMocFormat;
 import dev.turboism.sdk.json.Json;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -656,10 +658,7 @@ public final class EditorMocExportAccess {
                 }
                 // Cached export textures are borrowed from CImageResource, unlike an owned
                 // offscreen render. Copy pixels; never flush or modify that native cache.
-                textures.add(new CubismExportTexture(
-                        sourceWidth,
-                        sourceHeight,
-                        raster.getRGB(0, 0, sourceWidth, sourceHeight, null, 0, sourceWidth)));
+                textures.add(copyTexture(raster, sourceWidth, sourceHeight));
             } else {
                 if (sourceWidth < textureScale || sourceHeight < textureScale) {
                     throw new IllegalStateException("Official texture scale exceeds texture dimensions.");
@@ -686,8 +685,7 @@ public final class EditorMocExportAccess {
                     if (pixels > CubismMocExport.MAX_TOTAL_TEXTURE_PIXELS) {
                         throw new IllegalStateException("Official texture pixel budget exceeded.");
                     }
-                    textures.add(
-                            new CubismExportTexture(width, height, raster.getRGB(0, 0, width, height, null, 0, width)));
+                    textures.add(copyTexture(raster, width, height));
                 } finally {
                     if (reduced != nativeImage) {
                         resolver.invoke(WRITABLE_IMAGE_FLUSH, reduced);
@@ -722,6 +720,16 @@ public final class EditorMocExportAccess {
                 motionSyncJson,
                 userDataJson,
                 trackCursorJson);
+    }
+
+    private static CubismExportTexture copyTexture(final BufferedImage raster, final int width, final int height) {
+        final int expectedPixels = width * height;
+        final int[] backing = FastPngEncoder.extractIntArgbData(raster);
+        if (backing != null && backing.length >= expectedPixels) {
+            final int[] pixels = backing.length == expectedPixels ? backing : Arrays.copyOf(backing, expectedPixels);
+            return new CubismExportTexture(width, height, pixels);
+        }
+        return new CubismExportTexture(width, height, raster.getRGB(0, 0, width, height, null, 0, width));
     }
 
     private static int dimension(final Object value) {

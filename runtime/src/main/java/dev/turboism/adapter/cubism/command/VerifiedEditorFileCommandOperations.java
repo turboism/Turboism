@@ -4,9 +4,11 @@ import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorMocExportSelectorContract;
+import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.cubism.command.EditorAnimatedGifExportOptions;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorEmbeddedModelExportOptions;
@@ -22,8 +24,6 @@ import dev.turboism.sdk.cubism.model.CubismExportTexture;
 import dev.turboism.sdk.cubism.model.CubismMocExport;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
 import dev.turboism.ui.host.EdtDispatch;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.Reader;
@@ -41,8 +41,15 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
-import javax.imageio.ImageIO;
 
 /**
  * Headless runtime operations for the typed {@link dev.turboism.sdk.cubism.command.EditorFileCommand}
@@ -50,6 +57,22 @@ import javax.imageio.ImageIO;
  * validates active document state, and resolves verified native selectors before mutating or writing.
  */
 final class VerifiedEditorFileCommandOperations {
+
+    private static final String TEXTURE_ENCODE_WORKER_PREFIX =
+            RuntimeThreads.THREAD_NAME_PREFIX + "-embedded-export-png";
+    private static final int MAX_TEXTURE_ENCODE_WORKERS = 8;
+    private static final int TEXTURE_ENCODE_QUEUE_CAPACITY = 256;
+    private static final int TEXTURE_ENCODE_WORKER_COUNT = Math.max(
+            1, Math.min(MAX_TEXTURE_ENCODE_WORKERS, Runtime.getRuntime().availableProcessors()));
+    private static final ExecutorService TEXTURE_ENCODE_LANE = RuntimeThreads.fixedLane(
+            TEXTURE_ENCODE_WORKER_COUNT,
+            TEXTURE_ENCODE_QUEUE_CAPACITY,
+            RuntimeThreads.daemonThreads(TEXTURE_ENCODE_WORKER_PREFIX));
+
+    @FunctionalInterface
+    interface TexturePngEncoder {
+        byte[] encode(CubismExportTexture texture, boolean allowParallelStrips) throws IOException;
+    }
 
     static final String MODEL_ALL_OBJECTS = "cubism.editor-command.file.model.all-objects";
     static final String MODEL_ALL_PARTS = "cubism.editor-command.file.model.all-parts";
@@ -612,9 +635,10 @@ final class VerifiedEditorFileCommandOperations {
         final List<CubismExportTexture> textures = export.textures();
         final Path textureDir = bundleRoot.resolve(baseName + ".2048");
         try {
+            final byte[][] encodedTextures = encodeTexturesPng(textures);
             for (int i = 0; i < textures.size(); i++) {
                 final Path textureFile = textureDir.resolve(String.format(Locale.ROOT, "texture_%02d.png", i));
-                outputs.put(textureFile, encodeTexturePng(textures.get(i)));
+                outputs.put(textureFile, encodedTextures[i]);
             }
         } catch (IOException failure) {
             return failed(command);
@@ -2228,14 +2252,123 @@ final class VerifiedEditorFileCommandOperations {
         return cleaned;
     }
 
-    private static byte[] encodeTexturePng(final CubismExportTexture texture) throws IOException {
-        final BufferedImage image = new BufferedImage(texture.width(), texture.height(), BufferedImage.TYPE_INT_ARGB);
-        image.setRGB(0, 0, texture.width(), texture.height(), texture.argb(), 0, texture.width());
-        final ByteArrayOutputStream out = new ByteArrayOutputStream();
-        if (!ImageIO.write(image, "png", out)) {
-            throw new IOException("PNG encoder is unavailable");
+    static byte[][] encodeTexturesPng(final List<CubismExportTexture> textures) throws IOException {
+        return encodeTexturesPng(textures, CubismExportTexture::encodePng);
+    }
+
+    static byte[][] encodeTexturesPng(final List<CubismExportTexture> textures, final TexturePngEncoder encoder)
+            throws IOException {
+        Objects.requireNonNull(textures, "textures");
+        Objects.requireNonNull(encoder, "encoder");
+        final int pageCount = textures.size();
+        final byte[][] encoded = new byte[pageCount][];
+        if (pageCount == 0) {
+            return encoded;
         }
-        return out.toByteArray();
+        if (pageCount == 1 || TEXTURE_ENCODE_WORKER_COUNT == 1) {
+            for (int i = 0; i < pageCount; i++) {
+                encoded[i] = encoder.encode(textures.get(i), true);
+            }
+            return encoded;
+        }
+
+        // Disable nested strip fan-out when multiple pages already run concurrently on the shared lane.
+        final List<CompletableFuture<byte[]>> futures = new ArrayList<>(pageCount);
+        final Future<?>[] submittedTasks = new Future<?>[pageCount];
+        final AtomicBoolean batchFailed = new AtomicBoolean(false);
+        final AtomicReference<Throwable> firstFailure = new AtomicReference<>();
+        for (int i = 0; i < pageCount; i++) {
+            futures.add(new CompletableFuture<>());
+        }
+
+        for (int i = 0; i < pageCount; i++) {
+            if (batchFailed.get()) {
+                futures.get(i).cancel(true);
+                continue;
+            }
+            final CubismExportTexture texture = textures.get(i);
+            final CompletableFuture<byte[]> completion = futures.get(i);
+            final Runnable task = () -> {
+                if (batchFailed.get() || Thread.currentThread().isInterrupted()) {
+                    completion.cancel(true);
+                    Thread.interrupted();
+                    return;
+                }
+                try {
+                    completion.complete(encoder.encode(texture, false));
+                } catch (final Throwable failure) {
+                    // @containment-exempt: cancel sibling tasks and unblock awaiting future before rethrowing fatal
+                    if (firstFailure.compareAndSet(null, failure)) {
+                        batchFailed.set(true);
+                        cancelTextureEncodeBatch(futures, submittedTasks);
+                    }
+                    completion.completeExceptionally(failure);
+                    FatalErrors.rethrowIfFatal(failure);
+                } finally {
+                    // Clear any batch-cancellation interrupt before returning this daemon thread to the shared pool.
+                    Thread.interrupted();
+                }
+            };
+            try {
+                submittedTasks[i] = TEXTURE_ENCODE_LANE.submit(task);
+                if (batchFailed.get()) {
+                    cancelTextureEncodeBatch(futures, submittedTasks);
+                }
+            } catch (final RejectedExecutionException saturated) {
+                try {
+                    completion.complete(encoder.encode(texture, false));
+                } catch (final Throwable failure) {
+                    // @containment-exempt: cancel sibling tasks and complete batch future before rethrowing fatal
+                    if (firstFailure.compareAndSet(null, failure)) {
+                        batchFailed.set(true);
+                        cancelTextureEncodeBatch(futures, submittedTasks);
+                    }
+                    completion.completeExceptionally(failure);
+                    FatalErrors.rethrowIfFatal(failure);
+                }
+            }
+        }
+
+        for (int i = 0; i < pageCount; i++) {
+            try {
+                encoded[i] = futures.get(i).join();
+            } catch (CompletionException wrapped) {
+                cancelTextureEncodeBatch(futures, submittedTasks);
+                final Throwable root = firstFailure.get();
+                throw unwrapTextureEncodeFailure(root != null ? root : wrapped.getCause());
+            } catch (CancellationException cancelled) {
+                cancelTextureEncodeBatch(futures, submittedTasks);
+                final Throwable root = firstFailure.get();
+                throw unwrapTextureEncodeFailure(root != null ? root : cancelled);
+            }
+        }
+        return encoded;
+    }
+
+    private static void cancelTextureEncodeBatch(
+            final List<CompletableFuture<byte[]>> futures, final Future<?>[] submittedTasks) {
+        for (CompletableFuture<byte[]> future : futures) {
+            future.cancel(true);
+        }
+        for (Future<?> submitted : submittedTasks) {
+            if (submitted != null) {
+                submitted.cancel(true);
+            }
+        }
+    }
+
+    private static IOException unwrapTextureEncodeFailure(final Throwable cause) {
+        if (cause == null) {
+            return new IOException("PNG texture encoding failed");
+        }
+        FatalErrors.rethrowIfFatal(cause);
+        if (cause instanceof IOException io) {
+            return io;
+        }
+        if (cause instanceof RuntimeException runtime) {
+            throw runtime;
+        }
+        return new IOException("PNG texture encoding failed: " + cause.getMessage(), cause);
     }
 
     private record ObjectRenameChange(Object target, String beforeName, String afterName) {}

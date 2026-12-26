@@ -1,8 +1,12 @@
 package dev.turboism.adapter.cubism.command;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.EditorTestFixtures;
@@ -23,6 +27,7 @@ import dev.turboism.sdk.cubism.command.EditorMotionExportOptions;
 import dev.turboism.sdk.cubism.command.EditorMotionImportOptions;
 import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
 import dev.turboism.sdk.cubism.command.EditorVideoExportOptions;
+import dev.turboism.sdk.cubism.model.CubismExportTexture;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
 import dev.turboism.sdk.cubism.model.CubismMocFormat;
 import dev.turboism.sdk.ui.UserFileHandle;
@@ -2711,5 +2716,106 @@ class VerifiedEditorFileCommandOperationsTest {
                 return raster;
             }
         }
+    }
+
+    @Test
+    void encodesMultiPageTexturesInParallelWithBitExactPixelParityAndCancelsSiblingsOnFailure() throws Exception {
+        // Verify runtime SPI is wired to FastExportTexturePngEncoder.
+        var providers = java.util.ServiceLoader.load(
+                CubismExportTexture.PngEncoder.class, CubismExportTexture.class.getClassLoader());
+        assertTrue(providers.iterator().hasNext(), "Runtime must register FastExportTexturePngEncoder SPI");
+
+        // Build diverse textures: opaque, alpha=0, intermediate alpha, odd dimensions, and high-res 1024x1024.
+        List<CubismExportTexture> textures = List.of(
+                patternedTexture(1, 1, 1),
+                patternedTexture(13, 7, 2),
+                patternedTexture(127, 65, 3),
+                patternedTexture(1024, 1024, 4));
+
+        // Verify single-page uses allowParallelStrips = true and multi-page uses allowParallelStrips = false.
+        java.util.List<Boolean> singleFlags = new java.util.concurrent.CopyOnWriteArrayList<>();
+        VerifiedEditorFileCommandOperations.encodeTexturesPng(List.of(textures.get(0)), (tex, allowStrips) -> {
+            singleFlags.add(allowStrips);
+            return tex.encodePng(allowStrips);
+        });
+        assertEquals(List.of(Boolean.TRUE), singleFlags);
+
+        java.util.List<Boolean> multiFlags = new java.util.concurrent.CopyOnWriteArrayList<>();
+        byte[][] encoded = VerifiedEditorFileCommandOperations.encodeTexturesPng(textures, (tex, allowStrips) -> {
+            multiFlags.add(allowStrips);
+            return tex.encodePng(allowStrips);
+        });
+        assertEquals(textures.size(), encoded.length);
+        if (Runtime.getRuntime().availableProcessors() > 1) {
+            assertTrue(multiFlags.stream().allMatch(flag -> !flag));
+        }
+
+        // Verify bit-for-bit decoded 0xAARRGGBB parity against original pixels and baseline ImageIO.
+        for (int i = 0; i < textures.size(); i++) {
+            CubismExportTexture tex = textures.get(i);
+            BufferedImage decoded = javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(encoded[i]));
+            assertNotNull(decoded);
+            assertEquals(tex.width(), decoded.getWidth());
+            assertEquals(tex.height(), decoded.getHeight());
+            int[] actual = decoded.getRGB(0, 0, tex.width(), tex.height(), null, 0, tex.width());
+            assertArrayEquals(tex.argb(), actual, "Pixel mismatch on page " + i);
+        }
+
+        // Verify failure on one page propagates IOException and cancels siblings.
+        IOException syntheticFailure = new IOException("page-1 failure");
+        java.util.concurrent.CountDownLatch siblingStarted = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicBoolean siblingInterrupted = new java.util.concurrent.atomic.AtomicBoolean();
+        IOException thrown = assertThrows(
+                IOException.class,
+                () -> VerifiedEditorFileCommandOperations.encodeTexturesPng(
+                        List.of(textures.get(0), textures.get(1), textures.get(2)), (tex, allowStrips) -> {
+                            if (tex == textures.get(0)) {
+                                siblingStarted.countDown();
+                                try {
+                                    new java.util.concurrent.CountDownLatch(1)
+                                            .await(5, java.util.concurrent.TimeUnit.SECONDS);
+                                } catch (InterruptedException interrupted) {
+                                    siblingInterrupted.set(true);
+                                    Thread.currentThread().interrupt();
+                                    throw new java.io.InterruptedIOException("cancelled");
+                                }
+                                return new byte[0];
+                            }
+                            if (tex == textures.get(1)) {
+                                try {
+                                    siblingStarted.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                                } catch (InterruptedException interrupted) {
+                                    Thread.currentThread().interrupt();
+                                    throw new java.io.InterruptedIOException("interrupted");
+                                }
+                                throw syntheticFailure;
+                            }
+                            return tex.encodePng(allowStrips);
+                        }));
+        assertSame(syntheticFailure, thrown);
+        if (Runtime.getRuntime().availableProcessors() > 1) {
+            assertTrue(siblingInterrupted.get(), "Sibling worker should be interrupted on batch failure");
+        }
+    }
+
+    private static CubismExportTexture patternedTexture(int width, int height, int seed) {
+        int[] argb = new int[width * height];
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                int idx = y * width + x;
+                int alpha =
+                        switch ((idx + seed) & 3) {
+                            case 0 -> 0xFF;
+                            case 1 -> 0x00;
+                            case 2 -> 0x80;
+                            default -> ((x * 23 + y * 41 + seed * 17) & 0xFF);
+                        };
+                int r = (x * 31 + y * 7 + seed * 13) & 0xFF;
+                int g = (x * 11 + y * 59 + seed * 29) & 0xFF;
+                int b = (x * 47 + y * 19 + seed * 37) & 0xFF;
+                argb[idx] = (alpha << 24) | (r << 16) | (g << 8) | b;
+            }
+        }
+        return new CubismExportTexture(width, height, argb);
     }
 }

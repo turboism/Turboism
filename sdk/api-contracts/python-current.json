@@ -43101,7 +43101,144 @@
             }
           },
           "is_dataclass": true,
-          "methods": {}
+          "methods": {
+            "encode_png": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bytes | bytearray | memoryview"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "allow_parallel_strips"
+                  }
+                ],
+                "return_annotation": "bytes | bytearray | memoryview"
+              }
+            ],
+            "write_png": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "output"
+                  }
+                ],
+                "return_annotation": "None"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "output"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "allow_parallel_strips"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ]
+          }
+        },
+        "CubismExportTexture.PngEncoder": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "encode_argb_to_bytes": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Sequence[float | int] | Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "argb"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "width"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "height"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "allow_parallel_strips"
+                  }
+                ],
+                "return_annotation": "bytes | bytearray | memoryview"
+              }
+            ],
+            "encode_argb_to_stream": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Sequence[float | int] | Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "argb"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "width"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "height"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "allow_parallel_strips"
+                  },
+                  {
+                    "annotation": "Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "output"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ]
+          }
         },
         "CubismMocExport": {
           "bases": [
@@ -57331,6 +57468,9 @@
         "PhysicsBakeTarget": {
           "annotation": null
         },
+        "PngEncoder": {
+          "annotation": null
+        },
         "PointPosition": {
           "annotation": null
         },
@@ -57647,6 +57787,7 @@
         "PhysicsBakeTarget",
         "PhysicsSettings",
         "PhysicsSettingsSource",
+        "PngEncoder",
         "Point2",
         "PointPosition",
         "PointSpec",

@@ -376,6 +376,107 @@ class McpMocPackageTest {
         assertNull(McpJsonSchema.explain(archive.manifest(), McpMocExportSchemas.manifest()));
     }
 
+    @Test
+    void multiPageConcurrentBuildPreservesOrderDeterminismPixelParityAndBudgetCancellation() throws Exception {
+        List<CubismExportTexture> textures = List.of(
+                patternedTexture(1, 1, 1),
+                patternedTexture(11, 7, 2),
+                patternedTexture(65, 33, 3),
+                patternedTexture(128, 96, 4));
+        var multiExport = new CubismMocExport(
+                moc(), textures, SETTINGS, Optional.empty(), Optional.of(NATIVE_MODEL_JSON), Optional.empty());
+        var budgets = new McpMocPackage.Budgets(1024, 1024 * 1024, 1024 * 1024L);
+
+        var first = McpMocPackage.build(multiExport, budgets, Map.of(), "source");
+        var second = McpMocPackage.build(multiExport, budgets, Map.of(), "source");
+        assertArrayEquals(first.bytes(), second.bytes());
+        assertEquals(first.sha256(), second.sha256());
+
+        var entries = unzip(first.bytes());
+        var entryNames = new ArrayList<>(entries.keySet());
+        assertEquals(
+                List.of(
+                        "model.moc3",
+                        "textures/texture_00.png",
+                        "textures/texture_01.png",
+                        "textures/texture_02.png",
+                        "textures/texture_03.png",
+                        "model.model3.json",
+                        "export-manifest.json"),
+                entryNames);
+
+        for (int i = 0; i < textures.size(); i++) {
+            String path = String.format(Locale.ROOT, "textures/texture_%02d.png", i);
+            var decoded = ImageIO.read(new ByteArrayInputStream(entries.get(path)));
+            assertNotNull(decoded);
+            var expected = textures.get(i);
+            assertEquals(expected.width(), decoded.getWidth());
+            assertEquals(expected.height(), decoded.getHeight());
+            assertArrayEquals(
+                    expected.argb(),
+                    decoded.getRGB(0, 0, expected.width(), expected.height(), null, 0, expected.width()));
+        }
+
+        // Budget overflow during concurrent encoding fails immediately with McpMocPackage.Budget.
+        assertThrows(
+                McpMocPackage.Budget.class,
+                () -> McpMocPackage.build(
+                        multiExport, new McpMocPackage.Budgets(1024, 128, 1024 * 1024L), Map.of(), "source"));
+
+        // Verify sibling cancellation on Budget failure in encodeTextures.
+        var siblingStarted = new java.util.concurrent.CountDownLatch(1);
+        var siblingInterrupted = new java.util.concurrent.atomic.AtomicBoolean(false);
+        assertThrows(
+                McpMocPackage.Budget.class,
+                () -> McpMocPackage.encodeTextures(textures.subList(0, 3), 1024, (tex, limit, allowStrips) -> {
+                    if (tex == textures.get(0)) {
+                        siblingStarted.countDown();
+                        try {
+                            new java.util.concurrent.CountDownLatch(1).await(5, java.util.concurrent.TimeUnit.SECONDS);
+                        } catch (InterruptedException interrupted) {
+                            siblingInterrupted.set(true);
+                            Thread.currentThread().interrupt();
+                            throw new InterruptedIOException("cancelled");
+                        }
+                        return new byte[0];
+                    }
+                    if (tex == textures.get(1)) {
+                        try {
+                            siblingStarted.await(5, java.util.concurrent.TimeUnit.SECONDS);
+                        } catch (InterruptedException interrupted) {
+                            Thread.currentThread().interrupt();
+                            throw new InterruptedIOException("interrupted");
+                        }
+                        throw new McpMocPackage.Budget();
+                    }
+                    return tex.encodePng(allowStrips);
+                }));
+        if (Runtime.getRuntime().availableProcessors() > 1) {
+            assertTrue(siblingInterrupted.get(), "Sibling worker should be interrupted on budget failure");
+        }
+    }
+
+    private static CubismExportTexture patternedTexture(int width, int height, int seed) {
+        int[] argb = new int[width * height];
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                int idx = y * width + x;
+                int alpha =
+                        switch ((idx + seed) & 3) {
+                            case 0 -> 0xFF;
+                            case 1 -> 0x00;
+                            case 2 -> 0x80;
+                            default -> (x * 23 + y * 41 + seed * 17) & 0xFF;
+                        };
+                int r = (x * 31 + y * 7 + seed * 13) & 0xFF;
+                int g = (x * 11 + y * 59 + seed * 29) & 0xFF;
+                int b = (x * 47 + y * 19 + seed * 37) & 0xFF;
+                argb[idx] = (alpha << 24) | (r << 16) | (g << 8) | b;
+            }
+        }
+        return new CubismExportTexture(width, height, argb);
+    }
+
     static Map<String, byte[]> unzip(byte[] bytes) throws IOException {
         var result = new LinkedHashMap<String, byte[]>();
         try (var zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {

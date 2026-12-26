@@ -3,13 +3,14 @@ package dev.turboism.plugin.mcp;
 import dev.turboism.sdk.cubism.core.MocVersion;
 import dev.turboism.sdk.cubism.model.*;
 import dev.turboism.sdk.json.Json;
-import java.awt.image.BufferedImage;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.*;
-import javax.imageio.ImageIO;
-import javax.imageio.stream.MemoryCacheImageOutputStream;
 
 /** Owned official bytes to a bounded deterministic archive. No host/file access or dynamic paths. */
 final class McpMocPackage {
@@ -28,6 +29,30 @@ final class McpMocPackage {
         static BundledAssets empty() {
             return new BundledAssets(null, Map.of(), null);
         }
+    }
+
+    private static final int MAX_ENCODE_WORKERS = 8;
+    private static final int ENCODE_QUEUE_CAPACITY = 256;
+    private static final int ENCODE_WORKER_COUNT =
+            Math.max(1, Math.min(MAX_ENCODE_WORKERS, Runtime.getRuntime().availableProcessors()));
+    private static final AtomicInteger ENCODE_THREAD_SEQUENCE = new AtomicInteger(1);
+    private static final ExecutorService SHARED_ENCODE_LANE = new ThreadPoolExecutor(
+            ENCODE_WORKER_COUNT,
+            ENCODE_WORKER_COUNT,
+            0L,
+            TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(ENCODE_QUEUE_CAPACITY),
+            runnable -> {
+                Thread thread =
+                        new Thread(runnable, "turboism-mcp-moc-png-" + ENCODE_THREAD_SEQUENCE.getAndIncrement());
+                thread.setDaemon(true);
+                return thread;
+            });
+
+    @FunctionalInterface
+    interface TexturePngEncoder {
+        byte[] encode(CubismExportTexture texture, int archiveByteLimit, boolean allowParallelStrips)
+                throws IOException;
     }
 
     private static final String PATH_MOC = "model.moc3";
@@ -235,10 +260,12 @@ final class McpMocPackage {
         try (var zip = new ZipOutputStream(out, StandardCharsets.UTF_8)) {
             entry(zip, PATH_MOC, moc);
             entries.add(metadata(PATH_MOC, MIME_OCTET_STREAM, moc, null, null, null));
-            for (int i = 0; i < export.textures().size(); i++) {
-                var texture = export.textures().get(i);
+            List<CubismExportTexture> textures = export.textures();
+            byte[][] encodedTextures = encodeTextures(textures, budgets.archiveBytes());
+            for (int i = 0; i < textures.size(); i++) {
+                var texture = textures.get(i);
                 String path = String.format(Locale.ROOT, "textures/texture_%02d.png", i);
-                byte[] png = png(texture, budgets.archiveBytes());
+                byte[] png = encodedTextures[i];
                 entry(zip, path, png);
                 references.add(path);
                 entries.add(metadata(path, MIME_PNG, png, i, texture.width(), texture.height()));
@@ -349,22 +376,132 @@ final class McpMocPackage {
         return Collections.unmodifiableMap(model);
     }
 
-    private static byte[] png(CubismExportTexture texture, int limit) throws IOException {
-        var image = new BufferedImage(texture.width(), texture.height(), BufferedImage.TYPE_INT_ARGB);
-        image.setRGB(0, 0, texture.width(), texture.height(), texture.argb(), 0, texture.width());
-        var out = new Bounded(limit);
-        var writers = ImageIO.getImageWritersByFormatName("png");
-        if (!writers.hasNext()) throw new IOException("PNG encoder unavailable");
-        var writer = writers.next();
-        try (var stream = new MemoryCacheImageOutputStream(out)) {
-            writer.setOutput(stream);
-            writer.write(image);
-            stream.flush();
-        } finally {
-            writer.dispose();
-            image.flush();
+    static byte[][] encodeTextures(List<CubismExportTexture> textures, int archiveByteLimit) throws IOException {
+        return encodeTextures(textures, archiveByteLimit, McpMocPackage::png);
+    }
+
+    static byte[][] encodeTextures(List<CubismExportTexture> textures, int archiveByteLimit, TexturePngEncoder encoder)
+            throws IOException {
+        Objects.requireNonNull(textures, "textures");
+        Objects.requireNonNull(encoder, "encoder");
+        int count = textures.size();
+        byte[][] results = new byte[count][];
+        if (count == 0) {
+            return results;
         }
+        if (count == 1 || ENCODE_WORKER_COUNT == 1) {
+            for (int i = 0; i < count; i++) {
+                results[i] = encoder.encode(textures.get(i), archiveByteLimit, true);
+            }
+            return results;
+        }
+
+        List<CompletableFuture<byte[]>> futures = new ArrayList<>(count);
+        Future<?>[] submittedTasks = new Future<?>[count];
+        AtomicBoolean batchFailed = new AtomicBoolean(false);
+        AtomicReference<Throwable> firstFailure = new AtomicReference<>();
+        for (int i = 0; i < count; i++) {
+            futures.add(new CompletableFuture<>());
+        }
+
+        for (int i = 0; i < count; i++) {
+            if (batchFailed.get()) {
+                futures.get(i).cancel(true);
+                continue;
+            }
+            CubismExportTexture texture = textures.get(i);
+            CompletableFuture<byte[]> completion = futures.get(i);
+            Runnable task = () -> {
+                if (batchFailed.get() || Thread.currentThread().isInterrupted()) {
+                    completion.cancel(true);
+                    Thread.interrupted();
+                    return;
+                }
+                try {
+                    byte[] encoded = encoder.encode(texture, archiveByteLimit, false);
+                    completion.complete(encoded);
+                } catch (Throwable failure) {
+                    if (firstFailure.compareAndSet(null, failure)) {
+                        batchFailed.set(true);
+                        cancelAll(futures, submittedTasks);
+                    }
+                    completion.completeExceptionally(failure);
+                    if (failure instanceof Error error) {
+                        throw error;
+                    }
+                } finally {
+                    Thread.interrupted();
+                }
+            };
+            try {
+                submittedTasks[i] = SHARED_ENCODE_LANE.submit(task);
+                if (batchFailed.get()) {
+                    cancelAll(futures, submittedTasks);
+                }
+            } catch (RejectedExecutionException saturated) {
+                try {
+                    byte[] encoded = encoder.encode(texture, archiveByteLimit, false);
+                    completion.complete(encoded);
+                } catch (Throwable failure) {
+                    if (firstFailure.compareAndSet(null, failure)) {
+                        batchFailed.set(true);
+                        cancelAll(futures, submittedTasks);
+                    }
+                    completion.completeExceptionally(failure);
+                    if (failure instanceof Error error) {
+                        throw error;
+                    }
+                }
+            }
+        }
+
+        for (int i = 0; i < count; i++) {
+            try {
+                results[i] = futures.get(i).join();
+            } catch (CompletionException wrapped) {
+                cancelAll(futures, submittedTasks);
+                Throwable root = firstFailure.get();
+                throw unwrapEncodeFailure(root != null ? root : wrapped.getCause());
+            } catch (CancellationException cancelled) {
+                cancelAll(futures, submittedTasks);
+                Throwable root = firstFailure.get();
+                throw unwrapEncodeFailure(root != null ? root : cancelled);
+            }
+        }
+        return results;
+    }
+
+    private static byte[] png(CubismExportTexture texture, int limit, boolean allowParallelStrips) throws IOException {
+        var out = new Bounded(limit);
+        texture.writePng(out, allowParallelStrips);
         return out.toByteArray();
+    }
+
+    private static void cancelAll(List<CompletableFuture<byte[]>> futures, Future<?>[] submittedTasks) {
+        for (CompletableFuture<byte[]> future : futures) {
+            future.cancel(true);
+        }
+        for (Future<?> submitted : submittedTasks) {
+            if (submitted != null) {
+                submitted.cancel(true);
+            }
+        }
+    }
+
+    private static IOException unwrapEncodeFailure(Throwable cause) {
+        if (cause == null) {
+            return new IOException("PNG texture encoding failed");
+        }
+        if (cause instanceof Error error) {
+            throw error;
+        }
+        if (cause instanceof IOException io) {
+            return io;
+        }
+        if (cause instanceof RuntimeException runtime) {
+            throw runtime;
+        }
+        return new IOException("PNG texture encoding failed: " + cause.getMessage(), cause);
     }
 
     private static void entry(ZipOutputStream zip, String path, byte[] bytes) throws IOException {

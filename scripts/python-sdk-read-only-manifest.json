@@ -2806,6 +2806,10 @@
     "method": "widthPixels",
     "readOnly": true
   }, {
+    "owner": "dev/turboism/sdk/cubism/model/CubismExportTexture$PngEncoder",
+    "method": "encodeArgbToBytes",
+    "readOnly": true
+  }, {
     "owner": "dev/turboism/sdk/cubism/model/CubismMocExportSettings$Builder",
     "method": "exportType",
     "readOnly": true

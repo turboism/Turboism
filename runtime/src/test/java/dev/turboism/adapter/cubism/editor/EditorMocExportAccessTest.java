@@ -13,6 +13,10 @@ import dev.turboism.sdk.cubism.model.CubismMocExport;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
 import dev.turboism.sdk.cubism.model.CubismMocFormat;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferInt;
+import java.awt.image.Raster;
+import java.awt.image.SinglePixelPackedSampleModel;
+import java.awt.image.WritableRaster;
 import java.util.*;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
@@ -822,6 +826,89 @@ class EditorMocExportAccessTest {
                         .exportMoc("hero", source, source.current, settings));
     }
 
+    @Test
+    void copiesIntArgbDirectlyPaddedBackingSafelyAndFallsBackForNonIntArgbWithoutMutatingHostCache() {
+        Source source = new Source();
+        source.result.images.clear();
+
+        // 1. Standard TYPE_INT_ARGB with opaque, transparent, and translucent pixels.
+        BufferedImage standard = new BufferedImage(3, 2, BufferedImage.TYPE_INT_ARGB);
+        int[] expectedStandard = {0xFF112233, 0x00445566, 0x80778899, 0xFFAABBCC, 0x40123456, 0x00000000};
+        System.arraycopy(
+                expectedStandard, 0, ((DataBufferInt) standard.getRaster().getDataBuffer()).getData(), 0, 6);
+        Image standardImage = new Image(3, 2, standard);
+
+        // 2. TYPE_INT_ARGB with padded DataBufferInt (length > width * height).
+        int[] paddedBacking = new int[12];
+        int[] expectedPadded = {0xFFABCDEF, 0x80123456, 0x00789ABC, 0xFF010203};
+        System.arraycopy(expectedPadded, 0, paddedBacking, 0, 4);
+        paddedBacking[4] = 0xDEADBEEF;
+        DataBufferInt paddedBuffer = new DataBufferInt(paddedBacking, 4);
+        SinglePixelPackedSampleModel spModel = new SinglePixelPackedSampleModel(
+                DataBufferInt.TYPE_INT, 2, 2, 2, new int[] {0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000});
+        WritableRaster paddedRaster = Raster.createWritableRaster(spModel, paddedBuffer, null);
+        BufferedImage padded = new BufferedImage(
+                standard.getColorModel(), paddedRaster, standard.getColorModel().isAlphaPremultiplied(), null);
+        Image paddedImage = new Image(2, 2, padded);
+
+        // 3. Non-TYPE_INT_ARGB (TYPE_4BYTE_ABGR) must fall back safely to getRGB.
+        BufferedImage abgr = new BufferedImage(2, 2, BufferedImage.TYPE_4BYTE_ABGR);
+        int[] expectedAbgr = {0xFF102030, 0x80405060, 0x00708090, 0xFFA0B0C0};
+        abgr.setRGB(0, 0, 2, 2, expectedAbgr, 0, 2);
+        Image abgrImage = new Image(2, 2, abgr);
+
+        source.result.images.add(standardImage);
+        source.result.images.add(paddedImage);
+        source.result.images.add(abgrImage);
+
+        CubismMocExport export = export(source);
+        assertEquals(3, export.textures().size());
+        assertArrayEquals(expectedStandard, export.textures().get(0).argb());
+        assertArrayEquals(expectedPadded, export.textures().get(1).argb());
+        assertArrayEquals(expectedAbgr, export.textures().get(2).argb());
+
+        // Host caches must never be flushed or mutated; mutating host cache afterward must not affect export.
+        assertEquals(0, standardImage.flushes);
+        assertEquals(0, paddedImage.flushes);
+        assertEquals(0, abgrImage.flushes);
+        ((DataBufferInt) standard.getRaster().getDataBuffer()).getData()[0] = 0;
+        paddedBacking[0] = 0;
+        assertEquals(0xFF112233, export.textures().get(0).argb()[0]);
+        assertEquals(0xFFABCDEF, export.textures().get(1).argb()[0]);
+    }
+
+    @Test
+    void exportsFullBudgetTwo4kTexturesViaDirectBlockCopy() {
+        Source source = new Source();
+        source.result.images.clear();
+        int dim = 4096;
+        BufferedImage page0 = new BufferedImage(dim, dim, BufferedImage.TYPE_INT_ARGB);
+        BufferedImage page1 = new BufferedImage(dim, dim, BufferedImage.TYPE_INT_ARGB);
+        int[] data0 = ((DataBufferInt) page0.getRaster().getDataBuffer()).getData();
+        int[] data1 = ((DataBufferInt) page1.getRaster().getDataBuffer()).getData();
+        data0[0] = 0xFF112233;
+        data0[dim * dim - 1] = 0x80445566;
+        data1[0] = 0x00778899;
+        data1[dim * dim - 1] = 0xFFAABBCC;
+        Image img0 = new Image(dim, dim, page0);
+        Image img1 = new Image(dim, dim, page1);
+        source.result.images.add(img0);
+        source.result.images.add(img1);
+
+        CubismMocExport export = export(source);
+        assertEquals(2, export.textures().size());
+        assertEquals(0, img0.flushes);
+        assertEquals(0, img1.flushes);
+        assertEquals(dim, export.textures().get(0).width());
+        assertEquals(dim, export.textures().get(1).height());
+        int[] copy0 = export.textures().get(0).argb();
+        int[] copy1 = export.textures().get(1).argb();
+        assertEquals(0xFF112233, copy0[0]);
+        assertEquals(0x80445566, copy0[dim * dim - 1]);
+        assertEquals(0x00778899, copy1[0]);
+        assertEquals(0xFFAABBCC, copy1[dim * dim - 1]);
+    }
+
     public enum ExportType {
         SDK,
         NIZIMA
@@ -1193,14 +1280,18 @@ class EditorMocExportAccessTest {
         }
 
         Image(int width, int height, int pixel) {
-            this.width = width;
-            this.height = height;
-            this.raster = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+            this(width, height, new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB));
             for (int y = 0; y < height; y++) {
                 for (int x = 0; x < width; x++) {
                     this.raster.setRGB(x, y, pixel);
                 }
             }
+        }
+
+        Image(int width, int height, BufferedImage raster) {
+            this.width = width;
+            this.height = height;
+            this.raster = raster;
         }
 
         public int width() {

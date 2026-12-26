@@ -5,11 +5,20 @@ import static org.junit.jupiter.api.Assertions.*;
 import dev.turboism.sdk.cubism.export.RuntimeAnimationExportSettings;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.json.Json;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InterruptedIOException;
+import java.io.OutputStream;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import javax.imageio.ImageIO;
 import org.junit.jupiter.api.Test;
 
 class CubismMocExportTest {
@@ -353,6 +362,143 @@ class CubismMocExportTest {
                         Optional.empty(),
                         Optional.empty(),
                         Optional.of("x".repeat(CubismMocExport.MAX_TRACK_CURSOR_JSON_CHARS + 1))));
+    }
+
+    @Test
+    void encodesReadOnlyPngWithBitExactPixelsAndSafeSpiFallbackWithoutRuntime() throws Exception {
+        int[][] sizes = {{1, 1}, {7, 13}, {65, 33}};
+        for (int[] size : sizes) {
+            int w = size[0];
+            int h = size[1];
+            int[] pixels = new int[w * h];
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    int idx = y * w + x;
+                    int alpha =
+                            switch (idx % 4) {
+                                case 0 -> 0xFF;
+                                case 1 -> 0x00;
+                                case 2 -> 0x80;
+                                default -> (x * 19 + y * 31) & 0xFF;
+                            };
+                    int r = (x * 37 + y * 13) & 0xFF;
+                    int g = (x * 17 + y * 53) & 0xFF;
+                    int b = (x * 61 + y * 29) & 0xFF;
+                    pixels[idx] = (alpha << 24) | (r << 16) | (g << 8) | b;
+                }
+            }
+            CubismExportTexture texture = new CubismExportTexture(w, h, pixels);
+            byte[] encoded = texture.encodePng();
+            BufferedImage decoded = ImageIO.read(new ByteArrayInputStream(encoded));
+            assertNotNull(decoded);
+            assertEquals(w, decoded.getWidth());
+            assertEquals(h, decoded.getHeight());
+            int[] actual = decoded.getRGB(0, 0, w, h, null, 0, w);
+            assertArrayEquals(pixels, actual);
+
+            ByteArrayOutputStream streamed = new ByteArrayOutputStream();
+            texture.writePng(streamed, false);
+            BufferedImage decodedStream = ImageIO.read(new ByteArrayInputStream(streamed.toByteArray()));
+            assertArrayEquals(pixels, decodedStream.getRGB(0, 0, w, h, null, 0, w));
+        }
+
+        // Verify SPI dispatch receives backing pixels directly and respects allowParallelStrips.
+        CubismExportTexture tex =
+                new CubismExportTexture(2, 2, new int[] {0xFF112233, 0x00445566, 0x80778899, 0xFFAABBCC});
+        AtomicReference<Boolean> observedParallel = new AtomicReference<>();
+        byte[] sentinel = {1, 2, 3, 4};
+        CubismExportTexture.PngEncoder customProvider = new CubismExportTexture.PngEncoder() {
+            @Override
+            public byte[] encodeArgbToBytes(int[] argb, int width, int height, boolean allowParallelStrips) {
+                observedParallel.set(allowParallelStrips);
+                assertEquals(2, width);
+                assertEquals(2, height);
+                assertEquals(0xFF112233, argb[0]);
+                return sentinel;
+            }
+
+            @Override
+            public void encodeArgbToStream(
+                    int[] argb, int width, int height, boolean allowParallelStrips, OutputStream output)
+                    throws IOException {
+                observedParallel.set(allowParallelStrips);
+                output.write(sentinel);
+            }
+        };
+        assertSame(sentinel, tex.encodePng(false, customProvider));
+        assertEquals(Boolean.FALSE, observedParallel.get());
+
+        ByteArrayOutputStream customOut = new ByteArrayOutputStream();
+        tex.writePng(customOut, true, customProvider);
+        assertEquals(Boolean.TRUE, observedParallel.get());
+        assertArrayEquals(sentinel, customOut.toByteArray());
+
+        // Non-fatal provider failure falls back to built-in JDK PNG encoder.
+        CubismExportTexture.PngEncoder failingProvider = new CubismExportTexture.PngEncoder() {
+            @Override
+            public byte[] encodeArgbToBytes(int[] argb, int width, int height, boolean allowParallelStrips) {
+                throw new IllegalStateException("synthetic provider failure");
+            }
+
+            @Override
+            public void encodeArgbToStream(
+                    int[] argb, int width, int height, boolean allowParallelStrips, OutputStream output) {
+                throw new IllegalStateException("synthetic provider failure");
+            }
+        };
+        byte[] fallbackBytes = tex.encodePng(true, failingProvider);
+        assertArrayEquals(
+                tex.argb(),
+                ImageIO.read(new ByteArrayInputStream(fallbackBytes)).getRGB(0, 0, 2, 2, null, 0, 2));
+        ByteArrayOutputStream fallbackStream = new ByteArrayOutputStream();
+        tex.writePng(fallbackStream, false, failingProvider);
+        assertArrayEquals(
+                tex.argb(),
+                ImageIO.read(new ByteArrayInputStream(fallbackStream.toByteArray()))
+                        .getRGB(0, 0, 2, 2, null, 0, 2));
+
+        // InterruptedIOException propagates without falling back.
+        CubismExportTexture.PngEncoder interruptedProvider = new CubismExportTexture.PngEncoder() {
+            @Override
+            public byte[] encodeArgbToBytes(int[] argb, int width, int height, boolean allowParallelStrips)
+                    throws IOException {
+                throw new InterruptedIOException("cancelled");
+            }
+
+            @Override
+            public void encodeArgbToStream(
+                    int[] argb, int width, int height, boolean allowParallelStrips, OutputStream output)
+                    throws IOException {
+                throw new InterruptedIOException("cancelled");
+            }
+        };
+        assertThrows(InterruptedIOException.class, () -> tex.encodePng(false, interruptedProvider));
+        assertThrows(
+                InterruptedIOException.class,
+                () -> tex.writePng(new ByteArrayOutputStream(), false, interruptedProvider));
+
+        // Destination stream IOException (e.g. budget overflow) propagates directly without fallback or closing stream.
+        AtomicBoolean streamClosed = new AtomicBoolean(false);
+        IOException budgetOverflow = new IOException("budget exceeded");
+        OutputStream failingDest = new OutputStream() {
+            @Override
+            public void write(int b) throws IOException {
+                throw budgetOverflow;
+            }
+
+            @Override
+            public void write(byte[] b, int off, int len) throws IOException {
+                throw budgetOverflow;
+            }
+
+            @Override
+            public void close() {
+                streamClosed.set(true);
+            }
+        };
+        IOException thrown = assertThrows(IOException.class, () -> tex.writePng(failingDest, true, customProvider));
+        assertSame(budgetOverflow, thrown);
+        assertFalse(streamClosed.get());
     }
 
     private static byte[] moc() {
