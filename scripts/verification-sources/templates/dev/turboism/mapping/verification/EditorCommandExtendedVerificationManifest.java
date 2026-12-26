@@ -293,9 +293,27 @@ public final class EditorCommandExtendedVerificationManifest {
             "cubism.editor-command.extended.morph-constraint-set.try-add",
             "cubism.editor-command.extended.morph-constraint-set.find",
             "cubism.editor-command.extended.morph-constraint-set.remove",
-            "cubism.editor-command.extended.convert-id-model.instance");
+            "cubism.editor-command.extended.convert-id-model.instance",
+            "cubism.editor-command.extended.model-source.get-texture-manager",
+            "cubism.editor-command.extended.texture-manager.get-texture-atlases",
+            "cubism.editor-command.extended.texture-atlas.class");
     /** Version-gated selector aliases for AutoYure (Cubism 5.1.00+). */
-    public static final Set<String> AUTO_YURE_ALIASES = Set.of("cubism.editor-command.extended.auto-yure-config");
+    public static final Set<String> AUTO_YURE_ALIASES = Set.of(
+            "cubism.editor-command.extended.auto-yure-config",
+            "cubism.editor-command.extended.warp-deformer.class",
+            "cubism.editor-command.extended.yure-deform-config.ctor",
+            "cubism.editor-command.extended.yure-root-direction.value-of",
+            "cubism.editor-command.extended.auto-yure-config.ctor",
+            "cubism.editor-command.extended.auto-yure-config.is-sync-left-right",
+            "cubism.editor-command.extended.auto-yure-config.get-root-direction",
+            "cubism.editor-command.extended.auto-yure-config.is-flip",
+            "cubism.editor-command.extended.auto-yure-extension.class",
+            "cubism.editor-command.extended.auto-yure-extension.ctor",
+            "cubism.editor-command.extended.auto-yure-extension.add-config",
+            "cubism.editor-command.extended.auto-yure-extension.get-config",
+            "cubism.editor-command.extended.controllable.get-extensions",
+            "cubism.editor-command.extended.controllable.add-extension",
+            "cubism.editor-command.extended.model-source.update-instances");
     /** Version-gated selector aliases for MultiPasteShape dialog toggle (Cubism 5.2.00+). */
     public static final Set<String> MULTI_PASTE_SHAPE_ALIASES = Set.of(
             "cubism.editor-command.extended.multi-paste-shape.instance",

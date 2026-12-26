@@ -33,6 +33,11 @@ final class HostDefaultsReadyHookContributor implements HookContributor {
     }
 
     @Override
+    public boolean defersWeave() {
+        return true;
+    }
+
+    @Override
     public boolean admitted(final HookEnvironment environment) {
         if (!environment.ordinaryReviewedRuntimeAdmitted()
                 || environment.host().isEmpty()

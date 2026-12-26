@@ -4617,6 +4617,14 @@
                 "return_annotation": "_sdk_cubism_expressionpose.NativeExpressionPoseService"
               }
             ],
+            "external_app_link": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "_sdk_cubism_externalapp.ExternalAppLinkService"
+              }
+            ],
             "has_active_animation": [
               {
                 "is_async": false,
@@ -5837,6 +5845,7 @@
         "event",
         "export",
         "expressionpose",
+        "externalapp",
         "filechooser",
         "guide",
         "history",
@@ -19450,6 +19459,31 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "ExternalAppLinkStateChangedEvent": {
+          "bases": [
+            "SdkRecord",
+            "TurboismEvent"
+          ],
+          "fields": {
+            "active_sessions": {
+              "annotation": "list[_sdk_cubism_externalapp.ExternalAppSessionSummary]",
+              "has_default": true,
+              "order": 1
+            },
+            "occurred_at": {
+              "annotation": "float",
+              "has_default": true,
+              "order": 2
+            },
+            "status": {
+              "annotation": "_sdk_cubism_externalapp.ExternalAppLinkStatus",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
         "HistoryLifecycleEvent": {
           "bases": [
             "TurboismEvent"
@@ -21672,6 +21706,7 @@
         "EditorClipboardLifecycleEvent",
         "EditorExitEvent",
         "EditorStartupEvent",
+        "ExternalAppLinkStateChangedEvent",
         "HistoryLifecycleEvent",
         "Kind",
         "ModelUpdateEvent",
@@ -24344,6 +24379,513 @@
         "SdkObject",
         "SdkRecord",
         "ViewerWindowState"
+      ],
+      "functions": {}
+    },
+    "turboism.cubism.externalapp": {
+      "classes": {
+        "ExternalAppAuthState": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "authorized": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 2
+            },
+            "available": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "known": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "message": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "message"
+                  }
+                ],
+                "return_annotation": "ExternalAppAuthState"
+              }
+            ]
+          }
+        },
+        "ExternalAppAuthorizedClient": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "authorized": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3
+            },
+            "client_token": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "last_access_epoch_millis": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 5
+            },
+            "masked_token": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "origin": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "unauthorized": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "mask_token": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "token"
+                  }
+                ],
+                "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "ExternalAppLinkConfig": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "MAX_PORT": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 3
+            },
+            "MIN_PORT": {
+              "annotation": "ClassVar[int]",
+              "has_default": false,
+              "order": 2
+            },
+            "allow_remote_connections": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "port": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ExternalAppLinkService": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "active_sessions": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[ExternalAppSessionSummary]"
+              }
+            ],
+            "clear_old_auth": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ExternalAppOperationResult"
+              }
+            ],
+            "get_auth": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "client_token"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "origin"
+                  }
+                ],
+                "return_annotation": "ExternalAppAuthState"
+              }
+            ],
+            "is_available": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "list_authorized_clients": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "list[ExternalAppAuthorizedClient]"
+              }
+            ],
+            "reset_auth": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ExternalAppOperationResult"
+              }
+            ],
+            "restart": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ExternalAppLinkConfig",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "config"
+                  }
+                ],
+                "return_annotation": "ExternalAppOperationResult"
+              }
+            ],
+            "revoke_auth": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "client_token"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "origin"
+                  }
+                ],
+                "return_annotation": "ExternalAppOperationResult"
+              }
+            ],
+            "save_auth": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ExternalAppOperationResult"
+              }
+            ],
+            "set_auth": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "client_token"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "origin"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "authorized"
+                  }
+                ],
+                "return_annotation": "ExternalAppOperationResult"
+              }
+            ],
+            "start": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "ExternalAppLinkConfig",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "config"
+                  }
+                ],
+                "return_annotation": "ExternalAppOperationResult"
+              }
+            ],
+            "status": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ExternalAppLinkStatus"
+              }
+            ],
+            "stop": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ExternalAppOperationResult"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "ExternalAppLinkService"
+              }
+            ]
+          }
+        },
+        "ExternalAppLinkStatus": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "active_session_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 4
+            },
+            "allow_remote_connections": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3
+            },
+            "available": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 0
+            },
+            "connected": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 1
+            },
+            "host_version": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 5
+            },
+            "port": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [],
+                "return_annotation": "ExternalAppLinkStatus"
+              }
+            ]
+          }
+        },
+        "ExternalAppOperationResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "message": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "snapshot": {
+              "annotation": "ExternalAppLinkStatus",
+              "has_default": true,
+              "order": 2
+            },
+            "status": {
+              "annotation": "ExternalAppOperationResult.Status",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "succeeded": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "unavailable": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "message"
+                  }
+                ],
+                "return_annotation": "ExternalAppOperationResult"
+              }
+            ]
+          }
+        },
+        "ExternalAppOperationResult.Status": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "ALREADY_CONNECTED": {
+              "annotation": "ExternalAppOperationResult.Status",
+              "has_default": false,
+              "order": 1
+            },
+            "FAILED": {
+              "annotation": "ExternalAppOperationResult.Status",
+              "has_default": false,
+              "order": 5
+            },
+            "NOT_CONNECTED": {
+              "annotation": "ExternalAppOperationResult.Status",
+              "has_default": false,
+              "order": 2
+            },
+            "OK": {
+              "annotation": "ExternalAppOperationResult.Status",
+              "has_default": false,
+              "order": 0
+            },
+            "UNAVAILABLE": {
+              "annotation": "ExternalAppOperationResult.Status",
+              "has_default": false,
+              "order": 3
+            },
+            "UNSUPPORTED_VERSION": {
+              "annotation": "ExternalAppOperationResult.Status",
+              "has_default": false,
+              "order": 4
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "ExternalAppSessionSummary": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "authorized": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4
+            },
+            "client_name": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "connected": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5
+            },
+            "masked_token": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "origin": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            },
+            "session_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        }
+      },
+      "constants": {
+        "Status": {
+          "annotation": null
+        }
+      },
+      "exports": [
+        "ExternalAppAuthState",
+        "ExternalAppAuthorizedClient",
+        "ExternalAppLinkConfig",
+        "ExternalAppLinkService",
+        "ExternalAppLinkStatus",
+        "ExternalAppOperationResult",
+        "ExternalAppSessionSummary",
+        "SdkEnum",
+        "SdkException",
+        "SdkObject",
+        "SdkRecord",
+        "Status"
       ],
       "functions": {}
     },

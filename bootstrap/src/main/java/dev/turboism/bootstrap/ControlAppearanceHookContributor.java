@@ -19,6 +19,11 @@ final class ControlAppearanceHookContributor implements HookContributor {
     }
 
     @Override
+    public boolean defersWeave() {
+        return true;
+    }
+
+    @Override
     public java.util.Set<String> runtimeHookIds() {
         return java.util.Set.of("control-appearance");
     }

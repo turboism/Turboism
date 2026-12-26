@@ -9,6 +9,8 @@ import dev.turboism.config.RuntimeStartupConfig;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -128,9 +130,40 @@ final class VerifiedSkippedFrameMeshSetupElisionInstaller implements AutoCloseab
                 context, CANDIDATES, SkippedFrameMeshSetupElisionTarget::forReviewedVersion);
     }
 
+    /**
+     * Declares the frame, buffer-base and mesh classes verified during installation so the phase
+     * pass can pre-capture their loaded bytes in a single batch.
+     */
+    static Collection<Class<?>> precaptureTargets(final HookEnvironment environment) {
+        final InstallContext context = InstallContext.of(environment);
+        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature(), () -> true)
+                || resolve(context).isEmpty()) {
+            return List.of();
+        }
+        final List<Class<?>> targets = new ArrayList<>(3);
+        VerifiedHookInstallerSupport.addPrecaptureClass(
+                targets,
+                context.instrumentation(),
+                VerifiedHookInstallerSupport.loadClassForPrecapture(
+                        context.hostLoader(), SkippedFrameMeshSetupElisionTarget.FRAME_OWNER));
+        VerifiedHookInstallerSupport.addPrecaptureClass(
+                targets,
+                context.instrumentation(),
+                VerifiedHookInstallerSupport.loadClassForPrecapture(
+                        context.hostLoader(), SkippedFrameMeshSetupElisionTarget.BASE_OWNER));
+        VerifiedHookInstallerSupport.addPrecaptureClass(
+                targets,
+                context.instrumentation(),
+                VerifiedHookInstallerSupport.loadClassForPrecapture(
+                        context.hostLoader(), SkippedFrameMeshSetupElisionTarget.OWNER));
+        return targets;
+    }
+
     private static List<WeaveTarget> targets(final SkippedFrameMeshSetupElisionTarget target, final WeaveSource source)
             throws Exception {
         final Class<?> entry = source.load(SkippedFrameMeshSetupElisionTarget.OWNER);
+        final Class<?> frame = source.load(SkippedFrameMeshSetupElisionTarget.FRAME_OWNER);
+        final Class<?> base = source.load(SkippedFrameMeshSetupElisionTarget.BASE_OWNER);
         final byte[] reference = source.referenceBytes(entry);
         if (!SkippedFrameMeshSetupElisionTarget.hasReviewedSetupShape(ReviewedMethodShape.read(
                 reference,
@@ -141,7 +174,12 @@ final class VerifiedSkippedFrameMeshSetupElisionInstaller implements AutoCloseab
         }
         final SkippedFrameMeshSetupElisionTransformer transformer =
                 new SkippedFrameMeshSetupElisionTransformer(source.loader(), source.artifact(), reference);
-        final Map<Class<?>, byte[]> observed = new HashMap<>();
+        final Map<Class<?>, byte[]> observed = new HashMap<>(VerifiedHookInstallerSupport.captureLoadedBytes(
+                source.instrumentation(),
+                List.of(frame, base, entry),
+                "mesh setup elision class unmodifiable",
+                "mesh setup elision dependency inspection absent",
+                null));
         verifyMethod(
                 source,
                 observed,

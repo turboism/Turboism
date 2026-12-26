@@ -14,10 +14,13 @@ import dev.turboism.mapping.verification.HostArtifactDigest;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.jar.JarFile;
 
 /**
@@ -113,7 +116,7 @@ final class VerifiedUniformLocationInstaller implements AutoCloseable {
             final Class<?>[] roleTypes = new Class<?>[roles.length];
             final Path[] roleSources = new Path[roles.length];
             final ClassLoader[] roleLoaders = new ClassLoader[roles.length];
-            final List<Class<?>> captureTargets = new ArrayList<>(roles.length + 1);
+            final List<Class<?>> captureTargets = new ArrayList<>(roles.length + 4);
             captureTargets.add(shader);
             for (int index = 0; index < roles.length; index++) {
                 final var role = roles[index];
@@ -128,6 +131,27 @@ final class VerifiedUniformLocationInstaller implements AutoCloseable {
                 roleLoaders[index] = ownerLoader;
                 captureTargets.add(type);
             }
+            final Class<?> glOwner = Class.forName(UniformLocationTarget.GL_OWNER, false, loader);
+            VerifiedHookInstallerSupport.attestClassSource(
+                    glOwner,
+                    glOwner.getClassLoader(),
+                    artifact,
+                    "uniform dependency loader/source mismatch: " + glOwner.getName());
+            captureTargets.add(glOwner);
+            final Class<?> glImplOwner = Class.forName(UniformLocationTarget.GL_IMPL_OWNER, false, loader);
+            VerifiedHookInstallerSupport.attestClassSource(
+                    glImplOwner,
+                    glImplOwner.getClassLoader(),
+                    joglArtifact,
+                    "uniform dependency loader/source mismatch: " + glImplOwner.getName());
+            captureTargets.add(glImplOwner);
+            final Class<?> contextOwner = Class.forName(UniformLocationTarget.CONTEXT_OWNER, false, loader);
+            VerifiedHookInstallerSupport.attestClassSource(
+                    contextOwner,
+                    contextOwner.getClassLoader(),
+                    joglArtifact,
+                    "uniform dependency loader/source mismatch: " + contextOwner.getName());
+            captureTargets.add(contextOwner);
             observed.putAll(VerifiedHookInstallerSupport.captureLoadedBytes(
                     context.instrumentation(),
                     captureTargets,
@@ -236,6 +260,50 @@ final class VerifiedUniformLocationInstaller implements AutoCloseable {
                         ReviewedHostContract.Bound<Map<UniformLocationLifecycleTransformer.Role, String>> bound
                 ? Optional.of(bound)
                 : Optional.empty();
+    }
+
+    /**
+     * Declares the shader, lifecycle role and GL/JOGL dependency classes verified during
+     * constructor preparation so the phase pass can pre-capture their loaded bytes in a single
+     * batch.
+     */
+    static Collection<Class<?>> precaptureTargets(final HookEnvironment environment) {
+        final InstallContext context = InstallContext.of(environment);
+        if (!VerifiedInstall.admits(ADMISSION, context.policy(), true, context.jvmFeature(), () -> true)) {
+            return List.of();
+        }
+        final Optional<ReviewedHostContract.Bound<Map<UniformLocationLifecycleTransformer.Role, String>>> resolved =
+                resolve(context);
+        if (resolved.isEmpty()) {
+            return List.of();
+        }
+        final String editorVersion = resolved.get().sourceVersion();
+        final ClassLoader loader = context.hostLoader();
+        final var instrumentation = context.instrumentation();
+        final Set<Class<?>> targets = new LinkedHashSet<>();
+        VerifiedHookInstallerSupport.addPrecaptureClass(
+                targets,
+                instrumentation,
+                VerifiedHookInstallerSupport.loadClassForPrecapture(loader, UniformLocationCallSiteTransformer.OWNER));
+        for (final var role : UniformLocationLifecycleTransformer.Role.values()) {
+            VerifiedHookInstallerSupport.addPrecaptureClass(
+                    targets,
+                    instrumentation,
+                    VerifiedHookInstallerSupport.loadClassForPrecapture(loader, role.ownerForVersion(editorVersion)));
+        }
+        VerifiedHookInstallerSupport.addPrecaptureClass(
+                targets,
+                instrumentation,
+                VerifiedHookInstallerSupport.loadClassForPrecapture(loader, UniformLocationTarget.GL_OWNER));
+        VerifiedHookInstallerSupport.addPrecaptureClass(
+                targets,
+                instrumentation,
+                VerifiedHookInstallerSupport.loadClassForPrecapture(loader, UniformLocationTarget.GL_IMPL_OWNER));
+        VerifiedHookInstallerSupport.addPrecaptureClass(
+                targets,
+                instrumentation,
+                VerifiedHookInstallerSupport.loadClassForPrecapture(loader, UniformLocationTarget.CONTEXT_OWNER));
+        return targets;
     }
 
     /**
