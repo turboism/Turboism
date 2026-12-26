@@ -18,6 +18,7 @@ import dev.turboism.sdk.cubism.model.AnimationFormScope;
 import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.AnimationLipSyncEffect;
 import dev.turboism.sdk.cubism.model.AnimationScene;
+import dev.turboism.sdk.cubism.model.AnimationSceneTrackSettings;
 import dev.turboism.sdk.cubism.model.AnimationTemplate;
 import dev.turboism.sdk.cubism.model.AnimationTemplateApplyResult;
 import dev.turboism.sdk.cubism.model.AnimationTemplateRow;
@@ -730,6 +731,7 @@ final class EditorTimelineProjections {
             return EditorHostThread.dispatch("Cubism animation track creation", () -> {
                 core.requireWriteAuthorization();
                 core.requireCurrent();
+                requireBindableSceneReference(core, fileContent, sceneSource, kind, binding);
                 final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
                 final Object rootTrack = rootTrack();
                 final Object created = createTrack(core, sceneSource, kind, trackName);
@@ -1683,6 +1685,7 @@ final class EditorTimelineProjections {
                 core.requireWriteAuthorization();
                 core.requireCurrent();
                 requireGroupTrack();
+                requireBindableSceneReference(core, fileContent, sceneSource, childKind, binding);
                 final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
                 final Object created = createTrack(core, sceneSource, childKind, childName);
                 final int insertIndex = core.list(
@@ -1713,10 +1716,19 @@ final class EditorTimelineProjections {
             Objects.requireNonNull(binding, "binding");
             validateTrackAssetBinding(kind, binding);
             final File resolvedFile = resolveBindingFile(binding);
-            editTrack(
-                    "Turboism: Bind Track Asset",
-                    () -> applyTrackAssetBinding(core, trackSource, kind, binding, resolvedFile),
-                    () -> verifyTrackAssetBinding(core, trackSource, kind, binding));
+            EditorHostThread.dispatch("Cubism animation track asset binding", () -> {
+                core.requireWriteAuthorization();
+                core.requireCurrent();
+                requireBindableSceneReference(core, fileContent, sceneSource, kind, binding);
+                final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                core.write(
+                        sceneDocument,
+                        trackSource,
+                        "Turboism: Bind Track Asset",
+                        () -> applyTrackAssetBinding(core, trackSource, kind, binding, resolvedFile),
+                        () -> verifyTrackAssetBinding(core, trackSource, kind, binding));
+                return null;
+            });
         }
 
         @Override
@@ -2174,6 +2186,77 @@ final class EditorTimelineProjections {
         private boolean isLive2dModelTrack() {
             return kind == AnimationTrackKind.LIVE2D_MODEL
                     && core.resolver.isInstance("cubism.editor-model.track-model.class", trackSource);
+        }
+
+        @Override
+        public Optional<AnimationSceneTrackSettings> sceneTrackSettings() {
+            if (kind != AnimationTrackKind.SCENE) {
+                return Optional.empty();
+            }
+            return EditorHostThread.dispatch("Cubism animation scene track settings read", () -> {
+                core.requireCurrent();
+                return projector.sceneTrackSettings(trackSource);
+            });
+        }
+
+        @Override
+        public void setWorkAreaReferenced(final boolean referenced) {
+            EditorHostThread.dispatch("Cubism animation scene track work-area write", () -> {
+                core.requireWriteAuthorization();
+                core.requireCurrent();
+                requireSceneTrack();
+                final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                core.write(
+                        sceneDocument,
+                        trackSource,
+                        "Turboism: Set Scene Track Work Area Reference",
+                        () -> core.resolver.invoke(
+                                "cubism.editor-model.track-scene.set-work-area-referenced", trackSource, referenced),
+                        () -> core.flag(
+                                        core.resolver.invoke(
+                                                "cubism.editor-model.track-scene.work-area-referenced", trackSource),
+                                        "Editor animation scene track work-area reference flag")
+                                == referenced);
+                return null;
+            });
+        }
+
+        @Override
+        public void setTimeRemapped(final boolean enabled) {
+            EditorHostThread.dispatch("Cubism animation scene track time remapping write", () -> {
+                core.requireWriteAuthorization();
+                core.requireCurrent();
+                requireSceneTrack();
+                final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
+                core.write(
+                        sceneDocument,
+                        trackSource,
+                        "Turboism: Set Scene Track Time Remapping",
+                        () -> {
+                            if (enabled) {
+                                core.resolver.invoke(
+                                        "cubism.editor-model.track-scene.add-time-remap-effect",
+                                        trackSource,
+                                        Boolean.FALSE);
+                            } else {
+                                core.resolver.invoke(
+                                        "cubism.editor-model.track-scene.remove-time-remap-effect", trackSource);
+                            }
+                        },
+                        () -> core.flag(
+                                        core.resolver.invoke(
+                                                "cubism.editor-model.track-scene.time-remapped", trackSource),
+                                        "Editor animation scene track time remapping flag")
+                                == enabled);
+                return null;
+            });
+        }
+
+        private void requireSceneTrack() {
+            if (kind != AnimationTrackKind.SCENE
+                    || !core.resolver.isInstance("cubism.editor-model.track-scene.class", trackSource)) {
+                throw new IllegalStateException("Track is not a nested scene track: " + guid);
+            }
         }
 
         private void requireLive2dModelTrack() {
@@ -2713,6 +2796,51 @@ final class EditorTimelineProjections {
         }
     }
 
+    /**
+     * Rejects a nested scene reference that cannot be resolved inside the same animation document
+     * and rejects a scene track that would reference its own containing scene.
+     *
+     * <p>Both failures would otherwise leave a dangling reference or a reference cycle that the
+     * host cannot render or undo predictably.</p>
+     */
+    private static void requireBindableSceneReference(
+            final EditorTimelineAccessCore core,
+            final Object fileContent,
+            final Object sceneSource,
+            final AnimationTrackKind kind,
+            final AnimationTrackAssetBinding binding) {
+        if (kind != AnimationTrackKind.SCENE || !(binding instanceof AnimationTrackAssetBinding.SceneReference ref)) {
+            return;
+        }
+        final String targetSceneGuid = ref.sceneGuid();
+        final String ownerSceneGuid = core.guidValue(
+                core.resolver.invoke("cubism.editor-model.scene-source.guid", sceneSource),
+                "Editor animation scene guid");
+        if (targetSceneGuid.equals(ownerSceneGuid)) {
+            throw new IllegalArgumentException(
+                    "A nested scene track cannot reference its own scene: " + targetSceneGuid);
+        }
+        for (Object sceneDocument : core.list(
+                core.resolver.invoke("cubism.editor-model.animation-file-content.scene-docs", fileContent),
+                "Editor animation scene documents")) {
+            if (!core.resolver.isInstance("cubism.editor-model.scene-document.class", sceneDocument)) {
+                continue;
+            }
+            final Object candidate =
+                    core.resolver.invoke("cubism.editor-model.scene-document.scene-source", sceneDocument);
+            if (candidate == null) {
+                continue;
+            }
+            final String candidateGuid = core.guidValue(
+                    core.resolver.invoke("cubism.editor-model.scene-source.guid", candidate),
+                    "Editor animation scene guid");
+            if (targetSceneGuid.equals(candidateGuid)) {
+                return;
+            }
+        }
+        throw new IllegalArgumentException("Animation scene not found in this document: " + targetSceneGuid);
+    }
+
     private static void validateTrackAssetBinding(
             final AnimationTrackKind kind, final AnimationTrackAssetBinding binding) {
         switch (kind) {
@@ -2791,11 +2919,16 @@ final class EditorTimelineProjections {
                 }
             }
             case SCENE -> {
-                final String targetSceneGuid = ((AnimationTrackAssetBinding.SceneReference) binding).sceneGuid();
+                final AnimationTrackAssetBinding.SceneReference sceneReference =
+                        (AnimationTrackAssetBinding.SceneReference) binding;
+                final String targetSceneGuid = sceneReference.sceneGuid();
                 final Object sceneGuid =
                         core.resolver.construct("cubism.editor-model.scene-guid.from-string", targetSceneGuid);
                 core.resolver.invoke(
-                        "cubism.editor-model.track-scene.replace-scene", trackSource, sceneGuid, Boolean.TRUE);
+                        "cubism.editor-model.track-scene.replace-scene",
+                        trackSource,
+                        sceneGuid,
+                        sceneReference.resetEffects());
             }
             case GROUP, OTHER ->
                 throw new IllegalArgumentException("Track kind " + kind + " does not support asset binding.");

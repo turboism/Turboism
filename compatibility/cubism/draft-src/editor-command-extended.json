@@ -164,6 +164,18 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.convert-id-model.instance": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.id.get-id-string": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.main-frame.view-ctrl": [
       {
         "versions": "5.0.00-5.3.05",
@@ -171,6 +183,12 @@
       }
     ],
     "cubism.editor-command.extended.model-source.get-all-parameters": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.model-source.get-parameter-group-set": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -194,6 +212,30 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.morph-constraint-set.find": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.morph-constraint-set.remove": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.morph-constraint-set.try-add": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.morph-target-set.get-constraint-set": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.multi-paste-shape.get-enabled": [
       {
         "versions": "5.2.00-5.3.05",
@@ -212,7 +254,31 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.extended.parameter-controllable-source.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "cubism.editor-command.extended.parameter-controllable-source.get-morph-target-set": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.parameter-group-set.get-groups": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.extended.parameter-group.get-description": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.parameter-group.get-id": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -237,6 +303,18 @@
       }
     ],
     "cubism.editor-command.extended.parameter.get-default": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.parameter.get-guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.extended.parameter.get-id": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1

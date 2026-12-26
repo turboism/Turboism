@@ -1,7 +1,9 @@
 package dev.turboism.ui.appearance.control;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.ui.appearance.UiColor;
 import dev.turboism.ui.appearance.control.fixture.HiddenRowFixture;
@@ -22,6 +24,8 @@ class NativeDeformerTreeAppearanceBridgeTest {
     private static final String PLUGIN_ID = "dev.turboism.test";
     private static final long PLUGIN_GENERATION = 3;
     private static final String OTHER_CONTENT = "other";
+    private static final int PAINTED_CELLS = 512;
+    private static final String COLD_ID = "WarpCold";
 
     @Test
     void scopeChangesAndPluginRemovalRestoreDetachedLabels() throws Exception {
@@ -84,6 +88,113 @@ class NativeDeformerTreeAppearanceBridgeTest {
             NativeDeformerTreeAppearanceBridge.afterRender(styled, new Row(new Object()), true, true);
             assertEquals(Color.BLUE, styled.getForeground());
         });
+    }
+
+    @Test
+    void zeroOverridePaintsResolveNoHostMemberAtAll() throws Exception {
+        final PaletteAppearanceCoordinator coordinator = coordinator();
+        NativeDeformerTreeAppearanceBridge.install(
+                HOST_GENERATION, selectors(), new DeformerTreeControlAppearanceProvider(coordinator));
+        final JLabel label = new JLabel("native");
+        final Color nativeForeground = label.getForeground();
+        final Row row = new Row(new DeformerSource(STYLED_ID));
+
+        final long lookupsBefore = NativeBridgeMemberCache.memberLookupCount();
+        render(() -> {
+            for (int cell = 0; cell < PAINTED_CELLS; cell++) {
+                NativeDeformerTreeAppearanceBridge.afterRender(label, row, false, false);
+            }
+        });
+
+        assertEquals(lookupsBefore, NativeBridgeMemberCache.memberLookupCount());
+        assertEquals(nativeForeground, label.getForeground());
+    }
+
+    @Test
+    void overlayPaintsResolveEachHostMemberOnceAcrossRepeatedCells() throws Exception {
+        final PaletteAppearanceCoordinator coordinator = coordinator();
+        register(
+                coordinator,
+                COLD_ID,
+                PaletteAppearanceCoordinator.Property.TEXT_COLOR,
+                color(LABEL_COLOR),
+                PaletteAppearanceCoordinator.Palette.DEFORMER_PART,
+                scope(HOST_GENERATION));
+        NativeDeformerTreeAppearanceBridge.install(
+                HOST_GENERATION, coldSelectors(), new DeformerTreeControlAppearanceProvider(coordinator));
+        final JLabel label = new JLabel("native");
+        final Object row = new ColdRow(new ColdSource(COLD_ID));
+
+        final long lookupsBefore = NativeBridgeMemberCache.memberLookupCount();
+        final long resolutionsBefore = NativeBridgeMemberCache.coldResolutionCount();
+        render(() -> NativeDeformerTreeAppearanceBridge.afterRender(label, row, false, false));
+        final long resolutionsAfterFirstCell = NativeBridgeMemberCache.coldResolutionCount();
+        assertEquals(new Color(LABEL_COLOR), label.getForeground());
+        assertTrue(
+                resolutionsAfterFirstCell > resolutionsBefore,
+                "the first painted cell must resolve the host members it dispatches through");
+
+        render(() -> {
+            for (int cell = 0; cell < PAINTED_CELLS; cell++) {
+                NativeDeformerTreeAppearanceBridge.afterRender(label, row, false, false);
+            }
+        });
+
+        assertEquals(new Color(LABEL_COLOR), label.getForeground());
+        assertTrue(
+                NativeBridgeMemberCache.memberLookupCount() > lookupsBefore,
+                "a styled row keeps dispatching through the cached members");
+        assertEquals(resolutionsAfterFirstCell, NativeBridgeMemberCache.coldResolutionCount());
+    }
+
+    @Test
+    void revokingEveryOverrideRestoresAllFiveNativeProperties() throws Exception {
+        final PaletteAppearanceCoordinator coordinator = coordinator();
+        register(coordinator, STYLED_ID, PaletteAppearanceCoordinator.Property.FONT_SIZE, 18.0F);
+        register(coordinator, STYLED_ID, PaletteAppearanceCoordinator.Property.BOLD, true);
+        register(coordinator, STYLED_ID, PaletteAppearanceCoordinator.Property.ITALIC, true);
+        register(
+                coordinator,
+                STYLED_ID,
+                PaletteAppearanceCoordinator.Property.TEXT_COLOR,
+                color(LABEL_COLOR),
+                PaletteAppearanceCoordinator.Palette.DEFORMER_PART,
+                scope(HOST_GENERATION));
+        register(
+                coordinator,
+                STYLED_ID,
+                PaletteAppearanceCoordinator.Property.BACKGROUND_COLOR,
+                color(0x997755),
+                PaletteAppearanceCoordinator.Palette.DEFORMER_PART,
+                scope(HOST_GENERATION));
+        NativeDeformerTreeAppearanceBridge.install(
+                HOST_GENERATION, selectors(), new DeformerTreeControlAppearanceProvider(coordinator));
+
+        final Color nativeForeground = new Color(0x22, 0x22, 0x22);
+        final Color nativeBackground = new Color(0x11, 0x33, 0x55);
+        final Font nativeFont = new Font("Dialog", Font.PLAIN, 11);
+        final JLabel label = new JLabel("native");
+        label.setForeground(nativeForeground);
+        label.setBackground(nativeBackground);
+        label.setFont(nativeFont);
+        label.setOpaque(false);
+
+        render(() -> NativeDeformerTreeAppearanceBridge.afterRender(
+                label, new Row(new DeformerSource(STYLED_ID)), false, false));
+        assertEquals(new Color(0x33, 0x66, 0x99), label.getForeground());
+        assertEquals(new Color(0x99, 0x77, 0x55), label.getBackground());
+        assertEquals(18.0F, label.getFont().getSize2D());
+        assertEquals(Font.BOLD | Font.ITALIC, label.getFont().getStyle());
+        assertEquals(true, label.isOpaque());
+
+        render(() -> coordinator.removePlugin(PLUGIN_ID, PLUGIN_GENERATION));
+
+        assertEquals(nativeForeground, label.getForeground());
+        assertEquals(nativeBackground, label.getBackground());
+        assertEquals(nativeFont, label.getFont());
+        assertEquals(false, label.isOpaque());
+        assertFalse(
+                coordinator.hasActiveOverrides(HOST_GENERATION, PaletteAppearanceCoordinator.Palette.DEFORMER_PART));
     }
 
     @AfterEach
@@ -232,14 +343,23 @@ class NativeDeformerTreeAppearanceBridgeTest {
             final String id,
             final PaletteAppearanceCoordinator.Property property,
             final Object value) {
-        coordinator.register(
-                PLUGIN_ID,
-                PLUGIN_GENERATION,
-                scope(HOST_GENERATION),
-                PaletteAppearanceCoordinator.Palette.DEFORMER_PART,
+        register(
+                coordinator,
                 id,
                 property,
-                value);
+                value,
+                PaletteAppearanceCoordinator.Palette.DEFORMER_PART,
+                scope(HOST_GENERATION));
+    }
+
+    private static void register(
+            final PaletteAppearanceCoordinator coordinator,
+            final String id,
+            final PaletteAppearanceCoordinator.Property property,
+            final Object value,
+            final PaletteAppearanceCoordinator.Palette palette,
+            final PaletteAppearanceCoordinator.Scope scope) {
+        coordinator.register(PLUGIN_ID, PLUGIN_GENERATION, scope, palette, id, property, value);
     }
 
     private static UiColor color(final int rgb) {
@@ -266,6 +386,18 @@ class NativeDeformerTreeAppearanceBridgeTest {
                 Row.class.getClassLoader());
     }
 
+    private static NativeDeformerTreeAppearanceBridge.Selectors coldSelectors() {
+        return new NativeDeformerTreeAppearanceBridge.Selectors(
+                ColdRow.class.getName().replace('.', '/'),
+                "source",
+                ColdSource.class.getName().replace('.', '/'),
+                "getId",
+                ColdSource.class.getName().replace('.', '/'),
+                "getId",
+                "getIdString",
+                ColdRow.class.getClassLoader());
+    }
+
     private static void render(final Runnable action) throws Exception {
         final AtomicReference<Throwable> failure = new AtomicReference<>();
         javax.swing.SwingUtilities.invokeAndWait(() -> {
@@ -276,6 +408,36 @@ class NativeDeformerTreeAppearanceBridgeTest {
             }
         });
         if (failure.get() != null) throw new AssertionError(failure.get());
+    }
+
+    static final class ColdRow {
+        private final Object value;
+
+        ColdRow(final Object value) {
+            this.value = value;
+        }
+
+        public Object source() {
+            return value;
+        }
+    }
+
+    public static final class ColdSource {
+        private final ColdId id;
+
+        ColdSource(final String id) {
+            this.id = new ColdId(id);
+        }
+
+        public ColdId getId() {
+            return id;
+        }
+    }
+
+    record ColdId(String value) {
+        public String getIdString() {
+            return value;
+        }
     }
 
     static final class Row {

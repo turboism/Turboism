@@ -1,10 +1,8 @@
 package dev.turboism.adapter.cubism.editor;
 
-import java.lang.reflect.Constructor;
-import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
@@ -19,6 +17,8 @@ import java.util.function.Supplier;
  * timers, and zero hardcoded obfuscated Cubism symbols.</p>
  */
 public final class OwViewerSessionKernel {
+
+    private static final Object[] NO_ARGS = new Object[0];
 
     private static final AtomicReference<String> ACTIVE_HOST_VERSION = new AtomicReference<>();
     private static final AtomicReference<ClassLoader> HOST_CLASS_LOADER = new AtomicReference<>();
@@ -169,15 +169,13 @@ public final class OwViewerSessionKernel {
             final Object target, final String methodName, final Class<?>[] paramTypes, final Object[] args) {
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(methodName, "methodName");
+        final OwViewerMemberCache.HostMember member = OwViewerMemberCache.exactMember(
+                        target.getClass(), methodName, paramTypes)
+                .orElseThrow(() -> unavailableMember(target.getClass(), methodName, ""));
         try {
-            final Method method = findMethod(target.getClass(), methodName, paramTypes);
-            method.setAccessible(true);
-            return method.invoke(target, args);
+            return member.invoke(target, args == null ? NO_ARGS : args);
         } catch (InvocationTargetException failure) {
             throw unwrapInvocationTarget(methodName, failure);
-        } catch (ReflectiveOperationException unavailable) {
-            throw new IllegalStateException(
-                    target.getClass().getName() + "#" + methodName + " is unavailable.", unavailable);
         }
     }
 
@@ -186,29 +184,28 @@ public final class OwViewerSessionKernel {
         if (target == null || methodName == null || methodName.isBlank()) {
             return null;
         }
+        final Optional<OwViewerMemberCache.HostMember> member =
+                OwViewerMemberCache.exactMember(target.getClass(), methodName, paramTypes);
+        if (member.isEmpty()) {
+            return null;
+        }
         try {
-            final Method method = findMethod(target.getClass(), methodName, paramTypes);
-            method.setAccessible(true);
-            return method.invoke(target, args);
+            return member.get().invoke(target, args == null ? NO_ARGS : args);
         } catch (InvocationTargetException failure) {
             throw unwrapInvocationTarget(methodName, failure);
-        } catch (ReflectiveOperationException unavailable) {
-            return null;
         }
     }
 
     static Object invokeSingleArgByName(final Object target, final String methodName, final Object arg) {
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(methodName, "methodName");
+        final OwViewerMemberCache.HostMember member = OwViewerMemberCache.singleArgMember(
+                        target.getClass(), methodName, arg)
+                .orElseThrow(() -> unavailableMember(target.getClass(), methodName, "(1 arg)"));
         try {
-            final Method method = findSingleArgMethod(target.getClass(), methodName, arg);
-            method.setAccessible(true);
-            return method.invoke(target, arg);
+            return member.invoke(target, arg);
         } catch (InvocationTargetException failure) {
             throw unwrapInvocationTarget(methodName, failure);
-        } catch (ReflectiveOperationException unavailable) {
-            throw new IllegalStateException(
-                    target.getClass().getName() + "#" + methodName + "(1 arg) is unavailable.", unavailable);
         }
     }
 
@@ -216,29 +213,25 @@ public final class OwViewerSessionKernel {
             final Object target, final String methodName, final Object arg0, final Object arg1) {
         Objects.requireNonNull(target, "target");
         Objects.requireNonNull(methodName, "methodName");
+        final OwViewerMemberCache.HostMember member = OwViewerMemberCache.twoArgMember(
+                        target.getClass(), methodName, arg0, arg1)
+                .orElseThrow(() -> unavailableMember(target.getClass(), methodName, "(2 args)"));
         try {
-            final Method method = findTwoArgMethod(target.getClass(), methodName, arg0, arg1);
-            method.setAccessible(true);
-            return method.invoke(target, arg0, arg1);
+            return member.invoke(target, arg0, arg1);
         } catch (InvocationTargetException failure) {
             throw unwrapInvocationTarget(methodName, failure);
-        } catch (ReflectiveOperationException unavailable) {
-            throw new IllegalStateException(
-                    target.getClass().getName() + "#" + methodName + "(2 args) is unavailable.", unavailable);
         }
     }
 
     static Object invokeStaticSingleArg(final Class<?> owner, final String methodName, final Object arg) {
         Objects.requireNonNull(owner, "owner");
         Objects.requireNonNull(methodName, "methodName");
+        final OwViewerMemberCache.HostMember member = OwViewerMemberCache.singleArgMember(owner, methodName, arg)
+                .orElseThrow(() -> unavailableMember(owner, methodName, ""));
         try {
-            final Method method = findSingleArgMethod(owner, methodName, arg);
-            method.setAccessible(true);
-            return method.invoke(null, arg);
+            return member.invoke(null, arg);
         } catch (InvocationTargetException failure) {
             throw unwrapInvocationTarget(methodName, failure);
-        } catch (ReflectiveOperationException unavailable) {
-            throw new IllegalStateException(owner.getName() + "#" + methodName + " is unavailable.", unavailable);
         }
     }
 
@@ -246,49 +239,37 @@ public final class OwViewerSessionKernel {
         if (target == null || fieldName == null || fieldName.isBlank()) {
             return null;
         }
-        Class<?> cursor = target.getClass();
-        while (cursor != null) {
-            try {
-                final Field field = cursor.getDeclaredField(fieldName);
-                field.setAccessible(true);
-                return field.get(target);
-            } catch (NoSuchFieldException next) {
-                cursor = cursor.getSuperclass();
-            } catch (IllegalAccessException unavailable) {
-                return null;
-            }
+        final Optional<OwViewerMemberCache.HostMember> reader =
+                OwViewerMemberCache.fieldReader(target.getClass(), fieldName);
+        if (reader.isEmpty()) {
+            return null;
         }
-        return null;
+        try {
+            return reader.get().invoke(target);
+        } catch (InvocationTargetException unavailable) {
+            return null;
+        }
     }
 
     static Object newInstanceSingleArg(final Class<?> type, final Object arg) {
         Objects.requireNonNull(type, "type");
+        final OwViewerMemberCache.HostMember constructor =
+                OwViewerMemberCache.singleArgConstructor(type, arg).orElseThrow(() -> unavailableType(type, "(1 arg)"));
         try {
-            for (final Constructor<?> ctor : type.getDeclaredConstructors()) {
-                if (ctor.getParameterCount() == 1
-                        && (arg == null || isAssignable(ctor.getParameterTypes()[0], arg.getClass()))) {
-                    ctor.setAccessible(true);
-                    return ctor.newInstance(arg);
-                }
-            }
-            throw new NoSuchMethodException(type.getName() + "(1 arg)");
+            return constructor.invoke(null, arg);
         } catch (InvocationTargetException failure) {
             throw unwrapInvocationTarget(type.getSimpleName() + ".<init>", failure);
-        } catch (ReflectiveOperationException unavailable) {
-            throw new IllegalStateException("Unable to instantiate " + type.getName(), unavailable);
         }
     }
 
     static Object newInstanceZeroArg(final Class<?> type) {
         Objects.requireNonNull(type, "type");
+        final OwViewerMemberCache.HostMember constructor =
+                OwViewerMemberCache.zeroArgConstructor(type).orElseThrow(() -> unavailableType(type, "()"));
         try {
-            final Constructor<?> ctor = type.getDeclaredConstructor();
-            ctor.setAccessible(true);
-            return ctor.newInstance();
+            return constructor.invoke(null);
         } catch (InvocationTargetException failure) {
             throw unwrapInvocationTarget(type.getSimpleName() + ".<init>", failure);
-        } catch (ReflectiveOperationException unavailable) {
-            throw new IllegalStateException("Unable to instantiate " + type.getName(), unavailable);
         }
     }
 
@@ -318,73 +299,16 @@ public final class OwViewerSessionKernel {
         return Boolean.TRUE.equals(value);
     }
 
-    private static Method findMethod(final Class<?> type, final String name, final Class<?>[] paramTypes)
-            throws NoSuchMethodException {
-        try {
-            return type.getMethod(name, paramTypes);
-        } catch (NoSuchMethodException ignored) {
-            Class<?> cursor = type;
-            while (cursor != null) {
-                try {
-                    return cursor.getDeclaredMethod(name, paramTypes);
-                } catch (NoSuchMethodException next) {
-                    cursor = cursor.getSuperclass();
-                }
-            }
-            throw new NoSuchMethodException(type.getName() + "#" + name);
-        }
+    private static IllegalStateException unavailableMember(
+            final Class<?> owner, final String methodName, final String arity) {
+        return new IllegalStateException(
+                owner.getName() + "#" + methodName + arity + " is unavailable.",
+                new NoSuchMethodException(owner.getName() + "#" + methodName));
     }
 
-    private static Method findSingleArgMethod(final Class<?> type, final String name, final Object arg)
-            throws NoSuchMethodException {
-        Class<?> cursor = type;
-        while (cursor != null) {
-            for (final Method method : cursor.getDeclaredMethods()) {
-                if (method.getName().equals(name)
-                        && method.getParameterCount() == 1
-                        && (arg == null || isAssignable(method.getParameterTypes()[0], arg.getClass()))) {
-                    return method;
-                }
-            }
-            cursor = cursor.getSuperclass();
-        }
-        throw new NoSuchMethodException(type.getName() + "#" + name + "(1 arg)");
-    }
-
-    private static Method findTwoArgMethod(final Class<?> type, final String name, final Object arg0, final Object arg1)
-            throws NoSuchMethodException {
-        Class<?> cursor = type;
-        while (cursor != null) {
-            for (final Method method : cursor.getDeclaredMethods()) {
-                if (method.getName().equals(name)
-                        && method.getParameterCount() == 2
-                        && (arg0 == null || isAssignable(method.getParameterTypes()[0], arg0.getClass()))
-                        && (arg1 == null || isAssignable(method.getParameterTypes()[1], arg1.getClass()))) {
-                    return method;
-                }
-            }
-            cursor = cursor.getSuperclass();
-        }
-        throw new NoSuchMethodException(type.getName() + "#" + name + "(2 args)");
-    }
-
-    private static boolean isAssignable(final Class<?> paramType, final Class<?> argType) {
-        if (paramType.isAssignableFrom(argType)) {
-            return true;
-        }
-        if (paramType == boolean.class && argType == Boolean.class) {
-            return true;
-        }
-        if (paramType == int.class && argType == Integer.class) {
-            return true;
-        }
-        if (paramType == float.class && argType == Float.class) {
-            return true;
-        }
-        if (paramType == long.class && argType == Long.class) {
-            return true;
-        }
-        return paramType == double.class && argType == Double.class;
+    private static IllegalStateException unavailableType(final Class<?> type, final String arity) {
+        return new IllegalStateException(
+                "Unable to instantiate " + type.getName(), new NoSuchMethodException(type.getName() + arity));
     }
 
     private static RuntimeException unwrapInvocationTarget(

@@ -1,14 +1,20 @@
 package dev.turboism.adapter.cubism.lifecycle;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.sdk.cubism.EditorExitResult;
 import dev.turboism.sdk.cubism.EditorLifecycleSnapshot;
+import dev.turboism.sdk.cubism.event.EditorExitEvent;
 import dev.turboism.sdk.cubism.hook.EditorLifecycleHooks;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.test.Stubs;
+import dev.turboism.testkit.RuntimeTestKit;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import org.junit.jupiter.api.Test;
 
@@ -147,6 +153,65 @@ class EditorLifecycleCoordinatorTest {
         coordinator.awaitIdle();
 
         assertEquals(List.of("before:5.3.03", "on", "after"), events);
+        coordinator.close();
+    }
+
+    @Test
+    void cancelledExitInvocationPublishesNoPhaseAfterTheVeto() {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("dev.example.editor-exit.veto");
+            broker.subscribe(owner.key(), EditorExitEvent.BeforeVeto.class, event -> event.cancel("vetoed"));
+            final List<String> phases = new CopyOnWriteArrayList<>();
+            broker.subscribe(owner.key(), EditorExitEvent.Before.class, event -> phases.add("before"));
+            broker.subscribe(owner.key(), EditorExitEvent.On.class, event -> phases.add("on"));
+            broker.subscribe(owner.key(), EditorExitEvent.After.class, event -> phases.add("after"));
+            owner.activate();
+
+            try (EditorLifecycleCoordinator coordinator = new EditorLifecycleCoordinator()) {
+                coordinator.attachEventBroker(broker);
+                final EditorLifecycleCoordinator.ExitInvocation exit = coordinator.beginExit("5.3.02");
+                assertTrue(exit.isCancelled());
+                coordinator.completeExit(exit, false, null);
+                broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(1));
+
+                assertTrue(phases.isEmpty(), () -> "a vetoed exit must publish no further phase, but saw " + phases);
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void cancelledExitInvocationSkipsLegacyHooks() {
+        final List<String> events = new CopyOnWriteArrayList<>();
+        final EditorLifecycleCoordinator coordinator = new EditorLifecycleCoordinator();
+        coordinator.register(plugin(new EditorLifecycleHooks() {
+            @Override
+            public void beforeEditorExit(final EditorLifecycleSnapshot editor) {
+                events.add("before-exit");
+            }
+
+            @Override
+            public void onEditorExiting(final EditorLifecycleSnapshot editor) {
+                events.add("on-exit");
+            }
+
+            @Override
+            public void afterEditorExit(final EditorExitResult result) {
+                events.add("after-exit");
+            }
+        }));
+
+        coordinator.completeExit(
+                new EditorLifecycleCoordinator.ExitInvocation(
+                        new EditorLifecycleSnapshot("5.3.02", java.time.Instant.EPOCH), Optional.of("vetoed")),
+                true,
+                null);
+        coordinator.awaitIdle();
+
+        assertEquals(List.of(), events);
         coordinator.close();
     }
 

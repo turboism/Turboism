@@ -54,6 +54,22 @@ final class ReflectHandlesTest {
         }
     }
 
+    static final class PrivateConstructorFixture {
+        private final String label;
+
+        private PrivateConstructorFixture() {
+            this("empty");
+        }
+
+        private PrivateConstructorFixture(final String label) {
+            this.label = label;
+        }
+
+        String label() {
+            return label;
+        }
+    }
+
     @Test
     void cachesMethodHandlesConstructorsFieldsAndClassesAcrossMultipleHostLoaders() throws Exception {
         final byte[] hostBytes = emitStubHostClass();
@@ -154,6 +170,27 @@ final class ReflectHandlesTest {
 
         assertThrows(NoSuchMethodException.class, () -> ReflectHandles.method(DerivedFixture.class, "absent"));
         assertThrows(NoSuchFieldException.class, () -> ReflectHandles.declaredFieldGetterUp(DerivedFixture.class, "x"));
+    }
+
+    @Test
+    void resolvesDeclaredConstructorsIncludingNonPublicOnesWithNegativeCaching() throws Exception {
+        final MethodHandle zeroArg = ReflectHandles.declaredConstructor(PrivateConstructorFixture.class);
+        assertSame(zeroArg, ReflectHandles.declaredConstructor(PrivateConstructorFixture.class));
+        assertEquals("empty", ((PrivateConstructorFixture) ReflectHandles.invoke0(zeroArg)).label());
+
+        final MethodHandle singleArg =
+                ReflectHandles.declaredConstructor(PrivateConstructorFixture.class, String.class);
+        assertSame(
+                singleArg,
+                ReflectHandles.optionalDeclaredConstructor(PrivateConstructorFixture.class, String.class)
+                        .orElseThrow());
+        assertEquals("label", ((PrivateConstructorFixture) ReflectHandles.invoke1(singleArg, "label")).label());
+
+        assertTrue(ReflectHandles.optionalDeclaredConstructor(PrivateConstructorFixture.class, int.class)
+                .isEmpty());
+        assertThrows(
+                NoSuchMethodException.class,
+                () -> ReflectHandles.declaredConstructor(PrivateConstructorFixture.class, int.class));
     }
 
     @Test

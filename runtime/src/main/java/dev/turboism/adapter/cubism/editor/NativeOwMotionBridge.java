@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.editor;
 import dev.turboism.sdk.cubism.owmotion.OwMotionService;
 import dev.turboism.sdk.ui.UserFileHandle;
 import java.io.File;
+import java.lang.reflect.InvocationTargetException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -895,15 +896,13 @@ public final class NativeOwMotionBridge implements OwMotionService {
 
     private static void invokeThreeArgStartMotion(
             final Object target, final String methodName, final Object arg0, final Object arg1, final Object arg2) {
-        for (final java.lang.reflect.Method method : target.getClass().getDeclaredMethods()) {
-            if (method.getName().equals(methodName) && method.getParameterCount() == 3) {
-                try {
-                    method.setAccessible(true);
-                    method.invoke(target, arg0, arg1, arg2);
-                    return;
-                } catch (ReflectiveOperationException ignored) {
-                    // Try next overload
-                }
+        for (final OwViewerMemberCache.HostMember member :
+                OwViewerMemberCache.declaredCandidates(target.getClass(), methodName, 3)) {
+            try {
+                member.invoke(target, arg0, arg1, arg2);
+                return;
+            } catch (InvocationTargetException ignored) {
+                // Try next overload
             }
         }
     }

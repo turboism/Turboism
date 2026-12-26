@@ -1470,6 +1470,141 @@ class EditorDocumentReadAccessTest {
                         && Math.abs(kf.value().getAsDouble() - 0.75) < 1e-4));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"5.2.03", "5.3.05"})
+    void readsAndWritesNestedSceneTrackSettingsWithUndo(final String version) {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var model = new EditorBackedCubismModelAccess(writeResolver(version), "session-a").active();
+        final AnimationScene scene = model.animationDocuments().get(0).scenes().get(0);
+        final SceneDocument document = sceneDocument(fixture, 0);
+        final SceneTrack hostSceneTrack = (SceneTrack)
+                ((GroupTrack) document.sceneSource().rootTrack()).childTracks().get(2);
+        hostSceneTrack.resourceSceneStartFrame = 10;
+        hostSceneTrack.resourceSceneEndFrame = 109;
+        hostSceneTrack.resourceSceneDuration = 100;
+        hostSceneTrack.timeRemapRangeMin = 0.0;
+        hostSceneTrack.timeRemapRangeMax = 100.0;
+        hostSceneTrack.resourceSceneSize = new CSize(800, 600);
+
+        final var sceneTrack = scene.tracks().get(2);
+        assertEquals(AnimationTrackKind.SCENE, sceneTrack.kind());
+        final var settings = sceneTrack.sceneTrackSettings().orElseThrow();
+        assertFalse(settings.workAreaReferenced());
+        assertFalse(settings.timeRemapped());
+        assertEquals(10, settings.resourceSceneStartFrame());
+        assertEquals(109, settings.resourceSceneEndFrame());
+        assertEquals(100, settings.resourceSceneDuration());
+        assertEquals(0.0, settings.timeRemapRangeMin());
+        assertEquals(100.0, settings.timeRemapRangeMax());
+        assertEquals(
+                new dev.turboism.sdk.cubism.model.AnimationSceneTrackSettings.SceneSize(800, 600),
+                settings.resourceSceneSize());
+        assertTrue(settings.timeRemapAttributeId().isEmpty());
+
+        // non-scene tracks expose no nested scene settings and reject scene writes
+        final var modelTrack = scene.tracks().get(0);
+        assertTrue(modelTrack.sceneTrackSettings().isEmpty());
+        assertThrows(IllegalStateException.class, () -> modelTrack.setWorkAreaReferenced(true));
+        assertThrows(IllegalStateException.class, () -> modelTrack.setTimeRemapped(true));
+
+        final int undoBeforeWorkArea = document.editMode.began;
+        sceneTrack.setWorkAreaReferenced(true);
+        assertEquals(undoBeforeWorkArea + 1, document.editMode.began);
+        assertTrue(sceneTrack.sceneTrackSettings().orElseThrow().workAreaReferenced());
+        document.currentEditMode().lastCommitted.undo();
+        assertFalse(sceneTrack.sceneTrackSettings().orElseThrow().workAreaReferenced());
+        document.currentEditMode().lastCommitted.redo();
+        assertTrue(sceneTrack.sceneTrackSettings().orElseThrow().workAreaReferenced());
+
+        final int undoBeforeRemap = document.editMode.began;
+        sceneTrack.setTimeRemapped(true);
+        assertEquals(undoBeforeRemap + 1, document.editMode.began);
+        final var remappedSettings = sceneTrack.sceneTrackSettings().orElseThrow();
+        assertTrue(remappedSettings.timeRemapped());
+        assertEquals("sceneFrameNo", remappedSettings.timeRemapAttributeId().orElseThrow());
+
+        // The remapping curve projects as a standard FLOAT attribute on a fresh track read
+        final var refreshedTrack =
+                model.animationDocuments().get(0).scenes().get(0).tracks().get(2);
+        final AnimationAttribute remapAttribute = refreshedTrack.attributes().stream()
+                .filter(attribute -> "sceneFrameNo".equals(attribute.id()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(AnimationAttributeKind.FLOAT, remapAttribute.kind());
+        final int undoBeforeRemapKeyframe = document.editMode.began;
+        remapAttribute.setKeyframe(12, 42.0);
+        assertEquals(undoBeforeRemapKeyframe + 1, document.editMode.began);
+        assertTrue(model.animationDocuments().get(0).scenes().get(0).tracks().get(2).attributes().stream()
+                .filter(attribute -> "sceneFrameNo".equals(attribute.id()))
+                .findFirst()
+                .orElseThrow()
+                .keyframes()
+                .stream()
+                .anyMatch(keyframe -> keyframe.frame() == 12
+                        && keyframe.value().isPresent()
+                        && Math.abs(keyframe.value().getAsDouble() - 42.0) < 1e-4));
+
+        sceneTrack.setTimeRemapped(false);
+        assertFalse(sceneTrack.sceneTrackSettings().orElseThrow().timeRemapped());
+        assertTrue(sceneTrack
+                .sceneTrackSettings()
+                .orElseThrow()
+                .timeRemapAttributeId()
+                .isEmpty());
+        assertEquals(
+                0,
+                model.animationDocuments()
+                        .get(0)
+                        .scenes()
+                        .get(0)
+                        .tracks()
+                        .get(2)
+                        .attributes()
+                        .size());
+        document.currentEditMode().lastCommitted.undo();
+        assertTrue(sceneTrack.sceneTrackSettings().orElseThrow().timeRemapped());
+    }
+
+    @Test
+    void sceneReferenceBindingKeepsOrResetsEffectsPerResetEffectsFlag() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var model = new EditorBackedCubismModelAccess(writeResolver("5.3.05"), "session-a").active();
+        final AnimationScene scene = model.animationDocuments().get(0).scenes().get(0);
+        final SceneDocument document = sceneDocument(fixture, 0);
+        final SceneTrack hostSceneTrack = (SceneTrack)
+                ((GroupTrack) document.sceneSource().rootTrack()).childTracks().get(2);
+        final var sceneTrack = scene.tracks().get(2);
+
+        sceneTrack.setTimeRemapped(true);
+        assertTrue(hostSceneTrack.isTimeRemapped());
+
+        // resetEffects=false replaces the reference and keeps the time remapping curves
+        sceneTrack.bindAsset(dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding.ofScene("scene-guid-2", false));
+        assertEquals("scene-guid-2", sceneTrack.linkedSceneGuid().orElseThrow());
+        assertFalse(hostSceneTrack.lastResetEffects);
+        assertTrue(hostSceneTrack.isTimeRemapped());
+
+        // The single-argument factory keeps the historical behavior of resetting effects
+        assertTrue(dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding.ofScene("scene-guid-2")
+                .resetEffects());
+        sceneTrack.bindAsset(dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding.ofScene("scene-guid-2"));
+        assertTrue(hostSceneTrack.lastResetEffects);
+        assertFalse(hostSceneTrack.isTimeRemapped());
+
+        // Dangling and self-referencing targets are rejected before the host write
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> sceneTrack.bindAsset(
+                        dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding.ofScene("scene-guid-missing")));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> sceneTrack.bindAsset(
+                        dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding.ofScene("scene-guid-1")));
+        assertEquals("scene-guid-2", sceneTrack.linkedSceneGuid().orElseThrow());
+    }
+
     @Test
     void trackAssetBindingBindsTextSceneAndGrantedFile(
             @org.junit.jupiter.api.io.TempDir final java.nio.file.Path tempDir) throws Exception {
@@ -2078,6 +2213,61 @@ class EditorDocumentReadAccessTest {
                 SceneTrack.class,
                 "resourceGuid",
                 "()L" + internal(Id.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.track-scene.work-area-referenced",
+                SceneTrack.class,
+                "isWorkAreaReferenced",
+                "()Z"));
+        values.add(method(
+                "cubism.editor-model.track-scene.set-work-area-referenced",
+                SceneTrack.class,
+                "setWorkAreaReferenced",
+                "(Z)V"));
+        values.add(method("cubism.editor-model.track-scene.time-remapped", SceneTrack.class, "isTimeRemapped", "()Z"));
+        values.add(method(
+                "cubism.editor-model.track-scene.resource-scene-start-frame",
+                SceneTrack.class,
+                "getResourceSceneStartFrame",
+                "()I"));
+        values.add(method(
+                "cubism.editor-model.track-scene.resource-scene-end-frame",
+                SceneTrack.class,
+                "getResourceSceneEndFrame",
+                "()I"));
+        values.add(method(
+                "cubism.editor-model.track-scene.resource-scene-duration",
+                SceneTrack.class,
+                "getResourceSceneDuration",
+                "()I"));
+        values.add(method(
+                "cubism.editor-model.track-scene.time-remap-range-min",
+                SceneTrack.class,
+                "getTimeRemapRangeMin",
+                "()D"));
+        values.add(method(
+                "cubism.editor-model.track-scene.time-remap-range-max",
+                SceneTrack.class,
+                "getTimeRemapRangeMax",
+                "()D"));
+        values.add(method(
+                "cubism.editor-model.track-scene.resource-scene-size",
+                SceneTrack.class,
+                "getResourceSceneSize",
+                "()L" + internal(CSize.class) + ";"));
+        values.add(method("cubism.editor-model.csize.width", CSize.class, "getWidth", "()I"));
+        values.add(method("cubism.editor-model.csize.height", CSize.class, "getHeight", "()I"));
+        values.add(method(
+                "cubism.editor-model.track-scene.scene-track-effect",
+                SceneTrack.class,
+                "sceneTrackEffect",
+                "()L" + internal(SceneTrackEffect.class) + ";"));
+        values.add(StaticSelector.classSelector(
+                "cubism.editor-model.effect-scene-track.class", internal(SceneTrackEffect.class)));
+        values.add(method(
+                "cubism.editor-model.effect-scene-track.attr-frame-no",
+                SceneTrackEffect.class,
+                "attrFrameNo",
+                "()L" + internal(AttrF.class) + ";"));
         values.add(StaticSelector.classSelector("cubism.editor-model.track-image.class", internal(ImageTrack.class)));
         values.add(StaticSelector.classSelector(
                 "cubism.editor-model.track-guide-image.class", internal(GuideImageTrack.class)));
@@ -2836,6 +3026,16 @@ class EditorDocumentReadAccessTest {
                 SceneTrack.class,
                 "replaceScene",
                 "(L" + internal(Id.class) + ";Z)V"));
+        values.add(method(
+                "cubism.editor-model.track-scene.add-time-remap-effect",
+                SceneTrack.class,
+                "addTimeRemapEffect",
+                "(Z)V"));
+        values.add(method(
+                "cubism.editor-model.track-scene.remove-time-remap-effect",
+                SceneTrack.class,
+                "removeTimeRemapEffect",
+                "()V"));
         values.add(method(
                 "cubism.editor-model.scene-source.set-tag", SceneSource.class, "setTag", "(Ljava/lang/String;)V"));
         values.add(method(

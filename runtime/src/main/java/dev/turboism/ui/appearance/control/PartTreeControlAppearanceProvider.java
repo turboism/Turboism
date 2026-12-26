@@ -55,6 +55,24 @@ public final class PartTreeControlAppearanceProvider implements AutoCloseable {
         styles.restoreRenderer(component);
     }
 
+    /**
+     * Reports whether this provider can change anything for {@code hostGeneration}.
+     *
+     * <p>The host bridge checks this before extracting a row's part id, so a session with no PART or
+     * DEFORMER_PART override and no styled renderer awaiting restore does no reflective work per painted
+     * cell. Both palettes are consulted because the backing object's kind is only known after the row is
+     * resolved. Tracked styles keep the answer {@code true} until the revocation's restore has actually
+     * run, so a reused renderer cannot keep a revoked colour.</p>
+     *
+     * @param hostGeneration the host generation the caller is rendering for
+     * @return {@code true} when styling may apply or a restore is still outstanding
+     */
+    boolean hasWork(final long hostGeneration) {
+        return styles.hasTrackedStyles()
+                || coordinator.hasActiveOverrides(hostGeneration, PaletteAppearanceCoordinator.Palette.PART)
+                || coordinator.hasActiveOverrides(hostGeneration, PaletteAppearanceCoordinator.Palette.DEFORMER_PART);
+    }
+
     void restore() {
         if (javax.swing.SwingUtilities.isEventDispatchThread()) {
             restorePending.set(false);

@@ -566,4 +566,45 @@ public interface AnimationTrack {
         throw new UnsupportedOperationException(
                 "Animation track FormEdit effect writes are unavailable without exact verified host evidence.");
     }
+
+    /**
+     * Nested scene track configuration ({@code CMvTrack_Scene_Source}) for
+     * {@link AnimationTrackKind#SCENE} tracks: work-area clipping, time remapping state, the
+     * referenced scene's frame range and canvas size, and the admissible remapping bounds.
+     *
+     * @return scene track settings when this is a scene track with host evidence, or empty otherwise
+     */
+    default Optional<AnimationSceneTrackSettings> sceneTrackSettings() {
+        return Optional.empty();
+    }
+
+    /**
+     * Sets whether playback is clipped to the referenced scene's work area on a
+     * {@link AnimationTrackKind#SCENE} track in one host undo step.
+     *
+     * @param referenced {@code true} to play only the referenced scene's work area
+     * @throws IllegalStateException when this track is not a {@link AnimationTrackKind#SCENE} track
+     * @throws UnsupportedOperationException when scene track writes lack exact verified host evidence
+     */
+    default void setWorkAreaReferenced(final boolean referenced) {
+        throw new UnsupportedOperationException(
+                "Animation scene track work-area writes are unavailable without exact verified host evidence.");
+    }
+
+    /**
+     * Enables or disables the time remapping effect on a {@link AnimationTrackKind#SCENE} track in
+     * one host undo step.
+     *
+     * <p>While time remapping is enabled, the remapping curve is projected as a regular
+     * {@link AnimationAttribute} named by {@link AnimationSceneTrackSettings#timeRemapAttributeId()},
+     * so the existing keyframe writes edit it without a modal host dialog.</p>
+     *
+     * @param enabled {@code true} to add the time remapping effect, {@code false} to remove it
+     * @throws IllegalStateException when this track is not a {@link AnimationTrackKind#SCENE} track
+     * @throws UnsupportedOperationException when scene track writes lack exact verified host evidence
+     */
+    default void setTimeRemapped(final boolean enabled) {
+        throw new UnsupportedOperationException(
+                "Animation scene track time remapping writes are unavailable without exact verified host evidence.");
+    }
 }

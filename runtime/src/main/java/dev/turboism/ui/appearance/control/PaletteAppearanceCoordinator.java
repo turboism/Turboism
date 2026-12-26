@@ -77,6 +77,9 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
         }
     }
 
+    /** Sentinel generation no scope can carry, so the empty snapshot never matches a live scope. */
+    private static final long NO_ACTIVE_GENERATION = Long.MIN_VALUE;
+
     private final Object monitor = new Object();
     private final Map<Key, Stored> overrides = new HashMap<>();
     private final Map<ObjectKey, Map<Key, Stored>> overridesByObject = new HashMap<>();
@@ -93,6 +96,12 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
     private long sequence;
     private Registration projectFileSubscription;
     private volatile boolean closed;
+
+    /**
+     * Event-maintained snapshot of which palettes the current scope can still resolve, published under
+     * {@link #monitor} by every state change and read without the lock by renderers.
+     */
+    private volatile ActivePalettes activePalettes = ActivePalettes.NONE;
 
     private volatile java.util.function.BiFunction<Object, Boolean, ParameterEditorControls> parameterEditors =
             (row, secondary) -> null;
@@ -176,6 +185,7 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
     /** Returns the active leading row action for the supplied host generation and palette item. */
     public Optional<dev.turboism.sdk.ui.appearance.PaletteRowAction> resolveLeadingAction(
             final long generation, final Palette palette, final String objectId) {
+        if (!activePalettes.contains(generation, palette)) return Optional.empty();
         synchronized (monitor) {
             if (closed || currentScope == null || currentScope.hostGeneration() != generation) return Optional.empty();
             final Object action = latest(currentScope, palette, objectId, Property.LEADING_ACTION);
@@ -208,6 +218,7 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
                 currentScope = scope;
                 changed = true;
             }
+            refreshActivePalettesLocked();
         }
         if (changed) notifyChange();
     }
@@ -243,6 +254,7 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
             changed = hostGeneration != generation;
             if (changed) clearParameterControlsLocked();
             hostGeneration = generation;
+            refreshActivePalettesLocked();
         }
         if (changed) notifyChange();
     }
@@ -334,6 +346,7 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
             overridesByObject.clear();
             clearParameterControlsLocked();
             currentScope = null;
+            refreshActivePalettesLocked();
         }
         if (changed) notifyChange();
     }
@@ -345,6 +358,7 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
             if (closed) return;
             changed = currentScope != null;
             currentScope = null;
+            refreshActivePalettesLocked();
         }
         if (changed) notifyChange();
     }
@@ -356,6 +370,7 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
         synchronized (monitor) {
             if (closed) return;
             changed = removeOverridesMatchingLocked(key -> key.contentId().equals(id));
+            refreshActivePalettesLocked();
         }
         if (changed) notifyChange();
     }
@@ -386,6 +401,7 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
             overridesByObject
                     .computeIfAbsent(key.objectKey(), ignored -> new HashMap<>())
                     .put(key, stored);
+            refreshActivePalettesLocked();
         }
         scheduleChangeNotification();
         final AtomicBoolean closedRegistration = new AtomicBoolean();
@@ -412,6 +428,9 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
             final long hostGeneration, final Palette palette, final String objectId) {
         Objects.requireNonNull(palette, "palette");
         final String id = Requirements.text(objectId, "objectId");
+        if (!activePalettes.contains(hostGeneration, palette)) {
+            return Optional.empty();
+        }
         synchronized (monitor) {
             if (closed || currentScope == null || currentScope.hostGeneration() != hostGeneration) {
                 return Optional.empty();
@@ -419,6 +438,24 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
             final PaletteEntryState state = resolveObjectStateLocked(currentScope, palette, id);
             return state.equals(PaletteEntryState.empty()) ? Optional.empty() : Optional.of(state);
         }
+    }
+
+    /**
+     * Reports whether {@code hostGeneration} and {@code palette} currently carry at least one
+     * registered override, without taking the coordinator lock or allocating a lookup key.
+     *
+     * <p>Event-maintained rather than recomputed: the answer is republished inside {@link #monitor} by
+     * every registration, removal, scope change, invalidation and close, so a renderer can skip
+     * resolution — and its bridge can skip the host reflection that produces an object id — whenever
+     * nothing is registered for its palette. A {@code false} answer can only lag a concurrent
+     * registration that has not yet scheduled its own change notification and repaint.</p>
+     *
+     * @param hostGeneration the host generation the caller is rendering for
+     * @param palette the palette surface the caller would resolve against
+     * @return {@code true} when a resolution for that generation and palette can be non-empty
+     */
+    boolean hasActiveOverrides(final long hostGeneration, final Palette palette) {
+        return activePalettes.contains(hostGeneration, palette);
     }
 
     /** Removes all appearance overrides registered by one plugin generation. */
@@ -430,6 +467,7 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
             if (closed) return;
             changed = removeOverridesMatchingLocked(
                     key -> key.pluginId().equals(owner) && key.pluginGeneration() == pluginGeneration);
+            refreshActivePalettesLocked();
         }
         if (changed) notifyChange();
     }
@@ -464,6 +502,7 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
             overridesByObject.clear();
             clearParameterControlsLocked();
             currentScope = null;
+            refreshActivePalettesLocked();
         }
         if (subscription != null) {
             subscription.close();
@@ -480,6 +519,7 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
             if (stored != null && stored.token() == token) {
                 overrides.remove(key);
                 removeFromObjectIndexLocked(key);
+                refreshActivePalettesLocked();
                 changed = true;
             }
         }
@@ -488,6 +528,29 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
 
     private void notifyChange() {
         listeners.forEach(Runnable::run);
+    }
+
+    /**
+     * Republishes {@link #activePalettes} from inside {@link #monitor}.
+     *
+     * <p>Called on every registration, removal, scope change, invalidation and close so renderers never
+     * recompute it. Empty buckets are dropped from {@link #overridesByObject}, so iterating its keys is
+     * exactly "which objects still carry overrides"; the zero-override short-circuit keeps the common
+     * idle case from walking anything at all.
+     */
+    private void refreshActivePalettesLocked() {
+        if (closed || currentScope == null || overridesByObject.isEmpty()) {
+            activePalettes = ActivePalettes.NONE;
+            return;
+        }
+        int palettes = 0;
+        for (final ObjectKey object : overridesByObject.keySet()) {
+            if (object.contentId().equals(currentScope.contentId())
+                    && object.modelId().equals(currentScope.modelId())) {
+                palettes |= ActivePalettes.bit(object.palette());
+            }
+        }
+        activePalettes = new ActivePalettes(currentScope.hostGeneration(), palettes);
     }
 
     private PaletteEntryState resolveObjectStateLocked(
@@ -617,6 +680,26 @@ public final class PaletteAppearanceCoordinator implements AutoCloseable {
     }
 
     private record ObjectKey(String contentId, String modelId, Palette palette, String objectId) {}
+
+    /**
+     * The palettes the current scope can still resolve, and the host generation they resolve under.
+     *
+     * <p>One immutable value behind one {@code volatile} field, so a lock-free reader never observes a
+     * generation from one scope with a palette mask from another.</p>
+     */
+    private record ActivePalettes(long hostGeneration, int palettes) {
+
+        /** No scope, no overrides, or a closed coordinator: nothing can resolve. */
+        static final ActivePalettes NONE = new ActivePalettes(NO_ACTIVE_GENERATION, 0);
+
+        static int bit(final Palette palette) {
+            return 1 << palette.ordinal();
+        }
+
+        boolean contains(final long generation, final Palette palette) {
+            return palette != null && generation == hostGeneration && (palettes & bit(palette)) != 0;
+        }
+    }
 
     private record Key(
             String pluginId,

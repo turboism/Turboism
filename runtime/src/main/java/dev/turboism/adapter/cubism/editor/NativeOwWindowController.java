@@ -14,6 +14,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
@@ -418,10 +419,14 @@ final class NativeOwWindowController {
         if (target == null || methodName == null || methodName.isBlank()) {
             return null;
         }
+        final Optional<OwViewerMemberCache.HostMember> member =
+                OwViewerMemberCache.zeroArgMember(target.getClass(), methodName);
+        if (member.isEmpty()) {
+            return null;
+        }
         try {
-            final Method method = target.getClass().getMethod(methodName);
-            return method.invoke(target);
-        } catch (ReflectiveOperationException unavailable) {
+            return member.get().invoke(target);
+        } catch (InvocationTargetException unavailable) {
             return null;
         }
     }

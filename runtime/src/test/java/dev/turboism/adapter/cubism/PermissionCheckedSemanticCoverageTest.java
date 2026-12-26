@@ -8,6 +8,7 @@ import static dev.turboism.adapter.cubism.CubismFacadeTestFixtures.writePermissi
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.lifecycle.EditorObjectLifecycleCoordinator;
@@ -62,6 +63,7 @@ import dev.turboism.sdk.cubism.model.PartId;
 import dev.turboism.sdk.cubism.model.Parts;
 import dev.turboism.sdk.cubism.model.PhysicsSettings;
 import dev.turboism.sdk.cubism.model.WarpDeformer;
+import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.test.Stubs;
 import java.io.IOException;
@@ -551,6 +553,55 @@ class PermissionCheckedSemanticCoverageTest {
     }
 
     @Test
+    void animationTrackSceneSettingsEnforceReadAndWriteGrantsAndEmitUpdateEvents() {
+        final List<RecordedEvent> events = new CopyOnWriteArrayList<>();
+        final EditorObjectLifecycleCoordinator lifecycle = new EditorObjectLifecycleCoordinator();
+        lifecycle
+                .semantic()
+                .register(new SemanticOperationLifecycleCoordinator.PluginHooks(
+                        descriptor("semantic.observer"), List.of(recordingHooks(events)), noopLogger()));
+        try {
+            final FixtureGraph graph = new FixtureGraph(new AtomicBoolean(true), new AtomicInteger(1));
+            final boolean[] read = {true};
+            final boolean[] write = {false};
+            final CubismFacadeImpl facade = newFacade(graph.model, lifecycle, read, write);
+            final AnimationTrack track = facade.model()
+                    .active()
+                    .animationDocuments()
+                    .get(0)
+                    .scenes()
+                    .get(0)
+                    .tracks()
+                    .get(0);
+
+            read[0] = false;
+            assertThrows(CubismPermissionException.class, track::sceneTrackSettings);
+            read[0] = true;
+            assertTrue(track.sceneTrackSettings().isEmpty());
+
+            assertThrows(CubismPermissionException.class, () -> track.setWorkAreaReferenced(true));
+            assertThrows(CubismPermissionException.class, () -> track.setTimeRemapped(true));
+            assertEquals(List.of(), render(events));
+
+            write[0] = true;
+            runAndAwait(lifecycle, () -> track.setWorkAreaReferenced(true));
+            runAndAwait(lifecycle, () -> track.setTimeRemapped(true));
+            assertEquals(
+                    List.of(
+                            "before:UPDATE_ANIMATION_TRACK:track-guid-1",
+                            "on:UPDATE_ANIMATION_TRACK:track-guid-1",
+                            "after:UPDATE_ANIMATION_TRACK:track-guid-1",
+                            "before:UPDATE_ANIMATION_TRACK:track-guid-1",
+                            "on:UPDATE_ANIMATION_TRACK:track-guid-1",
+                            "after:UPDATE_ANIMATION_TRACK:track-guid-1"),
+                    render(events));
+            assertAllTurboismApiOrigin(events);
+        } finally {
+            lifecycle.close();
+        }
+    }
+
+    @Test
     void coverageGuardDetectsUninstrumentedWriteMethod() {
         final String uninstrumentedSource = """
                 final class PermissionCheckedFake {
@@ -712,11 +763,19 @@ class PermissionCheckedSemanticCoverageTest {
 
     private static CubismFacadeImpl newFacade(
             final CubismModel delegate, final EditorObjectLifecycleCoordinator lifecycle) {
+        return newFacade(delegate, lifecycle, new boolean[] {true}, new boolean[] {true});
+    }
+
+    private static CubismFacadeImpl newFacade(
+            final CubismModel delegate,
+            final EditorObjectLifecycleCoordinator lifecycle,
+            final boolean[] read,
+            final boolean[] write) {
         return CubismFacadeImpl.builder(
                         emptySource(),
                         new CubismPermissionGate(
                                 "plugin.semantic",
-                                List.of(readPermission(true), writePermission(true)),
+                                List.of(readPermission(read), writePermission(write)),
                                 ignored -> {},
                                 FIXED_CLOCK))
                 .modelAccess((CubismModelAccess) () -> delegate)

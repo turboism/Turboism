@@ -73,6 +73,11 @@ public final class AppearanceCoordinator implements AutoCloseable {
      * releases ownership, reporting {@code FAILED_RESTORED} — or {@code FAILED_RESTORE}
      * when the rollback itself failed and the host is left as the failed apply left it.</p>
      *
+     * <p>Every attempt that publishes {@code Before} settles with exactly one
+     * {@code AppearanceChangedEvent.After}: a rollback or a no-change apply settles with
+     * {@code succeeded == false} and publishes neither {@code On} nor the legacy
+     * {@code AppearanceChangedEvent}, because the effective appearance did not change.</p>
+     *
      * @param pluginId         id of the requesting plugin, non-blank
      * @param pluginGeneration the plugin’s load generation, so a reloaded plugin does not
      *                         inherit the previous instance’s ownership; must not be negative
@@ -117,9 +122,14 @@ public final class AppearanceCoordinator implements AutoCloseable {
                     publishChanged(new AppearanceChangedEvent(previous, status, pluginId));
                     return applyResult(AppearanceApplyResult.Outcome.APPLIED, null);
                 }
+                // The host was already in the requested state, so the attempt settles without an On
+                // phase — but it still settles, because its Before was published.
+                publishSettledUnchanged(new AppearanceChangedEvent(previous, status, pluginId));
                 return applyResult(AppearanceApplyResult.Outcome.NO_CHANGE, null);
             } catch (RuntimeException applyFailure) {
-                return restoreAfterFailedApply(previous, pluginId, applyFailure);
+                final AppearanceApplyResult result = restoreAfterFailedApply(previous, pluginId, applyFailure);
+                publishSettledUnchanged(new AppearanceChangedEvent(previous, status, pluginId));
+                return result;
             }
         }
     }
@@ -131,7 +141,8 @@ public final class AppearanceCoordinator implements AutoCloseable {
      * <p>Only the current owner at the same generation can restore; anyone else — and
      * any call after {@link #close} — gets {@code NO_OWNED_OVERRIDE} without touching
      * the host. A restore that changes the state publishes an
-     * {@code AppearanceChangedEvent}.</p>
+     * {@code AppearanceChangedEvent}; a restore that settles unchanged or fails publishes
+     * the paired {@code AppearanceChangedEvent.After} with {@code succeeded == false}.</p>
      *
      * @param pluginId         id of the plugin releasing its override
      * @param pluginGeneration the load generation that acquired the override
@@ -164,9 +175,13 @@ public final class AppearanceCoordinator implements AutoCloseable {
                 if (!status.equals(previous)) {
                     publishPhase(new AppearanceChangedEvent.On(status));
                     publishChanged(new AppearanceChangedEvent(previous, status, pluginId));
+                } else {
+                    // The baseline was already in force: the restore settles unchanged.
+                    publishSettledUnchanged(new AppearanceChangedEvent(previous, status, pluginId));
                 }
                 return restoreResult(AppearanceRestoreResult.Outcome.RESTORED, null);
             } catch (RuntimeException restoreFailure) {
+                publishSettledUnchanged(new AppearanceChangedEvent(previous, status, pluginId));
                 return restoreResult(AppearanceRestoreResult.Outcome.FAILED_RESTORE, "appearance.restore.failed");
             }
         }
@@ -212,6 +227,20 @@ public final class AppearanceCoordinator implements AutoCloseable {
             publishPhase(event);
         }
         publishPhase(new AppearanceChangedEvent.After(event));
+    }
+
+    /**
+     * Publishes the paired settled phase of an attempt that did not change the effective
+     * appearance.
+     *
+     * <p>The legacy top-level {@link AppearanceChangedEvent} reports an effective change and the
+     * {@code On} phase reports the appearance that became effective, so neither is published when
+     * the attempt settled unchanged. The paired {@code After} still is, with
+     * {@code succeeded == false}: its {@code Before} was published, and an unbalanced subscriber
+     * would otherwise keep its state machine open forever.</p>
+     */
+    private void publishSettledUnchanged(final AppearanceChangedEvent change) {
+        publishPhase(new AppearanceChangedEvent.After(change, false));
     }
 
     /** Publishes one observation without letting the event bus change the host outcome. */

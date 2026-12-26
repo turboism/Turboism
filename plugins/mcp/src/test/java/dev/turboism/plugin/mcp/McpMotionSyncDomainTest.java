@@ -52,7 +52,7 @@ final class McpMotionSyncDomainTest {
     private static final UserFileAccessService NOOP_FILES = UserFileAccessService.unavailable();
 
     @Test
-    void versionSupportCoversExact51Through53WithRuntimeVerifiedUndo() {
+    void versionSupportCoversEveryReviewedReleaseWithRuntimeVerifiedUndo() {
         final var grants = new McpFileGrantDomain(NOOP_FILES, DIRECT);
         final var domain = new McpMotionSyncDomain(NOOP_FILES, grants, DIRECT, () -> {
             throw new AssertionError("not invoked");
@@ -60,18 +60,26 @@ final class McpMotionSyncDomainTest {
         final McpToolCatalog catalog = domain.tools();
         final McpRegisteredTool readTool = catalog.registration(McpMotionSyncDomain.READ);
         final McpRegisteredTool applyTool = catalog.registration(McpMotionSyncDomain.APPLY);
+        final List<String> reviewed =
+                ReviewedVersions.since("5.0.00").stream().sorted().toList();
 
+        assertEquals(21, reviewed.size());
         assertEquals(McpOperationEffect.READ, readTool.effect());
         assertEquals(McpOperationEffect.UNDOABLE_WRITE, applyTool.effect());
-        assertFalse(readTool.versionSupport().supportedVersions().contains("5.0.06"));
-        assertTrue(readTool.versionSupport().supportedVersions().contains("5.1.00"));
-        assertTrue(readTool.versionSupport().supportedVersions().contains("5.3.05"));
-        assertFalse(applyTool.versionSupport().supportedVersions().contains("5.0.06"));
-        assertTrue(applyTool.versionSupport().supportedVersions().contains("5.1.00"));
-        assertTrue(applyTool.versionSupport().supportedVersions().contains("5.3.05"));
+        assertEquals(reviewed, readTool.versionSupport().supportedVersions());
+        assertEquals(reviewed, applyTool.versionSupport().supportedVersions());
+        for (final String version : List.of("5.0.00", "5.0.06", "5.1.00", "5.3.05")) {
+            assertTrue(
+                    readTool.versionSupport().supportedVersions().contains(version),
+                    () -> "motion_sync.read must support " + version);
+            assertTrue(
+                    applyTool.versionSupport().supportedVersions().contains(version),
+                    () -> "motion_sync.apply must support " + version);
+        }
         assertEquals(2, applyTool.versionSupport().operations().size());
         for (final var op : applyTool.versionSupport().operations()) {
             assertEquals(McpVersionSupport.UndoVerification.RUNTIME_VERIFIED, op.undoVerification());
+            assertEquals(reviewed, op.supportedVersions());
         }
     }
 

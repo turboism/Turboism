@@ -1629,6 +1629,39 @@ def compute_dispatch_table_hash(members: list[AdmittedMember]) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
+#: Line budget for one generated dispatch class. ``javac`` caps a class constant pool at 65_534
+#: entries (`too many constants`) and the emitted tables cost roughly one pool entry per line, so
+#: bounded companion classes keep every generated class around 12k entries with room to grow.
+JAVA_COMPANION_LINE_BUDGET = 12_000
+
+#: Exact prefix every emitted dispatch helper method declaration starts with.
+_JAVA_HELPER_DECLARATION = "    private static "
+
+#: Primary dispatcher state that relocated helper families still read, qualified when moving them.
+JAVA_COMPANION_BORROWED_STATE = ("TYPE_DESCRIPTORS",)
+
+
+def split_java_helper_methods(block: list[str]) -> list[list[str]]:
+    """Split emitted class-body lines into one block per generated helper method."""
+    methods: list[list[str]] = []
+    for line in block:
+        if line.startswith(_JAVA_HELPER_DECLARATION):
+            methods.append([line])
+        elif methods:
+            methods[-1].append(line)
+        else:
+            raise ValueError(f"Generated helper body starts without a declaration: {line!r}")
+    return methods
+
+
+def java_helper_method_name(method: list[str]) -> str:
+    """Return the declared name of one emitted generated helper method."""
+    match = re.match(r"    private static [\w.\[\]<>$,? ]+?(\w+)\(", method[0])
+    if match is None:
+        raise ValueError(f"Cannot parse a generated helper declaration: {method[0]!r}")
+    return match.group(1)
+
+
 def render_java_dispatcher(
     admitted_classes: list[ClassInfo],
     members: list[AdmittedMember],
@@ -1637,12 +1670,51 @@ def render_java_dispatcher(
     CHUNK_SIZE = 200
     table_hash = compute_dispatch_table_hash(members)
     lines: list[str] = []
+    # The generated tables and dispatch case bodies cost about one constant-pool entry per emitted
+    # line, and one class cannot exceed 65_534 entries. Bulky helper families are therefore emitted
+    # into bounded companion classes in this same file: each class keeps its own pool, the split
+    # follows the SDK surface automatically, and the public dispatcher entry points stay unchanged.
+    companions: list[list[str]] = []
+    companion_by_method: dict[str, str] = {}
+    companion_family = ""
+
+    def detach(start: int) -> list[str]:
+        """Cut the lines emitted since ``start`` out of the primary dispatcher body."""
+        block = lines[start:]
+        del lines[start:]
+        return block
+
+    def adopt(family: str, block: list[str]) -> None:
+        """Move one emitted helper family into line-bounded companion classes."""
+        nonlocal companion_family
+        for method in split_java_helper_methods(block):
+            name = java_helper_method_name(method)
+            method[0] = method[0].replace(_JAVA_HELPER_DECLARATION, "    static ", 1)
+            for index, line in enumerate(method):
+                for state in JAVA_COMPANION_BORROWED_STATE:
+                    line = line.replace(state + "[", "GeneratedSdkDispatcher." + state + "[")
+                method[index] = line
+            if (
+                not companions
+                or family != companion_family
+                or len(companions[-1]) + len(method) > JAVA_COMPANION_LINE_BUDGET
+            ):
+                companions.append([])
+                companion_family = family
+            companions[-1].extend(method)
+            companion_by_method[name] = f"GeneratedSdkDispatcherCompanion{len(companions) - 1}"
+
     lines.append("package dev.turboism.script.gateway;")
     lines.append("")
     lines.append("import java.util.LinkedHashMap;")
     lines.append("import java.util.List;")
     lines.append("import java.util.Map;")
     lines.append("import java.util.Objects;")
+    lines.append("")
+    lines.append("/**")
+    lines.append(" * Generated overload candidate carried by the dispatch index tables.")
+    lines.append(" */")
+    lines.append("record Candidate(int methodId, Class<?>[] paramTypes) {}")
     lines.append("")
     lines.append("/**")
     lines.append(
@@ -1664,8 +1736,6 @@ def render_java_dispatcher(
         "    /** Deterministic SHA-256 hex digest of the ordered canonical member keys. */"
     )
     lines.append(f'    public static final String TABLE_HASH = "{table_hash}";')
-    lines.append("")
-    lines.append("    private record Candidate(int methodId, Class<?>[] paramTypes) {}")
     lines.append("")
     admitted_by_name = {c.name: c for c in admitted_classes}
     record_classes = [
@@ -1718,9 +1788,7 @@ def render_java_dispatcher(
         "    private static final Map<String, Integer> SIGNATURE_INDEX = buildSignatureIndex();"
     )
     lines.append("    private static final Map<String, Class<?>> SDK_CLASSES = buildClassIndex();")
-    lines.append(
-        "    private static final SdkTypeDescriptor[] TYPE_DESCRIPTORS = buildTypeDescriptors();"
-    )
+    lines.append("    static final SdkTypeDescriptor[] TYPE_DESCRIPTORS = buildTypeDescriptors();")
     lines.append("")
     lines.append("    private GeneratedSdkDispatcher() {}")
     lines.append("")
@@ -1736,6 +1804,7 @@ def render_java_dispatcher(
     lines.append("        return descriptors;")
     lines.append("    }")
     lines.append("")
+    companion_start = len(lines)
     for idx in range(num_desc_chunks):
         sub = ordered_descriptors[idx * DESC_CHUNK : (idx + 1) * DESC_CHUNK]
         lines.append(
@@ -1746,6 +1815,7 @@ def render_java_dispatcher(
             lines.append(f"        descriptors[{tid}] = {render_type_descriptor_expr(desc)};")
         lines.append("    }")
         lines.append("")
+    adopt("type-descriptors", detach(companion_start))
 
     # invoke(...) router
     lines.append("    @Override")
@@ -1780,6 +1850,7 @@ def render_java_dispatcher(
     # Chunk methods. Each chunk is a nested class so its members live in their own class
     # file: one flat class overruns the 65535-entry JVM constant pool as soon as the public
     # SDK surface grows, which would make every SDK addition fail to compile.
+    companion_start = len(lines)
     for chunk_idx in range((len(members) + CHUNK_SIZE - 1) // CHUNK_SIZE):
         slice_members = members[chunk_idx * CHUNK_SIZE : (chunk_idx + 1) * CHUNK_SIZE]
         lines.append(f"    private static final class Chunk{chunk_idx} {{")
@@ -1862,6 +1933,7 @@ def render_java_dispatcher(
         lines.append("        }")
         lines.append("    }")
         lines.append("")
+    adopt("invoke-chunks", detach(companion_start))
 
     # requiresUiThread bitset
     words = [0] * ((len(members) + 63) // 64 or 1)
@@ -1947,6 +2019,7 @@ def render_java_dispatcher(
     lines.append("        return names;")
     lines.append("    }")
     lines.append("")
+    companion_start = len(lines)
     for idx in range(num_name_chunks):
         sub = members[idx * NAME_CHUNK : (idx + 1) * NAME_CHUNK]
         lines.append(f"    private static void populateMemberNames{idx}(final String[] names) {{")
@@ -1954,6 +2027,7 @@ def render_java_dispatcher(
             lines.append(f'        names[{m.method_id}] = "{m.name}";')
         lines.append("    }")
         lines.append("")
+    adopt("member-names", detach(companion_start))
     lines.append("    @Override")
     lines.append("    public String memberName(final int methodId) {")
     lines.append("        if (methodId < 0 || methodId >= MEMBER_COUNT) {")
@@ -2021,6 +2095,7 @@ def render_java_dispatcher(
     lines.append("        return Map.copyOf(map);")
     lines.append("    }")
     lines.append("")
+    companion_start = len(lines)
     for idx in range(num_idx_chunks):
         sub = grouped_items[idx * INDEX_CHUNK : (idx + 1) * INDEX_CHUNK]
         lines.append(
@@ -2034,6 +2109,7 @@ def render_java_dispatcher(
             lines.append(f'        map.put("{key}", new Candidate[] {{{cands_src}}});')
         lines.append("    }")
         lines.append("")
+    adopt("overload-index", detach(companion_start))
 
     lines.append("    @Override")
     lines.append("    public String tableHash() {")
@@ -2059,6 +2135,7 @@ def render_java_dispatcher(
     lines.append("        return Map.copyOf(map);")
     lines.append("    }")
     lines.append("")
+    companion_start = len(lines)
     for idx in range(num_sig_chunks):
         sub = members[idx * SIG_CHUNK : (idx + 1) * SIG_CHUNK]
         lines.append(
@@ -2068,6 +2145,7 @@ def render_java_dispatcher(
             lines.append(f'        map.put("{canonical_member_key(m)}", {m.method_id});')
         lines.append("    }")
         lines.append("")
+    adopt("signature-index", detach(companion_start))
 
     # Class index
     CLASS_CHUNK = 300
@@ -2081,6 +2159,7 @@ def render_java_dispatcher(
     lines.append("        return Map.copyOf(map);")
     lines.append("    }")
     lines.append("")
+    companion_start = len(lines)
     for idx in range(num_cls_chunks):
         sub = admitted_classes[idx * CLASS_CHUNK : (idx + 1) * CLASS_CHUNK]
         lines.append(
@@ -2092,6 +2171,7 @@ def render_java_dispatcher(
             lines.append(f'        map.put("{bname}", {jname}.class);')
         lines.append("    }")
         lines.append("")
+    adopt("class-index", detach(companion_start))
 
     lines.append("    @Override")
     lines.append("    public Class<?> resolveSdkClass(final String binaryTypeName) {")
@@ -2127,6 +2207,7 @@ def render_java_dispatcher(
     lines.append("    }")
     lines.append("")
 
+    companion_start = len(lines)
     for idx in range(num_rec_chunks):
         sub = record_classes[idx * REC_CHUNK : (idx + 1) * REC_CHUNK]
         lines.append(f"    private static Object tryEncodeRecordChunk{idx}(")
@@ -2159,6 +2240,7 @@ def render_java_dispatcher(
         lines.append("        }")
         lines.append("    }")
         lines.append("")
+    adopt("record-encode", detach(companion_start))
 
     lines.append("    @Override")
     lines.append("    public Object decodeValueType(")
@@ -2189,6 +2271,7 @@ def render_java_dispatcher(
     lines.append("    }")
     lines.append("")
 
+    companion_start = len(lines)
     for idx in range(num_rec_chunks):
         sub = record_classes[idx * REC_CHUNK : (idx + 1) * REC_CHUNK]
         lines.append(f"    private static Object tryDecodeRecordChunk{idx}(")
@@ -2227,11 +2310,28 @@ def render_java_dispatcher(
         lines.append("            }")
         lines.append("        }")
         lines.append("    }")
+    adopt("record-decode", detach(companion_start))
 
     lines.append("}")
     lines.append("")
+
+    source = "\n".join(lines)
+    for method_name, companion in companion_by_method.items():
+        # Helper families are emitted unqualified, so bind the relocated ones at their call sites.
+        source = source.replace(f"{method_name}(", f"{companion}.{method_name}(")
+    for index, block in enumerate(companions):
+        source += (
+            "\n/**\n"
+            f" * Generated constant-pool companion {index + 1} of {len(companions)} for"
+            " {@code GeneratedSdkDispatcher}. The dispatch surface is spread over companion classes"
+            " so no generated class approaches the JVM constant-pool limit.\n"
+            " */\n"
+            '@SuppressWarnings({"unchecked", "rawtypes", "deprecation", "removal"})\n'
+            f"final class GeneratedSdkDispatcherCompanion{index} {{\n"
+            "\n" + "\n".join(block) + "}\n"
+        )
     output_file.parent.mkdir(parents=True, exist_ok=True)
-    output_file.write_text("\n".join(lines), encoding="utf-8")
+    output_file.write_text(source, encoding="utf-8")
 
 
 def descriptor_allowed_for_record(rc: ClassInfo, admitted_classes: list[ClassInfo]) -> bool:

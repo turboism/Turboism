@@ -8,6 +8,9 @@ import dev.turboism.sdk.cubism.ProjectContentSnapshot;
 import dev.turboism.sdk.cubism.ProjectFileOperation;
 import dev.turboism.sdk.cubism.ProjectFileOperationResult;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
+import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.hook.AnimationFileHooks;
 import dev.turboism.sdk.cubism.hook.ModelFileHooks;
 import dev.turboism.sdk.plugin.PluginDescriptor;
@@ -225,6 +228,83 @@ class ProjectFileLifecycleCoordinatorTest {
         assertEquals(List.of("before-animation", "on-animation", "after-animation"), events);
         assertEquals(2, failures.size());
         assertTrue(failures.stream().allMatch(value -> value.contains("failed safely")));
+        coordinator.close();
+    }
+
+    @Test
+    void cancelledInvocationPublishesNoPhaseAfterTheVeto() {
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final dev.turboism.core.event.RuntimeEventBroker.Owner owner =
+                    broker.admit("dev.example.project-file.veto");
+            broker.subscribe(owner.key(), ProjectFileLifecycleEvent.BeforeVeto.class, event -> event.cancel("vetoed"));
+            final List<String> phases = new CopyOnWriteArrayList<>();
+            broker.subscribe(owner.key(), ProjectFileLifecycleEvent.Before.class, event -> phases.add("file-before"));
+            broker.subscribe(owner.key(), ProjectFileLifecycleEvent.On.class, event -> phases.add("file-on"));
+            broker.subscribe(owner.key(), ProjectFileLifecycleEvent.After.class, event -> phases.add("file-after"));
+            broker.subscribe(
+                    owner.key(), ProjectDocumentLifecycleEvent.Before.class, event -> phases.add("doc-before"));
+            broker.subscribe(owner.key(), ProjectDocumentLifecycleEvent.On.class, event -> phases.add("doc-on"));
+            broker.subscribe(owner.key(), ProjectDocumentLifecycleEvent.After.class, event -> phases.add("doc-after"));
+            broker.subscribe(
+                    owner.key(), CubismOperationLifecycleEvent.Before.class, event -> phases.add("operation-before"));
+            broker.subscribe(owner.key(), CubismOperationLifecycleEvent.On.class, event -> phases.add("operation-on"));
+            broker.subscribe(
+                    owner.key(), CubismOperationLifecycleEvent.After.class, event -> phases.add("operation-after"));
+            owner.activate();
+
+            try (ProjectFileLifecycleCoordinator coordinator = new ProjectFileLifecycleCoordinator()) {
+                coordinator.attachEventBroker(broker);
+                final ProjectFileLifecycleCoordinator.Invocation invocation = coordinator.begin(
+                        operation(ProjectContentKind.MODEL, ProjectFileOperationType.SAVE, "Model A"));
+                assertTrue(invocation.isCancelled());
+                coordinator.complete(invocation, content(ProjectContentKind.MODEL, "Model A"), true, null);
+                broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(1));
+
+                assertTrue(
+                        phases.isEmpty(), () -> "a vetoed invocation must publish no further phase, but saw " + phases);
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void cancelledInvocationSkipsLegacyHooksAndCompletionListeners() {
+        final List<String> events = new CopyOnWriteArrayList<>();
+        final ProjectFileLifecycleCoordinator coordinator = new ProjectFileLifecycleCoordinator();
+        coordinator.register(plugin(
+                List.of(new ModelFileHooks() {
+                    @Override
+                    public void beforeSaveModel(final ProjectFileOperation operation) {
+                        events.add("before");
+                    }
+
+                    @Override
+                    public void onModelSaved(final ProjectContentSnapshot model) {
+                        events.add("on");
+                    }
+
+                    @Override
+                    public void afterSaveModel(final ProjectFileOperationResult result) {
+                        events.add("after");
+                    }
+                }),
+                List.of()));
+        coordinator.registerCompletionListener(result -> events.add("completion"));
+
+        coordinator.complete(
+                new ProjectFileLifecycleCoordinator.Invocation(
+                        operation(ProjectContentKind.MODEL, ProjectFileOperationType.SAVE, "Model A"),
+                        Optional.of("vetoed")),
+                content(ProjectContentKind.MODEL, "Model A"),
+                true,
+                null);
+        coordinator.awaitIdle();
+
+        assertEquals(List.of(), events);
         coordinator.close();
     }
 

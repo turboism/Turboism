@@ -3371,6 +3371,18 @@
         "template": 18
       }
     ],
+    "cubism.editor-model.effect-scene-track.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 18
+      }
+    ],
+    "cubism.editor-model.effect-scene-track.attr-frame-no": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
     "cubism.editor-model.effect.attrs": [
       {
         "versions": "5.0.00-5.3.05",
@@ -7858,6 +7870,78 @@
       }
     ],
     "cubism.editor-model.track-scene.resource-scene-guid": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-scene.work-area-referenced": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-scene.set-work-area-referenced": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-scene.time-remapped": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-scene.resource-scene-start-frame": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-scene.resource-scene-end-frame": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-scene.resource-scene-duration": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-scene.time-remap-range-min": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-scene.time-remap-range-max": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-scene.resource-scene-size": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-scene.add-time-remap-effect": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-scene.remove-time-remap-effect": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 19
+      }
+    ],
+    "cubism.editor-model.track-scene.scene-track-effect": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 19

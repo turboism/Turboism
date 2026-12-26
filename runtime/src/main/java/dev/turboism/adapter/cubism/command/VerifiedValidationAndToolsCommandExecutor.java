@@ -19,7 +19,7 @@ import java.util.Set;
 /**
  * Domain-scoped executor for the 3 resolved validation/conversion commands
  * ({@code VALIDATE_DEFORMER_DIALOG}, {@code VALIDATE_PARAMETER_MAPPING_DIALOG},
- * {@code CONVERT_ID_MODEL}), unblocked {@code MODELING_STATISTICS}, and {@code SHOW_VIEWER}.
+ * {@code CONVERT_ID_MODEL}), fail-closed {@code MODELING_STATISTICS}, and {@code SHOW_VIEWER}.
  *
  * <p>All commands are gated on the independent {@link EditorCommandExtendedVerificationManifest}
  * slice and resolve exact version-verified host delegates with zero hardcoded obfuscated names.</p>
@@ -37,7 +37,8 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
             Set.of(Aliases.EXTENDED_MAIN_FRAME_VIEW_CTRL, Aliases.EXTENDED_VALIDATE_DEFORMER_DIALOG);
     private static final Set<String> VALIDATE_PARAMETER_MAPPING_ALIASES =
             Set.of(Aliases.EXTENDED_MAIN_FRAME_VIEW_CTRL, Aliases.EXTENDED_VALIDATE_PARAMETER_MAPPING_DIALOG);
-    private static final Set<String> CONVERT_ID_MODEL_ALIASES = Set.of(Aliases.EXTENDED_CONVERT_ID_MODEL);
+    private static final Set<String> CONVERT_ID_MODEL_ALIASES =
+            Set.of(Aliases.EXTENDED_CONVERT_ID_MODEL, Aliases.EXTENDED_CONVERT_ID_MODEL_INSTANCE);
     private static final Set<String> MODELING_STATISTICS_ALIASES =
             Set.of(Aliases.EXTENDED_MODELING_STATISTICS_SET_AUTO_UPDATE);
     private static final Set<String> SHOW_VIEWER_ALIASES = Set.of(
@@ -132,10 +133,19 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
         if (viewContext == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        extended.invokeStatic(Aliases.EXTENDED_CONVERT_ID_MODEL, viewContext);
+        final Object converter = extended.readStaticField(Aliases.EXTENDED_CONVERT_ID_MODEL_INSTANCE);
+        if (converter == null) {
+            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+        }
+        extended.invoke(Aliases.EXTENDED_CONVERT_ID_MODEL, converter, viewContext);
         return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
     }
 
+    /**
+     * Fails closed until a reviewed, non-modal holder chain for the modeling-statistics palette
+     * controller exists. The setter's declared owner is the palette controller, not the modeling
+     * document, so no current context object may be substituted for it.
+     */
     private EditorCommandResult modelingStatistics(final EditorModelingStatisticsRequest request) {
         final VerifiedMemberResolver extended = extendedCommandResolver;
         if (extended == null
@@ -148,13 +158,7 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
         if (!request.command().supports(extended.cubismVersion())) {
             return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId());
         }
-        final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
-        final Object statsTarget = context.document();
-        if (statsTarget == null) {
-            return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
-        }
-        extended.invoke(Aliases.EXTENDED_MODELING_STATISTICS_SET_AUTO_UPDATE, statsTarget, request.autoUpdate());
-        return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+        return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
     }
 
     private EditorCommandResult showViewer(final EditorShowViewerRequest request) {

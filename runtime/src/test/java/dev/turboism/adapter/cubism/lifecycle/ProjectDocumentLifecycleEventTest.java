@@ -13,6 +13,7 @@ import dev.turboism.sdk.cubism.ProjectFileOperation;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.event.CubismOperationLifecycleEvent;
+import dev.turboism.sdk.cubism.event.CubismOperationOrigin;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
 import dev.turboism.sdk.event.SubscribeEvent;
 import dev.turboism.testkit.RuntimeTestKit;
@@ -84,6 +85,100 @@ class ProjectDocumentLifecycleEventTest {
     }
 
     @Test
+    void controllableDocumentOperationsPublishPairedSemanticPhasesSharingOneSequence() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final ProjectFileLifecycleCoordinator coordinator = new ProjectFileLifecycleCoordinator();
+            coordinator.attachEventBroker(broker);
+            final RuntimeEventBroker.Owner owner = broker.admit("project-document-semantic");
+            final List<String> phases = new java.util.concurrent.CopyOnWriteArrayList<>();
+            final List<Long> sequences = new java.util.concurrent.CopyOnWriteArrayList<>();
+            broker.subscribe(owner.key(), CubismOperationLifecycleEvent.Before.class, event -> {
+                phases.add("before:" + event.operation().operation());
+                sequences.add(event.operation().sequence());
+            });
+            broker.subscribe(owner.key(), CubismOperationLifecycleEvent.On.class, event -> {
+                phases.add("on:" + event.operation().operation());
+                sequences.add(event.operation().sequence());
+            });
+            broker.subscribe(owner.key(), CubismOperationLifecycleEvent.After.class, event -> {
+                phases.add("after:" + event.operation().operation() + ":" + event.confirmed());
+                sequences.add(event.operation().sequence());
+            });
+            owner.activate();
+
+            final ProjectFileLifecycleCoordinator.Invocation save =
+                    coordinator.begin(operation(ProjectFileOperationType.SAVE));
+            coordinator.complete(save, content(), true, null);
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(1));
+            assertEquals(
+                    List.of("before:SAVE_DOCUMENT", "on:SAVE_DOCUMENT", "after:SAVE_DOCUMENT:true"),
+                    List.copyOf(phases));
+            assertEquals(1, sequences.stream().distinct().count(), () -> "phases lost their sequence: " + phases);
+
+            phases.clear();
+            sequences.clear();
+            final ProjectFileLifecycleCoordinator.Invocation close =
+                    coordinator.begin(operation(ProjectFileOperationType.CLOSE));
+            coordinator.complete(close, content(), false, null);
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(1));
+            assertEquals(
+                    List.of("before:CLOSE_DOCUMENT", "after:CLOSE_DOCUMENT:false"),
+                    List.copyOf(phases),
+                    "a rejected close settles paired without an On phase");
+            assertEquals(1, sequences.stream().distinct().count(), () -> "phases lost their sequence: " + phases);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void saveInsideASaveAsKeepsTheSemanticBeforeSuppressed() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final ProjectFileLifecycleCoordinator coordinator = new ProjectFileLifecycleCoordinator();
+            coordinator.attachEventBroker(broker);
+            final SemanticOperationLifecycleCoordinator semantic = new SemanticOperationLifecycleCoordinator();
+            semantic.attachEventBroker(broker);
+            final RuntimeEventBroker.Owner owner = broker.admit("project-document-save-as");
+            final List<String> phases = new java.util.concurrent.CopyOnWriteArrayList<>();
+            broker.subscribe(owner.key(), CubismOperationLifecycleEvent.class, event -> phases.add(phaseName(event)));
+            owner.activate();
+
+            semantic.runWithOutcome(
+                    CubismOperation.SAVE_DOCUMENT_AS,
+                    CubismOperationOrigin.TURBOISM_API,
+                    Optional.of("save.as"),
+                    () -> {
+                        final ProjectFileLifecycleCoordinator.Invocation save =
+                                coordinator.begin(operation(ProjectFileOperationType.SAVE));
+                        coordinator.complete(save, content(), true, null);
+                        return "ok";
+                    },
+                    result -> true);
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(1));
+
+            assertEquals(
+                    List.of("before:SAVE_DOCUMENT_AS", "on:SAVE_DOCUMENT_AS", "after:SAVE_DOCUMENT_AS:true"),
+                    List.copyOf(phases),
+                    "an inner save must not repeat a document operation the save-as already owns");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    private static String phaseName(final CubismOperationLifecycleEvent event) {
+        final String phase = event instanceof CubismOperationLifecycleEvent.Before
+                ? "before"
+                : event instanceof CubismOperationLifecycleEvent.On ? "on" : "after";
+        final String detail =
+                phase.equals("after") ? ":" + ((CubismOperationLifecycleEvent.After) event).confirmed() : "";
+        return phase + ":" + event.operation().operation() + detail;
+    }
+
+    @Test
     void switchedDocumentReportsTheSwitchOperationAndTheSemanticSwitch() throws Exception {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
         try {
@@ -113,6 +208,11 @@ class ProjectDocumentLifecycleEventTest {
                 Optional.of("ModelA"),
                 "Model A",
                 Optional.of("model.cmo3"));
+    }
+
+    private static ProjectFileOperation operation(final ProjectFileOperationType type) {
+        return new ProjectFileOperation(
+                ProjectContentKind.MODEL, type, Optional.of("ModelA"), "Model A", Optional.of("model.cmo3"));
     }
 
     private static ProjectContentSnapshot content() {
