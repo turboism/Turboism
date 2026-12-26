@@ -246,7 +246,9 @@ class LocalizedReadmeTest(unittest.TestCase):
         with ModuleFixture(README__md=primary, README_ko__md=short_ko) as module:
             errors = CHECK.validate_localized_readme(module, "README_ko.md", DESCRIPTOR)
         self.assertTrue(any("appears truncated" in error for error in errors), errors)
-        self.assertTrue(any("missing too many top-level sections" in error for error in errors), errors)
+        self.assertTrue(
+            any("missing too many top-level sections" in error for error in errors), errors
+        )
 
     def test_stale_handwritten_cubism_range_is_rejected_outside_compat_block(self):
         stale_ko = (

@@ -826,9 +826,7 @@ def check_plugin_version_bump_workflow(root: Path) -> None:
     assert (
         "validatePluginMeta verifyFirstPartyPluginMetadata checkOfficialPluginReadmes"
         in publish_runs
-    ), (
-        "publish-selected-plugins.yml must run checkOfficialPluginReadmes before staging plugin JARs"
-    )
+    ), "publish-selected-plugins.yml must run checkOfficialPluginReadmes before staging plugin JARs"
 
     _check_shared_inputs_covered(
         "publish-selected-plugins.yml",
