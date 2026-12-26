@@ -2,7 +2,8 @@ package dev.turboism.core.reflect;
 
 import java.lang.ref.SoftReference;
 import java.lang.ref.WeakReference;
-import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.Function;
 
@@ -125,19 +126,12 @@ public final class ReflectCaches {
      */
     public static final class PerClassLoaderCache<T> {
 
-        private static final Entry<?>[] EMPTY_SNAPSHOT = new Entry<?>[0];
-
         private final Function<ClassLoader, T> resolver;
         private final Object writeLock = new Object();
-        private volatile Entry<T>[] snapshot = emptySnapshot();
+        private volatile List<Entry<T>> snapshot = List.of();
 
         private PerClassLoaderCache(final Function<ClassLoader, T> resolver) {
             this.resolver = resolver;
-        }
-
-        @SuppressWarnings("unchecked")
-        private static <T> Entry<T>[] emptySnapshot() {
-            return (Entry<T>[]) EMPTY_SNAPSHOT;
         }
 
         /**
@@ -166,8 +160,9 @@ public final class ReflectCaches {
          * @return the cached value, or {@code null} when absent or cleared
          */
         public T getOrNull(final ClassLoader loader) {
-            final Entry<T>[] entries = snapshot;
-            for (final Entry<T> entry : entries) {
+            final List<Entry<T>> entries = snapshot;
+            for (int i = 0, size = entries.size(); i < size; i++) {
+                final Entry<T> entry = entries.get(i);
                 if (entry.matches(loader)) {
                     return entry.value();
                 }
@@ -209,9 +204,10 @@ public final class ReflectCaches {
         public T putIfAbsent(final ClassLoader loader, final T value) {
             Objects.requireNonNull(value, "value");
             synchronized (writeLock) {
-                final Entry<T>[] current = snapshot;
-                int liveCount = 0;
-                for (final Entry<T> entry : current) {
+                final List<Entry<T>> current = snapshot;
+                final List<Entry<T>> next = new ArrayList<>(current.size() + 1);
+                for (int i = 0, size = current.size(); i < size; i++) {
+                    final Entry<T> entry = current.get(i);
                     if (entry.matches(loader)) {
                         final T existing = entry.value();
                         if (existing != null) {
@@ -220,19 +216,11 @@ public final class ReflectCaches {
                         continue;
                     }
                     if (entry.isLiveKey() && entry.value() != null) {
-                        liveCount++;
+                        next.add(entry);
                     }
                 }
-                @SuppressWarnings("unchecked")
-                final Entry<T>[] next = (Entry<T>[]) new Entry<?>[liveCount + 1];
-                int index = 0;
-                for (final Entry<T> entry : current) {
-                    if (!entry.matches(loader) && entry.isLiveKey() && entry.value() != null) {
-                        next[index++] = entry;
-                    }
-                }
-                next[index] = new Entry<>(loader, value);
-                snapshot = index + 1 == next.length ? next : Arrays.copyOf(next, index + 1);
+                next.add(new Entry<>(loader, value));
+                snapshot = List.copyOf(next);
                 return value;
             }
         }
@@ -244,25 +232,24 @@ public final class ReflectCaches {
          */
         public void invalidate(final ClassLoader loader) {
             synchronized (writeLock) {
-                final Entry<T>[] current = snapshot;
-                if (current.length == 0) {
+                final List<Entry<T>> current = snapshot;
+                if (current.isEmpty()) {
                     return;
                 }
-                @SuppressWarnings("unchecked")
-                final Entry<T>[] next = (Entry<T>[]) new Entry<?>[current.length];
-                int index = 0;
+                final List<Entry<T>> next = new ArrayList<>(current.size());
                 boolean changed = false;
-                for (final Entry<T> entry : current) {
+                for (int i = 0, size = current.size(); i < size; i++) {
+                    final Entry<T> entry = current.get(i);
                     if (entry.matches(loader) || !entry.isLiveKey() || entry.value() == null) {
                         changed = true;
                         continue;
                     }
-                    next[index++] = entry;
+                    next.add(entry);
                 }
                 if (!changed) {
                     return;
                 }
-                snapshot = index == 0 ? emptySnapshot() : Arrays.copyOf(next, index);
+                snapshot = List.copyOf(next);
             }
         }
 

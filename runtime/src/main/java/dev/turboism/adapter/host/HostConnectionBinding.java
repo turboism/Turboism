@@ -725,20 +725,14 @@ final class HostConnectionBinding {
     private record CachedCapabilities(Set<String> disabled, Set<String> effective) {}
 
     private static final class ConnectionSnapshot {
-        static final ConnectionSnapshot EMPTY = new ConnectionSnapshot(null, Optional.empty(), Set.of());
-
-        @SuppressWarnings("unused")
-        final HostAdapterConnection active;
+        static final ConnectionSnapshot EMPTY = new ConnectionSnapshot(Optional.empty(), Set.of());
 
         final Optional<VerifiedMemberResolver> editorModelResolver;
         final Set<String> admittedCapabilities;
         private volatile CachedCapabilities cachedCapabilities;
 
         private ConnectionSnapshot(
-                final HostAdapterConnection active,
-                final Optional<VerifiedMemberResolver> editorModelResolver,
-                final Set<String> admittedCapabilities) {
-            this.active = active;
+                final Optional<VerifiedMemberResolver> editorModelResolver, final Set<String> admittedCapabilities) {
             this.editorModelResolver = editorModelResolver;
             this.admittedCapabilities = admittedCapabilities;
         }
@@ -750,7 +744,7 @@ final class HostConnectionBinding {
             } catch (IllegalStateException unavailable) {
                 resolver = Optional.empty();
             }
-            return new ConnectionSnapshot(active, resolver, admittedCapabilities);
+            return new ConnectionSnapshot(resolver, admittedCapabilities);
         }
 
         Set<String> effectiveCapabilities() {
