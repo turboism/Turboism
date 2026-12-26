@@ -129,8 +129,10 @@ public final class NativeMeshToolSessionBridge {
     /**
      * Registers an owner-leased listener notified when a native document edit-mode transition
      * occurs. Re-registering with the same owner replaces that owner's listener.
+     *
+     * @param owner identity-compared lease owner
+     * @param listener listener to notify on edit-mode transitions
      */
-    @SuppressWarnings("ReferenceEquality") // Owner identity is the generation lease.
     public static void registerEditModeChangeListener(final Object owner, final EditModeChangeListener listener) {
         Objects.requireNonNull(owner, "owner");
         Objects.requireNonNull(listener, "listener");
@@ -140,8 +142,11 @@ public final class NativeMeshToolSessionBridge {
         }
     }
 
-    /** Removes the edit-mode change listener registered by {@code owner}, if any. */
-    @SuppressWarnings("ReferenceEquality") // Owner identity is the generation lease.
+    /**
+     * Removes the edit-mode change listener registered by {@code owner}, if any.
+     *
+     * @param owner identity-compared lease owner
+     */
     public static void unregisterEditModeChangeListener(final Object owner) {
         if (owner == null) return;
         synchronized (LOCK) {
@@ -296,7 +301,12 @@ public final class NativeMeshToolSessionBridge {
     /** Receives native document edit-mode transitions observed by the mesh-tool lifecycle hook. */
     @FunctionalInterface
     public interface EditModeChangeListener {
-        /** Called after a successful native document edit-mode transition. */
+        /**
+         * Called after a successful native document edit-mode transition.
+         *
+         * @param document host document whose edit mode changed
+         * @param nextMode newly active native edit mode
+         */
         void afterEditModeChanged(Object document, Object nextMode);
     }
 

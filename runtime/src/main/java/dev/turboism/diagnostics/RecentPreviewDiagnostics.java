@@ -11,7 +11,11 @@ public final class RecentPreviewDiagnostics {
 
     private RecentPreviewDiagnostics() {}
 
-    /** Installs the active diagnostic sink for sanitized Recent Preview diagnostics. */
+    /**
+     * Installs the active diagnostic sink for sanitized Recent Preview diagnostics.
+     *
+     * @param sink consumer receiving diagnostic messages
+     */
     public static void install(final Consumer<String> sink) {
         SINK.set(Objects.requireNonNull(sink, "sink"));
     }
@@ -21,7 +25,11 @@ public final class RecentPreviewDiagnostics {
         SINK.set(ignored -> {});
     }
 
-    /** Emits one runtime-authored, path-free Recent Preview diagnostic to the active preview log. */
+    /**
+     * Emits one runtime-authored, path-free Recent Preview diagnostic to the active preview log.
+     *
+     * @param message sanitized diagnostic message
+     */
     public static void emit(final String message) {
         try {
             SINK.get().accept(Objects.requireNonNull(message, "message"));

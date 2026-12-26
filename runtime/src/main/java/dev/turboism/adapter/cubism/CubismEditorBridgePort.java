@@ -18,40 +18,81 @@ import java.util.function.Supplier;
  */
 public interface CubismEditorBridgePort {
 
-    /** Returns the live physics simulator service delegate. */
+    /**
+     * Returns the live physics simulator service delegate.
+     *
+     * @return live physics simulator service
+     */
     PhysicsSimulatorService physicsSimulator();
 
-    /** Returns the live expression/pose viewer service delegate. */
+    /**
+     * Returns the live expression/pose viewer service delegate.
+     *
+     * @return live expression/pose viewer service
+     */
     NativeExpressionPoseService expressionPose();
 
-    /** Returns the live motion sync service delegate bound to the active model supplier. */
+    /**
+     * Returns the live motion sync service delegate bound to the active model supplier.
+     *
+     * @param activeModelSupplier supplier of the active Cubism model
+     * @return live motion sync service
+     */
     MotionSyncService motionSync(Supplier<CubismModel> activeModelSupplier);
 
-    /** Returns the live OW Hit Area service delegate. */
+    /**
+     * Returns the live OW Hit Area service delegate.
+     *
+     * @return live OW Hit Area service
+     */
     OwHitAreaService owHitAreas();
 
-    /** Returns the live OW Motion service delegate. */
+    /**
+     * Returns the live OW Motion service delegate.
+     *
+     * @return live OW Motion service
+     */
     OwMotionService owMotions();
 
-    /** Returns the live OW User Data service delegate. */
+    /**
+     * Returns the live OW User Data service delegate.
+     *
+     * @return live OW User Data service
+     */
     OwUserDataService owUserData();
 
-    /** Returns the live OW Model Settings service delegate. */
+    /**
+     * Returns the live OW Model Settings service delegate.
+     *
+     * @return live OW Model Settings service
+     */
     OwModelSettingsService owModelSettings();
 
     /**
      * Updates OW texture settings using an already-resolved local file path when supported by the
      * target service implementation.
+     *
+     * @param target OW model settings service to update
+     * @param mipmapEnabled optional mipmap toggle
+     * @param textureIndex optional target texture index
+     * @param replacementTexturePath resolved replacement texture path
+     * @return updated texture settings snapshot
      */
     OwModelSettingsService.TextureSettingsSnapshot updateTextureSettingsResolved(
             OwModelSettingsService target, Boolean mipmapEnabled, Integer textureIndex, Path replacementTexturePath);
 
-    /** Returns a fail-closed port whose services all report unavailable. */
+    /**
+     * Returns a fail-closed port whose services all report unavailable.
+     *
+     * @return unavailable editor bridge port
+     */
     static CubismEditorBridgePort unavailable() {
         return Unavailable.INSTANCE;
     }
 
+    /** Fail-closed {@link CubismEditorBridgePort} whose services all report unavailable. */
     enum Unavailable implements CubismEditorBridgePort {
+        /** Singleton unavailable port instance. */
         INSTANCE;
 
         @Override

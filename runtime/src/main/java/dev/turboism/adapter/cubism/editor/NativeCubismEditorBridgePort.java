@@ -15,8 +15,8 @@ import java.util.List;
 import java.util.function.Supplier;
 
 /**
- * Production {@link CubismEditorBridgePort} wiring {@link CubismFacadeImpl} to the native Cubism
- * editor bridges in {@code dev.turboism.adapter.cubism.editor}.
+ * Production {@link CubismEditorBridgePort} wiring {@link dev.turboism.adapter.cubism.CubismFacadeImpl} to the native
+ * Cubism editor bridges in {@code dev.turboism.adapter.cubism.editor}.
  */
 public final class NativeCubismEditorBridgePort implements CubismEditorBridgePort {
 
@@ -25,7 +25,11 @@ public final class NativeCubismEditorBridgePort implements CubismEditorBridgePor
 
     private NativeCubismEditorBridgePort() {}
 
-    /** Returns the stateless singleton native editor bridge port. */
+    /**
+     * Returns the stateless singleton native editor bridge port.
+     *
+     * @return singleton native editor bridge port
+     */
     public static CubismEditorBridgePort instance() {
         return INSTANCE;
     }

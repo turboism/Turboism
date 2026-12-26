@@ -35,6 +35,7 @@ import java.util.Set;
  */
 public final class PythonPluginManifestReader {
 
+    /** Expected filename of a Python plugin manifest inside each plugin directory. */
     public static final String MANIFEST_FILE = "plugin.json";
 
     /** Maximum allowed size in bytes of a Python plugin {@code plugin.json} manifest file. */

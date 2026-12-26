@@ -296,10 +296,10 @@ class DependencyInventoryTest(unittest.TestCase):
                     "class A {\n"
                     "    // dev.turboism.beta.B.call();\n"
                     "    /* dev.turboism.beta.B */\n"
-                    "    static final String S1 = \"dev.turboism.beta.B\";\n"
-                    "    static final String S2 = \"\"\"\n"
+                    '    static final String S1 = "dev.turboism.beta.B";\n'
+                    '    static final String S2 = """\n'
                     "        dev.turboism.beta.B.call()\n"
-                    "        \"\"\";\n"
+                    '        """;\n'
                     "    static final char C = 'x';\n"
                     "}\n"
                 ),

@@ -51,9 +51,7 @@ IMPORT_STATEMENT = re.compile(r"\bimport\s+(?:static\s+)?[^;]+;")
 JAVA_COMMENT_OR_LITERAL = re.compile(
     r"//[^\r\n]*|/\*[\s\S]*?\*/|'(?:\\.|[^'\\])*'|\"\"\"[\s\S]*?\"\"\"|\"(?:\\.|[^\"\\])*\""
 )
-INLINE_FQN = re.compile(
-    r"(?<![\w$.])(dev\s*\.\s*turboism(?:\s*\.\s*(?:[A-Za-z_$][\w$]*|\*))+)"
-)
+INLINE_FQN = re.compile(r"(?<![\w$.])(dev\s*\.\s*turboism(?:\s*\.\s*(?:[A-Za-z_$][\w$]*|\*))+)")
 
 
 def strip_comments_and_strings(text: str) -> str:

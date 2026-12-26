@@ -63,22 +63,44 @@ public interface PluginHotReloadPort {
     /** Structured outcome of a hot lifecycle operation. */
     record HotReloadResult(boolean succeeded, boolean rolledBack, String code, String message) {
 
-        /** Creates a successful hot-reload outcome. */
+        /**
+         * Creates a successful hot-reload outcome.
+         *
+         * @return applied hot-reload outcome
+         */
         public static HotReloadResult success() {
             return new HotReloadResult(true, false, "APPLIED", "Applied immediately.");
         }
 
-        /** Creates a failed hot-reload outcome without rollback. */
+        /**
+         * Creates a failed hot-reload outcome without rollback.
+         *
+         * @param code machine-readable failure code
+         * @param message human-readable failure message
+         * @return failed hot-reload outcome
+         */
         public static HotReloadResult failed(final String code, final String message) {
             return new HotReloadResult(false, false, code, message);
         }
 
-        /** Creates a failed hot-reload outcome whose previous generation was restored. */
+        /**
+         * Creates a failed hot-reload outcome whose previous generation was restored.
+         *
+         * @param code machine-readable rollback code
+         * @param message human-readable rollback message
+         * @return rolled-back hot-reload outcome
+         */
         public static HotReloadResult rolledBack(final String code, final String message) {
             return new HotReloadResult(false, true, code, message);
         }
 
-        /** Creates a fail-closed rejection outcome before lifecycle mutation. */
+        /**
+         * Creates a fail-closed rejection outcome before lifecycle mutation.
+         *
+         * @param code machine-readable rejection code
+         * @param message human-readable rejection message
+         * @return rejected hot-reload outcome
+         */
         public static HotReloadResult rejected(final String code, final String message) {
             return new HotReloadResult(false, false, code, message);
         }
