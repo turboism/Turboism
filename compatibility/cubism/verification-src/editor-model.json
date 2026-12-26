@@ -90492,6 +90492,196 @@
     },
     {
       "base": {
+        "alias": "cubism.editor-model.layered-image-wrapper.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/texture/LayeredImageWrapper",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_model.class.layered_image_wrapper"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_model.class.layered_image_wrapper"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_model.class.layered_image_wrapper"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.lambda-undo.undo-func",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/undo/LambdaUndo",
+        "memberName": "getUndoFunc",
+        "descriptor": "()Lkotlin/jvm/functions/Function1;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_history_semantic.method.lambda_undo_undo_func"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_history_semantic.method.lambda_undo_undo_func"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_history_semantic.method.lambda_undo_undo_func"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.lambda-undo.redo-func",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/undo/LambdaUndo",
+        "memberName": "getRedoFunc",
+        "descriptor": "()Lkotlin/jvm/functions/Function1;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_history_semantic.method.lambda_undo_redo_func"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_history_semantic.method.lambda_undo_redo_func"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_history_semantic.method.lambda_undo_redo_func"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.local-simple-undo.on-undo",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/undo/UUUndo$LocalSimpleUndoImpl",
+        "memberName": "getOnUndo",
+        "descriptor": "()Lkotlin/jvm/functions/Function0;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_history_semantic.method.local_simple_undo_on_undo"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_history_semantic.method.local_simple_undo_on_undo"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_history_semantic.method.local_simple_undo_on_undo"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-history.semantic.local-simple-undo.on-redo",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/undo/UUUndo$LocalSimpleUndoImpl",
+        "memberName": "getOnRedo",
+        "descriptor": "()Lkotlin/jvm/functions/Function0;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-5.2.02,5.3.00-5.3.01,5.3.03-",
+          "id": "cubism.mapping.v5_3_03.editor_history_semantic.method.local_simple_undo_on_redo"
+        },
+        {
+          "versions": "5.2.03",
+          "id": "cubism.mapping.v5_2_03.editor_history_semantic.method.local_simple_undo_on_redo"
+        },
+        {
+          "versions": "5.3.02",
+          "id": "cubism.mapping.v5_3_02.editor_history_semantic.method.local_simple_undo_on_redo"
+        }
+      ]
+    },
+    {
+      "base": {
         "alias": "cubism.editor-history.semantic.basic-data.target-deformer-guid",
         "kind": "method",
         "ownerInternalName": "com/live2d/cubism/doc/model/ACParameterControllableSource$BasicData_forUndo",
@@ -94146,20 +94336,20 @@
         2390,
         2391,
         2410,
+        2411,
         2412,
         2413,
         2414,
+        2415,
+        2417,
         2418,
         2419,
-        2420,
         2423,
         2424,
-        2427,
+        2425,
+        2428,
         2429,
-        2430,
-        2431,
         2432,
-        2433,
         2434,
         2435,
         2436,
@@ -94171,11 +94361,11 @@
         2442,
         2443,
         2444,
+        2445,
         2446,
         2447,
         2448,
         2449,
-        2450,
         2451,
         2452,
         2453,
@@ -94192,7 +94382,12 @@
         2464,
         2465,
         2466,
-        2467
+        2467,
+        2468,
+        2469,
+        2470,
+        2471,
+        2472
       ]
     },
     {
@@ -96111,20 +96306,20 @@
         2390,
         2391,
         2410,
+        2411,
         2412,
         2413,
         2414,
+        2415,
+        2417,
         2418,
         2419,
-        2420,
         2423,
         2424,
-        2427,
+        2425,
+        2428,
         2429,
-        2430,
-        2431,
         2432,
-        2433,
         2434,
         2435,
         2436,
@@ -96136,11 +96331,11 @@
         2442,
         2443,
         2444,
+        2445,
         2446,
         2447,
         2448,
         2449,
-        2450,
         2451,
         2452,
         2453,
@@ -96157,7 +96352,12 @@
         2464,
         2465,
         2466,
-        2467
+        2467,
+        2468,
+        2469,
+        2470,
+        2471,
+        2472
       ]
     },
     {
@@ -98077,20 +98277,20 @@
         2390,
         2391,
         2410,
+        2411,
         2412,
         2413,
         2414,
+        2415,
+        2417,
         2418,
         2419,
-        2420,
         2423,
         2424,
-        2427,
+        2425,
+        2428,
         2429,
-        2430,
-        2431,
         2432,
-        2433,
         2434,
         2435,
         2436,
@@ -98102,11 +98302,11 @@
         2442,
         2443,
         2444,
+        2445,
         2446,
         2447,
         2448,
         2449,
-        2450,
         2451,
         2452,
         2453,
@@ -98123,7 +98323,12 @@
         2464,
         2465,
         2466,
-        2467
+        2467,
+        2468,
+        2469,
+        2470,
+        2471,
+        2472
       ]
     },
     {
@@ -100047,17 +100252,17 @@
         2412,
         2413,
         2414,
+        2415,
+        2416,
+        2417,
         2418,
         2419,
-        2420,
         2423,
         2424,
-        2427,
+        2425,
+        2428,
         2429,
-        2430,
-        2431,
         2432,
-        2433,
         2434,
         2435,
         2436,
@@ -100069,11 +100274,11 @@
         2442,
         2443,
         2444,
+        2445,
         2446,
         2447,
         2448,
         2449,
-        2450,
         2451,
         2452,
         2453,
@@ -100090,7 +100295,12 @@
         2464,
         2465,
         2466,
-        2467
+        2467,
+        2468,
+        2469,
+        2470,
+        2471,
+        2472
       ]
     },
     {
@@ -102110,17 +102320,17 @@
         2412,
         2413,
         2414,
+        2415,
+        2416,
+        2417,
         2418,
         2419,
-        2420,
         2423,
         2424,
-        2427,
+        2425,
+        2428,
         2429,
-        2430,
-        2431,
         2432,
-        2433,
         2434,
         2435,
         2436,
@@ -102132,11 +102342,11 @@
         2442,
         2443,
         2444,
+        2445,
         2446,
         2447,
         2448,
         2449,
-        2450,
         2451,
         2452,
         2453,
@@ -102153,7 +102363,12 @@
         2464,
         2465,
         2466,
-        2467
+        2467,
+        2468,
+        2469,
+        2470,
+        2471,
+        2472
       ]
     },
     {
@@ -104178,17 +104393,17 @@
         2412,
         2413,
         2414,
+        2415,
+        2416,
+        2417,
         2418,
         2419,
-        2420,
         2423,
         2424,
-        2427,
+        2425,
+        2428,
         2429,
-        2430,
-        2431,
         2432,
-        2433,
         2434,
         2435,
         2436,
@@ -104200,11 +104415,11 @@
         2442,
         2443,
         2444,
+        2445,
         2446,
         2447,
         2448,
         2449,
-        2450,
         2451,
         2452,
         2453,
@@ -104221,7 +104436,12 @@
         2464,
         2465,
         2466,
-        2467
+        2467,
+        2468,
+        2469,
+        2470,
+        2471,
+        2472
       ]
     },
     {
@@ -106246,17 +106466,17 @@
         2412,
         2413,
         2414,
+        2415,
+        2416,
+        2417,
         2418,
         2419,
-        2420,
         2423,
         2424,
-        2427,
+        2425,
+        2428,
         2429,
-        2430,
-        2431,
         2432,
-        2433,
         2434,
         2435,
         2436,
@@ -106268,11 +106488,11 @@
         2442,
         2443,
         2444,
+        2445,
         2446,
         2447,
         2448,
         2449,
-        2450,
         2451,
         2452,
         2453,
@@ -106289,7 +106509,12 @@
         2464,
         2465,
         2466,
-        2467
+        2467,
+        2468,
+        2469,
+        2470,
+        2471,
+        2472
       ]
     },
     {
@@ -108437,17 +108662,17 @@
         2412,
         2413,
         2414,
+        2415,
+        2416,
+        2417,
         2418,
         2419,
-        2420,
         2423,
         2424,
-        2427,
+        2425,
+        2428,
         2429,
-        2430,
-        2431,
         2432,
-        2433,
         2434,
         2435,
         2436,
@@ -108481,7 +108706,12 @@
         2464,
         2465,
         2466,
-        2467
+        2467,
+        2468,
+        2469,
+        2470,
+        2471,
+        2472
       ]
     },
     {
@@ -110629,17 +110859,17 @@
         2412,
         2413,
         2414,
+        2415,
+        2416,
+        2417,
         2418,
         2419,
-        2420,
         2423,
         2424,
-        2427,
+        2425,
+        2428,
         2429,
-        2430,
-        2431,
         2432,
-        2433,
         2434,
         2435,
         2436,
@@ -110673,7 +110903,12 @@
         2464,
         2465,
         2466,
-        2467
+        2467,
+        2468,
+        2469,
+        2470,
+        2471,
+        2472
       ]
     },
     {
@@ -112956,7 +113191,12 @@
         2464,
         2465,
         2466,
-        2467
+        2467,
+        2468,
+        2469,
+        2470,
+        2471,
+        2472
       ]
     },
     {
@@ -115247,7 +115487,12 @@
         2464,
         2465,
         2466,
-        2467
+        2467,
+        2468,
+        2469,
+        2470,
+        2471,
+        2472
       ]
     },
     {
@@ -117538,7 +117783,12 @@
         2464,
         2465,
         2466,
-        2467
+        2467,
+        2468,
+        2469,
+        2470,
+        2471,
+        2472
       ]
     },
     {
@@ -119829,7 +120079,12 @@
         2464,
         2465,
         2466,
-        2467
+        2467,
+        2468,
+        2469,
+        2470,
+        2471,
+        2472
       ]
     },
     {
@@ -122120,7 +122375,12 @@
         2464,
         2465,
         2466,
-        2467
+        2467,
+        2468,
+        2469,
+        2470,
+        2471,
+        2472
       ]
     }
   ],

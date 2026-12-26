@@ -192,6 +192,15 @@ final class HostTableJarVerifier {
             return layouts.get(new MethodKey(methodName, descriptor));
         }
 
+        /** Reads the raw JVM access flags for a class in this inventory, or {@code null} when absent. */
+        Integer readClassAccess(final String internalClassName) throws IOException {
+            final byte[] bytes = readClassBytes(internalClassName);
+            if (bytes == null) {
+                return null;
+            }
+            return new ClassReader(bytes).getAccess();
+        }
+
         private byte[] readClassBytes(final String internalClassName) throws IOException {
             final byte[] synthetic = syntheticBytecode.get(internalClassName);
             if (synthetic != null) {

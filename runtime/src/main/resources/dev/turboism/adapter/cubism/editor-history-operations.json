@@ -140,7 +140,7 @@
     "targetType": "ART_PATH",
     "changeOperation": "SET",
     "property": "lineAlignment",
-    "operation": "UPDATE_DRAWABLE_PROPERTIES"
+    "operation": "SET_ART_PATH_LINE_ALIGNMENT"
   }, {
     "targetType": "ART_PATH",
     "changeOperation": "SET",
@@ -637,6 +637,96 @@
     "property": "genericUndo",
     "operation": "EXECUTE_EDITOR_COMMAND"
   }, {
+    "targetType": "ALIAS",
+    "changeOperation": "SET",
+    "property": "drawOrder",
+    "operation": "UPDATE_ALIAS_PROPERTIES"
+  }, {
+    "targetType": "ALIAS",
+    "changeOperation": "SET",
+    "property": "opacity",
+    "operation": "UPDATE_ALIAS_PROPERTIES"
+  }, {
+    "targetType": "ALIAS",
+    "changeOperation": "SET",
+    "property": "multiplyColor",
+    "operation": "UPDATE_ALIAS_PROPERTIES"
+  }, {
+    "targetType": "ALIAS",
+    "changeOperation": "SET",
+    "property": "screenColor",
+    "operation": "UPDATE_ALIAS_PROPERTIES"
+  }, {
+    "targetType": "PARAMETER",
+    "changeOperation": "SET",
+    "property": "name",
+    "operation": "UPDATE_PARAMETER_DEFINITION"
+  }, {
+    "targetType": "PARAMETER",
+    "changeOperation": "SET",
+    "property": "defaultValue",
+    "operation": "UPDATE_PARAMETER_DEFINITION"
+  }, {
+    "targetType": "PARAMETER",
+    "changeOperation": "SET",
+    "property": "minValue",
+    "operation": "UPDATE_PARAMETER_DEFINITION"
+  }, {
+    "targetType": "PARAMETER",
+    "changeOperation": "SET",
+    "property": "maxValue",
+    "operation": "UPDATE_PARAMETER_DEFINITION"
+  }, {
+    "targetType": "PARAMETER",
+    "changeOperation": "SET",
+    "property": "repeat",
+    "operation": "UPDATE_PARAMETER_DEFINITION"
+  }, {
+    "targetType": "PARAMETER_GROUP",
+    "changeOperation": "SET",
+    "property": "name",
+    "operation": "RENAME_PARAMETER_GROUP"
+  }, {
+    "targetType": "PART",
+    "changeOperation": "SET",
+    "property": "drawOrder",
+    "operation": "UPDATE_PART_PROPERTIES"
+  }, {
+    "targetType": "PART",
+    "changeOperation": "SET",
+    "property": "multiplyColor",
+    "operation": "UPDATE_PART_PROPERTIES"
+  }, {
+    "targetType": "PART",
+    "changeOperation": "SET",
+    "property": "screenColor",
+    "operation": "UPDATE_PART_PROPERTIES"
+  }, {
+    "targetType": "MODEL_IMAGE",
+    "changeOperation": "SET",
+    "property": "textureImage",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "RAW_IMAGE_WRAPPER",
+    "changeOperation": "SET",
+    "property": "rawImage",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "MODEL_IMAGE_INPUT",
+    "changeOperation": "SET",
+    "property": "textureInput",
+    "operation": "UPDATE_MODEL_TEXTURES"
+  }, {
+    "targetType": "MODEL_IMAGE_INPUT",
+    "changeOperation": "SET",
+    "property": "textureInputBinding",
+    "operation": "REBIND_ARTMESH_TEXTURE_INPUT"
+  }, {
+    "targetType": "EDITOR_OBJECT",
+    "changeOperation": "SET",
+    "property": "labelColor",
+    "operation": "UPDATE_DRAWABLE_PROPERTIES"
+  }, {
     "targetType": "ART_MESH",
     "changeOperation": "SET",
     "property": "lockedInHierarchy",
@@ -709,26 +799,6 @@
   }, {
     "targetType": "ALIAS",
     "changeOperation": "SET",
-    "property": "drawOrder",
-    "operation": "UPDATE_ALIAS_PROPERTIES"
-  }, {
-    "targetType": "ALIAS",
-    "changeOperation": "SET",
-    "property": "opacity",
-    "operation": "UPDATE_ALIAS_PROPERTIES"
-  }, {
-    "targetType": "ALIAS",
-    "changeOperation": "SET",
-    "property": "multiplyColor",
-    "operation": "UPDATE_ALIAS_PROPERTIES"
-  }, {
-    "targetType": "ALIAS",
-    "changeOperation": "SET",
-    "property": "screenColor",
-    "operation": "UPDATE_ALIAS_PROPERTIES"
-  }, {
-    "targetType": "ALIAS",
-    "changeOperation": "SET",
     "property": "id",
     "operation": "UPDATE_ALIAS_PROPERTIES"
   }, {
@@ -786,51 +856,6 @@
     "changeOperation": "SET",
     "property": "startFrame",
     "operation": "UPDATE_ANIMATION_TRACK"
-  }, {
-    "targetType": "PARAMETER",
-    "changeOperation": "SET",
-    "property": "name",
-    "operation": "UPDATE_PARAMETER_DEFINITION"
-  }, {
-    "targetType": "PARAMETER",
-    "changeOperation": "SET",
-    "property": "defaultValue",
-    "operation": "UPDATE_PARAMETER_DEFINITION"
-  }, {
-    "targetType": "PARAMETER",
-    "changeOperation": "SET",
-    "property": "minValue",
-    "operation": "UPDATE_PARAMETER_DEFINITION"
-  }, {
-    "targetType": "PARAMETER",
-    "changeOperation": "SET",
-    "property": "maxValue",
-    "operation": "UPDATE_PARAMETER_DEFINITION"
-  }, {
-    "targetType": "PARAMETER",
-    "changeOperation": "SET",
-    "property": "repeat",
-    "operation": "UPDATE_PARAMETER_DEFINITION"
-  }, {
-    "targetType": "PARAMETER_GROUP",
-    "changeOperation": "SET",
-    "property": "name",
-    "operation": "RENAME_PARAMETER_GROUP"
-  }, {
-    "targetType": "PART",
-    "changeOperation": "SET",
-    "property": "drawOrder",
-    "operation": "UPDATE_PART_PROPERTIES"
-  }, {
-    "targetType": "PART",
-    "changeOperation": "SET",
-    "property": "multiplyColor",
-    "operation": "UPDATE_PART_PROPERTIES"
-  }, {
-    "targetType": "PART",
-    "changeOperation": "SET",
-    "property": "screenColor",
-    "operation": "UPDATE_PART_PROPERTIES"
   }, {
     "targetType": "PART",
     "changeOperation": "SET",
@@ -1134,7 +1159,7 @@
   }, {
     "targetType": "MODEL_IMAGE",
     "changeOperation": "ADD",
-    "operation": "UPDATE_MODEL_TEXTURES"
+    "operation": "REGISTER_MODEL_IMAGE"
   }, {
     "targetType": "MODEL_IMAGE",
     "changeOperation": "REMOVE",
@@ -1166,7 +1191,7 @@
   }, {
     "targetType": "MODEL_IMAGE_INPUT",
     "changeOperation": "ADD",
-    "operation": "UPDATE_MODEL_TEXTURES"
+    "operation": "BIND_MODEL_IMAGE"
   }, {
     "targetType": "MODEL_IMAGE_INPUT",
     "changeOperation": "REMOVE",
@@ -1254,11 +1279,11 @@
   }, {
     "targetType": "DEFORM_PATH",
     "changeOperation": "ADD",
-    "operation": "MANAGE_PARAMETERS"
+    "operation": "UPDATE_DEFORMER_PROPERTIES"
   }, {
     "targetType": "DEFORM_PATH",
     "changeOperation": "REMOVE",
-    "operation": "MANAGE_PARAMETERS"
+    "operation": "UPDATE_DEFORMER_PROPERTIES"
   }, {
     "targetType": "AUTO_YURE",
     "changeOperation": "ADD",
