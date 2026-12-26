@@ -420,12 +420,11 @@ final class McpMocPackage {
                 try {
                     byte[] encoded = encoder.encode(texture, archiveByteLimit, false);
                     completion.complete(encoded);
+                } catch (ThreadDeath | VirtualMachineError fatal) {
+                    recordEncodeFailure(fatal, firstFailure, batchFailed, futures, submittedTasks, completion);
+                    throw fatal;
                 } catch (Throwable failure) {
-                    if (firstFailure.compareAndSet(null, failure)) {
-                        batchFailed.set(true);
-                        cancelAll(futures, submittedTasks);
-                    }
-                    completion.completeExceptionally(failure);
+                    recordEncodeFailure(failure, firstFailure, batchFailed, futures, submittedTasks, completion);
                     if (failure instanceof Error error) {
                         throw error;
                     }
@@ -442,12 +441,11 @@ final class McpMocPackage {
                 try {
                     byte[] encoded = encoder.encode(texture, archiveByteLimit, false);
                     completion.complete(encoded);
+                } catch (ThreadDeath | VirtualMachineError fatal) {
+                    recordEncodeFailure(fatal, firstFailure, batchFailed, futures, submittedTasks, completion);
+                    throw fatal;
                 } catch (Throwable failure) {
-                    if (firstFailure.compareAndSet(null, failure)) {
-                        batchFailed.set(true);
-                        cancelAll(futures, submittedTasks);
-                    }
-                    completion.completeExceptionally(failure);
+                    recordEncodeFailure(failure, firstFailure, batchFailed, futures, submittedTasks, completion);
                     if (failure instanceof Error error) {
                         throw error;
                     }
@@ -475,6 +473,20 @@ final class McpMocPackage {
         var out = new Bounded(limit);
         texture.writePng(out, allowParallelStrips);
         return out.toByteArray();
+    }
+
+    private static void recordEncodeFailure(
+            Throwable failure,
+            AtomicReference<Throwable> firstFailure,
+            AtomicBoolean batchFailed,
+            List<CompletableFuture<byte[]>> futures,
+            Future<?>[] submittedTasks,
+            CompletableFuture<byte[]> completion) {
+        if (firstFailure.compareAndSet(null, failure)) {
+            batchFailed.set(true);
+            cancelAll(futures, submittedTasks);
+        }
+        completion.completeExceptionally(failure);
     }
 
     private static void cancelAll(List<CompletableFuture<byte[]>> futures, Future<?>[] submittedTasks) {

@@ -2764,7 +2764,7 @@ class VerifiedEditorFileCommandOperationsTest {
         // Verify failure on one page propagates IOException and cancels siblings.
         IOException syntheticFailure = new IOException("page-1 failure");
         java.util.concurrent.CountDownLatch siblingStarted = new java.util.concurrent.CountDownLatch(1);
-        java.util.concurrent.atomic.AtomicBoolean siblingInterrupted = new java.util.concurrent.atomic.AtomicBoolean();
+        java.util.concurrent.CountDownLatch siblingInterrupted = new java.util.concurrent.CountDownLatch(1);
         IOException thrown = assertThrows(
                 IOException.class,
                 () -> VerifiedEditorFileCommandOperations.encodeTexturesPng(
@@ -2775,7 +2775,7 @@ class VerifiedEditorFileCommandOperationsTest {
                                     new java.util.concurrent.CountDownLatch(1)
                                             .await(5, java.util.concurrent.TimeUnit.SECONDS);
                                 } catch (InterruptedException interrupted) {
-                                    siblingInterrupted.set(true);
+                                    siblingInterrupted.countDown();
                                     Thread.currentThread().interrupt();
                                     throw new java.io.InterruptedIOException("cancelled");
                                 }
@@ -2794,7 +2794,9 @@ class VerifiedEditorFileCommandOperationsTest {
                         }));
         assertSame(syntheticFailure, thrown);
         if (Runtime.getRuntime().availableProcessors() > 1) {
-            assertTrue(siblingInterrupted.get(), "Sibling worker should be interrupted on batch failure");
+            assertTrue(
+                    siblingInterrupted.await(2, java.util.concurrent.TimeUnit.SECONDS),
+                    "Sibling worker should be interrupted on batch failure");
         }
     }
 

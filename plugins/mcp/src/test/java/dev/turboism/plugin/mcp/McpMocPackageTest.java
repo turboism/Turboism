@@ -425,7 +425,7 @@ class McpMocPackageTest {
 
         // Verify sibling cancellation on Budget failure in encodeTextures.
         var siblingStarted = new java.util.concurrent.CountDownLatch(1);
-        var siblingInterrupted = new java.util.concurrent.atomic.AtomicBoolean(false);
+        var siblingInterrupted = new java.util.concurrent.CountDownLatch(1);
         assertThrows(
                 McpMocPackage.Budget.class,
                 () -> McpMocPackage.encodeTextures(textures.subList(0, 3), 1024, (tex, limit, allowStrips) -> {
@@ -434,7 +434,7 @@ class McpMocPackageTest {
                         try {
                             new java.util.concurrent.CountDownLatch(1).await(5, java.util.concurrent.TimeUnit.SECONDS);
                         } catch (InterruptedException interrupted) {
-                            siblingInterrupted.set(true);
+                            siblingInterrupted.countDown();
                             Thread.currentThread().interrupt();
                             throw new InterruptedIOException("cancelled");
                         }
@@ -452,7 +452,9 @@ class McpMocPackageTest {
                     return tex.encodePng(allowStrips);
                 }));
         if (Runtime.getRuntime().availableProcessors() > 1) {
-            assertTrue(siblingInterrupted.get(), "Sibling worker should be interrupted on budget failure");
+            assertTrue(
+                    siblingInterrupted.await(2, java.util.concurrent.TimeUnit.SECONDS),
+                    "Sibling worker should be interrupted on budget failure");
         }
     }
 
