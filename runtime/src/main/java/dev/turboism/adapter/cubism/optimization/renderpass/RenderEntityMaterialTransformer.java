@@ -298,6 +298,20 @@ public final class RenderEntityMaterialTransformer implements ClassFileTransform
         final int[] appliedPairs = {0};
         reader.accept(
                 HostClassWriters.preservingClassVersion(bytes, new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -312,7 +326,7 @@ public final class RenderEntityMaterialTransformer implements ClassFileTransform
                         }
                         final Integer idLocal = PAIR_KEY_METHODS.get(new MethodKey(name, descriptor));
                         if (idLocal != null) {
-                            return new PairKeyRewriter(downstream, idLocal, appliedPairs);
+                            return new PairKeyRewriter(downstream, classVersion, idLocal, appliedPairs);
                         }
                         return downstream;
                     }
@@ -636,9 +650,12 @@ public final class RenderEntityMaterialTransformer implements ClassFileTransform
     }
 
     private static final class PairKeyRewriter extends PairPatternDetector {
+        private final int classVersion;
 
-        PairKeyRewriter(final MethodVisitor downstream, final int idLocal, final int[] applied) {
+        PairKeyRewriter(
+                final MethodVisitor downstream, final int classVersion, final int idLocal, final int[] applied) {
             super(downstream, idLocal, applied);
+            this.classVersion = classVersion;
         }
 
         @Override
@@ -665,7 +682,7 @@ public final class RenderEntityMaterialTransformer implements ClassFileTransform
         void onPatternMatched() {
             final Label fallback = new Label();
             final Label ready = new Label();
-            SlotBridgeEmitter.emitGetSlot(mv, RenderPassTraversalBridge.UNIFORM_PAIR_PROPERTY);
+            SlotBridgeEmitter.emitGetSlot(mv, classVersion, RenderPassTraversalBridge.UNIFORM_PAIR_PROPERTY);
             mv.visitInsn(Opcodes.DUP);
             mv.visitTypeInsn(Opcodes.INSTANCEOF, BI_FUNCTION_OWNER);
             mv.visitJumpInsn(Opcodes.IFEQ, fallback);

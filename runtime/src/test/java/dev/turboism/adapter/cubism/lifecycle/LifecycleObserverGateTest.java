@@ -7,8 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
+import dev.turboism.sdk.cubism.event.DrawableGeometryEvent;
 import dev.turboism.sdk.cubism.event.DrawableOpacityEvent;
+import dev.turboism.sdk.cubism.event.PartNameEvent;
 import dev.turboism.sdk.cubism.event.PartOpacityEvent;
+import dev.turboism.sdk.cubism.event.WarpDeformerGridEvent;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.DeformerId;
 import dev.turboism.sdk.cubism.model.ArtMeshGeometry;
@@ -425,6 +428,159 @@ class LifecycleObserverGateTest {
 
                 assertTrue(afterDelivered.await(1, TimeUnit.SECONDS));
                 assertEquals(List.of("after:0.3"), delivered);
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void standaloneZeroHookWritesSkipReadBacksAcrossAllCoordinators() {
+        try (DrawableLifecycleCoordinator drawables = new DrawableLifecycleCoordinator();
+                DeformerLifecycleCoordinator deformers = new DeformerLifecycleCoordinator();
+                PartLifecycleCoordinator parts = new PartLifecycleCoordinator()) {
+            final CountingDrawable drawable = new CountingDrawable(0.4F, true, false, geometry(1.0F));
+            final CountingWarpDeformer warp = new CountingWarpDeformer(0.3F, true, false, grid(0.0F));
+            final CountingRotationDeformer rotation = new CountingRotationDeformer(10.0F, form(0.0F));
+            final CountingPart part = new CountingPart(0.5F, "PartArmL");
+
+            drawables.setOpacity(drawable, 0.8F, drawable::writeOpacity);
+            drawables.setVisible(drawable, false, drawable::writeVisible);
+            drawables.setLocked(drawable, true, drawable::writeLocked);
+            drawables.replaceGeometry(drawable, geometry(2.0F), drawable::writeGeometry);
+
+            deformers.setOpacity(warp, 0.9F, warp::writeOpacity);
+            deformers.setVisible(warp, false, warp::writeVisible);
+            deformers.setLocked(warp, true, warp::writeLocked);
+            deformers.replaceGrid(warp, grid(2.0F), warp::writeGrid);
+            deformers.setBaseAngle(rotation, 45.0F, rotation::writeAngle);
+            deformers.replaceForm(rotation, form(15.0F), rotation::writeForm);
+
+            parts.setOpacity(part, 0.9F, part::writeOpacity);
+            parts.setName(part, "PartArmR", part::writeName);
+
+            assertEquals(0.8F, drawable.writtenOpacity());
+            assertFalse(drawable.writtenVisible());
+            assertTrue(drawable.writtenLocked());
+            assertEquals(geometry(2.0F), drawable.writtenGeometry());
+            assertEquals(0, drawable.snapshotReads);
+            assertEquals(0, drawable.opacityReads);
+            assertEquals(0, drawable.visibleReads);
+            assertEquals(0, drawable.lockedReads);
+            assertEquals(0, drawable.geometryReads);
+
+            assertEquals(0.9F, warp.writtenOpacity());
+            assertFalse(warp.writtenVisible());
+            assertTrue(warp.writtenLocked());
+            assertEquals(grid(2.0F), warp.writtenGrid());
+            assertEquals(45.0F, rotation.writtenAngle());
+            assertEquals(form(15.0F), rotation.writtenForm());
+            assertEquals(0, warp.snapshotReads);
+            assertEquals(0, warp.opacityReads);
+            assertEquals(0, warp.visibleReads);
+            assertEquals(0, warp.lockedReads);
+            assertEquals(0, warp.gridReads);
+            assertEquals(0, rotation.snapshotReads);
+            assertEquals(0, rotation.angleReads);
+            assertEquals(0, rotation.formReads);
+
+            assertEquals(0.9F, part.writtenOpacity());
+            assertEquals("PartArmR", part.writtenName());
+            assertEquals(0, part.snapshotReads);
+            assertEquals(0, part.opacityReads);
+            assertEquals(0, part.nameReads);
+        }
+    }
+
+    @Test
+    void beforeCallbackDynamicallySubscribingOnAndAfterDeliversCompletionEvents() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            try (DrawableLifecycleCoordinator drawables = new DrawableLifecycleCoordinator();
+                    DeformerLifecycleCoordinator deformers = new DeformerLifecycleCoordinator();
+                    PartLifecycleCoordinator parts = new PartLifecycleCoordinator()) {
+                drawables.attachEventBroker(broker);
+                deformers.attachEventBroker(broker);
+                parts.attachEventBroker(broker);
+
+                final RuntimeEventBroker.Owner owner = broker.admit("gate.dynamic-before-sub");
+                final List<String> delivered = new CopyOnWriteArrayList<>();
+                final CountDownLatch completion = new CountDownLatch(6);
+
+                broker.subscribe(owner.key(), DrawableGeometryEvent.Before.class, event -> {
+                    broker.subscribe(owner.key(), DrawableGeometryEvent.On.class, on -> {
+                        delivered.add("drawable-on:" + !on.oldGeometry().equals(on.newGeometry()));
+                        completion.countDown();
+                    });
+                    broker.subscribe(owner.key(), DrawableGeometryEvent.After.class, after -> {
+                        delivered.add("drawable-after:" + after.finalGeometry().equals(geometry(2.0F)));
+                        completion.countDown();
+                    });
+                });
+                broker.subscribe(owner.key(), WarpDeformerGridEvent.Before.class, event -> {
+                    broker.subscribe(owner.key(), WarpDeformerGridEvent.On.class, on -> {
+                        delivered.add("warp-on:" + !on.oldGrid().equals(on.newGrid()));
+                        completion.countDown();
+                    });
+                    broker.subscribe(owner.key(), WarpDeformerGridEvent.After.class, after -> {
+                        delivered.add("warp-after:" + after.finalGrid().equals(grid(2.0F)));
+                        completion.countDown();
+                    });
+                });
+                broker.subscribe(owner.key(), PartNameEvent.Before.class, event -> {
+                    broker.subscribe(owner.key(), PartNameEvent.On.class, on -> {
+                        delivered.add("part-on:" + on.oldName() + "->" + on.newName());
+                        completion.countDown();
+                    });
+                    broker.subscribe(owner.key(), PartNameEvent.After.class, after -> {
+                        delivered.add("part-after:" + after.finalName());
+                        completion.countDown();
+                    });
+                });
+                owner.activate();
+
+                final CountingDrawable drawable = new CountingDrawable(0.4F, true, false, geometry(1.0F));
+                final CountingWarpDeformer warp = new CountingWarpDeformer(0.3F, true, false, grid(0.0F));
+                final CountingPart part = new CountingPart(0.5F, "PartArmL");
+
+                drawables.replaceGeometry(drawable, geometry(2.0F), drawable::writeGeometry);
+                deformers.replaceGrid(warp, grid(2.0F), warp::writeGrid);
+                parts.setName(part, "PartArmR", part::writeName);
+
+                assertTrue(completion.await(2, TimeUnit.SECONDS));
+                assertTrue(delivered.contains("drawable-on:true"));
+                assertTrue(delivered.contains("drawable-after:true"));
+                assertTrue(delivered.contains("warp-on:true"));
+                assertTrue(delivered.contains("warp-after:true"));
+                assertTrue(delivered.contains("part-on:PartArmL->PartArmR"));
+                assertTrue(delivered.contains("part-after:PartArmR"));
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void beforeVetoSkipsNativeOperationAndPostWriteReads() {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            try (DeformerLifecycleCoordinator deformers = new DeformerLifecycleCoordinator()) {
+                deformers.attachEventBroker(broker);
+                final RuntimeEventBroker.Owner owner = broker.admit("gate.veto");
+                final List<String> delivered = new CopyOnWriteArrayList<>();
+                broker.subscribe(owner.key(), WarpDeformerGridEvent.Before.class, event -> event.cancel("locked"));
+                broker.subscribe(owner.key(), WarpDeformerGridEvent.On.class, event -> delivered.add("on"));
+                broker.subscribe(owner.key(), WarpDeformerGridEvent.After.class, event -> delivered.add("after"));
+                owner.activate();
+
+                final CountingWarpDeformer warp = new CountingWarpDeformer(0.3F, true, false, grid(0.0F));
+                deformers.replaceGrid(warp, grid(3.0F), warp::writeGrid);
+
+                assertEquals(grid(0.0F), warp.writtenGrid(), "vetoed write must not invoke nativeOperation");
+                assertEquals(1, warp.gridReads, "only the pre-write Before snapshot reads grid()");
+                assertEquals(List.of(), delivered, "vetoed write must not emit On or After events");
             }
         } finally {
             scheduler.shutdown();

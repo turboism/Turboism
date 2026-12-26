@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.historypanel
-version: 0.68.13
+version: 0.68.14
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Projects the active document's native Undo history into a toolbar flyout with tr
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.13` |
+| Version | `0.68.14` |
 | Plugin ID | `dev.turboism.plugin.historypanel` |
 | Category | `workflow` |
 | Tags | history, navigation, floating-window |
@@ -123,6 +123,10 @@ The plugin logs lifecycle events, refresh operations, and errors. Turboism and C
 | Pane does not close cleanly | Check the plugin log for host floating-frame teardown diagnostics. |
 
 ## Changelog
+
+### 0.68.14
+
+- Narrow history lifecycle subscription to `HistoryLifecycleEvent.After` and bind panel event subscriptions only while the history panel is open.
 
 ### 0.68.13
 

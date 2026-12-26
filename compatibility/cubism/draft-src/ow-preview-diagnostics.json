@@ -68,75 +68,27 @@
         "template": 1
       }
     ],
-    "ow.preview-diagnostics.preview.v1.get-camera-manager": [
+    "ow.preview-diagnostics.preview.set-normal-bg": [
       {
-        "versions": "5.0.00-5.2.02",
+        "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "ow.preview-diagnostics.preview.v1.set-opaque-bg": [
+    "ow.preview-diagnostics.preview.set-translucent-bg": [
       {
-        "versions": "5.0.00-5.2.02",
+        "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "ow.preview-diagnostics.preview.v1.get-opaque-bg": [
+    "ow.preview-diagnostics.preview.get-current-bg": [
       {
-        "versions": "5.0.00-5.2.02",
+        "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
-    "ow.preview-diagnostics.preview.v1.set-translucent-bg": [
+    "ow.preview-diagnostics.preview.camera-scale-control": [
       {
-        "versions": "5.0.00-5.2.02",
-        "template": 1
-      }
-    ],
-    "ow.preview-diagnostics.preview.v1.get-translucent-mode": [
-      {
-        "versions": "5.0.00-5.1.03",
-        "template": 1
-      }
-    ],
-    "ow.preview-diagnostics.preview.v1.update-fps": [
-      {
-        "versions": "5.0.00-5.0.06",
-        "template": 1
-      }
-    ],
-    "ow.preview-diagnostics.preview.v2.set-normal-bg": [
-      {
-        "versions": "5.2.03-5.3.05",
-        "template": 1
-      }
-    ],
-    "ow.preview-diagnostics.preview.v2.set-translucent-bg": [
-      {
-        "versions": "5.2.03-5.3.05",
-        "template": 1
-      }
-    ],
-    "ow.preview-diagnostics.preview.v2.get-current-bg": [
-      {
-        "versions": "5.2.03-5.3.05",
-        "template": 1
-      }
-    ],
-    "ow.preview-diagnostics.preview.v2.set-fps": [
-      {
-        "versions": "5.2.03-5.3.05",
-        "template": 1
-      }
-    ],
-    "ow.preview-diagnostics.preview.v2.set-camera-scale": [
-      {
-        "versions": "5.2.03-5.3.05",
-        "template": 1
-      }
-    ],
-    "ow.preview-diagnostics.preview.v2.get-camera-scale": [
-      {
-        "versions": "5.3.05-5.3.05",
+        "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
@@ -152,10 +104,46 @@
         "template": 1
       }
     ],
+    "ow.preview-diagnostics.preview.v2.set-fps": [
+      {
+        "versions": "5.2.03-5.3.05",
+        "template": 1
+      }
+    ],
     "ow.preview-diagnostics.preview.v2.set-on-camera-scale-changed": [
       {
         "versions": "5.2.03-5.3.05",
         "template": 1
+      }
+    ],
+    "ow.preview-diagnostics.preview.v2.get-camera-scale": [
+      {
+        "versions": "5.3.05-5.3.05",
+        "template": 1
+      }
+    ],
+    "ow.preview-diagnostics.camera-manager.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "ow.preview-diagnostics.camera-manager.center-canvas": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "ow.preview-diagnostics.color.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
+      }
+    ],
+    "ow.preview-diagnostics.project.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
       }
     ],
     "ow.preview-diagnostics.project.get-model3-name": [
@@ -168,6 +156,24 @@
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
+      }
+    ],
+    "ow.preview-diagnostics.project.set-dirty": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "ow.preview-diagnostics.project.save-exe": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "ow.preview-diagnostics.model-sdk.class": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 0
       }
     ],
     "ow.preview-diagnostics.statistics.class": [
@@ -192,12 +198,6 @@
       {
         "versions": "5.3.00-5.3.05",
         "template": 0
-      }
-    ],
-    "ow.preview-diagnostics.render-order.get-model-view": [
-      {
-        "versions": "5.3.00-5.3.05",
-        "template": 1
       }
     ],
     "ow.preview-diagnostics.render-order.get-table-data": [

@@ -218,6 +218,20 @@ public final class AutoMeshFunnelTransformer implements ClassFileTransformer {
                 original,
                 expectedClassLoader,
                 writer -> new ClassVisitor(Opcodes.ASM9, writer) {
+                    private int classVersion;
+
+                    @Override
+                    public void visit(
+                            final int version,
+                            final int access,
+                            final String name,
+                            final String signature,
+                            final String superName,
+                            final String[] interfaces) {
+                        this.classVersion = version;
+                        super.visit(version, access, name, signature, superName, interfaces);
+                    }
+
                     @Override
                     public MethodVisitor visitMethod(
                             final int access,
@@ -231,7 +245,7 @@ public final class AutoMeshFunnelTransformer implements ClassFileTransformer {
                         if (site == null) {
                             return delegate;
                         }
-                        return new FunnelGuardMethodVisitor(delegate, site);
+                        return new FunnelGuardMethodVisitor(delegate, classVersion, site);
                     }
                 },
                 () -> true);
@@ -322,13 +336,15 @@ public final class AutoMeshFunnelTransformer implements ClassFileTransformer {
     /** Second pass: writes the entry guard of one proven funnel site. */
     private final class FunnelGuardMethodVisitor extends MethodVisitor {
 
+        private final int classVersion;
         private final Site site;
         private final List<String> frameLocals = new ArrayList<>();
         private final List<Integer> argumentSlots = new ArrayList<>();
         private int argumentCount;
 
-        private FunnelGuardMethodVisitor(final MethodVisitor delegate, final Site site) {
+        private FunnelGuardMethodVisitor(final MethodVisitor delegate, final int classVersion, final Site site) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.site = site;
             collectFrameLocals(site.descriptor());
         }
@@ -370,7 +386,7 @@ public final class AutoMeshFunnelTransformer implements ClassFileTransformer {
             final Label nativeBody = new Label();
             super.visitTryCatchBlock(tryStart, tryEnd, handler, THROWABLE_TYPE);
             super.visitLabel(tryStart);
-            SlotBridgeEmitter.emitGetSlot(mv, NativeAutoMeshBridge.callbackKey(site.funnel()));
+            SlotBridgeEmitter.emitGetSlot(mv, classVersion, NativeAutoMeshBridge.callbackKey(site.funnel()));
             super.visitInsn(Opcodes.DUP);
             super.visitJumpInsn(Opcodes.IFNULL, noBridge);
             super.visitTypeInsn(Opcodes.CHECKCAST, FUNCTION_TYPE);

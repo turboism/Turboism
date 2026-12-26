@@ -60,6 +60,20 @@ public final class FloatArrayParseTransformer implements ClassFileTransformer {
             ClassWriter writer = HostClassWriters.newFrameWriter(reader, expectedLoader);
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                int version,
+                                int access,
+                                String name,
+                                String signature,
+                                String superName,
+                                String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, name, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 int access, String method, String desc, String signature, String[] exceptions) {
@@ -74,7 +88,8 @@ public final class FloatArrayParseTransformer implements ClassFileTransformer {
                                     Label discard = new Label(), nativePath = new Label();
                                     super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
                                     super.visitLabel(start);
-                                    SlotBridgeEmitter.emitGetSlot(this, FloatArrayParseBridge.CALLBACK_PROPERTY);
+                                    SlotBridgeEmitter.emitGetSlot(
+                                            this, classVersion, FloatArrayParseBridge.CALLBACK_PROPERTY);
                                     this.visitInsn(Opcodes.DUP);
                                     this.visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/BiFunction");
                                     super.visitJumpInsn(Opcodes.IFEQ, discard);

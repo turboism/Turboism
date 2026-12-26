@@ -140,6 +140,16 @@ public interface CubismFacade {
     }
 
     /**
+     * Returns the optional native Animator parameter bookmark read and authoring service.
+     *
+     * @return the Animator parameter bookmark service
+     */
+    @dev.turboism.sdk.CubismEditor(from = "5.0.00")
+    default dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService animationParameterBookmarks() {
+        return dev.turboism.sdk.cubism.animation.AnimationParameterBookmarkService.unavailable();
+    }
+
+    /**
      * Returns the host runtime identity and version snapshot.
      *
      * @return the runtime

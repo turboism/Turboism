@@ -43,9 +43,10 @@ final class EditSubtreeMethodWeavers {
     private EditSubtreeMethodWeavers() {}
 
     /** Creates the {@code updater.updateCore} entry/tail adapter for a reviewed target build. */
-    static MethodVisitor coreUpdateAdapter(final MethodVisitor out) {
+    static MethodVisitor coreUpdateAdapter(final MethodVisitor out, final int classVersion) {
         return new HeadGateAndReturnTailAdapter(
                 out,
+                classVersion,
                 EditSubtreeBridge.EDIT_SUBTREE_UPDATE_MODEL_PROPERTY,
                 MH_UPDATE_CORE_DESC,
                 EditSubtreeBridge.EDIT_SUBTREE_END_MODEL_PROPERTY,
@@ -55,18 +56,23 @@ final class EditSubtreeMethodWeavers {
     }
 
     /** Creates the {@code updater.updateArtMeshAppearance} entry skip adapter for clean ArtMeshes. */
-    static MethodVisitor artMeshAppearanceAdapter(final MethodVisitor out) {
+    static MethodVisitor artMeshAppearanceAdapter(final MethodVisitor out, final int classVersion) {
         return new HeadGateOnlyAdapter(
-                out, EditSubtreeBridge.EDIT_SUBTREE_SKIP_MESH_APPEARANCE_PROPERTY, MH_SKIP_MESH_APPEARANCE_DESC, mv -> {
+                out,
+                classVersion,
+                EditSubtreeBridge.EDIT_SUBTREE_SKIP_MESH_APPEARANCE_PROPERTY,
+                MH_SKIP_MESH_APPEARANCE_DESC,
+                mv -> {
                     mv.visitVarInsn(Opcodes.ALOAD, 1);
                     mv.visitVarInsn(Opcodes.ALOAD, 2);
                 });
     }
 
     /** Creates the Cubism 5.1+ {@code K$b.a} deformer overlay entry/tail adapter. */
-    static MethodVisitor overlayHelperAdapter(final MethodVisitor out) {
+    static MethodVisitor overlayHelperAdapter(final MethodVisitor out, final int classVersion) {
         return new HeadGateAndReturnTailAdapter(
                 out,
+                classVersion,
                 EditOverlayBridge.EDIT_OVERLAY_ELIDE_PROPERTY,
                 MH_OVERLAY_ELIDE_DESC,
                 EditOverlayBridge.EDIT_OVERLAY_RECORD_PROPERTY,
@@ -76,9 +82,10 @@ final class EditSubtreeMethodWeavers {
     }
 
     /** Creates the Cubism 5.0.x {@code J.E}/{@code J.F} deformer overlay entry/tail adapter. */
-    static MethodVisitor legacyOverlayViewAdapter(final MethodVisitor out) {
+    static MethodVisitor legacyOverlayViewAdapter(final MethodVisitor out, final int classVersion) {
         return new HeadGateAndReturnTailAdapter(
                 out,
+                classVersion,
                 EditOverlayBridge.EDIT_LEGACY_OVERLAY_ELIDE_PROPERTY,
                 MH_LEGACY_OVERLAY_ELIDE_DESC,
                 EditOverlayBridge.EDIT_LEGACY_OVERLAY_RECORD_PROPERTY,
@@ -88,18 +95,21 @@ final class EditSubtreeMethodWeavers {
     }
 
     /** Creates the {@code CWarpDeformerSource.reinitInstance} array-reuse adapter. */
-    static MethodVisitor warpSourceReinitAdapter(final MethodVisitor out, final int nextFreeLocal) {
-        return new WarpSourceReinitAdapter(out, nextFreeLocal);
+    static MethodVisitor warpSourceReinitAdapter(
+            final MethodVisitor out, final int classVersion, final int nextFreeLocal) {
+        return new WarpSourceReinitAdapter(out, classVersion, nextFreeLocal);
     }
 
     /** Creates a {@code float[2]} scratch-array substitution adapter for rotation deformer transforms. */
-    static MethodVisitor rotationScratchAdapter(final MethodVisitor out, final int[] slotIndices, final int tmpLocal) {
-        return new RotationScratchAdapter(out, slotIndices, tmpLocal);
+    static MethodVisitor rotationScratchAdapter(
+            final MethodVisitor out, final int classVersion, final int[] slotIndices, final int tmpLocal) {
+        return new RotationScratchAdapter(out, classVersion, slotIndices, tmpLocal);
     }
 
     /** Creates the {@code updateSelectionDraw} entry/tail gate plus lazy create and volatile/mesh elision adapter. */
     static MethodVisitor selectionDrawAdapter(
             final MethodVisitor out,
+            final int classVersion,
             final int srcMeshSlot,
             final int srcPackSlot,
             final int srcSelectedSlot,
@@ -107,6 +117,7 @@ final class EditSubtreeMethodWeavers {
             final int nextFreeLocal) {
         final MethodVisitor headTail = new HeadGateAndReturnTailAdapter(
                 out,
+                classVersion,
                 EditOverlayBridge.EDIT_SELECTION_DRAW_ELIDE_PROPERTY,
                 MH_SELECTION_DRAW_ELIDE_DESC,
                 EditOverlayBridge.EDIT_SELECTION_DRAW_RECORD_PROPERTY,
@@ -114,7 +125,7 @@ final class EditSubtreeMethodWeavers {
                 mv -> mv.visitVarInsn(Opcodes.ALOAD, 0),
                 mv -> mv.visitVarInsn(Opcodes.ALOAD, 0));
         return new ArtMeshSelectionCallSiteAdapter(
-                headTail, srcMeshSlot, srcPackSlot, srcSelectedSlot, srcGluedSlot, nextFreeLocal);
+                headTail, classVersion, srcMeshSlot, srcPackSlot, srcSelectedSlot, srcGluedSlot, nextFreeLocal);
     }
 
     private static void pushCoreUpdateArgs(final MethodVisitor mv) {
@@ -156,6 +167,7 @@ final class EditSubtreeMethodWeavers {
 
     private static final class HeadGateAndReturnTailAdapter extends MethodVisitor {
 
+        private final int classVersion;
         private final String headSlotKey;
         private final String headMhDesc;
         private final String tailSlotKey;
@@ -165,6 +177,7 @@ final class EditSubtreeMethodWeavers {
 
         private HeadGateAndReturnTailAdapter(
                 final MethodVisitor out,
+                final int classVersion,
                 final String headSlotKey,
                 final String headMhDesc,
                 final String tailSlotKey,
@@ -172,6 +185,7 @@ final class EditSubtreeMethodWeavers {
                 final ArgEmitter headArgs,
                 final ArgEmitter tailArgs) {
             super(Opcodes.ASM9, out);
+            this.classVersion = classVersion;
             this.headSlotKey = headSlotKey;
             this.headMhDesc = headMhDesc;
             this.tailSlotKey = tailSlotKey;
@@ -190,7 +204,7 @@ final class EditSubtreeMethodWeavers {
             final Label fallback = new Label();
             mv.visitTryCatchBlock(tryStart, tryEnd, handler, THROWABLE_OWNER);
             mv.visitLabel(tryStart);
-            SlotBridgeEmitter.emitMethodHandleConsult(mv, headSlotKey, notHandle);
+            SlotBridgeEmitter.emitMethodHandleConsult(mv, classVersion, headSlotKey, notHandle);
             headArgs.emit(mv);
             mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, METHOD_HANDLE_OWNER, INVOKE_EXACT_METHOD, headMhDesc, false);
             mv.visitJumpInsn(Opcodes.IFEQ, fallback);
@@ -214,7 +228,7 @@ final class EditSubtreeMethodWeavers {
                 final Label fallback = new Label();
                 mv.visitTryCatchBlock(tryStart, tryEnd, handler, THROWABLE_OWNER);
                 mv.visitLabel(tryStart);
-                SlotBridgeEmitter.emitMethodHandleConsult(mv, tailSlotKey, notHandle);
+                SlotBridgeEmitter.emitMethodHandleConsult(mv, classVersion, tailSlotKey, notHandle);
                 tailArgs.emit(mv);
                 mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, METHOD_HANDLE_OWNER, INVOKE_EXACT_METHOD, tailMhDesc, false);
                 mv.visitJumpInsn(Opcodes.GOTO, fallback);
@@ -232,13 +246,19 @@ final class EditSubtreeMethodWeavers {
 
     private static final class HeadGateOnlyAdapter extends MethodVisitor {
 
+        private final int classVersion;
         private final String headSlotKey;
         private final String headMhDesc;
         private final ArgEmitter headArgs;
 
         private HeadGateOnlyAdapter(
-                final MethodVisitor out, final String headSlotKey, final String headMhDesc, final ArgEmitter headArgs) {
+                final MethodVisitor out,
+                final int classVersion,
+                final String headSlotKey,
+                final String headMhDesc,
+                final ArgEmitter headArgs) {
             super(Opcodes.ASM9, out);
+            this.classVersion = classVersion;
             this.headSlotKey = headSlotKey;
             this.headMhDesc = headMhDesc;
             this.headArgs = headArgs;
@@ -254,7 +274,7 @@ final class EditSubtreeMethodWeavers {
             final Label fallback = new Label();
             mv.visitTryCatchBlock(tryStart, tryEnd, handler, THROWABLE_OWNER);
             mv.visitLabel(tryStart);
-            SlotBridgeEmitter.emitMethodHandleConsult(mv, headSlotKey, notHandle);
+            SlotBridgeEmitter.emitMethodHandleConsult(mv, classVersion, headSlotKey, notHandle);
             headArgs.emit(mv);
             mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, METHOD_HANDLE_OWNER, INVOKE_EXACT_METHOD, headMhDesc, false);
             mv.visitJumpInsn(Opcodes.IFEQ, fallback);
@@ -270,13 +290,15 @@ final class EditSubtreeMethodWeavers {
     }
 
     private static final class WarpSourceReinitAdapter extends MethodVisitor {
+        private final int classVersion;
         private final int srcLocal;
         private final int lenLocal;
         private final int formLocal;
         private final int reusedLocal;
 
-        private WarpSourceReinitAdapter(final MethodVisitor out, final int nextFreeLocal) {
+        private WarpSourceReinitAdapter(final MethodVisitor out, final int classVersion, final int nextFreeLocal) {
             super(Opcodes.ASM9, out);
+            this.classVersion = classVersion;
             this.srcLocal = nextFreeLocal;
             this.lenLocal = nextFreeLocal + 1;
             this.formLocal = nextFreeLocal + 2;
@@ -305,7 +327,8 @@ final class EditSubtreeMethodWeavers {
 
                 mv.visitTryCatchBlock(tryStart, tryEnd, handler, THROWABLE_OWNER);
                 mv.visitLabel(tryStart);
-                SlotBridgeEmitter.emitMethodHandleConsult(mv, EditSubtreeBridge.WARP_REINIT_POS_PROPERTY, notHandle);
+                SlotBridgeEmitter.emitMethodHandleConsult(
+                        mv, classVersion, EditSubtreeBridge.WARP_REINIT_POS_PROPERTY, notHandle);
                 mv.visitVarInsn(Opcodes.ALOAD, srcLocal);
                 mv.visitVarInsn(Opcodes.ALOAD, 1);
                 mv.visitVarInsn(Opcodes.ILOAD, lenLocal);
@@ -350,13 +373,16 @@ final class EditSubtreeMethodWeavers {
     }
 
     private static final class RotationScratchAdapter extends MethodVisitor {
+        private final int classVersion;
         private final int[] slots;
         private final int tmpLocal;
         private int nextSite;
         private boolean pendingIconst2;
 
-        private RotationScratchAdapter(final MethodVisitor out, final int[] slots, final int tmpLocal) {
+        private RotationScratchAdapter(
+                final MethodVisitor out, final int classVersion, final int[] slots, final int tmpLocal) {
             super(Opcodes.ASM9, out);
+            this.classVersion = classVersion;
             this.slots = slots;
             this.tmpLocal = tmpLocal;
         }
@@ -394,7 +420,8 @@ final class EditSubtreeMethodWeavers {
                 mv.visitVarInsn(Opcodes.ASTORE, tmpLocal);
                 mv.visitTryCatchBlock(tryStart, tryEnd, handler, THROWABLE_OWNER);
                 mv.visitLabel(tryStart);
-                SlotBridgeEmitter.emitMethodHandleConsult(mv, EditSubtreeBridge.ROT_SCRATCH_PROPERTY, notHandle);
+                SlotBridgeEmitter.emitMethodHandleConsult(
+                        mv, classVersion, EditSubtreeBridge.ROT_SCRATCH_PROPERTY, notHandle);
                 mv.visitIntInsn(Opcodes.BIPUSH, scratchSlot);
                 mv.visitMethodInsn(
                         Opcodes.INVOKEVIRTUAL, METHOD_HANDLE_OWNER, INVOKE_EXACT_METHOD, MH_ROT_SCRATCH_DESC, false);
@@ -503,6 +530,7 @@ final class EditSubtreeMethodWeavers {
     }
 
     private static final class ArtMeshSelectionCallSiteAdapter extends MethodVisitor {
+        private final int classVersion;
         private final int srcMeshSlot;
         private final int srcPackSlot;
         private final int srcSelectedSlot;
@@ -523,12 +551,14 @@ final class EditSubtreeMethodWeavers {
 
         private ArtMeshSelectionCallSiteAdapter(
                 final MethodVisitor out,
+                final int classVersion,
                 final int srcMeshSlot,
                 final int srcPackSlot,
                 final int srcSelectedSlot,
                 final int srcGluedSlot,
                 final int nextFreeLocal) {
             super(Opcodes.ASM9, out);
+            this.classVersion = classVersion;
             this.srcMeshSlot = srcMeshSlot;
             this.srcPackSlot = srcPackSlot;
             this.srcSelectedSlot = srcSelectedSlot;
@@ -548,11 +578,12 @@ final class EditSubtreeMethodWeavers {
         @Override
         public void visitCode() {
             super.visitCode();
-            emitConsultOptionalHandle(mv, EditOverlayBridge.EDIT_SELECTION_MESH_ELIDE_PROPERTY, meshElideMhLocal);
             emitConsultOptionalHandle(
-                    mv, EditOverlayBridge.EDIT_SELECTION_MESH_CREATE_ELIDE_PROPERTY, createElideMhLocal);
+                    mv, classVersion, EditOverlayBridge.EDIT_SELECTION_MESH_ELIDE_PROPERTY, meshElideMhLocal);
             emitConsultOptionalHandle(
-                    mv, EditOverlayBridge.EDIT_SELECTION_SET_VOLATILE_ELIDE_PROPERTY, setVolElideMhLocal);
+                    mv, classVersion, EditOverlayBridge.EDIT_SELECTION_MESH_CREATE_ELIDE_PROPERTY, createElideMhLocal);
+            emitConsultOptionalHandle(
+                    mv, classVersion, EditOverlayBridge.EDIT_SELECTION_SET_VOLATILE_ELIDE_PROPERTY, setVolElideMhLocal);
         }
 
         @Override
@@ -640,7 +671,7 @@ final class EditSubtreeMethodWeavers {
         }
 
         private static void emitConsultOptionalHandle(
-                final MethodVisitor mv, final String propertyKey, final int dstLocal) {
+                final MethodVisitor mv, final int classVersion, final String propertyKey, final int dstLocal) {
             mv.visitInsn(Opcodes.ACONST_NULL);
             mv.visitVarInsn(Opcodes.ASTORE, dstLocal);
             final Label initStart = new Label();
@@ -650,7 +681,7 @@ final class EditSubtreeMethodWeavers {
             final Label initDone = new Label();
             mv.visitTryCatchBlock(initStart, initEnd, initHandler, THROWABLE_OWNER);
             mv.visitLabel(initStart);
-            SlotBridgeEmitter.emitMethodHandleConsult(mv, propertyKey, initNotHandle);
+            SlotBridgeEmitter.emitMethodHandleConsult(mv, classVersion, propertyKey, initNotHandle);
             mv.visitVarInsn(Opcodes.ASTORE, dstLocal);
             mv.visitJumpInsn(Opcodes.GOTO, initDone);
             mv.visitLabel(initNotHandle);
@@ -703,10 +734,10 @@ final class EditSubtreeMethodWeavers {
         }
     }
 
-    private static void emitActiveGuard(final MethodVisitor mv, final Label skipLabel) {
+    private static void emitActiveGuard(final MethodVisitor mv, final int classVersion, final Label skipLabel) {
         final String atomicBooleanOwner = "java/util/concurrent/atomic/AtomicBoolean";
         final Label castOk = new Label();
-        SlotBridgeEmitter.emitGetSlot(mv, WarpDeformEditBridge.ACTIVE_PROPERTY);
+        SlotBridgeEmitter.emitGetSlot(mv, classVersion, WarpDeformEditBridge.ACTIVE_PROPERTY);
         mv.visitInsn(Opcodes.DUP);
         mv.visitTypeInsn(Opcodes.INSTANCEOF, atomicBooleanOwner);
         mv.visitJumpInsn(Opcodes.IFNE, castOk);
@@ -727,12 +758,17 @@ final class EditSubtreeMethodWeavers {
         private static final String INCREMENT_METHOD = "incrementAndGet";
         private static final String INCREMENT_DESC = "()J";
 
+        private final int classVersion;
         private final String epochSlotProperty;
         private final boolean artMeshKeyformOnly;
 
         EpochIncrementEntryAdapter(
-                final MethodVisitor delegate, final String epochSlotProperty, final boolean artMeshKeyformOnly) {
+                final MethodVisitor delegate,
+                final int classVersion,
+                final String epochSlotProperty,
+                final boolean artMeshKeyformOnly) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.epochSlotProperty = epochSlotProperty;
             this.artMeshKeyformOnly = artMeshKeyformOnly;
         }
@@ -754,8 +790,8 @@ final class EditSubtreeMethodWeavers {
                         WarpDeformEditTarget.ACFORM_INSTANCE_DESCRIPTOR);
                 mv.visitJumpInsn(Opcodes.IFNONNULL, done);
             }
-            emitActiveGuard(mv, done);
-            emitAtomicSlotIncrement(mv, epochSlotProperty);
+            emitActiveGuard(mv, classVersion, done);
+            emitAtomicSlotIncrement(mv, classVersion, epochSlotProperty);
             mv.visitLabel(done);
         }
     }
@@ -767,10 +803,11 @@ final class EditSubtreeMethodWeavers {
     /**
      * Emits an optional {@code AtomicLong.incrementAndGet()} call on a property-backed slot.
      */
-    private static void emitAtomicSlotIncrement(final MethodVisitor mv, final String slotProperty) {
+    private static void emitAtomicSlotIncrement(
+            final MethodVisitor mv, final int classVersion, final String slotProperty) {
         final Label popSkip = new Label();
         final Label next = new Label();
-        SlotBridgeEmitter.emitGetSlot(mv, slotProperty);
+        SlotBridgeEmitter.emitGetSlot(mv, classVersion, slotProperty);
         mv.visitInsn(Opcodes.DUP);
         mv.visitTypeInsn(Opcodes.INSTANCEOF, ATOMIC_LONG_OWNER);
         mv.visitJumpInsn(Opcodes.IFEQ, popSkip);
@@ -794,10 +831,12 @@ final class EditSubtreeMethodWeavers {
         private static final String THREAD_LOCAL_GET_DESC = "()Ljava/lang/Object;";
         private static final String DEFORMER_MUTATION_MH_DESC = "(Ljava/lang/Object;)V";
 
+        private final int classVersion;
         private final boolean onReturn;
 
-        AcFormMutationAdapter(final MethodVisitor delegate, final boolean onReturn) {
+        AcFormMutationAdapter(final MethodVisitor delegate, final int classVersion, final boolean onReturn) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.onReturn = onReturn;
         }
 
@@ -837,29 +876,30 @@ final class EditSubtreeMethodWeavers {
                     WarpDeformEditTarget.ACFORM_INSTANCE_DESCRIPTOR);
             mv.visitJumpInsn(Opcodes.IFNONNULL, runtimeInstance);
 
-            emitActiveGuard(mv, done);
+            emitActiveGuard(mv, classVersion, done);
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitTypeInsn(Opcodes.INSTANCEOF, WarpDeformEditTarget.CART_MESH_FORM_OWNER);
             mv.visitJumpInsn(Opcodes.IFEQ, keyformPartForm);
-            emitAtomicSlotIncrement(mv, EditSubtreeBridge.MESH_KEYFORM_EPOCH_PROPERTY);
+            emitAtomicSlotIncrement(mv, classVersion, EditSubtreeBridge.MESH_KEYFORM_EPOCH_PROPERTY);
             mv.visitJumpInsn(Opcodes.GOTO, done);
 
             mv.visitLabel(keyformPartForm);
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitTypeInsn(Opcodes.INSTANCEOF, WarpDeformEditTarget.PART_FORM_OWNER);
             mv.visitJumpInsn(Opcodes.IFEQ, keyformGlueForm);
-            emitAtomicSlotIncrement(mv, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY);
+            emitAtomicSlotIncrement(mv, classVersion, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY);
             mv.visitJumpInsn(Opcodes.GOTO, done);
 
             mv.visitLabel(keyformGlueForm);
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitTypeInsn(Opcodes.INSTANCEOF, WarpDeformEditTarget.GLUE_FORM_OWNER);
             mv.visitJumpInsn(Opcodes.IFEQ, deformerKeyform);
-            emitAtomicSlotIncrement(mv, EditSubtreeBridge.LOCAL_GLUE_EPOCH_PROPERTY);
+            emitAtomicSlotIncrement(mv, classVersion, EditSubtreeBridge.LOCAL_GLUE_EPOCH_PROPERTY);
             mv.visitJumpInsn(Opcodes.GOTO, done);
 
             mv.visitLabel(deformerKeyform);
-            SlotBridgeEmitter.emitMethodHandleConsult(mv, EditSubtreeBridge.DEFORMER_MUTATION_PROPERTY, popSkip);
+            SlotBridgeEmitter.emitMethodHandleConsult(
+                    mv, classVersion, EditSubtreeBridge.DEFORMER_MUTATION_PROPERTY, popSkip);
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL,
@@ -875,32 +915,32 @@ final class EditSubtreeMethodWeavers {
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitTypeInsn(Opcodes.INSTANCEOF, WarpDeformEditTarget.CART_MESH_FORM_OWNER);
             mv.visitJumpInsn(Opcodes.IFEQ, runtimePartForm);
-            emitActiveGuard(mv, done);
-            emitNotFastMeshTransformGuard(mv, done);
-            emitAtomicSlotIncrement(mv, EditSubtreeBridge.LOCAL_MESH_EPOCH_PROPERTY);
+            emitActiveGuard(mv, classVersion, done);
+            emitNotFastMeshTransformGuard(mv, classVersion, done);
+            emitAtomicSlotIncrement(mv, classVersion, EditSubtreeBridge.LOCAL_MESH_EPOCH_PROPERTY);
             mv.visitJumpInsn(Opcodes.GOTO, done);
 
             mv.visitLabel(runtimePartForm);
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitTypeInsn(Opcodes.INSTANCEOF, WarpDeformEditTarget.PART_FORM_OWNER);
             mv.visitJumpInsn(Opcodes.IFEQ, runtimeGlueForm);
-            emitActiveGuard(mv, done);
-            emitAtomicSlotIncrement(mv, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY);
+            emitActiveGuard(mv, classVersion, done);
+            emitAtomicSlotIncrement(mv, classVersion, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY);
             mv.visitJumpInsn(Opcodes.GOTO, done);
 
             mv.visitLabel(runtimeGlueForm);
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitTypeInsn(Opcodes.INSTANCEOF, WarpDeformEditTarget.GLUE_FORM_OWNER);
             mv.visitJumpInsn(Opcodes.IFEQ, runtimeDeformerForm);
-            emitActiveGuard(mv, done);
-            emitNotFastMeshTransformGuard(mv, done);
-            emitAtomicSlotIncrement(mv, EditSubtreeBridge.LOCAL_GLUE_EPOCH_PROPERTY);
+            emitActiveGuard(mv, classVersion, done);
+            emitNotFastMeshTransformGuard(mv, classVersion, done);
+            emitAtomicSlotIncrement(mv, classVersion, EditSubtreeBridge.LOCAL_GLUE_EPOCH_PROPERTY);
             mv.visitJumpInsn(Opcodes.GOTO, done);
 
             mv.visitLabel(runtimeDeformerForm);
-            emitActiveGuard(mv, done);
-            emitNotFastMeshTransformGuard(mv, done);
-            emitAtomicSlotIncrement(mv, EditSubtreeBridge.LOCAL_DEFORMER_EPOCH_PROPERTY);
+            emitActiveGuard(mv, classVersion, done);
+            emitNotFastMeshTransformGuard(mv, classVersion, done);
+            emitAtomicSlotIncrement(mv, classVersion, EditSubtreeBridge.LOCAL_DEFORMER_EPOCH_PROPERTY);
             mv.visitJumpInsn(Opcodes.GOTO, done);
 
             mv.visitLabel(popSkip);
@@ -908,10 +948,11 @@ final class EditSubtreeMethodWeavers {
             mv.visitLabel(done);
         }
 
-        static void emitNotFastMeshTransformGuard(final MethodVisitor mv, final Label skipLabel) {
+        static void emitNotFastMeshTransformGuard(
+                final MethodVisitor mv, final int classVersion, final Label skipLabel) {
             final Label popProceed = new Label();
             final Label proceed = new Label();
-            SlotBridgeEmitter.emitGetSlot(mv, EditSubtreeBridge.FAST_MESH_TRANSFORM_THREAD_PROPERTY);
+            SlotBridgeEmitter.emitGetSlot(mv, classVersion, EditSubtreeBridge.FAST_MESH_TRANSFORM_THREAD_PROPERTY);
             mv.visitInsn(Opcodes.DUP);
             mv.visitTypeInsn(Opcodes.INSTANCEOF, THREAD_LOCAL_OWNER);
             mv.visitJumpInsn(Opcodes.IFEQ, popProceed);
@@ -932,6 +973,7 @@ final class EditSubtreeMethodWeavers {
      */
     static final class LocalMeshEpochEntryAdapter extends MethodVisitor {
 
+        private final int classVersion;
         private final boolean guardFastMeshTransform;
         private final boolean alsoMeshKeyformEpoch;
         private final boolean alsoDirectMeshEpoch;
@@ -939,19 +981,22 @@ final class EditSubtreeMethodWeavers {
 
         LocalMeshEpochEntryAdapter(
                 final MethodVisitor delegate,
+                final int classVersion,
                 final boolean guardFastMeshTransform,
                 final boolean alsoMeshKeyformEpoch,
                 final boolean alsoDirectMeshEpoch) {
-            this(delegate, guardFastMeshTransform, alsoMeshKeyformEpoch, alsoDirectMeshEpoch, false);
+            this(delegate, classVersion, guardFastMeshTransform, alsoMeshKeyformEpoch, alsoDirectMeshEpoch, false);
         }
 
         LocalMeshEpochEntryAdapter(
                 final MethodVisitor delegate,
+                final int classVersion,
                 final boolean guardFastMeshTransform,
                 final boolean alsoMeshKeyformEpoch,
                 final boolean alsoDirectMeshEpoch,
                 final boolean alsoTopologyEpoch) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.guardFastMeshTransform = guardFastMeshTransform;
             this.alsoMeshKeyformEpoch = alsoMeshKeyformEpoch;
             this.alsoDirectMeshEpoch = alsoDirectMeshEpoch;
@@ -962,19 +1007,19 @@ final class EditSubtreeMethodWeavers {
         public void visitCode() {
             super.visitCode();
             final Label done = new Label();
-            emitActiveGuard(mv, done);
+            emitActiveGuard(mv, classVersion, done);
             if (guardFastMeshTransform) {
-                AcFormMutationAdapter.emitNotFastMeshTransformGuard(mv, done);
+                AcFormMutationAdapter.emitNotFastMeshTransformGuard(mv, classVersion, done);
             }
-            emitAtomicSlotIncrement(mv, EditSubtreeBridge.LOCAL_MESH_EPOCH_PROPERTY);
+            emitAtomicSlotIncrement(mv, classVersion, EditSubtreeBridge.LOCAL_MESH_EPOCH_PROPERTY);
             if (alsoMeshKeyformEpoch) {
-                emitAtomicSlotIncrement(mv, EditSubtreeBridge.MESH_KEYFORM_EPOCH_PROPERTY);
+                emitAtomicSlotIncrement(mv, classVersion, EditSubtreeBridge.MESH_KEYFORM_EPOCH_PROPERTY);
             }
             if (alsoDirectMeshEpoch) {
-                emitAtomicSlotIncrement(mv, EditSubtreeBridge.DIRECT_LOCAL_MESH_EPOCH_PROPERTY);
+                emitAtomicSlotIncrement(mv, classVersion, EditSubtreeBridge.DIRECT_LOCAL_MESH_EPOCH_PROPERTY);
             }
             if (alsoTopologyEpoch) {
-                emitAtomicSlotIncrement(mv, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY);
+                emitAtomicSlotIncrement(mv, classVersion, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY);
             }
             mv.visitLabel(done);
         }
@@ -989,16 +1034,22 @@ final class EditSubtreeMethodWeavers {
      */
     static final class LocalDeformerEpochEntryAdapter extends MethodVisitor {
 
+        private final int classVersion;
         private final boolean guardFastMeshTransform;
         private final boolean alsoGlueEpoch;
 
-        LocalDeformerEpochEntryAdapter(final MethodVisitor delegate, final boolean guardFastMeshTransform) {
-            this(delegate, guardFastMeshTransform, false);
+        LocalDeformerEpochEntryAdapter(
+                final MethodVisitor delegate, final int classVersion, final boolean guardFastMeshTransform) {
+            this(delegate, classVersion, guardFastMeshTransform, false);
         }
 
         LocalDeformerEpochEntryAdapter(
-                final MethodVisitor delegate, final boolean guardFastMeshTransform, final boolean alsoGlueEpoch) {
+                final MethodVisitor delegate,
+                final int classVersion,
+                final boolean guardFastMeshTransform,
+                final boolean alsoGlueEpoch) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.guardFastMeshTransform = guardFastMeshTransform;
             this.alsoGlueEpoch = alsoGlueEpoch;
         }
@@ -1007,13 +1058,13 @@ final class EditSubtreeMethodWeavers {
         public void visitCode() {
             super.visitCode();
             final Label done = new Label();
-            emitActiveGuard(mv, done);
+            emitActiveGuard(mv, classVersion, done);
             if (guardFastMeshTransform) {
-                AcFormMutationAdapter.emitNotFastMeshTransformGuard(mv, done);
+                AcFormMutationAdapter.emitNotFastMeshTransformGuard(mv, classVersion, done);
             }
-            emitAtomicSlotIncrement(mv, EditSubtreeBridge.LOCAL_DEFORMER_EPOCH_PROPERTY);
+            emitAtomicSlotIncrement(mv, classVersion, EditSubtreeBridge.LOCAL_DEFORMER_EPOCH_PROPERTY);
             if (alsoGlueEpoch) {
-                emitAtomicSlotIncrement(mv, EditSubtreeBridge.LOCAL_GLUE_EPOCH_PROPERTY);
+                emitAtomicSlotIncrement(mv, classVersion, EditSubtreeBridge.LOCAL_GLUE_EPOCH_PROPERTY);
             }
             mv.visitLabel(done);
         }
@@ -1029,12 +1080,17 @@ final class EditSubtreeMethodWeavers {
      */
     static final class LocalGlueEpochEntryAdapter extends MethodVisitor {
 
+        private final int classVersion;
         private final boolean guardFastMeshTransform;
         private final boolean alsoTopologyEpoch;
 
         LocalGlueEpochEntryAdapter(
-                final MethodVisitor delegate, final boolean guardFastMeshTransform, final boolean alsoTopologyEpoch) {
+                final MethodVisitor delegate,
+                final int classVersion,
+                final boolean guardFastMeshTransform,
+                final boolean alsoTopologyEpoch) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.guardFastMeshTransform = guardFastMeshTransform;
             this.alsoTopologyEpoch = alsoTopologyEpoch;
         }
@@ -1043,13 +1099,13 @@ final class EditSubtreeMethodWeavers {
         public void visitCode() {
             super.visitCode();
             final Label done = new Label();
-            emitActiveGuard(mv, done);
+            emitActiveGuard(mv, classVersion, done);
             if (guardFastMeshTransform) {
-                AcFormMutationAdapter.emitNotFastMeshTransformGuard(mv, done);
+                AcFormMutationAdapter.emitNotFastMeshTransformGuard(mv, classVersion, done);
             }
-            emitAtomicSlotIncrement(mv, EditSubtreeBridge.LOCAL_GLUE_EPOCH_PROPERTY);
+            emitAtomicSlotIncrement(mv, classVersion, EditSubtreeBridge.LOCAL_GLUE_EPOCH_PROPERTY);
             if (alsoTopologyEpoch) {
-                emitAtomicSlotIncrement(mv, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY);
+                emitAtomicSlotIncrement(mv, classVersion, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY);
             }
             mv.visitLabel(done);
         }
@@ -1062,14 +1118,17 @@ final class EditSubtreeMethodWeavers {
 
         private static final String DEFORMER_MUTATION_MH_DESC = "(Ljava/lang/Object;)V";
 
+        private final int classVersion;
         private final boolean alsoTopologyEpoch;
 
-        DeformerSourceMutationAdapter(final MethodVisitor delegate) {
-            this(delegate, false);
+        DeformerSourceMutationAdapter(final MethodVisitor delegate, final int classVersion) {
+            this(delegate, classVersion, false);
         }
 
-        DeformerSourceMutationAdapter(final MethodVisitor delegate, final boolean alsoTopologyEpoch) {
+        DeformerSourceMutationAdapter(
+                final MethodVisitor delegate, final int classVersion, final boolean alsoTopologyEpoch) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.alsoTopologyEpoch = alsoTopologyEpoch;
         }
 
@@ -1078,11 +1137,12 @@ final class EditSubtreeMethodWeavers {
             super.visitCode();
             final Label done = new Label();
             final Label popSkip = new Label();
-            emitActiveGuard(mv, done);
+            emitActiveGuard(mv, classVersion, done);
             if (alsoTopologyEpoch) {
-                emitAtomicSlotIncrement(mv, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY);
+                emitAtomicSlotIncrement(mv, classVersion, EditSubtreeBridge.TOPOLOGY_MUTATION_EPOCH_PROPERTY);
             }
-            SlotBridgeEmitter.emitMethodHandleConsult(mv, EditSubtreeBridge.DEFORMER_MUTATION_PROPERTY, popSkip);
+            SlotBridgeEmitter.emitMethodHandleConsult(
+                    mv, classVersion, EditSubtreeBridge.DEFORMER_MUTATION_PROPERTY, popSkip);
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL, METHOD_HANDLE_OWNER, INVOKE_EXACT_METHOD, DEFORMER_MUTATION_MH_DESC, false);
@@ -1100,8 +1160,11 @@ final class EditSubtreeMethodWeavers {
 
         private static final String MH_DESC = "(Ljava/lang/Object;)Ljava/util/List;";
 
-        KeyIndicesInRangeAdapter(final MethodVisitor delegate) {
+        private final int classVersion;
+
+        KeyIndicesInRangeAdapter(final MethodVisitor delegate, final int classVersion) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
         }
 
         @Override
@@ -1109,9 +1172,9 @@ final class EditSubtreeMethodWeavers {
             super.visitCode();
             final Label original = new Label();
             final Label popOriginal = new Label();
-            emitActiveGuard(mv, original);
+            emitActiveGuard(mv, classVersion, original);
             SlotBridgeEmitter.emitMethodHandleConsult(
-                    mv, EditSubtreeBridge.KEYFORM_INDICES_IN_RANGE_PROPERTY, popOriginal);
+                    mv, classVersion, EditSubtreeBridge.KEYFORM_INDICES_IN_RANGE_PROPERTY, popOriginal);
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, METHOD_HANDLE_OWNER, INVOKE_EXACT_METHOD, MH_DESC, false);
             mv.visitInsn(Opcodes.DUP);
@@ -1132,10 +1195,12 @@ final class EditSubtreeMethodWeavers {
         private static final String ORDINAL_METHOD = "ordinal";
         private static final String ORDINAL_DESC = "()I";
 
+        private final int classVersion;
         private final boolean hasSearchType;
 
-        FindKeyformAdapter(final MethodVisitor delegate, final boolean hasSearchType) {
+        FindKeyformAdapter(final MethodVisitor delegate, final int classVersion, final boolean hasSearchType) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.hasSearchType = hasSearchType;
         }
 
@@ -1144,14 +1209,15 @@ final class EditSubtreeMethodWeavers {
             super.visitCode();
             final Label original = new Label();
             final Label popOriginal = new Label();
-            emitActiveGuard(mv, original);
+            emitActiveGuard(mv, classVersion, original);
             mv.visitVarInsn(Opcodes.ALOAD, 1);
             mv.visitJumpInsn(Opcodes.IFNULL, original);
             if (hasSearchType) {
                 mv.visitVarInsn(Opcodes.ALOAD, 2);
                 mv.visitJumpInsn(Opcodes.IFNULL, original);
             }
-            SlotBridgeEmitter.emitMethodHandleConsult(mv, EditSubtreeBridge.KEYFORM_FIND_PROPERTY, popOriginal);
+            SlotBridgeEmitter.emitMethodHandleConsult(
+                    mv, classVersion, EditSubtreeBridge.KEYFORM_FIND_PROPERTY, popOriginal);
             mv.visitVarInsn(Opcodes.ALOAD, 0);
             mv.visitVarInsn(Opcodes.ALOAD, 1);
             if (hasSearchType) {
@@ -1167,7 +1233,7 @@ final class EditSubtreeMethodWeavers {
             }
             mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, METHOD_HANDLE_OWNER, INVOKE_EXACT_METHOD, MH_DESC, false);
             mv.visitInsn(Opcodes.DUP);
-            SlotBridgeEmitter.emitGetSlot(mv, EditSubtreeBridge.KEYFORM_UNHANDLED_PROPERTY);
+            SlotBridgeEmitter.emitGetSlot(mv, classVersion, EditSubtreeBridge.KEYFORM_UNHANDLED_PROPERTY);
             mv.visitJumpInsn(Opcodes.IF_ACMPEQ, popOriginal);
             mv.visitTypeInsn(Opcodes.CHECKCAST, WarpDeformEditTarget.KEYFORM_ON_GRID_OWNER);
             mv.visitInsn(Opcodes.ARETURN);
