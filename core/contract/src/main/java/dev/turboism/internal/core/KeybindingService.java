@@ -108,13 +108,26 @@ public interface KeybindingService {
     String exportProfileJson();
 
     /**
+     * Parses, validates, and compares {@code json} against the current keybinding state without
+     * modifying any active bindings or persisted files.
+     *
+     * @param json the serialized JSON keybinding profile
+     * @return a side-effect-free preview of pending binding changes and predicted conflicts
+     * @throws ProfileValidationException if {@code json} is null, blank, oversized, malformed,
+     *     uses an unsupported version, contains invalid keystrokes or entries, or collides with a
+     *     built-in row id
+     */
+    ProfileImportPreview previewImportProfileJson(String json);
+
+    /**
      * Replaces the current keybinding customizations with the bindings described by {@code json}.
      * The payload is validated completely before any active binding is modified; malformed,
      * oversized, or unsupported profiles are rejected without side effects.
      *
      * @param json the serialized JSON keybinding profile
-     * @throws IllegalArgumentException if {@code json} is null, blank, oversized, malformed,
-     *     uses an unsupported version, or contains invalid keystrokes or entries
+     * @throws ProfileValidationException if {@code json} is null, blank, oversized, malformed,
+     *     uses an unsupported version, contains invalid keystrokes or entries, or collides with a
+     *     built-in row id
      */
     void importProfileJson(String json);
 
@@ -126,6 +139,165 @@ public interface KeybindingService {
      * @return the suspend interception
      */
     Registration suspendInterception();
+
+    /** Structured error classification for keybinding profile validation failures. */
+    enum ProfileValidationError {
+        /** The profile payload was null or blank. */
+        BLANK_CONTENT,
+        /** The profile payload exceeded {@link #MAX_PROFILE_BYTES}. */
+        TOO_LARGE,
+        /** The profile payload was not valid JSON or not a JSON object. */
+        INVALID_JSON,
+        /** The profile payload declared a missing or unsupported schema version. */
+        UNSUPPORTED_VERSION,
+        /** One or more binding keys, strokes, or custom native entries were invalid. */
+        INVALID_ENTRY,
+        /** A custom native row id collided with a built-in native catalog row id. */
+        BUILTIN_ROW_ID_CONFLICT
+    }
+
+    /**
+     * Exception thrown when a keybinding profile payload fails validation. Extends
+     * {@link IllegalArgumentException} for compatibility with callers expecting argument errors.
+     */
+    final class ProfileValidationException extends IllegalArgumentException {
+
+        private static final long serialVersionUID = 1L;
+        private final ProfileValidationError errorCode;
+
+        /**
+         * Creates a validation exception with the given structured error code and message.
+         *
+         * @param errorCode structured classification of the validation failure
+         * @param message diagnostic description of the failure
+         */
+        public ProfileValidationException(final ProfileValidationError errorCode, final String message) {
+            super(message);
+            this.errorCode = Objects.requireNonNull(errorCode, "errorCode");
+        }
+
+        /**
+         * Creates a validation exception with the given structured error code, message, and cause.
+         *
+         * @param errorCode structured classification of the validation failure
+         * @param message diagnostic description of the failure
+         * @param cause underlying parse or validation cause
+         */
+        public ProfileValidationException(
+                final ProfileValidationError errorCode, final String message, final Throwable cause) {
+            super(message, cause);
+            this.errorCode = Objects.requireNonNull(errorCode, "errorCode");
+        }
+
+        /**
+         * Returns the structured validation error classification.
+         *
+         * @return the error code
+         */
+        public ProfileValidationError errorCode() {
+            return errorCode;
+        }
+    }
+
+    /** Direction of a single keybinding profile change in an import preview. */
+    enum ChangeKind {
+        /** A new override or custom native row will be added. */
+        ADDED,
+        /** An existing override or custom native row will be updated. */
+        MODIFIED,
+        /** An existing override will be cleared back to default, or a custom native row removed. */
+        REMOVED
+    }
+
+    /**
+     * One binding or custom-row change predicted by {@link #previewImportProfileJson(String)}.
+     *
+     * @param scope {@link Scope#PLUGIN} or {@link Scope#NATIVE}
+     * @param id stable identifier of the affected row or binding entry
+     * @param label human-readable label for display in preview dialogs
+     * @param kind whether the entry is added, modified, or removed/cleared
+     * @param currentValue display representation of the current value, empty when default/absent
+     * @param incomingValue display representation of the incoming value, empty when default/removed
+     */
+    record BindingChange(
+            Scope scope, String id, String label, ChangeKind kind, String currentValue, String incomingValue) {
+
+        /**
+         * Creates a new {@code BindingChange} instance.
+         *
+         * @param scope the target scope
+         * @param id the row or entry identifier
+         * @param label the display label
+         * @param kind the change kind
+         * @param currentValue the current value representation
+         * @param incomingValue the incoming value representation
+         */
+        public BindingChange {
+            Objects.requireNonNull(scope, "scope");
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(kind, "kind");
+            label = label == null ? "" : label;
+            currentValue = currentValue == null ? "" : currentValue;
+            incomingValue = incomingValue == null ? "" : incomingValue;
+        }
+    }
+
+    /**
+     * Side-effect-free diff summary produced by {@link #previewImportProfileJson(String)}.
+     *
+     * @param pluginChanges pending changes to plugin action binding overrides
+     * @param nativeChanges pending changes to built-in native shortcut overrides
+     * @param customNativeChanges pending additions, edits, or removals of custom native forwarding rows
+     * @param predictedConflicts number of shadowed/conflicting rows predicted after applying the profile
+     */
+    record ProfileImportPreview(
+            List<BindingChange> pluginChanges,
+            List<BindingChange> nativeChanges,
+            List<BindingChange> customNativeChanges,
+            int predictedConflicts) {
+
+        /**
+         * Creates a new {@code ProfileImportPreview} instance.
+         *
+         * @param pluginChanges pending plugin binding changes
+         * @param nativeChanges pending built-in native binding changes
+         * @param customNativeChanges pending custom native row changes
+         * @param predictedConflicts predicted count of conflicted rows after import
+         */
+        public ProfileImportPreview {
+            pluginChanges = pluginChanges == null ? List.of() : List.copyOf(pluginChanges);
+            nativeChanges = nativeChanges == null ? List.of() : List.copyOf(nativeChanges);
+            customNativeChanges = customNativeChanges == null ? List.of() : List.copyOf(customNativeChanges);
+            predictedConflicts = Math.max(0, predictedConflicts);
+        }
+
+        /**
+         * Returns an empty preview representing no pending changes and zero conflicts.
+         *
+         * @return an empty preview
+         */
+        public static ProfileImportPreview empty() {
+            return new ProfileImportPreview(List.of(), List.of(), List.of(), 0);
+        }
+
+        /**
+         * Returns the total number of predicted binding and custom-row changes.
+         *
+         * @return total change count
+         */
+        public int totalChanges() {
+            return pluginChanges.size() + nativeChanges.size() + customNativeChanges.size();
+        }
+
+        /**
+         * Returns {@code true} if applying the profile would change at least one binding or custom row.
+         *
+         * @return {@code true} when there is at least one change
+         */
+        public boolean hasChanges() {
+            return totalChanges() > 0;
+        }
+    }
 
     /** The target family a keybinding row addresses. */
     enum Scope {
@@ -290,6 +462,11 @@ public interface KeybindingService {
             @Override
             public String exportProfileJson() {
                 return "";
+            }
+
+            @Override
+            public ProfileImportPreview previewImportProfileJson(final String json) {
+                return ProfileImportPreview.empty();
             }
 
             @Override

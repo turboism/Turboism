@@ -106,11 +106,18 @@ final class ActionFeedback extends JPanel {
 
     /** Displays a success status and hides progress and recovery controls. */
     void showSuccess(final String text) {
+        showSuccess(text, null, null);
+    }
+
+    /** Displays a success status with an optional contextual action button. */
+    void showSuccess(final String text, final String actionLabel, final Runnable onAction) {
         tone = Tone.SUCCESS;
         statusLabel.setText(nonEmpty(text));
         progressBar.setVisible(false);
         progressBar.setIndeterminate(false);
-        clearActions();
+        setCancelAction(null);
+        setRetryAction(null);
+        setAction(actionLabel, onAction);
         applyThemeColors();
     }
 
