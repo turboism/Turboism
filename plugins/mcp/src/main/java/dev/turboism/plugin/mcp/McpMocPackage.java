@@ -389,6 +389,7 @@ final class McpMocPackage {
     }
 
     private static byte[] json(Map<String, Object> value) {
+        // McpDigests.canonical preserves Map<String, Object> shape for map inputs.
         @SuppressWarnings("unchecked")
         var sorted = (Map<String, Object>) McpDigests.canonical(value);
         return Json.stringify(sorted).getBytes(StandardCharsets.UTF_8);

@@ -34,9 +34,13 @@ if str(SCRIPTS_ROOT) not in sys.path:
 
 from sdk_api_compat_java import (
     CompatibilityViolation,
+    RetirementManifest,
+    RetirementManifestError,
     check_java_compatibility,
     format_violations,
+    load_retirement_manifest,
     parse_java_surface,
+    validate_retirement_manifest,
 )
 from sdk_api_compat_python import (
     check_python_compatibility,
@@ -45,10 +49,11 @@ from sdk_api_compat_python import (
     serialize_python_surface,
 )
 from sdk_api_since import STABLE_RANK, TAG, rank_of, version_key
-from turboism_dev.versions import framework_version
+from turboism_dev.versions import FRAMEWORK_VERSION_RE, framework_version
 
 
 JAVA_SURFACE_REL = "sdk/api-contracts/current.txt"
+JAVA_RETIREMENTS_REL = "sdk/api-contracts/retirements.json"
 PYTHON_SURFACE_REL = "sdk/api-contracts/python-current.json"
 PYTHON_RUNTIME_REL = "scripts/python_sdk_template/_runtime.py"
 BASE_REF_ENV = "TURBOISM_SDK_API_BASE_REF"
@@ -127,19 +132,33 @@ def _git_has_file(repo_root: Path, ref: str, rel_path: str) -> bool:
     return result.returncode == 0
 
 
+def _git_framework_version(repo_root: Path, ref: str) -> str | None:
+    content = _git_show(repo_root, ref, "gradle/common-java.gradle.kts")
+    if not content:
+        return None
+    match = FRAMEWORK_VERSION_RE.search(content)
+    return match.group(1) if match else None
+
+
+def _tag_semver(tag: str) -> str | None:
+    match = TAG.match(tag)
+    return match.group(1) if match else None
+
+
 def _resolve_java_baselines(
     repo_root: Path,
     java_snapshot: Path | None,
     base_ref: str | None,
     use_git: bool,
-) -> list[tuple[str, str]]:
-    baselines: list[tuple[str, str]] = []
+    current_version: str | None = None,
+) -> list[tuple[str, str, str | None]]:
+    baselines: list[tuple[str, str, str | None]] = []
     seen_texts: set[str] = set()
 
-    def _add(label: str, text: str | None) -> None:
+    def _add(label: str, text: str | None, version: str | None) -> None:
         if text and text not in seen_texts:
             seen_texts.add(text)
-            baselines.append((label, text))
+            baselines.append((label, text, version))
 
     if use_git:
         latest_stable, latest_prerelease, ordered_desc = _release_tag_inventory(repo_root)
@@ -158,15 +177,21 @@ def _resolve_java_baselines(
             _add(
                 f"release tag {tag} ({JAVA_SURFACE_REL})",
                 _git_show(repo_root, tag, JAVA_SURFACE_REL),
+                _tag_semver(tag),
             )
         if base_ref:
             _add(
                 f"base ref {base_ref} ({JAVA_SURFACE_REL})",
                 _git_show(repo_root, base_ref, JAVA_SURFACE_REL),
+                _git_framework_version(repo_root, base_ref),
             )
 
     if java_snapshot is not None and java_snapshot.is_file():
-        _add(f"snapshot {java_snapshot.name}", java_snapshot.read_text(encoding="utf-8"))
+        _add(
+            f"snapshot {java_snapshot.name}",
+            java_snapshot.read_text(encoding="utf-8"),
+            current_version,
+        )
 
     return baselines
 
@@ -295,19 +320,72 @@ def cmd_check(args: argparse.Namespace) -> int:
     checked_baselines: list[str] = []
 
     if args.java_current is not None:
+        retirements = RetirementManifest()
+        manifest_path: Path | None = args.retirements_manifest
+        if manifest_path is None:
+            default_manifest = repo_root / JAVA_RETIREMENTS_REL
+            if default_manifest.is_file():
+                manifest_path = default_manifest
+        if manifest_path is not None:
+            try:
+                retirements = load_retirement_manifest(manifest_path)
+            except RetirementManifestError as exc:
+                all_failures.append(
+                    (
+                        f"Java SDK retirement manifest ({manifest_path.name})",
+                        [
+                            CompatibilityViolation(
+                                surface="java",
+                                code="JAVA_RETIREMENT_MANIFEST_INVALID",
+                                symbol=str(manifest_path),
+                                message=str(exc),
+                                remediation=(
+                                    f"Fix the schema or entries in {JAVA_RETIREMENTS_REL} "
+                                    "(valid schema_version, unique symbols, remove_in_major > 0)."
+                                ),
+                            )
+                        ],
+                    )
+                )
+
         current_java = parse_java_surface(args.java_current.read_text(encoding="utf-8"))
-        java_baselines = _resolve_java_baselines(repo_root, args.java_snapshot, base_ref, use_git)
+        java_baselines = _resolve_java_baselines(
+            repo_root,
+            args.java_snapshot,
+            base_ref,
+            use_git,
+            current_version=current_version,
+        )
         if not java_baselines:
             print(
                 "SDK API compatibility check failed: no Java SDK API baseline could be resolved.",
                 file=sys.stderr,
             )
             return 1
-        for label, raw_text in java_baselines:
+
+        parsed_java_baselines = [
+            (label, parse_java_surface(raw_text), baseline_version)
+            for label, raw_text, baseline_version in java_baselines
+        ]
+        manifest_violations = validate_retirement_manifest(
+            retirements,
+            [(surface, version) for _lbl, surface, version in parsed_java_baselines],
+            current_version=current_version,
+        )
+        if manifest_violations:
+            all_failures.append(("Java SDK retirement manifest", manifest_violations))
+
+        plugins_dir = repo_root / "plugins"
+        resolved_plugins_dir = plugins_dir if plugins_dir.is_dir() else None
+        for label, baseline_java, baseline_version in parsed_java_baselines:
             checked_baselines.append(f"java:{label}")
-            baseline_java = parse_java_surface(raw_text)
             violations = check_java_compatibility(
-                baseline_java, current_java, current_version=current_version
+                baseline_java,
+                current_java,
+                current_version=current_version,
+                baseline_version=baseline_version,
+                retirements=retirements,
+                plugins_dir=resolved_plugins_dir,
             )
             if violations:
                 all_failures.append((f"Java SDK vs {label}", violations))
@@ -408,6 +486,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="Committed Python snapshot (sdk/api-contracts/python-current.json)",
     )
     check.add_argument("--repo-root", type=Path, default=REPO_ROOT, help="Git repository root")
+    check.add_argument(
+        "--retirements-manifest",
+        type=Path,
+        default=None,
+        help="Optional Java SDK retirement manifest (defaults to <repo-root>/sdk/api-contracts/retirements.json)",
+    )
     check.add_argument("--base-ref", default="", help="Optional git base ref (e.g. PR base SHA)")
     check.add_argument(
         "--no-git",

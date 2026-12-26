@@ -148,6 +148,20 @@ public final class ExtendedInterpolationSetupTransformer implements ClassFileTra
             final int[] woven = {0};
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                final int version,
+                                final int access,
+                                final String name,
+                                final String signature,
+                                final String superName,
+                                final String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, name, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 final int access,
@@ -161,7 +175,7 @@ public final class ExtendedInterpolationSetupTransformer implements ClassFileTra
                                     || !ExtendedInterpolationSetupTarget.SETUP_DESCRIPTOR.equals(descriptor)) {
                                 return delegate;
                             }
-                            return new SetupMethodWeaver(delegate, woven);
+                            return new SetupMethodWeaver(delegate, classVersion, woven);
                         }
                     },
                     ClassReader.EXPAND_FRAMES);
@@ -183,14 +197,16 @@ public final class ExtendedInterpolationSetupTransformer implements ClassFileTra
 
     private final class SetupMethodWeaver extends MethodVisitor {
 
+        private final int classVersion;
         private final int[] woven;
         private final List<TryCatchBlock> originalHandlers = new ArrayList<>();
         private final Label bodyStart = new Label();
         private final Label bodyEnd = new Label();
         private final Label exceptionalExit = new Label();
 
-        private SetupMethodWeaver(final MethodVisitor delegate, final int[] woven) {
+        private SetupMethodWeaver(final MethodVisitor delegate, final int classVersion, final int[] woven) {
             super(Opcodes.ASM9, delegate);
+            this.classVersion = classVersion;
             this.woven = woven;
         }
 
@@ -202,14 +218,14 @@ public final class ExtendedInterpolationSetupTransformer implements ClassFileTra
         @Override
         public void visitCode() {
             super.visitCode();
-            emitScopeEnter(mv, scopeTokenSlot);
+            emitScopeEnter(mv, classVersion, scopeTokenSlot);
             mv.visitLabel(bodyStart);
         }
 
         @Override
         public void visitInsn(final int opcode) {
             if (opcode == Opcodes.RETURN) {
-                emitScopeExit(mv, scopeTokenSlot);
+                emitScopeExit(mv, classVersion, scopeTokenSlot);
             }
             super.visitInsn(opcode);
         }
@@ -228,7 +244,7 @@ public final class ExtendedInterpolationSetupTransformer implements ClassFileTra
                 for (int i = 0; i < 4; i++) {
                     mv.visitInsn(Opcodes.POP);
                 }
-                emitConsult(mv, extensionSlot);
+                emitConsult(mv, classVersion, extensionSlot);
                 woven[0]++;
                 return;
             }
@@ -240,7 +256,7 @@ public final class ExtendedInterpolationSetupTransformer implements ClassFileTra
             mv.visitLabel(bodyEnd);
             mv.visitLabel(exceptionalExit);
             mv.visitVarInsn(Opcodes.ASTORE, exceptionSlot);
-            emitScopeExit(mv, scopeTokenSlot);
+            emitScopeExit(mv, classVersion, scopeTokenSlot);
             mv.visitVarInsn(Opcodes.ALOAD, exceptionSlot);
             mv.visitInsn(Opcodes.ATHROW);
             for (final TryCatchBlock handler : originalHandlers) {
@@ -257,14 +273,15 @@ public final class ExtendedInterpolationSetupTransformer implements ClassFileTra
      * Emits the exception-isolated scope entry consult, initializing {@code tokenSlot} to
      * {@code null} first so stack map verification sees a defined reference along every path.
      */
-    private static void emitScopeEnter(final MethodVisitor out, final int tokenSlot) {
+    private static void emitScopeEnter(final MethodVisitor out, final int classVersion, final int tokenSlot) {
         final Label tryStart = new Label(), tryEnd = new Label(), handler = new Label();
         final Label notFunction = new Label(), done = new Label();
         out.visitInsn(Opcodes.ACONST_NULL);
         out.visitVarInsn(Opcodes.ASTORE, tokenSlot);
         out.visitTryCatchBlock(tryStart, tryEnd, handler, THROWABLE_OWNER);
         out.visitLabel(tryStart);
-        SlotBridgeEmitter.emitFunctionConsult(out, ExtendedInterpolationSetupBridge.SCOPE_ENTER_PROPERTY, notFunction);
+        SlotBridgeEmitter.emitFunctionConsult(
+                out, classVersion, ExtendedInterpolationSetupBridge.SCOPE_ENTER_PROPERTY, notFunction);
         out.visitVarInsn(Opcodes.ALOAD, 0);
         SlotBridgeEmitter.emitApply(out);
         out.visitVarInsn(Opcodes.ASTORE, tokenSlot);
@@ -282,14 +299,15 @@ public final class ExtendedInterpolationSetupTransformer implements ClassFileTra
      * Emits the exception-isolated scope exit consult, short-circuiting when no scope token was
      * acquired on entry.
      */
-    private static void emitScopeExit(final MethodVisitor out, final int tokenSlot) {
+    private static void emitScopeExit(final MethodVisitor out, final int classVersion, final int tokenSlot) {
         final Label tryStart = new Label(), tryEnd = new Label(), handler = new Label();
         final Label notFunction = new Label(), done = new Label();
         out.visitVarInsn(Opcodes.ALOAD, tokenSlot);
         out.visitJumpInsn(Opcodes.IFNULL, done);
         out.visitTryCatchBlock(tryStart, tryEnd, handler, THROWABLE_OWNER);
         out.visitLabel(tryStart);
-        SlotBridgeEmitter.emitFunctionConsult(out, ExtendedInterpolationSetupBridge.SCOPE_EXIT_PROPERTY, notFunction);
+        SlotBridgeEmitter.emitFunctionConsult(
+                out, classVersion, ExtendedInterpolationSetupBridge.SCOPE_EXIT_PROPERTY, notFunction);
         out.visitVarInsn(Opcodes.ALOAD, tokenSlot);
         SlotBridgeEmitter.emitApply(out);
         out.visitInsn(Opcodes.POP);
@@ -308,13 +326,14 @@ public final class ExtendedInterpolationSetupTransformer implements ClassFileTra
      * {@code slot}, the property slot is checked, and either the forced call is skipped or the
      * exact reviewed arguments are pushed again.
      */
-    private static void emitConsult(final MethodVisitor out, final int slot) {
+    private static void emitConsult(final MethodVisitor out, final int classVersion, final int slot) {
         final Label tryStart = new Label(), tryEnd = new Label(), handler = new Label();
         final Label nativeCall = new Label(), notFunction = new Label(), done = new Label();
         out.visitVarInsn(Opcodes.ASTORE, slot);
         out.visitTryCatchBlock(tryStart, tryEnd, handler, THROWABLE_OWNER);
         out.visitLabel(tryStart);
-        SlotBridgeEmitter.emitFunctionConsult(out, ExtendedInterpolationSetupBridge.CONSULT_PROPERTY, notFunction);
+        SlotBridgeEmitter.emitFunctionConsult(
+                out, classVersion, ExtendedInterpolationSetupBridge.CONSULT_PROPERTY, notFunction);
         out.visitVarInsn(Opcodes.ALOAD, slot);
         SlotBridgeEmitter.emitApply(out);
         out.visitFieldInsn(Opcodes.GETSTATIC, "java/lang/Boolean", "TRUE", "Ljava/lang/Boolean;");

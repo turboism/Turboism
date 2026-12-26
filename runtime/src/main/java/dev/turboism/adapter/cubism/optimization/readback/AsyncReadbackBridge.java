@@ -2,6 +2,9 @@ package dev.turboism.adapter.cubism.optimization.readback;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
+import dev.turboism.core.reflect.HostSlotRegistry;
+import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.EventQueue;
 import java.awt.GraphicsEnvironment;
@@ -601,8 +604,8 @@ public final class AsyncReadbackBridge {
         resetCounters();
         active.set(true);
         OptimizationRuntimeSignals.setAsyncReadbackActive(true);
-        System.getProperties()
-                .put(STATS_PROPERTY, (java.util.function.Supplier<Map<String, Long>>) AsyncReadbackBridge::snapshot);
+        HostSlotRegistry.put(
+                STATS_PROPERTY, (java.util.function.Supplier<Map<String, Long>>) AsyncReadbackBridge::snapshot);
     }
 
     /** Disarms the pipelined path and forgets the GL buffer names. */
@@ -610,7 +613,7 @@ public final class AsyncReadbackBridge {
         active.set(false);
         OptimizationRuntimeSignals.setAsyncReadbackActive(false);
         resetCounters();
-        System.getProperties().remove(STATS_PROPERTY);
+        HostSlotRegistry.remove(STATS_PROPERTY);
         states.clear();
     }
 
@@ -665,12 +668,9 @@ public final class AsyncReadbackBridge {
 
     /** Reflective GL entry points, resolved once per GL class and cached weakly via {@link ClassValue}. */
     private static final class GlCalls {
-        private static final ClassValue<Methods> CACHE = new ClassValue<>() {
-            @Override
-            protected Methods computeValue(final Class<?> type) {
-                return resolveMethods(type);
-            }
-        };
+        private static final ReflectCaches.PerClassCache<Methods> CACHE = ReflectCaches.perClass(type -> {
+            return resolveMethods(type);
+        });
 
         private record Methods(
                 Method bindBuffer,
@@ -691,20 +691,38 @@ public final class AsyncReadbackBridge {
 
         private static Methods resolveMethods(final Class<?> type) {
             try {
-                final Method bindBuffer = type.getMethod("glBindBuffer", int.class, int.class);
-                final Method readPixelsIntoClient = type.getMethod(
-                        "glReadPixels", int.class, int.class, int.class, int.class, int.class, int.class, Buffer.class);
-                final Method readPixelsIntoBuffer = type.getMethod(
-                        "glReadPixels", int.class, int.class, int.class, int.class, int.class, int.class, long.class);
-                final Method mapBuffer = type.getMethod("glMapBuffer", int.class, int.class);
-                final Method unmapBuffer = type.getMethod("glUnmapBuffer", int.class);
-                final Method genBuffers = type.getMethod("glGenBuffers", int.class, int[].class, int.class);
-                final Method bufferData =
-                        type.getMethod("glBufferData", int.class, long.class, Buffer.class, int.class);
-                final Method deleteBuffers = type.getMethod("glDeleteBuffers", int.class, int[].class, int.class);
+                final Method bindBuffer = ReflectAccess.publicMethod(type, "glBindBuffer", int.class, int.class);
+                final Method readPixelsIntoClient = ReflectAccess.publicMethod(
+                        type,
+                        "glReadPixels",
+                        int.class,
+                        int.class,
+                        int.class,
+                        int.class,
+                        int.class,
+                        int.class,
+                        Buffer.class);
+                final Method readPixelsIntoBuffer = ReflectAccess.publicMethod(
+                        type,
+                        "glReadPixels",
+                        int.class,
+                        int.class,
+                        int.class,
+                        int.class,
+                        int.class,
+                        int.class,
+                        long.class);
+                final Method mapBuffer = ReflectAccess.publicMethod(type, "glMapBuffer", int.class, int.class);
+                final Method unmapBuffer = ReflectAccess.publicMethod(type, "glUnmapBuffer", int.class);
+                final Method genBuffers =
+                        ReflectAccess.publicMethod(type, "glGenBuffers", int.class, int[].class, int.class);
+                final Method bufferData = ReflectAccess.publicMethod(
+                        type, "glBufferData", int.class, long.class, Buffer.class, int.class);
+                final Method deleteBuffers =
+                        ReflectAccess.publicMethod(type, "glDeleteBuffers", int.class, int[].class, int.class);
                 Method getIntegerv;
                 try {
-                    getIntegerv = type.getMethod("glGetIntegerv", int.class, int[].class, int.class);
+                    getIntegerv = ReflectAccess.publicMethod(type, "glGetIntegerv", int.class, int[].class, int.class);
                 } catch (final NoSuchMethodException absent) {
                     getIntegerv = null;
                 }

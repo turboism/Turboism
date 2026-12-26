@@ -1,6 +1,8 @@
 package dev.turboism.plugin.mcp;
 
 import dev.turboism.sdk.cubism.model.TexturePixels;
+import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -9,17 +11,43 @@ import java.util.Map;
  * Bounded offscreen clipping-mask alpha buffer and model-space mask coverage evaluator
  * for {@link McpMeshRasterizer}.
  *
- * <p>Strictly bounded by {@link McpMeshRasterizer#MAX_DIMENSION} and an LRU cache cap so
- * shared masks (such as eye sclera clipping iris, highlight, and shadow meshes) are rasterized
- * once per frame without unbounded memory allocation.</p>
+ * <p>Each cached mask group stores only the cropped pixel bounding box intersecting the canvas
+ * (or the zero-byte {@link MaskLayer#EMPTY} singleton when offscreen/empty), bounded by a total
+ * byte budget and a safety entry cap so complex models with many interleaved clipping masks avoid
+ * cache thrashing without unbounded memory allocation.</p>
  */
 final class McpClippingMaskBuffer {
 
-    private static final int MAX_CACHED_MASKS = 8;
+    static final long MAX_CACHE_BYTES = 8L * 1024L * 1024L;
+    static final int MAX_CACHED_MASKS = 128;
     private static final double MIN_AREA_EPSILON = 1.0e-7;
     private static final double CHANNEL_SCALE = 255.0;
     private static final int ALPHA_SHIFT = 24;
     private static final int CHANNEL_MASK = 0xFF;
+
+    /**
+     * Cropped offscreen alpha layer covering only the union screen-space bounding box of a mask
+     * group intersected with the target canvas.
+     */
+    record MaskLayer(int minX, int minY, int width, int height, byte[] alpha) {
+
+        static final MaskLayer EMPTY = new MaskLayer(0, 0, 0, 0, new byte[0]);
+
+        int sampleAlpha(final int px, final int py) {
+            final int lx = px - minX;
+            final int ly = py - minY;
+            if (lx < 0 || ly < 0 || lx >= width || ly >= height) {
+                return 0;
+            }
+            return alpha[ly * width + lx] & CHANNEL_MASK;
+        }
+
+        int byteSize() {
+            return alpha.length;
+        }
+    }
+
+    private record ProjectedMaskMesh(McpMeshRasterizer.RenderMesh mesh, double[] sx, double[] sy) {}
 
     /**
      * Absolute rejection tolerance in model units, mirroring
@@ -50,7 +78,12 @@ final class McpClippingMaskBuffer {
     private final double minModelX;
     private final double minModelY;
     private final Map<String, McpMeshRasterizer.RenderMesh> meshesById;
-    private final LinkedHashMap<List<String>, byte[]> cache;
+    private final long maxCacheBytes;
+    private final int maxCachedMasks;
+    private final LinkedHashMap<List<String>, MaskLayer> cache;
+    private long cachedBytes;
+    private long cacheHitCount;
+    private long cacheMissCount;
 
     McpClippingMaskBuffer(
             final int width,
@@ -61,6 +94,30 @@ final class McpClippingMaskBuffer {
             final double minModelX,
             final double minModelY,
             final Map<String, McpMeshRasterizer.RenderMesh> meshesById) {
+        this(
+                width,
+                height,
+                scale,
+                offsetX,
+                offsetY,
+                minModelX,
+                minModelY,
+                meshesById,
+                MAX_CACHE_BYTES,
+                MAX_CACHED_MASKS);
+    }
+
+    McpClippingMaskBuffer(
+            final int width,
+            final int height,
+            final double scale,
+            final double offsetX,
+            final double offsetY,
+            final double minModelX,
+            final double minModelY,
+            final Map<String, McpMeshRasterizer.RenderMesh> meshesById,
+            final long maxCacheBytes,
+            final int maxCachedMasks) {
         this.width = width;
         this.height = height;
         this.scale = scale;
@@ -69,55 +126,156 @@ final class McpClippingMaskBuffer {
         this.minModelX = minModelX;
         this.minModelY = minModelY;
         this.meshesById = meshesById;
-        this.cache = new LinkedHashMap<>(MAX_CACHED_MASKS + 1, 0.75F, true) {
-            @Override
-            protected boolean removeEldestEntry(final Map.Entry<List<String>, byte[]> eldest) {
-                return size() > MAX_CACHED_MASKS;
-            }
-        };
+        this.maxCacheBytes = Math.max(0L, maxCacheBytes);
+        this.maxCachedMasks = Math.max(1, maxCachedMasks);
+        this.cache = new LinkedHashMap<>(16, 0.75F, true);
     }
 
     /**
-     * Returns an offscreen alpha buffer ({@code 0..255} per pixel) representing the Porter-Duff
-     * union of all referenced mask ArtMeshes, or {@code null} when {@code maskIds} is empty.
+     * Returns a cropped offscreen alpha layer ({@code 0..255} per pixel) representing the
+     * Porter-Duff union of all referenced mask ArtMeshes, or {@code null} when {@code maskIds} is
+     * empty.
      */
-    byte[] resolveMaskAlpha(final List<String> maskIds) {
+    MaskLayer resolveMaskAlpha(final List<String> maskIds) {
         if (maskIds == null || maskIds.isEmpty()) {
             return null;
         }
-        final byte[] cached = cache.get(maskIds);
+        final MaskLayer cached = cache.get(maskIds);
         if (cached != null) {
+            cacheHitCount++;
             return cached;
         }
-        final byte[] alphaBuf = new byte[width * height];
+        cacheMissCount++;
+        final List<String> key = List.copyOf(maskIds);
+        if (width <= 0 || height <= 0) {
+            putInCache(key, MaskLayer.EMPTY);
+            return MaskLayer.EMPTY;
+        }
+
+        int unionMinX = width;
+        int unionMinY = height;
+        int unionMaxX = -1;
+        int unionMaxY = -1;
+        final List<ProjectedMaskMesh> projected = new ArrayList<>(maskIds.size());
+
         for (String maskId : maskIds) {
             final McpMeshRasterizer.RenderMesh maskMesh = meshesById.get(maskId);
             if (maskMesh == null) {
                 continue;
             }
-            rasterizeMaskMesh(alphaBuf, maskMesh);
+            final float[] pos = maskMesh.positions();
+            final int[] indices = maskMesh.indices();
+            final int vertexCount = pos.length / 2;
+            if (vertexCount < 3 || indices.length < 3) {
+                continue;
+            }
+            final double[] sx = new double[vertexCount];
+            final double[] sy = new double[vertexCount];
+            for (int v = 0; v < vertexCount; v++) {
+                sx[v] = offsetX + (pos[v * 2] - minModelX) * scale;
+                sy[v] = offsetY + (pos[v * 2 + 1] - minModelY) * scale;
+            }
+            boolean meshIntersectsCanvas = false;
+            for (int t = 0; t + 2 < indices.length; t += 3) {
+                final int i0 = indices[t];
+                final int i1 = indices[t + 1];
+                final int i2 = indices[t + 2];
+                if (i0 < 0 || i1 < 0 || i2 < 0 || i0 >= vertexCount || i1 >= vertexCount || i2 >= vertexCount) {
+                    continue;
+                }
+                final double x0 = sx[i0];
+                final double y0 = sy[i0];
+                final double x1 = sx[i1];
+                final double y1 = sy[i1];
+                final double x2 = sx[i2];
+                final double y2 = sy[i2];
+                final double minX = Math.min(x0, Math.min(x1, x2));
+                final double maxX = Math.max(x0, Math.max(x1, x2));
+                final double minY = Math.min(y0, Math.min(y1, y2));
+                final double maxY = Math.max(y0, Math.max(y1, y2));
+                if (!Double.isFinite(minX)
+                        || !Double.isFinite(maxX)
+                        || !Double.isFinite(minY)
+                        || !Double.isFinite(maxY)) {
+                    continue;
+                }
+                final double area = edgeFunction(x0, y0, x1, y1, x2, y2);
+                if (!Double.isFinite(area) || Math.abs(area) < MIN_AREA_EPSILON) {
+                    continue;
+                }
+                final int triMinPx = Math.max(0, (int) Math.floor(minX));
+                final int triMaxPx = Math.min(width - 1, (int) Math.ceil(maxX));
+                final int triMinPy = Math.max(0, (int) Math.floor(minY));
+                final int triMaxPy = Math.min(height - 1, (int) Math.ceil(maxY));
+                if (triMinPx > triMaxPx || triMinPy > triMaxPy) {
+                    continue;
+                }
+                unionMinX = Math.min(unionMinX, triMinPx);
+                unionMinY = Math.min(unionMinY, triMinPy);
+                unionMaxX = Math.max(unionMaxX, triMaxPx);
+                unionMaxY = Math.max(unionMaxY, triMaxPy);
+                meshIntersectsCanvas = true;
+            }
+            if (meshIntersectsCanvas) {
+                projected.add(new ProjectedMaskMesh(maskMesh, sx, sy));
+            }
         }
-        cache.put(List.copyOf(maskIds), alphaBuf);
-        return alphaBuf;
+
+        if (unionMinX > unionMaxX || unionMinY > unionMaxY) {
+            putInCache(key, MaskLayer.EMPTY);
+            return MaskLayer.EMPTY;
+        }
+
+        final int maskW = unionMaxX - unionMinX + 1;
+        final int maskH = unionMaxY - unionMinY + 1;
+        final MaskLayer layer = new MaskLayer(unionMinX, unionMinY, maskW, maskH, new byte[maskW * maskH]);
+        final double[] texCoord = new double[2];
+        for (ProjectedMaskMesh item : projected) {
+            rasterizeMaskMesh(layer, item, texCoord);
+        }
+        putInCache(key, layer);
+        return layer;
     }
 
-    private void rasterizeMaskMesh(final byte[] alphaBuf, final McpMeshRasterizer.RenderMesh maskMesh) {
-        final float[] pos = maskMesh.positions();
+    private void putInCache(final List<String> key, final MaskLayer layer) {
+        final MaskLayer previous = cache.put(key, layer);
+        if (previous != null) {
+            cachedBytes -= previous.byteSize();
+        }
+        cachedBytes += layer.byteSize();
+        final Iterator<Map.Entry<List<String>, MaskLayer>> it = cache.entrySet().iterator();
+        while (cache.size() > 1 && (cachedBytes > maxCacheBytes || cache.size() > maxCachedMasks) && it.hasNext()) {
+            final Map.Entry<List<String>, MaskLayer> eldest = it.next();
+            cachedBytes -= eldest.getValue().byteSize();
+            it.remove();
+        }
+    }
+
+    int cachedMaskCount() {
+        return cache.size();
+    }
+
+    long cachedBytes() {
+        return cachedBytes;
+    }
+
+    long cacheHitCount() {
+        return cacheHitCount;
+    }
+
+    long cacheMissCount() {
+        return cacheMissCount;
+    }
+
+    private void rasterizeMaskMesh(final MaskLayer layer, final ProjectedMaskMesh projected, final double[] texCoord) {
+        final McpMeshRasterizer.RenderMesh maskMesh = projected.mesh();
+        final double[] sx = projected.sx();
+        final double[] sy = projected.sy();
         final float[] uvs = maskMesh.uvs();
         final int[] indices = maskMesh.indices();
-        final int vertexCount = pos.length / 2;
+        final int vertexCount = sx.length;
         final int uvCount = uvs.length / 2;
-        if (vertexCount < 3 || indices.length < 3) {
-            return;
-        }
-        final double[] sx = new double[vertexCount];
-        final double[] sy = new double[vertexCount];
-        for (int v = 0; v < vertexCount; v++) {
-            sx[v] = offsetX + (pos[v * 2] - minModelX) * scale;
-            sy[v] = offsetY + (pos[v * 2 + 1] - minModelY) * scale;
-        }
         final TexturePixels pixels = maskMesh.pixels();
-        final double[] texCoord = new double[2];
         for (int t = 0; t + 2 < indices.length; t += 3) {
             final int i0 = indices[t];
             final int i1 = indices[t + 1];
@@ -127,7 +285,7 @@ final class McpClippingMaskBuffer {
             }
             final boolean hasUvs = pixels != null && i0 < uvCount && i1 < uvCount && i2 < uvCount;
             rasterizeMaskTriangle(
-                    alphaBuf,
+                    layer,
                     sx[i0],
                     sy[i0],
                     hasUvs ? uvs[i0 * 2] : 0.0,
@@ -146,7 +304,7 @@ final class McpClippingMaskBuffer {
     }
 
     private void rasterizeMaskTriangle(
-            final byte[] alphaBuf,
+            final MaskLayer layer,
             final double x0,
             final double y0,
             final double u0,
@@ -165,15 +323,24 @@ final class McpClippingMaskBuffer {
         if (!Double.isFinite(area) || Math.abs(area) < MIN_AREA_EPSILON) {
             return;
         }
-        final int minPx = clampInt((int) Math.floor(Math.min(x0, Math.min(x1, x2))), 0, width - 1);
-        final int maxPx = clampInt((int) Math.ceil(Math.max(x0, Math.max(x1, x2))), 0, width - 1);
-        final int minPy = clampInt((int) Math.floor(Math.min(y0, Math.min(y1, y2))), 0, height - 1);
-        final int maxPy = clampInt((int) Math.ceil(Math.max(y0, Math.max(y1, y2))), 0, height - 1);
+        final int maskMinX = layer.minX();
+        final int maskMinY = layer.minY();
+        final int maskW = layer.width();
+        final int maskMaxX = maskMinX + maskW - 1;
+        final int maskMaxY = maskMinY + layer.height() - 1;
+        final int minPx = Math.max(maskMinX, (int) Math.floor(Math.min(x0, Math.min(x1, x2))));
+        final int maxPx = Math.min(maskMaxX, (int) Math.ceil(Math.max(x0, Math.max(x1, x2))));
+        final int minPy = Math.max(maskMinY, (int) Math.floor(Math.min(y0, Math.min(y1, y2))));
+        final int maxPy = Math.min(maskMaxY, (int) Math.ceil(Math.max(y0, Math.max(y1, y2))));
+        if (minPx > maxPx || minPy > maxPy) {
+            return;
+        }
+        final byte[] alphaBuf = layer.alpha();
         final double invArea = 1.0 / area;
 
         for (int py = minPy; py <= maxPy; py++) {
             final double sampleY = py + 0.5;
-            final int rowOffset = py * width;
+            final int rowOffset = (py - maskMinY) * maskW;
             for (int px = minPx; px <= maxPx; px++) {
                 final double sampleX = px + 0.5;
                 final double w0 = edgeFunction(x1, y1, x2, y2, sampleX, sampleY) * invArea;
@@ -201,7 +368,7 @@ final class McpClippingMaskBuffer {
                 if (srcA <= 0.0) {
                     continue;
                 }
-                final int idx = rowOffset + px;
+                final int idx = rowOffset + (px - maskMinX);
                 final double dstA = (alphaBuf[idx] & CHANNEL_MASK) / CHANNEL_SCALE;
                 final double outA = srcA + dstA * (1.0 - srcA);
                 alphaBuf[idx] = (byte) clampInt((int) Math.round(outA * CHANNEL_SCALE), 0, 255);

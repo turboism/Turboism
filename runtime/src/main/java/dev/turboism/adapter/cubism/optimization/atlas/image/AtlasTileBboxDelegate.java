@@ -5,6 +5,7 @@ import dev.turboism.adapter.cubism.optimization.atlas.DirectArgbTileBlitter;
 import dev.turboism.adapter.cubism.optimization.atlas.DirectEdgeFillOp;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -53,6 +54,9 @@ import org.objectweb.asm.Opcodes;
  * splitting the alpha mask, while still releasing pooled scratch buffers in host order.</p>
  */
 public final class AtlasTileBboxDelegate {
+
+    private static final String CONTRACT_ID = "atlas-tile-bbox";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     private static final int TYPE_BYTE_GRAY = BufferedImage.TYPE_BYTE_GRAY;
     private static final long PARALLEL_TRANSFORM_PIXELS = 65_536L;

@@ -105,7 +105,7 @@ final class RuntimePluginServiceDirectory implements PluginServiceDirectory {
      * than a singleton.
      */
     static boolean installed(final Object service, final Object unavailableSentinel) {
-        final Object resolved = CubismEditorApiAvailabilityInterceptor.unwrap(service);
+        final Object resolved = SdkBoundaryProxy.unwrap(service);
         return resolved != null
                 && (unavailableSentinel == null || resolved.getClass() != unavailableSentinel.getClass());
     }

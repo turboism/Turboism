@@ -40,7 +40,15 @@ import weakref
 from collections.abc import Callable, Generator, Iterator
 from dataclasses import fields, is_dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Generic, TypeVar
+from typing import TYPE_CHECKING, Any, ClassVar, Generic, TypeVar
+
+if TYPE_CHECKING:
+    from typing import TypeGuard
+
+try:
+    import fcntl as _fcntl
+except ImportError:  # pragma: no cover - Windows
+    _fcntl = None  # type: ignore[assignment]
 
 _T = TypeVar("_T")
 
@@ -129,6 +137,7 @@ _SUBPROCESS_AUDIT_EVENTS = frozenset(
         "os.exec",
         "os.fork",
         "os.forkpty",
+        "os.startfile",
     }
 )
 _NETWORK_AUDIT_EVENTS = frozenset(
@@ -157,6 +166,24 @@ _FS_MUTATION_EVENT_SPEC: dict[str, tuple[tuple[int, ...], tuple[int, ...]]] = {
     "shutil.copyfile": ((0, 1), ()),
     "shutil.move": ((0, 1), ()),
 }
+# Maps each filesystem mutation audit event to ((path_arg_idx, paired_dir_fd_arg_idx | None), ...).
+_FS_MUTATION_PATH_DIR_FD_PAIRS: dict[str, tuple[tuple[int, int | None], ...]] = {
+    "os.remove": ((0, 1),),
+    "os.rmdir": ((0, 1),),
+    "os.rename": ((0, 2), (1, 3)),
+    "os.mkdir": ((0, 2),),
+    "os.chmod": ((0, 2),),
+    "os.chown": ((0, 3),),
+    "os.symlink": ((0, None), (1, 2)),
+    "os.link": ((0, 2), (1, 3)),
+    "os.truncate": ((0, None),),
+    "shutil.rmtree": ((0, 1),),
+    "shutil.copyfile": ((0, None), (1, None)),
+    "shutil.move": ((0, None), (1, None)),
+}
+_DARWIN_F_GETPATH = 50
+_DARWIN_MAXPATHLEN = 1024
+_LINUX_DELETED_FD_SUFFIX = " (deleted)"
 _FS_MUTATION_AUDIT_EVENTS = frozenset(_FS_MUTATION_EVENT_SPEC.keys())
 # Path argument indices that are actually mutated (written/deleted/created) by each event.
 # Used for read-only protected root enforcement so reading from a protected root (e.g. shutil.copyfile src)
@@ -244,6 +271,7 @@ def _apply_linux_landlock(
     worker_perms: frozenset[str] = frozenset(),
     *,
     allowed_tcp_connect_ports: tuple[int, ...] = (),
+    read_only_roots: tuple[Path, ...] = (),
     libc: Any = None,
     open_fn: Callable[[str, int], int] = os.open,
     close_fn: Callable[[int], None] = os.close,
@@ -303,8 +331,12 @@ def _apply_linux_landlock(
         raise OSError(err, f"landlock_create_ruleset failed (rc={ruleset_fd})")
 
     open_flags = getattr(os, "O_PATH", 0x200000) | getattr(os, "O_CLOEXEC", 0)
+    added_rules: set[tuple[str, int]] = set()
 
     def _add_path_rule(path_str: str, desired_access: int) -> None:
+        rule_key = (path_str, desired_access)
+        if rule_key in added_rules:
+            return
         parent_fd = open_fn(path_str, open_flags)
         try:
             is_dir = isdir_fn(path_str)
@@ -325,6 +357,7 @@ def _apply_linux_landlock(
             if rc != 0:
                 err = ctypes.get_errno() or errno.EINVAL
                 raise OSError(err, f"landlock_add_rule failed for {path_str} (rc={rc})")
+            added_rules.add(rule_key)
         finally:
             close_fn(parent_fd)
 
@@ -349,6 +382,7 @@ def _apply_linux_landlock(
             | _LANDLOCK_ACCESS_FS_READ_FILE
             | _LANDLOCK_ACCESS_FS_READ_DIR
         )
+        # Landlock path rules are recursive and additive; bwrap and the audit hook enforce subtree exclusions.
         _add_path_rule("/", read_access)
         if _PERM_FILE_WRITE in worker_perms:
             _add_path_rule("/", handled_fs)
@@ -357,6 +391,8 @@ def _apply_linux_landlock(
             for root in allowed_write_roots:
                 root_str = str(root)
                 if root_str in seen or not exists_fn(root_str):
+                    continue
+                if read_only_roots and _is_within_roots(root, read_only_roots):
                     continue
                 seen.add(root_str)
                 _add_path_rule(root_str, handled_fs)
@@ -437,6 +473,7 @@ def _install_runtime_sandbox(
                     canonical_write_roots,
                     worker_perms,
                     allowed_tcp_connect_ports=allowed_tcp_connect_ports,
+                    read_only_roots=canonical_read_only_roots,
                 )
                 active_backend = "linux-landlock"
                 if _PERM_NETWORK_FETCH not in worker_perms and abi < 4:
@@ -485,6 +522,7 @@ def _install_runtime_sandbox(
     subprocess_events = _SUBPROCESS_AUDIT_EVENTS
     network_events = _NETWORK_AUDIT_EVENTS
     fs_mutation_spec = dict(_FS_MUTATION_EVENT_SPEC)
+    fs_mutation_path_dir_fd_pairs = dict(_FS_MUTATION_PATH_DIR_FD_PAIRS)
     fs_mutation_events = frozenset(fs_mutation_spec.keys())
     fs_mutation_target_indices = dict(_FS_MUTATION_TARGET_INDICES)
     write_open_flags = int(_WRITE_OPEN_FLAGS)
@@ -495,28 +533,173 @@ def _install_runtime_sandbox(
     is_within_roots = _is_within_roots
     path_cls = Path
     realpath_fn = os.path.realpath
+    abspath_fn = os.path.abspath
+    readlink_fn = os.readlink
     fspath_fn = os.fspath
     fsdecode_fn = os.fsdecode
     isabs_fn = os.path.isabs
     join_fn = os.path.join
-    pathlike_types = (str, os.PathLike)
+    raw_os_open = os.open
+    platform_str = sys.platform
+    fcntl_fn = _fcntl.fcntl if _fcntl is not None else None
+    f_getpath_cmd = getattr(_fcntl, "F_GETPATH", _DARWIN_F_GETPATH) if _fcntl is not None else None
+    darwin_maxpathlen = _DARWIN_MAXPATHLEN
+    deleted_fd_suffix = _LINUX_DELETED_FD_SUFFIX
+    pathlike_cls = os.PathLike
     symlink_src_types = (str, bytes, os.PathLike)
     permission_error_cls = PermissionError
+
+    def _sealed_resolve_fd_path(fd: int) -> Path | None:
+        if not is_raw_int_fd(fd) or fd < 0:
+            return None
+        if platform_str.startswith("linux"):
+            try:
+                raw_target = readlink_fn(f"/proc/self/fd/{fd}")
+            except OSError:
+                return None
+            if not raw_target or not isabs_fn(raw_target) or raw_target.endswith(deleted_fd_suffix):
+                return None
+            try:
+                return path_cls(realpath_fn(raw_target))
+            except (TypeError, ValueError, OSError):
+                return None
+        if platform_str == "darwin" and fcntl_fn is not None and f_getpath_cmd is not None:
+            try:
+                buf = fcntl_fn(fd, f_getpath_cmd, b"\x00" * darwin_maxpathlen)
+            except OSError:
+                return None
+            raw_bytes = buf.split(b"\x00", 1)[0]
+            if not raw_bytes:
+                return None
+            try:
+                raw_target = fsdecode_fn(raw_bytes)
+            except (TypeError, ValueError, UnicodeDecodeError):
+                return None
+            if not isabs_fn(raw_target):
+                return None
+            try:
+                return path_cls(realpath_fn(raw_target))
+            except (TypeError, ValueError, OSError):
+                return None
+        return None
 
     def _sealed_resolve_audit_path(raw: Any) -> Path | None:
         if is_raw_int_fd(raw):
             return None
+        if isinstance(raw, pathlike_cls):
+            try:
+                raw = fspath_fn(raw)
+            except (TypeError, ValueError, OSError):
+                return None
         if isinstance(raw, bytes):
             try:
                 raw = fsdecode_fn(raw)
             except (TypeError, ValueError, UnicodeDecodeError):
                 return None
-        if isinstance(raw, pathlike_types):
+        if isinstance(raw, str):
             try:
-                return path_cls(realpath_fn(fspath_fn(raw)))
+                return path_cls(realpath_fn(raw))
             except (TypeError, ValueError, OSError):
                 return None
         return None
+
+    def _sealed_resolve_path_with_dir_fd(raw: Any, dir_fd: Any) -> Path | None:
+        if is_raw_int_fd(raw):
+            return _sealed_resolve_fd_path(raw)
+        if isinstance(raw, pathlike_cls):
+            try:
+                raw = fspath_fn(raw)
+            except (TypeError, ValueError, OSError):
+                return None
+        if isinstance(raw, bytes):
+            try:
+                raw = fsdecode_fn(raw)
+            except (TypeError, ValueError, UnicodeDecodeError):
+                return None
+        if not isinstance(raw, str):
+            return None
+        has_dir_fd = dir_fd is not None and (not is_raw_int_fd(dir_fd) or dir_fd != -1)
+        if has_dir_fd and not isabs_fn(raw):
+            if not is_raw_int_fd(dir_fd) or dir_fd < 0:
+                return None
+            base_dir = _sealed_resolve_fd_path(dir_fd)
+            if base_dir is None:
+                return None
+            try:
+                return path_cls(realpath_fn(join_fn(str(base_dir), raw)))
+            except (TypeError, ValueError, OSError):
+                return None
+        try:
+            return path_cls(realpath_fn(raw))
+        except (TypeError, ValueError, OSError):
+            return None
+
+    def _is_non_absolute_open_path(raw: Any) -> bool:
+        if is_raw_int_fd(raw):
+            return False
+        candidate = raw
+        if isinstance(candidate, pathlike_cls):
+            try:
+                candidate = fspath_fn(candidate)
+            except (TypeError, ValueError, OSError):
+                return True
+        if isinstance(candidate, bytes):
+            try:
+                candidate = fsdecode_fn(candidate)
+            except (TypeError, ValueError, UnicodeDecodeError):
+                return True
+        if isinstance(candidate, str):
+            return not isabs_fn(candidate)
+        return True
+
+    def _guarded_os_open(
+        path: Any, flags: int, mode: int = 0o777, *, dir_fd: int | None = None
+    ) -> int:
+        if dir_fd is not None:
+            resolved = _sealed_resolve_path_with_dir_fd(path, dir_fd)
+            if resolved is None:
+                raise permission_error_cls(
+                    f"Turboism sandbox blocked os.open({path!r}) with unverifiable dir_fd={dir_fd!r}: "
+                    "cannot verify workspace, cross-worker, and read-only root boundaries"
+                )
+            if (
+                canonical_workers_root is not None
+                and is_within_roots(resolved, (canonical_workers_root,))
+                and not is_within_roots(resolved, canonical_write_roots)
+            ):
+                raise permission_error_cls(
+                    f"Turboism sandbox blocked cross-worker os.open via dir_fd ({resolved}): "
+                    "sibling worker directories and SharedMemoryArena files are isolated"
+                )
+            try:
+                is_write = bool(int(flags) & write_open_flags)
+            except (TypeError, ValueError):
+                is_write = True
+            if (
+                is_write
+                and canonical_read_only_roots
+                and is_within_roots(resolved, canonical_read_only_roots)
+            ):
+                raise permission_error_cls(
+                    f"Turboism sandbox blocked filesystem write via dir_fd to read-only protected path ({resolved}): "
+                    "plugin install, vendor, and SDK directories are immutable"
+                )
+            if (
+                is_write
+                and not allow_file_write
+                and not is_within_roots(resolved, canonical_write_roots)
+            ):
+                raise permission_error_cls(
+                    f"Turboism sandbox blocked filesystem write via dir_fd outside workspace ({resolved}): "
+                    f"missing declared permission '{perm_file_write}'"
+                )
+            return raw_os_open(str(resolved), flags, mode)
+        norm_path = path
+        if isinstance(norm_path, pathlike_cls):
+            norm_path = fspath_fn(norm_path)
+        if isinstance(norm_path, (str, bytes)) and norm_path and not isabs_fn(norm_path):
+            norm_path = abspath_fn(norm_path)
+        return raw_os_open(norm_path, flags, mode)
 
     def _turboism_audit_hook(event: str, args: tuple[Any, ...]) -> None:
         if event in native_load_events:
@@ -547,9 +730,26 @@ def _install_runtime_sandbox(
             is_write = (
                 isinstance(mode, str) and any(c in mode for c in ("w", "a", "x", "+"))
             ) or bool(flags & write_open_flags)
+            if (
+                mode is None
+                and not is_raw_int_fd(raw_path)
+                and _is_non_absolute_open_path(raw_path)
+            ):
+                if is_write:
+                    raise permission_error_cls(
+                        f"Turboism sandbox blocked relative-path low-level open write ({raw_path!r}): "
+                        "cannot verify dir_fd target against workspace and read-only boundaries"
+                    )
+                if canonical_workers_root is not None:
+                    raise permission_error_cls(
+                        f"Turboism sandbox blocked relative-path low-level open ({raw_path!r}): "
+                        "cannot verify dir_fd target against cross-worker isolation boundaries"
+                    )
             roots = canonical_write_roots
             resolved_open = (
-                None if is_raw_int_fd(raw_path) else _sealed_resolve_audit_path(raw_path)
+                _sealed_resolve_fd_path(raw_path)
+                if is_raw_int_fd(raw_path)
+                else _sealed_resolve_audit_path(raw_path)
             )
             if (
                 canonical_workers_root is not None
@@ -561,16 +761,19 @@ def _install_runtime_sandbox(
                     f"Turboism sandbox blocked cross-worker access ({resolved_open}): "
                     "sibling worker directories and SharedMemoryArena files are isolated"
                 )
-            if (
-                is_write
-                and canonical_read_only_roots
-                and resolved_open is not None
-                and is_within_roots(resolved_open, canonical_read_only_roots)
-            ):
-                raise permission_error_cls(
-                    f"Turboism sandbox blocked filesystem write to read-only protected path ({resolved_open}): "
-                    "plugin install, vendor, and SDK directories are immutable"
-                )
+            if is_write and canonical_read_only_roots:
+                if is_raw_int_fd(raw_path) and resolved_open is None:
+                    raise permission_error_cls(
+                        f"Turboism sandbox blocked write via unverifiable integer file descriptor ({raw_path}): "
+                        "cannot verify read-only protected path boundaries"
+                    )
+                if resolved_open is not None and is_within_roots(
+                    resolved_open, canonical_read_only_roots
+                ):
+                    raise permission_error_cls(
+                        f"Turboism sandbox blocked filesystem write to read-only protected path ({resolved_open}): "
+                        "plugin install, vendor, and SDK directories are immutable"
+                    )
             if is_write and not allow_file_write:
                 if is_raw_int_fd(raw_path):
                     raise permission_error_cls(
@@ -586,23 +789,54 @@ def _install_runtime_sandbox(
 
         if event in fs_mutation_events:
             path_indices, dir_fd_indices = fs_mutation_spec[event]
-            if canonical_read_only_roots:
-                mutated_indices = fs_mutation_target_indices.get(event, path_indices)
-                for idx in mutated_indices:
-                    if idx >= len(args):
-                        continue
-                    arg = args[idx]
-                    if is_raw_int_fd(arg):
-                        continue
-                    target = _sealed_resolve_audit_path(arg)
-                    if target is not None and is_within_roots(target, canonical_read_only_roots):
+            pairs = fs_mutation_path_dir_fd_pairs.get(
+                event, tuple((idx, None) for idx in path_indices)
+            )
+            mutated_indices = fs_mutation_target_indices.get(event, path_indices)
+            roots = canonical_write_roots
+            for idx, dir_fd_idx in pairs:
+                if idx >= len(args):
+                    continue
+                arg = args[idx]
+                dir_fd_arg = (
+                    args[dir_fd_idx] if dir_fd_idx is not None and dir_fd_idx < len(args) else None
+                )
+                has_dir_fd = dir_fd_arg is not None and (
+                    not is_raw_int_fd(dir_fd_arg) or dir_fd_arg != -1
+                )
+                target = _sealed_resolve_path_with_dir_fd(arg, dir_fd_arg)
+                is_mutated_arg = idx in mutated_indices
+                if target is None:
+                    if (
+                        is_mutated_arg
+                        and (is_raw_int_fd(arg) or has_dir_fd)
+                        and (canonical_read_only_roots or canonical_workers_root is not None)
+                    ):
                         raise permission_error_cls(
-                            f"Turboism sandbox blocked filesystem mutation ({event}: {target}) "
-                            "in read-only protected path: plugin install, vendor, and SDK directories are immutable"
+                            f"Turboism sandbox blocked filesystem mutation ({event}) with unverifiable "
+                            "file descriptor or dir_fd: cannot verify read-only and cross-worker boundaries"
                         )
+                    continue
+                if (
+                    canonical_workers_root is not None
+                    and is_within_roots(target, (canonical_workers_root,))
+                    and not is_within_roots(target, roots)
+                ):
+                    raise permission_error_cls(
+                        f"Turboism sandbox blocked cross-worker filesystem operation ({event}: {target}): "
+                        "sibling worker directories and SharedMemoryArena files are isolated"
+                    )
+                if (
+                    is_mutated_arg
+                    and canonical_read_only_roots
+                    and is_within_roots(target, canonical_read_only_roots)
+                ):
+                    raise permission_error_cls(
+                        f"Turboism sandbox blocked filesystem mutation ({event}: {target}) "
+                        "in read-only protected path: plugin install, vendor, and SDK directories are immutable"
+                    )
             if allow_file_write:
                 return
-            roots = canonical_write_roots
             for idx in dir_fd_indices:
                 if idx < len(args) and is_raw_int_fd(args[idx]) and args[idx] >= 0:
                     raise permission_error_cls(
@@ -644,6 +878,11 @@ def _install_runtime_sandbox(
                             f"missing declared permission '{perm_file_write}'"
                         )
 
+    os.open = _guarded_os_open  # type: ignore[assignment]
+    for _native_mod_name in (os.name, "posix", "nt"):
+        _native_os_mod = sys.modules.get(_native_mod_name)
+        if _native_os_mod is not None and hasattr(_native_os_mod, "open"):
+            _native_os_mod.open = _guarded_os_open
     sys.addaudithook(_turboism_audit_hook)
     return (os_confined, active_backend)
 
@@ -879,7 +1118,7 @@ def register_generated_class(binary_name: str, cls: type[Any]) -> None:
 class SdkException(RuntimeError):
     """Base exception representing a typed host SDK failure."""
 
-    __turboism_type__ = "java.lang.Exception"
+    __turboism_type__: ClassVar[str] = "java.lang.Exception"
 
     def __init__(
         self,
@@ -905,7 +1144,9 @@ class ScriptCancelledError(SdkException):
 
     def __init__(self, message: str = "Python script execution was cancelled.") -> None:
         super().__init__(
-            message, code="SCRIPT_CANCELLED", java_type="java.util.concurrent.CancellationException"
+            message,
+            code="SCRIPT_CANCELLED",
+            java_type="java.util.concurrent.CancellationException",
         )
 
 
@@ -958,7 +1199,7 @@ def _invoke_value_receiver_overload(
 class SdkEnum:
     """Base class for generated SDK enum types and wire-aware enum constant tokens."""
 
-    __turboism_type__ = ""
+    __turboism_type__: ClassVar[str] = ""
 
     def __init__(self, enum_type: str, name: str) -> None:
         self.enum_type = enum_type
@@ -1082,7 +1323,7 @@ class SdkRecord:
 class SdkObject:
     """Remote proxy to a stateful Java SDK object owned by a host handle bucket."""
 
-    __turboism_type__ = "java.lang.Object"
+    __turboism_type__: ClassVar[str] = "java.lang.Object"
 
     def __init__(self, handle_id: int, connection: BridgeConnection | None = None) -> None:
         self._handle_id: int | None = int(handle_id)
@@ -1430,9 +1671,10 @@ class SdkFuture(Generic[_T]):
             if isinstance(raw_fields, dict)
             else None
         )
-        is_cancelled = code in ("FUTURE_CANCELLED", "SCRIPT_CANCELLED") or jtype.endswith(
-            "CancellationException"
-        )
+        is_cancelled = code in (
+            "FUTURE_CANCELLED",
+            "SCRIPT_CANCELLED",
+        ) or jtype.endswith("CancellationException")
         exc = _build_sdk_exception(code=code, msg=msg, jtype=jtype, fields=decoded_fields)
         self._complete_exception(exc, cancelled=is_cancelled)
 
@@ -1487,8 +1729,22 @@ def _build_sdk_exception(
     return SdkException(msg, code=code, java_type=jtype, fields=fields)
 
 
+def _is_handle_proxy_class(cls: object) -> TypeGuard[type[SdkObject]]:
+    """Return True if ``cls`` is a stateful remote handle proxy class (excluding value types)."""
+    return (
+        isinstance(cls, type)
+        and issubclass(cls, SdkObject)
+        and not issubclass(cls, (SdkEnum, SdkRecord))
+    )
+
+
+def _is_handle_proxy(obj: object) -> TypeGuard[SdkObject]:
+    """Return True if ``obj`` is a stateful remote handle proxy instance (excluding value types)."""
+    return isinstance(obj, SdkObject) and not isinstance(obj, (SdkEnum, SdkRecord))
+
+
 def _contains_uncommitted_tx_ref(val: Any) -> bool:
-    if isinstance(val, SdkObject) and not isinstance(val, SdkEnum):
+    if _is_handle_proxy(val):
         return val._is_uncommitted_tx_handle()
     if isinstance(val, (list, tuple, set)):
         return any(_contains_uncommitted_tx_ref(x) for x in val)
@@ -1632,7 +1888,7 @@ class SharedArrayView:
 
 
 def _extract_handle(obj: Any) -> int:
-    if isinstance(obj, SdkObject) and not isinstance(obj, SdkEnum):
+    if _is_handle_proxy(obj):
         if obj._handle_id is None:
             raise SdkException(
                 "Cannot extract live handle from uncommitted transaction handle before authoring_transaction exits and commits.",
@@ -1780,11 +2036,7 @@ class DeferredAuthoringTransaction:
         if not return_type:
             return None
         cls = _GENERATED_CLASSES.get(return_type)
-        target_cls = (
-            cls
-            if isinstance(cls, type) and issubclass(cls, SdkObject) and not issubclass(cls, SdkEnum)
-            else SdkObject
-        )
+        target_cls = cls if _is_handle_proxy_class(cls) else SdkObject
         pending = target_cls._create_pending(op_index, self)
         self._pending_handles.append((op_index, pending))
         return pending
@@ -1857,11 +2109,7 @@ class DeferredAuthoringTransaction:
             for op_idx, handle_obj in pending:
                 if op_idx < len(batch_values):
                     resolved = batch_values[op_idx]
-                    if (
-                        isinstance(resolved, SdkObject)
-                        and not isinstance(resolved, SdkEnum)
-                        and resolved._handle_id is not None
-                    ):
+                    if _is_handle_proxy(resolved) and resolved._handle_id is not None:
                         self._conn._transfer_handle_ownership(resolved, handle_obj)
                         batch_values[op_idx] = handle_obj
 
@@ -2312,7 +2560,7 @@ def register_event_subscribers(ctx: Any, target: Any) -> list[Any]:
         for member, event_type_name, priority, custom_topic in subscribers:
             if custom_topic is not None:
                 provider_id, event_id = custom_topic
-                if isinstance(bus, SdkObject):
+                if _is_handle_proxy(bus):
                     reg = _invoke_overload(
                         "dev.turboism.sdk.event.EventBus",
                         "subscribeCustom",
@@ -2321,7 +2569,7 @@ def register_event_subscribers(ctx: Any, target: Any) -> list[Any]:
                     )
                 else:
                     reg = bus.subscribe_custom(provider_id, event_id, priority, member)
-            elif isinstance(bus, SdkObject):
+            elif _is_handle_proxy(bus):
                 reg = _invoke_overload(
                     "dev.turboism.sdk.event.EventBus",
                     "subscribe",
@@ -2522,7 +2770,7 @@ class BridgeConnection:
         if isinstance(owner_id, str) and owner_id:
             frame["owner"] = owner_id
         ctx_obj = getattr(_THREAD_STATE, "context", None)
-        if isinstance(ctx_obj, SdkObject):
+        if _is_handle_proxy(ctx_obj):
             frame["ctx"] = ctx_obj._handle_id
         if op in ("INV", "OVL", "TXB", "FUT_CANCEL"):
             sync_cb_stack = getattr(_THREAD_STATE, "sync_callback_stack", None)
@@ -2577,7 +2825,10 @@ class BridgeConnection:
             evt.set()
 
     def invoke_method(
-        self, method_id: int, handle_id: int | dict[str, Any] | None, args: tuple[Any, ...]
+        self,
+        method_id: int,
+        handle_id: int | dict[str, Any] | None,
+        args: tuple[Any, ...],
     ) -> Any:
         """Invoke a compiled SDK method by numeric dispatch ID on the host."""
         return self.request(
@@ -2590,7 +2841,11 @@ class BridgeConnection:
         )
 
     def invoke_overload(
-        self, owner: str, member: str, handle_id: int | dict[str, Any] | None, args: tuple[Any, ...]
+        self,
+        owner: str,
+        member: str,
+        handle_id: int | dict[str, Any] | None,
+        args: tuple[Any, ...],
     ) -> Any:
         """Invoke an overloaded SDK method by owner class and Java method name on the host."""
         return self.request(
@@ -2665,7 +2920,10 @@ class BridgeConnection:
             return str(val)
         if isinstance(val, SdkEnum):
             return {"$e": val.enum_type, "v": val.name}
-        if isinstance(val, SdkObject):
+        if isinstance(val, SdkRecord) and is_dataclass(val):
+            fmap = {f.name: self.to_wire(getattr(val, f.name)) for f in fields(val)}
+            return {"$r": val.__turboism_type__, "f": fmap}
+        if _is_handle_proxy(val):
             if val._is_uncommitted_tx_handle():
                 return {"$tx_ref": val._tx_ref}
             return {"$h": val._handle_id, "$t": val.__turboism_type__}
@@ -2682,9 +2940,6 @@ class BridgeConnection:
             if isinstance(val, SdkException):
                 err_env["code"] = val._error_code
             return err_env
-        if isinstance(val, SdkRecord) and is_dataclass(val):
-            fmap = {f.name: self.to_wire(getattr(val, f.name)) for f in fields(val)}
-            return {"$r": val.__turboism_type__, "f": fmap}
         if isinstance(val, type) and hasattr(val, "__turboism_type__"):
             return {"$cls": val.__turboism_type__}
         if _np is not None and isinstance(val, _np.ndarray):
@@ -2799,11 +3054,7 @@ class BridgeConnection:
                     if existing is not None:
                         return existing
                     cls = _GENERATED_CLASSES.get(tname)
-                    if (
-                        isinstance(cls, type)
-                        and issubclass(cls, SdkObject)
-                        and not issubclass(cls, SdkEnum)
-                    ):
+                    if _is_handle_proxy_class(cls):
                         obj = cls.__new__(cls)
                         SdkObject.__init__(obj, hid, self)
                     else:
@@ -2950,7 +3201,12 @@ class BridgeConnection:
         if target is None:
             if not one_way and req_id is not None:
                 self.send_frame(
-                    {"t": "CBR", "id": req_id, "ok": False, "msg": f"Unknown callback {cb_id}"}
+                    {
+                        "t": "CBR",
+                        "id": req_id,
+                        "ok": False,
+                        "msg": f"Unknown callback {cb_id}",
+                    }
                 )
             return
         fn: Callable[..., Any] | None
@@ -3027,7 +3283,12 @@ class BridgeConnection:
         except Exception as exc:  # noqa: BLE001
             if not one_way and req_id is not None:
                 self.send_frame(
-                    {"t": "CBR", "id": req_id, "ok": False, "msg": f"{type(exc).__name__}: {exc}"}
+                    {
+                        "t": "CBR",
+                        "id": req_id,
+                        "ok": False,
+                        "msg": f"{type(exc).__name__}: {exc}",
+                    }
                 )
             else:
                 elapsed_ns = time.perf_counter_ns() - started_ns
@@ -3092,7 +3353,9 @@ class BridgeConnection:
 # ---------------------------------------------------------------------------
 
 
-def _connect_endpoint(endpoint: str) -> tuple[io.BufferedReader, io.BufferedWriter, Any]:
+def _connect_endpoint(
+    endpoint: str,
+) -> tuple[io.BufferedReader, io.BufferedWriter, Any]:
     if endpoint.startswith("unix://"):
         sock_path = endpoint[len("unix://") :]
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
@@ -3279,7 +3542,12 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                 if err_buf.getvalue():
                     combined_out = (combined_out + "\n" + err_buf.getvalue()).lstrip("\n")
                 conn.send_frame(
-                    {"t": "DONE", "execId": exec_id, "ok": True, "out": combined_out[:262144]}
+                    {
+                        "t": "DONE",
+                        "execId": exec_id,
+                        "ok": True,
+                        "out": combined_out[:262144],
+                    }
                 )
             except ScriptCancelledError as cancelled:
                 combined_out = (out_buf.getvalue() + "\n" + err_buf.getvalue()).strip()
@@ -3419,7 +3687,10 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     owner_id = str(frame.get("owner") or "") or None
                     ctx_handle = int(frame["ctx"])
                     ctx_obj = conn.from_wire(
-                        {"$h": ctx_handle, "$t": "dev.turboism.sdk.plugin.PluginContext"}
+                        {
+                            "$h": ctx_handle,
+                            "$t": "dev.turboism.sdk.plugin.PluginContext",
+                        }
                     )
                     _THREAD_STATE.context = ctx_obj
                     _THREAD_STATE.owner_id = owner_id

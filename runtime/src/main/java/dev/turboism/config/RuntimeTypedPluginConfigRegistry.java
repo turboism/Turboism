@@ -369,6 +369,7 @@ public final class RuntimeTypedPluginConfigRegistry implements PluginConfigRegis
                         ConfigErrorCode.INVALID_VALUE,
                         loaded.revision);
             }
+            // Codec is registered for ConfigKey<T>, so decoded value matches T.
             @SuppressWarnings("unchecked")
             final T value = (T) decoded.orElseThrow();
             return new ConfigReadResult<>(
@@ -507,6 +508,7 @@ public final class RuntimeTypedPluginConfigRegistry implements PluginConfigRegis
                     || !candidate.codec().typeId().equals(requested.codec().typeId())) {
                 return null;
             }
+            // Registered schema key matches caller ConfigKey<T> identity and codec.
             @SuppressWarnings("unchecked")
             final ConfigKey<T> typed = (ConfigKey<T>) candidate;
             return new RegisteredKey<>(schema, typed);
@@ -630,6 +632,7 @@ public final class RuntimeTypedPluginConfigRegistry implements PluginConfigRegis
                 new ConfigValue<>(defaultValue(key), source, revision), Optional.of(error(code, key.name())));
     }
 
+    // immutableDefault preserves the ConfigKey<T> value type.
     @SuppressWarnings("unchecked")
     private static <T> T defaultValue(final ConfigKey<T> key) {
         return (T) TypedConfigCodecSupport.immutableDefault(key);

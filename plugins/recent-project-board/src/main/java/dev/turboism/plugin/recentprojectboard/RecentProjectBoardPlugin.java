@@ -1,12 +1,11 @@
 package dev.turboism.plugin.recentprojectboard;
 
 import dev.turboism.sdk.action.ActionRegistry;
-import dev.turboism.sdk.cubism.ProjectFileOperationResult;
+import dev.turboism.sdk.action.UiActionEvent;
 import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
 import dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent;
-import dev.turboism.sdk.cubism.hook.ModelFileHooks;
 import dev.turboism.sdk.cubism.recentfile.RecentFileId;
 import dev.turboism.sdk.cubism.recentfile.RecentFileService;
 import dev.turboism.sdk.cubism.recentfile.RecentFileSummary;
@@ -31,6 +30,7 @@ import java.io.InputStream;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -58,8 +58,7 @@ import java.util.function.Consumer;
  * contract; the provider replays a bounded disk-cache snapshot shortly after startup, which
  * arrives after this subscriber is installed.</p>
  */
-@SuppressWarnings("deprecation") // Retains legacy ModelFileHooks compatibility until migrated to EventBus
-public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFileHooks {
+public final class RecentProjectBoardPlugin implements TurboismPlugin {
 
     static final String PANEL_ID = "recent-project-board.viewport";
     static final String OPEN_ACTION_ID = "recent-project-board.open";
@@ -67,6 +66,11 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
     static final String CREATE_ANIMATION_ACTION_ID = "recent-project-board.create-animation";
     static final String LAYOUT_ACTION_ID = "recent-project-board.layout";
     static final String DELETE_ACTION_ID = "recent-project-board.delete";
+    static final String PIN_ACTION_ID = "recent-project-board.pin";
+    static final String SEARCH_ACTION_ID = "recent-project-board.search";
+    static final String TYPE_FILTER_ACTION_ID = "recent-project-board.type-filter";
+    static final String CLEAR_FILTER_ACTION_ID = "recent-project-board.clear-filter";
+    static final String PRUNE_PINS_ACTION_ID = "recent-project-board.prune-pins";
     static final String PANEL_PLACEMENT = "viewport";
     static final int IMAGE_MAX_WIDTH = 220;
     static final int IMAGE_MAX_HEIGHT = 220;
@@ -111,6 +115,15 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
     /** Bundled Lucide mask used by the header New Animation control. */
     private static final String CREATE_ANIMATION_ICON_NAME = "clapperboard";
 
+    /** Bundled Lucide mask used by the per-card pin control. */
+    private static final String PIN_ICON_NAME = "pin";
+
+    /** Bundled Lucide mask used by the per-card unpin control. */
+    private static final String UNPIN_ICON_NAME = "pin-off";
+
+    /** Bundled Lucide mask used by the header clear-filter control. */
+    private static final String CLEAR_FILTER_ICON_NAME = "x";
+
     private static final StoragePath LAYOUT_PATH = new StoragePath(StorageRoot.DATA, "recent-project-board/layout.txt");
 
     private static final DateTimeFormatter MODIFIED_FORMAT =
@@ -131,7 +144,10 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
     private UiHostCapabilityService uiHost;
     private UiScheduler uiScheduler;
     private PluginStorage storage = PluginStorage.unavailable();
+    private PinnedProjectStore pinnedStore;
     private volatile BoardLayout layout = BoardLayout.SIX;
+    private volatile String searchQuery = "";
+    private volatile ProjectTypeFilter typeFilter = ProjectTypeFilter.ALL;
     private volatile boolean enabled;
 
     @Override
@@ -148,8 +164,10 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
         this.uiHost = context.services().find(UiHostCapabilityService.class).orElse(null);
         this.uiScheduler = context.uiScheduler();
         this.storage = context.storage();
+        this.pinnedStore = new PinnedProjectStore(this.storage, this.logger);
         context.disposableScope().register(this::closeBoard);
         loadLayout();
+        loadPinnedProjects();
         logger.info("Recent project board initialized");
     }
 
@@ -181,6 +199,26 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
                 DELETE_ACTION_ID,
                 localization.text("board.delete.action", "Delete preview"),
                 actionContext -> actionContext.uiEvent().ifPresent(event -> deletePreview(event.sourceId())));
+        registerAction(
+                PIN_ACTION_ID,
+                localization.text("board.pin.action", "Pin project"),
+                actionContext -> actionContext.uiEvent().ifPresent(event -> togglePin(event.sourceId())));
+        registerAction(
+                SEARCH_ACTION_ID,
+                localization.text("board.filter.search.label", "Search"),
+                actionContext -> actionContext.uiEvent().ifPresent(this::handleSearchEvent));
+        registerAction(
+                TYPE_FILTER_ACTION_ID,
+                localization.text("board.filter.type.label", "Type"),
+                actionContext -> actionContext.uiEvent().ifPresent(this::handleTypeFilterEvent));
+        registerAction(
+                CLEAR_FILTER_ACTION_ID,
+                localization.text("board.filter.clear", "Clear Filters"),
+                ignored -> clearFilters());
+        registerAction(
+                PRUNE_PINS_ACTION_ID,
+                localization.text("board.pinned.prune", "Clean up unavailable pins"),
+                ignored -> pruneMissingPins());
         dispatchRefresh();
         requestCachedPreviews();
         subscribeHostReadiness();
@@ -241,21 +279,6 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
         editorCommands = null;
         uiHost = null;
         uiScheduler = null;
-    }
-
-    @Override
-    public void afterOpenModel(final ProjectFileOperationResult result) {
-        dispatchRefresh();
-    }
-
-    @Override
-    public void afterCreateModel(final ProjectFileOperationResult result) {
-        dispatchRefresh();
-    }
-
-    @Override
-    public void afterCloseModel(final ProjectFileOperationResult result) {
-        dispatchRefresh();
     }
 
     /** Refreshes the board after document-level lifecycle changes, including animation projects. */
@@ -385,21 +408,104 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
             }
             return PanelView.centered(PanelView.column(empty.toArray(PanelView[]::new)), 420, 220);
         }
-        // Keep every Recent Files entry in order so the board shows the same list as the native menu;
-        // two projects can share a display name while living in different folders, and the host menu
-        // holds more entries than one screen shows. The card grid scrolls, so no entry is truncated.
-        final List<PanelView> cards = new ArrayList<>();
+        // Partition into pinned and unpinned lists while preserving order and avoiding duplicates.
+        final Map<String, RecentFileSummary> byId = new HashMap<>(files.size());
         for (RecentFileSummary file : files) {
-            cards.add(cardFor(file));
+            byId.putIfAbsent(file.id().value(), file);
+        }
+        final List<String> pinnedOrder = pinnedStore != null ? pinnedStore.snapshot() : List.of();
+        final Set<String> pinnedAvailableIds = new HashSet<>();
+        final List<RecentFileSummary> pinnedFiles = new ArrayList<>();
+        for (final String pinnedId : pinnedOrder) {
+            final RecentFileSummary pinnedFile = byId.get(pinnedId);
+            if (pinnedFile != null && pinnedAvailableIds.add(pinnedId) && matchesFilter(pinnedFile)) {
+                pinnedFiles.add(pinnedFile);
+            }
+        }
+        final List<RecentFileSummary> unpinnedFiles = new ArrayList<>();
+        for (final RecentFileSummary file : files) {
+            if (!pinnedAvailableIds.contains(file.id().value()) && matchesFilter(file)) {
+                unpinnedFiles.add(file);
+            }
+        }
+        final int stalePinnedCount = pinnedStore != null ? pinnedStore.missingCount(byId.keySet()) : 0;
+
+        if (pinnedFiles.isEmpty() && unpinnedFiles.isEmpty()) {
+            return PanelView.column(header(title, subtitle), emptyFilterContent());
+        }
+
+        final PanelView scrollBody;
+        if (!pinnedFiles.isEmpty()) {
+            final List<PanelView> sections = new ArrayList<>();
+            sections.add(sectionHeader(
+                    localization.text("board.section.pinned", "Pinned"),
+                    stalePinnedCount > 0 ? prunePinsControl(stalePinnedCount) : null));
+            sections.add(cardsContainer(pinnedFiles));
+            if (!unpinnedFiles.isEmpty()) {
+                sections.add(PanelView.separator());
+                sections.add(sectionHeader(localization.text("board.section.recent", "Recent Projects"), null));
+                sections.add(cardsContainer(unpinnedFiles));
+            }
+            scrollBody = PanelView.column(sections.toArray(PanelView[]::new));
+        } else if (stalePinnedCount > 0) {
+            scrollBody = PanelView.column(
+                    PanelView.padded(
+                            PanelView.spaceBetween(
+                                    PanelView.text(
+                                            localization.text(
+                                                    "board.pinned.unavailableHint",
+                                                    "Some pinned projects are not in the current recent list."),
+                                            true),
+                                    prunePinsControl(stalePinnedCount)),
+                            4,
+                            HEADER_LEFT_INSET,
+                            4,
+                            HEADER_LEFT_INSET),
+                    cardsContainer(unpinnedFiles));
+        } else {
+            scrollBody = cardsContainer(unpinnedFiles);
         }
         // The header sits outside the scroll region: inside it, the vertical scrollbar narrowed the
         // viewport and shifted the layout control left whenever the card list overflowed.
-        return PanelView.column(
-                header(title, subtitle),
-                PanelView.scroll(
-                        layout == BoardLayout.ONE
-                                ? rowList(cards)
-                                : PanelView.grid(layout.columns(), cards.toArray(PanelView[]::new))));
+        return PanelView.column(header(title, subtitle), PanelView.scroll(scrollBody));
+    }
+
+    private PanelView cardsContainer(final List<RecentFileSummary> files) {
+        final List<PanelView> cards = new ArrayList<>(files.size());
+        for (RecentFileSummary file : files) {
+            cards.add(cardFor(file));
+        }
+        return layout == BoardLayout.ONE
+                ? rowList(cards)
+                : PanelView.grid(layout.columns(), cards.toArray(PanelView[]::new));
+    }
+
+    private PanelView sectionHeader(final String title, final PanelView trailingControl) {
+        final PanelView label = PanelView.text(title, true);
+        final PanelView row = trailingControl == null ? label : PanelView.spaceBetween(label, trailingControl);
+        return PanelView.padded(row, 6, HEADER_LEFT_INSET, 4, HEADER_LEFT_INSET);
+    }
+
+    private PanelView prunePinsControl(final int staleCount) {
+        final String label =
+                localization.text("board.pinned.prune", "Clean up unavailable pins") + " (" + staleCount + ")";
+        return PanelView.button(PRUNE_PINS_ACTION_ID, label, PRUNE_PINS_ACTION_ID);
+    }
+
+    private PanelView emptyFilterContent() {
+        return PanelView.centered(
+                PanelView.column(
+                        PanelView.textCentered(localization.text("board.filter.empty.title", "No matching projects")),
+                        PanelView.textCentered(
+                                localization.text(
+                                        "board.filter.empty.hint", "Try a different keyword or project type."),
+                                true),
+                        PanelView.centered(PanelView.button(
+                                CLEAR_FILTER_ACTION_ID,
+                                localization.text("board.filter.clear", "Clear Filters"),
+                                CLEAR_FILTER_ACTION_ID))),
+                420,
+                220);
     }
 
     /**
@@ -417,19 +523,52 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
         return PanelView.column(children.toArray(PanelView[]::new));
     }
 
-    /** Board header: a left title block and the right-aligned create and layout controls. */
+    /** Board header: title + create/layout controls above the search and type-filter toolbar. */
     private PanelView header(final String title, final String subtitle) {
+        final PanelView titleAndControls = PanelView.spaceBetween(
+                PanelView.centered(
+                        PanelView.column(PanelView.text(title), PanelView.text(subtitle, true)), HEADER_TEXT_WIDTH, 0),
+                PanelView.centered(headerControls(), 0, HEADER_CONTROL_HEIGHT));
         return PanelView.padded(
-                PanelView.spaceBetween(
-                        PanelView.centered(
-                                PanelView.column(PanelView.text(title), PanelView.text(subtitle, true)),
-                                HEADER_TEXT_WIDTH,
-                                0),
-                        PanelView.centered(headerControls(), 0, HEADER_CONTROL_HEIGHT)),
+                PanelView.column(titleAndControls, filterToolbar()),
                 HEADER_TOP_INSET,
                 HEADER_LEFT_INSET,
-                0,
-                0);
+                6,
+                HEADER_LEFT_INSET);
+    }
+
+    private PanelView filterToolbar() {
+        final List<PanelView> controls = new ArrayList<>();
+        controls.add(PanelView.textInput(
+                SEARCH_ACTION_ID,
+                localization.text("board.filter.search.label", "Search"),
+                searchQuery,
+                SEARCH_ACTION_ID));
+        controls.add(PanelView.select(
+                TYPE_FILTER_ACTION_ID,
+                localization.text("board.filter.type.label", "Type"),
+                typeFilterOptions(),
+                typeFilter.value(),
+                TYPE_FILTER_ACTION_ID));
+        if (hasActiveFilter()) {
+            controls.add(iconControl(
+                    CLEAR_FILTER_ICON_NAME,
+                    CLEAR_FILTER_ACTION_ID,
+                    localization.text("board.filter.clear", "Clear Filters")));
+        }
+        return PanelView.padded(PanelView.row(controls.toArray(PanelView[]::new)), 6, 0, 0, 0);
+    }
+
+    private List<PanelView.Option> typeFilterOptions() {
+        return List.of(
+                PanelView.option(
+                        ProjectTypeFilter.ALL.value(), localization.text("board.filter.type.all", "All Projects")),
+                PanelView.option(
+                        ProjectTypeFilter.MODEL.value(),
+                        localization.text("board.filter.type.model", "Models (.cmo3)")),
+                PanelView.option(
+                        ProjectTypeFilter.ANIMATION.value(),
+                        localization.text("board.filter.type.animation", "Animations (.can3)")));
     }
 
     private PanelView cardFor(final RecentFileSummary file) {
@@ -465,9 +604,10 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
                             imageSize);
         }
         final String modified = file.lastModified().map(MODIFIED_FORMAT::format).orElse("");
+        final PanelView pinButton = pinControl(file);
         final PanelView topBar = animation
-                ? PanelView.centered(PanelView.text(""), 0, CARD_ACTION_BAR_HEIGHT)
-                : PanelView.spaceBetween(PanelView.text(""), deleteControl(file));
+                ? PanelView.centered(PanelView.spaceBetween(pinButton, PanelView.text("")), 0, CARD_ACTION_BAR_HEIGHT)
+                : PanelView.centered(PanelView.spaceBetween(pinButton, deleteControl(file)), 0, CARD_ACTION_BAR_HEIGHT);
         return PanelView.flatCard(
                 file.id().value(),
                 OPEN_ACTION_ID,
@@ -512,6 +652,8 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
         final String modified = file.lastModified().map(MODIFIED_FORMAT::format).orElse("");
         // A flat row plus a separator reads as one list; a bordered card plus a separator would
         // draw two competing edges between neighbours.
+        final PanelView rowActions =
+                animation ? PanelView.row(pinControl(file)) : PanelView.row(pinControl(file), deleteControl(file));
         return PanelView.flatCard(
                 file.id().value(),
                 OPEN_ACTION_ID,
@@ -528,7 +670,7 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
                                         ROW_TEXT_INSET,
                                         0,
                                         0)),
-                        animation ? PanelView.text("") : deleteControl(file)));
+                        rowActions));
     }
 
     /**
@@ -553,6 +695,22 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
         return file.path()
                 .map(path -> path.toLowerCase(Locale.ROOT).endsWith(ANIMATION_PROJECT_EXTENSION))
                 .orElse(false);
+    }
+
+    /**
+     * Per-card pin/unpin control. The card id is the action source so the handler toggles the
+     * matching project's pin state without a separate lookup table.
+     */
+    private PanelView pinControl(final RecentFileSummary file) {
+        final boolean pinned = isPinned(file);
+        final String iconName = pinned ? UNPIN_ICON_NAME : PIN_ICON_NAME;
+        final byte[] icon = icons.computeIfAbsent(iconName, this::loadIcon);
+        final String tooltip = pinned
+                ? localization.text("board.unpin.action", "Unpin project")
+                : localization.text("board.pin.action", "Pin project");
+        return icon.length == 0
+                ? PanelView.button(file.id().value(), tooltip, PIN_ACTION_ID)
+                : PanelView.iconButton(file.id().value(), icon, tooltip, PIN_ACTION_ID);
     }
 
     /**
@@ -710,6 +868,161 @@ public final class RecentProjectBoardPlugin implements TurboismPlugin, ModelFile
         layout = layout.next();
         saveLayout();
         dispatchRefresh();
+    }
+
+    /** Project type filter options for the board toolbar. */
+    enum ProjectTypeFilter {
+        ALL("all"),
+        MODEL("model"),
+        ANIMATION("animation");
+
+        private final String value;
+
+        ProjectTypeFilter(final String value) {
+            this.value = value;
+        }
+
+        String value() {
+            return value;
+        }
+
+        boolean matches(final RecentFileSummary file) {
+            return switch (this) {
+                case ALL -> true;
+                case MODEL -> !isAnimationProject(file);
+                case ANIMATION -> isAnimationProject(file);
+            };
+        }
+
+        static ProjectTypeFilter parse(final String raw) {
+            if (raw == null || raw.isBlank()) {
+                return ALL;
+            }
+            return switch (raw.trim().toLowerCase(Locale.ROOT)) {
+                case "model", "cmo3" -> MODEL;
+                case "animation", "can3" -> ANIMATION;
+                default -> ALL;
+            };
+        }
+    }
+
+    private void loadPinnedProjects() {
+        final PinnedProjectStore store = pinnedStore;
+        if (store == null) {
+            return;
+        }
+        store.loadAsync().thenAccept(loaded -> {
+            if (enabled) {
+                dispatchRefresh();
+            }
+        });
+    }
+
+    boolean isPinned(final RecentFileSummary file) {
+        return file != null
+                && pinnedStore != null
+                && pinnedStore.isPinned(file.id().value());
+    }
+
+    boolean hasActiveFilter() {
+        return !searchQuery.isBlank() || typeFilter != ProjectTypeFilter.ALL;
+    }
+
+    boolean matchesFilter(final RecentFileSummary file) {
+        if (file == null || !typeFilter.matches(file)) {
+            return false;
+        }
+        final String trimmed = searchQuery.trim();
+        if (trimmed.isEmpty()) {
+            return true;
+        }
+        final String needle = trimmed.toLowerCase(Locale.ROOT);
+        if (file.displayName().toLowerCase(Locale.ROOT).contains(needle)) {
+            return true;
+        }
+        return file.path()
+                .map(path -> path.toLowerCase(Locale.ROOT).contains(needle))
+                .orElse(false);
+    }
+
+    void togglePin(final String idValue) {
+        if (idValue == null || idValue.isBlank() || pinnedStore == null) {
+            return;
+        }
+        pinnedStore.toggle(idValue);
+        dispatchRefresh();
+    }
+
+    void setSearchQuery(final String query) {
+        final String normalized = query == null ? "" : query;
+        if (!normalized.equals(searchQuery)) {
+            searchQuery = normalized;
+            dispatchRefresh();
+        }
+    }
+
+    void setTypeFilter(final ProjectTypeFilter filter) {
+        final ProjectTypeFilter next = filter == null ? ProjectTypeFilter.ALL : filter;
+        if (next != typeFilter) {
+            typeFilter = next;
+            dispatchRefresh();
+        }
+    }
+
+    void clearFilters() {
+        final boolean changed = !searchQuery.isEmpty() || typeFilter != ProjectTypeFilter.ALL;
+        searchQuery = "";
+        typeFilter = ProjectTypeFilter.ALL;
+        if (changed) {
+            dispatchRefresh();
+        }
+    }
+
+    void pruneMissingPins() {
+        if (pinnedStore == null || recentFiles == null) {
+            return;
+        }
+        final Set<String> live = new HashSet<>();
+        try {
+            for (RecentFileSummary file : recentFiles.list()) {
+                live.add(file.id().value());
+            }
+        } catch (RuntimeException failure) {
+            logger.warn(
+                    "Recent project board prune skipped: " + failure.getClass().getSimpleName());
+            return;
+        }
+        pinnedStore.pruneMissing(live);
+        dispatchRefresh();
+    }
+
+    private void handleSearchEvent(final UiActionEvent event) {
+        if (event.value() instanceof UiActionEvent.TextValue textValue) {
+            setSearchQuery(textValue.value());
+        }
+    }
+
+    private void handleTypeFilterEvent(final UiActionEvent event) {
+        if (event.value() instanceof UiActionEvent.SelectionValue selectionValue) {
+            setTypeFilter(ProjectTypeFilter.parse(selectionValue.value()));
+        } else if (event.value() instanceof UiActionEvent.TextValue textValue) {
+            setTypeFilter(ProjectTypeFilter.parse(textValue.value()));
+        }
+    }
+
+    /** Test hook: the current search query. */
+    String searchQuery() {
+        return searchQuery;
+    }
+
+    /** Test hook: the current project type filter. */
+    ProjectTypeFilter typeFilter() {
+        return typeFilter;
+    }
+
+    /** Test hook: snapshot of pinned project IDs. */
+    List<String> pinnedIds() {
+        return pinnedStore != null ? pinnedStore.snapshot() : List.of();
     }
 
     /** Test hook: the current layout. */

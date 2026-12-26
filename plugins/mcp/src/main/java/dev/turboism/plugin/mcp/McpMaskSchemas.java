@@ -81,19 +81,15 @@ final class McpMaskSchemas {
                         entry(McpMaskDomain.KIND, enumSchema(KINDS)),
                         entry("replacements", nonEmptyBoundedArray(replacement, MAX_TARGETS))),
                 List.of("replacements"));
-        final Map<String, Object> output = linked(
-                entry("type", "object"),
-                entry(
-                        "properties",
-                        properties(
-                                entry("ok", booleanSchema()),
-                                entry("error", stringSchema()),
-                                entry("message", stringSchema()),
-                                entry("appliedCount", nonNegativeInteger()),
-                                entry("transactionOutcome", stringSchema()),
-                                entry("state", Map.of("type", "object", "additionalProperties", true)))),
-                entry("required", List.of("ok")),
-                entry("additionalProperties", true));
+        final Map<String, Object> output = object(
+                properties(
+                        entry("ok", booleanSchema()),
+                        entry("error", stringSchema()),
+                        entry("message", stringSchema()),
+                        entry("appliedCount", nonNegativeInteger()),
+                        entry("transactionOutcome", stringSchema()),
+                        entry("state", authoringState())),
+                List.of("ok"));
         return linked(
                 entry("name", McpMaskDomain.WRITE),
                 entry("title", "Batch write or clear ArtMesh or Part clipping masks"),
@@ -142,6 +138,10 @@ final class McpMaskSchemas {
                         entry(McpMaskDomain.LAYERS, boundedArray(binding, McpMaskDomain.MAX_IMPORT_PREVIEW_ROWS)),
                         entry(McpMaskDomain.NEXT, nonNegativeInteger()),
                         entry(McpListQuery.META, McpListQuery.metadataSchema()),
+                        entry(McpListQuery.SNAPSHOT_STATE, nullable(McpExpectedState.schema())),
+                        entry(
+                                McpListQuery.SNAPSHOT_STATE_AVAILABILITY,
+                                enumSchema(List.of("AVAILABLE", "UNAVAILABLE"))),
                         entry(McpMaskDomain.POLICY, stringSchema()),
                         entry("psdDocumentCount", nonNegativeInteger()),
                         entry(

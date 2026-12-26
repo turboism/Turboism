@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.command.VerifiedTypedEditorCommandOperations.Aliases;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.mapping.verification.EditorCommandExtendedVerificationManifest;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorBlendShapeRequest;
@@ -128,7 +129,8 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
         }
         // Validate AutoYureConfig availability and constructability on the admitted 5.1.00+ host.
         try {
-            final Object defaultConfig = configClass.getDeclaredConstructor().newInstance();
+            final Object defaultConfig =
+                    ReflectAccess.declaredConstructor(configClass).newInstance();
             if (defaultConfig == null) {
                 return new EditorCommandResult(EditorCommandResult.Status.FAILED, request.commandId());
             }

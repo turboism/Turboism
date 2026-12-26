@@ -6,6 +6,7 @@ import dev.turboism.sdk.cubism.model.AnimationAttribute;
 import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
 import dev.turboism.sdk.cubism.model.AnimationBezierHandle;
 import dev.turboism.sdk.cubism.model.AnimationCurveType;
+import dev.turboism.sdk.cubism.model.AnimationIntervalCapabilities;
 import dev.turboism.sdk.cubism.model.AnimationKeyframe;
 import dev.turboism.sdk.cubism.model.PartId;
 import java.util.List;
@@ -286,5 +287,17 @@ final class PermissionCheckedAnimationAttribute implements AnimationAttribute {
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
                 subjectId(),
                 () -> delegate.setFadeOutMillis(fadeOutMillis));
+    }
+
+    @Override
+    public AnimationIntervalCapabilities intervalCapabilities() {
+        facade.requireModelRead("model.animationAttribute.intervalCapabilities");
+        return delegate.intervalCapabilities();
+    }
+
+    @Override
+    public AnimationIntervalCapabilities intervalCapabilities(final int startFrame, final int endFrame) {
+        facade.requireModelRead("model.animationAttribute.intervalCapabilities");
+        return delegate.intervalCapabilities(startFrame, endFrame);
     }
 }

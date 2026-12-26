@@ -1,7 +1,6 @@
 package dev.turboism.shell;
 
 import dev.turboism.internal.core.CorePluginManagement.OperationResult;
-import dev.turboism.kernel.PythonInterpreterPreflight;
 import dev.turboism.pluginmanagement.CoordinatedPluginUpdateService;
 import dev.turboism.pluginmanagement.CoordinatedPluginUpdateService.CompatibilityStatus;
 import dev.turboism.pluginmanagement.CoordinatedPluginUpdateService.ExplanationReason;
@@ -9,6 +8,7 @@ import dev.turboism.pluginmanagement.CoordinatedPluginUpdateService.PluginUpdate
 import dev.turboism.pluginmanagement.PluginCatalog.CatalogRelease;
 import dev.turboism.pluginmanagement.PluginMarketService.PluginMarketStatus;
 import dev.turboism.pluginmanagement.PluginReleaseCompatibility.CompatibilityDetail;
+import dev.turboism.script.host.PythonInterpreterPreflight;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import java.util.Objects;
 import java.util.Optional;
@@ -135,6 +135,12 @@ final class ShellResultLocalizer {
             case "PYTHON_PLUGIN_ZIP_INVALID", "PLUGIN_ZIP_EXTRACT_FAILED", "PLUGIN_ZIP_UNREADABLE" ->
                 Optional.of(i18n.text("plugins.result.package-invalid"));
             case "PLUGIN_ZIP_TOO_LARGE" -> Optional.of(i18n.text("plugins.result.package-too-large"));
+            case "PLUGIN_UNSUPPORTED_PACKAGE_FORMAT" ->
+                Optional.of(i18n.text("plugins.result.unsupported-package-format"));
+            case "PLUGIN_DEPENDENCY_MISSING" -> Optional.of(i18n.text("plugins.result.dependency-missing"));
+            case "PLUGIN_DEPENDENCY_INCOMPATIBLE" -> Optional.of(i18n.text("plugins.result.dependency-incompatible"));
+            case "PLUGIN_BATCH_PARTIAL_FAILED" -> Optional.of(i18n.text("plugins.result.batch-partial-failed"));
+            case "PLUGIN_INSTALL_BUSY" -> Optional.of(i18n.text("plugins.result.pending-busy"));
             case PythonInterpreterPreflight.CODE_RUNTIME_UNAVAILABLE ->
                 Optional.of(i18n.text("plugins.result.python-runtime-unavailable"));
             case PythonInterpreterPreflight.CODE_VERSION_UNAVAILABLE ->
@@ -220,6 +226,9 @@ final class ShellResultLocalizer {
             case DEPENDENCY -> {
                 final String depId = detail.dependencyId().orElse("");
                 final String reqVer = detail.requiredValue().orElse("");
+                if ("DEPENDENCY_CYCLE".equals(detail.code()) && !depId.isBlank()) {
+                    yield i18n.format("market.incompatible.dependency-cycle", depId);
+                }
                 if ("DEPENDENCY_INVALID_RANGE".equals(detail.code()) && !depId.isBlank()) {
                     yield i18n.format("market.incompatible.dependency-invalid", depId);
                 }

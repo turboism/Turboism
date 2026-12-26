@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.animation;
 
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -202,7 +203,7 @@ public final class AnimationAccelerationBridge implements AutoCloseable {
      * Publishes the active gate and formatting handles into {@link System#getProperties()}.
      */
     public synchronized void install() {
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         if (installedProperties != null) {
             return;
         }

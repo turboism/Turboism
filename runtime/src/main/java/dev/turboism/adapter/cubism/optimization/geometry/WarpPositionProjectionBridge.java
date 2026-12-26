@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.geometry;
 
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.reflect.HostSlotRegistry;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
@@ -51,8 +53,8 @@ public final class WarpPositionProjectionBridge implements AutoCloseable {
                 formType, "getPositions", "()[F", MethodType.methodType(float[].class, Object.class));
         // The declared source type is whatever that form exposes, so the member is discovered by name
         // and opened on its discovered descriptor.
-        source =
-                HostHandles.virtual(formType.getMethod("getSource"), MethodType.methodType(Object.class, Object.class));
+        source = HostHandles.virtual(
+                ReflectAccess.publicMethod(formType, "getSource"), MethodType.methodType(Object.class, Object.class));
         vector = HostHandles.construct(
                 vectorType, "(FF)V", MethodType.methodType(Object.class, float.class, float.class));
     }
@@ -60,7 +62,7 @@ public final class WarpPositionProjectionBridge implements AutoCloseable {
     /** Rejects occupied slots rather than replacing another installation. */
     public synchronized void install() {
         if (active.get()) throw new IllegalStateException("warp projection already installed");
-        Properties properties = System.getProperties();
+        Properties properties = HostSlotRegistry.backingProperties();
         synchronized (properties) {
             if (properties.containsKey(CALLBACK_PROPERTY) || properties.containsKey(STATS_PROPERTY)) {
                 throw new IllegalStateException("warp projection slots occupied");

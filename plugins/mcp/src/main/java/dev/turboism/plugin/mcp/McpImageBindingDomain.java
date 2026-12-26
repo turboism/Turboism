@@ -55,20 +55,20 @@ final class McpImageBindingDomain {
                         this::read),
                 McpRegisteredTool.typed(
                         McpImageBindingSchemas.definition(BIND),
-                        McpOperationEffect.TRANSACTION_CONTROL,
+                        McpOperationEffect.UNDOABLE_WRITE,
                         McpExecutionAffinity.UI_THREAD,
-                        false,
+                        true,
                         McpVersionSupport.exact(
                                 "cubism.editor-model.texture.write",
                                 versions,
                                 List.of(
                                         McpVersionSupport.OperationSupport.available(
                                                 "existing_model_image_binding",
-                                                McpOperationEffect.TRANSACTION_CONTROL,
-                                                false,
+                                                McpOperationEffect.UNDOABLE_WRITE,
+                                                true,
                                                 McpVersionSupport.UndoVerification.RUNTIME_VERIFIED,
                                                 versions,
-                                                "Single existing model image and ArtMesh, full stored/native/binding/catalog CAS, own SDK transaction and exact readback. Runtime bind/Undo/permission/extension admission is authoritative; no real-host acceptance."))),
+                                                "Single existing model image and ArtMesh, full stored/native/binding/catalog CAS, own SDK transaction or joined outer transaction and exact readback. Runtime bind/Undo/permission/extension admission is authoritative; no real-host acceptance."))),
                         execution,
                         this::bind),
                 McpRegisteredTool.typed(
@@ -173,43 +173,47 @@ final class McpImageBindingDomain {
             beforeHash = digest(identityState(expected, beforeInput));
             afterHash = digest(identityState(expected, Map.of("kind", "MODEL_IMAGE", "modelImageId", image)));
             var transactions = cubism.authoringTransactions();
-            synchronized (operations) {
-                if (McpWriteResults.sessionEntryCount(operations, Key::session, key.session) >= MAX_OPERATIONS)
-                    return envelope(
-                            output(id, "NOT_APPLIED", "RESULT_STORE_FULL", null, null, null, null, false, null));
-                operations.put(
-                        key,
-                        new Operation(
-                                fingerprint,
-                                output(id, "RUNNING", "RUNNING", null, null, beforeHash, afterHash, false, null)));
-                reserved = true;
-            }
-            var result = transactions.execute(AuthoringTransactionOptions.of("MCP bind existing model image"), () -> {
-                verify(current, expected, before, true);
-                Map<String, Object> after = before;
-                if (beforeInput == null) {
-                    var handle = current.model()
-                            .textures()
-                            .bindModelImage(new ModelImageId(image), new ArtMeshId(expected.objectId()));
-                    if (handle == null
-                            || !handle.modelId()
-                                    .value()
-                                    .equals(current.binding().get("modelId"))
-                            || !handle.modelImageId().value().equals(image)
-                            || !handle.artMeshId().equals(Optional.of(new ArtMeshId(expected.objectId()))))
-                        throw new McpDomainSupport.Stale();
-                    var actual = new ArtMeshTextureInput(
-                            new ArtMeshId(expected.objectId()),
-                            handle.modelId(),
-                            handle.modelGeneration(),
-                            ArtMeshTextureInput.Kind.MODEL_IMAGE,
-                            Optional.of(new ModelImageId(image)),
-                            Optional.empty());
-                    after = withInput(before, project(actual));
+            final boolean dryRun = McpTransactionDomain.isInDryRun();
+            if (!dryRun) {
+                synchronized (operations) {
+                    if (McpWriteResults.sessionEntryCount(operations, Key::session, key.session) >= MAX_OPERATIONS)
+                        return envelope(
+                                output(id, "NOT_APPLIED", "RESULT_STORE_FULL", null, null, null, null, false, null));
+                    operations.put(
+                            key,
+                            new Operation(
+                                    fingerprint,
+                                    output(id, "RUNNING", "RUNNING", null, null, beforeHash, afterHash, false, null)));
+                    reserved = true;
                 }
-                verify(current, expected, after, false);
-                return after;
-            });
+            }
+            var result = McpTransactionDomain.executeOrJoin(
+                    transactions, AuthoringTransactionOptions.of("MCP bind existing model image"), () -> {
+                        verify(current, expected, before, true);
+                        Map<String, Object> after = before;
+                        if (beforeInput == null) {
+                            var handle = current.model()
+                                    .textures()
+                                    .bindModelImage(new ModelImageId(image), new ArtMeshId(expected.objectId()));
+                            if (handle == null
+                                    || !handle.modelId()
+                                            .value()
+                                            .equals(current.binding().get("modelId"))
+                                    || !handle.modelImageId().value().equals(image)
+                                    || !handle.artMeshId().equals(Optional.of(new ArtMeshId(expected.objectId()))))
+                                throw new McpDomainSupport.Stale();
+                            var actual = new ArtMeshTextureInput(
+                                    new ArtMeshId(expected.objectId()),
+                                    handle.modelId(),
+                                    handle.modelGeneration(),
+                                    ArtMeshTextureInput.Kind.MODEL_IMAGE,
+                                    Optional.of(new ModelImageId(image)),
+                                    Optional.empty());
+                            after = withInput(before, project(actual));
+                        }
+                        verify(current, expected, after, false);
+                        return after;
+                    });
             String outcome =
                     switch (result.outcome()) {
                         case COMMITTED -> "APPLIED";
@@ -239,8 +243,10 @@ final class McpImageBindingDomain {
                     afterHash,
                     verified,
                     finalInput);
-            finish(key, output);
-            if (result.successful()) snapshots.invalidate(expected.snapshotId());
+            if (!dryRun) {
+                finish(key, output);
+                if (result.successful()) snapshots.invalidate(expected.snapshotId());
+            }
             return envelope(output);
         } catch (RuntimeException failure) {
             var output = output(
@@ -585,11 +591,13 @@ final class McpImageBindingDomain {
         return Collections.unmodifiableMap(result);
     }
 
+    // Schema-validated MCP image-binding input is always a Map<String, Object>.
     @SuppressWarnings("unchecked")
     private static Map<String, Object> input(Object value) {
         return (Map<String, Object>) value;
     }
 
+    // Authoring state map stores images as List<Map<String, Object>>.
     @SuppressWarnings("unchecked")
     private static List<Map<String, Object>> images(Map<String, Object> state) {
         return (List<Map<String, Object>>) state.get("images");

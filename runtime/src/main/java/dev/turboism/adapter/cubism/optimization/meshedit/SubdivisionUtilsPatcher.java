@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -14,6 +15,9 @@ import org.objectweb.asm.Opcodes;
  * {@link SubdivisionUtilsAccelerator}.
  */
 final class SubdivisionUtilsPatcher {
+
+    private static final String CONTRACT_ID = "meshedit-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final String SUBDIVISION_UTILS_INTERNAL =
             "com/live2d/cubism/doc/model/drawable/artMesh/subdivision/SubdivisionUtils";

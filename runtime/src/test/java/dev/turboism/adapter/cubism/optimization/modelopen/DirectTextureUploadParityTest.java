@@ -371,14 +371,11 @@ public final class DirectTextureUploadParityTest {
             }
         }
 
-        // Offer pre-packed RGBA for 16-aligned dimensions (48x32) and verify endDocumentLoad preserves it.
+        // Offer pre-packed RGBA for 16-aligned dimensions (48x32) and verify pre-pack hit before endDocumentLoad.
         final int alignedW = 48;
         final int alignedH = 32;
         final long expectedBytes = (long) alignedW * alignedH * 4L;
         DirectTextureUploadBridge.offerPrepackedRgba(img, alignedW, alignedH, false);
-        assertEquals(expectedBytes, DirectTextureUploadBridge.prepackedCacheBytes());
-
-        ModelOpenFlowBridge.endDocumentLoad();
         assertEquals(expectedBytes, DirectTextureUploadBridge.prepackedCacheBytes());
 
         final long hitsBefore = DirectTextureUploadBridge.prepackedCacheHitCount();
@@ -405,6 +402,21 @@ public final class DirectTextureUploadParityTest {
         assertEquals(DirectTextureUploadBridge.GL_CLAMP_TO_EDGE, gl3Env.wrapT);
         assertTrue(gl3Env.mipmapGenerated);
         assertEquals(alignOut[0], gl3Env.boundTexture);
+
+        // endDocumentLoad() immediately clears unconsumed PREPACK_CACHE entries, and subsequent
+        // cache-miss upload still produces byte-identical RGBA pixels.
+        DirectTextureUploadBridge.offerPrepackedRgba(img, alignedW, alignedH, false);
+        assertEquals(expectedBytes, DirectTextureUploadBridge.prepackedCacheBytes());
+        ModelOpenFlowBridge.endDocumentLoad();
+        assertEquals(0L, DirectTextureUploadBridge.prepackedCacheBytes());
+        assertNull(DirectTextureUploadBridge.tryConsumePrepackedRgba(img, alignedW, alignedH, false));
+
+        gl3Env.resetRecording(4, 0, 0, 0);
+        final int[] missOut = new int[3];
+        assertTrue(DirectTextureUploadBridge.tryUploadMipmapAligned(
+                gl3Env.shader, gl3Env.gl3, img, BufferedImage.TYPE_INT_ARGB, 16, missOut));
+        assertEquals(1, gl3Env.texImage2dUploads.size());
+        assertArrayEquals(referencePremulRgba(img, alignedW, alignedH, false), gl3Env.texImage2dUploads.get(0));
 
         // Second consume returns null; beginFactoryOpen clears unconsumed prepack entries.
         assertNull(DirectTextureUploadBridge.tryConsumePrepackedRgba(img, alignedW, alignedH, false));
@@ -719,8 +731,9 @@ public final class DirectTextureUploadParityTest {
     }
 
     @Test
-    void documentLoadEndClearsPoolAndFallbackWhileRetainingPrepackedCache() throws Exception {
+    void documentLoadEndReleasesPrepackedCachePoolAndFallback() throws Exception {
         DirectTextureUploadBridge.releaseRetainedState();
+        ParameterPaletteCoalesceBridge.resetForTest(null);
         try {
             final BufferedImage pooledImg = buildSyntheticLargeImage(32, 32, BufferedImage.TYPE_INT_ARGB);
             final BufferedImage cachedImg = buildSyntheticLargeImage(32, 32, BufferedImage.TYPE_INT_ARGB);
@@ -746,13 +759,18 @@ public final class DirectTextureUploadParityTest {
             assertTrue(DirectTextureUploadBridge.hasTransientFallbackBuffer());
             assertEquals(requiredBytes, DirectTextureUploadBridge.prepackedCacheBytes());
 
-            // ModelOpenFlowBridge.endDocumentLoad() clears pool + fallback, but retains PREPACK_CACHE.
+            // ModelOpenFlowBridge.endDocumentLoad() releases PREPACK_CACHE, DIRECT_BUFFER_POOL, and fallback.
             ModelOpenFlowBridge.endDocumentLoad();
             assertEquals(0, DirectTextureUploadBridge.pooledBufferCount());
             assertFalse(DirectTextureUploadBridge.hasTransientFallbackBuffer());
-            assertEquals(requiredBytes, DirectTextureUploadBridge.prepackedCacheBytes());
+            assertEquals(0L, DirectTextureUploadBridge.prepackedCacheBytes());
+            assertNull(DirectTextureUploadBridge.tryConsumePrepackedRgba(cachedImg, 32, 32, false));
 
-            // Re-seed pool + fallback and verify ParameterPaletteCoalesceBridge.endDocumentLoad() behaves identically.
+            // Re-seed all three and verify nested ParameterPaletteCoalesceBridge loads retain state
+            // until the outermost endDocumentLoad() completes.
+            ParameterPaletteCoalesceBridge.beginDocumentLoad();
+            ParameterPaletteCoalesceBridge.beginDocumentLoad();
+            DirectTextureUploadBridge.offerPrepackedRgba(cachedImg, 32, 32, false);
             assertEquals(
                     1L,
                     DirectTextureUploadBridge.tryUploadFlagged(gl3Env.shader, gl3Env.gl3, pooledImg, false, false)
@@ -763,12 +781,170 @@ public final class DirectTextureUploadParityTest {
                             & 1L);
             assertEquals(1, DirectTextureUploadBridge.pooledBufferCount());
             assertTrue(DirectTextureUploadBridge.hasTransientFallbackBuffer());
+            assertEquals(requiredBytes, DirectTextureUploadBridge.prepackedCacheBytes());
 
+            // Inner endDocumentLoad() (remainingDepth == 1) must not evict outer retained state.
+            ParameterPaletteCoalesceBridge.endDocumentLoad();
+            assertEquals(1, DirectTextureUploadBridge.pooledBufferCount());
+            assertTrue(DirectTextureUploadBridge.hasTransientFallbackBuffer());
+            assertEquals(requiredBytes, DirectTextureUploadBridge.prepackedCacheBytes());
+
+            // Outermost endDocumentLoad() (remainingDepth == 0) releases PREPACK_CACHE, pool, and fallback.
             ParameterPaletteCoalesceBridge.endDocumentLoad();
             assertEquals(0, DirectTextureUploadBridge.pooledBufferCount());
             assertFalse(DirectTextureUploadBridge.hasTransientFallbackBuffer());
-            assertEquals(requiredBytes, DirectTextureUploadBridge.prepackedCacheBytes());
-            assertNotNull(DirectTextureUploadBridge.tryConsumePrepackedRgba(cachedImg, 32, 32, false));
+            assertEquals(0L, DirectTextureUploadBridge.prepackedCacheBytes());
+            assertNull(DirectTextureUploadBridge.tryConsumePrepackedRgba(cachedImg, 32, 32, false));
+
+            // Subsequent on-demand upload after release still produces byte-identical RGBA output.
+            gl3Env.resetRecording(4, 0, 0, 0);
+            assertEquals(
+                    1L,
+                    DirectTextureUploadBridge.tryUploadFlagged(gl3Env.shader, gl3Env.gl3, cachedImg, false, false)
+                            & 1L);
+            assertEquals(1, gl3Env.texImage2dUploads.size());
+            assertArrayEquals(referencePremulRgba(cachedImg, 32, 32, false), gl3Env.texImage2dUploads.get(0));
+        } finally {
+            ParameterPaletteCoalesceBridge.resetForTest(null);
+            DirectTextureUploadBridge.releaseRetainedState();
+        }
+    }
+
+    @Test
+    void defaultUnpackStateSkipsAllRedundantPixelStoreCalls() throws Exception {
+        DirectTextureUploadBridge.releaseRetainedState();
+        try {
+            final FakeJoglEnv env = FakeJoglEnv.create(true);
+            final BufferedImage oddImg = buildSyntheticLargeImage(37, 29, BufferedImage.TYPE_INT_ARGB);
+            final BufferedImage evenImg = buildSyntheticLargeImage(48, 32, BufferedImage.TYPE_INT_ARGB);
+
+            // Default OpenGL unpack state (alignment=4, rowLength=0, skipRows=0, skipPixels=0) must
+            // issue zero glPixelStorei calls for both odd and even widths.
+            env.resetRecording(4, 0, 0, 0);
+            assertEquals(
+                    1L, DirectTextureUploadBridge.tryUploadFlagged(env.shader, env.gl3, oddImg, false, false) & 1L);
+            assertEquals(0, env.pixelStoreCalls);
+            assertEquals(4, env.unpackAlignment);
+            assertEquals(0, env.unpackRowLength);
+            assertEquals(0, env.unpackSkipRows);
+            assertEquals(0, env.unpackSkipPixels);
+            assertArrayEquals(referencePremulRgba(oddImg, 37, 29, false), env.texImage2dUploads.get(0));
+
+            env.resetRecording(4, 0, 0, 0);
+            assertEquals(
+                    1L, DirectTextureUploadBridge.tryUploadFlagged(env.shader, env.gl3, evenImg, true, false) & 1L);
+            assertEquals(0, env.pixelStoreCalls);
+            assertArrayEquals(referencePremulRgba(evenImg, 48, 32, false), env.texImage2dUploads.get(0));
+
+            // Striped GL3 upload (>64 MiB) under default unpack state also issues zero glPixelStorei calls.
+            final BufferedImage stripedImg = new BufferedImage(4800, 3600, BufferedImage.TYPE_INT_ARGB);
+            env.resetRecording(4, 0, 0, 0);
+            assertEquals(
+                    1L, DirectTextureUploadBridge.tryUploadFlagged(env.shader, env.gl3, stripedImg, false, false) & 1L);
+            assertEquals(0, env.pixelStoreCalls);
+            assertEquals(4, env.unpackAlignment);
+        } finally {
+            DirectTextureUploadBridge.releaseRetainedState();
+        }
+    }
+
+    @Test
+    void nonDefaultUnpackStateRestoresAccuratelyForAlignmentEightOddAndEvenWidths() throws Exception {
+        DirectTextureUploadBridge.releaseRetainedState();
+        try {
+            final FakeJoglEnv env = FakeJoglEnv.create(true);
+            final BufferedImage evenImg = buildSyntheticLargeImage(48, 32, BufferedImage.TYPE_INT_ARGB);
+            final BufferedImage oddImg = buildSyntheticLargeImage(37, 29, BufferedImage.TYPE_INT_ARGB);
+
+            // alignment=8 with even width: 48 * 4 = 192 is 8-byte aligned, so alignment is not touched,
+            // while non-zero rowLength/skipRows/skipPixels are zeroed during upload and restored afterward.
+            env.resetRecording(8, 13, 2, 7);
+            assertEquals(
+                    1L, DirectTextureUploadBridge.tryUploadFlagged(env.shader, env.gl3, evenImg, false, false) & 1L);
+            assertEquals(0, env.alignmentPixelStoreCalls);
+            assertEquals(6, env.pixelStoreCalls);
+            assertEquals(8, env.uploadObservedAlignment);
+            assertEquals(0, env.uploadObservedRowLength);
+            assertEquals(0, env.uploadObservedSkipRows);
+            assertEquals(0, env.uploadObservedSkipPixels);
+            assertEquals(8, env.unpackAlignment);
+            assertEquals(13, env.unpackRowLength);
+            assertEquals(2, env.unpackSkipRows);
+            assertEquals(7, env.unpackSkipPixels);
+
+            // alignment=8 with odd width and zero row/skip params: only alignment is changed to 1 and restored to 8.
+            env.resetRecording(8, 0, 0, 0);
+            assertEquals(
+                    1L, DirectTextureUploadBridge.tryUploadFlagged(env.shader, env.gl3, oddImg, false, false) & 1L);
+            assertEquals(2, env.alignmentPixelStoreCalls);
+            assertEquals(2, env.pixelStoreCalls);
+            assertEquals(1, env.uploadObservedAlignment);
+            assertEquals(8, env.unpackAlignment);
+
+            // alignment=8 with odd width and all non-zero row/skip params: all 4 are updated and restored.
+            env.resetRecording(8, 19, 4, 3);
+            assertEquals(
+                    1L, DirectTextureUploadBridge.tryUploadFlagged(env.shader, env.gl3, oddImg, false, false) & 1L);
+            assertEquals(2, env.alignmentPixelStoreCalls);
+            assertEquals(8, env.pixelStoreCalls);
+            assertEquals(1, env.uploadObservedAlignment);
+            assertEquals(0, env.uploadObservedRowLength);
+            assertEquals(0, env.uploadObservedSkipRows);
+            assertEquals(0, env.uploadObservedSkipPixels);
+            assertEquals(8, env.unpackAlignment);
+            assertEquals(19, env.unpackRowLength);
+            assertEquals(4, env.unpackSkipRows);
+            assertEquals(3, env.unpackSkipPixels);
+        } finally {
+            DirectTextureUploadBridge.releaseRetainedState();
+        }
+    }
+
+    @Test
+    void glCapabilitiesAreCachedPerGlInstanceAndReResolvedOnContextSwitch() throws Exception {
+        DirectTextureUploadBridge.releaseRetainedState();
+        try {
+            final BufferedImage img = buildSyntheticLargeImage(32, 32, BufferedImage.TYPE_INT_ARGB);
+
+            // First GL instance: GL3 non-core with GL_VERSION_1_2 available -> GL_CLAMP_TO_EDGE + glEnable.
+            final FakeJoglEnv envA = FakeJoglEnv.create(true, false, false, true);
+            for (int i = 0; i < 3; i++) {
+                envA.resetRecording(4, 0, 0, 0);
+                assertEquals(
+                        1L, DirectTextureUploadBridge.tryUploadFlagged(envA.shader, envA.gl3, img, false, false) & 1L);
+                assertEquals(DirectTextureUploadBridge.GL_CLAMP_TO_EDGE, envA.wrapS);
+                assertEquals(DirectTextureUploadBridge.GL_CLAMP_TO_EDGE, envA.wrapT);
+                assertEquals(1, envA.glEnableCalls);
+            }
+            assertEquals(1, envA.isGl3Calls);
+            assertEquals(1, envA.isGl2Gl3Calls);
+            assertEquals(1, envA.isGlCoreCalls);
+            assertEquals(1, envA.isExtensionAvailableCalls);
+
+            // Second distinct GL instance: GL3 core profile without GL_VERSION_1_2 and isGL2=true
+            // -> GL_CLAMP + no glEnable(GL_TEXTURE_2D).
+            final FakeJoglEnv envB = FakeJoglEnv.create(true, true, true, false);
+            for (int i = 0; i < 2; i++) {
+                envB.resetRecording(4, 0, 0, 0);
+                assertEquals(
+                        1L, DirectTextureUploadBridge.tryUploadFlagged(envB.shader, envB.gl3, img, false, false) & 1L);
+                assertEquals(DirectTextureUploadBridge.GL_CLAMP, envB.wrapS);
+                assertEquals(DirectTextureUploadBridge.GL_CLAMP, envB.wrapT);
+                assertEquals(0, envB.glEnableCalls);
+            }
+            assertEquals(1, envB.isGl3Calls);
+            assertEquals(1, envB.isGl2Gl3Calls);
+            assertEquals(1, envB.isGlCoreCalls);
+            assertEquals(1, envB.isExtensionAvailableCalls);
+            assertEquals(1, envB.isGl2Calls);
+
+            // Returning to envA hits the cached capability slot without re-querying.
+            envA.resetRecording(4, 0, 0, 0);
+            assertEquals(1L, DirectTextureUploadBridge.tryUploadFlagged(envA.shader, envA.gl3, img, false, false) & 1L);
+            assertEquals(1, envA.isGl3Calls);
+            assertEquals(1, envA.isGl2Gl3Calls);
+            assertEquals(1, envA.isGlCoreCalls);
+            assertEquals(1, envA.isExtensionAvailableCalls);
         } finally {
             DirectTextureUploadBridge.releaseRetainedState();
         }
@@ -900,6 +1076,18 @@ public final class DirectTextureUploadParityTest {
         int unpackRowLength;
         int unpackSkipRows;
         int unpackSkipPixels;
+        int uploadObservedAlignment;
+        int uploadObservedRowLength;
+        int uploadObservedSkipRows;
+        int uploadObservedSkipPixels;
+        int pixelStoreCalls;
+        int alignmentPixelStoreCalls;
+        int glEnableCalls;
+        int isGl3Calls;
+        int isGl2Gl3Calls;
+        int isGlCoreCalls;
+        int isGl2Calls;
+        int isExtensionAvailableCalls;
         int minFilter;
         int magFilter;
         int wrapS;
@@ -925,6 +1113,13 @@ public final class DirectTextureUploadParityTest {
             unpackRowLength = rowLen;
             unpackSkipRows = skipRows;
             unpackSkipPixels = skipPixels;
+            uploadObservedAlignment = -1;
+            uploadObservedRowLength = -1;
+            uploadObservedSkipRows = -1;
+            uploadObservedSkipPixels = -1;
+            pixelStoreCalls = 0;
+            alignmentPixelStoreCalls = 0;
+            glEnableCalls = 0;
             minFilter = 0;
             magFilter = 0;
             wrapS = 0;
@@ -934,6 +1129,15 @@ public final class DirectTextureUploadParityTest {
         }
 
         static FakeJoglEnv create(final boolean isGl3Mode) throws Exception {
+            return create(isGl3Mode, false, false, true);
+        }
+
+        static FakeJoglEnv create(
+                final boolean isGl3Mode,
+                final boolean isGlCoreMode,
+                final boolean isGl2Mode,
+                final boolean extGlVersion12Available)
+                throws Exception {
             final Map<String, byte[]> stubClasses = buildJoglStubs();
             final ClassLoader stubLoader = new ClassLoader(DirectTextureUploadParityTest.class.getClassLoader()) {
                 @Override
@@ -969,11 +1173,30 @@ public final class DirectTextureUploadParityTest {
                         final FakeJoglEnv env = holder[0];
                         return switch (method.getName()) {
                             case "getGLProfile" -> glProfile;
-                            case "isGL3" -> isGl3Mode;
-                            case "isGL2GL3" -> true;
-                            case "isGLcore" -> false;
-                            case "isGL2" -> false;
-                            case "isExtensionAvailable" -> true;
+                            case "isGL3" -> {
+                                env.isGl3Calls++;
+                                yield isGl3Mode;
+                            }
+                            case "isGL2GL3" -> {
+                                env.isGl2Gl3Calls++;
+                                yield true;
+                            }
+                            case "isGLcore" -> {
+                                env.isGlCoreCalls++;
+                                yield isGlCoreMode;
+                            }
+                            case "isGL2" -> {
+                                env.isGl2Calls++;
+                                yield isGl2Mode;
+                            }
+                            case "isExtensionAvailable" -> {
+                                env.isExtensionAvailableCalls++;
+                                yield extGlVersion12Available;
+                            }
+                            case "glEnable" -> {
+                                env.glEnableCalls++;
+                                yield null;
+                            }
                             case "glGenTextures" -> {
                                 final int[] ids = (int[]) args[1];
                                 ids[(int) args[2]] = env.nextTexId.getAndIncrement();
@@ -991,6 +1214,10 @@ public final class DirectTextureUploadParityTest {
                             case "glTexImage2D" -> {
                                 env.allocSizes.add((long) (int) args[3] * (int) args[4] * 4L);
                                 if (args[8] instanceof ByteBuffer buf) {
+                                    env.uploadObservedAlignment = env.unpackAlignment;
+                                    env.uploadObservedRowLength = env.unpackRowLength;
+                                    env.uploadObservedSkipRows = env.unpackSkipRows;
+                                    env.uploadObservedSkipPixels = env.unpackSkipPixels;
                                     final byte[] copy = new byte[buf.remaining()];
                                     buf.slice().get(copy);
                                     env.texImage2dUploads.add(copy);
@@ -1001,6 +1228,10 @@ public final class DirectTextureUploadParityTest {
                                 if (env.throwOnSubImage) {
                                     throw new RuntimeException("injected glTexSubImage2D failure");
                                 }
+                                env.uploadObservedAlignment = env.unpackAlignment;
+                                env.uploadObservedRowLength = env.unpackRowLength;
+                                env.uploadObservedSkipRows = env.unpackSkipRows;
+                                env.uploadObservedSkipPixels = env.unpackSkipPixels;
                                 final ByteBuffer buf = (ByteBuffer) args[8];
                                 final byte[] copy = new byte[buf.remaining()];
                                 buf.slice().get(copy);
@@ -1025,8 +1256,12 @@ public final class DirectTextureUploadParityTest {
                             case "glPixelStorei" -> {
                                 final int pname = (int) args[0];
                                 final int val = (int) args[1];
+                                env.pixelStoreCalls++;
                                 switch (pname) {
-                                    case DirectTextureUploadBridge.GL_UNPACK_ALIGNMENT -> env.unpackAlignment = val;
+                                    case DirectTextureUploadBridge.GL_UNPACK_ALIGNMENT -> {
+                                        env.alignmentPixelStoreCalls++;
+                                        env.unpackAlignment = val;
+                                    }
                                     case DirectTextureUploadBridge.GL_UNPACK_ROW_LENGTH -> env.unpackRowLength = val;
                                     case DirectTextureUploadBridge.GL_UNPACK_SKIP_ROWS -> env.unpackSkipRows = val;
                                     case DirectTextureUploadBridge.GL_UNPACK_SKIP_PIXELS -> env.unpackSkipPixels = val;

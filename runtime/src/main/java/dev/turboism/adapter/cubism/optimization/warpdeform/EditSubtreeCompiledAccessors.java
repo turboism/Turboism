@@ -2,6 +2,8 @@ package dev.turboism.adapter.cubism.optimization.warpdeform;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.core.reflect.HostAccessorFactory;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.reflect.Method;
 import java.util.List;
@@ -156,10 +158,12 @@ public final class EditSubtreeCompiledAccessors {
         try {
             final String internalName = GENERATED_CLASS_PREFIX + CLASS_SEQ.incrementAndGet();
             final byte[] bytecode = generateBytecode(internalName, hostLoader);
-            final AccessorClassLoader defineLoader =
-                    new AccessorClassLoader(hostLoader, HostOps.class.getClassLoader());
-            final Class<?> generated = defineLoader.define(internalName.replace('/', '.'), bytecode);
-            return (HostOps) generated.getDeclaredConstructor().newInstance();
+            return HostAccessorFactory.defineBridgedInstance(
+                    hostLoader,
+                    HostOps.class.getClassLoader(),
+                    internalName.replace('/', '.'),
+                    bytecode,
+                    HostOps.class);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return null;
@@ -184,10 +188,12 @@ public final class EditSubtreeCompiledAccessors {
             final long id = CLASS_SEQ.incrementAndGet();
             final String internalName = OVERLAY_CLASS_PREFIX + id;
             final byte[] bytecode = generateOverlayBytecode(internalName, hostLoader);
-            final AccessorClassLoader defineLoader =
-                    new AccessorClassLoader(hostLoader, OverlayOps.class.getClassLoader());
-            final Class<?> generated = defineLoader.define(internalName.replace('/', '.'), bytecode);
-            return (OverlayOps) generated.getDeclaredConstructor().newInstance();
+            return HostAccessorFactory.defineBridgedInstance(
+                    hostLoader,
+                    OverlayOps.class.getClassLoader(),
+                    internalName.replace('/', '.'),
+                    bytecode,
+                    OverlayOps.class);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return null;
@@ -1341,36 +1347,6 @@ public final class EditSubtreeCompiledAccessors {
         mv.visitEnd();
     }
 
-    private static final class AccessorClassLoader extends ClassLoader {
-        private static final String RUNTIME_PREFIX = "dev.turboism.";
-        private final ClassLoader hostLoader;
-
-        AccessorClassLoader(final ClassLoader hostLoader, final ClassLoader runtimeLoader) {
-            super(runtimeLoader);
-            this.hostLoader = hostLoader;
-        }
-
-        @Override
-        protected Class<?> loadClass(final String name, final boolean resolve) throws ClassNotFoundException {
-            if (name.startsWith(RUNTIME_PREFIX)) {
-                return super.loadClass(name, resolve);
-            }
-            final Class<?> loaded = findLoadedClass(name);
-            if (loaded != null) {
-                return loaded;
-            }
-            try {
-                return Class.forName(name, resolve, hostLoader);
-            } catch (ClassNotFoundException ignored) {
-                return super.loadClass(name, resolve);
-            }
-        }
-
-        Class<?> define(final String binaryName, final byte[] bytes) {
-            return defineClass(binaryName, bytes, 0, bytes.length);
-        }
-    }
-
     /** Direct host-accessor contract invoked by subtree coordination and topology caches. */
     public interface HostOps {
 
@@ -1884,11 +1860,11 @@ public final class EditSubtreeCompiledAccessors {
         try {
             for (final String[] req : REQUIRED_KEYFORM_ZERO_ARG_METHODS) {
                 final Class<?> cls = Class.forName(req[0].replace('/', '.'), false, hostLoader);
-                cls.getMethod(req[1]);
+                ReflectAccess.publicMethod(cls, req[1]);
             }
             final Class<?> paramSetCls = Class.forName(CPARAM_SET.replace('/', '.'), false, hostLoader);
             final Class<?> paramGuidCls = Class.forName(CPARAM_GUID.replace('/', '.'), false, hostLoader);
-            paramSetCls.getMethod("get", paramGuidCls);
+            ReflectAccess.publicMethod(paramSetCls, "get", paramGuidCls);
 
             final String internalName = GENERATED_PACKAGE_PREFIX + "CompiledKeyformOps_" + CLASS_SEQ.incrementAndGet();
             final ClassWriter cw = HostClassWriters.newFrameWriter(hostLoader);
@@ -1968,10 +1944,12 @@ public final class EditSubtreeCompiledAccessors {
             cw.visitEnd();
 
             final byte[] bytecode = cw.toByteArray();
-            final AccessorClassLoader defineLoader =
-                    new AccessorClassLoader(hostLoader, KeyformOps.class.getClassLoader());
-            final Class<?> generated = defineLoader.define(internalName.replace('/', '.'), bytecode);
-            return (KeyformOps) generated.getDeclaredConstructor().newInstance();
+            return HostAccessorFactory.defineBridgedInstance(
+                    hostLoader,
+                    KeyformOps.class.getClassLoader(),
+                    internalName.replace('/', '.'),
+                    bytecode,
+                    KeyformOps.class);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return null;

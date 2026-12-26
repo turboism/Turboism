@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.optimization.HostCodeSource;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.nio.file.Path;
 import java.security.ProtectionDomain;
@@ -22,6 +23,9 @@ import org.objectweb.asm.Opcodes;
 
 /** Exact native float-array method substitution; unsupported callbacks fall through unchanged. */
 public final class FloatArrayParseTransformer implements ClassFileTransformer {
+    private static final String CONTRACT_ID = "float-array-parse";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
+
     /** Reviewed 5.3.02 float-array serializer owner. */
     public static final String TARGET = OptimizationHostNames.FLOAT_ARRAY_PARSE_TARGET;
 
@@ -60,6 +64,20 @@ public final class FloatArrayParseTransformer implements ClassFileTransformer {
             ClassWriter writer = HostClassWriters.newFrameWriter(reader, expectedLoader);
             reader.accept(
                     new ClassVisitor(Opcodes.ASM9, writer) {
+                        private int classVersion;
+
+                        @Override
+                        public void visit(
+                                int version,
+                                int access,
+                                String name,
+                                String signature,
+                                String superName,
+                                String[] interfaces) {
+                            this.classVersion = version;
+                            super.visit(version, access, name, signature, superName, interfaces);
+                        }
+
                         @Override
                         public MethodVisitor visitMethod(
                                 int access, String method, String desc, String signature, String[] exceptions) {
@@ -74,7 +92,8 @@ public final class FloatArrayParseTransformer implements ClassFileTransformer {
                                     Label discard = new Label(), nativePath = new Label();
                                     super.visitTryCatchBlock(start, end, handler, "java/lang/Throwable");
                                     super.visitLabel(start);
-                                    SlotBridgeEmitter.emitGetSlot(this, FloatArrayParseBridge.CALLBACK_PROPERTY);
+                                    SlotBridgeEmitter.emitGetSlot(
+                                            this, classVersion, FloatArrayParseBridge.CALLBACK_PROPERTY);
                                     this.visitInsn(Opcodes.DUP);
                                     this.visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/BiFunction");
                                     super.visitJumpInsn(Opcodes.IFEQ, discard);

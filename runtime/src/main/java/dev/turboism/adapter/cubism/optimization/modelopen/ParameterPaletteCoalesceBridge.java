@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.InvocationTargetException;
@@ -43,19 +44,22 @@ public final class ParameterPaletteCoalesceBridge {
     }
 
     /**
-     * Marks completion of document loading, releases idle pooled direct buffers and transient
-     * fallback texture memory, and posts a single EDT flush for queued Parameter Palette updates
-     * when the outermost load completes.
+     * Marks completion of document loading, releases all retained off-heap texture buffers
+     * (pre-packed RGBA cache, direct buffer pool, and transient fallback buffer) when the
+     * outermost load completes, and posts a single EDT flush for queued Parameter Palette updates.
      */
     public static void endDocumentLoad() {
-        DirectTextureUploadBridge.clearDirectBufferPool();
-        DirectTextureUploadBridge.clearTransientFallbackBuffer();
+        final boolean outermostCompleted;
         synchronized (LOCK) {
             final int remainingDepth = ACTIVE_LOAD_DEPTH.updateAndGet(depth -> depth > 0 ? depth - 1 : 0);
-            if (remainingDepth == 0 && !PENDING_TARGETS.isEmpty()) {
+            outermostCompleted = remainingDepth == 0;
+            if (outermostCompleted && !PENDING_TARGETS.isEmpty()) {
                 postLoadFlushPending = true;
                 scheduleEdtFlushLocked();
             }
+        }
+        if (outermostCompleted) {
+            DirectTextureUploadBridge.releaseRetainedState();
         }
     }
 
@@ -226,7 +230,7 @@ public final class ParameterPaletteCoalesceBridge {
             }
             try {
                 if (pending.kind == TargetKind.UPDATE_MANAGER) {
-                    final var method = target.getClass().getMethod("updateParameter", boolean.class);
+                    final var method = ReflectAccess.publicMethod(target.getClass(), "updateParameter", boolean.class);
                     invokeDirectWithFlags(
                             () -> {
                                 try {
@@ -237,8 +241,8 @@ public final class ParameterPaletteCoalesceBridge {
                             },
                             force);
                 } else {
-                    final var method =
-                            target.getClass().getMethod(OptimizationHostNames.TARGET_METHOD_A, boolean.class);
+                    final var method = ReflectAccess.publicMethod(
+                            target.getClass(), OptimizationHostNames.TARGET_METHOD_A, boolean.class);
                     invokeDirectWithFlags(
                             () -> {
                                 try {

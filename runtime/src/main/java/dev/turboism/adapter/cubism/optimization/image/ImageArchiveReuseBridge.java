@@ -1,5 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.image;
 
+import dev.turboism.core.reflect.HostSlotRegistry;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.plugin.Registration;
 import java.lang.reflect.Field;
@@ -74,16 +76,16 @@ public final class ImageArchiveReuseBridge implements AutoCloseable {
         png = field(resourceClass, "imageFileBuf");
         resourceType = field(resourceClass, "type");
         defaultType = field(resourceClass, "DEFAULT_COLOR_TYPE");
-        pixels = imageClass.getMethod("getIntBuffer");
-        width = imageClass.getMethod("getWidth");
-        height = imageClass.getMethod("getHeight");
-        imageType = imageClass.getMethod("getType");
+        pixels = ReflectAccess.publicMethod(imageClass, "getIntBuffer");
+        width = ReflectAccess.publicMethod(imageClass, "getWidth");
+        height = ReflectAccess.publicMethod(imageClass, "getHeight");
+        imageType = ReflectAccess.publicMethod(imageClass, "getType");
     }
 
     /** Installs this callback once, rejecting any occupied slot rather than replacing it. */
     public synchronized Registration install() {
         if (active.get()) throw new IllegalStateException("image archive bridge already installed");
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         synchronized (properties) {
             if (properties.containsKey(CALLBACK_PROPERTY) || properties.containsKey(STATS_PROPERTY)) {
                 throw new IllegalStateException("image archive callback slot is occupied");
@@ -177,7 +179,7 @@ public final class ImageArchiveReuseBridge implements AutoCloseable {
     }
 
     private static Field field(final Class<?> owner, final String name) throws ReflectiveOperationException {
-        final Field field = owner.getDeclaredField(name);
+        final Field field = ReflectAccess.declaredField(owner, name);
         if (!field.trySetAccessible()) throw new IllegalAccessException("image archive field unavailable: " + name);
         return field;
     }

@@ -64,6 +64,7 @@ public final class EventSubscriptionPermissionCatalog {
     private static final ClassValue<CachedEventPermissions> CACHE = new ClassValue<>() {
         @Override
         protected CachedEventPermissions computeValue(final Class<?> type) {
+            // ClassValue is only queried with Class<? extends TurboismEvent> keys.
             @SuppressWarnings("unchecked")
             final Set<String> permissions = computeRequiredPermissions((Class<? extends EventBus.TurboismEvent>) type);
             final String[] array = permissions.toArray(String[]::new);
@@ -131,7 +132,15 @@ public final class EventSubscriptionPermissionCatalog {
         }
     }
 
-    static Set<String> requiredPermissions(final Class<? extends EventBus.TurboismEvent> subscriptionType) {
+    /**
+     * Returns the immutable set of domain or intercept permission IDs required for the given
+     * event type. Root supertypes return an empty set because authorization is evaluated per
+     * concrete event type at delivery time.
+     *
+     * @param subscriptionType event class or supertype
+     * @return immutable set of required permission IDs
+     */
+    public static Set<String> requiredPermissions(final Class<? extends EventBus.TurboismEvent> subscriptionType) {
         return CACHE.get(Objects.requireNonNull(subscriptionType, "subscriptionType")).permissions;
     }
 
@@ -156,6 +165,15 @@ public final class EventSubscriptionPermissionCatalog {
         }
         if (subscriptionType == ActionInvocationEvent.BeforeVeto.class) {
             return Set.of(PermissionIds.TURBOISM_ACTION_INVOCATION_INTERCEPT);
+        }
+        if (subscriptionType == HistoryLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_HISTORY_INTERCEPT);
+        }
+        if (subscriptionType == EditorClipboardLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_CLIPBOARD_INTERCEPT);
+        }
+        if (subscriptionType == TextureAtlasLifecycleEvent.BeforeVeto.class) {
+            return Set.of(PermissionIds.TURBOISM_CUBISM_TEXTURE_ATLAS_INTERCEPT);
         }
         final Set<String> permissions = new LinkedHashSet<>();
         if (subscriptionType.isAssignableFrom(ParameterValueEvent.Before.class)
