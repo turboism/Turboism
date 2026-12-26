@@ -1083,12 +1083,12 @@ class PaletteFilterHostOperationsTest {
         assertEquals(0, filtered.getChildCount(root));
     }
 
-    // ------------------------------------------------ debounced tree filtering
+    // ------------------------------------------------ coalesced tree filtering
 
     /**
-     * Regression (edt-perf-fix R2): a keystroke arriving through the debounce seam must apply the
+     * Regression (edt-perf-fix R2): a keystroke arriving through the scheduling seam must apply the
      * LATEST text, never the initial keyword. Fails on the R1 implementation, where
-     * {@code scheduleTreeFilter} ignored its text argument and the timer re-applied the stale
+     * {@code scheduleTreeFilter} ignored its text argument and re-applied the stale
      * {@code state.filterText} (this seam was only masked end-to-end by an ensureFilterBox side
      * effect, which the deformer path must not depend on).
      */
@@ -1109,7 +1109,7 @@ class PaletteFilterHostOperationsTest {
             PaletteTreeFilter.scheduleTreeFilter(host, state, "angle"); // a keystroke lands with the new text
         });
 
-        // Debounce timer → background prewarm → EDT model swap must apply "angle", not "initial".
+        // Coalesced EDT callback must apply "angle", not "initial".
         final java.util.concurrent.atomic.AtomicReference<FilteredTreeModel> applied =
                 new java.util.concurrent.atomic.AtomicReference<>();
         awaitUntil(() -> {
@@ -1122,10 +1122,117 @@ class PaletteFilterHostOperationsTest {
         assertEquals(
                 "angle",
                 applied.get().keyword(),
-                "debounced filter must apply the latest keystroke, not the initial text");
+                "coalesced filter must apply the latest keystroke, not the initial text");
     }
 
-    /** End-to-end: real DocumentListener text change → debounce timer → filtered tree model keyword. */
+    /** Multiple rapid scheduleTreeFilter calls in one EDT turn coalesce into a single apply with the last keyword. */
+    @Test
+    void coalescedTreeFilterAppliesOnlyLastKeystrokeInSameEdtTurn() throws Exception {
+        final PaletteFilterHostOperations host =
+                hostWithResolver("5.3.02", PaletteFilterHostOperationsTest.class.getClassLoader());
+        final PaletteFilterState state = new PaletteFilterState(PaletteFilterHostOperations.PaletteKind.DEFORMER);
+        final javax.swing.tree.DefaultMutableTreeNode root = new javax.swing.tree.DefaultMutableTreeNode("root");
+        root.add(new javax.swing.tree.DefaultMutableTreeNode("ParamAngleX"));
+        final javax.swing.tree.DefaultTreeModel model = new javax.swing.tree.DefaultTreeModel(root);
+        final JTree tree = onEdt(() -> new JTree(model));
+        final java.util.concurrent.atomic.AtomicInteger modelChangeCount =
+                new java.util.concurrent.atomic.AtomicInteger();
+        onEdt(() -> tree.addPropertyChangeListener(JTree.TREE_MODEL_PROPERTY, event -> {
+            modelChangeCount.incrementAndGet();
+        }));
+
+        onEdt(() -> {
+            state.tree = tree;
+            state.treeModel = model;
+            PaletteTreeFilter.scheduleTreeFilter(host, state, "first");
+            PaletteTreeFilter.scheduleTreeFilter(host, state, "second");
+            PaletteTreeFilter.scheduleTreeFilter(host, state, "angle");
+            assertTrue(state.treeFilterScheduled, "coalesced callback should be queued for the next EDT turn");
+            assertNull(state.filteredTreeModel, "filtering must be deferred to the coalesced EDT callback");
+            assertEquals(0, modelChangeCount.get(), "tree model must not swap inline during the same EDT turn");
+        });
+
+        SwingUtilities.invokeAndWait(() -> {});
+
+        assertFalse(state.treeFilterScheduled, "scheduled flag must clear after the coalesced callback runs");
+        assertNotNull(state.filteredTreeModel, "filtered model must be installed once the queued EDT turn drains");
+        assertEquals("angle", state.filteredTreeModel.keyword(), "only the last keyword in the burst should apply");
+        assertEquals(1, modelChangeCount.get(), "consecutive same-turn schedules must coalesce into one model swap");
+    }
+
+    /** A queued coalesced callback must become a no-op if unbind/reset advances the generation first. */
+    @Test
+    void queuedTreeFilterCallbackIsIgnoredAfterUnbind() throws Exception {
+        final PaletteFilterHostOperations host =
+                hostWithResolver("5.3.02", PaletteFilterHostOperationsTest.class.getClassLoader());
+        final PaletteFilterState state = new PaletteFilterState(PaletteFilterHostOperations.PaletteKind.DEFORMER);
+        final javax.swing.tree.DefaultMutableTreeNode root = new javax.swing.tree.DefaultMutableTreeNode("root");
+        root.add(new javax.swing.tree.DefaultMutableTreeNode("ParamAngleX"));
+        final javax.swing.tree.DefaultTreeModel model = new javax.swing.tree.DefaultTreeModel(root);
+        final JTree tree = onEdt(() -> new JTree(model));
+
+        onEdt(() -> {
+            state.tree = tree;
+            state.treeModel = model;
+            PaletteTreeFilter.scheduleTreeFilter(host, state, "angle");
+            assertTrue(state.treeFilterScheduled);
+            // Simulate unbind/rebind advancing generation before the queued callback runs (even with tree non-null).
+            PaletteTreeFilter.restoreOriginalDeformerTree(state, tree);
+            assertFalse(state.treeFilterScheduled);
+        });
+
+        SwingUtilities.invokeAndWait(() -> {});
+
+        assertSame(model, onEdt(tree::getModel), "stale queued callback must not install a filtered model");
+        assertNull(state.filteredTreeModel, "filteredTreeModel must remain null after stale callback is ignored");
+    }
+
+    /**
+     * Two distinct nodes with colliding equals/hashCode must resolve to their exact distinct indices
+     * via object identity in {@link FilteredTreeModel#getIndexOfChild}.
+     */
+    @Test
+    void filteredTreeModelGetIndexOfChildUsesObjectIdentityNotEquals() {
+        final class CollidingNode extends javax.swing.tree.DefaultMutableTreeNode {
+            CollidingNode(final String label) {
+                super(label);
+            }
+
+            @Override
+            public boolean equals(final Object other) {
+                return other instanceof CollidingNode;
+            }
+
+            @Override
+            public int hashCode() {
+                return 42;
+            }
+        }
+
+        final javax.swing.tree.DefaultMutableTreeNode root = new javax.swing.tree.DefaultMutableTreeNode("root");
+        final CollidingNode first = new CollidingNode("ParamAngleA");
+        final CollidingNode second = new CollidingNode("ParamAngleB");
+        final CollidingNode unattachedEqual = new CollidingNode("ParamAngleC");
+        root.add(first);
+        root.add(second);
+        final javax.swing.tree.DefaultTreeModel delegate = new javax.swing.tree.DefaultTreeModel(root);
+
+        final FilteredTreeModel filtered = new FilteredTreeModel(delegate, "angle", String::valueOf);
+
+        assertEquals(2, filtered.getChildCount(root));
+        assertSame(first, filtered.getChild(root, 0));
+        assertSame(second, filtered.getChild(root, 1));
+        assertEquals(0, filtered.getIndexOfChild(root, first), "first instance must resolve to index 0");
+        assertEquals(1, filtered.getIndexOfChild(root, second), "second equal-but-distinct instance must resolve to 1");
+        assertEquals(
+                -1,
+                filtered.getIndexOfChild(root, unattachedEqual),
+                "an unattached node with equal value must not match by equals()");
+        assertEquals(-1, filtered.getIndexOfChild(null, first), "null parent must return -1");
+        assertEquals(-1, filtered.getIndexOfChild(root, null), "null child must return -1");
+    }
+
+    /** End-to-end: real DocumentListener text change → coalesced EDT callback → filtered tree model keyword. */
     @Test
     void deformerPaletteTypingAppliesLatestKeywordEndToEnd() throws Exception {
         final DeformerPaletteFixture fixture = DeformerPaletteFixture.create();
