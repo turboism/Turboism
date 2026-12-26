@@ -1,260 +1,149 @@
 {
   "format": "turboism.editor-history-closure-rules/v1",
   "schemaVersion": 1,
-  "rules": [
-    {
-      "id": "local-simple.deform-path-corner",
-      "entryKind": "LOCAL_SIMPLE_UNDO",
-      "targetType": "DEFORM_PATH",
-      "fallbackId": "deform-path",
-      "property": "controller",
-      "operation": "MANAGE_PARAMETERS",
-      "variants": [
-        {
-          "versions": "5.0.00-5.3.05",
-          "closureClasses": [
-            "com.live2d.cubism.doc.model.extension.controller.n",
-            "com.live2d.cubism.doc.model.extension.controller.o"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "local-simple.texture-set-current-raw-image",
-      "entryKind": "LOCAL_SIMPLE_UNDO",
-      "targetType": "MODEL_IMAGE",
-      "fallbackId": "model-image",
-      "property": "textureImage",
-      "operation": "UPDATE_MODEL_TEXTURES",
-      "captureField": "a",
-      "variants": [
-        {
-          "versions": "5.0.00-5.3.05",
-          "closureClasses": [
-            "com.live2d.cubism.doc.model.texture.s",
-            "com.live2d.cubism.doc.model.texture.t"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "local-simple.atlas-replace-model-image",
-      "entryKind": "LOCAL_SIMPLE_UNDO",
-      "targetType": "TEXTURE_ATLAS",
-      "fallbackId": "texture-atlas",
-      "property": "atlasLayout",
-      "operation": "UPDATE_MODEL_TEXTURES",
-      "captureField": "a",
-      "variants": [
-        {
-          "versions": "5.0.00-5.0.04",
-          "closureClasses": [
-            "com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.T",
-            "com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.U"
-          ]
-        },
-        {
-          "versions": "5.0.05-5.1.03",
-          "closureClasses": [
-            "com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.V",
-            "com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.W"
-          ]
-        },
-        {
-          "versions": "5.2.00-5.3.05",
-          "closureClasses": [
-            "com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.X",
-            "com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.Y"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "local-simple.project-tree-change-current-image",
-      "entryKind": "LOCAL_SIMPLE_UNDO",
-      "targetType": "MODEL_IMAGE",
-      "fallbackId": "model-image",
-      "property": "textureImage",
-      "operation": "UPDATE_MODEL_TEXTURES",
-      "captureField": "a",
-      "variants": [
-        {
-          "versions": "5.0.00-5.2.02",
-          "closureClasses": [
-            "com.live2d.cubism.view.palette.project.projectTree.al",
-            "com.live2d.cubism.view.palette.project.projectTree.am"
-          ]
-        },
-        {
-          "versions": "5.2.03-5.3.05",
-          "closureClasses": [
-            "com.live2d.cubism.view.palette.project.projectTree.ak",
-            "com.live2d.cubism.view.palette.project.projectTree.al"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "lambda.scene-parameter-bookmark-label",
-      "entryKind": "LAMBDA_UNDO",
-      "targetType": "ANIMATION_SCENE",
-      "fallbackId": "animation-scene",
-      "property": "scene",
-      "operation": "UPDATE_ANIMATION_SCENE",
-      "variants": [
-        {
-          "versions": "5.0.00-5.2.02",
-          "closureClasses": [
-            "com.live2d.cubism.doc.animation.K",
-            "com.live2d.cubism.doc.animation.L"
-          ]
-        },
-        {
-          "versions": "5.2.03-5.2.03",
-          "closureClasses": [
-            "com.live2d.cubism.doc.animation.M",
-            "com.live2d.cubism.doc.animation.N"
-          ]
-        },
-        {
-          "versions": "5.3.00-5.3.05",
-          "closureClasses": [
-            "com.live2d.cubism.doc.animation.L",
-            "com.live2d.cubism.doc.animation.M"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "lambda.controllable-label-color",
-      "entryKind": "LAMBDA_UNDO",
-      "targetType": "EDITOR_OBJECT",
-      "fallbackId": "editor-object",
-      "property": "labelColor",
-      "operation": "UPDATE_DRAWABLE_PROPERTIES",
-      "variants": [
-        {
-          "versions": "5.0.00-5.3.05",
-          "closureClasses": [
-            "com.live2d.cubism.doc.model.k",
-            "com.live2d.cubism.doc.model.l"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "lambda.auto-yure-save-local-config",
-      "entryKind": "LAMBDA_UNDO",
-      "targetType": "AUTO_YURE",
-      "fallbackId": "auto-yure",
-      "property": "config",
-      "operation": "UPDATE_AUTO_YURE_BINDING",
-      "variants": [
-        {
-          "versions": "5.1.00-5.1.00",
-          "closureClasses": [
-            "com.live2d.cubism.doc.model.deformer.autoYure.B",
-            "com.live2d.cubism.doc.model.deformer.autoYure.C"
-          ]
-        },
-        {
-          "versions": "5.2.00-5.3.05",
-          "closureClasses": [
-            "com.live2d.cubism.doc.model.deformer.autoYure.M",
-            "com.live2d.cubism.doc.model.deformer.autoYure.N"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "lambda.viewer-physics-group-selection",
-      "entryKind": "LAMBDA_UNDO",
-      "targetType": "PHYSICS_SETTINGS",
-      "fallbackId": "physics-settings",
-      "property": "settings",
-      "operation": "UPDATE_PHYSICS_SETTINGS",
-      "variants": [
-        {
-          "versions": "5.0.00-5.0.04",
-          "closureClasses": [
-            "com.live2d.cubism.doc.modeling.ui.viewer.physics.fa",
-            "com.live2d.cubism.doc.modeling.ui.viewer.physics.fb"
-          ]
-        },
-        {
-          "versions": "5.0.05-5.0.05",
-          "closureClasses": [
-            "com.live2d.cubism.doc.modeling.ui.viewer.physics.fp",
-            "com.live2d.cubism.doc.modeling.ui.viewer.physics.fq"
-          ]
-        },
-        {
-          "versions": "5.0.06-5.0.06",
-          "closureClasses": [
-            "com.live2d.cubism.doc.modeling.ui.viewer.physics.fr",
-            "com.live2d.cubism.doc.modeling.ui.viewer.physics.fs"
-          ]
-        },
-        {
-          "versions": "5.1.00-5.1.01",
-          "closureClasses": [
-            "com.live2d.cubism.doc.modeling.ui.viewer.physics.fs",
-            "com.live2d.cubism.doc.modeling.ui.viewer.physics.ft"
-          ]
-        },
-        {
-          "versions": "5.1.02-5.2.03",
-          "closureClasses": [
-            "com.live2d.cubism.doc.modeling.ui.viewer.physics.fv",
-            "com.live2d.cubism.doc.modeling.ui.viewer.physics.fw"
-          ]
-        },
-        {
-          "versions": "5.3.00-5.3.02",
-          "closureClasses": [
-            "com.live2d.cubism.doc.modeling.ui.viewer.physics.fz",
-            "com.live2d.cubism.doc.modeling.ui.viewer.physics.fA"
-          ]
-        },
-        {
-          "versions": "5.3.03-5.3.03",
-          "closureClasses": [
-            "com.live2d.cubism.doc.modeling.ui.viewer.physics.fB",
-            "com.live2d.cubism.doc.modeling.ui.viewer.physics.fC"
-          ]
-        },
-        {
-          "versions": "5.3.04-5.3.05",
-          "closureClasses": [
-            "com.live2d.cubism.doc.modeling.ui.viewer.physics.fG",
-            "com.live2d.cubism.doc.modeling.ui.viewer.physics.fH"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "lambda.graph-editor-curve-edit",
-      "entryKind": "LAMBDA_UNDO",
-      "targetType": "ANIMATION_ATTRIBUTE",
-      "fallbackId": "animation-attribute",
-      "property": "attribute",
-      "operation": "UPDATE_ANIMATION_ATTRIBUTE",
-      "variants": [
-        {
-          "versions": "5.0.00-5.1.03",
-          "closureClasses": [
-            "com.live2d.cubism.view.palette.timeline.insidePanel.graphEditor.w",
-            "com.live2d.cubism.view.palette.timeline.insidePanel.graphEditor.x"
-          ]
-        },
-        {
-          "versions": "5.2.00-5.3.05",
-          "closureClasses": [
-            "com.live2d.cubism.view.palette.timeline.insidePanel.graphEditor.x",
-            "com.live2d.cubism.view.palette.timeline.insidePanel.graphEditor.y"
-          ]
-        }
-      ]
-    }
-  ]
+  "rules": [ {
+    "id": "local-simple.deform-path-corner",
+    "entryKind": "LOCAL_SIMPLE_UNDO",
+    "targetType": "DEFORM_PATH",
+    "fallbackId": "deform-path",
+    "property": "controller",
+    "operation": "MANAGE_PARAMETERS",
+    "variants": [ {
+      "versions": "5.0.00-5.3.05",
+      "closureClasses": [ "com.live2d.cubism.doc.model.extension.controller.n", "com.live2d.cubism.doc.model.extension.controller.o" ]
+    } ]
+  }, {
+    "id": "local-simple.texture-set-current-raw-image",
+    "entryKind": "LOCAL_SIMPLE_UNDO",
+    "targetType": "MODEL_IMAGE",
+    "fallbackId": "model-image",
+    "property": "textureImage",
+    "operation": "UPDATE_MODEL_TEXTURES",
+    "captureField": "a",
+    "variants": [ {
+      "versions": "5.0.00-5.3.05",
+      "closureClasses": [ "com.live2d.cubism.doc.model.texture.s", "com.live2d.cubism.doc.model.texture.t" ]
+    } ]
+  }, {
+    "id": "local-simple.atlas-replace-model-image",
+    "entryKind": "LOCAL_SIMPLE_UNDO",
+    "targetType": "TEXTURE_ATLAS",
+    "fallbackId": "texture-atlas",
+    "property": "atlasLayout",
+    "operation": "UPDATE_MODEL_TEXTURES",
+    "captureField": "a",
+    "variants": [ {
+      "versions": "5.0.00-5.0.04",
+      "closureClasses": [ "com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.T", "com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.U" ]
+    }, {
+      "versions": "5.0.05-5.1.03",
+      "closureClasses": [ "com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.V", "com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.W" ]
+    }, {
+      "versions": "5.2.00-5.3.05",
+      "closureClasses": [ "com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.X", "com.live2d.cubism.doc.modeling.ui.atlasEditor.impl.Y" ]
+    } ]
+  }, {
+    "id": "local-simple.project-tree-change-current-image",
+    "entryKind": "LOCAL_SIMPLE_UNDO",
+    "targetType": "MODEL_IMAGE",
+    "fallbackId": "model-image",
+    "property": "textureImage",
+    "operation": "UPDATE_MODEL_TEXTURES",
+    "captureField": "a",
+    "variants": [ {
+      "versions": "5.0.00-5.2.02",
+      "closureClasses": [ "com.live2d.cubism.view.palette.project.projectTree.al", "com.live2d.cubism.view.palette.project.projectTree.am" ]
+    }, {
+      "versions": "5.2.03-5.3.05",
+      "closureClasses": [ "com.live2d.cubism.view.palette.project.projectTree.ak", "com.live2d.cubism.view.palette.project.projectTree.al" ]
+    } ]
+  }, {
+    "id": "lambda.scene-parameter-bookmark-label",
+    "entryKind": "LAMBDA_UNDO",
+    "targetType": "ANIMATION_SCENE",
+    "fallbackId": "animation-scene",
+    "property": "scene",
+    "operation": "UPDATE_ANIMATION_SCENE",
+    "variants": [ {
+      "versions": "5.0.00-5.2.02",
+      "closureClasses": [ "com.live2d.cubism.doc.animation.K", "com.live2d.cubism.doc.animation.L" ]
+    }, {
+      "versions": "5.2.03-5.2.03",
+      "closureClasses": [ "com.live2d.cubism.doc.animation.M", "com.live2d.cubism.doc.animation.N" ]
+    }, {
+      "versions": "5.3.00-5.3.05",
+      "closureClasses": [ "com.live2d.cubism.doc.animation.L", "com.live2d.cubism.doc.animation.M" ]
+    } ]
+  }, {
+    "id": "lambda.controllable-label-color",
+    "entryKind": "LAMBDA_UNDO",
+    "targetType": "EDITOR_OBJECT",
+    "fallbackId": "editor-object",
+    "property": "labelColor",
+    "operation": "UPDATE_DRAWABLE_PROPERTIES",
+    "variants": [ {
+      "versions": "5.0.00-5.3.05",
+      "closureClasses": [ "com.live2d.cubism.doc.model.k", "com.live2d.cubism.doc.model.l" ]
+    } ]
+  }, {
+    "id": "lambda.auto-yure-save-local-config",
+    "entryKind": "LAMBDA_UNDO",
+    "targetType": "AUTO_YURE",
+    "fallbackId": "auto-yure",
+    "property": "config",
+    "operation": "UPDATE_AUTO_YURE_BINDING",
+    "variants": [ {
+      "versions": "5.1.00-5.1.00",
+      "closureClasses": [ "com.live2d.cubism.doc.model.deformer.autoYure.B", "com.live2d.cubism.doc.model.deformer.autoYure.C" ]
+    }, {
+      "versions": "5.2.00-5.3.05",
+      "closureClasses": [ "com.live2d.cubism.doc.model.deformer.autoYure.M", "com.live2d.cubism.doc.model.deformer.autoYure.N" ]
+    } ]
+  }, {
+    "id": "lambda.viewer-physics-group-selection",
+    "entryKind": "LAMBDA_UNDO",
+    "targetType": "PHYSICS_SETTINGS",
+    "fallbackId": "physics-settings",
+    "property": "settings",
+    "operation": "UPDATE_PHYSICS_SETTINGS",
+    "variants": [ {
+      "versions": "5.0.00-5.0.04",
+      "closureClasses": [ "com.live2d.cubism.doc.modeling.ui.viewer.physics.fa", "com.live2d.cubism.doc.modeling.ui.viewer.physics.fb" ]
+    }, {
+      "versions": "5.0.05-5.0.05",
+      "closureClasses": [ "com.live2d.cubism.doc.modeling.ui.viewer.physics.fp", "com.live2d.cubism.doc.modeling.ui.viewer.physics.fq" ]
+    }, {
+      "versions": "5.0.06-5.0.06",
+      "closureClasses": [ "com.live2d.cubism.doc.modeling.ui.viewer.physics.fr", "com.live2d.cubism.doc.modeling.ui.viewer.physics.fs" ]
+    }, {
+      "versions": "5.1.00-5.1.01",
+      "closureClasses": [ "com.live2d.cubism.doc.modeling.ui.viewer.physics.fs", "com.live2d.cubism.doc.modeling.ui.viewer.physics.ft" ]
+    }, {
+      "versions": "5.1.02-5.2.03",
+      "closureClasses": [ "com.live2d.cubism.doc.modeling.ui.viewer.physics.fv", "com.live2d.cubism.doc.modeling.ui.viewer.physics.fw" ]
+    }, {
+      "versions": "5.3.00-5.3.02",
+      "closureClasses": [ "com.live2d.cubism.doc.modeling.ui.viewer.physics.fz", "com.live2d.cubism.doc.modeling.ui.viewer.physics.fA" ]
+    }, {
+      "versions": "5.3.03-5.3.03",
+      "closureClasses": [ "com.live2d.cubism.doc.modeling.ui.viewer.physics.fB", "com.live2d.cubism.doc.modeling.ui.viewer.physics.fC" ]
+    }, {
+      "versions": "5.3.04-5.3.05",
+      "closureClasses": [ "com.live2d.cubism.doc.modeling.ui.viewer.physics.fG", "com.live2d.cubism.doc.modeling.ui.viewer.physics.fH" ]
+    } ]
+  }, {
+    "id": "lambda.graph-editor-curve-edit",
+    "entryKind": "LAMBDA_UNDO",
+    "targetType": "ANIMATION_ATTRIBUTE",
+    "fallbackId": "animation-attribute",
+    "property": "attribute",
+    "operation": "UPDATE_ANIMATION_ATTRIBUTE",
+    "variants": [ {
+      "versions": "5.0.00-5.1.03",
+      "closureClasses": [ "com.live2d.cubism.view.palette.timeline.insidePanel.graphEditor.w", "com.live2d.cubism.view.palette.timeline.insidePanel.graphEditor.x" ]
+    }, {
+      "versions": "5.2.00-5.3.05",
+      "closureClasses": [ "com.live2d.cubism.view.palette.timeline.insidePanel.graphEditor.x", "com.live2d.cubism.view.palette.timeline.insidePanel.graphEditor.y" ]
+    } ]
+  } ]
 }
