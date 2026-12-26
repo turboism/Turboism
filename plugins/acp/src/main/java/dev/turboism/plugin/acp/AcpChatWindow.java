@@ -55,6 +55,7 @@ import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JList;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
@@ -1295,6 +1296,81 @@ final class AcpChatWindow implements AcpChatController.View {
             return AcpQuestion.Response.CANCELLED;
         }
         return request.cancellation().isCancelled() ? AcpQuestion.Response.CANCELLED : response.get();
+    }
+
+    @Override
+    public boolean confirmCustomCommand(final String command) {
+        if (!acceptingEvents.get() || command == null || command.isBlank()) {
+            return false;
+        }
+        if (SwingUtilities.isEventDispatchThread()) {
+            return confirmCustomCommandDialog(command);
+        }
+        final AtomicBoolean approved = new AtomicBoolean(false);
+        final CountDownLatch settled = new CountDownLatch(1);
+        SwingUtilities.invokeLater(() -> {
+            try {
+                if (acceptingEvents.get()) {
+                    approved.set(confirmCustomCommandDialog(command));
+                }
+            } finally {
+                settled.countDown();
+            }
+        });
+        try {
+            if (!settled.await(5, TimeUnit.MINUTES)) {
+                return false;
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+        return approved.get();
+    }
+
+    private boolean confirmCustomCommandDialog(final String command) {
+        showAgentAndFront();
+        taskbarAttention.request(agentFrame);
+        final String displayCommand = sanitizeCustomCommandForDialog(command);
+        final String title = localization.text("confirm.custom-command.title");
+        final String message = localization.text("confirm.custom-command.message", displayCommand);
+        final String confirmLabel = localization.text("confirm.custom-command.confirm");
+        final String cancelLabel = localization.text("confirm.custom-command.cancel");
+        final Object[] options = {confirmLabel, cancelLabel};
+        final int choice = JOptionPane.showOptionDialog(
+                agentFrame,
+                message,
+                title,
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.WARNING_MESSAGE,
+                null,
+                options,
+                cancelLabel);
+        return choice == 0;
+    }
+
+    private static String sanitizeCustomCommandForDialog(final String command) {
+        final int maxChars = 240;
+        final StringBuilder sanitized = new StringBuilder(Math.min(command.length(), maxChars + 8));
+        for (int i = 0; i < command.length(); i++) {
+            if (sanitized.length() >= maxChars) {
+                sanitized.append("…");
+                break;
+            }
+            final char ch = command.charAt(i);
+            if (ch == '\r') {
+                sanitized.append("\\r");
+            } else if (ch == '\n') {
+                sanitized.append("\\n");
+            } else if (ch == '\t') {
+                sanitized.append("\\t");
+            } else if (Character.isISOControl(ch)) {
+                sanitized.append(String.format("\\u%04x", (int) ch));
+            } else {
+                sanitized.append(ch);
+            }
+        }
+        return sanitized.toString();
     }
 
     private void configureComponents(

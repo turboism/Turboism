@@ -15,6 +15,9 @@ import java.util.List;
 final class ExternalPsdEditSettings {
     static final String CONFIG = "external-editor.properties";
     static final String APPLICATION = "applicationPath";
+    /** Machine-local executable path keys are explicitly non-portable across workstations. */
+    static final java.util.Set<String> NON_PORTABLE_KEYS = java.util.Set.of(APPLICATION, "application");
+
     private final PluginContext context;
 
     ExternalPsdEditSettings(final PluginContext context) {

@@ -192,24 +192,92 @@ public record ProfileBundle(
     }
 
     /**
+     * One key-level change inside a portable plugin configuration file.
+     *
+     * @param key key name or dotted JSON path
+     * @param currentValue current local value (empty when unset)
+     * @param incomingValue incoming sanitized portable value (empty when unset)
+     */
+    public record PluginFileKeyDiff(String key, String currentValue, String incomingValue) {
+        /**
+         * Validates non-null plugin file key diff fields.
+         *
+         * @param key key name
+         * @param currentValue current local value
+         * @param incomingValue incoming bundle value
+         */
+        public PluginFileKeyDiff {
+            Objects.requireNonNull(key, "key");
+            currentValue = currentValue == null ? "" : currentValue;
+            incomingValue = incomingValue == null ? "" : incomingValue;
+        }
+    }
+
+    /**
      * One plugin configuration/data file difference shown in the import conflict preview.
      *
      * @param relativePath confined relative path under home ({@code config/<pluginId>/...} or {@code data/<pluginId>/...})
      * @param pluginId owning plugin id
      * @param action whether the file will be added or updated
+     * @param keyChanges key-level diffs to be applied to this plugin file
      */
-    public record PluginFileDiff(String relativePath, String pluginId, PluginFileAction action) {
+    public record PluginFileDiff(
+            String relativePath, String pluginId, PluginFileAction action, List<PluginFileKeyDiff> keyChanges) {
         /**
-         * Validates non-null plugin file diff fields.
+         * Creates a plugin file diff without key-level details.
          *
          * @param relativePath confined relative path
          * @param pluginId owning plugin id
          * @param action file action
          */
+        public PluginFileDiff(final String relativePath, final String pluginId, final PluginFileAction action) {
+            this(relativePath, pluginId, action, List.of());
+        }
+
+        /**
+         * Validates non-null plugin file diff fields and defensively copies key diffs.
+         *
+         * @param relativePath confined relative path
+         * @param pluginId owning plugin id
+         * @param action file action
+         * @param keyChanges key-level diffs
+         */
         public PluginFileDiff {
             Objects.requireNonNull(relativePath, "relativePath");
             Objects.requireNonNull(pluginId, "pluginId");
             Objects.requireNonNull(action, "action");
+            keyChanges = keyChanges == null ? List.of() : List.copyOf(keyChanges);
+        }
+    }
+
+    /**
+     * One plugin file or configuration key skipped/blocked during import sanitization.
+     *
+     * @param relativePath confined plugin file relative path
+     * @param key skipped key name, or empty string when the entire file was skipped
+     * @param reason machine-readable skip reason code
+     */
+    public record SkippedPluginEntry(String relativePath, String key, String reason) {
+        /** Entire file has no declared portable contract. */
+        public static final String REASON_UNDECLARED_FILE = "UNDECLARED_FILE";
+        /** Key is not declared portable by the plugin's contract. */
+        public static final String REASON_NON_PORTABLE_KEY = "NON_PORTABLE_KEY";
+        /** Key matched secret or high-risk sensitive key protection. */
+        public static final String REASON_SENSITIVE_KEY = "SENSITIVE_KEY";
+        /** File content could not be parsed cleanly and was skipped fail-closed. */
+        public static final String REASON_MALFORMED_FILE = "MALFORMED_FILE";
+
+        /**
+         * Validates non-null skipped entry fields.
+         *
+         * @param relativePath confined plugin file path
+         * @param key skipped key name or empty
+         * @param reason machine-readable skip reason
+         */
+        public SkippedPluginEntry {
+            Objects.requireNonNull(relativePath, "relativePath");
+            key = key == null ? "" : key;
+            Objects.requireNonNull(reason, "reason");
         }
     }
 
@@ -221,8 +289,9 @@ public record ProfileBundle(
      * @param keybindingChanges changed keybinding overrides
      * @param pluginStateChanges enablement changes for installed plugins
      * @param missingPlugins referenced plugin IDs not currently installed locally
-     * @param pluginFileChanges non-secret plugin config/data files to write for installed plugins
+     * @param pluginFileChanges non-secret portable plugin config/data files to write for installed plugins
      * @param restartRequired whether committing this preview requires restarting the host
+     * @param skippedPluginEntries non-portable, undeclared, or sensitive plugin files/keys filtered out
      */
     public record ImportPreview(
             ProfileBundle bundle,
@@ -231,7 +300,38 @@ public record ProfileBundle(
             List<PluginStateDiff> pluginStateChanges,
             List<String> missingPlugins,
             List<PluginFileDiff> pluginFileChanges,
-            boolean restartRequired) {
+            boolean restartRequired,
+            List<SkippedPluginEntry> skippedPluginEntries) {
+
+        /**
+         * Creates an import preview with no skipped plugin entries.
+         *
+         * @param bundle validated incoming bundle
+         * @param settingChanges changed runtime settings
+         * @param keybindingChanges changed keybindings
+         * @param pluginStateChanges installed plugin enablement changes
+         * @param missingPlugins missing plugin IDs
+         * @param pluginFileChanges plugin config/data file changes
+         * @param restartRequired whether restart is required
+         */
+        public ImportPreview(
+                final ProfileBundle bundle,
+                final List<SettingDiff> settingChanges,
+                final List<KeybindingDiff> keybindingChanges,
+                final List<PluginStateDiff> pluginStateChanges,
+                final List<String> missingPlugins,
+                final List<PluginFileDiff> pluginFileChanges,
+                final boolean restartRequired) {
+            this(
+                    bundle,
+                    settingChanges,
+                    keybindingChanges,
+                    pluginStateChanges,
+                    missingPlugins,
+                    pluginFileChanges,
+                    restartRequired,
+                    List.of());
+        }
 
         /**
          * Defensively copies preview lists.
@@ -243,6 +343,7 @@ public record ProfileBundle(
          * @param missingPlugins missing plugin IDs
          * @param pluginFileChanges plugin config/data file changes
          * @param restartRequired whether restart is required
+         * @param skippedPluginEntries skipped non-portable or sensitive plugin entries
          */
         public ImportPreview {
             Objects.requireNonNull(bundle, "bundle");
@@ -251,6 +352,7 @@ public record ProfileBundle(
             pluginStateChanges = List.copyOf(Objects.requireNonNull(pluginStateChanges, "pluginStateChanges"));
             missingPlugins = List.copyOf(Objects.requireNonNull(missingPlugins, "missingPlugins"));
             pluginFileChanges = List.copyOf(Objects.requireNonNull(pluginFileChanges, "pluginFileChanges"));
+            skippedPluginEntries = skippedPluginEntries == null ? List.of() : List.copyOf(skippedPluginEntries);
         }
 
         /**
