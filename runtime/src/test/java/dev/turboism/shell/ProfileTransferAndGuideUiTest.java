@@ -1266,7 +1266,8 @@ class ProfileTransferAndGuideUiTest {
     void previewBannerAndGuideColorsFollowDynamicLightAndDarkThemeTokens() throws Exception {
         Assumptions.assumeFalse(GraphicsEnvironment.isHeadless(), "Swing UI verification requires a display");
         final PluginLocalization i18n = loadEnglishLocalization();
-        final Object previousPanelBg = UIManager.get("Panel.background");
+        final boolean hadUserPanelBg = UIManager.getDefaults().containsKey("Panel.background");
+        final Object previousPanelBg = hadUserPanelBg ? UIManager.get("Panel.background") : null;
         final Path sourceHome = tempDir.resolve("theme-source");
         final Path destHome = tempDir.resolve("theme-dest");
         Files.createDirectories(sourceHome);
