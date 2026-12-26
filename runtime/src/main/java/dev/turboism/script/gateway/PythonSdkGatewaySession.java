@@ -2472,7 +2472,14 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
 
     /**
      * Dispatches a declared {@link dev.turboism.sdk.cubism.CubismPlugin} hook method to Python
-     * using this session's wire codecs and bounded EDT-safe callback dispatch.
+     * using this session's wire codecs, {@link CubismHookDispatchCatalog}, bounded EDT-safe
+     * synchronous callback dispatch, and asynchronous callback telemetry.
+     *
+     * <p>Non-{@code void} transform hooks and the 13 synchronous {@code void} lifecycle/pre-operation
+     * hooks registered in {@link CubismHookDispatchCatalog#synchronousVoidHooks()} execute via
+     * {@link #dispatchSyncCallback}. All remaining 46 observation {@code void} hooks dispatch via
+     * {@link #sendAsyncCallbackWithTelemetry} with normalized {@code <Interface>#<method>}
+     * diagnostic metadata.
      *
      * @param method Java hook interface method being invoked
      * @param callbackId Python-registered callback identifier for the declared hook
@@ -2486,7 +2493,13 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         final Class<?> returnType = method.getReturnType();
         final boolean isVoid = returnType == void.class || returnType == Void.class;
         if (isVoid) {
-            callbackSender.sendAsyncCallback(callbackId, method.getName(), rootContextHandleId, encodedArgs);
+            if (CubismHookDispatchCatalog.isSynchronousVoidHook(method)) {
+                dispatchSyncCallback(
+                        method.getDeclaringClass(), method, callbackId, method.getName(), methodArgs, encodedArgs);
+            } else {
+                sendAsyncCallbackWithTelemetry(
+                        callbackId, method.getName(), encodedArgs, CubismHookDispatchCatalog.diagnosticName(method));
+            }
             return null;
         }
         final Object wireResult = dispatchSyncCallback(
