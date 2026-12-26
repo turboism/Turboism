@@ -22,7 +22,6 @@ import java.awt.DefaultKeyboardFocusManager;
 import java.awt.Frame;
 import java.awt.Window;
 import java.awt.im.InputContext;
-import java.awt.im.InputSubset;
 import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -178,32 +177,24 @@ final class MainViewImeLockPluginTest {
             controller.applyPolicy(true, Scope.MAIN_WINDOW_NON_TEXT);
             assertEquals(List.of(Boolean.FALSE), canvas[0].imeCalls);
             assertEquals(List.of(Boolean.FALSE), inputContext[0].compositionCalls);
-            assertEquals(List.of(InputSubset.LATIN_DIGITS), inputContext[0].subsetCalls);
+            assertTrue(inputContext[0].subsetCalls.isEmpty());
             assertFalse(inputContext[0].isCompositionEnabled());
 
             focusManager.switchFocus(cubismFrame[0], editor[0]);
             drainEdt();
             assertTrue(editor[0].imeCalls.isEmpty());
             assertEquals(List.of(Boolean.FALSE, Boolean.TRUE), inputContext[0].compositionCalls);
-            assertEquals(List.of(InputSubset.LATIN_DIGITS, InputSubset.SIMPLIFIED_HANZI), inputContext[0].subsetCalls);
+            assertTrue(inputContext[0].subsetCalls.isEmpty());
             assertTrue(inputContext[0].isCompositionEnabled());
 
             focusManager.switchFocus(cubismFrame[0], canvas[0]);
             assertEquals(List.of(Boolean.FALSE, Boolean.TRUE, Boolean.FALSE), inputContext[0].compositionCalls);
-            assertEquals(
-                    List.of(InputSubset.LATIN_DIGITS, InputSubset.SIMPLIFIED_HANZI, InputSubset.LATIN_DIGITS),
-                    inputContext[0].subsetCalls);
+            assertTrue(inputContext[0].subsetCalls.isEmpty());
             assertFalse(inputContext[0].isCompositionEnabled());
 
             controller.applyPolicy(false, Scope.MAIN_WINDOW_NON_TEXT);
             assertTrue(inputContext[0].isCompositionEnabled());
-            assertEquals(
-                    List.of(
-                            InputSubset.LATIN_DIGITS,
-                            InputSubset.SIMPLIFIED_HANZI,
-                            InputSubset.LATIN_DIGITS,
-                            InputSubset.SIMPLIFIED_HANZI),
-                    inputContext[0].subsetCalls);
+            assertTrue(inputContext[0].subsetCalls.isEmpty());
             assertEquals(Boolean.TRUE, canvas[0].imeCalls.get(canvas[0].imeCalls.size() - 1));
             assertEquals(0, controller.trackedComponentCount());
         } finally {
@@ -241,24 +232,22 @@ final class MainViewImeLockPluginTest {
 
             focusManager.switchFocus(cubismFrame[0], canvas[0]);
             assertEquals(List.of(Boolean.FALSE), inputContext[0].compositionCalls);
-            assertEquals(List.of(InputSubset.LATIN_DIGITS), inputContext[0].subsetCalls);
+            assertTrue(inputContext[0].subsetCalls.isEmpty());
 
             focusManager.switchFocus(cubismFrame[0], idField[0]);
             drainEdt();
             assertEquals(List.of(Boolean.FALSE), inputContext[0].compositionCalls);
-            assertEquals(List.of(InputSubset.LATIN_DIGITS), inputContext[0].subsetCalls);
+            assertTrue(inputContext[0].subsetCalls.isEmpty());
 
             focusManager.switchFocus(cubismFrame[0], nameField[0]);
             drainEdt();
             assertEquals(List.of(Boolean.FALSE, Boolean.TRUE), inputContext[0].compositionCalls);
-            assertEquals(List.of(InputSubset.LATIN_DIGITS, InputSubset.SIMPLIFIED_HANZI), inputContext[0].subsetCalls);
+            assertTrue(inputContext[0].subsetCalls.isEmpty());
 
             focusManager.switchFocus(cubismFrame[0], idField[0]);
             drainEdt();
             assertEquals(List.of(Boolean.FALSE, Boolean.TRUE, Boolean.FALSE), inputContext[0].compositionCalls);
-            assertEquals(
-                    List.of(InputSubset.LATIN_DIGITS, InputSubset.SIMPLIFIED_HANZI, InputSubset.LATIN_DIGITS),
-                    inputContext[0].subsetCalls);
+            assertTrue(inputContext[0].subsetCalls.isEmpty());
 
             focusManager.switchFocus(cubismFrame[0], canvas[0]);
             drainEdt();
@@ -269,6 +258,7 @@ final class MainViewImeLockPluginTest {
             assertEquals(
                     List.of(Boolean.FALSE, Boolean.TRUE, Boolean.FALSE, Boolean.TRUE),
                     inputContext[0].compositionCalls);
+            assertTrue(inputContext[0].subsetCalls.isEmpty());
         } finally {
             controller.close();
             SwingUtilities.invokeAndWait(() -> cubismFrame[0].dispose());
