@@ -91,6 +91,10 @@
     "readOnly": true
   }, {
     "owner": "dev/turboism/sdk/cubism/CubismFacade",
+    "method": "externalAppLink",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/CubismFacade",
     "method": "hasActiveAnimation",
     "readOnly": true
   }, {
@@ -1361,6 +1365,58 @@
     "owner": "dev/turboism/sdk/cubism/expressionpose/NativeExpressionPoseService",
     "method": "windowState",
     "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/externalapp/ExternalAppLinkService",
+    "method": "activeSessions",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/externalapp/ExternalAppLinkService",
+    "method": "clearOldAuth",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/externalapp/ExternalAppLinkService",
+    "method": "getAuth",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/externalapp/ExternalAppLinkService",
+    "method": "isAvailable",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/externalapp/ExternalAppLinkService",
+    "method": "listAuthorizedClients",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/externalapp/ExternalAppLinkService",
+    "method": "resetAuth",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/externalapp/ExternalAppLinkService",
+    "method": "restart",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/externalapp/ExternalAppLinkService",
+    "method": "revokeAuth",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/externalapp/ExternalAppLinkService",
+    "method": "saveAuth",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/externalapp/ExternalAppLinkService",
+    "method": "setAuth",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/externalapp/ExternalAppLinkService",
+    "method": "start",
+    "readOnly": false
+  }, {
+    "owner": "dev/turboism/sdk/cubism/externalapp/ExternalAppLinkService",
+    "method": "status",
+    "readOnly": true
+  }, {
+    "owner": "dev/turboism/sdk/cubism/externalapp/ExternalAppLinkService",
+    "method": "stop",
+    "readOnly": false
   }, {
     "owner": "dev/turboism/sdk/cubism/filechooser/FileChooserHistoryService",
     "method": "exportRecentDirectory",
