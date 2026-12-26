@@ -114,6 +114,7 @@ public final class PsdLayerDecodeBridge {
                 // Sequential fallback preserves ordered debug hex logging when active.
                 return false;
             }
+            // Verified host PSD layerInfo handle returns List<Object>.
             @SuppressWarnings("unchecked")
             final List<Object> layers = (List<Object>) handles.layerInfoList.invoke(layerInfo);
             final int layerCount = layers.size();
@@ -412,6 +413,7 @@ public final class PsdLayerDecodeBridge {
             if (layerMeta == null || w < 0 || h < 0 || chCount < 0) {
                 return false;
             }
+            // Verified host PSD layerMeta handle returns List<Object> of channel metadata.
             @SuppressWarnings("unchecked")
             final List<Object> channels = (List<Object>) handles.metaChannelList.invoke(layerMeta);
             if (channels == null || channels.size() < chCount) {

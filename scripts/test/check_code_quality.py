@@ -370,7 +370,7 @@ JAVADOC_RUNTIME_CONSTRUCTOR_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
     "config": 27,
     "mapping": 32,
     "kernel": 11,
-    "runtime": 1,
+    "runtime": 0,
     "script": 0,
     "other": 77,
 }
@@ -384,7 +384,7 @@ JAVADOC_RUNTIME_MEMBER_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
     "config": 110,
     "mapping": 227,
     "kernel": 14,
-    "runtime": 8,
+    "runtime": 0,
     "script": 0,
     "other": 91,
 }
@@ -398,7 +398,7 @@ JAVADOC_RUNTIME_TAG_BACKLOG_BY_SUBDOMAIN: dict[str, int] = {
     "config": 96,
     "mapping": 75,
     "kernel": 88,
-    "runtime": 19,
+    "runtime": 0,
     "script": 0,
     "other": 99,
 }

@@ -443,6 +443,7 @@ public final class TextureAtlasMeshFastOps {
     private static void mergeAutoEdgePairs(
             final MeshHost host, final Object mesh, final int[] uniqueEdgePairs, final int triEdgeCallCount)
             throws Throwable {
+        // Verified host edges field stores List<Object>.
         @SuppressWarnings("unchecked")
         final List<Object> edges = (List<Object>) host.edgesField().get(mesh);
         final int pairCount = uniqueEdgePairs.length / 2;

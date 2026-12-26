@@ -339,6 +339,7 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
         }
     }
 
+    // Invoked by bytecode-instrumented warp-grid interpolation fast path.
     @SuppressWarnings("unused")
     private int handleOobRun(
             final float[] src,
@@ -863,6 +864,7 @@ public final class WarpGridInterpolationBridge implements AutoCloseable {
         basis[BASIS_VY] = vy;
     }
 
+    // Invoked by bytecode-instrumented warp-grid border fallback path.
     @SuppressWarnings("unused")
     private float[] handleBorderGrid(
             final Object warpGridA, final float px, final float py, final Object targetPt, final float[] out) {

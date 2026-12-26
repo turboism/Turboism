@@ -290,6 +290,7 @@ final class McpRasterValidation {
         return s;
     }
 
+    // Validated MCP raster JSON objects always have String keys.
     @SuppressWarnings("unchecked")
     private static Map<String, Object> map(Object raw) {
         if (!(raw instanceof Map<?, ?> m)) throw fail("INVALID_ARGUMENT");

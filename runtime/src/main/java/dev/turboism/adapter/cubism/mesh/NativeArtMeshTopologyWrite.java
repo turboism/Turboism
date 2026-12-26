@@ -434,6 +434,7 @@ public final class NativeArtMeshTopologyWrite {
         }
     }
 
+    // eventType.isEnum() is verified before reflective Enum.valueOf lookup.
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static Object resolveUpdatedDirectlyEvent(final Class<?> eventType) throws NoSuchMethodException {
         if (!eventType.isEnum()) {

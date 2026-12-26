@@ -185,6 +185,7 @@ public final class Json {
      * @param value object or tree to sanitize
      * @return sanitized value, or {@code value} when no rewrite is needed
      */
+    // Runtime type of value is preserved across String/List/Map branches.
     @SuppressWarnings("unchecked")
     public static <T> T sanitize(final T value) {
         if (value == null) {
@@ -283,6 +284,7 @@ public final class Json {
         return new Parser(input).parse();
     }
 
+    // JSON object maps produced by this parser always have String keys.
     @SuppressWarnings("unchecked")
     private static Map<String, Object> requireObject(final Object value) {
         if (!(value instanceof Map<?, ?>)) {
@@ -291,6 +293,7 @@ public final class Json {
         return (Map<String, Object>) value;
     }
 
+    // instanceof List<?> verifies the JSON array before narrowing to List<Object>.
     @SuppressWarnings("unchecked")
     private static List<Object> requireArray(final Object value) {
         if (!(value instanceof List<?> list)) {

@@ -2040,6 +2040,7 @@ public final class EditableMeshTopologyOptimizer {
             this.userEnum = userEnum;
         }
 
+        // asSubclass(Enum.class) verifies MEdge$EdgeType before Enum.valueOf lookup.
         @SuppressWarnings({"unchecked", "rawtypes"})
         static EdgeHandles resolve(final Class<?> type) {
             try {

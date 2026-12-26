@@ -1094,6 +1094,7 @@ final class CubismMirrorHostHandles {
             if (appCtrl == null) {
                 return null;
             }
+            // Verified host handle returns List<Object> of model documents.
             @SuppressWarnings("unchecked")
             final List<Object> docs = (List<Object>) appCtrlGetAllModelDocs.invokeExact(appCtrl);
             if (docs == null) {
@@ -1124,6 +1125,7 @@ final class CubismMirrorHostHandles {
             return null;
         }
         try {
+            // Verified host handle returns List<Object> of controllable model objects.
             @SuppressWarnings("unchecked")
             final List<Object> objects = (List<Object>) modelSourceGetAllObjects.invokeExact(modelSource);
             if (objects == null) {
@@ -1151,6 +1153,7 @@ final class CubismMirrorHostHandles {
             return null;
         }
         try {
+            // Verified host handle returns List<Object> of controllable model objects.
             @SuppressWarnings("unchecked")
             final List<Object> objects = (List<Object>) modelSourceGetAllObjects.invokeExact(modelSource);
             if (objects == null) {
@@ -1178,6 +1181,7 @@ final class CubismMirrorHostHandles {
             if (paramSet == null) {
                 return null;
             }
+            // Verified host handle returns List<Object> of parameter sources.
             @SuppressWarnings("unchecked")
             final List<Object> sources = (List<Object>) paramSetGetSources.invokeExact(paramSet);
             if (sources == null) {
@@ -1205,6 +1209,7 @@ final class CubismMirrorHostHandles {
             if (paramSet == null) {
                 return null;
             }
+            // Verified host handle returns List<Object> of parameter sources.
             @SuppressWarnings("unchecked")
             final List<Object> sources = (List<Object>) paramSetGetSources.invokeExact(paramSet);
             if (sources == null) {
@@ -1228,6 +1233,7 @@ final class CubismMirrorHostHandles {
             return null;
         }
         try {
+            // Verified host handle returns List<Object> of model parts.
             @SuppressWarnings("unchecked")
             final List<Object> parts = (List<Object>) modelSourceGetAllParts.invokeExact(modelSource);
             if (parts == null) {

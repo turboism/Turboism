@@ -125,6 +125,7 @@ public final class TextureAtlasUiListDelegate {
      * @param destination host map to populate
      * @return {@code true} on success, or {@code false} to invoke the native nested loops
      */
+    // Bytecode-hooked host destination Map has erased key/value types.
     @SuppressWarnings({"unchecked", "rawtypes"})
     public static boolean tryPopulateAtlasEntries(final Object modelSource, final Map destination) {
         if (modelSource == null || destination == null) return false;
@@ -317,6 +318,7 @@ public final class TextureAtlasUiListDelegate {
                 return false;
             }
 
+            // Verified host list-widget field stores List<Object>.
             @SuppressWarnings("unchecked")
             final List<Object> allItems = (List<Object>) allUsingImagesField.get(listWidget);
             final Object dataModel = taeDataModelField.get(listWidget);

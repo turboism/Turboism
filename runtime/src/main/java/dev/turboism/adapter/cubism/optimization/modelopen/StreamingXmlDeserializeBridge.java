@@ -282,6 +282,7 @@ public final class StreamingXmlDeserializeBridge {
         return CANCEL_EXCEPTION_CLASS.equals(failure.getClass().getName());
     }
 
+    // Type-erased rethrow preserves original checked exceptions from host deserialization.
     @SuppressWarnings("unchecked")
     private static <E extends Throwable> void sneakyThrow(final Throwable failure) throws E {
         throw (E) failure;
@@ -328,6 +329,7 @@ public final class StreamingXmlDeserializeBridge {
         private DeferredFloatBatch pendingFloatBatch;
         private List<Future<?>> floatParseFutures;
 
+        // Verified host XML reader handles return Map<String, Object> and List<Object>.
         @SuppressWarnings("unchecked")
         Session(final Utf8XmlPullScanner scanner, final Object xmlReader, final HostBinding host) throws Throwable {
             this.scanner = scanner;
@@ -966,6 +968,7 @@ public final class StreamingXmlDeserializeBridge {
             }
         }
 
+        // XML container tags select the verified host Collection/Map type before mutation.
         @SuppressWarnings("unchecked")
         private void populateContainerInstance(final String tag, final Object container) throws Throwable {
             if (scanner.isEmptyElement()) {
@@ -1107,6 +1110,7 @@ public final class StreamingXmlDeserializeBridge {
             }
         }
 
+        // Verified host class-serializer handle returns Map<String, Object> of property descriptors.
         @SuppressWarnings("unchecked")
         private void populateClassObject(final Object classSerializer, final Object target) throws Throwable {
             if (scanner.isEmptyElement()) {

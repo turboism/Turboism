@@ -1,13 +1,13 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.command-palette
-version: 0.68.8
+version: 0.68.9
 kind: feature
 status: preview
 delivery: store-candidate
 category: workflow
 tags: launcher, commands, shortcut
-turboismApi: "[0.68.1,)"
+turboismApi: "[0.70.0,)"
 requiresCubism: true
 interface: swing
 ---
@@ -19,7 +19,7 @@ interface: swing
 
 | 세부 정보 | 값 |
 |---|---|
-| 버전 | `0.68.8` |
+| 버전 | `0.68.9` |
 | 플러그인 ID | `dev.turboism.plugin.command-palette` |
 | 카테고리 | `workflow` |
 | 태그 | launcher, commands, shortcut |
@@ -39,7 +39,7 @@ interface: swing
 
 ## 요구 사항 및 호환성
 
-- **SDK API 範囲:** `[0.68.1,)`。
+- **SDK API 範囲:** `[0.70.0,)`。
 - **Cubism:** Cubism が必要です。レビュー済みの Editor（`5.2.03`、`5.3.02`、`5.3.03` など）をサポートし、宣言されたサービスと機能が利用可能な場合にのみ各機能を提供します。
 - **インターフェースモード:** `swing`。
 - **プラグイン依存関係:** なし。
@@ -77,6 +77,7 @@ Turboism 公式リリースパッケージに同梱されています。イン�
 | `turboism.ui.menu.contribute` | `application` | Turboism トップメニューにコマンドパレット項目を追加します。 |
 | `turboism.cubism.model.read` | `application` | パレットで選択された読み取り系 Editor コマンドを実行します。 |
 | `turboism.cubism.model.write` | `application` | パレットで選択された書き込み系 Editor コマンドを実行します。 |
+| `turboism.cubism.recent-file.read` | `application` | 最近開いた Cubism プロジェクトをコマンドパレットに一覧表示し、選択したプロジェクトを開きます。 |
 | `turboism.file.write` | `application` | SAVE などのファイル保存系 Editor コマンドをパレットから実行できるようにします。 |
 | `turboism.network.fetch` | `application` | Live2D ウェブページを開く Editor コマンドをパレットから起動できるようにします。 |
 | `turboism.process.run` | `application` | ローカルフォルダーを開く Editor コマンドをパレットから起動できるようにします。 |

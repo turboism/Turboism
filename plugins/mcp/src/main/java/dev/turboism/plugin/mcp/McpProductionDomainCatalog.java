@@ -155,6 +155,7 @@ final class McpProductionDomainCatalog {
                     if (!Boolean.TRUE.equals(raw.get("ok"))) {
                         yield toolResult(readFailureFromLegacy(raw), true);
                     }
+                    // Catalog snapshot raw map stores objects as List<Map<String, Object>>.
                     @SuppressWarnings("unchecked")
                     final List<Map<String, Object>> objects = (List<Map<String, Object>>) raw.get("objects");
                     yield toolResult(
@@ -173,6 +174,7 @@ final class McpProductionDomainCatalog {
                     if (!Boolean.TRUE.equals(raw.get("ok"))) {
                         yield toolResult(readFailureFromLegacy(raw), true);
                     }
+                    // Catalog snapshot raw map stores objects as List<Map<String, Object>>.
                     @SuppressWarnings("unchecked")
                     final List<Map<String, Object>> objects = (List<Map<String, Object>>) raw.get("objects");
                     final Map<String, Object> found = objects.stream()

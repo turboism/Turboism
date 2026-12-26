@@ -764,6 +764,7 @@ final class NativeModelTemplateResolver {
         throw new UnsupportedOperationException("Unsupported NativeLabelColor variant: " + color);
     }
 
+    // enumType.isEnum() is verified before reflective Enum.valueOf lookup.
     @SuppressWarnings({"unchecked", "rawtypes"})
     private static Object resolveEnumConstant(final Class<?> enumType, final String constantName) {
         if (!enumType.isEnum()) {

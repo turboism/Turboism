@@ -456,6 +456,7 @@ public final class TextureAtlasAutoLayoutDialogContributor {
         if (!(registered instanceof java.util.function.Consumer<?> consumer)) {
             return;
         }
+        // Verified host dialog observer is a Consumer<Object> accepting observation snapshots.
         @SuppressWarnings("unchecked")
         final java.util.function.Consumer<Object> observer = (java.util.function.Consumer<Object>) consumer;
         try {

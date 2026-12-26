@@ -85,6 +85,7 @@ public final class GlFrameLifecycleHooks {
     }
 
     /** Called only for real host error results, including the real deferred frame-end query. */
+    // System property callback slot is registered as BiConsumer<Object, Integer>.
     @SuppressWarnings("unchecked")
     public static void observeUploadError(final Object gl, final int error) {
         try {

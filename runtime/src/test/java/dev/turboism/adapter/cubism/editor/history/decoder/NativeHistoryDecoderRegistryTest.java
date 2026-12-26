@@ -1022,9 +1022,15 @@ class NativeHistoryDecoderRegistryTest {
         assertEquals(HistoryAction.DetailLevel.FULL, formDetail.detailLevel());
         assertEquals("FORM_ANIMATION", formDetail.targets().get(0).type());
         assertEquals(Optional.of("ArtMesh1"), formDetail.targets().get(0).id());
-        assertEquals(Optional.of("global"), formDetail.targets().get(0).displayName());
+        assertEquals(Optional.empty(), formDetail.targets().get(0).displayName());
         assertEquals(
-                Optional.of("frame=36;scope=global;objects=1;keys=fa-1"),
+                Optional.of(dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                        "FORM_ANIMATION_SINGLE_FRAME_WITH_KEYS",
+                        "36",
+                        dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeValueToken(
+                                "FORM_ANIMATION_SCOPE_GLOBAL"),
+                        "1",
+                        "fa-1")),
                 formDetail.changes().get(0).after());
         assertEquals(
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
@@ -1042,7 +1048,7 @@ class NativeHistoryDecoderRegistryTest {
                 .orElseThrow();
         assertEquals(HistoryAction.DetailLevel.FULL, formAllDetail.detailLevel());
         assertEquals("FORM_ANIMATION", formAllDetail.targets().get(0).type());
-        assertEquals(Optional.of("allFrames"), formAllDetail.targets().get(0).displayName());
+        assertEquals(Optional.empty(), formAllDetail.targets().get(0).displayName());
         assertEquals(
                 CubismOperation.UPDATE_ANIMATION_ATTRIBUTE,
                 NativeHistoryOperations.resolve(formAllDetail).operation());

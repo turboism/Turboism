@@ -1143,6 +1143,7 @@ public final class NativeWarpAltMirrorBridge {
             return null;
         }
         final Class<?> kindType = kind.getClass();
+        // Host enum class is obtained from live enum instance for Enum.valueOf lookup.
         @SuppressWarnings({"unchecked", "rawtypes"})
         final Object kindConstant = java.lang.Enum.valueOf((Class) kindType, counterType);
         final Field flagField = ReflectAccess.declaredField(refClass, HOST_FLAG_FIELD);

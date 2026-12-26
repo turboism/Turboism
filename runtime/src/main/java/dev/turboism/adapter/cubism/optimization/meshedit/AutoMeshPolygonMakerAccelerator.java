@@ -120,6 +120,7 @@ public final class AutoMeshPolygonMakerAccelerator {
         if (size <= 1) {
             return true;
         }
+        // Caller verifies points is an ArrayList before narrowing to ArrayList<Object>.
         @SuppressWarnings("unchecked")
         final ArrayList<Object> list = (ArrayList<Object>) points;
         int write = 1;

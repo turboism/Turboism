@@ -276,6 +276,7 @@ final class NativePhysicsBridge {
                                             new Class<?>[] {float.class},
                                             group.normalizationAngleMax());
 
+                                    // Reflectively constructed host ArrayList is populated as List<Object>.
                                     @SuppressWarnings("unchecked")
                                     final List<Object> nativeInputs =
                                             (List<Object>) newInstance(arrayListClass, new Class<?>[0]);
@@ -298,6 +299,7 @@ final class NativePhysicsBridge {
                                     invokeTyped(
                                             nativeGroup, "setInputs", new Class<?>[] {arrayListClass}, nativeInputs);
 
+                                    // Reflectively constructed host ArrayList is populated as List<Object>.
                                     @SuppressWarnings("unchecked")
                                     final List<Object> nativeOutputs =
                                             (List<Object>) newInstance(arrayListClass, new Class<?>[0]);
@@ -323,6 +325,7 @@ final class NativePhysicsBridge {
                                     invokeTyped(
                                             nativeGroup, "setOutputs", new Class<?>[] {arrayListClass}, nativeOutputs);
 
+                                    // Reflectively constructed host ArrayList is populated as List<Object>.
                                     @SuppressWarnings("unchecked")
                                     final List<Object> nativeVertices =
                                             (List<Object>) newInstance(arrayListClass, new Class<?>[0]);
@@ -654,6 +657,7 @@ final class NativePhysicsBridge {
                     case TYPE_ANGLE, ENUM_ANGLE -> ENUM_ANGLE;
                     default -> throw new IllegalArgumentException("Unsupported physics source type: " + type);
                 };
+        // Host enum class is resolved reflectively for Enum.valueOf lookup.
         @SuppressWarnings({"rawtypes", "unchecked"})
         final Object result = Enum.valueOf((Class<? extends Enum>) enumClass, enumName);
         return result;

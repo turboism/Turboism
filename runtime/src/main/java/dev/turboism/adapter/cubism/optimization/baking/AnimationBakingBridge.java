@@ -555,6 +555,7 @@ public final class AnimationBakingBridge {
      * @param <T> resolved track or attribute type
      * @return resolved track or attribute (may be {@code null})
      */
+    // Bake session cache entries match the Supplier<T> result type for the scope/parameter key.
     @SuppressWarnings("unchecked")
     public static <T> T resolveParameterTrack(
             final Object scopeKey, final Object parameterKey, final Supplier<T> linearResolver) {
@@ -597,6 +598,7 @@ public final class AnimationBakingBridge {
      * @param <T> resolved curve-builder type
      * @return resolved curve builder (may be {@code null})
      */
+    // Bake session cache entries match the Supplier<T> result type for the scope/track key.
     @SuppressWarnings("unchecked")
     public static <T> T resolveCurveBuilder(
             final Object scopeKey, final Object trackKey, final Supplier<T> linearResolver) {

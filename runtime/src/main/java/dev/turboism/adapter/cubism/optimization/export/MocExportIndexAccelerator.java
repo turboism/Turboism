@@ -146,6 +146,7 @@ public final class MocExportIndexAccelerator {
      * @param modelSource Cubism {@code CModelSource} instance
      * @return ArtMesh list matching {@code CModelSource.getAllArtMeshes()}
      */
+    // Verified host modelSource accessor returns List<?> of ArtMesh instances.
     @SuppressWarnings("unchecked")
     public static List<?> getAllArtMeshes(final Object modelSource) {
         if (modelSource == null) {
@@ -429,6 +430,7 @@ public final class MocExportIndexAccelerator {
      * @param candidate candidate instance to intern
      * @return existing canonical element or newly added {@code candidate}
      */
+    // Interned cache entries originate from the same Collection<T> element type.
     @SuppressWarnings("unchecked")
     public static <T> T intern(final Collection<T> collection, final T candidate) {
         if (collection == null) {

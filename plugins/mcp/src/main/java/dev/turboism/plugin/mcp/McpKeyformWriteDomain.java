@@ -476,6 +476,7 @@ final class McpKeyformWriteDomain {
                 if (!(item instanceof Map<?, ?> raw)) {
                     throw new IllegalArgumentException("Each operation must be an object");
                 }
+                // Validated MCP keyform operation JSON objects always have String keys.
                 @SuppressWarnings("unchecked")
                 final var op = (Map<String, Object>) raw;
                 ops.add(op);
@@ -666,6 +667,7 @@ final class McpKeyformWriteDomain {
         List<Point2> working = fromDefault && defaultPoints != null ? defaultPoints : currentPoints;
         boolean modified = false;
         if (op.get("transform") instanceof Map<?, ?> rawTransform) {
+            // Validated MCP transform JSON object always has String keys.
             @SuppressWarnings("unchecked")
             final Map<String, Object> transform = (Map<String, Object>) rawTransform;
             working = McpGeometryTransforms.apply(working, transform);
@@ -847,6 +849,7 @@ final class McpKeyformWriteDomain {
         List<Point2> working = fromDefault && defaultPoints != null ? defaultPoints : currentPoints;
         boolean modified = false;
         if (op.get("transform") instanceof Map<?, ?> rawTransform) {
+            // Validated MCP transform JSON object always has String keys.
             @SuppressWarnings("unchecked")
             final Map<String, Object> transform = (Map<String, Object>) rawTransform;
             working = McpGeometryTransforms.apply(working, transform);
@@ -979,6 +982,7 @@ final class McpKeyformWriteDomain {
         List<Point2> working = extractPositions(basePoints);
         boolean modified = false;
         if (op.get("transform") instanceof Map<?, ?> rawTransform) {
+            // Validated MCP transform JSON object always has String keys.
             @SuppressWarnings("unchecked")
             final Map<String, Object> transform = (Map<String, Object>) rawTransform;
             working = McpGeometryTransforms.apply(working, transform);
