@@ -1898,6 +1898,127 @@ def case_host_mapping_allowlist_ceilings_and_stale_rejection(root: Path) -> None
     )
 
 
+def case_adapter_reflection_guardrail_rejects_all_five_primitives(root: Path) -> None:
+    samples = [
+        (
+            "DirectReflect.java",
+            "package dev.turboism.adapter.cubism.sample;\n"
+            "final class DirectReflect {\n"
+            "    Object f(Class<?> c) throws Exception { return c.getDeclaredField(\"x\"); }\n"
+            "}\n",
+            "direct reflection call '.getDeclaredField(...)'",
+        ),
+        (
+            "RawClassValue.java",
+            "package dev.turboism.adapter.cubism.sample;\n"
+            "final class RawClassValue {\n"
+            "    private static final ClassValue<String> C = new ClassValue<>() {\n"
+            "        @Override protected String computeValue(Class<?> t) { return t.getName(); }\n"
+            "    };\n"
+            "}\n",
+            "hand-rolled ClassValue cache",
+        ),
+        (
+            "WeakReflectCache.java",
+            "package dev.turboism.adapter.cubism.sample;\n"
+            "import java.lang.ref.SoftReference;\n"
+            "import java.util.Map;\n"
+            "import java.util.WeakHashMap;\n"
+            "final class WeakReflectCache {\n"
+            "    private static final Map<ClassLoader, SoftReference<Object>> CACHE = new WeakHashMap<>();\n"
+            "}\n",
+            "hand-rolled WeakHashMap reflection cache",
+        ),
+        (
+            "DirectSlot.java",
+            "package dev.turboism.adapter.cubism.sample;\n"
+            "final class DirectSlot {\n"
+            "    void publish(Object v) { System.getProperties().put(\"k\", v); }\n"
+            "}\n",
+            "direct System.getProperties() slot access",
+        ),
+        (
+            "CustomLoader.java",
+            "package dev.turboism.adapter.cubism.sample;\n"
+            "final class CustomLoader extends ClassLoader {}\n",
+            "private extends ClassLoader subclass",
+        ),
+    ]
+    for filename, content, expected_snippet in samples:
+        rel_path = f"runtime/src/main/java/dev/turboism/adapter/cubism/sample/{filename}"
+        write(root, rel_path, content)
+        res = run(root, "adapter-reflection-guardrail")
+        assert res.returncode == 1, f"{filename} must be rejected, got:\n{res.stdout}"
+        assert expected_snippet in res.stdout, f"expected '{expected_snippet}' in:\n{res.stdout}"
+        (root / rel_path).unlink()
+
+
+def case_adapter_reflection_guardrail_allows_shared_infra_comments_and_non_reflection_maps(root: Path) -> None:
+    write(
+        root,
+        "runtime/src/main/java/dev/turboism/adapter/cubism/sample/CleanBridge.java",
+        "package dev.turboism.adapter.cubism.sample;\n"
+        "import dev.turboism.core.reflect.HostSlotRegistry;\n"
+        "import dev.turboism.core.reflect.ReflectAccess;\n"
+        "import dev.turboism.core.reflect.ReflectCaches;\n"
+        "import java.util.Map;\n"
+        "import java.util.WeakHashMap;\n"
+        "import java.util.concurrent.ThreadPoolExecutor;\n"
+        "/** Docs mention System.getProperties(), ClassValue, and getDeclaredField safely. */\n"
+        "final class CleanBridge {\n"
+        "    private static final String NOTE = \"System.getProperties() extends ClassLoader\";\n"
+        "    private static final Map<ClassLoader, ThreadPoolExecutor> POOLS = new WeakHashMap<>();\n"
+        "    private static final ReflectCaches.PerClassCache<String> CACHE = ReflectCaches.perClass(Class::getName);\n"
+        "    void ok(Class<?> c) throws Exception {\n"
+        "        ReflectAccess.declaredField(c, \"x\");\n"
+        "        HostSlotRegistry.put(\"k\", \"v\");\n"
+        "    }\n"
+        "}\n",
+    )
+    res = run(root, "adapter-reflection-guardrail")
+    assert res.returncode == 0, f"clean bridge must pass, got:\n{res.stdout}"
+
+
+def case_adapter_reflection_guardrail_allowlist_ceilings_and_stale_rejection(root: Path) -> None:
+    rel_path = "runtime/src/main/java/dev/turboism/adapter/cubism/sample/LegacyBridge.java"
+    write(
+        root,
+        rel_path,
+        "package dev.turboism.adapter.cubism.sample;\n"
+        "final class LegacyBridge {\n"
+        "    void publish(Object v) { System.getProperties().put(\"k\", v); }\n"
+        "}\n",
+    )
+    write(
+        root,
+        "scripts/test/adapter-reflection-guardrail-allowlist.json",
+        '{"entries": {"' + rel_path + '": {"maxOccurrences": 1}}}\n',
+    )
+    allowed = run(root, "adapter-reflection-guardrail")
+    assert allowed.returncode == 0, f"allowlisted file must pass, got:\n{allowed.stdout}"
+
+    write(
+        root,
+        rel_path,
+        "package dev.turboism.adapter.cubism.sample;\n"
+        "final class LegacyBridge {\n"
+        "    void publish(Object v) { System.getProperties().put(\"k\", v); System.getProperties().remove(\"k\"); }\n"
+        "}\n",
+    )
+    exceeded = run(root, "adapter-reflection-guardrail")
+    assert exceeded.returncode == 1, f"exceeding maxOccurrences must fail, got:\n{exceeded.stdout}"
+    assert "exceeds allowlisted maxOccurrences (1)" in exceeded.stdout
+
+    write(
+        root,
+        rel_path,
+        "package dev.turboism.adapter.cubism.sample;\nfinal class LegacyBridge {}\n",
+    )
+    stale = run(root, "adapter-reflection-guardrail")
+    assert stale.returncode == 1, f"stale allowlist entry must fail closed, got:\n{stale.stdout}"
+    assert "stale adapter-reflection-guardrail allowlist entry" in stale.stdout
+
+
 CASES = (
     case_clean_baseline,
     case_undocumented_type,
@@ -1957,6 +2078,9 @@ CASES = (
     case_host_mapping_rejects_constants_jp_live2d_and_short_classes,
     case_host_mapping_allows_descriptors_gc_anchors_and_display_strings,
     case_host_mapping_allowlist_ceilings_and_stale_rejection,
+    case_adapter_reflection_guardrail_rejects_all_five_primitives,
+    case_adapter_reflection_guardrail_allows_shared_infra_comments_and_non_reflection_maps,
+    case_adapter_reflection_guardrail_allowlist_ceilings_and_stale_rejection,
     case_validation_catalog_passes_and_fails_closed_on_parity_drift,
 )
 

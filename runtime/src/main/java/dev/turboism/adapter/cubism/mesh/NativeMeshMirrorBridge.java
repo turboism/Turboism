@@ -410,7 +410,8 @@ public final class NativeMeshMirrorBridge {
                     ? MeshMirrorGeometry.project(line, coordinate(source, "getX"), coordinate(source, "getY"))
                     : MeshMirrorGeometry.reflect(line, coordinate(source, "getX"), coordinate(source, "getY"));
             final Object vectorType = original == null ? source : original;
-            final Constructor<?> constructor = vectorType.getClass().getConstructor(float.class, float.class);
+            final Constructor<?> constructor =
+                    ReflectAccess.publicConstructor(vectorType.getClass(), float.class, float.class);
             return constructor.newInstance(point.x(), point.y());
         } catch (ReflectiveOperationException | RuntimeException failure) {
             return original;

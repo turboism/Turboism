@@ -1092,9 +1092,9 @@ public final class AtlasCacheReuseDelegate {
                             .asType(MethodType.methodType(int.class, Object.class)),
                     lookup.unreflectGetter(field(atlas, "modelImages"))
                             .asType(MethodType.methodType(Object.class, Object.class)),
-                    lookup.unreflect(atlas.getMethod("setCachedAtlasImage", side.resourceClass))
+                    lookup.unreflect(ReflectAccess.publicMethod(atlas, "setCachedAtlasImage", side.resourceClass))
                             .asType(MethodType.methodType(void.class, Object.class, Object.class)),
-                    lookup.unreflect(atlas.getMethod("setDirty_cachedAtlasImage", boolean.class))
+                    lookup.unreflect(ReflectAccess.publicMethod(atlas, "setDirty_cachedAtlasImage", boolean.class))
                             .asType(MethodType.methodType(void.class, Object.class, boolean.class)),
                     side);
         } catch (ReflectiveOperationException missing) {
@@ -1120,7 +1120,7 @@ public final class AtlasCacheReuseDelegate {
             final Class<?> resource = Class.forName("com.live2d.graphics.CImageResource", false, loader);
             final Class<?> writable = Class.forName("com.live2d.graphics.CWritableImage", false, loader);
             final Class<?> colorType = Class.forName(OptimizationHostNames.COLOR_TYPE, false, loader);
-            final Field defaultColorTypeField = resource.getDeclaredField("DEFAULT_COLOR_TYPE");
+            final Field defaultColorTypeField = ReflectAccess.declaredField(resource, "DEFAULT_COLOR_TYPE");
             ReflectAccess.open(defaultColorTypeField);
             final MethodHandle defaultColorTypeGetter =
                     lookup.unreflectGetter(defaultColorTypeField).asType(MethodType.methodType(Object.class));
@@ -1132,20 +1132,28 @@ public final class AtlasCacheReuseDelegate {
                 throw new IllegalStateException("atlas cache-reuse default color type unreadable", failure);
             }
             return new SideHandles(
-                    lookup.unreflect(entry.getMethod("getModelImageGuid")).asType(unaryObject),
-                    lookup.unreflect(guid.getMethod("getUuidString")).asType(unaryObject),
-                    lookup.unreflect(entry.getMethod("calcModelImageLocalToAtlasTransform"))
+                    lookup.unreflect(ReflectAccess.publicMethod(entry, "getModelImageGuid"))
                             .asType(unaryObject),
-                    lookup.unreflect(affine.getMethod("getMatrix")).asType(unaryObject),
-                    lookup.unreflect(entry.getMethod("getModelImage")).asType(unaryObject),
-                    lookup.unreflect(modelImage.getMethod("getModelImageVersion"))
+                    lookup.unreflect(ReflectAccess.publicMethod(guid, "getUuidString"))
                             .asType(unaryObject),
-                    lookup.unreflect(modelImage.getMethod("getFilteredImage")).asType(unaryObject),
-                    lookup.unreflect(resource.getMethod("getImage")).asType(unaryObject),
-                    lookup.unreflect(writable.getMethod("getJBufferedImage")).asType(unaryObject),
-                    lookup.unreflect(writable.getMethod("copyAs", colorType, boolean.class))
+                    lookup.unreflect(ReflectAccess.publicMethod(entry, "calcModelImageLocalToAtlasTransform"))
+                            .asType(unaryObject),
+                    lookup.unreflect(ReflectAccess.publicMethod(affine, "getMatrix"))
+                            .asType(unaryObject),
+                    lookup.unreflect(ReflectAccess.publicMethod(entry, "getModelImage"))
+                            .asType(unaryObject),
+                    lookup.unreflect(ReflectAccess.publicMethod(modelImage, "getModelImageVersion"))
+                            .asType(unaryObject),
+                    lookup.unreflect(ReflectAccess.publicMethod(modelImage, "getFilteredImage"))
+                            .asType(unaryObject),
+                    lookup.unreflect(ReflectAccess.publicMethod(resource, "getImage"))
+                            .asType(unaryObject),
+                    lookup.unreflect(ReflectAccess.publicMethod(writable, "getJBufferedImage"))
+                            .asType(unaryObject),
+                    lookup.unreflect(ReflectAccess.publicMethod(writable, "copyAs", colorType, boolean.class))
                             .asType(MethodType.methodType(Object.class, Object.class, Object.class, boolean.class)),
-                    lookup.unreflectConstructor(resource.getConstructor(writable, colorType, boolean.class))
+                    lookup.unreflectConstructor(
+                                    ReflectAccess.publicConstructor(resource, writable, colorType, boolean.class))
                             .asType(MethodType.methodType(Object.class, Object.class, Object.class, boolean.class)),
                     defaultColorTypeValue,
                     resource);
@@ -1155,7 +1163,7 @@ public final class AtlasCacheReuseDelegate {
     }
 
     private static Field field(final Class<?> owner, final String name) throws NoSuchFieldException {
-        final Field field = owner.getDeclaredField(name);
+        final Field field = ReflectAccess.declaredField(owner, name);
         ReflectAccess.open(field);
         return field;
     }

@@ -252,7 +252,7 @@ final class ArtMeshMirrorTickTest {
 
     @Test
     void counterpartHandlesResolveOncePerRefClassAndRejectForeignLoaders() throws Exception {
-        final ClassValue<?> counterparts = counterpartCache();
+        final dev.turboism.core.reflect.ReflectCaches.PerClassCache<?> counterparts = counterpartCache();
         final Class<?> refType = counterparts.get(StubRef.class).getClass();
         final Object first = counterparts.get(StubRef.class);
         final Object second = counterparts.get(StubRef.class);
@@ -268,10 +268,11 @@ final class ArtMeshMirrorTickTest {
         assertFalse((Boolean) isMeshPointRef.invoke(unresolved, new Object()), "an unrelated class must not match");
     }
 
-    private static ClassValue<?> counterpartCache() throws ReflectiveOperationException {
+    private static dev.turboism.core.reflect.ReflectCaches.PerClassCache<?> counterpartCache()
+            throws ReflectiveOperationException {
         final Field field = NativeArtMeshSymmetryBridge.class.getDeclaredField("COUNTERPARTS");
         field.setAccessible(true);
-        return (ClassValue<?>) field.get(null);
+        return (dev.turboism.core.reflect.ReflectCaches.PerClassCache<?>) field.get(null);
     }
 
     /** Stand-in ref class: the cache key, never constructed by this test. */

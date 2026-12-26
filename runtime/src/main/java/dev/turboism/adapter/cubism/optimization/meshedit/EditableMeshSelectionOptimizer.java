@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -13,12 +14,9 @@ public final class EditableMeshSelectionOptimizer {
 
     private static final int CHANNELS_RGBA = 4;
 
-    private static final ClassValue<SelectorAccess> SELECTOR_ACCESS = new ClassValue<>() {
-        @Override
-        protected SelectorAccess computeValue(final Class<?> type) {
-            return SelectorAccess.resolve(type);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<SelectorAccess> SELECTOR_ACCESS = ReflectCaches.perClass(type -> {
+        return SelectorAccess.resolve(type);
+    });
 
     private EditableMeshSelectionOptimizer() {}
 

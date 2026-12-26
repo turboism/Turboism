@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.awt.Transparency;
@@ -1608,7 +1609,8 @@ public final class DirectTextureUploadBridge {
             final MethodHandles.Lookup lookup = MethodHandles.publicLookup();
             final MethodHandle getGlProfile =
                     lookup.findVirtual(glClass, METHOD_GET_GL_PROFILE, MethodType.methodType(glProfileClass));
-            final Constructor<?> ctor = textureDataClass.getConstructor(
+            final Constructor<?> ctor = ReflectAccess.publicConstructor(
+                    textureDataClass,
                     glProfileClass,
                     int.class,
                     int.class,
@@ -1772,8 +1774,8 @@ public final class DirectTextureUploadBridge {
     private static MethodHandle findShaderGlErrorMethod(
             final MethodHandles.Lookup lookup, final Class<?> shaderClass, final Class<?> glClass) {
         try {
-            final Method m =
-                    shaderClass.getMethod(OptimizationHostNames.SHADER_METHOD_A, glClass, String.class, boolean.class);
+            final Method m = ReflectAccess.publicMethod(
+                    shaderClass, OptimizationHostNames.SHADER_METHOD_A, glClass, String.class, boolean.class);
             if (m.getReturnType() == int.class) {
                 return lookup.unreflect(m);
             }

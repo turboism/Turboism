@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.textureatlas;
 
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasOutline;
 import java.awt.Shape;
@@ -25,9 +26,12 @@ final class TextureAtlasModelImageOutline {
             VerifiedMemberResolver resolver, Object layer, int width, int height) {
         try {
             Object model = resolver.invoke(EDIT_LAYER_IMAGE, layer);
-            Object resource = model.getClass().getMethod(FILTERED_IMAGE).invoke(model);
-            Object image = resource.getClass().getMethod(IMAGE).invoke(resource);
-            Object raw = image.getClass().getMethod(BUFFERED_IMAGE).invoke(image);
+            Object resource =
+                    ReflectAccess.publicMethod(model.getClass(), FILTERED_IMAGE).invoke(model);
+            Object image =
+                    ReflectAccess.publicMethod(resource.getClass(), IMAGE).invoke(resource);
+            Object raw =
+                    ReflectAccess.publicMethod(image.getClass(), BUFFERED_IMAGE).invoke(image);
             if (!(raw instanceof BufferedImage pixels)
                     || pixels.getWidth() != width
                     || pixels.getHeight() != height

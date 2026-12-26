@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
 import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.reflect.ReflectHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
@@ -118,54 +119,40 @@ public final class ImageDecodeBridge {
     private static final Map<Object, PrepackSpec> PREPACK_SPECS = Collections.synchronizedMap(new WeakHashMap<>());
     private static final AtomicLong PREDECODE_SEQUENCE = new AtomicLong();
 
-    private static final ClassValue<Optional<ModelSourceHandles>> MODEL_SOURCE_HANDLES = new ClassValue<>() {
-        @Override
-        protected Optional<ModelSourceHandles> computeValue(final Class<?> type) {
-            return Optional.ofNullable(resolveModelSourceHandles(type));
-        }
-    };
+    private static final ReflectCaches.PerClassCache<Optional<ModelSourceHandles>> MODEL_SOURCE_HANDLES =
+            ReflectCaches.perClass(type -> {
+                return Optional.ofNullable(resolveModelSourceHandles(type));
+            });
 
-    private static final ClassValue<Optional<ArtMeshHandles>> ART_MESH_HANDLES = new ClassValue<>() {
-        @Override
-        protected Optional<ArtMeshHandles> computeValue(final Class<?> type) {
-            return Optional.ofNullable(resolveArtMeshHandles(type));
-        }
-    };
+    private static final ReflectCaches.PerClassCache<Optional<ArtMeshHandles>> ART_MESH_HANDLES =
+            ReflectCaches.perClass(type -> {
+                return Optional.ofNullable(resolveArtMeshHandles(type));
+            });
 
-    private static final ClassValue<Optional<MethodHandle>> TEXTURE_INPUT_DATA_GETTERS = new ClassValue<>() {
-        @Override
-        protected Optional<MethodHandle> computeValue(final Class<?> type) {
-            return Optional.ofNullable(resolveDeclaredFieldGetter(type, FIELD_CURRENT_TEXTURE_INPUT_DATA));
-        }
-    };
+    private static final ReflectCaches.PerClassCache<Optional<MethodHandle>> TEXTURE_INPUT_DATA_GETTERS =
+            ReflectCaches.perClass(type -> {
+                return Optional.ofNullable(resolveDeclaredFieldGetter(type, FIELD_CURRENT_TEXTURE_INPUT_DATA));
+            });
 
-    private static final ClassValue<Optional<MethodHandle>> INPUT_DATA_MODEL_IMAGE_GETTERS = new ClassValue<>() {
-        @Override
-        protected Optional<MethodHandle> computeValue(final Class<?> type) {
-            return Optional.ofNullable(resolveModelImageAccessor(type));
-        }
-    };
+    private static final ReflectCaches.PerClassCache<Optional<MethodHandle>> INPUT_DATA_MODEL_IMAGE_GETTERS =
+            ReflectCaches.perClass(type -> {
+                return Optional.ofNullable(resolveModelImageAccessor(type));
+            });
 
-    private static final ClassValue<Optional<MethodHandle>> INPUT_DATA_MODEL_IMAGE_GUID_GETTERS = new ClassValue<>() {
-        @Override
-        protected Optional<MethodHandle> computeValue(final Class<?> type) {
-            return Optional.ofNullable(resolveModelImageGuidAccessor(type));
-        }
-    };
+    private static final ReflectCaches.PerClassCache<Optional<MethodHandle>> INPUT_DATA_MODEL_IMAGE_GUID_GETTERS =
+            ReflectCaches.perClass(type -> {
+                return Optional.ofNullable(resolveModelImageGuidAccessor(type));
+            });
 
-    private static final ClassValue<Optional<GTextureHandles>> GTEXTURE_HANDLES = new ClassValue<>() {
-        @Override
-        protected Optional<GTextureHandles> computeValue(final Class<?> type) {
-            return Optional.ofNullable(resolveGTextureHandles(type));
-        }
-    };
+    private static final ReflectCaches.PerClassCache<Optional<GTextureHandles>> GTEXTURE_HANDLES =
+            ReflectCaches.perClass(type -> {
+                return Optional.ofNullable(resolveGTextureHandles(type));
+            });
 
-    private static final ClassValue<Optional<MethodHandle>> BUFFERED_IMAGE_GETTERS = new ClassValue<>() {
-        @Override
-        protected Optional<MethodHandle> computeValue(final Class<?> type) {
-            return Optional.ofNullable(resolveBufferedImageGetter(type));
-        }
-    };
+    private static final ReflectCaches.PerClassCache<Optional<MethodHandle>> BUFFERED_IMAGE_GETTERS =
+            ReflectCaches.perClass(type -> {
+                return Optional.ofNullable(resolveBufferedImageGetter(type));
+            });
 
     private static volatile ExecutorService predecodeExecutor;
     private static volatile PredecodeHandles cachedHandles;
@@ -1053,7 +1040,7 @@ public final class ImageDecodeBridge {
                     modelImageClass, METHOD_GET_FILTERED_IMAGE, MethodType.methodType(imageResClass));
             MethodHandle getRawFilteredImage = null;
             try {
-                final Field filteredImageField = modelImageClass.getDeclaredField(FIELD_FILTERED_IMAGE);
+                final Field filteredImageField = ReflectAccess.declaredField(modelImageClass, FIELD_FILTERED_IMAGE);
                 filteredImageField.setAccessible(true);
                 getRawFilteredImage = MethodHandles.lookup().unreflectGetter(filteredImageField);
             } catch (final NoSuchFieldException | IllegalAccessException | RuntimeException ignored) {
@@ -1129,7 +1116,7 @@ public final class ImageDecodeBridge {
             final Class<?> writableClass = Class.forName("com.live2d.graphics.CWritableImage", false, loader);
             return lookup.findVirtual(imageResClass, METHOD_GET_IMAGE_OR_NULL, MethodType.methodType(writableClass));
         } catch (final ClassNotFoundException | NoSuchMethodException ignored) {
-            final Method method = imageResClass.getMethod(METHOD_GET_IMAGE_OR_NULL);
+            final Method method = ReflectAccess.publicMethod(imageResClass, METHOD_GET_IMAGE_OR_NULL);
             return lookup.unreflect(method);
         }
     }
@@ -1516,7 +1503,7 @@ public final class ImageDecodeBridge {
 
     private static MethodHandle resolveZeroArgMethod(final Class<?> targetClass, final String methodName) {
         try {
-            final Method method = targetClass.getMethod(methodName);
+            final Method method = ReflectAccess.publicMethod(targetClass, methodName);
             return MethodHandles.publicLookup().unreflect(method);
         } catch (final NoSuchMethodException | IllegalAccessException | RuntimeException ignored) {
             return null;

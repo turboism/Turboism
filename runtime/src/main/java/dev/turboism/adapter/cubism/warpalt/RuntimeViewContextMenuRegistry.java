@@ -374,7 +374,7 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
             final BufferedImage glyph, final ClassLoader hostLoader, final Class<?> iconSetClass)
             throws ReflectiveOperationException {
         final Class<?> resourceClass = Class.forName(RESOURCE_CLASS, false, hostLoader);
-        final var resourceCtor = resourceClass.getConstructor(BufferedImage.class, boolean.class);
+        final var resourceCtor = ReflectAccess.publicConstructor(resourceClass, BufferedImage.class, boolean.class);
         final Object normal = resourceCtor.newInstance(glyph, true);
         final Object selected = resourceCtor.newInstance(glyph, true);
         final Object rollover = resourceCtor.newInstance(plateImage(glyph, HOVER_PLATE_COLOR), true);
@@ -382,8 +382,8 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
         final Object disabled = resourceCtor.newInstance(glyph, true);
         final Object selRollover = resourceCtor.newInstance(plateImage(glyph, HOVER_PLATE_COLOR), true);
         final Object selPressed = resourceCtor.newInstance(plateImage(glyph, PRESSED_PLATE_COLOR), true);
-        return iconSetClass
-                .getConstructor(
+        return ReflectAccess.publicConstructor(
+                        iconSetClass,
                         resourceClass,
                         resourceClass,
                         resourceClass,
@@ -441,7 +441,7 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
                     }
                     return null;
                 });
-        final Method setOnAction = button.getClass().getMethod(SET_ON_ACTION_METHOD, function3);
+        final Method setOnAction = ReflectAccess.publicMethod(button.getClass(), SET_ON_ACTION_METHOD, function3);
         setOnAction.invoke(button, handler);
     }
 
@@ -453,19 +453,23 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
             final Object button, final Map<Integer, Object> stateEntities, final int state)
             throws ReflectiveOperationException {
         final Class<?> buttonClass = button.getClass();
-        buttonClass.getMethod(SET_BUTTON_ENABLED_METHOD, boolean.class).invoke(button, true);
-        buttonClass.getMethod(SET_BUTTON_SELECTED_METHOD, boolean.class).invoke(button, state != 0);
+        ReflectAccess.publicMethod(buttonClass, SET_BUTTON_ENABLED_METHOD, boolean.class)
+                .invoke(button, true);
+        ReflectAccess.publicMethod(buttonClass, SET_BUTTON_SELECTED_METHOD, boolean.class)
+                .invoke(button, state != 0);
         final Object entity = stateEntities.get(state);
         if (entity != null) {
-            buttonClass
-                    .getMethod(SET_SELECTED_METHOD, Class.forName(GENTITY_CLASS, false, buttonClass.getClassLoader()))
+            ReflectAccess.publicMethod(
+                            buttonClass,
+                            SET_SELECTED_METHOD,
+                            Class.forName(GENTITY_CLASS, false, buttonClass.getClassLoader()))
                     .invoke(button, entity);
         }
     }
 
     static Field groupField(final Class<?> stripClass) throws NoSuchFieldException {
         try {
-            final Field fieldE = stripClass.getDeclaredField(GROUP_FIELD_LEGACY);
+            final Field fieldE = ReflectAccess.declaredField(stripClass, GROUP_FIELD_LEGACY);
             if (List.class.isAssignableFrom(fieldE.getType())) {
                 ReflectAccess.open(fieldE);
                 return fieldE;
@@ -473,7 +477,7 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
         } catch (NoSuchFieldException ignored) {
             // Cubism 5.3+ stores the left cluster in field H.
         }
-        final Field fieldH = stripClass.getDeclaredField(GROUP_FIELD_CURRENT);
+        final Field fieldH = ReflectAccess.declaredField(stripClass, GROUP_FIELD_CURRENT);
         ReflectAccess.open(fieldH);
         return fieldH;
     }
@@ -598,17 +602,20 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
         final ClassLoader hostLoader = stripInstance.getClass().getClassLoader();
         final Class<?> gEntityClass = Class.forName(GENTITY_CLASS, false, hostLoader);
         final Object sceneGraph = sceneGraphOf(stripInstance);
-        final Object objects =
-                sceneGraph.getClass().getMethod(GET_OBJECTS_ON_COMPONENT_METHOD).invoke(sceneGraph);
-        final Object children =
-                objects.getClass().getMethod(GET_CHILDREN_METHOD).invoke(objects);
-        final Object list = children.getClass().getMethod(GET_LIST_METHOD).invoke(children);
+        final Object objects = ReflectAccess.publicMethod(sceneGraph.getClass(), GET_OBJECTS_ON_COMPONENT_METHOD)
+                .invoke(sceneGraph);
+        final Object children = ReflectAccess.publicMethod(objects.getClass(), GET_CHILDREN_METHOD)
+                .invoke(objects);
+        final Object list =
+                ReflectAccess.publicMethod(children.getClass(), GET_LIST_METHOD).invoke(children);
         if (list instanceof List<?> entities && entities.contains(button)) {
             diagnostic("BUTTON_REPARENT_SKIP childIndex=" + entities.indexOf(button));
             return;
         }
-        children.getClass().getMethod(ADD_METHOD, gEntityClass, int.class).invoke(children, button, APPEND_CHILD_INDEX);
-        final Object after = children.getClass().getMethod(GET_LIST_METHOD).invoke(children);
+        ReflectAccess.publicMethod(children.getClass(), ADD_METHOD, gEntityClass, int.class)
+                .invoke(children, button, APPEND_CHILD_INDEX);
+        final Object after =
+                ReflectAccess.publicMethod(children.getClass(), GET_LIST_METHOD).invoke(children);
         diagnostic(
                 "BUTTON_REPARENTED childIndex=" + (after instanceof List<?> entities ? entities.indexOf(button) : -1));
     }
@@ -652,7 +659,8 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
 
     private static Object rectOf(final Object entity) {
         try {
-            return entity.getClass().getMethod(GET_RECT_ON_COMPONENT_METHOD).invoke(entity);
+            return ReflectAccess.publicMethod(entity.getClass(), GET_RECT_ON_COMPONENT_METHOD)
+                    .invoke(entity);
         } catch (ReflectiveOperationException | RuntimeException failure) {
             return null;
         }
@@ -662,39 +670,39 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
             throws ReflectiveOperationException {
         final Class<?> rectClass =
                 Class.forName(GRECT_F_CLASS, false, sibling.getClass().getClassLoader());
-        return rectClass
-                .getConstructor(float.class, float.class, float.class, float.class)
+        return ReflectAccess.publicConstructor(rectClass, float.class, float.class, float.class, float.class)
                 .newInstance(x, y, w, h);
     }
 
     private static void setBoundsOnComponent(final Object entity, final Object rect)
             throws ReflectiveOperationException {
-        entity.getClass()
-                .getMethod(SET_BOUNDS_ON_COMPONENT_METHOD, rect.getClass(), float.class)
+        ReflectAccess.publicMethod(entity.getClass(), SET_BOUNDS_ON_COMPONENT_METHOD, rect.getClass(), float.class)
                 .invoke(entity, rect, DEFAULT_BOUNDS_SCALE);
     }
 
     private static float width(final Object rect) throws ReflectiveOperationException {
-        return (Float) rect.getClass().getMethod(GET_WIDTH_METHOD).invoke(rect);
+        return (Float)
+                ReflectAccess.publicMethod(rect.getClass(), GET_WIDTH_METHOD).invoke(rect);
     }
 
     private static float height(final Object rect) throws ReflectiveOperationException {
-        return (Float) rect.getClass().getMethod(GET_HEIGHT_METHOD).invoke(rect);
+        return (Float)
+                ReflectAccess.publicMethod(rect.getClass(), GET_HEIGHT_METHOD).invoke(rect);
     }
 
     static void removeButton(final Object stripInstance, final Object button) {
         if (button == null) return;
         try {
             try {
-                button.getClass()
-                        .getMethod(SET_BUTTON_ENABLED_METHOD, boolean.class)
+                ReflectAccess.publicMethod(button.getClass(), SET_BUTTON_ENABLED_METHOD, boolean.class)
                         .invoke(button, false);
             } catch (Throwable ignored) {
                 FatalErrors.rethrowIfFatal(ignored);
                 // Best-effort disable before detaching from the scene graph.
             }
             try {
-                button.getClass().getMethod(SET_ENABLED_METHOD, boolean.class).invoke(button, false);
+                ReflectAccess.publicMethod(button.getClass(), SET_ENABLED_METHOD, boolean.class)
+                        .invoke(button, false);
             } catch (Throwable ignored) {
                 FatalErrors.rethrowIfFatal(ignored);
                 // Best-effort disable before detaching from the scene graph.
@@ -702,10 +710,11 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
 
             Object children = null;
             try {
-                final Object parent =
-                        button.getClass().getMethod(GET_PARENT_ENTITY_METHOD).invoke(button);
+                final Object parent = ReflectAccess.publicMethod(button.getClass(), GET_PARENT_ENTITY_METHOD)
+                        .invoke(button);
                 if (parent != null) {
-                    children = parent.getClass().getMethod(GET_CHILDREN_METHOD).invoke(parent);
+                    children = ReflectAccess.publicMethod(parent.getClass(), GET_CHILDREN_METHOD)
+                            .invoke(parent);
                 }
             } catch (Throwable ignored) {
                 FatalErrors.rethrowIfFatal(ignored);
@@ -714,11 +723,11 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
             if (children == null && stripInstance != null) {
                 try {
                     final Object sceneGraph = sceneGraphOf(stripInstance);
-                    final Object objects = sceneGraph
-                            .getClass()
-                            .getMethod(GET_OBJECTS_ON_COMPONENT_METHOD)
+                    final Object objects = ReflectAccess.publicMethod(
+                                    sceneGraph.getClass(), GET_OBJECTS_ON_COMPONENT_METHOD)
                             .invoke(sceneGraph);
-                    children = objects.getClass().getMethod(GET_CHILDREN_METHOD).invoke(objects);
+                    children = ReflectAccess.publicMethod(objects.getClass(), GET_CHILDREN_METHOD)
+                            .invoke(objects);
                 } catch (Throwable ignored) {
                     FatalErrors.rethrowIfFatal(ignored);
                     // Skip scene-graph detach when the strip is already torn down.
@@ -740,7 +749,7 @@ public final class RuntimeViewContextMenuRegistry implements ViewContextMenuRegi
             }
 
             try {
-                button.getClass().getMethod(DISPOSE_METHOD).invoke(button);
+                ReflectAccess.publicMethod(button.getClass(), DISPOSE_METHOD).invoke(button);
             } catch (Throwable ignored) {
                 FatalErrors.rethrowIfFatal(ignored);
                 // Best-effort native resource disposal during teardown.

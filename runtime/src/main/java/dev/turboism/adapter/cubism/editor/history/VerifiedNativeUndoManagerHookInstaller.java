@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor.history;
 
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -187,7 +188,7 @@ public final class VerifiedNativeUndoManagerHookInstaller implements AutoCloseab
 
     private synchronized List<Class<?>> prepareAndRegister(final BiConsumer<Object, Object> receiver) {
         installed.set(true);
-        if (System.getProperties().putIfAbsent(CALLBACK_KEY, receiver) != null) {
+        if (HostSlotRegistry.putIfAbsent(CALLBACK_KEY, receiver) != null) {
             throw new IllegalStateException(
                     "Native CUndoManager callback slot is already owned by another installation");
         }
@@ -254,7 +255,7 @@ public final class VerifiedNativeUndoManagerHookInstaller implements AutoCloseab
             }
         }
         if (publishedReceiver != null) {
-            System.getProperties().remove(CALLBACK_KEY, publishedReceiver);
+            HostSlotRegistry.remove(CALLBACK_KEY, publishedReceiver);
             publishedReceiver = null;
         }
         final Class<?> toRestore = transformedClass;

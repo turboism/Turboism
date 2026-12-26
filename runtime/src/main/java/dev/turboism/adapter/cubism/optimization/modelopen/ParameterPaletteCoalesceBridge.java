@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.InvocationTargetException;
@@ -226,7 +227,7 @@ public final class ParameterPaletteCoalesceBridge {
             }
             try {
                 if (pending.kind == TargetKind.UPDATE_MANAGER) {
-                    final var method = target.getClass().getMethod("updateParameter", boolean.class);
+                    final var method = ReflectAccess.publicMethod(target.getClass(), "updateParameter", boolean.class);
                     invokeDirectWithFlags(
                             () -> {
                                 try {
@@ -237,8 +238,8 @@ public final class ParameterPaletteCoalesceBridge {
                             },
                             force);
                 } else {
-                    final var method =
-                            target.getClass().getMethod(OptimizationHostNames.TARGET_METHOD_A, boolean.class);
+                    final var method = ReflectAccess.publicMethod(
+                            target.getClass(), OptimizationHostNames.TARGET_METHOD_A, boolean.class);
                     invokeDirectWithFlags(
                             () -> {
                                 try {

@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.deformer;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.sdk.appearance.DeformerPart;
 import java.awt.Color;
 import java.security.ProtectionDomain;
@@ -89,7 +90,7 @@ final class DeformerColorTransformer implements TargetedClassFileTransformer {
             }
             slots.computeIfAbsent(part, key -> {
                         final var reference = new AtomicReference<float[]>();
-                        System.getProperties().put(SLOT + key.key(), reference);
+                        HostSlotRegistry.put(SLOT + key.key(), reference);
                         return reference;
                     })
                     .set(rgba);
@@ -98,7 +99,7 @@ final class DeformerColorTransformer implements TargetedClassFileTransformer {
     }
 
     void release() {
-        slots.forEach((part, reference) -> System.getProperties().remove(SLOT + part.key(), reference));
+        slots.forEach((part, reference) -> HostSlotRegistry.remove(SLOT + part.key(), reference));
     }
 
     @Override

@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.drag;
 import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.AWTEvent;
 import java.awt.Component;
@@ -269,7 +270,7 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
         if (active.get()) {
             throw new IllegalStateException(ALREADY_INSTALLED_MESSAGE);
         }
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         synchronized (properties) {
             for (final String key : propertyKeys()) {
                 if (properties.containsKey(key)) {

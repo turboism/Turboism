@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization;
 
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.util.function.BiConsumer;
 
@@ -74,7 +75,7 @@ public final class GlFrameLifecycleHooks {
     /** Invalidates at render boundaries: no content is carried across unproven context generations. */
     public static void invalidateUploads() {
         try {
-            final Object slot = System.getProperties().get(OptimizationProperties.UPLOAD_ELISION_LIFECYCLE_PROPERTY);
+            final Object slot = HostSlotRegistry.get(OptimizationProperties.UPLOAD_ELISION_LIFECYCLE_PROPERTY);
             if (slot instanceof Runnable callback) {
                 callback.run();
             }
@@ -87,7 +88,7 @@ public final class GlFrameLifecycleHooks {
     @SuppressWarnings("unchecked")
     public static void observeUploadError(final Object gl, final int error) {
         try {
-            final Object slot = System.getProperties().get(OptimizationProperties.UPLOAD_ELISION_ERROR_PROPERTY);
+            final Object slot = HostSlotRegistry.get(OptimizationProperties.UPLOAD_ELISION_ERROR_PROPERTY);
             if (slot instanceof BiConsumer<?, ?> callback) {
                 ((BiConsumer<Object, Integer>) callback).accept(gl, error);
             }

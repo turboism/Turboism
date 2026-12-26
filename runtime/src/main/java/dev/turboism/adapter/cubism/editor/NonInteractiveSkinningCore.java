@@ -3,6 +3,8 @@ package dev.turboism.adapter.cubism.editor;
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.core.reflect.HostAccessorFactory;
+import dev.turboism.core.reflect.ReflectCaches;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.invoke.MethodHandles;
@@ -50,41 +52,13 @@ final class NonInteractiveSkinningCore {
 
     private NonInteractiveSkinningCore() {}
 
-    private static final ClassValue<Method> ENTRIES = new ClassValue<>() {
-        @Override
-        protected Method computeValue(final Class<?> core) {
-            try {
-                return create(core);
-            } catch (ReflectiveOperationException failure) {
-                throw new UnsupportedOperationException(UNREVIEWED_SHAPE, failure);
-            }
+    private static final ReflectCaches.PerClassCache<Method> ENTRIES = ReflectCaches.perClass(core -> {
+        try {
+            return create(core);
+        } catch (ReflectiveOperationException failure) {
+            throw new UnsupportedOperationException(UNREVIEWED_SHAPE, failure);
         }
-    };
-
-    private static final ClassValue<MethodHandles.Lookup> HOST_LOOKUPS = new ClassValue<>() {
-        @Override
-        protected MethodHandles.Lookup computeValue(final Class<?> core) {
-            final ClassWriter writer = AdapterBytecode.newMaxsWriter();
-            writer.visit(Opcodes.V17, Opcodes.ACC_FINAL | Opcodes.ACC_SUPER, LOOKUP_OWNER, null, BASE_TYPE, null);
-            final MethodVisitor method =
-                    writer.visitMethod(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, LOOKUP, LOOKUP_DESCRIPTOR, null, null);
-            method.visitCode();
-            method.visitMethodInsn(Opcodes.INVOKESTATIC, METHOD_HANDLES, LOOKUP, LOOKUP_DESCRIPTOR, false);
-            method.visitInsn(Opcodes.ARETURN);
-            method.visitMaxs(0, 0);
-            method.visitEnd();
-            writer.visitEnd();
-            try {
-                final Class<?> anchor = MethodHandles.privateLookupIn(core, MethodHandles.lookup())
-                        .defineClass(writer.toByteArray());
-                final Method lookup = anchor.getDeclaredMethod(LOOKUP);
-                lookup.setAccessible(true);
-                return (MethodHandles.Lookup) lookup.invoke(null);
-            } catch (ReflectiveOperationException failure) {
-                throw new UnsupportedOperationException(UNREVIEWED_SHAPE, failure);
-            }
-        }
-    };
+    });
 
     static Method resolve(final Class<?> core) throws ReflectiveOperationException {
         return ENTRIES.get(core);
@@ -99,9 +73,8 @@ final class NonInteractiveSkinningCore {
             throw new ReflectiveOperationException(UNREVIEWED_SHAPE, failure);
         }
         final byte[] generated = generate(source);
-        final Class<?> hidden = MethodHandles.privateLookupIn(core, HOST_LOOKUPS.get(core))
-                .defineHiddenClass(generated, true, MethodHandles.Lookup.ClassOption.NESTMATE)
-                .lookupClass();
+        final Class<?> hidden =
+                HostAccessorFactory.defineHiddenClass(core, generated, MethodHandles.Lookup.ClassOption.NESTMATE);
         return hidden.getDeclaredMethods()[0];
     }
 

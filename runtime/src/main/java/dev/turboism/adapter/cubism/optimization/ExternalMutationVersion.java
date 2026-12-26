@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization;
 
+import dev.turboism.core.reflect.HostSlotRegistry;
 import java.util.IdentityHashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -39,7 +40,7 @@ public final class ExternalMutationVersion {
      * @throws IllegalStateException if the slot is occupied by a non-{@link AtomicLong} value
      */
     public static AtomicLong acquire() {
-        return acquire(System.getProperties());
+        return acquire(HostSlotRegistry.backingProperties());
     }
 
     /**
@@ -62,7 +63,7 @@ public final class ExternalMutationVersion {
      * removing the slot when the reference count reaches zero and the slot was created by this helper.
      */
     public static void release() {
-        release(System.getProperties());
+        release(HostSlotRegistry.backingProperties());
     }
 
     /**
@@ -84,7 +85,7 @@ public final class ExternalMutationVersion {
         if (cached != null) {
             return cached.get();
         }
-        final Object slot = System.getProperties().get(PROPERTY);
+        final Object slot = HostSlotRegistry.get(PROPERTY);
         return slot instanceof AtomicLong counter ? counter.get() : ABSENT_VERSION;
     }
 
@@ -95,7 +96,7 @@ public final class ExternalMutationVersion {
             cached.incrementAndGet();
             return;
         }
-        final Object slot = System.getProperties().get(PROPERTY);
+        final Object slot = HostSlotRegistry.get(PROPERTY);
         if (slot instanceof AtomicLong counter) {
             counter.incrementAndGet();
         }
@@ -110,7 +111,7 @@ public final class ExternalMutationVersion {
                 final AtomicLong created = new AtomicLong();
                 properties.put(PROPERTY, created);
                 SLOTS.put(properties, new SlotState(created, true, 1));
-                if (properties == System.getProperties()) {
+                if (properties == HostSlotRegistry.backingProperties()) {
                     cachedSystemCounter = created;
                 }
                 return created;
@@ -124,7 +125,7 @@ public final class ExternalMutationVersion {
             } else {
                 SLOTS.put(properties, new SlotState(counter, false, 1));
             }
-            if (properties == System.getProperties()) {
+            if (properties == HostSlotRegistry.backingProperties()) {
                 cachedSystemCounter = counter;
             }
             return counter;
@@ -144,7 +145,7 @@ public final class ExternalMutationVersion {
                 if (current.owned) {
                     properties.remove(PROPERTY, current.counter);
                 }
-                if (properties == System.getProperties()) {
+                if (properties == HostSlotRegistry.backingProperties()) {
                     cachedSystemCounter = null;
                 }
             }

@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.awt.image.BufferedImage;
 import java.awt.image.ComponentSampleModel;
@@ -38,19 +40,15 @@ public final class AutoMeshContourAccelerator {
     private static final String LABEL_WIDTH_FIELD = OptimizationHostNames.LABEL_WIDTH_FIELD;
     private static final int MAX_UNSIGNED_SHORT = 0xFFFF;
 
-    private static final ClassValue<PointBindings> POINT_BINDINGS = new ClassValue<>() {
-        @Override
-        protected PointBindings computeValue(final Class<?> hostClass) {
-            return resolvePointBindings(hostClass);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<PointBindings> POINT_BINDINGS =
+            ReflectCaches.perClass(hostClass -> {
+                return resolvePointBindings(hostClass);
+            });
 
-    private static final ClassValue<RegionBindings> REGION_BINDINGS = new ClassValue<>() {
-        @Override
-        protected RegionBindings computeValue(final Class<?> regionClass) {
-            return resolveRegionBindings(regionClass);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<RegionBindings> REGION_BINDINGS =
+            ReflectCaches.perClass(regionClass -> {
+                return resolveRegionBindings(regionClass);
+            });
 
     private AutoMeshContourAccelerator() {}
 
@@ -328,12 +326,14 @@ public final class AutoMeshContourAccelerator {
             Field labelDataField = null;
             Field labelWidthField = null;
             try {
-                final Field candidateMaker = regionClass.getDeclaredField(REGION_MAKER_FIELD);
+                final Field candidateMaker = ReflectAccess.declaredField(regionClass, REGION_MAKER_FIELD);
                 candidateMaker.setAccessible(true);
-                final Field candidateLabelMap = candidateMaker.getType().getDeclaredField(MAKER_LABEL_MAP_FIELD);
+                final Field candidateLabelMap =
+                        ReflectAccess.declaredField(candidateMaker.getType(), MAKER_LABEL_MAP_FIELD);
                 candidateLabelMap.setAccessible(true);
-                final Field candidateData = candidateLabelMap.getType().getDeclaredField(LABEL_DATA_FIELD);
-                final Field candidateWidth = candidateLabelMap.getType().getDeclaredField(LABEL_WIDTH_FIELD);
+                final Field candidateData = ReflectAccess.declaredField(candidateLabelMap.getType(), LABEL_DATA_FIELD);
+                final Field candidateWidth =
+                        ReflectAccess.declaredField(candidateLabelMap.getType(), LABEL_WIDTH_FIELD);
                 candidateData.setAccessible(true);
                 candidateWidth.setAccessible(true);
                 if (candidateData.getType() == short[].class && candidateWidth.getType() == int.class) {

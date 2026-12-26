@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.reflect.ReflectCaches;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
 import java.lang.invoke.MethodHandle;
@@ -61,12 +63,9 @@ public final class TextureAtlasMeshFastOps {
     private static final int HASH_MIX_SHIFT = 33;
     private static final long HASH_MIX_MULTIPLIER = 0xFF51AFD7ED558CCDL;
 
-    private static final ClassValue<Optional<MeshHost>> HOSTS = new ClassValue<>() {
-        @Override
-        protected Optional<MeshHost> computeValue(final Class<?> meshClass) {
-            return MeshHost.bind(meshClass);
-        }
-    };
+    private static final ReflectCaches.PerClassCache<Optional<MeshHost>> HOSTS = ReflectCaches.perClass(meshClass -> {
+        return MeshHost.bind(meshClass);
+    });
 
     private TextureAtlasMeshFastOps() {}
 
@@ -542,8 +541,8 @@ public final class TextureAtlasMeshFastOps {
     private static int[][] buildIncidentEdgeTableSlow(final int vertexCount, final List<?> boundaryEdges) {
         final int edgeCount = boundaryEdges.size();
         try {
-            final Method idx1 = boundaryEdges.get(0).getClass().getMethod(EDGE_INDEX1_METHOD);
-            final Method idx2 = boundaryEdges.get(0).getClass().getMethod(EDGE_INDEX2_METHOD);
+            final Method idx1 = ReflectAccess.publicMethod(boundaryEdges.get(0).getClass(), EDGE_INDEX1_METHOD);
+            final Method idx2 = ReflectAccess.publicMethod(boundaryEdges.get(0).getClass(), EDGE_INDEX2_METHOD);
             final int[] edgeU = new int[edgeCount];
             final int[] edgeV = new int[edgeCount];
             for (int e = 0; e < edgeCount; e++) {
@@ -594,39 +593,45 @@ public final class TextureAtlasMeshFastOps {
                 final Class<?> edgeClass = loader.loadClass(EDGE_CLASS);
                 final Class<?> edgeTypeClass = loader.loadClass(EDGE_TYPE_CLASS);
                 final Class<?> companionClass = loader.loadClass(COMPANION_CLASS);
-                final Field companionField = meshClass.getField(COMPANION_FIELD);
+                final Field companionField = ReflectAccess.publicField(meshClass, COMPANION_FIELD);
                 final Object companion = companionField.get(null);
-                final Field edgesField = meshClass.getDeclaredField(EDGES_FIELD);
+                final Field edgesField = ReflectAccess.declaredField(meshClass, EDGES_FIELD);
                 edgesField.setAccessible(true);
-                final Field edgeVersionField = meshClass.getDeclaredField(EDGE_VERSION_FIELD);
+                final Field edgeVersionField = ReflectAccess.declaredField(meshClass, EDGE_VERSION_FIELD);
                 edgeVersionField.setAccessible(true);
-                final Object autoType =
-                        edgeTypeClass.getField(AUTO_TRIANGULATION_NAME).get(null);
-                final Method priorityMethod = edgeTypeClass.getMethod(EDGE_PRIORITY_METHOD);
+                final Object autoType = ReflectAccess.publicField(edgeTypeClass, AUTO_TRIANGULATION_NAME)
+                        .get(null);
+                final Method priorityMethod = ReflectAccess.publicMethod(edgeTypeClass, EDGE_PRIORITY_METHOD);
                 final byte autoPriority = (byte) priorityMethod.invoke(autoType);
-                final Constructor<?> edgeCtor = edgeClass.getConstructor(int.class, int.class, edgeTypeClass);
+                final Constructor<?> edgeCtor =
+                        ReflectAccess.publicConstructor(edgeClass, int.class, int.class, edgeTypeClass);
                 final MethodType objToList = MethodType.methodType(List.class, Object.class);
                 final MethodType objToVoid = MethodType.methodType(void.class, Object.class);
                 final MethodType objToFloat = MethodType.methodType(float.class, Object.class);
                 final MethodType objToInt = MethodType.methodType(int.class, Object.class);
                 return Optional.of(new MeshHost(
-                        lookup.unreflect(meshClass.getMethod(POINTS_METHOD)).asType(objToList),
-                        lookup.unreflect(meshClass.getMethod(EDGES_METHOD)).asType(objToList),
-                        lookup.unreflect(meshClass.getMethod(CLEAR_AUTO_METHOD)).asType(objToVoid),
-                        lookup.unreflect(meshClass.getMethod(SET_CACHED_INDICES_METHOD, int[].class))
+                        lookup.unreflect(ReflectAccess.publicMethod(meshClass, POINTS_METHOD))
+                                .asType(objToList),
+                        lookup.unreflect(ReflectAccess.publicMethod(meshClass, EDGES_METHOD))
+                                .asType(objToList),
+                        lookup.unreflect(ReflectAccess.publicMethod(meshClass, CLEAR_AUTO_METHOD))
+                                .asType(objToVoid),
+                        lookup.unreflect(ReflectAccess.publicMethod(meshClass, SET_CACHED_INDICES_METHOD, int[].class))
                                 .asType(MethodType.methodType(void.class, Object.class, int[].class)),
-                        lookup.unreflect(pointClass.getMethod(POINT_X_METHOD)).asType(objToFloat),
-                        lookup.unreflect(pointClass.getMethod(POINT_Y_METHOD)).asType(objToFloat),
-                        lookup.unreflect(edgeClass.getMethod(EDGE_INDEX1_METHOD))
+                        lookup.unreflect(ReflectAccess.publicMethod(pointClass, POINT_X_METHOD))
+                                .asType(objToFloat),
+                        lookup.unreflect(ReflectAccess.publicMethod(pointClass, POINT_Y_METHOD))
+                                .asType(objToFloat),
+                        lookup.unreflect(ReflectAccess.publicMethod(edgeClass, EDGE_INDEX1_METHOD))
                                 .asType(objToInt),
-                        lookup.unreflect(edgeClass.getMethod(EDGE_INDEX2_METHOD))
+                        lookup.unreflect(ReflectAccess.publicMethod(edgeClass, EDGE_INDEX2_METHOD))
                                 .asType(objToInt),
-                        lookup.unreflect(edgeClass.getMethod(EDGE_TYPE_METHOD))
+                        lookup.unreflect(ReflectAccess.publicMethod(edgeClass, EDGE_TYPE_METHOD))
                                 .asType(MethodType.methodType(Object.class, Object.class)),
                         lookup.unreflect(priorityMethod).asType(MethodType.methodType(byte.class, Object.class)),
                         lookup.unreflectConstructor(edgeCtor)
                                 .asType(MethodType.methodType(Object.class, int.class, int.class, Object.class)),
-                        lookup.unreflect(companionClass.getMethod(CW_PATCH_METHOD))
+                        lookup.unreflect(ReflectAccess.publicMethod(companionClass, CW_PATCH_METHOD))
                                 .asType(MethodType.methodType(boolean.class, Object.class)),
                         edgesField,
                         edgeVersionField,

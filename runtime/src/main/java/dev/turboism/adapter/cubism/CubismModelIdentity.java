@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism;
 
 import dev.turboism.core.io.Sha256;
+import dev.turboism.core.reflect.ReflectAccess;
 import java.io.File;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
@@ -107,7 +108,7 @@ public final class CubismModelIdentity {
 
     private static Method findNoArgMethod(final Class<?> type, final String name) {
         try {
-            return type.getMethod(name);
+            return ReflectAccess.publicMethod(type, name);
         } catch (final NoSuchMethodException ignored) {
             return null;
         }

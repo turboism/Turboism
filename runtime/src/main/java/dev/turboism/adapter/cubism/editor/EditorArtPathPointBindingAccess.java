@@ -12,6 +12,7 @@ import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorArtPathPointBindingSelectorContract;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
@@ -408,7 +409,7 @@ final class EditorArtPathPointBindingAccess {
 
     private static Method resolveMapPutMethod() {
         try {
-            return Map.class.getMethod("put", Object.class, Object.class);
+            return ReflectAccess.publicMethod(Map.class, "put", Object.class, Object.class);
         } catch (NoSuchMethodException e) {
             throw new IllegalStateException("java.util.Map.put(Object, Object) is unavailable.", e);
         }
