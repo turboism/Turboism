@@ -29,8 +29,10 @@ import dev.turboism.sdk.cubism.command.EditorLipSyncRequest;
 import dev.turboism.sdk.cubism.command.EditorReflectFadeRequest;
 import dev.turboism.sdk.cubism.command.EditorResizeArtMeshWithScaleRequest;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -130,6 +132,32 @@ class VerifiedWave1Wave2ExecutorsTest {
                         .execute(new EditorAutoBlend4CornerRequest(true, true, true, true))
                         .status());
         assertEquals(1, host.autoBlendCalls);
+        assertEquals(FakeTargetType.SELECTED_OBJECT, host.lastAutoBlendTargetType);
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorAutoBlend4CornerRequest(true, false, false, false))
+                        .status());
+        assertEquals(FakeTargetType.ALL_DRAWABLE, host.lastAutoBlendTargetType);
+
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                adapter53
+                        .execute(new EditorAutoBlend4CornerRequest(false, true, false, false))
+                        .status());
+        assertEquals(FakeTargetType.ALL_DEFORMER, host.lastAutoBlendTargetType);
+
+        // Null editData from setupEditData fails closed with INVALID_STATE and rolls back.
+        host.returnNullAutoBlendEditData = true;
+        int undosBeforeNullEditData = host.undoManager.undoCount;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorAutoBlend4CornerRequest(true, true, true, true))
+                        .status());
+        assertEquals(undosBeforeNullEditData + 1, host.undoManager.undoCount);
+        host.returnNullAutoBlendEditData = false;
 
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
@@ -141,20 +169,51 @@ class VerifiedWave1Wave2ExecutorsTest {
                                 1.0f))
                         .status());
         assertEquals(1, host.extendedInterpCalls);
+        assertEquals(host.paramAngleX.guid, host.lastExtendedInterpGuid);
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorEditExtensionInterpolationRequest(
+                                "ParamDoesNotExist",
+                                EditorEditExtensionInterpolationRequest.InterpolationType.LINEAR,
+                                4,
+                                1.0f))
+                        .status());
 
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 adapter53
                         .execute(new EditorInversionOfMovementRequest("ParamAngleX", true, false))
                         .status());
-        assertEquals(1, host.reverseCalls);
+        assertEquals(1, host.reflectionCalls);
+        assertTrue(host.lastReflectH);
+        assertFalse(host.lastReflectV);
+        assertTrue(host.lastReflectedParams.contains(host.paramAngleX));
+        assertEquals(List.of(host.selectable.guid), host.lastReflectedTargetGuids);
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorInversionOfMovementRequest("ParamDoesNotExist", true, false))
+                        .status());
 
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 adapter53
                         .execute(new EditorEditReverseAllKeysRequest("ParamAngleX"))
                         .status());
-        assertEquals(2, host.reverseCalls);
+        assertEquals(1, host.reverseCalls);
+        assertEquals(host.paramAngleX.guid, host.lastReversedGuid);
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorEditReverseAllKeysRequest("ParamAngleY"))
+                        .status(),
+                "parameter not bound to selected grid must return INVALID_STATE");
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorEditReverseAllKeysRequest("ParamDoesNotExist"))
+                        .status());
 
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
@@ -171,18 +230,31 @@ class VerifiedWave1Wave2ExecutorsTest {
                         .status());
         assertEquals(0.5f, host.form.opacity, 1e-4f);
 
-        // AUTO_CREATE_DEFORMERS: version-gated to 5.1.00+.
+        // AUTO_CREATE_DEFORMERS: version-gated to 5.1.00+; filters hidden objects and reparents.
         VerifiedEditorCommandAdapter adapter50 = host.adapter("5.0.06");
         assertEquals(
                 EditorCommandResult.Status.UNSUPPORTED_VERSION,
                 adapter50
                         .execute(new EditorAutoCreateDeformersRequest("ParentDeformer", true))
                         .status());
+        host.selectable.visible = false;
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                adapter53
+                        .execute(new EditorAutoCreateDeformersRequest("ParentDeformer", false))
+                        .status(),
+                "hidden selection with includeHiddenObjects=false must return INVALID_STATE");
         assertEquals(
                 EditorCommandResult.Status.EXECUTED,
                 adapter53
                         .execute(new EditorAutoCreateDeformersRequest("ParentDeformer", true))
                         .status());
+        assertEquals(1, host.document.deformers.size());
+        FakeWarpDeformer created = host.document.deformers.get(0);
+        assertEquals("ParentDeformer", created.getLocalName());
+        assertEquals(created.getGuid(), host.selectable.getTargetDeformerGuid());
+        assertEquals(1, host.document.updateInstancesCalls);
+        host.selectable.visible = true;
 
         // ADD_PARAMETER_FOR_ROTATION_DEFORMER: 7-arg on 5.3.05, 6-arg on 5.2.03.
         assertEquals(
@@ -403,13 +475,15 @@ class VerifiedWave1Wave2ExecutorsTest {
     public static final class FakeModelingHost {
         final FakeUndoManager undoManager = new FakeUndoManager();
         final FakeEditMode editMode = new FakeEditMode(undoManager);
-        final FakeDocument document = new FakeDocument(editMode);
+        final FakeParameter paramAngleX = new FakeParameter("ParamAngleX", new FakeParameterGuid("guid-angle-x"));
+        final FakeParameter paramAngleY = new FakeParameter("ParamAngleY", new FakeParameterGuid("guid-angle-y"));
+        final FakeDocument document = new FakeDocument(editMode, List.of(paramAngleX, paramAngleY));
         final FakeViewContext viewContext = new FakeViewContext(document);
         final FakeApp app = new FakeApp(viewContext);
         final FakeMeshSetting meshSetting = new FakeMeshSetting();
         final FakeForm form = new FakeForm();
-        final FakeGrid grid = new FakeGrid();
-        final FakeSelectable selectable = new FakeSelectable(this);
+        final FakeGrid grid = new FakeGrid(Set.of(paramAngleX.guid));
+        final FakeSelectable selectable = new FakeSelectable(this, "sel-guid-1");
         final FakeSelector selector = new FakeSelector(List.of(selectable));
         final FakeUpdateManager updateManager = new FakeUpdateManager();
 
@@ -418,17 +492,27 @@ class VerifiedWave1Wave2ExecutorsTest {
         int meshUpdate2ArgCalls;
         int meshUpdate3ArgCalls;
         int autoBlendCalls;
+        FakeTargetType lastAutoBlendTargetType;
         int extendedInterpCalls;
+        FakeParameterGuid lastExtendedInterpGuid;
+        int reflectionCalls;
+        boolean lastReflectH;
+        boolean lastReflectV;
+        Set<Object> lastReflectedParams = Set.of();
+        List<?> lastReflectedTargetGuids = List.of();
         int reverseCalls;
+        FakeParameterGuid lastReversedGuid;
         int addParam6ArgCalls;
         int addParam7ArgCalls;
         boolean failOnSetDrawOrder;
         boolean failOnAutoBlend;
+        boolean returnNullAutoBlendEditData;
 
         public static FakeModelingHost CURRENT;
         public static final FakeAutoBlend AUTO_BLEND = new FakeAutoBlend();
         public static final FakeExtendedInterp EXTENDED_INTERP = new FakeExtendedInterp();
         public static final FakeParamUtils PARAM_UTILS = new FakeParamUtils();
+        public static final FakeReflection REFLECTION = new FakeReflection();
 
         VerifiedEditorCommandAdapter adapter(final String version) {
             CURRENT = this;
@@ -463,7 +547,12 @@ class VerifiedWave1Wave2ExecutorsTest {
                     StaticSelector.method(Aliases.CANVAS_UNDO_MANAGER, editC, "undoManager", "()L" + undoC + ";", PUB),
                     StaticSelector.method(Aliases.CANVAS_UNDO_POS, undoC, "position", "()I", PUB),
                     StaticSelector.method(Aliases.CANVAS_UNDO, undoC, "undo", "()V", PUB),
-                    StaticSelector.method(Aliases.CANVAS_END_EDIT_DEFAULT, editC, "endEditDefault", "()V", PUB),
+                    StaticSelector.staticMethod(
+                            Aliases.CANVAS_END_EDIT_DEFAULT,
+                            editC,
+                            "endEditDefault",
+                            "(L" + editC + ";ZLjava/lang/Object;ILjava/lang/Object;)Z",
+                            PUB_STATIC),
                     StaticSelector.method(
                             Aliases.CANVAS_COMPLETE_PACK, appC, "completePack", "()Ljava/lang/Object;", PUB));
             return TestVerifiedResolvers.create(
@@ -477,6 +566,7 @@ class VerifiedWave1Wave2ExecutorsTest {
         VerifiedMemberResolver modelingResolver(final String version) {
             boolean is50 = version.startsWith("5.0.");
             boolean is53 = version.startsWith("5.3.");
+            String docC = internalName(FakeDocument.class);
             String hostC = internalName(FakeModelingHost.class);
             String appC = internalName(FakeApp.class);
             String editC = internalName(FakeEditMode.class);
@@ -487,8 +577,25 @@ class VerifiedWave1Wave2ExecutorsTest {
             String gridC = internalName(FakeGrid.class);
             String msC = internalName(FakeMeshSetting.class);
             String abC = internalName(FakeAutoBlend.class);
+            String abSetC = internalName(FakeAutoBlendSetting.class);
+            String abPgC = internalName(FakeAutoBlendParamGroup.class);
+            String abPsC = internalName(FakeAutoBlendParamSelection.class);
+            String abOgC = internalName(FakeAutoBlendOptionGroup.class);
+            String abTtC = internalName(FakeTargetType.class);
+            String abTkgC = internalName(FakeAutoBlendTargetKeyGroup.class);
+            String abEdC = internalName(FakeAutoBlendEditData.class);
             String eiC = internalName(FakeExtendedInterp.class);
             String puC = internalName(FakeParamUtils.class);
+            String pC = internalName(FakeParameter.class);
+            String idC = internalName(FakeId.class);
+            String pGuidC = internalName(FakeParameterGuid.class);
+            String refC = internalName(FakeReflection.class);
+            String refDataC = internalName(FakeReflectData.class);
+            String refSetC = internalName(FakeReflectionSetting.class);
+            String refMainC = internalName(FakeReflectionMainSetting.class);
+            String refPsC = internalName(FakeReflectParamSelector.class);
+            String wdC = internalName(FakeWarpDeformer.class);
+            String ctrlC = internalName(FakeControllable.class);
 
             List<StaticSelector> selectors = new ArrayList<>(List.of(
                     StaticSelector.method(Aliases.MODELING_SELECTOR, editC, "selector", "()L" + selC + ";", PUB),
@@ -533,13 +640,13 @@ class VerifiedWave1Wave2ExecutorsTest {
                             Aliases.MODELING_KEYFORM_GRID_REVERSE_ON_PARAMETER,
                             gridC,
                             "reverseOnParameter",
-                            "(Ljava/lang/Object;)V",
+                            "(L" + pGuidC + ";)V",
                             PUB),
                     StaticSelector.method(
                             Aliases.MODELING_KEYFORM_GRID_CONTAINS_PARAMETER,
                             gridC,
                             "containsParameter",
-                            "(Ljava/lang/Object;)Z",
+                            "(L" + pGuidC + ";)Z",
                             PUB),
                     StaticSelector.method(
                             Aliases.MODELING_MESH_GENERATOR_SETTING, itemC, "meshSetting", "()L" + msC + ";", PUB),
@@ -550,17 +657,106 @@ class VerifiedWave1Wave2ExecutorsTest {
                     StaticSelector.method(Aliases.MODELING_MESH_GENERATOR_SET_MARGIN, msC, "setMargin", "(I)V", PUB),
                     StaticSelector.field(
                             Aliases.MODELING_AUTO_BLEND_INSTANCE, hostC, "AUTO_BLEND", "L" + abC + ";", PUB_STATIC),
+                    StaticSelector.constructor(
+                            Aliases.MODELING_AUTO_BLEND_SETTING_CTOR,
+                            abSetC,
+                            "(L" + editC + ";Ljava/util/List;)V",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_AUTO_BLEND_SETTING_PARAM_GROUP,
+                            abSetC,
+                            "getParamGroup",
+                            "()L" + abPgC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_AUTO_BLEND_PARAM_GROUP_PARAM1,
+                            abPgC,
+                            "getParameter1",
+                            "()L" + abPsC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_AUTO_BLEND_PARAM_GROUP_PARAM2,
+                            abPgC,
+                            "getParameter2",
+                            "()L" + abPsC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_AUTO_BLEND_PARAM_SELECTION_SET,
+                            abPsC,
+                            "setSelectedParameter",
+                            "(L" + pC + ";)V",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_AUTO_BLEND_SETTING_OPTION_GROUP,
+                            abSetC,
+                            "getOptionGroup",
+                            "()L" + abOgC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_AUTO_BLEND_OPTION_GROUP_SET_TARGET_TYPE,
+                            abOgC,
+                            "setTargetType",
+                            "(L" + abTtC + ";)V",
+                            PUB),
+                    StaticSelector.field(
+                            Aliases.MODELING_AUTO_BLEND_TARGET_TYPE_ALL_DRAWABLE,
+                            abTtC,
+                            "ALL_DRAWABLE",
+                            "L" + abTtC + ";",
+                            PUB_STATIC),
+                    StaticSelector.field(
+                            Aliases.MODELING_AUTO_BLEND_TARGET_TYPE_ALL_DEFORMER,
+                            abTtC,
+                            "ALL_DEFORMER",
+                            "L" + abTtC + ";",
+                            PUB_STATIC),
+                    StaticSelector.field(
+                            Aliases.MODELING_AUTO_BLEND_TARGET_TYPE_SELECTED_OBJECT,
+                            abTtC,
+                            "SELECTED_OBJECT",
+                            "L" + abTtC + ";",
+                            PUB_STATIC),
+                    StaticSelector.method(
+                            Aliases.MODELING_AUTO_BLEND_SETTING_TARGET_KEY_GROUP,
+                            abSetC,
+                            "getTargetKeyGroup",
+                            "()L" + abTkgC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_TOP_LEFT,
+                            abTkgC,
+                            "setApplyTopLeft",
+                            "(Z)V",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_TOP_RIGHT,
+                            abTkgC,
+                            "setApplyTopRight",
+                            "(Z)V",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_BOTTOM_LEFT,
+                            abTkgC,
+                            "setApplyBottomLeft",
+                            "(Z)V",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_AUTO_BLEND_TARGET_KEY_GROUP_SET_BOTTOM_RIGHT,
+                            abTkgC,
+                            "setApplyBottomRight",
+                            "(Z)V",
+                            PUB),
                     StaticSelector.method(
                             Aliases.MODELING_AUTO_BLEND_SETUP_EDIT_DATA,
                             abC,
                             "setupEditData",
-                            "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;",
+                            "(L" + abSetC + ";L" + editC + ";L" + abEdC + ";)L" + abEdC + ";",
                             PUB),
                     StaticSelector.method(
                             Aliases.MODELING_AUTO_BLEND_APPLY_4_CORNER,
                             abC,
                             "apply4Corner",
-                            "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;)V",
+                            "(L" + abSetC + ";L" + editC + ";L" + abEdC + ";Ljava/lang/Object;)V",
                             PUB),
                     StaticSelector.field(
                             Aliases.MODELING_EXTENDED_INTERP_INSTANCE,
@@ -572,14 +768,110 @@ class VerifiedWave1Wave2ExecutorsTest {
                             Aliases.MODELING_EXTENDED_INTERP_APPLY,
                             eiC,
                             "apply",
-                            "(Ljava/util/List;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Integer;Ljava/lang/Float;)V",
+                            "(Ljava/util/List;L" + pGuidC + ";Ljava/lang/Object;Ljava/lang/Integer;Ljava/lang/Float;)V",
                             PUB),
                     StaticSelector.staticMethod(
                             Aliases.MODELING_EXTENDED_INTERP_TYPES, eiC, "types", "()[Ljava/lang/Object;", PUB_STATIC),
                     StaticSelector.field(
                             Aliases.MODELING_PARAM_UTILS_INSTANCE, hostC, "PARAM_UTILS", "L" + puC + ";", PUB_STATIC),
-                    StaticSelector.method(Aliases.MODELING_PARAMETER_GUID, formC, "guid", "()Ljava/lang/String;", PUB),
-                    StaticSelector.method(Aliases.MODELING_PARAMETER_ID, formC, "id", "()Ljava/lang/String;", PUB)));
+                    StaticSelector.method(
+                            Aliases.MODELING_MODEL_SOURCE_ALL_PARAMETERS,
+                            docC,
+                            "getAllParameters",
+                            "()Ljava/util/List;",
+                            PUB),
+                    StaticSelector.method(Aliases.MODELING_PARAMETER_GUID, pC, "getGuid", "()L" + pGuidC + ";", PUB),
+                    StaticSelector.method(Aliases.MODELING_PARAMETER_ID, pC, "getId", "()L" + idC + ";", PUB),
+                    StaticSelector.method(Aliases.MODELING_ID_STRING, idC, "getIdString", "()Ljava/lang/String;", PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_CONTROLLABLE_GUID, ctrlC, "getGuid", "()Ljava/lang/String;", PUB),
+                    StaticSelector.field(
+                            Aliases.MODELING_REFLECTION_INSTANCE, hostC, "REFLECTION", "L" + refC + ";", PUB_STATIC),
+                    StaticSelector.constructor(
+                            Aliases.MODELING_REFLECTION_REFLECT_DATA_CTOR, refDataC, "(Ljava/lang/Object;)V", PUB),
+                    StaticSelector.constructor(
+                            Aliases.MODELING_REFLECTION_SETTING_CTOR, refSetC, "(L" + editC + ";)V", PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_REFLECTION_SETTING_MAIN_SETTING,
+                            refSetC,
+                            "getMainSetting",
+                            "()L" + refMainC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_REFLECTION_MAIN_SETTING_SET_REFLECT_H,
+                            refMainC,
+                            "setReflectH",
+                            "(Z)V",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_REFLECTION_MAIN_SETTING_SET_REFLECT_V,
+                            refMainC,
+                            "setReflectV",
+                            "(Z)V",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_REFLECTION_MAIN_SETTING_PARAMS,
+                            refMainC,
+                            "getParametersToReflect",
+                            "()L" + refPsC + ";",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_REFLECTION_PARAM_SELECTOR_SELECTED,
+                            refPsC,
+                            "getSelectedParams",
+                            "()Ljava/util/HashSet;",
+                            PUB),
+                    StaticSelector.method(
+                            Aliases.MODELING_REFLECTION_APPLY,
+                            refC,
+                            "apply",
+                            "(L" + refDataC + ";L" + refSetC + ";Ljava/util/List;Ljava/lang/Object;)V",
+                            PUB)));
+
+            if (!is50) {
+                selectors.add(
+                        StaticSelector.constructor(Aliases.MODELING_WARP_DEFORMER_CTOR, wdC, "(L" + docC + ";)V", PUB));
+                selectors.add(StaticSelector.method(
+                        Aliases.MODELING_CONTROLLABLE_SET_LOCAL_NAME,
+                        ctrlC,
+                        "setLocalName",
+                        "(Ljava/lang/String;)V",
+                        PUB));
+                selectors.add(StaticSelector.method(
+                        Aliases.MODELING_CONTROLLABLE_GET_LOCAL_NAME,
+                        ctrlC,
+                        "getLocalName",
+                        "()Ljava/lang/String;",
+                        PUB));
+                selectors.add(StaticSelector.method(
+                        Aliases.MODELING_CONTROLLABLE_IS_VISIBLE, ctrlC, "isVisible", "()Z", PUB));
+                selectors.add(StaticSelector.method(
+                        Aliases.MODELING_CONTROLLABLE_SET_TARGET_DEFORMER_GUID,
+                        ctrlC,
+                        "setTargetDeformerGuid",
+                        "(Ljava/lang/String;)V",
+                        PUB));
+                selectors.add(StaticSelector.method(
+                        Aliases.MODELING_CONTROLLABLE_GET_TARGET_DEFORMER_GUID,
+                        ctrlC,
+                        "getTargetDeformerGuid",
+                        "()Ljava/lang/String;",
+                        PUB));
+                selectors.add(StaticSelector.method(
+                        Aliases.MODELING_MODEL_SOURCE_ADD_CONTROLLABLE,
+                        docC,
+                        "addParameterControllableSource",
+                        "(L" + ctrlC + ";)V",
+                        PUB));
+                selectors.add(StaticSelector.method(
+                        Aliases.MODELING_MODEL_SOURCE_ALL_DEFORMERS,
+                        docC,
+                        "getAllDeformers",
+                        "()Ljava/util/List;",
+                        PUB));
+                selectors.add(StaticSelector.method(
+                        Aliases.MODELING_MODEL_SOURCE_UPDATE_INSTANCES, docC, "updateModelInstances", "()V", PUB));
+            }
 
             if (is50) {
                 selectors.add(StaticSelector.method(
@@ -664,9 +956,13 @@ class VerifiedWave1Wave2ExecutorsTest {
 
     public static final class FakeDocument {
         private final FakeEditMode editMode;
+        final List<FakeParameter> parameters;
+        final List<FakeWarpDeformer> deformers = new ArrayList<>();
+        int updateInstancesCalls;
 
-        FakeDocument(final FakeEditMode editMode) {
+        FakeDocument(final FakeEditMode editMode, final List<FakeParameter> parameters) {
             this.editMode = editMode;
+            this.parameters = new ArrayList<>(parameters);
         }
 
         public FakeEditMode editMode() {
@@ -679,6 +975,25 @@ class VerifiedWave1Wave2ExecutorsTest {
 
         public Object canvas() {
             return "canvas";
+        }
+
+        public List<FakeParameter> getAllParameters() {
+            return parameters;
+        }
+
+        public void addParameterControllableSource(final FakeControllable controllable) {
+            Objects.requireNonNull(controllable, "controllable");
+            if (controllable instanceof FakeWarpDeformer deformer) {
+                deformers.add(deformer);
+            }
+        }
+
+        public List<FakeWarpDeformer> getAllDeformers() {
+            return deformers;
+        }
+
+        public void updateModelInstances() {
+            updateInstancesCalls++;
         }
     }
 
@@ -720,8 +1035,14 @@ class VerifiedWave1Wave2ExecutorsTest {
             editing = false;
         }
 
-        public void endEditDefault() {
-            editing = false;
+        public static boolean endEditDefault(
+                final FakeEditMode editMode,
+                final boolean commit,
+                final Object selection,
+                final int mode,
+                final Object owner) {
+            editMode.editing = false;
+            return true;
         }
 
         public FakeUndoManager undoManager() {
@@ -806,20 +1127,116 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
     }
 
-    public static final class FakeGrid {
-        public void reverseOnParameter(final Object param) {
-            FakeModelingHost.CURRENT.reverseCalls++;
+    public static final class FakeId {
+        private final String value;
+
+        FakeId(final String value) {
+            this.value = value;
         }
 
-        public boolean containsParameter(final Object param) {
-            return true;
+        public String getIdString() {
+            return value;
         }
     }
 
-    public static final class FakeSelectable {
+    public static final class FakeParameterGuid {
+        final String value;
+
+        FakeParameterGuid(final String value) {
+            this.value = value;
+        }
+    }
+
+    public static final class FakeParameter {
+        final FakeId id;
+        final FakeParameterGuid guid;
+
+        FakeParameter(final String id, final FakeParameterGuid guid) {
+            this.id = new FakeId(id);
+            this.guid = guid;
+        }
+
+        public FakeId getId() {
+            return id;
+        }
+
+        public FakeParameterGuid getGuid() {
+            return guid;
+        }
+    }
+
+    public abstract static class FakeControllable {
+        final String guid;
+        String localName = "";
+        boolean visible = true;
+        String targetDeformerGuid;
+
+        FakeControllable(final String guid) {
+            this.guid = guid;
+        }
+
+        public String getGuid() {
+            return guid;
+        }
+
+        public void setLocalName(final String name) {
+            this.localName = Objects.requireNonNull(name, "name");
+        }
+
+        public String getLocalName() {
+            return localName;
+        }
+
+        public boolean isVisible() {
+            return visible;
+        }
+
+        public void setTargetDeformerGuid(final String guid) {
+            this.targetDeformerGuid = guid;
+        }
+
+        public String getTargetDeformerGuid() {
+            return targetDeformerGuid;
+        }
+    }
+
+    public static final class FakeWarpDeformer extends FakeControllable {
+        public FakeWarpDeformer(final FakeDocument modelSource) {
+            super("warp-deformer-"
+                    + (Objects.requireNonNull(modelSource, "modelSource")
+                                    .deformers
+                                    .size()
+                            + 1));
+        }
+    }
+
+    public static final class FakeGrid {
+        private final Set<FakeParameterGuid> boundParameters;
+
+        FakeGrid(final Set<FakeParameterGuid> boundParameters) {
+            this.boundParameters = boundParameters;
+        }
+
+        public void reverseOnParameter(final FakeParameterGuid param) {
+            Objects.requireNonNull(param, "paramGuid must not be null");
+            if (!boundParameters.contains(param)) {
+                throw new IllegalArgumentException("Parameter not bound to keyform grid");
+            }
+            FakeModelingHost.CURRENT.lastReversedGuid = param;
+            FakeModelingHost.CURRENT.reverseCalls++;
+        }
+
+        public boolean containsParameter(final FakeParameterGuid param) {
+            Objects.requireNonNull(param, "paramGuid must not be null");
+            return boundParameters.contains(param);
+        }
+    }
+
+    public static final class FakeSelectable extends FakeControllable {
         private final FakeModelingHost host;
 
-        FakeSelectable(final FakeModelingHost host) {
+        FakeSelectable(final FakeModelingHost host, final String guid) {
+            super(guid);
             this.host = host;
         }
 
@@ -844,15 +1261,116 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
     }
 
-    public static final class FakeAutoBlend {
-        public Object setupEditData(final Object a, final Object b, final Object c) {
-            return "editData";
+    public enum FakeTargetType {
+        ALL_DRAWABLE,
+        ALL_DEFORMER,
+        SELECTED_OBJECT
+    }
+
+    public static final class FakeAutoBlendParamSelection {
+        FakeParameter selected;
+
+        public void setSelectedParameter(final FakeParameter param) {
+            this.selected = Objects.requireNonNull(param, "selectedParameter");
+        }
+    }
+
+    public static final class FakeAutoBlendParamGroup {
+        final FakeAutoBlendParamSelection param1 = new FakeAutoBlendParamSelection();
+        final FakeAutoBlendParamSelection param2 = new FakeAutoBlendParamSelection();
+
+        public FakeAutoBlendParamSelection getParameter1() {
+            return param1;
         }
 
-        public void apply4Corner(final Object a, final Object b, final Object c, final Object d) {
+        public FakeAutoBlendParamSelection getParameter2() {
+            return param2;
+        }
+    }
+
+    public static final class FakeAutoBlendOptionGroup {
+        FakeTargetType targetType;
+
+        public void setTargetType(final FakeTargetType type) {
+            this.targetType = Objects.requireNonNull(type, "targetType");
+        }
+    }
+
+    public static final class FakeAutoBlendTargetKeyGroup {
+        boolean topLeft;
+        boolean topRight;
+        boolean bottomLeft;
+        boolean bottomRight;
+
+        public void setApplyTopLeft(final boolean v) {
+            topLeft = v;
+        }
+
+        public void setApplyTopRight(final boolean v) {
+            topRight = v;
+        }
+
+        public void setApplyBottomLeft(final boolean v) {
+            bottomLeft = v;
+        }
+
+        public void setApplyBottomRight(final boolean v) {
+            bottomRight = v;
+        }
+    }
+
+    public static final class FakeAutoBlendSetting {
+        final FakeAutoBlendParamGroup paramGroup = new FakeAutoBlendParamGroup();
+        final FakeAutoBlendOptionGroup optionGroup = new FakeAutoBlendOptionGroup();
+        final FakeAutoBlendTargetKeyGroup targetKeyGroup = new FakeAutoBlendTargetKeyGroup();
+
+        public FakeAutoBlendSetting(final FakeEditMode editMode, final List<?> availableParams) {
+            Objects.requireNonNull(editMode, "editMode");
+            Objects.requireNonNull(availableParams, "availableParams");
+        }
+
+        public FakeAutoBlendParamGroup getParamGroup() {
+            return paramGroup;
+        }
+
+        public FakeAutoBlendOptionGroup getOptionGroup() {
+            return optionGroup;
+        }
+
+        public FakeAutoBlendTargetKeyGroup getTargetKeyGroup() {
+            return targetKeyGroup;
+        }
+    }
+
+    public static final class FakeAutoBlendEditData {}
+
+    public static final class FakeAutoBlend {
+        public FakeAutoBlendEditData setupEditData(
+                final FakeAutoBlendSetting setting, final FakeEditMode editMode, final FakeAutoBlendEditData existing) {
+            Objects.requireNonNull(setting, "setting must not be null");
+            Objects.requireNonNull(editMode, "editMode must not be null");
+            if (setting.paramGroup.param1.selected == null || setting.paramGroup.param2.selected == null) {
+                return null;
+            }
+            if (FakeModelingHost.CURRENT.returnNullAutoBlendEditData) {
+                return null;
+            }
+            return new FakeAutoBlendEditData();
+        }
+
+        public void apply4Corner(
+                final FakeAutoBlendSetting setting,
+                final FakeEditMode editMode,
+                final FakeAutoBlendEditData editData,
+                final Object groupUndo) {
+            Objects.requireNonNull(setting, "setting must not be null");
+            Objects.requireNonNull(editMode, "editMode must not be null");
+            Objects.requireNonNull(editData, "editData must not be null");
+            Objects.requireNonNull(groupUndo, "groupUndo must not be null");
             if (FakeModelingHost.CURRENT.failOnAutoBlend) {
                 throw new IllegalStateException("simulated auto-blend failure");
             }
+            FakeModelingHost.CURRENT.lastAutoBlendTargetType = setting.optionGroup.targetType;
             FakeModelingHost.CURRENT.autoBlendCalls++;
         }
     }
@@ -863,8 +1381,78 @@ class VerifiedWave1Wave2ExecutorsTest {
         }
 
         public void apply(
-                final List<?> targets, final Object param, final Object type, final Integer div, final Float radius) {
+                final List<?> targets,
+                final FakeParameterGuid param,
+                final Object type,
+                final Integer div,
+                final Float radius) {
+            Objects.requireNonNull(targets, "targets");
+            Objects.requireNonNull(param, "paramGuid must not be null");
+            Objects.requireNonNull(type, "type");
+            FakeModelingHost.CURRENT.lastExtendedInterpGuid = param;
             FakeModelingHost.CURRENT.extendedInterpCalls++;
+        }
+    }
+
+    public static final class FakeReflectData {
+        public FakeReflectData(final Object model) {
+            Objects.requireNonNull(model, "model");
+        }
+    }
+
+    public static final class FakeReflectParamSelector {
+        final HashSet<Object> selectedParams = new HashSet<>();
+
+        public HashSet<Object> getSelectedParams() {
+            return selectedParams;
+        }
+    }
+
+    public static final class FakeReflectionMainSetting {
+        boolean reflectH;
+        boolean reflectV;
+        final FakeReflectParamSelector paramSelector = new FakeReflectParamSelector();
+
+        public void setReflectH(final boolean v) {
+            reflectH = v;
+        }
+
+        public void setReflectV(final boolean v) {
+            reflectV = v;
+        }
+
+        public FakeReflectParamSelector getParametersToReflect() {
+            return paramSelector;
+        }
+    }
+
+    public static final class FakeReflectionSetting {
+        final FakeReflectionMainSetting mainSetting = new FakeReflectionMainSetting();
+
+        public FakeReflectionSetting(final FakeEditMode editMode) {
+            Objects.requireNonNull(editMode, "editMode");
+        }
+
+        public FakeReflectionMainSetting getMainSetting() {
+            return mainSetting;
+        }
+    }
+
+    public static final class FakeReflection {
+        public void apply(
+                final FakeReflectData data,
+                final FakeReflectionSetting setting,
+                final List<?> targetGuids,
+                final Object groupUndo) {
+            Objects.requireNonNull(data, "reflectData");
+            Objects.requireNonNull(setting, "setting");
+            Objects.requireNonNull(targetGuids, "targetGuids");
+            Objects.requireNonNull(groupUndo, "groupUndo");
+            FakeModelingHost.CURRENT.lastReflectH = setting.mainSetting.reflectH;
+            FakeModelingHost.CURRENT.lastReflectV = setting.mainSetting.reflectV;
+            FakeModelingHost.CURRENT.lastReflectedParams = Set.copyOf(setting.mainSetting.paramSelector.selectedParams);
+            FakeModelingHost.CURRENT.lastReflectedTargetGuids = List.copyOf(targetGuids);
+            FakeModelingHost.CURRENT.reflectionCalls++;
         }
     }
 

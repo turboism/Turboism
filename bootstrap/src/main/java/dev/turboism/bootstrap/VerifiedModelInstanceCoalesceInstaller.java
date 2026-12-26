@@ -10,6 +10,7 @@ import dev.turboism.adapter.cubism.optimization.modelinstances.ModelInstanceCoal
 import java.lang.instrument.Instrumentation;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +59,30 @@ final class VerifiedModelInstanceCoalesceInstaller implements AutoCloseable {
                 ADMISSION, null, requested, jvm, () -> ReviewedHostContract.resolved(artifact, CANDIDATES));
     }
 
+    /**
+     * Declares the five host classes verified during constructor preparation so the phase pass can
+     * pre-capture their loaded bytes in a single batch.
+     */
+    static Collection<Class<?>> precaptureTargets(final HookEnvironment environment) {
+        final InstallContext context = InstallContext.of(environment);
+        if (!admitted(context.artifact(), true, context.jvmFeature())) {
+            return List.of();
+        }
+        final List<Class<?>> targets = new ArrayList<>(5);
+        for (final String owner : List.of(
+                ModelInstanceCoalesceTarget.SOURCE_OWNER,
+                DOCUMENT,
+                ModelInstanceCoalesceTarget.EDIT_MODE_OWNER,
+                ModelInstanceCoalesceTarget.UNDO_MANAGER_OWNER,
+                UNDO_GROUP)) {
+            VerifiedHookInstallerSupport.addPrecaptureClass(
+                    targets,
+                    context.instrumentation(),
+                    VerifiedHookInstallerSupport.loadClassForPrecapture(context.hostLoader(), owner));
+        }
+        return targets;
+    }
+
     VerifiedModelInstanceCoalesceInstaller(
             final Instrumentation instrumentation, final Path artifact, final ClassLoader loader) throws Exception {
         final var contract = ReviewedHostContract.requireBound(
@@ -81,12 +106,20 @@ final class VerifiedModelInstanceCoalesceInstaller implements AutoCloseable {
                 loader);
         undoGroup = Class.forName(VerifiedHookInstallerSupport.toBinaryName(UNDO_GROUP), false, loader);
 
-        final Map<Class<?>, byte[]> observed = new HashMap<>();
+        final List<Class<?>> verificationTypes = List.of(source, document, editMode, undoManager, undoGroup);
+        for (final Class<?> type : verificationTypes) {
+            VerifiedHookInstallerSupport.attestClassSource(
+                    type, loader, artifact, "model-instance coalescer dependency loader/source mismatch");
+        }
+        final Map<Class<?>, byte[]> observed = new HashMap<>(VerifiedHookInstallerSupport.captureLoadedBytes(
+                instrumentation,
+                verificationTypes,
+                "model-instance coalescer dependency unmodifiable",
+                "model-instance coalescer dependency inspection absent",
+                null));
         try (var jarHandle = dev.turboism.mapping.verification.ArtifactJarSession.openJar(artifact)) {
             final JarFile jar = jarHandle.jar();
-            for (final Class<?> type : List.of(source, document, editMode, undoManager, undoGroup)) {
-                VerifiedHookInstallerSupport.attestClassSource(
-                        type, loader, artifact, "model-instance coalescer dependency loader/source mismatch");
+            for (final Class<?> type : verificationTypes) {
                 verifyMethod(instrumentation, jar, type, observed);
             }
             transformer = new ModelInstanceCoalesceTransformer(
