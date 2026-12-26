@@ -3441,6 +3441,36 @@
           "id": "cubism.mapping.editor_file_commands.collected_serialize_read_xml"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.file.track.motion-exportable",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/io/IMotion3Exportable",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_file_commands.track_motion_exportable"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -3540,7 +3570,8 @@
         110,
         111,
         112,
-        113
+        113,
+        114
       ]
     },
     {
@@ -3641,7 +3672,8 @@
         110,
         111,
         112,
-        113
+        113,
+        114
       ]
     },
     {
@@ -3745,7 +3777,8 @@
         110,
         111,
         112,
-        113
+        113,
+        114
       ]
     },
     {
@@ -3849,7 +3882,8 @@
         110,
         111,
         112,
-        113
+        113,
+        114
       ]
     },
     {
@@ -3955,7 +3989,8 @@
         110,
         111,
         112,
-        113
+        113,
+        114
       ]
     },
     {
@@ -4064,7 +4099,8 @@
         110,
         111,
         112,
-        113
+        113,
+        114
       ]
     }
   ],

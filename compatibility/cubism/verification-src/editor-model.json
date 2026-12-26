@@ -67108,7 +67108,7 @@
       "base": {
         "alias": "cubism.editor-model.track-model.eye-blink",
         "kind": "method",
-        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Live2DModel_Source",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/io/IMotion3Exportable",
         "memberName": "getEyeBlink",
         "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_EyeBlink;",
         "requiredAccessFlags": 1,
@@ -67146,7 +67146,7 @@
       "base": {
         "alias": "cubism.editor-model.track-model.lip-sync",
         "kind": "method",
-        "ownerInternalName": "com/live2d/cubism/doc/animation/movie/track/CMvTrack_Live2DModel_Source",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/io/IMotion3Exportable",
         "memberName": "getLipSync",
         "descriptor": "()Lcom/live2d/cubism/doc/animation/movie/effect/CMvEffect_LipSync;",
         "requiredAccessFlags": 1,
@@ -91729,6 +91729,36 @@
           "id": "cubism.mapping.editor_history_semantic.method.param_ctrl_target_assessor_owner_marker_guid"
         }
       ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-model.track-motion-exportable.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/animation/io/IMotion3Exportable",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_model.class.track_motion_exportable"
+        }
+      ]
     }
   ],
   "selectorOrder": [
@@ -93681,7 +93711,8 @@
         2443,
         2444,
         2445,
-        2446
+        2446,
+        2450
       ]
     },
     {
@@ -95635,7 +95666,8 @@
         2443,
         2444,
         2445,
-        2446
+        2446,
+        2450
       ]
     },
     {
@@ -97590,7 +97622,8 @@
         2443,
         2444,
         2445,
-        2446
+        2446,
+        2450
       ]
     },
     {
@@ -99545,7 +99578,8 @@
         2443,
         2444,
         2445,
-        2446
+        2446,
+        2450
       ]
     },
     {
@@ -101596,7 +101630,8 @@
         2443,
         2444,
         2445,
-        2446
+        2446,
+        2450
       ]
     },
     {
@@ -103652,7 +103687,8 @@
         2443,
         2444,
         2445,
-        2446
+        2446,
+        2450
       ]
     },
     {
@@ -105708,7 +105744,8 @@
         2443,
         2444,
         2445,
-        2446
+        2446,
+        2450
       ]
     },
     {
@@ -107890,7 +107927,8 @@
         2446,
         2447,
         2448,
-        2449
+        2449,
+        2450
       ]
     },
     {
@@ -110072,7 +110110,8 @@
         2446,
         2447,
         2448,
-        2449
+        2449,
+        2450
       ]
     },
     {
@@ -112337,7 +112376,8 @@
         2446,
         2447,
         2448,
-        2449
+        2449,
+        2450
       ]
     },
     {
@@ -114610,7 +114650,8 @@
         2446,
         2447,
         2448,
-        2449
+        2449,
+        2450
       ]
     },
     {
@@ -116883,7 +116924,8 @@
         2446,
         2447,
         2448,
-        2449
+        2449,
+        2450
       ]
     },
     {
@@ -119156,7 +119198,8 @@
         2446,
         2447,
         2448,
-        2449
+        2449,
+        2450
       ]
     },
     {
@@ -121429,7 +121472,8 @@
         2446,
         2447,
         2448,
-        2449
+        2449,
+        2450
       ]
     }
   ],
