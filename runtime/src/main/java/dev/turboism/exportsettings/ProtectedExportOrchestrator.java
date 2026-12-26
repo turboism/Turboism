@@ -1768,38 +1768,6 @@ public final class ProtectedExportOrchestrator implements AutoCloseable {
         }
     }
 
-    /**
-     * The complete flatten-apply context: bound live model source, the document's
-     * main selector and the document's main edit mode — re-resolved from the
-     * document each call.
-     */
-    private record FlattenContext(Object liveSource, Object selector, Object editMode) {}
-
-    /**
-     * Re-reads and re-verifies the whole flatten context on the EDT: binding
-     * liveness and host generation, the copy as the active in-project document,
-     * its bound model source and live instance, and the modeling-main selector
-     * and edit mode. When {@code expected} is given, the freshly resolved
-     * selector and edit mode must be the same objects — a swapped selector would
-     * make the apply command act on a selection this session never made.
-     */
-    private FlattenContext requireFlattenContext(final Session session, final FlattenContext expected) {
-        requireGeneration(session, session.hostGeneration);
-        requireLiveCopy(session);
-        final Object liveSource = requireCopyModelSource(session);
-        final Object selector = host.documentSelector(session.copyDocument);
-        final Object editMode = host.documentMainEditMode(session.copyDocument);
-        if (!host.isMainSelector(selector)
-                || !host.isMainEditMode(editMode)
-                || (expected != null
-                        && (selector != expected.selector()
-                                || editMode != expected.editMode()
-                                || liveSource != expected.liveSource()))) {
-            throw new SessionRejection(FLATTEN_FAILED_KEY);
-        }
-        return new FlattenContext(liveSource, selector, editMode);
-    }
-
     private void requireLiveCopy(final Session session) {
         requireLiveCopy(session, FLATTEN_FAILED_KEY);
     }

@@ -43,6 +43,7 @@ import dev.turboism.sdk.ui.UiScheduler;
 import dev.turboism.sdk.ui.settings.SettingsContribution;
 import java.awt.GraphicsEnvironment;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -754,6 +755,11 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
                     final Consumer<WebDavBackupWindow.RestoreResult> onResult) {
                 BackupPlugin.this.restoreRemoteBackup(candidate, entry, onResult);
             }
+
+            @Override
+            public WebDavBackupWindow.OpenDirectoryResult openRestoredDirectory() {
+                return BackupPlugin.this.openRestoredDirectory();
+            }
         };
     }
 
@@ -830,6 +836,8 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
                             try (WebDavSyncTarget restoreTarget = new WebDavSyncTarget(
                                     candidate, reason -> active.logger().warn("webdav-restore " + reason))) {
                                 final Path restoreDir = active.paths().dataDir().resolve(RESTORED_SUBDIR);
+                                final String restoreDirText =
+                                        restoreDir.toAbsolutePath().normalize().toString();
                                 final RemoteBackupRestoreWriter.RestoredCopy restored =
                                         RemoteBackupRestoreWriter.restoreCopy(restoreTarget, entry, restoreDir);
                                 active.logger()
@@ -839,7 +847,12 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
                                 onResult.accept(new WebDavBackupWindow.RestoreResult(
                                         true,
                                         restored.fileName(),
-                                        active.localization().format("window.status.restored", restored.fileName())));
+                                        restoreDirText,
+                                        active.localization()
+                                                .format(
+                                                        "window.status.restored-in-dir",
+                                                        restored.fileName(),
+                                                        restoreDirText)));
                             } catch (ThreadDeath | VirtualMachineError fatal) {
                                 throw fatal;
                             } catch (IOException | RuntimeException | Error failure) {
@@ -861,6 +874,51 @@ public final class BackupPlugin extends AbstractTurboismPlugin implements ModelF
                             .text(
                                     "window.status.restore-rejected",
                                     "Could not start backup restore right now. Please try again.")));
+        }
+    }
+
+    /**
+     * Opens the plugin's local {@code restored} directory in the host file manager.
+     *
+     * @return result indicating whether the directory was opened, along with the resolved directory path
+     */
+    WebDavBackupWindow.OpenDirectoryResult openRestoredDirectory() {
+        final PluginContext active = currentContext();
+        if (active == null) {
+            return new WebDavBackupWindow.OpenDirectoryResult(false, "", "WebDAV plugin is not active.");
+        }
+        final Path restoreDir = active.paths().dataDir().resolve(RESTORED_SUBDIR);
+        final String restoreDirText = restoreDir.toAbsolutePath().normalize().toString();
+        try {
+            Files.createDirectories(restoreDir);
+        } catch (IOException failure) {
+            active.logger()
+                    .warn("WEBDAV_RESTORE_CREATE_DIR_FAILED "
+                            + failure.getClass().getSimpleName());
+            return new WebDavBackupWindow.OpenDirectoryResult(
+                    false,
+                    restoreDirText,
+                    active.localization().format("window.status.open-restored-dir-unavailable", restoreDirText));
+        }
+        final UiHostCapabilityService ui = uiHost(active);
+        if (ui == null) {
+            return new WebDavBackupWindow.OpenDirectoryResult(
+                    false,
+                    restoreDirText,
+                    active.localization().format("window.status.open-restored-dir-unavailable", restoreDirText));
+        }
+        try {
+            ui.openDirectory(new StoragePath(StorageRoot.DATA, RESTORED_SUBDIR));
+            return new WebDavBackupWindow.OpenDirectoryResult(true, restoreDirText, "");
+        } catch (ThreadDeath | VirtualMachineError fatal) {
+            throw fatal;
+        } catch (RuntimeException | Error failure) {
+            active.logger()
+                    .warn("WEBDAV_RESTORE_OPEN_DIR_FAILED " + failure.getClass().getSimpleName());
+            return new WebDavBackupWindow.OpenDirectoryResult(
+                    false,
+                    restoreDirText,
+                    active.localization().format("window.status.open-restored-dir-unavailable", restoreDirText));
         }
     }
 
