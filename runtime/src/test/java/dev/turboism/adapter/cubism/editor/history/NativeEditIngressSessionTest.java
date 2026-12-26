@@ -384,7 +384,7 @@ public class NativeEditIngressSessionTest {
     }
 
     @Test
-    void dormantSessionWithBrokerSkipsEdtDrainsAndWakesUpWithBaselineSyncOnSubscribe() throws Exception {
+    void layeredDemandCapturesCommitMetadataWithoutSubscribersAndPublishesImmediatelyOnSubscribe() throws Exception {
         final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
         try {
             final dev.turboism.core.event.RuntimeEventBroker broker =
@@ -393,38 +393,49 @@ public class NativeEditIngressSessionTest {
             fixture.session.attachEventBroker(broker);
             try {
                 assertFalse(fixture.session.hasObservationDemand());
+                assertFalse(fixture.session.hasEventPublicationDemand());
+                assertTrue(fixture.session.hasCommitCaptureDemand());
                 assertFalse(fixture.session.hasBeforeDemand());
 
                 assertTrue(fixture.session.bind(1L, fixture.resolver));
                 assertFalse(fixture.session.isCanvasMoveGestureAttached());
                 assertFalse(NativeEditBeginBridge.isDemandEnabled());
 
-                // Dormant native edits must not schedule EDT drains or publish anything
+                // With no subscribers, beginEdit and primary CUndoManager bridge are skipped before EDT,
+                // while primary commits still capture commit-time metadata without publishing events.
                 NativeEditBeginBridge.ingress().accept("Skipped Edit");
-                fixture.manager.commit(new PartMembershipEntry("BodyMesh", true));
                 NativeUndoManagerBridge.ingress().accept(fixture.manager, NativeUndoManagerBridge.OP_ADD_EDIT);
+                assertTrue(fixture.posted.isEmpty(), "Before bridge and primary bridge must not post EDT work");
 
-                assertTrue(fixture.posted.isEmpty(), "dormant session must not post any EDT work");
-                assertEquals(0, fixture.session.drainRequestCount());
-                assertTrue(fixture.published.isEmpty());
-                assertTrue(fixture.starts.isEmpty());
+                final PartMembershipEntry capturedOnly = new PartMembershipEntry("BodyMesh", true);
+                fixture.manager.commit(capturedOnly);
+                assertEquals(1, fixture.posted.size(), "commit capture schedules EDT drain for tip metadata");
+                fixture.runPosted();
 
-                // Subscribe to an observation-only event (HistoryLifecycleEvent.After)
+                assertTrue(
+                        EditorHistoryMetadataRegistry.observed(capturedOnly).isPresent(),
+                        "commit-time detail must be persisted for on-demand snapshots without subscribers");
+                assertTrue(fixture.published.isEmpty(), "no semantic events published without subscribers");
+                assertTrue(fixture.starts.isEmpty(), "no Before starts published without Before subscribers");
+
+                // Subscribe to HistoryLifecycleEvent.After + SelectionChangedEvent (HistoryPanelPlugin pattern)
                 final dev.turboism.core.event.RuntimeEventBroker.Owner owner = broker.admit("history-observer");
                 final var subscription = broker.subscribe(
                         owner.key(), dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After.class, event -> {});
+                final var selectionSubscription = broker.subscribe(
+                        owner.key(), dev.turboism.sdk.cubism.event.SelectionChangedEvent.class, event -> {});
                 owner.activate();
 
                 assertTrue(fixture.session.hasObservationDemand());
+                assertTrue(fixture.session.hasEventPublicationDemand());
+                assertFalse(broker.hasObserversFor(dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.Before.class));
                 assertFalse(fixture.session.hasBeforeDemand(), "After-only subscriber must not enable Before bridge");
                 assertFalse(NativeEditBeginBridge.isDemandEnabled());
-                assertEquals(1, fixture.posted.size(), "wakeup must schedule one baseline resync on EDT");
+                assertTrue(
+                        fixture.posted.isEmpty(),
+                        "commit capture already tracks baseline, so subscribing requires no deferred baseline resync");
 
-                // Run baseline sync on EDT: skipped edit must NOT be replayed
-                fixture.runPosted();
-                assertTrue(fixture.published.isEmpty());
-
-                // Now commit a new edit: must observe and publish, while beginEdit still skipped
+                // Immediate commit right after subscribing must be published with zero silent drops
                 NativeEditBeginBridge.ingress().accept("After Wakeup");
                 fixture.manager.commit(new PartMembershipEntry("OtherMesh", true));
                 assertEquals(1, fixture.posted.size());
@@ -449,13 +460,56 @@ public class NativeEditIngressSessionTest {
                 fixture.runPosted();
                 assertEquals(List.of(Optional.of("With Before")), fixture.starts);
 
-                // Unsubscribing everything returns session to dormant mode
+                // Unsubscribing everything disables event publication and Before while keeping commit capture
                 beforeSubscription.close();
+                selectionSubscription.close();
                 subscription.close();
                 assertFalse(fixture.session.hasObservationDemand());
                 assertFalse(fixture.session.hasBeforeDemand());
-                assertFalse(fixture.session.isCanvasMoveGestureAttached());
+                assertTrue(fixture.session.hasCommitCaptureDemand());
                 assertFalse(NativeEditBeginBridge.isDemandEnabled());
+            } finally {
+                fixture.session.close();
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void completelyDormantSessionWakesUpWithSynchronousBarrierAndPublishesImmediateCommit() throws Exception {
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final Fixture fixture = new Fixture();
+            fixture.session.attachEventBroker(broker);
+            fixture.session.setCommitCaptureDemand(false);
+            try {
+                assertTrue(fixture.session.bind(1L, fixture.resolver));
+                assertFalse(fixture.session.hasObservationDemand());
+                assertFalse(fixture.session.hasCommitCaptureDemand());
+
+                // Dormant native edit must not post EDT work
+                fixture.manager.commit(new PartMembershipEntry("DormantMesh", true));
+                assertTrue(fixture.posted.isEmpty(), "completely dormant session must not post EDT work");
+
+                // Subscribe and immediately commit before any EDT task runs
+                final dev.turboism.core.event.RuntimeEventBroker.Owner owner = broker.admit("dynamic-subscriber");
+                broker.subscribe(
+                        owner.key(), dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After.class, event -> {});
+                owner.activate();
+
+                fixture.manager.commit(new PartMembershipEntry("ImmediateMesh", true));
+                fixture.runPosted();
+
+                assertEquals(
+                        1,
+                        fixture.published.size(),
+                        "immediate post-wakeup edit must be published and dormant edit must not be replayed");
+                assertEquals(
+                        CubismOperation.SET_HIERARCHY_PARENT,
+                        fixture.published.get(0).operation());
             } finally {
                 fixture.session.close();
             }
@@ -484,6 +538,7 @@ public class NativeEditIngressSessionTest {
                     detail -> {},
                     () -> hasLegacyHook[0]);
             session.attachEventBroker(broker);
+            session.setCommitCaptureDemand(false);
             try {
                 assertTrue(session.bind(1L, resolver));
                 assertFalse(session.hasObservationDemand());
@@ -495,13 +550,8 @@ public class NativeEditIngressSessionTest {
                 session.refreshDemand();
                 assertTrue(session.hasObservationDemand());
                 assertFalse(session.hasBeforeDemand());
-                assertEquals(1, posted.size(), "wakeup from legacy hook must schedule baseline sync");
 
-                final List<Runnable> syncTasks = List.copyOf(posted);
-                posted.clear();
-                syncTasks.forEach(Runnable::run);
-                assertTrue(published.isEmpty());
-
+                // Immediate commit right after refreshDemand() must be published, not swallowed.
                 manager.commit(new PartMembershipEntry("LiveMesh", true));
                 assertEquals(1, posted.size());
                 final List<Runnable> drainTasks = List.copyOf(posted);
@@ -518,6 +568,149 @@ public class NativeEditIngressSessionTest {
             }
         } finally {
             scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void multiDocumentSwitchRebindsPrimaryManagerViaDocumentAndFileLifecycleEvents() throws Exception {
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final java.util.concurrent.BlockingQueue<Runnable> posted =
+                    new java.util.concurrent.LinkedBlockingQueue<>();
+            final List<Published> published = new ArrayList<>();
+            final NativeUndoIngressObserverTest.Manager managerA = new NativeUndoIngressObserverTest.Manager();
+            final NativeUndoIngressObserverTest.Manager managerB = new NativeUndoIngressObserverTest.Manager();
+            final VerifiedMemberResolver resolver = resolver(managerA);
+            final NativeEditIngressSession session = new NativeEditIngressSession(
+                    (operation, origin, subject, label) ->
+                            published.add(new Published(operation, origin, subject, label)),
+                    label -> {},
+                    posted::add);
+            session.attachEventBroker(broker);
+            final dev.turboism.core.event.RuntimeEventBroker.Owner owner = broker.admit("doc-switch-observer");
+            broker.subscribe(owner.key(), dev.turboism.sdk.cubism.event.HistoryLifecycleEvent.After.class, event -> {});
+            owner.activate();
+            try {
+                assertTrue(session.bind(1L, resolver));
+                assertTrue(NativeUndoManagerBridge.isPrimaryManager(managerA));
+
+                // Switch active document from A to B and publish ProjectDocumentLifecycleEvent.After(SWITCH_ACTIVE)
+                new App(managerB);
+                broker.publishRuntime(new dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.After(
+                        dev.turboism.sdk.cubism.event.ProjectDocumentLifecycleEvent.Operation.SWITCH_ACTIVE,
+                        true,
+                        Optional.of("doc-b"),
+                        Optional.of(dev.turboism.sdk.cubism.DocumentKind.MODEL)));
+                final Runnable switchRebind = posted.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+                assertTrue(switchRebind != null, "SWITCH_ACTIVE must schedule a coalesced rebind");
+                switchRebind.run();
+
+                assertTrue(NativeUndoManagerBridge.isPrimaryManager(managerB));
+                assertEquals(0, managerA.listenerCount());
+                assertEquals(1, managerB.listenerCount());
+
+                // Switch back to A via ProjectFileLifecycleEvent.After(CLOSE) of B
+                new App(managerA);
+                final var closeRequest = new dev.turboism.sdk.cubism.ProjectFileOperation(
+                        dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
+                        dev.turboism.sdk.cubism.ProjectFileOperationType.CLOSE,
+                        Optional.empty(),
+                        "DocB",
+                        Optional.empty());
+                broker.publishRuntime(new dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.After(
+                        new dev.turboism.sdk.cubism.ProjectFileOperationResult(
+                                closeRequest, Optional.empty(), true, Optional.empty())));
+                final Runnable closeRebind = posted.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+                assertTrue(closeRebind != null, "MODEL CLOSE must schedule a coalesced rebind");
+                closeRebind.run();
+
+                assertTrue(NativeUndoManagerBridge.isPrimaryManager(managerA));
+                assertEquals(1, managerA.listenerCount());
+                assertEquals(0, managerB.listenerCount());
+
+                managerA.commit(new PartMembershipEntry("DocAMesh", true));
+                final Runnable drainTask = posted.poll(5, java.util.concurrent.TimeUnit.SECONDS);
+                assertTrue(drainTask != null, "commit on rebound manager A must schedule drain");
+                drainTask.run();
+                assertEquals(1, published.size());
+                assertEquals(
+                        CubismOperation.SET_HIERARCHY_PARENT, published.get(0).operation());
+            } finally {
+                session.close();
+            }
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void handleNativeManagerEventSelfHealsAndRebindsWhenActiveDocumentSwitched() {
+        final Fixture fixture = new Fixture();
+        final List<Object> standaloneObserved = new ArrayList<>();
+        fixture.session.setStandaloneManagerObserver((mgr, res, kind) -> standaloneObserved.add(mgr));
+        try {
+            final NativeUndoIngressObserverTest.Manager managerA = fixture.manager;
+            final NativeUndoIngressObserverTest.Manager managerB = new NativeUndoIngressObserverTest.Manager();
+
+            assertTrue(fixture.session.bind(1L, fixture.resolver));
+            assertTrue(NativeUndoManagerBridge.isPrimaryManager(managerA));
+
+            // User clicks tab B without a prior lifecycle event and performs a native edit on B.
+            new App(managerB);
+            final PartMembershipEntry entryOnB = new PartMembershipEntry("DocBMesh", true);
+            managerB.commit(entryOnB);
+            NativeUndoManagerBridge.ingress().accept(managerB, entryOnB);
+
+            assertEquals(1, fixture.posted.size());
+            fixture.runPosted();
+
+            assertTrue(
+                    NativeUndoManagerBridge.isPrimaryManager(managerB),
+                    "handleNativeManagerEvent must rebind PRIMARY_MANAGER to the newly active document");
+            assertEquals(0, managerA.listenerCount());
+            assertEquals(1, managerB.listenerCount());
+            assertTrue(
+                    standaloneObserved.isEmpty(),
+                    "active primary document manager must not be misclassified as standalone");
+            assertEquals(1, fixture.published.size());
+            assertEquals(
+                    CubismOperation.SET_HIERARCHY_PARENT,
+                    fixture.published.get(0).operation(),
+                    "rebound primary edit must classify semantically instead of UPDATE_EDITOR_UI_STATE");
+            assertTrue(EditorHistoryMetadataRegistry.observed(entryOnB).isPresent());
+        } finally {
+            fixture.session.close();
+        }
+    }
+
+    @Test
+    void failedAttachInAttemptBindKeepsNativeUndoManagerBridgeBoundForStandaloneManagers() {
+        final Fixture fixture = new Fixture();
+        final List<Object> standaloneObserved = new ArrayList<>();
+        fixture.session.setStandaloneManagerObserver((mgr, res, kind) -> standaloneObserved.add(mgr));
+        try {
+            final VerifiedMemberResolver failingAttachResolver = resolverWithFailingAttach(fixture.manager);
+            assertFalse(fixture.session.bind(1L, failingAttachResolver));
+            assertFalse(fixture.session.isAttached());
+            assertEquals(1, fixture.session.attachFailureCount());
+
+            final Object standalone = new Object();
+            NativeUndoManagerBridge.ingress().accept(standalone, NativeUndoManagerBridge.OP_UNDO);
+
+            assertEquals(
+                    0L,
+                    NativeUndoManagerBridge.unboundCount(),
+                    "failed candidate.attach() must not unbind NativeUndoManagerBridge");
+            assertEquals(1, fixture.posted.size(), "standalone CUndoManager must still schedule drain");
+            fixture.runPosted();
+
+            assertEquals(List.of(standalone), standaloneObserved);
+            assertEquals(1, fixture.published.size());
+            assertEquals(CubismOperation.UNDO, fixture.published.get(0).operation());
+        } finally {
+            fixture.session.close();
         }
     }
 
@@ -582,6 +775,48 @@ public class NativeEditIngressSessionTest {
 
     public static VerifiedMemberResolver resolverForTest(final NativeUndoIngressObserverTest.Manager m) {
         return resolver(m);
+    }
+
+    private static VerifiedMemberResolver resolverWithFailingAttach(
+            final NativeUndoIngressObserverTest.Manager manager) {
+        new App(manager);
+        return TestVerifiedResolvers.create(
+                "5.3.02",
+                "adapter.editor-model.readwrite",
+                Set.of("cubism.editor-history.read"),
+                List.of(
+                        method(
+                                "cubism.editor-model.app-controller.current-document",
+                                App.class,
+                                "currentDocument",
+                                "()L" + internal(Document.class) + ";"),
+                        method(
+                                "cubism.editor-history.document.undo-manager",
+                                Document.class,
+                                "undoManager",
+                                "()L" + internal(NativeUndoIngressObserverTest.Manager.class) + ";"),
+                        StaticSelector.classSelector(
+                                "cubism.editor-model.modeling-document.class", internal(Document.class)),
+                        StaticSelector.classSelector(
+                                "cubism.editor-history.manager.class",
+                                internal(NativeUndoIngressObserverTest.Manager.class)),
+                        StaticSelector.staticMethod(
+                                "cubism.editor-model.app-controller.instance",
+                                internal(App.class),
+                                "instance",
+                                "()L" + internal(App.class) + ";",
+                                StaticSelector.ACCESS_PUBLIC),
+                        method(
+                                "cubism.editor-history.manager.entries",
+                                NativeUndoIngressObserverTest.Manager.class,
+                                "entries",
+                                "()Ljava/util/List;"),
+                        method(
+                                "cubism.editor-history.manager.position",
+                                NativeUndoIngressObserverTest.Manager.class,
+                                "position",
+                                "()I")),
+                NativeEditIngressSessionTest.class.getClassLoader());
     }
 
     private static VerifiedMemberResolver resolver(final NativeUndoIngressObserverTest.Manager manager) {

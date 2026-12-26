@@ -61,7 +61,8 @@ public final class NativeEditIngress implements AutoCloseable {
     private final CanvasMoveGesture canvasMoveGesture;
     private final Object lifecycleLock = new Object();
     private boolean attached;
-    private boolean demandEnabled = true;
+    private volatile boolean commitCaptureDemand = true;
+    private volatile boolean eventPublicationDemand = true;
     private final LongAdder published = new LongAdder();
 
     private static final String COMPONENT = "native-edit-ingress";
@@ -137,31 +138,58 @@ public final class NativeEditIngress implements AutoCloseable {
         observer.attach();
         synchronized (lifecycleLock) {
             attached = true;
-            if (demandEnabled) {
+            if (commitCaptureDemand || eventPublicationDemand) {
                 canvasMoveGesture.attach();
             }
         }
     }
 
     /**
-     * Enables or disables observation demand for this ingress, lazily attaching or detaching the
-     * global AWT mouse listener and propagating demand state to the underlying undo observer.
+     * Enables or disables both commit-time capture and event publication demand for this ingress.
      *
-     * @param enabled {@code true} when at least one observer requires primary-document decoding
+     * @param enabled {@code true} when both commit-time capture and event publication are required
      */
     void setDemandEnabled(final boolean enabled) {
+        setDemand(enabled, enabled);
+    }
+
+    /**
+     * Updates the layered observation demands for this ingress, attaching {@link CanvasMoveGesture}
+     * and enabling {@link NativeUndoIngressObserver} whenever either commit-time metadata capture
+     * or event publication is demanded.
+     *
+     * @param commitCapture {@code true} when commit-time tip decoding and {@link CanvasMoveGesture}
+     *     capture should persist observed details into {@link EditorHistoryMetadataRegistry}
+     * @param eventPublication {@code true} when semantic and history lifecycle events should be
+     *     published to subscribers
+     */
+    void setDemand(final boolean commitCapture, final boolean eventPublication) {
+        final boolean trackPrimary = commitCapture || eventPublication;
         synchronized (lifecycleLock) {
-            demandEnabled = enabled;
-            observer.setDemandEnabled(enabled);
+            commitCaptureDemand = commitCapture;
+            eventPublicationDemand = eventPublication;
+            observer.setDemandEnabled(trackPrimary);
             if (!attached) {
                 return;
             }
-            if (enabled) {
+            if (trackPrimary) {
                 canvasMoveGesture.attach();
             } else {
                 canvasMoveGesture.detach();
             }
         }
+    }
+
+    boolean isCommitCaptureDemandEnabled() {
+        return commitCaptureDemand;
+    }
+
+    boolean isEventPublicationDemandEnabled() {
+        return eventPublicationDemand;
+    }
+
+    boolean isBaselineResyncPending() {
+        return observer.isBaselineResyncPending();
     }
 
     /** Resynchronizes the underlying undo observer baseline on the host event thread. */
@@ -220,10 +248,19 @@ public final class NativeEditIngress implements AutoCloseable {
      */
     void accept(final NativeUndoIngressObserver.Event event) {
         try {
+            final boolean publishEvents = eventPublicationDemand;
             switch (event.kind()) {
-                case COMMITTED -> observeRecordedEntry(event);
-                case UNDO -> publish(CubismOperation.UNDO, CubismOperationOrigin.UNDO, event.label());
-                case REDO -> publish(CubismOperation.REDO, CubismOperationOrigin.REDO, event.label());
+                case COMMITTED -> observeRecordedEntry(event, publishEvents);
+                case UNDO -> {
+                    if (publishEvents) {
+                        publish(CubismOperation.UNDO, CubismOperationOrigin.UNDO, event.label());
+                    }
+                }
+                case REDO -> {
+                    if (publishEvents) {
+                        publish(CubismOperation.REDO, CubismOperationOrigin.REDO, event.label());
+                    }
+                }
             }
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
@@ -231,26 +268,30 @@ public final class NativeEditIngress implements AutoCloseable {
         }
     }
 
-    private void observeRecordedEntry(final NativeUndoIngressObserver.Event event) {
+    private void observeRecordedEntry(final NativeUndoIngressObserver.Event event, final boolean publishEvents) {
         final HistoryLifecycleEvent.Kind kind = event.entry()
                         .filter(EditorHistoryMetadataRegistry::claimsProvenance)
                         .isPresent()
                 ? HistoryLifecycleEvent.Kind.TRANSACTION
                 : HistoryLifecycleEvent.Kind.RECORD;
         try {
-            acceptCommit(event);
+            acceptCommit(event, publishEvents);
         } finally {
-            final int entryCount = observer.entryCount();
-            final int position = observer.position();
-            historyEvents.on(kind, entryCount, position);
-            historyEvents.after(kind, true, entryCount, position);
+            if (publishEvents) {
+                final int entryCount = observer.entryCount();
+                final int position = observer.position();
+                historyEvents.on(kind, entryCount, position);
+                historyEvents.after(kind, true, entryCount, position);
+            }
         }
     }
 
-    private void acceptCommit(final NativeUndoIngressObserver.Event event) {
+    private void acceptCommit(final NativeUndoIngressObserver.Event event, final boolean publishEvents) {
         final Optional<Object> entry = event.entry();
         if (entry.isEmpty()) {
-            publish(CubismOperation.EXECUTE_EDITOR_COMMAND, CubismOperationOrigin.HOST_UI, event.label());
+            if (publishEvents) {
+                publish(CubismOperation.EXECUTE_EDITOR_COMMAND, CubismOperationOrigin.HOST_UI, event.label());
+            }
             return;
         }
         if (EditorHistoryMetadataRegistry.claimsProvenance(entry.orElseThrow())) {
@@ -267,6 +308,9 @@ public final class NativeEditIngress implements AutoCloseable {
         // the only way a later projection can still show what the commit actually did.
         if (detail != null && isObservedDetailWorthPersisting(detail)) {
             EditorHistoryMetadataRegistry.registerObserved(entry.orElseThrow(), detail);
+        }
+        if (!publishEvents) {
+            return;
         }
         final NativeHistoryOperations.Resolution resolution = NativeHistoryOperations.resolve(detail);
         diagnose(tip, decoded, detail, resolution);
