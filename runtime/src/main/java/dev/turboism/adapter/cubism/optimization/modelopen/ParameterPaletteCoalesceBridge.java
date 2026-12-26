@@ -44,19 +44,22 @@ public final class ParameterPaletteCoalesceBridge {
     }
 
     /**
-     * Marks completion of document loading, releases idle pooled direct buffers and transient
-     * fallback texture memory, and posts a single EDT flush for queued Parameter Palette updates
-     * when the outermost load completes.
+     * Marks completion of document loading, releases all retained off-heap texture buffers
+     * (pre-packed RGBA cache, direct buffer pool, and transient fallback buffer) when the
+     * outermost load completes, and posts a single EDT flush for queued Parameter Palette updates.
      */
     public static void endDocumentLoad() {
-        DirectTextureUploadBridge.clearDirectBufferPool();
-        DirectTextureUploadBridge.clearTransientFallbackBuffer();
+        final boolean outermostCompleted;
         synchronized (LOCK) {
             final int remainingDepth = ACTIVE_LOAD_DEPTH.updateAndGet(depth -> depth > 0 ? depth - 1 : 0);
-            if (remainingDepth == 0 && !PENDING_TARGETS.isEmpty()) {
+            outermostCompleted = remainingDepth == 0;
+            if (outermostCompleted && !PENDING_TARGETS.isEmpty()) {
                 postLoadFlushPending = true;
                 scheduleEdtFlushLocked();
             }
+        }
+        if (outermostCompleted) {
+            DirectTextureUploadBridge.releaseRetainedState();
         }
     }
 

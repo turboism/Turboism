@@ -43,6 +43,7 @@ final class McpSpatialSummaryDomain {
             McpListQuery.CONTAINS,
             McpListQuery.PAGE,
             McpListQuery.SIZE,
+            McpListQuery.EXPECTED_STATE,
             "documentId",
             "modelId",
             "partIds",
@@ -101,11 +102,12 @@ final class McpSpatialSummaryDomain {
             final McpStoredAuthoringDomain.Context active = contextSupplier.get();
             final Map<String, Object> binding = active.binding();
             if (expectedDocumentId != null && !expectedDocumentId.equals(binding.get("documentId"))) {
-                return error("STALE_STATE", "Requested documentId is not active");
+                return error("STALE_STATE", "Requested documentId is not active. " + McpListQuery.STALE_RECOVERY_HINT);
             }
             if (expectedModelId != null && !expectedModelId.equals(binding.get("modelId"))) {
-                return error("STALE_STATE", "Requested modelId is not active");
+                return error("STALE_STATE", "Requested modelId is not active. " + McpListQuery.STALE_RECOVERY_HINT);
             }
+            final McpExpectedState.Snapshot snapshot = query.resolveState(binding);
 
             final CubismModel model = active.model();
             final Map<String, Object> canvasInfo = safeCanvas(model);
@@ -228,25 +230,36 @@ final class McpSpatialSummaryDomain {
                 }
             }
 
-            return envelope(query.finish(linked(
-                    entry("ok", true),
-                    entry("state", binding),
-                    entry("coordinateSpace", COORDINATE_SPACE),
-                    entry("canvas", canvasInfo),
-                    entry("modelBounds", modelBounds.toMapOrNull()),
-                    entry(
-                            "counts",
-                            linked(
-                                    entry("parts", allParts.size()),
-                                    entry("artMeshes", allDrawables.size()),
-                                    entry("warpDeformers", allWarps.size()),
-                                    entry("rotationDeformers", allRotations.size()))),
-                    entry("parts", List.copyOf(partRows)),
-                    entry("deformers", List.copyOf(deformerRows)),
-                    entry("artMeshes", List.copyOf(artMeshRows)),
-                    entry("artMeshesTruncated", artMeshesTruncated))));
+            return envelope(query.finish(
+                    linked(
+                            entry("ok", true),
+                            entry("state", binding),
+                            entry("coordinateSpace", COORDINATE_SPACE),
+                            entry("canvas", canvasInfo),
+                            entry("modelBounds", modelBounds.toMapOrNull()),
+                            entry(
+                                    "counts",
+                                    linked(
+                                            entry("parts", allParts.size()),
+                                            entry("artMeshes", allDrawables.size()),
+                                            entry("warpDeformers", allWarps.size()),
+                                            entry("rotationDeformers", allRotations.size()))),
+                            entry("parts", List.copyOf(partRows)),
+                            entry("deformers", List.copyOf(deformerRows)),
+                            entry("artMeshes", List.copyOf(artMeshRows)),
+                            entry("artMeshesTruncated", artMeshesTruncated)),
+                    snapshot));
+        } catch (McpExpectedState.ValidationException failure) {
+            return error(failure.code(), failure.getMessage());
         } catch (IllegalArgumentException failure) {
             return error("INVALID_ARGUMENT", failure.getMessage());
+        } catch (UnsupportedOperationException failure) {
+            if (args.containsKey(McpListQuery.EXPECTED_STATE)) {
+                return error("HISTORY_UNAVAILABLE", "Native Undo history is unavailable");
+            }
+            final String detail =
+                    failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
+            return error("UNAVAILABLE", "Spatial summary is unavailable for the active model: " + detail);
         } catch (RuntimeException failure) {
             final String detail =
                     failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
@@ -654,6 +667,8 @@ final class McpSpatialSummaryDomain {
                 entry("artMeshesTruncated", booleanSchema()));
         final var requiredFields = List.copyOf(outputFields.keySet());
         outputFields.put(McpListQuery.META, McpListQuery.metadataSchema());
+        outputFields.put(McpListQuery.SNAPSHOT_STATE, nullable(McpExpectedState.schema()));
+        outputFields.put(McpListQuery.SNAPSHOT_STATE_AVAILABILITY, enumSchema(List.of("AVAILABLE", "UNAVAILABLE")));
         final var okOutput = object(outputFields, requiredFields);
 
         final Map<String, Object> errOutput = object(

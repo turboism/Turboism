@@ -19,7 +19,8 @@ final class McpProtocol {
             "For Cubism tasks, discover resource URIs with resources/list and resources/templates/list. "
                     + "Read turboism://active/document for the current document or "
                     + "turboism://active/model/overview for the model and selection when the task needs them. "
-                    + "Append ?contains=Eye&page=1&pageSize=10 to overview, clip-masks or parameters. Follow pagination.nextPage. "
+                    + "Append ?contains=Eye&page=1&pageSize=10 to overview, clip-masks or parameters. Follow pagination.nextPage "
+                    + "and pass documentId, modelId, historyGeneration, historyRevision from pagination.snapshotState on subsequent pages. "
                     + "Use turboism://active/document?view=full only for a full snapshot. "
                     + "For rigging guidance, read " + McpGuideResources.MODELING_REFERENCE
                     + " for the baseline workflow, " + McpGuideResources.ADVANCED_RIGGING_REFERENCE
@@ -245,6 +246,15 @@ final class McpProtocol {
             case PERMISSION_DENIED -> error(id, -32001, "Resource permission denied", failure.getMessage());
             case UNAVAILABLE -> error(id, -32003, "Resource unavailable", failure.getMessage());
             case TIMEOUT -> error(id, -32004, "Resource read timed out", failure.getMessage());
+            case STALE_STATE ->
+                error(
+                        id,
+                        -32005,
+                        "Resource state stale",
+                        linked(
+                                entry("code", "STALE_STATE"),
+                                entry("message", failure.getMessage()),
+                                entry("recovery", McpListQuery.STALE_RECOVERY_HINT)));
             case FAILED -> error(id, -32603, "Internal error", "resource read failed");
         };
     }

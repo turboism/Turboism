@@ -196,7 +196,8 @@ final class SettingsWindows {
         this.openGuide = Objects.requireNonNull(openGuide, "openGuide");
         this.homeDirectory = Objects.requireNonNull(homeDirectory, "homeDirectory");
         this.settingsSlot = windowHost.dialogSlot();
-        this.keybindingsWindow = new KeybindingsWindow(i18n, Objects.requireNonNull(keybindings, "keybindings"));
+        this.keybindingsWindow = new KeybindingsWindow(
+                i18n, Objects.requireNonNull(keybindings, "keybindings"), profileTransferExecutor);
         windowHost.onCloseEdt(keybindingsWindow::close);
         this.controlRenderer =
                 new SettingsControlRenderer(windowHost, i18n, settingsSlot::current, this::reloadSettingsDialogIfOwner);

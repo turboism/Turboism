@@ -14,8 +14,13 @@ private val previewBundleDir = layout.buildDirectory.dir("preview/$resolvedWorkt
 private val performanceProbeValidationDir =
     layout.buildDirectory.dir("validation/$resolvedWorktreeId/performance-probe")
 
+private fun isDeployablePlugin(project: Project): Boolean =
+    project.path.startsWith(":plugins:") &&
+        project.path != ":plugins:shared" &&
+        !project.path.startsWith(":plugins:shared:")
+
 private fun Project.productionProjects() = subprojects.filter {
-    it.path == ":sdk" || it.path.startsWith(":plugins:")
+    it.path == ":sdk" || isDeployablePlugin(it)
 }
 
 private fun configurePreviewSource(
@@ -158,11 +163,9 @@ tasks.register<Exec>("checkDistributionProtocolContract") {
 }
 
 private fun pluginClassesDirectories(projects: List<Project>): String =
-    projects
-        .filter { it.path.startsWith(":plugins:") }
-        .joinToString(File.pathSeparator) {
-            it.layout.buildDirectory.dir("classes/java/main").get().asFile.absolutePath
-        }
+    projects.filter(::isDeployablePlugin).joinToString(File.pathSeparator) {
+        it.layout.buildDirectory.dir("classes/java/main").get().asFile.absolutePath
+    }
 
 val previewBundle by
     tasks.registering(Sync::class) {

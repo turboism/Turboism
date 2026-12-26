@@ -87,6 +87,12 @@ public final class PermissionIds {
     public static final String TURBOISM_CUBISM_MODEL_OBSERVE = "turboism.cubism.model.observe";
     /** Constant for turboism cubism model intercept. */
     public static final String TURBOISM_CUBISM_MODEL_INTERCEPT = "turboism.cubism.model.intercept";
+    /** Constant for turboism cubism history intercept. */
+    public static final String TURBOISM_CUBISM_HISTORY_INTERCEPT = "turboism.cubism.history.intercept";
+    /** Constant for turboism cubism clipboard intercept. */
+    public static final String TURBOISM_CUBISM_CLIPBOARD_INTERCEPT = "turboism.cubism.clipboard.intercept";
+    /** Constant for turboism cubism texture-atlas intercept. */
+    public static final String TURBOISM_CUBISM_TEXTURE_ATLAS_INTERCEPT = "turboism.cubism.texture-atlas.intercept";
     /** Constant for turboism cubism backup observe. */
     public static final String TURBOISM_CUBISM_BACKUP_OBSERVE = "turboism.cubism.backup.observe";
     /** Constant for turboism cubism backup intercept. */

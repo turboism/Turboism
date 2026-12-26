@@ -99,6 +99,7 @@ val sdkApiCompatFiles =
     fileTree("scripts/sdk-api") {
         include("sdk_api_compat*.py")
     }
+val sdkApiRetirementsManifest = layout.projectDirectory.file("sdk/api-contracts/retirements.json")
 val pythonSdkApiCurrent = layout.projectDirectory.file("sdk/api-contracts/python-current.json")
 val generatedPythonSdkDir = layout.buildDirectory.dir("python-sdk-dist/src/turboism")
 
@@ -113,6 +114,7 @@ val checkSdkApiCompatibilitySelfTest by
             sdkApiCompatFiles,
             "scripts/sdk_api_since.py",
             "scripts/test/test_sdk_api_compatibility.py",
+            sdkApiRetirementsManifest,
             pythonSdkApiCurrent,
         )
         commandLine("python3", "-m", "unittest", "scripts.test.test_sdk_api_compatibility")
@@ -138,6 +140,7 @@ val checkSdkApiCompatibility by
             "scripts/sdk_api_since.py",
             sdkApiCurrentReport,
             sdkApiCurrent,
+            sdkApiRetirementsManifest,
             pythonSdkApiCurrent,
             "scripts/python_sdk_template/_runtime.py",
         )
@@ -145,6 +148,7 @@ val checkSdkApiCompatibility by
         val compatToolPath = sdkApiCompatTool.asFile.absolutePath
         val javaCurrentPath = sdkApiCurrentReport.map { it.asFile.absolutePath }
         val javaSnapshotPath = sdkApiCurrent.asFile.absolutePath
+        val retirementsManifestPath = sdkApiRetirementsManifest.asFile.absolutePath
         val pythonSdkPath = generatedPythonSdkDir.map { it.asFile.absolutePath }
         val pythonSnapshotPath = pythonSdkApiCurrent.asFile.absolutePath
         val repoRootPath = rootDir.absolutePath
@@ -158,6 +162,8 @@ val checkSdkApiCompatibility by
                     javaCurrentPath.get(),
                     "--java-snapshot",
                     javaSnapshotPath,
+                    "--retirements-manifest",
+                    retirementsManifestPath,
                     "--python-sdk-dir",
                     pythonSdkPath.get(),
                     "--python-snapshot",

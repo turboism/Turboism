@@ -138,7 +138,12 @@ final class McpResourceCatalog {
         if ("PERMISSION_DENIED".equals(codeValue)) {
             throw new ResourceFailure(ResourceFailure.Kind.PERMISSION_DENIED, message, null);
         }
-        if ("UNAVAILABLE".equals(codeValue) || "UNSUPPORTED".equals(codeValue)) {
+        if ("STALE_STATE".equals(codeValue)) {
+            throw new ResourceFailure(ResourceFailure.Kind.STALE_STATE, message, null);
+        }
+        if ("UNAVAILABLE".equals(codeValue)
+                || "UNSUPPORTED".equals(codeValue)
+                || "HISTORY_UNAVAILABLE".equals(codeValue)) {
             throw new ResourceFailure(ResourceFailure.Kind.UNAVAILABLE, message, null);
         }
         throw new ResourceFailure(ResourceFailure.Kind.FAILED, "resource read failed", null);
@@ -150,6 +155,23 @@ final class McpResourceCatalog {
                 || failure instanceof ResourceNotFound
                 || failure instanceof java.util.concurrent.CancellationException) {
             return failure;
+        }
+        if (failure instanceof McpExpectedState.ValidationException validation) {
+            return switch (validation.code()) {
+                case "STALE_STATE" ->
+                    new ResourceFailure(ResourceFailure.Kind.STALE_STATE, safeMessage(validation), validation);
+                case "INVALID_ARGUMENT" ->
+                    new ResourceFailure(ResourceFailure.Kind.INVALID_QUERY, safeMessage(validation), validation);
+                case "HISTORY_UNAVAILABLE", "NO_ACTIVE_DOCUMENT", "NO_ACTIVE_MODEL" ->
+                    new ResourceFailure(
+                            ResourceFailure.Kind.UNAVAILABLE,
+                            validation.code() + ": " + safeMessage(validation),
+                            validation);
+                default -> new ResourceFailure(ResourceFailure.Kind.FAILED, "resource read failed", validation);
+            };
+        }
+        if (failure instanceof McpDomainSupport.Stale) {
+            return new ResourceFailure(ResourceFailure.Kind.STALE_STATE, safeMessage(failure), failure);
         }
         if (failure instanceof CubismPermissionException || failure instanceof SecurityException) {
             return new ResourceFailure(ResourceFailure.Kind.PERMISSION_DENIED, safeMessage(failure), failure);
@@ -178,6 +200,7 @@ final class McpResourceCatalog {
             PERMISSION_DENIED,
             UNAVAILABLE,
             TIMEOUT,
+            STALE_STATE,
             FAILED
         }
 

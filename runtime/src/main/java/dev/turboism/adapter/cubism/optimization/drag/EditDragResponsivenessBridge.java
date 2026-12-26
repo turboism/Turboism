@@ -91,6 +91,12 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
     private static final int DEFORMER_SKIP_EXPAND_BIT = 1;
     private static final int FLUSH_IMMEDIATE_DELAY_MS = 0;
     private static final long DRAG_TIMEOUT_NANOS = 30_000_000_000L;
+    private static final int DRAG_STATE_IDLE = 0;
+    private static final int DRAG_STATE_ACTIVE = 1;
+    private static final int DRAG_STATE_EXPIRED = 2;
+    private static final WeakReference<Object> EMPTY_OBJECT_REF = new WeakReference<>(null);
+    private static final WeakReference<Component> EMPTY_COMPONENT_REF = new WeakReference<>(null);
+    private static final WeakReference<Window> EMPTY_WINDOW_REF = new WeakReference<>(null);
     private static final long TRACKED_AWT_MASK = AWTEvent.WINDOW_EVENT_MASK | AWTEvent.MOUSE_EVENT_MASK;
     private static final int[] DRAG_BOUNDARY_EVENT_IDS = {
         MouseEvent.MOUSE_RELEASED,
@@ -140,8 +146,8 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
     private Properties installedProperties;
     private final AtomicLong deformerPaletteEpoch = new AtomicLong();
 
-    private boolean canvasDragging;
-    private WeakReference<Object> activeCanvasListener = new WeakReference<>(null);
+    private volatile boolean canvasDragging;
+    private WeakReference<Object> activeCanvasListener = EMPTY_OBJECT_REF;
     private MouseEvent lastPressEvent;
     private MouseEvent lastAppliedDragEvent;
     private Object lastPumpedDragListener;
@@ -150,20 +156,20 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
     private int lastPumpedDragX;
     private int lastPumpedDragY;
     private Object suppressedRepaintWidget;
-    private int preRenderPumpDepth;
+    private volatile int preRenderPumpDepth;
     private long lastDragActivityNanos;
     private int insideReleaseDepth;
 
-    private WeakReference<Object> pendingInspectorCtrl = new WeakReference<>(null);
-    private WeakReference<Object> pendingInspectorPanel = new WeakReference<>(null);
-    private WeakReference<Object> pendingDeformerSelector = new WeakReference<>(null);
-    private WeakReference<Object> pendingDeformerCtrl = new WeakReference<>(null);
+    private WeakReference<Object> pendingInspectorCtrl = EMPTY_OBJECT_REF;
+    private WeakReference<Object> pendingInspectorPanel = EMPTY_OBJECT_REF;
+    private WeakReference<Object> pendingDeformerSelector = EMPTY_OBJECT_REF;
+    private WeakReference<Object> pendingDeformerCtrl = EMPTY_OBJECT_REF;
     private boolean hasPendingDeformerFlags;
     private boolean pendingDeformerSyncChildren;
     private boolean pendingDeformerSkipExpand;
 
-    private WeakReference<Component> lastCursorComponent = new WeakReference<>(null);
-    private WeakReference<Window> lastCursorWindow = new WeakReference<>(null);
+    private WeakReference<Component> lastCursorComponent = EMPTY_COMPONENT_REF;
+    private WeakReference<Window> lastCursorWindow = EMPTY_WINDOW_REF;
 
     private long dragCalls;
     private long dragCoalesced;
@@ -409,26 +415,55 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
 
     /** Returns whether a canvas drag session is currently active and within the safety timeout. */
     public boolean isCanvasDragging() {
-        final boolean expired;
-        synchronized (stateLock) {
-            if (!canvasDragging) {
-                return false;
-            }
-            if (clockNanos.getAsLong() - lastDragActivityNanos <= DRAG_TIMEOUT_NANOS) {
-                return true;
-            }
-            clearDragSessionLocked();
-            expired = true;
+        if (!canvasDragging) {
+            return false;
         }
-        if (expired) {
+        final int dragState;
+        synchronized (stateLock) {
+            dragState = checkCanvasDraggingLocked(clockNanos.getAsLong());
+        }
+        if (dragState == DRAG_STATE_EXPIRED) {
             flushDeferredUpdatesAsyncOrEdt();
         }
-        return false;
+        return dragState == DRAG_STATE_ACTIVE;
+    }
+
+    private int checkCanvasDraggingLocked(final long nowNanos) {
+        if (!canvasDragging) {
+            return DRAG_STATE_IDLE;
+        }
+        if (nowNanos - lastDragActivityNanos <= DRAG_TIMEOUT_NANOS) {
+            return DRAG_STATE_ACTIVE;
+        }
+        clearDragSessionLocked();
+        return DRAG_STATE_EXPIRED;
+    }
+
+    private static <T> WeakReference<T> retainWeak(final WeakReference<T> current, final T target) {
+        return current.get() == target ? current : new WeakReference<>(target);
+    }
+
+    WeakReference<Object> activeCanvasListenerRef() {
+        synchronized (stateLock) {
+            return activeCanvasListener;
+        }
+    }
+
+    WeakReference<Object> pendingInspectorCtrlRef() {
+        synchronized (stateLock) {
+            return pendingInspectorCtrl;
+        }
+    }
+
+    WeakReference<Object> pendingDeformerCtrlRef() {
+        synchronized (stateLock) {
+            return pendingDeformerCtrl;
+        }
     }
 
     private void clearDragSessionLocked() {
         canvasDragging = false;
-        activeCanvasListener = new WeakReference<>(null);
+        activeCanvasListener = EMPTY_OBJECT_REF;
         lastPressEvent = null;
         lastAppliedDragEvent = null;
         lastPumpedDragListener = null;
@@ -451,7 +486,7 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
             if (host.isCanvasListener(listener)) {
                 synchronized (stateLock) {
                     canvasDragging = true;
-                    activeCanvasListener = new WeakReference<>(listener);
+                    activeCanvasListener = retainWeak(activeCanvasListener, listener);
                     lastDragActivityNanos = clockNanos.getAsLong();
                     lastPressEvent = eventObj instanceof MouseEvent press ? press : null;
                     lastAppliedDragEvent = null;
@@ -474,8 +509,9 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
         }
         try {
             final MouseEvent incoming = eventObj instanceof MouseEvent me ? me : null;
-            if (incoming != null) {
-                synchronized (stateLock) {
+            boolean matchedActiveCanvasListener = false;
+            synchronized (stateLock) {
+                if (incoming != null) {
                     if (preRenderPumpDepth > 0
                             && listener == lastPumpedDragListener
                             && hasLastPumpedDrag
@@ -499,11 +535,16 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
                         clearLastPumpedDragLocked();
                     }
                 }
+                if (activeCanvasListener.get() == listener) {
+                    canvasDragging = true;
+                    lastDragActivityNanos = clockNanos.getAsLong();
+                    matchedActiveCanvasListener = true;
+                }
             }
-            if (host.isCanvasListener(listener)) {
+            if (!matchedActiveCanvasListener && host.isCanvasListener(listener)) {
                 synchronized (stateLock) {
                     canvasDragging = true;
-                    activeCanvasListener = new WeakReference<>(listener);
+                    activeCanvasListener = retainWeak(activeCanvasListener, listener);
                     lastDragActivityNanos = clockNanos.getAsLong();
                 }
             }
@@ -526,14 +567,18 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
             // Coalesce an unblocked head drag directly, or scan past Paint/Invocation events when no boundary is
             // queued.
             final AWTEvent head = queue.peekEvent();
-            if (isMatchingDrag(incoming, head)) {
-                dragCoalesced++;
-                return true;
-            }
-            final AWTEvent next = queue.peekEvent(MouseEvent.MOUSE_DRAGGED);
-            if (isMatchingDrag(incoming, next) && !hasPendingBoundaryEvent(queue)) {
-                dragCoalesced++;
-                return true;
+            if (head != null) {
+                if (isMatchingDrag(incoming, head)) {
+                    dragCoalesced++;
+                    return true;
+                }
+                if (!isBoundaryEventId(head.getID())) {
+                    final AWTEvent next = queue.peekEvent(MouseEvent.MOUSE_DRAGGED);
+                    if (isMatchingDrag(incoming, next) && !hasPendingBoundaryEvent(queue)) {
+                        dragCoalesced++;
+                        return true;
+                    }
+                }
             }
             synchronized (stateLock) {
                 lastAppliedDragEvent = incoming;
@@ -550,13 +595,17 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
 
     boolean pumpLatestDragBeforeRender(final Object canvasWrapper) {
         preRenderDragCalls++;
-        if (closed || !active.get() || !armed || !enabledByPreference() || !dispatchThreadCheck.getAsBoolean()) {
+        if (closed
+                || !active.get()
+                || !armed
+                || !enabledByPreference()
+                || !dispatchThreadCheck.getAsBoolean()
+                || !canvasDragging
+                || preRenderPumpDepth > 0) {
             return false;
         }
         try {
-            if (!isCanvasDragging()) {
-                return false;
-            }
+            final boolean expired;
             final Object listener;
             final MouseEvent priorDrag;
             final MouseEvent priorPress;
@@ -565,16 +614,32 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
             final int priorPumpedX;
             final int priorPumpedY;
             synchronized (stateLock) {
-                if (!canvasDragging || preRenderPumpDepth > 0 || insideReleaseDepth > 0) {
+                final int dragState = checkCanvasDraggingLocked(clockNanos.getAsLong());
+                if (dragState != DRAG_STATE_ACTIVE) {
+                    expired = dragState == DRAG_STATE_EXPIRED;
+                    listener = null;
+                    priorDrag = null;
+                    priorPress = null;
+                    hasPriorPumped = false;
+                    priorPumpedWhen = 0L;
+                    priorPumpedX = 0;
+                    priorPumpedY = 0;
+                } else if (preRenderPumpDepth > 0 || insideReleaseDepth > 0) {
                     return false;
+                } else {
+                    expired = false;
+                    listener = activeCanvasListener.get();
+                    priorDrag = lastAppliedDragEvent;
+                    priorPress = lastPressEvent;
+                    hasPriorPumped = hasLastPumpedDrag;
+                    priorPumpedWhen = lastPumpedDragWhen;
+                    priorPumpedX = lastPumpedDragX;
+                    priorPumpedY = lastPumpedDragY;
                 }
-                listener = activeCanvasListener.get();
-                priorDrag = lastAppliedDragEvent;
-                priorPress = lastPressEvent;
-                hasPriorPumped = hasLastPumpedDrag;
-                priorPumpedWhen = lastPumpedDragWhen;
-                priorPumpedX = lastPumpedDragX;
-                priorPumpedY = lastPumpedDragY;
+            }
+            if (expired) {
+                flushDeferredUpdatesAsyncOrEdt();
+                return false;
             }
             if (listener == null || !host.hasOpenDragSession(listener)) {
                 return false;
@@ -586,47 +651,54 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
                 }
             }
             final EventQueue queue = eventQueueSupplier.get();
-            if (queue == null || hasPendingBoundaryEvent(queue)) {
+            if (queue == null) {
                 return false;
             }
-            // Drain consecutive pumpable head drags directly without reordering past non-drag events.
-            MouseEvent latestHeadDrag = null;
-            int drainedCount = 0;
-            AWTEvent head;
-            while ((head = queue.peekEvent()) instanceof MouseEvent candidate
-                    && isPumpableDrag(latestHeadDrag != null ? latestHeadDrag : priorDrag, priorPress, candidate)) {
-                final AWTEvent pulled = queue.getNextEvent();
-                if (pulled instanceof MouseEvent pulledDrag) {
-                    latestHeadDrag = pulledDrag;
-                    drainedCount++;
-                } else {
-                    break;
-                }
+            final AWTEvent head = queue.peekEvent();
+            if (head == null || isBoundaryEventId(head.getID())) {
+                return false;
             }
             final MouseEvent pendingDrag;
-            final boolean drainedFromHead;
-            if (latestHeadDrag != null) {
-                pendingDrag = latestHeadDrag;
-                drainedFromHead = true;
-            } else {
-                final AWTEvent peeked = queue.peekEvent(MouseEvent.MOUSE_DRAGGED);
-                if (!(peeked instanceof MouseEvent peekedDrag) || !isPumpableDrag(priorDrag, priorPress, peekedDrag)) {
+            int drainedCount = 0;
+            if (head instanceof MouseEvent headMouse && isPumpableDrag(priorDrag, priorPress, headMouse)) {
+                if (hasPendingBoundaryEvent(queue)) {
                     return false;
                 }
-                pendingDrag = peekedDrag;
-                drainedFromHead = false;
-            }
-            if ((hasPriorPumped && isCoveredByDragCoordinates(pendingDrag, priorPumpedWhen, priorPumpedX, priorPumpedY))
-                    || (priorDrag != null
-                            && isCoveredByDragCoordinates(
-                                    pendingDrag, priorDrag.getWhen(), priorDrag.getX(), priorDrag.getY()))) {
-                if (drainedFromHead) {
+                // Drain consecutive pumpable head drags directly without reordering past non-drag events.
+                MouseEvent latestHeadDrag = null;
+                AWTEvent nextHead;
+                while ((nextHead = queue.peekEvent()) instanceof MouseEvent candidate
+                        && isPumpableDrag(latestHeadDrag != null ? latestHeadDrag : priorDrag, priorPress, candidate)) {
+                    final AWTEvent pulled = queue.getNextEvent();
+                    if (pulled instanceof MouseEvent pulledDrag) {
+                        latestHeadDrag = pulledDrag;
+                        drainedCount++;
+                    } else {
+                        break;
+                    }
+                }
+                if (latestHeadDrag == null) {
+                    return false;
+                }
+                pendingDrag = latestHeadDrag;
+                if (isAlreadyCovered(
+                        pendingDrag, hasPriorPumped, priorPumpedWhen, priorPumpedX, priorPumpedY, priorDrag)) {
                     synchronized (stateLock) {
                         preRenderDragDeduplicated += drainedCount;
                         dragCoalesced += drainedCount;
                     }
+                    return false;
                 }
-                return false;
+            } else {
+                final AWTEvent peeked = queue.peekEvent(MouseEvent.MOUSE_DRAGGED);
+                if (!(peeked instanceof MouseEvent peekedDrag)
+                        || !isPumpableDrag(priorDrag, priorPress, peekedDrag)
+                        || isAlreadyCovered(
+                                peekedDrag, hasPriorPumped, priorPumpedWhen, priorPumpedX, priorPumpedY, priorDrag)
+                        || hasPendingBoundaryEvent(queue)) {
+                    return false;
+                }
+                pendingDrag = peekedDrag;
             }
             synchronized (stateLock) {
                 if (!canvasDragging || preRenderPumpDepth > 0 || insideReleaseDepth > 0) {
@@ -665,7 +737,7 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
     }
 
     boolean shouldElideCanvasRepaint(final Object widget) {
-        if (closed || !active.get() || !armed || !enabledByPreference() || widget == null) {
+        if (closed || !active.get() || !armed || !enabledByPreference() || widget == null || preRenderPumpDepth <= 0) {
             return false;
         }
         final Object suppressedCanvas;
@@ -700,6 +772,19 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
         return false;
     }
 
+    private static boolean isAlreadyCovered(
+            final MouseEvent pendingDrag,
+            final boolean hasPriorPumped,
+            final long priorPumpedWhen,
+            final int priorPumpedX,
+            final int priorPumpedY,
+            final MouseEvent priorDrag) {
+        return (hasPriorPumped && isCoveredByDragCoordinates(pendingDrag, priorPumpedWhen, priorPumpedX, priorPumpedY))
+                || (priorDrag != null
+                        && isCoveredByDragCoordinates(
+                                pendingDrag, priorDrag.getWhen(), priorDrag.getX(), priorDrag.getY()));
+    }
+
     private static boolean isCoveredByDragCoordinates(
             final MouseEvent candidate, final long refWhen, final int refX, final int refY) {
         final long when = candidate.getWhen();
@@ -721,6 +806,22 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
                 && candidate.getSource() == priorPress.getSource()
                 && candidate.getModifiersEx() == priorPress.getModifiersEx()
                 && candidate.getWhen() >= priorPress.getWhen();
+    }
+
+    private static boolean isBoundaryEventId(final int id) {
+        return switch (id) {
+            case MouseEvent.MOUSE_RELEASED,
+                    MouseEvent.MOUSE_PRESSED,
+                    MouseEvent.MOUSE_EXITED,
+                    MouseEvent.MOUSE_WHEEL,
+                    KeyEvent.KEY_PRESSED,
+                    KeyEvent.KEY_RELEASED,
+                    FocusEvent.FOCUS_LOST,
+                    WindowEvent.WINDOW_DEACTIVATED,
+                    WindowEvent.WINDOW_LOST_FOCUS,
+                    WindowEvent.WINDOW_ICONIFIED -> true;
+            default -> false;
+        };
     }
 
     private static boolean hasPendingBoundaryEvent(final EventQueue queue) {
@@ -796,18 +897,27 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
             return false;
         }
         try {
-            final boolean dragging = isCanvasDragging();
+            final boolean expired;
+            final boolean deferred;
             synchronized (stateLock) {
-                if (!dragging || !canvasDragging) {
+                final int dragState = checkCanvasDraggingLocked(clockNanos.getAsLong());
+                if (dragState != DRAG_STATE_ACTIVE) {
+                    expired = dragState == DRAG_STATE_EXPIRED;
                     if (pendingInspectorCtrl.get() == inspectorCtrl) {
-                        pendingInspectorCtrl = new WeakReference<>(null);
+                        pendingInspectorCtrl = EMPTY_OBJECT_REF;
                     }
-                    return false;
+                    deferred = false;
+                } else {
+                    expired = false;
+                    pendingInspectorCtrl = retainWeak(pendingInspectorCtrl, inspectorCtrl);
+                    inspectorDeferred++;
+                    deferred = true;
                 }
-                pendingInspectorCtrl = new WeakReference<>(inspectorCtrl);
-                inspectorDeferred++;
-                return true;
             }
+            if (expired) {
+                flushDeferredUpdatesAsyncOrEdt();
+            }
+            return deferred;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             observerFailures++;
@@ -820,18 +930,27 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
             return false;
         }
         try {
-            final boolean dragging = isCanvasDragging();
+            final boolean expired;
+            final boolean deferred;
             synchronized (stateLock) {
-                if (!dragging || !canvasDragging) {
+                final int dragState = checkCanvasDraggingLocked(clockNanos.getAsLong());
+                if (dragState != DRAG_STATE_ACTIVE) {
+                    expired = dragState == DRAG_STATE_EXPIRED;
                     if (pendingInspectorPanel.get() == inspectorPanel) {
-                        pendingInspectorPanel = new WeakReference<>(null);
+                        pendingInspectorPanel = EMPTY_OBJECT_REF;
                     }
-                    return false;
+                    deferred = false;
+                } else {
+                    expired = false;
+                    pendingInspectorPanel = retainWeak(pendingInspectorPanel, inspectorPanel);
+                    inspectorApplyDeferred++;
+                    deferred = true;
                 }
-                pendingInspectorPanel = new WeakReference<>(inspectorPanel);
-                inspectorApplyDeferred++;
-                return true;
             }
+            if (expired) {
+                flushDeferredUpdatesAsyncOrEdt();
+            }
+            return deferred;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             observerFailures++;
@@ -844,16 +963,21 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
             return false;
         }
         try {
-            final boolean dragging = isCanvasDragging();
+            final boolean expired;
             synchronized (stateLock) {
-                if (dragging && canvasDragging) {
-                    pendingDeformerSelector = new WeakReference<>(selectorFactory);
+                final int dragState = checkCanvasDraggingLocked(clockNanos.getAsLong());
+                if (dragState == DRAG_STATE_ACTIVE) {
+                    pendingDeformerSelector = retainWeak(pendingDeformerSelector, selectorFactory);
                     deformerSelectorDeferred++;
                     return true;
                 }
+                expired = dragState == DRAG_STATE_EXPIRED;
                 if (pendingDeformerSelector.get() == selectorFactory) {
-                    pendingDeformerSelector = new WeakReference<>(null);
+                    pendingDeformerSelector = EMPTY_OBJECT_REF;
                 }
+            }
+            if (expired) {
+                flushDeferredUpdatesAsyncOrEdt();
             }
             if (selectorAccelerator == null) {
                 return false;
@@ -894,30 +1018,41 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
         final boolean skipExpand = (bits & DEFORMER_SKIP_EXPAND_BIT) != 0;
         deformerPaletteEpoch.incrementAndGet();
         try {
-            final boolean dragging = isCanvasDragging();
+            final boolean expired;
+            final boolean deferred;
             synchronized (stateLock) {
-                if (!dragging || !canvasDragging) {
+                final int dragState = checkCanvasDraggingLocked(clockNanos.getAsLong());
+                if (dragState != DRAG_STATE_ACTIVE) {
+                    expired = dragState == DRAG_STATE_EXPIRED;
                     if (pendingDeformerCtrl.get() == deformerCtrl) {
-                        pendingDeformerCtrl = new WeakReference<>(null);
+                        pendingDeformerCtrl = EMPTY_OBJECT_REF;
                         hasPendingDeformerFlags = false;
                         pendingDeformerSyncChildren = false;
                         pendingDeformerSkipExpand = false;
                     }
-                    return false;
-                }
-                final Object existing = pendingDeformerCtrl.get();
-                pendingDeformerCtrl = new WeakReference<>(deformerCtrl);
-                if (!hasPendingDeformerFlags || existing != deformerCtrl) {
-                    pendingDeformerSyncChildren = syncChildren;
-                    pendingDeformerSkipExpand = skipExpand;
-                    hasPendingDeformerFlags = true;
+                    deferred = false;
                 } else {
-                    pendingDeformerSyncChildren |= syncChildren;
-                    pendingDeformerSkipExpand &= skipExpand;
+                    expired = false;
+                    final Object existing = pendingDeformerCtrl.get();
+                    if (existing != deformerCtrl) {
+                        pendingDeformerCtrl = new WeakReference<>(deformerCtrl);
+                    }
+                    if (!hasPendingDeformerFlags || existing != deformerCtrl) {
+                        pendingDeformerSyncChildren = syncChildren;
+                        pendingDeformerSkipExpand = skipExpand;
+                        hasPendingDeformerFlags = true;
+                    } else {
+                        pendingDeformerSyncChildren |= syncChildren;
+                        pendingDeformerSkipExpand &= skipExpand;
+                    }
+                    deformerPaletteDeferred++;
+                    deferred = true;
                 }
-                deformerPaletteDeferred++;
-                return true;
             }
+            if (expired) {
+                flushDeferredUpdatesAsyncOrEdt();
+            }
+            return deferred;
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             observerFailures++;
@@ -958,16 +1093,16 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
             if (!component.isCursorSet()) {
                 return true;
             }
-            lastCursorComponent = new WeakReference<>(null);
+            lastCursorComponent = EMPTY_COMPONENT_REF;
             return false;
         }
         if (!component.isCursorSet()) {
-            lastCursorComponent = new WeakReference<>(null);
+            lastCursorComponent = EMPTY_COMPONENT_REF;
             return false;
         }
         final Cursor current = component.getCursor();
         if (!isSameCursor(current, target)) {
-            lastCursorComponent = new WeakReference<>(null);
+            lastCursorComponent = EMPTY_COMPONENT_REF;
             return false;
         }
         if (component.isShowing()) {
@@ -977,13 +1112,19 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
                 final Window activeWindow =
                         KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
                 if (activeWindow != null && activeWindow != window) {
-                    lastCursorWindow = new WeakReference<>(null);
-                    lastCursorComponent = new WeakReference<>(null);
+                    lastCursorWindow = EMPTY_WINDOW_REF;
+                    lastCursorComponent = EMPTY_COMPONENT_REF;
                     return false;
                 }
-                if (lastCursorWindow.get() != window || lastCursorComponent.get() != component) {
-                    lastCursorWindow = new WeakReference<>(window);
-                    lastCursorComponent = new WeakReference<>(component);
+                final boolean sameWindow = lastCursorWindow.get() == window;
+                final boolean sameComponent = lastCursorComponent.get() == component;
+                if (!sameWindow || !sameComponent) {
+                    if (!sameWindow) {
+                        lastCursorWindow = new WeakReference<>(window);
+                    }
+                    if (!sameComponent) {
+                        lastCursorComponent = new WeakReference<>(component);
+                    }
                     return false;
                 }
             }
@@ -1035,10 +1176,10 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
             deformerCtrl = pendingDeformerCtrl.get();
             syncChildren = pendingDeformerSyncChildren;
             skipExpand = pendingDeformerSkipExpand;
-            pendingInspectorCtrl = new WeakReference<>(null);
-            pendingInspectorPanel = new WeakReference<>(null);
-            pendingDeformerSelector = new WeakReference<>(null);
-            pendingDeformerCtrl = new WeakReference<>(null);
+            pendingInspectorCtrl = EMPTY_OBJECT_REF;
+            pendingInspectorPanel = EMPTY_OBJECT_REF;
+            pendingDeformerSelector = EMPTY_OBJECT_REF;
+            pendingDeformerCtrl = EMPTY_OBJECT_REF;
             hasPendingDeformerFlags = false;
             pendingDeformerSyncChildren = false;
             pendingDeformerSkipExpand = false;
@@ -1106,16 +1247,16 @@ public final class EditDragResponsivenessBridge implements AutoCloseable {
             clearDragSessionLocked();
             preRenderPumpDepth = 0;
             insideReleaseDepth = 0;
-            pendingInspectorCtrl = new WeakReference<>(null);
-            pendingInspectorPanel = new WeakReference<>(null);
-            pendingDeformerSelector = new WeakReference<>(null);
-            pendingDeformerCtrl = new WeakReference<>(null);
+            pendingInspectorCtrl = EMPTY_OBJECT_REF;
+            pendingInspectorPanel = EMPTY_OBJECT_REF;
+            pendingDeformerSelector = EMPTY_OBJECT_REF;
+            pendingDeformerCtrl = EMPTY_OBJECT_REF;
             hasPendingDeformerFlags = false;
             pendingDeformerSyncChildren = false;
             pendingDeformerSkipExpand = false;
         }
-        lastCursorComponent = new WeakReference<>(null);
-        lastCursorWindow = new WeakReference<>(null);
+        lastCursorComponent = EMPTY_COMPONENT_REF;
+        lastCursorWindow = EMPTY_WINDOW_REF;
         if (selectorAccelerator != null) {
             selectorAccelerator.close();
         }
