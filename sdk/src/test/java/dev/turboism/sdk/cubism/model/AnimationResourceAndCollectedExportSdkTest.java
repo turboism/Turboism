@@ -114,6 +114,12 @@ class AnimationResourceAndCollectedExportSdkTest {
     void collectedExportRequestAcceptsDirectoryBundleAndZipSingleFile() {
         assertEquals(UserFileMode.WRITE, EditorFileCommand.EXPORT_COLLECTED_ANIMATION.mode());
         assertEquals(
+                EditorFileCommand.OPEN.supportedVersions(),
+                EditorFileCommand.EXPORT_COLLECTED_ANIMATION.supportedVersions());
+        assertTrue(EditorFileCommand.EXPORT_COLLECTED_ANIMATION.supports("5.0.00"));
+        assertTrue(EditorFileCommand.EXPORT_COLLECTED_ANIMATION.supports("5.3.05"));
+        assertFalse(EditorFileCommand.EXPORT_COLLECTED_ANIMATION.supports("5.9.99"));
+        assertEquals(
                 new EditorCollectedAnimationExportOptions(false, true, true),
                 EditorCollectedAnimationExportOptions.defaults());
 
