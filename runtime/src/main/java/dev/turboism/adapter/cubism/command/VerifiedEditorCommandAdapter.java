@@ -435,8 +435,7 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
     }
 
     @Override
-    public EditorDeformerValidationResult executeDeformerValidation(
-            final EditorValidateDeformerDialogRequest request) {
+    public EditorDeformerValidationResult executeDeformerValidation(final EditorValidateDeformerDialogRequest request) {
         Objects.requireNonNull(request, "request");
         if (typed == null) {
             return new EditorDeformerValidationResult(

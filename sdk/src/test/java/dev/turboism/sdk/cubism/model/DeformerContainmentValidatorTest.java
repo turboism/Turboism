@@ -94,14 +94,13 @@ class DeformerContainmentValidatorTest {
 
     @Test
     void validateDeformersDetectsMissingParentCycleExcessiveDepthInvalidGridAndContainment() {
-        final WarpDeformer validParent = proxyWarp(
-                "D_Root", Optional.empty(), unitSquareWarp("D_Root"));
-        final WarpDeformer missingParent = proxyWarp(
-                "D_Orphan", Optional.of(new DeformerId("D_DoesNotExist")), unitSquareWarp("D_Orphan"));
-        final WarpDeformer cycleA = proxyWarp(
-                "D_CycleA", Optional.of(new DeformerId("D_CycleB")), unitSquareWarp("D_CycleA"));
-        final WarpDeformer cycleB = proxyWarp(
-                "D_CycleB", Optional.of(new DeformerId("D_CycleA")), unitSquareWarp("D_CycleB"));
+        final WarpDeformer validParent = proxyWarp("D_Root", Optional.empty(), unitSquareWarp("D_Root"));
+        final WarpDeformer missingParent =
+                proxyWarp("D_Orphan", Optional.of(new DeformerId("D_DoesNotExist")), unitSquareWarp("D_Orphan"));
+        final WarpDeformer cycleA =
+                proxyWarp("D_CycleA", Optional.of(new DeformerId("D_CycleB")), unitSquareWarp("D_CycleA"));
+        final WarpDeformer cycleB =
+                proxyWarp("D_CycleB", Optional.of(new DeformerId("D_CycleA")), unitSquareWarp("D_CycleB"));
 
         // Build a 17-deep chain under D_Root (exceeds DEFAULT_MAX_HIERARCHY_DEPTH = 16)
         final java.util.List<Deformer> allDeformers = new java.util.ArrayList<>();

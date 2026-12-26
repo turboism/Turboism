@@ -14,8 +14,7 @@ import java.util.Optional;
  * @param statistics the computed model statistics snapshot, present when executed
  */
 @CubismEditor(from = "5.0.00")
-public record EditorModelingStatisticsResult(
-        EditorCommandResult commandResult, Optional<ModelStatistics> statistics) {
+public record EditorModelingStatisticsResult(EditorCommandResult commandResult, Optional<ModelStatistics> statistics) {
 
     /**
      * Creates a new {@code EditorModelingStatisticsResult} instance.

@@ -687,7 +687,9 @@ final class McpHistoryCommandDomain {
         return immutableMap(
                 entry("kind", issue.kind().name()),
                 entry("deformerId", issue.deformerId().value()),
-                entry("relatedDeformerId", issue.relatedDeformerId().map(id -> id.value()).orElse(null)),
+                entry(
+                        "relatedDeformerId",
+                        issue.relatedDeformerId().map(id -> id.value()).orElse(null)),
                 entry("detail", issue.detail()));
     }
 
@@ -714,7 +716,9 @@ final class McpHistoryCommandDomain {
                 entry("objectId", issue.objectId()),
                 entry(
                         "boundParameterIds",
-                        issue.boundParameterIds().stream().map(ParameterId::value).toList()),
+                        issue.boundParameterIds().stream()
+                                .map(ParameterId::value)
+                                .toList()),
                 entry("detail", issue.detail()));
     }
 

@@ -505,9 +505,7 @@ final class VerifiedExtendedEditorCommandsTest {
         host.parameters.get(0).setId(new FakeParameterId("ParamAngleZ"));
         host.parts.get(0).setId(new FakePartId("PartBody"));
         host.failOnPartIdWrite = true;
-        assertThrows(
-                VerifiedAccessException.class,
-                () -> executor.execute(new EditorConvertIdModelRequest(), null));
+        assertThrows(VerifiedAccessException.class, () -> executor.execute(new EditorConvertIdModelRequest(), null));
         host.failOnPartIdWrite = false;
         assertEquals("ParamAngleZ", host.parameters.get(0).getId().getIdString());
         assertEquals("PartBody", host.parts.get(0).getId().getIdString());
@@ -541,7 +539,9 @@ final class VerifiedExtendedEditorCommandsTest {
         host.activeModel = null;
         final EditorModelingStatisticsResult noModel =
                 executor.executeModelingStatistics(new EditorModelingStatisticsRequest(true));
-        assertEquals(EditorCommandResult.Status.INVALID_STATE, noModel.commandResult().status());
+        assertEquals(
+                EditorCommandResult.Status.INVALID_STATE,
+                noModel.commandResult().status());
         assertTrue(noModel.statistics().isEmpty());
     }
 
@@ -552,13 +552,17 @@ final class VerifiedExtendedEditorCommandsTest {
 
         final EditorDeformerValidationResult deformerResult =
                 executor.executeDeformerValidation(new EditorValidateDeformerDialogRequest());
-        assertEquals(EditorCommandResult.Status.EXECUTED, deformerResult.commandResult().status());
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                deformerResult.commandResult().status());
         assertTrue(deformerResult.report().isPresent());
         assertTrue(deformerResult.report().get().isValid());
 
         final EditorParameterMappingValidationResult mappingResult =
                 executor.executeParameterMappingValidation(new EditorValidateParameterMappingDialogRequest());
-        assertEquals(EditorCommandResult.Status.EXECUTED, mappingResult.commandResult().status());
+        assertEquals(
+                EditorCommandResult.Status.EXECUTED,
+                mappingResult.commandResult().status());
         assertTrue(mappingResult.report().isPresent());
         assertTrue(mappingResult.report().get().isValid());
 
@@ -634,9 +638,7 @@ final class VerifiedExtendedEditorCommandsTest {
         // Mid-edit failure inside ACForm.interpolate rolls back the Undo group.
         host.selected.add(new FakeParameterControllableSource());
         host.failOnBlendInterpolate = true;
-        assertThrows(
-                VerifiedAccessException.class,
-                () -> executor.execute(new EditorBlendShapeRequest(), null));
+        assertThrows(VerifiedAccessException.class, () -> executor.execute(new EditorBlendShapeRequest(), null));
         host.failOnBlendInterpolate = false;
         assertEquals(1, host.undoPosition);
         assertFalse(host.editing);
@@ -645,14 +647,16 @@ final class VerifiedExtendedEditorCommandsTest {
     @Test
     void executorsContainZeroTimersPollingOrHardcodedObfuscatedHostNames() throws Exception {
         final List<Path> sources = List.of(
-                Path.of("src/main/java/dev/turboism/adapter/cubism/command/VerifiedValidationAndToolsCommandExecutor.java"),
+                Path.of(
+                        "src/main/java/dev/turboism/adapter/cubism/command/VerifiedValidationAndToolsCommandExecutor.java"),
                 Path.of("src/main/java/dev/turboism/adapter/cubism/command/VerifiedWave2ModelingCommandExecutor.java"),
                 Path.of("src/main/java/dev/turboism/adapter/cubism/command/VerifiedTypedEditorCommandOperations.java"));
         for (final Path source : sources) {
             final String content = Files.readString(source);
             assertFalse(content.contains("javax.swing.Timer"), "forbidden Swing Timer in " + source);
             assertFalse(content.contains("java.util.Timer"), "forbidden java.util.Timer in " + source);
-            assertFalse(content.contains("ScheduledExecutorService"), "forbidden ScheduledExecutorService in " + source);
+            assertFalse(
+                    content.contains("ScheduledExecutorService"), "forbidden ScheduledExecutorService in " + source);
             assertFalse(content.contains("Thread.sleep"), "forbidden Thread.sleep in " + source);
             assertFalse(content.contains("\"com.live2d."), "forbidden hardcoded com.live2d string in " + source);
             assertFalse(content.contains("\"com/live2d/"), "forbidden hardcoded com/live2d string in " + source);
@@ -1221,19 +1225,12 @@ final class VerifiedExtendedEditorCommandsTest {
                             "()Ljava/util/List;",
                             PUBLIC),
                     StaticSelector.method(
-                            Aliases.EXTENDED_PARAMETER_SET_ID,
-                            parameter,
-                            "setId",
-                            "(L" + parameterId + ";)V",
-                            PUBLIC),
+                            Aliases.EXTENDED_PARAMETER_SET_ID, parameter, "setId", "(L" + parameterId + ";)V", PUBLIC),
                     StaticSelector.constructor(
                             Aliases.EXTENDED_PARAMETER_ID_CTOR, parameterId, "(Ljava/lang/String;)V", PUBLIC),
-                    StaticSelector.method(
-                            Aliases.EXTENDED_PART_GET_ID, part, "getId", "()L" + partId + ";", PUBLIC),
-                    StaticSelector.method(
-                            Aliases.EXTENDED_PART_SET_ID, part, "setId", "(L" + partId + ";)V", PUBLIC),
-                    StaticSelector.constructor(
-                            Aliases.EXTENDED_PART_ID_CTOR, partId, "(Ljava/lang/String;)V", PUBLIC),
+                    StaticSelector.method(Aliases.EXTENDED_PART_GET_ID, part, "getId", "()L" + partId + ";", PUBLIC),
+                    StaticSelector.method(Aliases.EXTENDED_PART_SET_ID, part, "setId", "(L" + partId + ";)V", PUBLIC),
+                    StaticSelector.constructor(Aliases.EXTENDED_PART_ID_CTOR, partId, "(Ljava/lang/String;)V", PUBLIC),
                     StaticSelector.method(
                             Aliases.EXTENDED_MODEL_SOURCE_GET_VIEWER_SETTING,
                             source,
@@ -1274,11 +1271,7 @@ final class VerifiedExtendedEditorCommandsTest {
                             "()L" + form + ";",
                             PUBLIC),
                     StaticSelector.method(
-                            Aliases.EXTENDED_FORM_INTERPOLATE,
-                            form,
-                            "interpolate",
-                            "(L" + form + ";F)V",
-                            PUBLIC)));
+                            Aliases.EXTENDED_FORM_INTERPOLATE, form, "interpolate", "(L" + form + ";F)V", PUBLIC)));
             if (version.compareTo("5.1.00") >= 0) {
                 selectors.addAll(List.of(
                         StaticSelector.classSelector(Aliases.EXTENDED_AUTO_YURE_CONFIG, autoYureConfig),

@@ -1075,8 +1075,7 @@ class RuntimeEditorCommandServiceTest {
             }
         };
 
-        final RuntimeEditorCommandService denied =
-                new RuntimeEditorCommandService(structuredAdapter, gate(List.of()));
+        final RuntimeEditorCommandService denied = new RuntimeEditorCommandService(structuredAdapter, gate(List.of()));
         assertEquals(
                 EditorCommandResult.Status.PERMISSION_DENIED,
                 denied.executeModelingStatistics(new EditorModelingStatisticsRequest(true))

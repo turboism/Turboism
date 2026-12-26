@@ -128,9 +128,7 @@ final class ParameterMappingValidatorTest {
                 new Class<?>[] {Deformers.class},
                 (proxy, method, args) -> "all".equals(method.getName()) ? deformers : List.of());
         return (CubismModel) Proxy.newProxyInstance(
-                CubismModel.class.getClassLoader(),
-                new Class<?>[] {CubismModel.class},
-                (proxy, method, args) -> {
+                CubismModel.class.getClassLoader(), new Class<?>[] {CubismModel.class}, (proxy, method, args) -> {
                     if (method.isDefault()) {
                         return InvocationHandler.invokeDefault(proxy, method, args);
                     }

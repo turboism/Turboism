@@ -108,13 +108,15 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
     public EditorCommandResult execute(final EditorParameterizedRequest request, final Path resolvedFile) {
         return switch (request.command()) {
             case VALIDATE_DEFORMER_DIALOG ->
-                executeDeformerValidation((EditorValidateDeformerDialogRequest) request).commandResult();
+                executeDeformerValidation((EditorValidateDeformerDialogRequest) request)
+                        .commandResult();
             case VALIDATE_PARAMETER_MAPPING_DIALOG ->
                 executeParameterMappingValidation((EditorValidateParameterMappingDialogRequest) request)
                         .commandResult();
             case CONVERT_ID_MODEL -> convertIdModel((EditorConvertIdModelRequest) request);
             case MODELING_STATISTICS ->
-                executeModelingStatistics((EditorModelingStatisticsRequest) request).commandResult();
+                executeModelingStatistics((EditorModelingStatisticsRequest) request)
+                        .commandResult();
             case SHOW_VIEWER -> showViewer((EditorShowViewerRequest) request);
             default -> new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, request.commandId());
         };
@@ -145,8 +147,7 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
             return deformerValidationResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
         return new EditorDeformerValidationResult(
-                new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId()),
-                Optional.of(report));
+                new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId()), Optional.of(report));
     }
 
     EditorParameterMappingValidationResult executeParameterMappingValidation(
@@ -175,8 +176,7 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
             return parameterMappingResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
         return new EditorParameterMappingValidationResult(
-                new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId()),
-                Optional.of(report));
+                new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId()), Optional.of(report));
     }
 
     EditorModelingStatisticsResult executeModelingStatistics(final EditorModelingStatisticsRequest request) {
@@ -336,8 +336,7 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
                 return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId());
             }
             support.requireModelingContextSelectors();
-            VerifiedCommandSupport.requireResolvable(
-                    extended, SHOW_VIEWER_REORGANIZE_ALIASES.toArray(String[]::new));
+            VerifiedCommandSupport.requireResolvable(extended, SHOW_VIEWER_REORGANIZE_ALIASES.toArray(String[]::new));
             final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
             final Object viewerSetting =
                     extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_GET_VIEWER_SETTING, context.modelSource());

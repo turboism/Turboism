@@ -1107,9 +1107,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                                     ? backed.modelTemplateBridge()::applyFile
                                     : null;
                     final java.util.function.Supplier<dev.turboism.sdk.cubism.model.CubismModel> activeModelSupplier =
-                            modelAccess == null
-                                    ? null
-                                    : () -> modelAccess.isAvailable() ? modelAccess.active() : null;
+                            modelAccess == null ? null : () -> modelAccess.isAvailable() ? modelAccess.active() : null;
                     return new dev.turboism.adapter.cubism.command.VerifiedEditorCommandAdapter(
                             topMenu == null ? null : topMenu.resolver(),
                             resolver,

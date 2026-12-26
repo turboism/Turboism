@@ -342,8 +342,7 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
     }
 
     @Override
-    public EditorDeformerValidationResult executeDeformerValidation(
-            final EditorValidateDeformerDialogRequest request) {
+    public EditorDeformerValidationResult executeDeformerValidation(final EditorValidateDeformerDialogRequest request) {
         Objects.requireNonNull(request, "request");
         if (!active.getAsBoolean()) {
             return new EditorDeformerValidationResult(
@@ -410,7 +409,11 @@ public final class RuntimeEditorCommandService implements EditorCommandService {
             return action.get();
         }
         return semanticLifecycle.runWithOutcome(
-                semanticOperation, CubismOperationOrigin.TURBOISM_API, Optional.of(request.commandId()), action, succeeded);
+                semanticOperation,
+                CubismOperationOrigin.TURBOISM_API,
+                Optional.of(request.commandId()),
+                action,
+                succeeded);
     }
 
     private EditorCommandResult runParameterizedWithLifecycle(
