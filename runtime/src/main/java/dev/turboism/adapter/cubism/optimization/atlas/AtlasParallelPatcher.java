@@ -5,6 +5,7 @@ import static org.objectweb.asm.Opcodes.*;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.BytecodePatchRouter;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -16,6 +17,9 @@ import org.objectweb.asm.Type;
  * ({@code CTextureManager.changeModelTextureInput_toAtlas}) to rebuild dirty pages in parallel.
  */
 public final class AtlasParallelPatcher {
+
+    private static final String CONTRACT_ID = "atlas-parallel";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     /** Internal name of the atlas batch rebuild target class. */
     public static final String TARGET = OptimizationHostNames.ATLAS_PARALLEL_TARGET;

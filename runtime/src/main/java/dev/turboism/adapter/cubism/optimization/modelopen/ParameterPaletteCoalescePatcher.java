@@ -17,6 +17,7 @@ import static org.objectweb.asm.Opcodes.RETURN;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.util.Set;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -30,6 +31,9 @@ import org.objectweb.asm.MethodVisitor;
  * {@code controller.a(Z)V} untouched for {@code ParameterRowRepaintTransformer}.
  */
 final class ParameterPaletteCoalescePatcher {
+
+    private static final String CONTRACT_ID = "modelopen-optimization";
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     static final String UPDATE_MANAGER = "com/live2d/cubism/CEUpdateManager";
     static final String DOC_LOAD_CONTROLLER = OptimizationHostNames.DOC_LOAD_CONTROLLER;

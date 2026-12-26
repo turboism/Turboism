@@ -214,6 +214,10 @@ final class BytecodeContractJarVerifier {
                         wildcardMemberEntries.add(entryId);
                         continue;
                     }
+                    if (!concreteMethod) {
+                        wildcardMemberSkipped++;
+                        wildcardMemberEntries.add(entryId);
+                    }
                     if (concreteMethod && !concreteDescriptor) {
                         wildcardDescriptorSkipped++;
                         wildcardDescriptorEntries.add(entryId);
@@ -226,6 +230,17 @@ final class BytecodeContractJarVerifier {
                             final String detail = owner + "." + methodName
                                     + (expectedDescriptor != null ? expectedDescriptor : "(*)");
                             recordMissing(missingByKey, fileName, methodKey, detail, version);
+                        } else if (concreteDescriptor) {
+                            verifyMethodLocalSlots(
+                                    inventory,
+                                    owner,
+                                    methodName,
+                                    descriptor,
+                                    resolved,
+                                    fileName,
+                                    methodKey,
+                                    version,
+                                    missingByKey);
                         }
                     } else if (!hasAnyMethodWithDescriptor(members, descriptor)) {
                         recordMissing(missingByKey, fileName, methodKey, owner + ".*" + descriptor, version);
@@ -321,6 +336,138 @@ final class BytecodeContractJarVerifier {
             }
         }
         return false;
+    }
+
+    private static void verifyMethodLocalSlots(
+            final HostTableJarVerifier.JarInventory inventory,
+            final String owner,
+            final String methodName,
+            final String descriptor,
+            final BytecodeContractTable.MethodContract resolved,
+            final String fileName,
+            final String methodKey,
+            final String version,
+            final Map<MissingKey, List<String>> missingByKey)
+            throws IOException {
+        final Map<String, Integer> hostSlots = resolved.hostSlots();
+        final BytecodeContractTable.ScratchSlotSpec scratch = resolved.scratchSlots();
+        final String methodSig = owner + "." + methodName + descriptor;
+
+        // 1. Validate scratchSlots internal consistency (always checked, even without bytecode layout).
+        final int budget = scratch.budget();
+        final int safetyMargin = scratch.safetyMargin();
+        if (budget < 0) {
+            recordMissing(
+                    missingByKey, fileName, methodKey, methodSig + " scratchSlots.budget=" + budget + " < 0", version);
+        }
+        if (safetyMargin < 0) {
+            recordMissing(
+                    missingByKey,
+                    fileName,
+                    methodKey,
+                    methodSig + " scratchSlots.safetyMargin=" + safetyMargin + " < 0",
+                    version);
+        }
+        if (budget > 0 && scratch.names().size() > budget) {
+            recordMissing(
+                    missingByKey,
+                    fileName,
+                    methodKey,
+                    methodSig + " scratchSlots.names.size=" + scratch.names().size() + " exceeds budget=" + budget,
+                    version);
+        }
+        int maxScratchExtent = Math.max(0, budget);
+        for (final Map.Entry<String, List<Integer>> group : scratch.slotGroups().entrySet()) {
+            final String groupName = group.getKey();
+            for (final int offset : group.getValue()) {
+                if (offset < 0) {
+                    recordMissing(
+                            missingByKey,
+                            fileName,
+                            methodKey,
+                            methodSig + " scratchSlots.slotGroups." + groupName + " offset=" + offset + " < 0",
+                            version);
+                } else if (budget > 0 && offset >= budget) {
+                    recordMissing(
+                            missingByKey,
+                            fileName,
+                            methodKey,
+                            methodSig + " scratchSlots.slotGroups." + groupName + " offset=" + offset + " >= budget="
+                                    + budget,
+                            version);
+                }
+                if (offset >= 0 && offset + 1 > maxScratchExtent) {
+                    maxScratchExtent = offset + 1;
+                }
+            }
+        }
+
+        // 2. Lazily parse host method local layout and validate hostSlots + scratchSlots bounds.
+        if (hostSlots.isEmpty() && maxScratchExtent == 0 && safetyMargin == 0) {
+            return;
+        }
+        final HostTableJarVerifier.MethodLocalLayout layout =
+                inventory.readMethodLocalLayout(owner, methodName, descriptor);
+        if (layout == null) {
+            return;
+        }
+        if (!layout.hasCode()) {
+            recordMissing(
+                    missingByKey,
+                    fileName,
+                    methodKey,
+                    methodSig + " has no Code attribute for hostSlots/scratchSlots verification",
+                    version);
+            return;
+        }
+
+        final int maxLocals = layout.maxLocals();
+        final int paramSlotCount = layout.paramSlotCount();
+        final Set<Integer> accessedSlots = layout.accessedSlots();
+        final int scratchBase = maxLocals + Math.max(0, safetyMargin);
+
+        for (final Map.Entry<String, Integer> slotEntry : hostSlots.entrySet()) {
+            final String slotName = slotEntry.getKey();
+            final int slotIndex = slotEntry.getValue();
+            if (slotIndex < 0 || slotIndex >= maxLocals) {
+                recordMissing(
+                        missingByKey,
+                        fileName,
+                        methodKey,
+                        methodSig + " hostSlot '" + slotName + "'=" + slotIndex + " out of bounds (maxLocals="
+                                + maxLocals + ")",
+                        version);
+                continue;
+            }
+            if (slotIndex >= paramSlotCount && !accessedSlots.contains(slotIndex)) {
+                recordMissing(
+                        missingByKey,
+                        fileName,
+                        methodKey,
+                        methodSig + " hostSlot '" + slotName + "'=" + slotIndex
+                                + " not accessed in method body (paramSlots=" + paramSlotCount + ", maxLocals="
+                                + maxLocals + ")",
+                        version);
+            }
+            if (maxScratchExtent > 0 && slotIndex >= scratchBase) {
+                recordMissing(
+                        missingByKey,
+                        fileName,
+                        methodKey,
+                        methodSig + " hostSlot '" + slotName + "'=" + slotIndex + " conflicts with scratchBase="
+                                + scratchBase,
+                        version);
+            }
+        }
+
+        if (maxScratchExtent > 0 && (long) scratchBase + maxScratchExtent > 65535L) {
+            recordMissing(
+                    missingByKey,
+                    fileName,
+                    methodKey,
+                    methodSig + " scratchSlots overflow u2 maxLocals (" + scratchBase + " + " + maxScratchExtent + ")",
+                    version);
+        }
     }
 
     private static void recordMissing(
