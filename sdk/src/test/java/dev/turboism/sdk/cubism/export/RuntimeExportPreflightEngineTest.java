@@ -1,0 +1,810 @@
+package dev.turboism.sdk.cubism.export;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import dev.turboism.sdk.cubism.core.CoreCapabilities;
+import dev.turboism.sdk.cubism.core.CoreRuntimeInfo;
+import dev.turboism.sdk.cubism.core.CoreVersion;
+import dev.turboism.sdk.cubism.core.MocConsistency;
+import dev.turboism.sdk.cubism.core.MocData;
+import dev.turboism.sdk.cubism.core.MocInfo;
+import dev.turboism.sdk.cubism.core.MocInspector;
+import dev.turboism.sdk.cubism.core.MocVersion;
+import dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService;
+import dev.turboism.sdk.cubism.id.ArtMeshId;
+import dev.turboism.sdk.cubism.id.DeformerId;
+import dev.turboism.sdk.cubism.id.ParameterId;
+import dev.turboism.sdk.cubism.model.Alias;
+import dev.turboism.sdk.cubism.model.Aliases;
+import dev.turboism.sdk.cubism.model.AnimationAttribute;
+import dev.turboism.sdk.cubism.model.AnimationAttributeKind;
+import dev.turboism.sdk.cubism.model.AnimationCurveType;
+import dev.turboism.sdk.cubism.model.AnimationKeyframe;
+import dev.turboism.sdk.cubism.model.AnimationScene;
+import dev.turboism.sdk.cubism.model.AnimationTrack;
+import dev.turboism.sdk.cubism.model.AnimationTrackKind;
+import dev.turboism.sdk.cubism.model.AtlasTexture;
+import dev.turboism.sdk.cubism.model.CubismExportTexture;
+import dev.turboism.sdk.cubism.model.CubismMocExport;
+import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
+import dev.turboism.sdk.cubism.model.CubismMocFormat;
+import dev.turboism.sdk.cubism.model.CubismModel;
+import dev.turboism.sdk.cubism.model.Deformer;
+import dev.turboism.sdk.cubism.model.Deformers;
+import dev.turboism.sdk.cubism.model.Drawable;
+import dev.turboism.sdk.cubism.model.Drawables;
+import dev.turboism.sdk.cubism.model.EffectParameterGroups;
+import dev.turboism.sdk.cubism.model.Glue;
+import dev.turboism.sdk.cubism.model.Glues;
+import dev.turboism.sdk.cubism.model.ModelTargetVersion;
+import dev.turboism.sdk.cubism.model.ModelTextures;
+import dev.turboism.sdk.cubism.model.Parameter;
+import dev.turboism.sdk.cubism.model.ParameterGroup;
+import dev.turboism.sdk.cubism.model.ParameterGroups;
+import dev.turboism.sdk.cubism.model.Parameters;
+import dev.turboism.sdk.cubism.model.Part;
+import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.cubism.model.Parts;
+import dev.turboism.sdk.cubism.model.PhysicsSettings;
+import dev.turboism.sdk.cubism.model.PhysicsSettingsSource;
+import dev.turboism.sdk.cubism.owhitarea.OwHitAreaService;
+import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.Test;
+
+class RuntimeExportPreflightEngineTest {
+
+    @Test
+    void cleanModelProducesReadyReportAcrossAllTenStages() {
+        final Fixture fixture = Fixture.clean();
+        final RuntimeExportPreflightReport report = RuntimeExportPreflightEngine.evaluate(
+                fixture.buildModel(),
+                List.of(fixture.cleanScene()),
+                CoreRuntimeInfo.unavailable(),
+                PhysicsSimulatorService.unavailable(),
+                NativeExpressionPoseService.unavailable(),
+                OwHitAreaService.unavailable(),
+                "5.3.05",
+                "snap-clean",
+                RuntimeExportPreflightOptions.defaults(),
+                () -> false);
+
+        assertEquals(RuntimeExportPreflightDecision.READY, report.decision(), "Unexpected issues: " + report.issues());
+        assertTrue(report.isReady());
+        assertEquals(CubismMocFormat.V5_03_00, report.targetFormat());
+        assertEquals("snap-clean", report.sourceSnapshotId());
+        assertEquals(10, report.stages().size());
+        assertEquals(
+                List.of(RuntimeExportPreflightStage.values()),
+                report.stages().stream()
+                        .map(RuntimeExportPreflightStageSummary::stage)
+                        .toList());
+        assertEquals(0, report.errorCount());
+        assertFalse(report.truncated());
+        assertTrue(report.stages().stream()
+                .allMatch(s -> s.status() == RuntimeExportPreflightStageStatus.PASSED
+                        || s.status() == RuntimeExportPreflightStageStatus.SKIPPED));
+    }
+
+    @Test
+    void detectsMoc3TargetVersionMismatchAndDuplicateIds() {
+        final Fixture fixture = Fixture.clean();
+        fixture.drawables.add(fakeDrawable("ArtMesh0", "Duplicate Mesh", List.of(), List.of("ParamAngleX"), ""));
+        fixture.drawables.add(fakeDrawable("Bad Id!", "Bad Id Mesh", List.of(), List.of("MissingParam"), ""));
+        fixture.aliases.add(fakeAlias("Alias0", "BlinkAlias"));
+        fixture.parts.add(fakePart("PartMask", "Mask Part", List.of("ArtMesh0")));
+
+        final RuntimeExportPreflightOptions opts =
+                RuntimeExportPreflightOptions.defaults().withTargetFormat(Optional.of(CubismMocFormat.V5_00_00));
+
+        final RuntimeExportPreflightReport report = RuntimeExportPreflightEngine.evaluate(
+                fixture.buildModel(),
+                List.of(),
+                CoreRuntimeInfo.unavailable(),
+                PhysicsSimulatorService.unavailable(),
+                NativeExpressionPoseService.unavailable(),
+                OwHitAreaService.unavailable(),
+                "5.3.05",
+                "snap-moc3",
+                opts,
+                () -> false);
+
+        assertEquals(RuntimeExportPreflightDecision.BLOCKED, report.decision());
+        final List<String> codes =
+                report.issues().stream().map(RuntimeExportPreflightIssue::code).toList();
+        assertTrue(codes.contains("MOC3_DUPLICATE_RUNTIME_ID"), "Expected duplicate ID error, got: " + codes);
+        assertTrue(codes.contains("MOC3_INVALID_RUNTIME_ID"), "Expected invalid ID error, got: " + codes);
+        assertTrue(
+                codes.contains("MOC3_UNRESOLVED_PARAMETER_BINDING"), "Expected unresolved param error, got: " + codes);
+        assertTrue(
+                codes.contains("MOC3_FEATURE_REQUIRES_V5_03_00"), "Expected v5.3 feature target error, got: " + codes);
+    }
+
+    @Test
+    void detectsMissingAtlasAndOversizedTextureBudget() {
+        final Fixture emptyAtlasFixture = Fixture.clean();
+        emptyAtlasFixture.atlases.clear();
+        final RuntimeExportPreflightReport missingReport = RuntimeExportPreflightEngine.evaluate(
+                emptyAtlasFixture.buildModel(),
+                List.of(),
+                CoreRuntimeInfo.unavailable(),
+                PhysicsSimulatorService.unavailable(),
+                NativeExpressionPoseService.unavailable(),
+                OwHitAreaService.unavailable(),
+                "5.3.05",
+                "snap-tex-missing",
+                RuntimeExportPreflightOptions.defaults(),
+                () -> false);
+        assertEquals(RuntimeExportPreflightDecision.BLOCKED, missingReport.decision());
+        assertTrue(missingReport.issues().stream().anyMatch(i -> "TEXTURES_ATLAS_MISSING".equals(i.code())));
+
+        final Fixture oversizedFixture = Fixture.clean();
+        oversizedFixture.atlases.clear();
+        oversizedFixture.atlases.add(fakeAtlas(0, "Atlas0", 8192, 8192, false));
+        final RuntimeExportPreflightOptions strictBudget = new RuntimeExportPreflightOptions(
+                Optional.empty(),
+                Set.of(),
+                RuntimeExportPreflightOptions.DEFAULT_MAX_FINDINGS,
+                16_777_216L,
+                4096,
+                false,
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                true,
+                true,
+                true,
+                true,
+                true,
+                true);
+        final RuntimeExportPreflightReport oversizedReport = RuntimeExportPreflightEngine.evaluate(
+                oversizedFixture.buildModel(),
+                List.of(),
+                CoreRuntimeInfo.unavailable(),
+                PhysicsSimulatorService.unavailable(),
+                NativeExpressionPoseService.unavailable(),
+                OwHitAreaService.unavailable(),
+                "5.3.05",
+                "snap-tex-oversize",
+                strictBudget,
+                () -> false);
+        assertEquals(RuntimeExportPreflightDecision.BLOCKED, oversizedReport.decision());
+        final List<String> codes = oversizedReport.issues().stream()
+                .map(RuntimeExportPreflightIssue::code)
+                .toList();
+        assertTrue(codes.contains("TEXTURES_ATLAS_DIMENSION_EXCEEDED"), "Got: " + codes);
+        assertTrue(codes.contains("TEXTURES_PIXEL_BUDGET_EXCEEDED"), "Got: " + codes);
+    }
+
+    @Test
+    void detectsAnimationExpressionPoseUserDataFadeIssues() {
+        final Fixture fixture = Fixture.clean();
+        final AnimationScene brokenScene = fakeScene(
+                "scene-broken",
+                "BrokenScene",
+                0.0,
+                List.of(fakeTrack(
+                        "track-1",
+                        "ParamTrack",
+                        AnimationTrackKind.LIVE2D_MODEL,
+                        List.of(fakeAttr(
+                                "UnknownParam",
+                                "UnknownParam",
+                                Optional.of(new ParameterId("UnknownParam")),
+                                List.of(AnimationKeyframe.scalar(0, 0.0), AnimationKeyframe.scalar(10, 5.0)))))));
+
+        final RuntimeAnimationExportSettings animSettings = new RuntimeAnimationExportSettings(
+                "Idle",
+                Set.of(RuntimeAnimationAssetKind.values()),
+                0.2,
+                0.2,
+                List.of(new RuntimeAnimationExportSettings.ExpressionParameter("MissingExpParam", 1.0, "Add")),
+                List.of(List.of(
+                        new RuntimeAnimationExportSettings.PosePart("MissingPart", List.of("MissingLink")),
+                        new RuntimeAnimationExportSettings.PosePart("PartBody", List.of()),
+                        new RuntimeAnimationExportSettings.PosePart("PartBody", List.of()))),
+                List.of(new RuntimeAnimationExportSettings.UserDataEntry("ArtMesh", "MissingArtMesh", "tag")),
+                true,
+                Map.of("MissingFadeParam", 0.5),
+                Map.of(),
+                List.of());
+
+        final RuntimeExportPreflightOptions opts = new RuntimeExportPreflightOptions(
+                Optional.empty(),
+                Set.of(),
+                RuntimeExportPreflightOptions.DEFAULT_MAX_FINDINGS,
+                RuntimeExportPreflightOptions.DEFAULT_MAX_TOTAL_TEXTURE_PIXELS,
+                RuntimeExportPreflightOptions.DEFAULT_MAX_TEXTURE_DIMENSION,
+                false,
+                Optional.empty(),
+                Optional.of(animSettings),
+                Optional.empty(),
+                true,
+                true,
+                true,
+                true,
+                true,
+                true);
+
+        final RuntimeExportPreflightReport report = RuntimeExportPreflightEngine.evaluate(
+                fixture.buildModel(),
+                List.of(brokenScene),
+                CoreRuntimeInfo.unavailable(),
+                PhysicsSimulatorService.unavailable(),
+                NativeExpressionPoseService.unavailable(),
+                OwHitAreaService.unavailable(),
+                "5.3.05",
+                "snap-anim-broken",
+                opts,
+                () -> false);
+
+        assertEquals(RuntimeExportPreflightDecision.BLOCKED, report.decision());
+        final List<String> codes =
+                report.issues().stream().map(RuntimeExportPreflightIssue::code).toList();
+        assertTrue(codes.contains("MOTION3_INVALID_FPS"), "Got: " + codes);
+        assertTrue(codes.contains("MOTION3_UNRESOLVED_PARAMETER_REF"), "Got: " + codes);
+        assertTrue(codes.contains("EXP3_UNRESOLVED_PARAMETER_REF"), "Got: " + codes);
+        assertTrue(codes.contains("POSE3_UNRESOLVED_PART_REF"), "Got: " + codes);
+        assertTrue(codes.contains("POSE3_UNRESOLVED_LINK_PART_REF"), "Got: " + codes);
+        assertTrue(codes.contains("POSE3_DUPLICATE_PART_IN_GROUPS"), "Got: " + codes);
+        assertTrue(codes.contains("USERDATA3_UNRESOLVED_TARGET_REF"), "Got: " + codes);
+        assertTrue(codes.contains("FADE_UNRESOLVED_PARAMETER_REF"), "Got: " + codes);
+    }
+
+    @Test
+    void detectsCdi3Model3AndPhysics3BrokenReferences() {
+        final Fixture fixture = Fixture.clean();
+        fixture.parameterGroups.add(fakeParamGroup("Group0", "Head", List.of("NonExistentParam")));
+        fixture.effectGroups = fakeEffectGroups(List.of("NonExistentEyeBlink"), List.of("ParamAngleX"));
+        fixture.drawables.add(fakeDrawable("ArtMeshBadClip", "BadClip", List.of("MissingClipMask"), List.of(), ""));
+
+        final PhysicsSettingsSource badSource = fakePhysicsSource(
+                "PhysicsSetting1",
+                "Hair",
+                List.of(new PhysicsSettings.InputBinding(
+                        new ParameterId("MissingInputParam"), "Angle", 100.0f, false, 1.0f, 1.0f, 1.0f)),
+                List.of(new PhysicsSettings.OutputBinding(
+                        new ParameterId("MissingOutputParam"), 5, "Angle", 100.0f, false, 1.0f, 1.0f, 1.0f)),
+                List.of(
+                        new PhysicsSettings.PendulumVertex(0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 0.0f),
+                        new PhysicsSettings.PendulumVertex(0.0f, 10.0f, 1.0f, 1.0f, 1.0f, 10.0f)));
+        fixture.physicsSettings = fakePhysicsSettings(30, List.of(badSource));
+
+        final RuntimeExportPreflightOptions cdiOpts = new RuntimeExportPreflightOptions(
+                Optional.empty(),
+                Set.of(),
+                RuntimeExportPreflightOptions.DEFAULT_MAX_FINDINGS,
+                RuntimeExportPreflightOptions.DEFAULT_MAX_TOTAL_TEXTURE_PIXELS,
+                RuntimeExportPreflightOptions.DEFAULT_MAX_TEXTURE_DIMENSION,
+                false,
+                Optional.of(new CubismMocExportSettings(0f, 0f, 1000f, true, false, true, false, true, true)),
+                Optional.empty(),
+                Optional.empty(),
+                true,
+                true,
+                true,
+                true,
+                true,
+                true);
+
+        final RuntimeExportPreflightReport report = RuntimeExportPreflightEngine.evaluate(
+                fixture.buildModel(),
+                List.of(),
+                CoreRuntimeInfo.unavailable(),
+                PhysicsSimulatorService.unavailable(),
+                NativeExpressionPoseService.unavailable(),
+                OwHitAreaService.unavailable(),
+                "5.3.04",
+                "snap-physics",
+                cdiOpts,
+                () -> false);
+
+        assertEquals(RuntimeExportPreflightDecision.BLOCKED, report.decision());
+        final List<String> codes =
+                report.issues().stream().map(RuntimeExportPreflightIssue::code).toList();
+        assertTrue(codes.contains("CDI3_UNRESOLVED_GROUP_PARAMETER"), "Got: " + codes);
+        assertTrue(codes.contains("CDI3_ARTMESH_DISPLAY_INFO_UNSUPPORTED"), "Got: " + codes);
+        assertTrue(codes.contains("MODEL3_UNRESOLVED_EFFECT_GROUP_PARAMETER"), "Got: " + codes);
+        assertTrue(codes.contains("MODEL3_UNRESOLVED_CLIP_MASK_REF"), "Got: " + codes);
+        assertTrue(codes.contains("PHYSICS3_UNRESOLVED_INPUT_PARAMETER"), "Got: " + codes);
+        assertTrue(codes.contains("PHYSICS3_UNRESOLVED_OUTPUT_PARAMETER"), "Got: " + codes);
+        assertTrue(codes.contains("PHYSICS3_OUTPUT_VERTEX_OUT_OF_RANGE"), "Got: " + codes);
+    }
+
+    @Test
+    void optionalInMemoryMocTrialInvokesExportMocAndMocInspectorWithoutSideEffects() {
+        final Fixture fixture = Fixture.clean();
+        final AtomicInteger exportCalls = new AtomicInteger();
+        fixture.mocExportHandler = settings -> {
+            exportCalls.incrementAndGet();
+            final byte[] validHeaderMoc = new byte[64];
+            validHeaderMoc[0] = 'M';
+            validHeaderMoc[1] = 'O';
+            validHeaderMoc[2] = 'C';
+            validHeaderMoc[3] = '3';
+            return new CubismMocExport(
+                    validHeaderMoc, List.of(new CubismExportTexture(1, 1, new int[] {0xFFFFFFFF})), settings);
+        };
+
+        final CoreRuntimeInfo inconsistentCore = fakeCoreRuntime(MocConsistency.INCONSISTENT);
+        final RuntimeExportPreflightOptions opts =
+                RuntimeExportPreflightOptions.defaults().withRunInMemoryMocTrial(true);
+
+        final RuntimeExportPreflightReport failedTrial = RuntimeExportPreflightEngine.evaluate(
+                fixture.buildModel(),
+                List.of(),
+                inconsistentCore,
+                PhysicsSimulatorService.unavailable(),
+                NativeExpressionPoseService.unavailable(),
+                OwHitAreaService.unavailable(),
+                "5.3.05",
+                "snap-trial-fail",
+                opts,
+                () -> false);
+
+        assertEquals(1, exportCalls.get());
+        assertEquals(RuntimeExportPreflightDecision.BLOCKED, failedTrial.decision());
+        assertTrue(failedTrial.issues().stream().anyMatch(i -> "MOC3_CORE_INCONSISTENT".equals(i.code())));
+
+        final CoreRuntimeInfo consistentCore = fakeCoreRuntime(MocConsistency.CONSISTENT);
+        final RuntimeExportPreflightReport passedTrial = RuntimeExportPreflightEngine.evaluate(
+                fixture.buildModel(),
+                List.of(),
+                consistentCore,
+                PhysicsSimulatorService.unavailable(),
+                NativeExpressionPoseService.unavailable(),
+                OwHitAreaService.unavailable(),
+                "5.3.05",
+                "snap-trial-pass",
+                opts,
+                () -> false);
+
+        assertEquals(2, exportCalls.get());
+        assertEquals(RuntimeExportPreflightDecision.READY, passedTrial.decision());
+    }
+
+    @Test
+    void enforcesMaxFindingsTruncationAndCooperativeCancellation() {
+        final Fixture fixture = Fixture.clean();
+        for (int i = 0; i < 15; i++) {
+            fixture.drawables.add(fakeDrawable("Bad Mesh " + i, "Bad " + i, List.of(), List.of("Missing" + i), ""));
+        }
+
+        final RuntimeExportPreflightOptions bounded =
+                RuntimeExportPreflightOptions.defaults().withMaxFindings(5);
+
+        final RuntimeExportPreflightReport report = RuntimeExportPreflightEngine.evaluate(
+                fixture.buildModel(),
+                List.of(),
+                CoreRuntimeInfo.unavailable(),
+                PhysicsSimulatorService.unavailable(),
+                NativeExpressionPoseService.unavailable(),
+                OwHitAreaService.unavailable(),
+                "5.3.05",
+                "snap-bounded",
+                bounded,
+                () -> false);
+
+        assertEquals(5, report.issues().size());
+        assertTrue(report.truncated());
+        assertTrue(report.totalIssueCount() > 5);
+
+        final AtomicBoolean cancelled = new AtomicBoolean(true);
+        assertThrows(
+                CancellationException.class,
+                () -> RuntimeExportPreflightEngine.evaluate(
+                        fixture.buildModel(),
+                        List.of(),
+                        CoreRuntimeInfo.unavailable(),
+                        PhysicsSimulatorService.unavailable(),
+                        NativeExpressionPoseService.unavailable(),
+                        OwHitAreaService.unavailable(),
+                        "5.3.05",
+                        "snap-cancel",
+                        RuntimeExportPreflightOptions.defaults(),
+                        cancelled::get));
+    }
+
+    // -------------------------------------------------------------------------
+    // Minimal proxy-based test fixture
+    // -------------------------------------------------------------------------
+
+    private static final class Fixture {
+        final List<Parameter> parameters = new ArrayList<>();
+        final List<Drawable> drawables = new ArrayList<>();
+        final List<Deformer> deformers = new ArrayList<>();
+        final List<Part> parts = new ArrayList<>();
+        final List<Glue> glues = new ArrayList<>();
+        final List<Alias> aliases = new ArrayList<>();
+        final List<AtlasTexture> atlases = new ArrayList<>();
+        final List<ParameterGroup> parameterGroups = new ArrayList<>();
+        EffectParameterGroups effectGroups = fakeEffectGroups(List.of("ParamAngleX"), List.of());
+        PhysicsSettings physicsSettings = null;
+        java.util.function.Function<CubismMocExportSettings, CubismMocExport> mocExportHandler = null;
+
+        static Fixture clean() {
+            final Fixture f = new Fixture();
+            f.parameters.add(fakeParameter("ParamAngleX", "Angle X", -30.0f, 30.0f, 0.0f));
+            f.drawables.add(fakeDrawable("ArtMesh0", "Body Mesh", List.of(), List.of("ParamAngleX"), ""));
+            f.parts.add(fakePart("PartBody", "Body", List.of()));
+            f.atlases.add(fakeAtlas(0, "Atlas0", 2048, 2048, false));
+            f.parameterGroups.add(fakeParamGroup("GroupHead", "Head", List.of("ParamAngleX")));
+            return f;
+        }
+
+        AnimationScene cleanScene() {
+            return fakeScene(
+                    "scene-1",
+                    "Idle",
+                    30.0,
+                    List.of(fakeTrack(
+                            "track-1",
+                            "ModelTrack",
+                            AnimationTrackKind.LIVE2D_MODEL,
+                            List.of(fakeAttr(
+                                    "ParamAngleX",
+                                    "Angle X",
+                                    Optional.of(new ParameterId("ParamAngleX")),
+                                    List.of(AnimationKeyframe.scalar(0, 0.0), AnimationKeyframe.scalar(30, 10.0)))))));
+        }
+
+        CubismModel buildModel() {
+            final Parameters paramsProxy = proxy(Parameters.class, (m, a) -> switch (m.getName()) {
+                case "all" -> List.copyOf(parameters);
+                default -> throw new UnsupportedOperationException(m.getName());
+            });
+            final Drawables drawablesProxy = proxy(Drawables.class, (m, a) -> switch (m.getName()) {
+                case "all" -> List.copyOf(drawables);
+                default -> throw new UnsupportedOperationException(m.getName());
+            });
+            final Deformers deformersProxy = proxy(Deformers.class, (m, a) -> switch (m.getName()) {
+                case "all" -> List.copyOf(deformers);
+                default -> throw new UnsupportedOperationException(m.getName());
+            });
+            final Parts partsProxy = proxy(Parts.class, (m, a) -> switch (m.getName()) {
+                case "all" -> List.copyOf(parts);
+                default -> throw new UnsupportedOperationException(m.getName());
+            });
+            final Glues gluesProxy = proxy(Glues.class, (m, a) -> switch (m.getName()) {
+                case "all" -> List.copyOf(glues);
+                default -> throw new UnsupportedOperationException(m.getName());
+            });
+            final Aliases aliasesProxy = proxy(Aliases.class, (m, a) -> switch (m.getName()) {
+                case "all" -> List.copyOf(aliases);
+                default -> throw new UnsupportedOperationException(m.getName());
+            });
+            final ParameterGroups paramGroupsProxy = proxy(ParameterGroups.class, (m, a) -> switch (m.getName()) {
+                case "all" -> List.copyOf(parameterGroups);
+                default -> throw new UnsupportedOperationException(m.getName());
+            });
+            final ModelTextures texturesProxy = proxy(ModelTextures.class, (m, a) -> switch (m.getName()) {
+                case "atlases", "textureAtlases" -> List.copyOf(atlases);
+                case "modelImages" -> List.of();
+                default -> throw new UnsupportedOperationException(m.getName());
+            });
+
+            return proxy(CubismModel.class, (m, a) -> switch (m.getName()) {
+                case "id" -> new dev.turboism.sdk.cubism.id.ModelId("model-1");
+                case "name" -> "TestModel";
+                case "parameters" -> paramsProxy;
+                case "drawables" -> drawablesProxy;
+                case "deformers" -> deformersProxy;
+                case "parts" -> partsProxy;
+                case "glues" -> gluesProxy;
+                case "aliases" -> aliasesProxy;
+                case "parameterGroups" -> paramGroupsProxy;
+                case "textures" -> texturesProxy;
+                case "effectParameterGroups" -> effectGroups;
+                case "physicsSettings" -> physicsSettings;
+                case "targetVersion" -> ModelTargetVersion.CUBISM_5_3;
+                case "animationDocuments" -> List.of();
+                case "openReadScope" -> (CubismModel.ReadScope) () -> {};
+                case "exportMoc" -> {
+                    if (mocExportHandler == null) {
+                        throw new UnsupportedOperationException("exportMoc not configured");
+                    }
+                    yield mocExportHandler.apply((CubismMocExportSettings) a[0]);
+                }
+                default -> throw new UnsupportedOperationException(m.getName());
+            });
+        }
+    }
+
+    private static EffectParameterGroups fakeEffectGroups(
+            final List<String> eyeBlinkIds, final List<String> lipSyncIds) {
+        return new EffectParameterGroups() {
+            @Override
+            public List<ParameterId> eyeBlinkParameterIds() {
+                return eyeBlinkIds.stream().map(ParameterId::new).toList();
+            }
+
+            @Override
+            public List<ParameterId> lipSyncParameterIds() {
+                return lipSyncIds.stream().map(ParameterId::new).toList();
+            }
+        };
+    }
+
+    private static PhysicsSettings fakePhysicsSettings(
+            final Integer settingFps, final List<PhysicsSettingsSource> sources) {
+        return new PhysicsSettings() {
+            @Override
+            public float gravityX() {
+                return 0.0f;
+            }
+
+            @Override
+            public float gravityY() {
+                return -1.0f;
+            }
+
+            @Override
+            public float windX() {
+                return 0.0f;
+            }
+
+            @Override
+            public float windY() {
+                return 0.0f;
+            }
+
+            @Override
+            public Integer settingFps() {
+                return settingFps;
+            }
+
+            @Override
+            public List<PhysicsSettingsSource> sources() {
+                return sources;
+            }
+        };
+    }
+
+    private static PhysicsSettingsSource fakePhysicsSource(
+            final String id,
+            final String name,
+            final List<PhysicsSettings.InputBinding> inputs,
+            final List<PhysicsSettings.OutputBinding> outputs,
+            final List<PhysicsSettings.PendulumVertex> vertices) {
+        return new PhysicsSettingsSource() {
+            @Override
+            public String id() {
+                return id;
+            }
+
+            @Override
+            public String name() {
+                return name;
+            }
+
+            @Override
+            public float totalAngle() {
+                return 0.0f;
+            }
+
+            @Override
+            public int inputCount() {
+                return inputs.size();
+            }
+
+            @Override
+            public int outputCount() {
+                return outputs.size();
+            }
+
+            @Override
+            public int vertexCount() {
+                return vertices.size();
+            }
+
+            @Override
+            public List<PhysicsSettings.InputBinding> inputs() {
+                return inputs;
+            }
+
+            @Override
+            public List<PhysicsSettings.OutputBinding> outputs() {
+                return outputs;
+            }
+
+            @Override
+            public List<PhysicsSettings.PendulumVertex> vertices() {
+                return vertices;
+            }
+        };
+    }
+
+    private static Parameter fakeParameter(
+            final String id, final String name, final float min, final float max, final float def) {
+        return proxy(Parameter.class, (m, a) -> switch (m.getName()) {
+            case "id" -> new ParameterId(id);
+            case "name" -> name;
+            case "minValue" -> min;
+            case "maxValue" -> max;
+            case "defaultValue" -> def;
+            default -> throw new UnsupportedOperationException(m.getName());
+        });
+    }
+
+    private static Drawable fakeDrawable(
+            final String id,
+            final String name,
+            final List<String> clipMasks,
+            final List<String> paramIds,
+            final String userData) {
+        return proxy(Drawable.class, (m, a) -> switch (m.getName()) {
+            case "id" -> new ArtMeshId(id);
+            case "name" -> name;
+            case "clippingMaskIds", "maskIds" ->
+                clipMasks.stream().map(ArtMeshId::new).toList();
+            case "boundParameterIds", "parameterIds" ->
+                paramIds.stream().map(ParameterId::new).toList();
+            case "userData" -> userData;
+            case "parentDeformerId" -> Optional.<DeformerId>empty();
+            default -> throw new UnsupportedOperationException(m.getName());
+        });
+    }
+
+    private static Part fakePart(final String id, final String name, final List<String> maskDrawableIds) {
+        return proxy(Part.class, (m, a) -> switch (m.getName()) {
+            case "id" -> new PartId(id);
+            case "name" -> name;
+            case "maskDrawableIds" ->
+                maskDrawableIds.stream().map(ArtMeshId::new).toList();
+            case "parentId" -> Optional.<PartId>empty();
+            default -> throw new UnsupportedOperationException(m.getName());
+        });
+    }
+
+    private static Alias fakeAlias(final String id, final String name) {
+        return proxy(Alias.class, (m, a) -> switch (m.getName()) {
+            case "id" -> new dev.turboism.sdk.cubism.model.AliasId(id);
+            case "name" -> name;
+            default -> throw new UnsupportedOperationException(m.getName());
+        });
+    }
+
+    private static AtlasTexture fakeAtlas(
+            final int index, final String name, final int w, final int h, final boolean unused) {
+        return proxy(AtlasTexture.class, (m, a) -> switch (m.getName()) {
+            case "id" -> new dev.turboism.sdk.cubism.id.TextureAtlasId("Atlas_" + index);
+            case "index" -> index;
+            case "name" -> name;
+            case "width" -> w;
+            case "height" -> h;
+            case "modelImageCount" -> unused ? 0 : 1;
+            case "isUnused" -> unused;
+            default -> throw new UnsupportedOperationException(m.getName());
+        });
+    }
+
+    private static ParameterGroup fakeParamGroup(final String id, final String name, final List<String> memberIds) {
+        return proxy(ParameterGroup.class, (m, a) -> switch (m.getName()) {
+            case "id" -> new dev.turboism.sdk.cubism.id.ParameterGroupId(id);
+            case "name" -> name;
+            case "memberIds", "parameterIds" ->
+                memberIds.stream().map(ParameterId::new).toList();
+            default -> throw new UnsupportedOperationException(m.getName());
+        });
+    }
+
+    private static AnimationScene fakeScene(
+            final String guid, final String name, final double fps, final List<AnimationTrack> tracks) {
+        return proxy(AnimationScene.class, (m, a) -> switch (m.getName()) {
+            case "guid" -> guid;
+            case "name" -> name;
+            case "fps", "framesPerSecond" -> fps;
+            case "durationFrames", "frameCount", "endFrame" -> 60;
+            case "startFrame" -> 0;
+            case "playheadFrame" -> 0;
+            case "isLoop", "loop", "loopMotion" -> false;
+            case "defaultCurveType" -> AnimationCurveType.LINEAR;
+            case "tracks" -> tracks;
+            case "markers", "userDataEvents" -> List.of();
+            default -> throw new UnsupportedOperationException(m.getName());
+        });
+    }
+
+    private static AnimationTrack fakeTrack(
+            final String guid, final String name, final AnimationTrackKind kind, final List<AnimationAttribute> attrs) {
+        return proxy(AnimationTrack.class, (m, a) -> switch (m.getName()) {
+            case "guid" -> guid;
+            case "name" -> name;
+            case "kind" -> kind;
+            case "attributes" -> attrs;
+            case "children" -> List.of();
+            case "userDataEvents" -> Map.of();
+            case "startFrame" -> 0;
+            case "endFrame" -> 60;
+            case "active", "editable", "visible" -> true;
+            case "locked", "muted", "solo" -> false;
+            default -> throw new UnsupportedOperationException(m.getName());
+        });
+    }
+
+    private static AnimationAttribute fakeAttr(
+            final String id,
+            final String name,
+            final Optional<ParameterId> paramId,
+            final List<AnimationKeyframe> keyframes) {
+        return proxy(AnimationAttribute.class, (m, a) -> switch (m.getName()) {
+            case "id" -> id;
+            case "name" -> name;
+            case "guid" -> "attr-" + id;
+            case "effectId" -> "Param";
+            case "parameterId" -> paramId;
+            case "partId" -> Optional.<PartId>empty();
+            case "kind" -> AnimationAttributeKind.FLOAT;
+            case "active" -> true;
+            case "editable" -> true;
+            case "keyframes" -> keyframes;
+            case "fadeInTime" -> java.util.OptionalDouble.empty();
+            case "fadeOutTime" -> java.util.OptionalDouble.empty();
+            case "fadeInMillis", "fadeOutMillis" -> java.util.OptionalInt.empty();
+            case "curveType", "defaultCurveType" -> AnimationCurveType.LINEAR;
+            default -> throw new UnsupportedOperationException(m.getName());
+        });
+    }
+
+    private static CoreRuntimeInfo fakeCoreRuntime(final MocConsistency consistency) {
+        final MocInspector inspector = new MocInspector() {
+            @Override
+            public MocVersion latestVersion() {
+                return MocVersion.V5_3;
+            }
+
+            @Override
+            public MocInfo inspect(final MocData moc) {
+                return new MocInfo(MocVersion.V5_3, consistency);
+            }
+        };
+        return new CoreRuntimeInfo() {
+            @Override
+            public CoreVersion version() {
+                return new CoreVersion(5, 3, 5);
+            }
+
+            @Override
+            public CoreCapabilities capabilities() {
+                return new CoreCapabilities(true, true, true);
+            }
+
+            @Override
+            public MocInspector mocInspector() {
+                return inspector;
+            }
+        };
+    }
+
+    @FunctionalInterface
+    private interface MethodHandler {
+        Object invoke(java.lang.reflect.Method method, Object[] args);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> T proxy(final Class<T> iface, final MethodHandler handler) {
+        return (T) Proxy.newProxyInstance(iface.getClassLoader(), new Class<?>[] {iface}, (p, m, a) -> {
+            if (m.getDeclaringClass() == Object.class) {
+                return switch (m.getName()) {
+                    case "toString" -> iface.getSimpleName() + "@proxy";
+                    case "hashCode" -> System.identityHashCode(p);
+                    case "equals" -> p == a[0];
+                    default -> throw new UnsupportedOperationException(m.getName());
+                };
+            }
+            final Object result = handler.invoke(m, a);
+            if (m.getReturnType() == Optional.class && !(result instanceof Optional<?>)) {
+                return Optional.ofNullable(result);
+            }
+            return result;
+        });
+    }
+}

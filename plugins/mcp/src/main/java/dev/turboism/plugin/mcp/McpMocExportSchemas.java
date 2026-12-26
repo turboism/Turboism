@@ -40,6 +40,7 @@ final class McpMocExportSchemas {
             input.put("poseFadeInTime", Map.of("type", "number", "minimum", 0.0, "maximum", 3600.0));
             input.put("poseGroups", array(array(posePart(), 1, 64), 0, 64));
             input.put("expressions", array(expression(), 0, 64));
+            input.put("includePreflight", Map.of("type", "boolean"));
             requiredInput.addAll(List.of("documentId", "modelId", "settings", "budgets"));
         }
         if (execute) {
@@ -50,19 +51,14 @@ final class McpMocExportSchemas {
         }
         Map<String, Object> success;
         if (plan) {
-            success = object(Map.of(
-                    "ok",
-                    Map.of("const", true),
-                    "snapshotId",
-                    text(128),
-                    "sourceState",
-                    McpDocumentFileSchemas.state(),
-                    "source",
-                    source(),
-                    "sourceHash",
-                    text(64),
-                    "settings",
-                    settings(),
+            final var planProps = new LinkedHashMap<String, Object>();
+            planProps.put("ok", Map.of("const", true));
+            planProps.put("snapshotId", text(128));
+            planProps.put("sourceState", McpDocumentFileSchemas.state());
+            planProps.put("source", source());
+            planProps.put("sourceHash", text(64));
+            planProps.put("settings", settings());
+            planProps.put(
                     "executeRequest",
                     object(Map.of(
                             "operationId",
@@ -72,11 +68,22 @@ final class McpMocExportSchemas {
                             "grantId",
                             text(128),
                             "writePolicy",
-                            Map.of("const", "REPLACE_AUTHORIZED_FILE"))),
-                    "writeAdmission",
-                    Map.of("const", "NOT_CHECKED"),
-                    "fullCharacterDelivery",
-                    Map.of("const", false)));
+                            Map.of("const", "REPLACE_AUTHORIZED_FILE"))));
+            planProps.put("writeAdmission", Map.of("const", "NOT_CHECKED"));
+            planProps.put("fullCharacterDelivery", Map.of("const", false));
+            planProps.put("preflight", McpExportPreflightSchemas.compactSummarySchema());
+            success = object(
+                    planProps,
+                    List.of(
+                            "ok",
+                            "snapshotId",
+                            "sourceState",
+                            "source",
+                            "sourceHash",
+                            "settings",
+                            "executeRequest",
+                            "writeAdmission",
+                            "fullCharacterDelivery"));
         } else {
             var output = new LinkedHashMap<String, Object>();
             output.put("ok", Map.of("type", "boolean"));
