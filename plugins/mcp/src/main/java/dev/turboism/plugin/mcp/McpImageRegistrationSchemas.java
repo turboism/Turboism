@@ -24,6 +24,7 @@ final class McpImageRegistrationSchemas {
         var required = new ArrayList<>(input.keySet());
         required.remove("expectedSha256");
         required.remove(McpJobAwait.PARAM);
+        // Bind outputSchema properties map is constructed as Map<String, Object>.
         @SuppressWarnings("unchecked")
         var writeFields = new LinkedHashMap<>(
                 (Map<String, Object>) ((Map<?, ?>) McpImageBindingSchemas.definition(McpImageBindingDomain.BIND)

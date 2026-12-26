@@ -72,6 +72,7 @@ final class McpImageBindingSchemas {
                                     binding)),
                             object(Map.of("ok", Map.of("const", false), "error", text(128)))));
         } else {
+            // McpWriteResults.schema().get("properties") is always a Map<String, Object>.
             @SuppressWarnings("unchecked")
             var properties = new LinkedHashMap<>(
                     (Map<String, Object>) McpWriteResults.schema().get("properties"));

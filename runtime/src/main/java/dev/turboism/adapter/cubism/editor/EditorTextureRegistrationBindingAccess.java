@@ -809,6 +809,7 @@ final class EditorTextureRegistrationBindingAccess {
         if (!(linked instanceof List<?>)) {
             throw new IllegalStateException("Editor linked-raw-image collection is unavailable.");
         }
+        // Verified host linked-GUID collection is mutated as List<Object>.
         @SuppressWarnings("unchecked")
         final List<Object> linkedGuids = (List<Object>) linked;
         linkedGuids.add(layeredGuid);

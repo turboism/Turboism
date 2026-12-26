@@ -568,6 +568,7 @@ final class EditorPartOpacityAccess {
                     if (!(clipList instanceof List<?>)) {
                         throw unavailable("Editor Part clip-guid list is unavailable.");
                     }
+                    // Verified host clipping GUID list is mutated as List<Object>.
                     @SuppressWarnings("unchecked")
                     final List<Object> list = (List<Object>) clipList;
                     list.clear();

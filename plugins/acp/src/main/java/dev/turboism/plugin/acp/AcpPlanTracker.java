@@ -226,6 +226,7 @@ final class AcpPlanTracker {
         return List.copyOf(parsed);
     }
 
+    // ACP JSON object maps parsed by Json always have String keys.
     @SuppressWarnings("unchecked")
     private static Map<String, Object> asObject(final Object raw) {
         return raw instanceof Map<?, ?> map ? (Map<String, Object>) map : Map.of();
