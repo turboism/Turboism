@@ -137,6 +137,31 @@ class NativeMeshToolSessionBridgeTest {
         assertEquals(1, deactivations.get());
     }
 
+    @Test
+    void editModeChangeListenersFollowOwnerLeaseAndContainFailures() {
+        final Object ownerA = new Object();
+        final Object ownerB = new Object();
+        final Object doc = new Object();
+        final Object nextMode = new Object();
+        final List<Object> observed = new ArrayList<>();
+
+        NativeMeshToolSessionBridge.registerEditModeChangeListener(ownerA, (d, m) -> {
+            throw new IllegalStateException("listener boom");
+        });
+        NativeMeshToolSessionBridge.registerEditModeChangeListener(ownerB, (d, m) -> {
+            observed.add(d);
+            observed.add(m);
+        });
+
+        assertDoesNotThrow(() -> NativeMeshToolSessionBridge.afterEditModeChanged(doc, nextMode));
+        assertEquals(List.of(doc, nextMode), observed);
+
+        observed.clear();
+        NativeMeshToolSessionBridge.unregisterEditModeChangeListener(ownerB);
+        assertDoesNotThrow(() -> NativeMeshToolSessionBridge.afterEditModeChanged(doc, nextMode));
+        assertTrue(observed.isEmpty());
+    }
+
     private static MeshToolSessionResolver resolver(final Object mode) {
         final MeshToolSessionResolver.Snapshot snapshot = new MeshToolSessionResolver.Snapshot(
                 mode,

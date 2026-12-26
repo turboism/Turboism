@@ -11,7 +11,7 @@
     "nonTestModuleCycles": 0,
     "directProductionPluginEdges": 6,
     "runtimeTopPackages": 35,
-    "runtimeTopPackageEdges": 165,
+    "runtimeTopPackageEdges": 176,
     "runtimeTopPackageCycles": 1,
     "runtimeLeafPackageCycles": 1,
     "note": "Static Gradle and import DAGs enforce build and classloader boundaries; they never prove runtime functional independence across shared host state, events, or storage."

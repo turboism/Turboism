@@ -296,6 +296,7 @@ final class EventDeliveryPipeline {
         if (checker == null) {
             return true;
         }
+        // concreteType is verified to be a TurboismEvent subtype before narrowing.
         @SuppressWarnings("unchecked")
         final Class<? extends EventBus.TurboismEvent> eventType =
                 (Class<? extends EventBus.TurboismEvent>) concreteType;

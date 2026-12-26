@@ -1482,6 +1482,7 @@ public final class PhysicsEditorCoordinator implements HostTableSurfaceService, 
         }
 
         @Override
+        // IdentityWeakKey intentionally compares referent object identity.
         @SuppressWarnings("ReferenceEquality")
         public boolean equals(final Object other) {
             if (this == other) return true;

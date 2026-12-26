@@ -1161,6 +1161,7 @@ final class DeformerSelectorAccelerator implements AutoCloseable {
             return curFingerprint == fingerprint;
         }
 
+        // Verified host combo-box model and item list carry erased host element types.
         @SuppressWarnings("unchecked")
         private void update(
                 final Object selectorFactory,

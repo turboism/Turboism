@@ -542,6 +542,7 @@ final class NativePhysicsPresetStore {
             if (!(value instanceof List<?> list)) {
                 throw new UnsupportedOperationException(NativePhysicsSimulatorBridge.UNAVAILABLE);
             }
+            // Verified host preset list is narrowed to mutable List<Object>.
             @SuppressWarnings("unchecked")
             final List<Object> live = (List<Object>) list;
             return live;

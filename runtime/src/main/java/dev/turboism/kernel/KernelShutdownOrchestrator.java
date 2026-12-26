@@ -3,6 +3,7 @@ package dev.turboism.kernel;
 import dev.turboism.adapter.host.HostSession;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.diagnostics.RecentPreviewDiagnostics;
 import dev.turboism.runtime.ingress.HostRuntimeIngress;
 import java.io.IOException;
 import java.util.ArrayList;

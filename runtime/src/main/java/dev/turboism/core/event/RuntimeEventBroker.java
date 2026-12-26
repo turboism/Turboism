@@ -192,6 +192,7 @@ public final class RuntimeEventBroker {
      * Returns session-scoped mutable observation state owned by Runtime rather than any plugin
      * generation. The key type identifies one observation family and must be shared-parent code.
      */
+    // Map keys are Class<T> tokens paired with matching AtomicReference<T> baselines.
     @SuppressWarnings("unchecked")
     public <T> AtomicReference<T> observationBaseline(final Class<T> keyType) {
         Objects.requireNonNull(keyType, "keyType");
@@ -962,6 +963,7 @@ public final class RuntimeEventBroker {
             }
             return () -> registry.removeCustom(routeKey, subscription);
         }
+        // Descriptor pairs eventType with a handler already guarded by eventType.cast().
         @SuppressWarnings({"unchecked", "rawtypes"})
         final Registration registration = subscribe(
                 owner,

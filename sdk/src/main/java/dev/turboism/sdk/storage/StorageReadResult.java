@@ -39,6 +39,7 @@ public record StorageReadResult<T>(Optional<T> value, Optional<StorageError> err
         return defensiveValue(value);
     }
 
+    // Cloning a verified byte[] value preserves the exact generic type T.
     @SuppressWarnings("unchecked")
     private static <T> Optional<T> defensiveValue(final Optional<T> value) {
         if (value.isPresent() && value.orElseThrow() instanceof byte[] bytes) {

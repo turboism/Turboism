@@ -6,6 +6,7 @@ import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.internal;
 import static dev.turboism.adapter.cubism.editor.EditorTestFixtures.method;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -1686,6 +1687,281 @@ class EditorDocumentReadAccessTest {
         }
     }
 
+    @Test
+    void initializesNonModelTracksNativelyAndPreservesEffectsOnSubsequentBind(
+            @org.junit.jupiter.api.io.TempDir final java.nio.file.Path tempDir) throws Exception {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var model = new EditorBackedCubismModelAccess(writeResolver("5.3.05"), "session-a").active();
+        final AnimationScene scene = model.animationDocuments().get(0).scenes().get(0);
+        final GroupTrack root =
+                (GroupTrack) sceneDocument(fixture, 0).sceneSource().rootTrack();
+
+        // 1. Unbound creation of IMAGE, SOUND, TEXT, GUIDE_IMAGE establishes default effects & positive duration.
+        final var unboundImage = scene.addTrack(AnimationTrackKind.IMAGE, "Unbound Image");
+        final var unboundSound = scene.addTrack(AnimationTrackKind.SOUND, "Unbound Sound");
+        final var unboundText = scene.addTrack(AnimationTrackKind.TEXT, "Unbound Text");
+        final var unboundGuide = scene.addTrack(AnimationTrackKind.GUIDE_IMAGE, "Unbound Guide");
+
+        final ImageTrack hostUnboundImage = (ImageTrack) findChildByGuid(root, unboundImage.guid());
+        final SoundTrack hostUnboundSound = (SoundTrack) findChildByGuid(root, unboundSound.guid());
+        final TextTrack hostUnboundText = (TextTrack) findChildByGuid(root, unboundText.guid());
+        final GuideImageTrack hostUnboundGuide = (GuideImageTrack) findChildByGuid(root, unboundGuide.guid());
+
+        assertNotNull(hostUnboundImage.sceneSource);
+        assertNotNull(hostUnboundImage.visualEffect());
+        assertTrue(hostUnboundImage.duration() > 0);
+
+        assertNotNull(hostUnboundSound.sceneSource);
+        assertNotNull(hostUnboundSound.soundEffect());
+        assertTrue(hostUnboundSound.duration() > 0);
+
+        assertNotNull(hostUnboundText.sceneSource);
+        assertNotNull(hostUnboundText.textLayer());
+        assertNotNull(hostUnboundText.visualEffect());
+        assertTrue(hostUnboundText.setLayoutCalled);
+        assertTrue(hostUnboundText.duration() > 0);
+        hostUnboundText.simulateCreateTrackInstance();
+
+        assertNotNull(hostUnboundGuide.sceneSource);
+        assertNotNull(hostUnboundGuide.visualEffect());
+        assertNotNull(hostUnboundGuide.guideImageEffect());
+        assertNotNull(hostUnboundGuide.resource);
+        assertTrue(hostUnboundGuide.duration() > 0);
+        hostUnboundGuide.simulateReinit();
+
+        // 2. Bound creation calls native setImage / setMovie / setGuideImages / setLayout,
+        // and subsequent bindAsset preserves existing effects (uses replaceResource / setText).
+        final java.nio.file.Path img1 = tempDir.resolve("a.png");
+        final java.nio.file.Path img2 = tempDir.resolve("b.png");
+        final java.nio.file.Path wav1 = tempDir.resolve("a.wav");
+        final java.nio.file.Path wav2 = tempDir.resolve("b.wav");
+        java.nio.file.Files.writeString(img1, "PNG1");
+        java.nio.file.Files.writeString(img2, "PNG2");
+        java.nio.file.Files.writeString(wav1, "RIFF1");
+        java.nio.file.Files.writeString(wav2, "RIFF2");
+
+        final var scope = new dev.turboism.sdk.plugin.DisposableScope();
+        final var scheduler = new dev.turboism.core.runtime.RuntimeScheduler(
+                new dev.turboism.core.runtime.DefaultWorkBudgetPolicy(),
+                new dev.turboism.core.runtime.work.PluginWorkExecutorRegistry(
+                        1, 32, ignored -> {}, java.time.Clock.systemUTC()),
+                ignored -> {});
+        try {
+            final var img1Handle = requestReadGrant(scope, scheduler, img1, "png");
+            final var img2Handle = requestReadGrant(scope, scheduler, img2, "png");
+            final var wav1Handle = requestReadGrant(scope, scheduler, wav1, "wav");
+            final var wav2Handle = requestReadGrant(scope, scheduler, wav2, "wav");
+
+            final var boundImage = dev.turboism.adapter.cubism.EditorTrackAssetGrantBridge.withCallerPlugin(
+                    "test.plugin",
+                    () -> scene.addTrack(
+                            AnimationTrackKind.IMAGE,
+                            "Bound Image",
+                            dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding.ofFile(img1Handle)));
+            final ImageTrack hostBoundImage = (ImageTrack) findChildByGuid(root, boundImage.guid());
+            assertTrue(hostBoundImage.setImageCalled);
+            assertFalse(hostBoundImage.replaceResourceCalled);
+            final VisualDefaultEffect initialImageEffect = hostBoundImage.visualEffect();
+            assertNotNull(initialImageEffect);
+
+            dev.turboism.adapter.cubism.EditorTrackAssetGrantBridge.runWithCallerPlugin(
+                    "test.plugin",
+                    () -> boundImage.bindAsset(
+                            dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding.ofFile(img2Handle)));
+            assertTrue(hostBoundImage.replaceResourceCalled);
+            assertEquals(initialImageEffect, hostBoundImage.visualEffect());
+            assertEquals(img2.toFile(), hostBoundImage.resource.file);
+
+            final var boundSound = dev.turboism.adapter.cubism.EditorTrackAssetGrantBridge.withCallerPlugin(
+                    "test.plugin",
+                    () -> scene.addTrack(
+                            AnimationTrackKind.SOUND,
+                            "Bound Sound",
+                            dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding.ofFile(wav1Handle)));
+            final SoundTrack hostBoundSound = (SoundTrack) findChildByGuid(root, boundSound.guid());
+            assertTrue(hostBoundSound.setMovieCalled);
+            assertFalse(hostBoundSound.replaceResourceCalled);
+            final SoundDefaultEffect initialSoundEffect = hostBoundSound.soundEffect();
+            assertNotNull(initialSoundEffect);
+            assertEquals(75, hostBoundSound.duration());
+
+            hostBoundSound.resourceDurationFrames = 140;
+            dev.turboism.adapter.cubism.EditorTrackAssetGrantBridge.runWithCallerPlugin(
+                    "test.plugin",
+                    () -> boundSound.bindAsset(
+                            dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding.ofFile(wav2Handle)));
+            assertTrue(hostBoundSound.replaceResourceCalled);
+            assertEquals(initialSoundEffect, hostBoundSound.soundEffect());
+            assertEquals(140, hostBoundSound.duration());
+
+            final var boundGuide = dev.turboism.adapter.cubism.EditorTrackAssetGrantBridge.withCallerPlugin(
+                    "test.plugin",
+                    () -> scene.addTrack(
+                            AnimationTrackKind.GUIDE_IMAGE,
+                            "Bound Guide",
+                            dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding.ofFile(img1Handle)));
+            final GuideImageTrack hostBoundGuide = (GuideImageTrack) findChildByGuid(root, boundGuide.guid());
+            assertTrue(hostBoundGuide.setGuideImagesCalled);
+            assertNotNull(hostBoundGuide.visualEffect());
+            assertNotNull(hostBoundGuide.guideImageEffect());
+            hostBoundGuide.simulateReinit();
+            final VisualDefaultEffect initialGuideVisual = hostBoundGuide.visualEffect();
+
+            dev.turboism.adapter.cubism.EditorTrackAssetGrantBridge.runWithCallerPlugin(
+                    "test.plugin",
+                    () -> boundGuide.bindAsset(
+                            dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding.ofFile(img2Handle)));
+            assertTrue(hostBoundGuide.replaceResourceCalled);
+            assertEquals(initialGuideVisual, hostBoundGuide.visualEffect());
+            assertEquals(img2.toFile(), hostBoundGuide.resource.file);
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void readsAndWritesAllElevenTextStylePropertiesInSingleUndoStepWithFontSizeOrdering() {
+        final Fixture fixture = new Fixture();
+        Host.document = fixture.document;
+        final var model = new EditorBackedCubismModelAccess(writeResolver("5.3.05"), "session-a").active();
+        final AnimationScene scene = model.animationDocuments().get(0).scenes().get(0);
+        final GroupTrack root =
+                (GroupTrack) sceneDocument(fixture, 0).sceneSource().rootTrack();
+
+        final var initialStyle = new dev.turboism.sdk.cubism.model.AnimationTextStyle(
+                "SansSerif",
+                dev.turboism.sdk.cubism.model.AnimationTextStyle.FONT_STYLE_BOLD,
+                32.0F,
+                new dev.turboism.sdk.cubism.model.Color(1.0F, 0.5F, 0.0F, 1.0F),
+                new dev.turboism.sdk.cubism.model.Color(0.0F, 0.25F, 0.75F, 0.5F),
+                3.0F,
+                125.0F,
+                true,
+                dev.turboism.sdk.cubism.model.AnimationTextStyle.TextAlignment.ALIGN_CENTER,
+                dev.turboism.sdk.cubism.model.AnimationTextStyle.CAP_ROUND,
+                dev.turboism.sdk.cubism.model.AnimationTextStyle.JOIN_ROUND,
+                10.0F);
+
+        final var textTrack = scene.addTrack(
+                AnimationTrackKind.TEXT,
+                "Styled Caption",
+                dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding.ofText("Hello", initialStyle));
+        final TextTrack hostTextTrack = (TextTrack) findChildByGuid(root, textTrack.guid());
+        hostTextTrack.simulateCreateTrackInstance();
+
+        // Verify setFontSize was called BEFORE setFont so derived font has the new size.
+        final int fontSizeIdx = hostTextTrack.textLayer().callOrder.indexOf("setFontSize");
+        final int fontIdx = hostTextTrack.textLayer().callOrder.indexOf("setFont");
+        assertTrue(fontSizeIdx >= 0 && fontIdx > fontSizeIdx);
+        assertEquals(32.0F, hostTextTrack.textLayer().font().getSize2D(), 0.001F);
+
+        final var readInitial = textTrack.textStyle().orElseThrow();
+        assertEquals("SansSerif", readInitial.fontName());
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationTextStyle.FONT_STYLE_BOLD, readInitial.fontStyle());
+        assertEquals(32.0F, readInitial.fontSize(), 0.001F);
+        assertEquals(1.0F, readInitial.fillColor().red(), 1.0F / 255.0F);
+        assertEquals(0.5F, readInitial.fillColor().green(), 1.0F / 255.0F);
+        assertEquals(0.0F, readInitial.fillColor().blue(), 1.0F / 255.0F);
+        assertEquals(1.0F, readInitial.fillColor().alpha(), 1.0F / 255.0F);
+        assertEquals(0.0F, readInitial.strokeColor().red(), 1.0F / 255.0F);
+        assertEquals(0.25F, readInitial.strokeColor().green(), 1.0F / 255.0F);
+        assertEquals(0.75F, readInitial.strokeColor().blue(), 1.0F / 255.0F);
+        assertEquals(0.5F, readInitial.strokeColor().alpha(), 1.0F / 255.0F);
+        assertEquals(3.0F, readInitial.strokeWidth(), 0.001F);
+        assertEquals(125.0F, readInitial.lineFeed(), 0.001F);
+        assertTrue(readInitial.verticalLine());
+        assertEquals(
+                dev.turboism.sdk.cubism.model.AnimationTextStyle.TextAlignment.ALIGN_CENTER, readInitial.textAlign());
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationTextStyle.CAP_ROUND, readInitial.cap());
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationTextStyle.JOIN_ROUND, readInitial.join());
+        assertEquals(10.0F, readInitial.miterLimit(), 0.001F);
+
+        // Update all 11 properties in a single Undo step via setTextStyle.
+        final SceneDocument sceneDoc = sceneDocument(fixture, 0);
+        final int undoEntriesBefore = sceneDoc.editMode.began;
+        final var updatedStyle = new dev.turboism.sdk.cubism.model.AnimationTextStyle(
+                "Monospaced",
+                dev.turboism.sdk.cubism.model.AnimationTextStyle.FONT_STYLE_ITALIC,
+                48.0F,
+                new dev.turboism.sdk.cubism.model.Color(0.2F, 0.4F, 0.6F, 0.8F),
+                new dev.turboism.sdk.cubism.model.Color(0.9F, 0.8F, 0.7F, 1.0F),
+                5.5F,
+                140.0F,
+                false,
+                dev.turboism.sdk.cubism.model.AnimationTextStyle.TextAlignment.ALIGN_RIGHT_OR_BOTTOM,
+                dev.turboism.sdk.cubism.model.AnimationTextStyle.CAP_SQUARE,
+                dev.turboism.sdk.cubism.model.AnimationTextStyle.JOIN_BEVEL,
+                dev.turboism.sdk.cubism.model.AnimationTextStyle.DEFAULT_MITER_LIMIT);
+        hostTextTrack.textLayer().callOrder.clear();
+        textTrack.setTextStyle(updatedStyle);
+
+        assertEquals(undoEntriesBefore + 1, sceneDoc.editMode.began);
+        assertEquals(List.of("setFontSize", "setFont"), hostTextTrack.textLayer().callOrder);
+        assertTrue(hostTextTrack.textLayer().dirty);
+        assertTrue(hostTextTrack.dirty);
+
+        final var readUpdated = textTrack.textStyle().orElseThrow();
+        assertEquals("Monospaced", readUpdated.fontName());
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationTextStyle.FONT_STYLE_ITALIC, readUpdated.fontStyle());
+        assertEquals(48.0F, readUpdated.fontSize(), 0.001F);
+        assertEquals(5.5F, readUpdated.strokeWidth(), 0.001F);
+        assertEquals(140.0F, readUpdated.lineFeed(), 0.001F);
+        assertFalse(readUpdated.verticalLine());
+        assertEquals(
+                dev.turboism.sdk.cubism.model.AnimationTextStyle.TextAlignment.ALIGN_RIGHT_OR_BOTTOM,
+                readUpdated.textAlign());
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationTextStyle.CAP_SQUARE, readUpdated.cap());
+        assertEquals(dev.turboism.sdk.cubism.model.AnimationTextStyle.JOIN_BEVEL, readUpdated.join());
+        assertEquals(-1.0F, readUpdated.miterLimit(), 0.001F);
+
+        // Single Undo rolls back all 11 style properties.
+        sceneDoc.currentEditMode().lastCommitted.undo();
+        final var afterUndo = textTrack.textStyle().orElseThrow();
+        assertEquals("SansSerif", afterUndo.fontName());
+        assertEquals(32.0F, afterUndo.fontSize(), 0.001F);
+        assertTrue(afterUndo.verticalLine());
+
+        // Non-TEXT tracks return Optional.empty() and reject setTextStyle.
+        final var modelTrack = scene.tracks().get(0);
+        assertTrue(modelTrack.textStyle().isEmpty());
+        assertThrows(IllegalStateException.class, () -> modelTrack.setTextStyle(updatedStyle));
+    }
+
+    private static TrackSource findChildByGuid(final GroupTrack root, final String guid) {
+        return root.childTracks().stream()
+                .filter(t -> t.guid().value().equals(guid))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private static dev.turboism.sdk.ui.UserFileHandle requestReadGrant(
+            final dev.turboism.sdk.plugin.DisposableScope scope,
+            final dev.turboism.core.runtime.RuntimeScheduler scheduler,
+            final java.nio.file.Path file,
+            final String extension)
+            throws Exception {
+        final var fileService = new dev.turboism.userfile.RuntimeUserFileAccessService(
+                "test.plugin",
+                java.util.Set.of(
+                        dev.turboism.sdk.permission.PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST,
+                        dev.turboism.sdk.permission.PermissionIds.TURBOISM_FILE_READ),
+                dev.turboism.userfile.UserFileGrantSource.fixedSelection(file),
+                new dev.turboism.task.RuntimePluginTaskScheduler("test.plugin", scheduler, scope),
+                scope);
+        return fileService
+                .request(new dev.turboism.sdk.ui.UserFileRequest(
+                        extension,
+                        extension,
+                        List.of(extension),
+                        dev.turboism.sdk.ui.UserFileMode.READ,
+                        dev.turboism.sdk.ui.UserFileLifetime.UNTIL_DISABLE))
+                .toCompletableFuture()
+                .get(2, java.util.concurrent.TimeUnit.SECONDS)
+                .handle()
+                .orElseThrow();
+    }
+
     private static AnimationAttribute scene1Parameter(final dev.turboism.sdk.cubism.model.CubismModel model) {
         // FLOAT attribute "Angle X" on Scene 1's model track.
         return model.animationDocuments()
@@ -3157,6 +3433,145 @@ class EditorDocumentReadAccessTest {
                 SceneSource.class,
                 "setLoopMotionEditAssist",
                 "(Z)V"));
+        values.add(method(
+                "cubism.editor-model.movie-info.center",
+                MovieInfo.class,
+                "center",
+                "()L" + internal(GVector2.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.track-source.visual-effect",
+                TrackSource.class,
+                "visualEffect",
+                "()L" + internal(VisualDefaultEffect.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.track-source.sound-effect",
+                TrackSource.class,
+                "soundEffect",
+                "()L" + internal(SoundDefaultEffect.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.track-guide-image.guide-image-effect",
+                GuideImageTrack.class,
+                "guideImageEffect",
+                "()L" + internal(GuideImageDefaultEffect.class) + ";"));
+        values.add(StaticSelector.classSelector(
+                "cubism.editor-model.effect-visual-default.class", internal(VisualDefaultEffect.class)));
+        values.add(StaticSelector.classSelector(
+                "cubism.editor-model.effect-sound-default.class", internal(SoundDefaultEffect.class)));
+        values.add(StaticSelector.classSelector(
+                "cubism.editor-model.effect-guide-image-default.class", internal(GuideImageDefaultEffect.class)));
+        values.add(StaticSelector.classSelector("cubism.editor-model.ld-color.class", internal(LDColor.class)));
+        values.add(method("cubism.editor-model.ld-color.red01", LDColor.class, "red01", "()F"));
+        values.add(method("cubism.editor-model.ld-color.green01", LDColor.class, "green01", "()F"));
+        values.add(method("cubism.editor-model.ld-color.blue01", LDColor.class, "blue01", "()F"));
+        values.add(method("cubism.editor-model.ld-color.alpha01", LDColor.class, "alpha01", "()F"));
+        values.add(method("cubism.editor-model.text-layer.font", TextLayer.class, "font", "()Ljava/awt/Font;"));
+        values.add(method("cubism.editor-model.text-layer.font-size", TextLayer.class, "fontSize", "()F"));
+        values.add(method(
+                "cubism.editor-model.text-layer.fill-color",
+                TextLayer.class,
+                "fillColor",
+                "()L" + internal(LDColor.class) + ";"));
+        values.add(method(
+                "cubism.editor-model.text-layer.draw-color",
+                TextLayer.class,
+                "drawColor",
+                "()L" + internal(LDColor.class) + ";"));
+        values.add(method("cubism.editor-model.text-layer.stroke-width", TextLayer.class, "strokeWidth", "()F"));
+        values.add(method("cubism.editor-model.text-layer.line-feed", TextLayer.class, "lineFeed", "()F"));
+        values.add(method("cubism.editor-model.text-layer.vertical-line", TextLayer.class, "verticalLine", "()Z"));
+        values.add(method("cubism.editor-model.text-layer.text-align", TextLayer.class, "textAlign", "()I"));
+        values.add(method("cubism.editor-model.text-layer.cap", TextLayer.class, "cap", "()I"));
+        values.add(method("cubism.editor-model.text-layer.join", TextLayer.class, "join", "()I"));
+        values.add(method("cubism.editor-model.text-layer.miter-limit", TextLayer.class, "miterLimit", "()F"));
+        values.add(method(
+                "cubism.editor-model.track-source.setup",
+                TrackSource.class,
+                "setup",
+                "(L" + internal(SceneSource.class) + ";)V"));
+        values.add(method(
+                "cubism.editor-model.track-source.setup-visual-handler",
+                TrackSource.class,
+                "setupVisualHandler",
+                "(L" + internal(GVector2.class) + ";L" + internal(GVector2.class) + ";L" + internal(GVector2.class)
+                        + ";)V"));
+        values.add(method(
+                "cubism.editor-model.track-source.setup-sound-handler", TrackSource.class, "setupSoundHandler", "()V"));
+        values.add(method("cubism.editor-model.track-source.set-dirty", TrackSource.class, "setDirty", "()V"));
+        values.add(method(
+                "cubism.editor-model.track-image.set-image",
+                ImageTrack.class,
+                "setImage",
+                "(L" + internal(ResourceLinkedImage.class) + ";L" + internal(MovieInfo.class) + ";L"
+                        + internal(GVector2.class) + ";)V"));
+        values.add(method(
+                "cubism.editor-model.track-sound.set-movie",
+                SoundTrack.class,
+                "setMovie",
+                "(L" + internal(ResourceLinkedSound.class) + ";L" + internal(MovieInfo.class) + ";L"
+                        + internal(GVector2.class) + ";)V"));
+        values.add(method(
+                "cubism.editor-model.track-sound.resource-duration",
+                SoundTrack.class,
+                "resourceDuration",
+                "(L" + internal(MovieInfo.class) + ";)I"));
+        values.add(method(
+                "cubism.editor-model.track-guide-image.set-guide-images",
+                GuideImageTrack.class,
+                "setGuideImages",
+                "(L" + internal(ResourceLinkedGuideImages.class) + ";L" + internal(MovieInfo.class) + ";L"
+                        + internal(GVector2.class) + ";)V"));
+        values.add(method(
+                "cubism.editor-model.track-guide-image.set-guide-image-effect",
+                GuideImageTrack.class,
+                "setGuideImageEffect",
+                "(L" + internal(GuideImageDefaultEffect.class) + ";)V"));
+        values.add(method(
+                "cubism.editor-model.track-text.set-layout",
+                TextTrack.class,
+                "setLayout",
+                "(L" + internal(MovieInfo.class) + ";L" + internal(GVector2.class) + ";)V"));
+        values.add(method(
+                "cubism.editor-model.effect-manager.add-effect",
+                EffectManager.class,
+                "addEffect",
+                "(L" + internal(Effect.class) + ";)V"));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.effect-guide-image-default.create",
+                internal(GuideImageDefaultEffect.class),
+                "(L" + internal(GuideImageTrack.class) + ";)V",
+                StaticSelector.ACCESS_PUBLIC));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.resource-linked-guide-images.create-empty",
+                internal(ResourceLinkedGuideImages.class),
+                "()V",
+                StaticSelector.ACCESS_PUBLIC));
+        values.add(StaticSelector.constructor(
+                "cubism.editor-model.ld-color.create-rgba",
+                internal(LDColor.class),
+                "(IIII)V",
+                StaticSelector.ACCESS_PUBLIC));
+        values.add(method("cubism.editor-model.text-layer.set-font", TextLayer.class, "setFont", "(Ljava/awt/Font;)V"));
+        values.add(method("cubism.editor-model.text-layer.set-font-size", TextLayer.class, "setFontSize", "(F)V"));
+        values.add(method(
+                "cubism.editor-model.text-layer.set-fill-color",
+                TextLayer.class,
+                "setFillColor",
+                "(L" + internal(LDColor.class) + ";)V"));
+        values.add(method(
+                "cubism.editor-model.text-layer.set-draw-color",
+                TextLayer.class,
+                "setDrawColor",
+                "(L" + internal(LDColor.class) + ";)V"));
+        values.add(
+                method("cubism.editor-model.text-layer.set-stroke-width", TextLayer.class, "setStrokeWidth", "(F)V"));
+        values.add(method("cubism.editor-model.text-layer.set-line-feed", TextLayer.class, "setLineFeed", "(F)V"));
+        values.add(
+                method("cubism.editor-model.text-layer.set-vertical-line", TextLayer.class, "setVerticalLine", "(Z)V"));
+        values.add(method("cubism.editor-model.text-layer.set-text-align", TextLayer.class, "setTextAlign", "(I)V"));
+        values.add(method("cubism.editor-model.text-layer.set-cap", TextLayer.class, "setCap", "(I)V"));
+        values.add(method("cubism.editor-model.text-layer.set-join", TextLayer.class, "setJoin", "(I)V"));
+        values.add(method("cubism.editor-model.text-layer.set-miter-limit", TextLayer.class, "setMiterLimit", "(F)V"));
+        values.add(method("cubism.editor-model.text-layer.set-dirty", TextLayer.class, "setDirty", "()V"));
         return List.copyOf(values);
     }
 }
