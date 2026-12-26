@@ -159,11 +159,19 @@ public final class EditorModelTemplateVerificationManifest {
             RECORD_5_3_04,
             RECORD_5_3_05);
 
-    public static final String ADAPTER_SLICE_ID =
-            "${record:cubism-5.2.03-editor-model-template.json:adapterSliceId}";
+    /** Adapter slice identifier for the native Model Template integration. */
+    public static final String ADAPTER_SLICE_ID = "${record:cubism-5.2.03-editor-model-template.json:adapterSliceId}";
+
+    /** Capability identifier for reading Model Template metadata and previews. */
     public static final String READ_CAPABILITY_ID = "cubism.editor-model.template.read";
+
+    /** Capability identifier for mutating or applying Model Templates. */
     public static final String WRITE_CAPABILITY_ID = "cubism.editor-model.template.write";
+
+    /** Capability identifiers governed by this verification manifest. */
     public static final Set<String> CAPABILITY_IDS = Set.of(READ_CAPABILITY_ID, WRITE_CAPABILITY_ID);
+
+    /** Selector aliases required for an artifact to be admitted for this slice. */
     public static final Set<String> REQUIRED_ALIASES = Set.of(
             "cubism.editor-model.template.chooser-loader.class",
             "cubism.editor-model.template.chooser-loader.init",
