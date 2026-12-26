@@ -86,7 +86,7 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
     }
 
     private EditorCommandResult resizeArtMeshWithScale(final EditorResizeArtMeshWithScaleRequest request) {
-        support.requireResolvable(Aliases.CANVAS_SIMPLE_UNDO, Aliases.CANVAS_GROUP_ADD, Aliases.CANVAS_MARK_DIRTY);
+        support.requireResolvable(Aliases.CANVAS_SIMPLE_UNDO, Aliases.CANVAS_GROUP_ADD);
         final double scaleX = request.scaleX();
         final double scaleY = request.scaleY();
         return support.executeSelectedModelingEdit(
@@ -131,7 +131,6 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
                     }
                     modelingCommandResolver.invoke(
                             Aliases.MODELING_MODEL_SOURCE_UPDATE_INSTANCES, context.modelSource());
-                    support.resolver().invoke(Aliases.CANVAS_MARK_DIRTY, context.document());
                     return true;
                 },
                 Aliases.MODELING_ART_MESH_CLASS,
@@ -148,7 +147,7 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
             final int margin,
             final boolean meshEditorMode,
             final String undoLabel) {
-        support.requireResolvable(Aliases.CANVAS_SIMPLE_UNDO, Aliases.CANVAS_GROUP_ADD, Aliases.CANVAS_MARK_DIRTY);
+        support.requireResolvable(Aliases.CANVAS_SIMPLE_UNDO, Aliases.CANVAS_GROUP_ADD);
         final String updateMeshDescriptor = modelingCommandResolver
                 .verifiedSelector(Aliases.MODELING_MESH_GENERATOR_UPDATE_MESH)
                 .descriptor();
@@ -277,7 +276,6 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
                         Aliases.MODELING_MESH_GENERATOR_UPDATE_MESH, extension, eventType, callback);
             }
         }
-        support.resolver().invoke(Aliases.CANVAS_MARK_DIRTY, context.document());
         return true;
     }
 
@@ -297,7 +295,7 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
     }
 
     private EditorCommandResult changeDrawOrder(final String commandId, final int drawOrder, final boolean allMeshes) {
-        support.requireResolvable(Aliases.CANVAS_SIMPLE_UNDO, Aliases.CANVAS_GROUP_ADD, Aliases.CANVAS_MARK_DIRTY);
+        support.requireResolvable(Aliases.CANVAS_SIMPLE_UNDO, Aliases.CANVAS_GROUP_ADD);
         final String undoLabel = allMeshes ? "Change All Mesh Draw Order" : "Change Mesh Draw Order";
         if (allMeshes) {
             return support.executeModelWideModelingEdit(
@@ -365,7 +363,6 @@ final class VerifiedModelingMeshCommandExecutor implements VerifiedParameterized
             return false;
         }
         modelingCommandResolver.invoke(Aliases.MODELING_MODEL_SOURCE_UPDATE_INSTANCES, context.modelSource());
-        support.resolver().invoke(Aliases.CANVAS_MARK_DIRTY, context.document());
         return true;
     }
 

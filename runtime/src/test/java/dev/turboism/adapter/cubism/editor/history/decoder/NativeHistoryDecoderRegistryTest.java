@@ -936,7 +936,7 @@ class NativeHistoryDecoderRegistryTest {
         assertEquals("DEFORM_PATH", deformPathDetail.targets().get(0).type());
         assertEquals(Optional.of("ArtMesh1"), deformPathDetail.targets().get(0).id());
         assertEquals(
-                CubismOperation.MANAGE_PARAMETERS,
+                CubismOperation.UPDATE_DEFORMER_PROPERTIES,
                 NativeHistoryOperations.resolve(deformPathDetail).operation());
 
         final var autoYureExtDetail = registry.decode(

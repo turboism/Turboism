@@ -2544,6 +2544,156 @@
     },
     {
       "base": {
+        "alias": "cubism.editor-command.modeling.rotation-deformer-source.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/rotation/CRotationDeformerSource",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.75"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.deformer-source.guid",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/deformer/ACDeformerSource",
+        "memberName": "getGuid",
+        "descriptor": "()Lcom/live2d/type/CDeformerGuid;",
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.76"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.model.get-rotation-deformer",
+        "kind": "method",
+        "ownerInternalName": "com/live2d/cubism/doc/model/CModel",
+        "memberName": "getRotationDeformer",
+        "descriptor": "(Lcom/live2d/type/CDeformerGuid;)Lcom/live2d/cubism/doc/model/deformer/rotation/CRotationDeformer;",
+        "requiredAccessFlags": 17,
+        "forbiddenAccessFlags": 8,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.77"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.drawable-source.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/ACDrawableSource",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.78"
+        }
+      ]
+    },
+    {
+      "base": {
+        "alias": "cubism.editor-command.modeling.art-path-source.class",
+        "kind": "class",
+        "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artPath/CArtPathSource",
+        "memberName": null,
+        "descriptor": null,
+        "requiredAccessFlags": 1,
+        "forbiddenAccessFlags": 0,
+        "status": "VERIFIED_STATIC"
+      },
+      "keyOrder": [
+        "mappingId",
+        "alias",
+        "kind",
+        "ownerInternalName",
+        "memberName",
+        "descriptor",
+        "requiredAccessFlags",
+        "forbiddenAccessFlags",
+        "status"
+      ],
+      "versions": "5.0.00-",
+      "mappingId": [
+        {
+          "versions": "5.0.00-",
+          "id": "cubism.mapping.editor_command_modeling.79"
+        }
+      ]
+    },
+    {
+      "base": {
         "alias": "cubism.editor-command.modeling.art-mesh.class",
         "kind": "class",
         "ownerInternalName": "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource",
@@ -2568,7 +2718,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.editor_command_modeling.75"
+          "id": "cubism.mapping.editor_command_modeling.80"
         }
       ]
     },
@@ -2598,7 +2748,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.editor_command_modeling.76"
+          "id": "cubism.mapping.editor_command_modeling.81"
         }
       ]
     },
@@ -2628,7 +2778,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.editor_command_modeling.77"
+          "id": "cubism.mapping.editor_command_modeling.82"
         }
       ]
     },
@@ -2658,7 +2808,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.editor_command_modeling.78"
+          "id": "cubism.mapping.editor_command_modeling.83"
         }
       ]
     },
@@ -2688,7 +2838,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.editor_command_modeling.79"
+          "id": "cubism.mapping.editor_command_modeling.84"
         }
       ]
     },
@@ -2718,7 +2868,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.editor_command_modeling.80"
+          "id": "cubism.mapping.editor_command_modeling.85"
         }
       ]
     },
@@ -2748,7 +2898,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.editor_command_modeling.81"
+          "id": "cubism.mapping.editor_command_modeling.86"
         }
       ]
     },
@@ -2778,7 +2928,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.editor_command_modeling.82"
+          "id": "cubism.mapping.editor_command_modeling.87"
         }
       ]
     },
@@ -2808,7 +2958,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.editor_command_modeling.83"
+          "id": "cubism.mapping.editor_command_modeling.88"
         }
       ]
     },
@@ -2838,7 +2988,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.editor_command_modeling.84"
+          "id": "cubism.mapping.editor_command_modeling.89"
         }
       ]
     },
@@ -2868,7 +3018,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.editor_command_modeling.85"
+          "id": "cubism.mapping.editor_command_modeling.90"
         }
       ]
     },
@@ -2898,7 +3048,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.editor_command_modeling.86"
+          "id": "cubism.mapping.editor_command_modeling.91"
         }
       ]
     },
@@ -2928,7 +3078,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.editor_command_modeling.87"
+          "id": "cubism.mapping.editor_command_modeling.92"
         }
       ]
     },
@@ -2958,7 +3108,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.editor_command_modeling.88"
+          "id": "cubism.mapping.editor_command_modeling.93"
         }
       ]
     },
@@ -2988,7 +3138,7 @@
       "mappingId": [
         {
           "versions": "5.0.00-",
-          "id": "cubism.mapping.editor_command_modeling.89"
+          "id": "cubism.mapping.editor_command_modeling.94"
         }
       ]
     }
@@ -3077,7 +3227,12 @@
         95,
         96,
         97,
-        98
+        98,
+        99,
+        100,
+        101,
+        102,
+        103
       ]
     },
     {
@@ -3163,7 +3318,12 @@
         95,
         96,
         97,
-        98
+        98,
+        99,
+        100,
+        101,
+        102,
+        103
       ]
     },
     {
@@ -3257,7 +3417,12 @@
         95,
         96,
         97,
-        98
+        98,
+        99,
+        100,
+        101,
+        102,
+        103
       ]
     },
     {
@@ -3351,7 +3516,12 @@
         95,
         96,
         97,
-        98
+        98,
+        99,
+        100,
+        101,
+        102,
+        103
       ]
     }
   ],

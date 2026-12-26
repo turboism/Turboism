@@ -121,7 +121,7 @@ public final class BoundaryPolicy {
                 final Optional<String> current,
                 final Set<String> capabilities) {
             return capabilities.containsAll(dispatch.requiredCapabilities())
-                    && (!dispatch.textureWrite() || capabilities.contains("cubism.editor-model.texture.write"))
+                    && (!dispatch.textureWrite() || capabilities.contains(SdkBoundaryProxy.textureWriteCapability()))
                     && (!dispatch.resolution().restricted()
                             || (current.isPresent() && dispatch.resolution().permits(current.orElseThrow())));
         }
