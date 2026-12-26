@@ -125,7 +125,7 @@ public final class ModelTargetProjection {
             if (required.isEmpty() || !NativeHistoryDecoderRegistry.authorized(resolver, required)) {
                 continue;
             }
-            if (!resolver.isExactInstance(rule.classAlias(), source)) {
+            if (!matchesRuleClass(resolver, rule.classAlias(), rule.matchMode(), source)) {
                 continue;
             }
             return Optional.of(projectDomainRule(resolver, source, rule));
@@ -133,7 +133,21 @@ public final class ModelTargetProjection {
         return Optional.empty();
     }
 
-    private static HistoryTarget projectDomainRule(
+    /** Matches a host object against a domain rule class alias using exact or assignable semantics. */
+    static boolean matchesRuleClass(
+            final VerifiedMemberResolver resolver,
+            final String classAlias,
+            final NativeHistoryDomainCatalog.MatchMode matchMode,
+            final Object value) {
+        if (value == null) {
+            return false;
+        }
+        return matchMode == NativeHistoryDomainCatalog.MatchMode.INSTANCE_OF
+                ? resolver.isInstance(classAlias, value)
+                : resolver.isExactInstance(classAlias, value);
+    }
+
+    static HistoryTarget projectDomainRule(
             final VerifiedMemberResolver resolver,
             final Object source,
             final NativeHistoryDomainCatalog.TargetRule rule) {

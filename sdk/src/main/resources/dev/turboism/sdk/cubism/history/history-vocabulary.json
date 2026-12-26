@@ -157,6 +157,66 @@
     "operations": [ "SET" ],
     "i18nKey": "history.target.animation-attribute"
   }, {
+    "type": "EDITABLE_MESH",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.editable-mesh"
+  }, {
+    "type": "MODELING_GUIDES",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.modeling-guides"
+  }, {
+    "type": "MODELING_GUIDE",
+    "category": "DOMAIN",
+    "operations": [ "SET", "ADD", "REMOVE" ],
+    "i18nKey": "history.target.modeling-guide"
+  }, {
+    "type": "PARAMETER_CONTROLLER_MARKER",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.parameter-controller-marker"
+  }, {
+    "type": "PARAMETER_CONTROLLER_ORDER",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.parameter-controller-order"
+  }, {
+    "type": "PARAMETER_CONTROLLER_ASSESSOR",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.parameter-controller-assessor"
+  }, {
+    "type": "EXTENDED_INTERPOLATION",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.extended-interpolation"
+  }, {
+    "type": "CANVAS",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.canvas"
+  }, {
+    "type": "BLEND_SHAPE_CONSTRAINT",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.blend-shape-constraint"
+  }, {
+    "type": "ART_PATH_BINDING",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.art-path-binding"
+  }, {
+    "type": "MODEL_VIEWER_SETTINGS",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.target.model-viewer-settings"
+  }, {
+    "type": "MOTION_SYNC_TEMPORARY_SETTING",
+    "category": "DOMAIN",
+    "operations": [ "SET", "ADD", "REMOVE" ],
+    "i18nKey": "history.target.motion-sync-temporary-setting"
+  }, {
     "type": "MODEL_IMAGE",
     "category": "ADD_REMOVE",
     "operations": [ "ADD", "REMOVE" ],
@@ -857,6 +917,76 @@
     "category": "DOMAIN",
     "operations": [ "SET" ],
     "i18nKey": "history.property.track"
+  }, {
+    "name": "artPathBinding",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.art-path-binding"
+  }, {
+    "name": "blendWeightConstraint",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.blend-weight-constraint"
+  }, {
+    "name": "calculationOrder",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.calculation-order"
+  }, {
+    "name": "canvasSize",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.canvas-size"
+  }, {
+    "name": "extendedInterpolation",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.extended-interpolation"
+  }, {
+    "name": "guides",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.guides"
+  }, {
+    "name": "marker",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.marker"
+  }, {
+    "name": "meshGeometry",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.mesh-geometry"
+  }, {
+    "name": "motionSyncBake",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.motion-sync-bake"
+  }, {
+    "name": "motionSyncPostProc",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.motion-sync-post-proc"
+  }, {
+    "name": "motionSyncPresets",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.motion-sync-presets"
+  }, {
+    "name": "targetAssessor",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.target-assessor"
+  }, {
+    "name": "temporarySetting",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.temporary-setting"
+  }, {
+    "name": "viewerSettings",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.viewer-settings"
   }, {
     "name": "affineMatrix",
     "category": "SWING_TIER2",

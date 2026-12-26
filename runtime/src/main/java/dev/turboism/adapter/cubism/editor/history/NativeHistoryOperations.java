@@ -75,12 +75,22 @@ public final class NativeHistoryOperations {
         if (isMoveOnly(detail)) {
             return moveOperation(detail).map(operation -> new Resolution(operation, subjectOf(detail)));
         }
-        if (detail.targets().size() != 1 || detail.changes().isEmpty()) {
+        if (detail.targets().isEmpty() || detail.changes().isEmpty()) {
             return Optional.empty();
         }
-        final String targetType = detail.targets().get(0).type();
+        final List<HistoryTarget> targets = detail.targets();
         CubismOperation resolved = null;
         for (final HistoryChange change : detail.changes()) {
+            final String targetType;
+            if (targets.size() == 1) {
+                targetType = targets.get(0).type();
+            } else {
+                final Optional<Integer> idx = change.targetIndex();
+                if (idx.isEmpty() || idx.orElseThrow() < 0 || idx.orElseThrow() >= targets.size()) {
+                    return Optional.empty();
+                }
+                targetType = targets.get(idx.orElseThrow()).type();
+            }
             final Optional<CubismOperation> next = changeOperation(targetType, change);
             if (next.isEmpty()) {
                 return Optional.empty();
@@ -93,7 +103,7 @@ public final class NativeHistoryOperations {
         if (resolved == null || resolved == CubismOperation.EXECUTE_EDITOR_COMMAND) {
             return Optional.empty();
         }
-        return Optional.of(new Resolution(resolved, subjectOf(detail)));
+        return Optional.of(new Resolution(resolved, targets.size() == 1 ? subjectOf(detail) : Optional.empty()));
     }
 
     /**
