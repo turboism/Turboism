@@ -1,6 +1,9 @@
 package dev.turboism.validation.editprotocol;
 
-import dev.turboism.sdk.cubism.command.EditorExternalAppSettingsRequest;
+import dev.turboism.sdk.cubism.externalapp.ExternalAppAuthState;
+import dev.turboism.sdk.cubism.externalapp.ExternalAppLinkConfig;
+import dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService;
+import dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginLogger;
@@ -24,7 +27,6 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
-import dev.turboism.sdk.cubism.command.EditorCommandService;
 
 /**
  * Task-local probe that makes the external protocol client run unattended.
@@ -32,17 +34,18 @@ import dev.turboism.sdk.cubism.command.EditorCommandService;
  * <p>Responsibilities, all kill-switched by
  * {@code -Dturboism.editProtocol.validation.enabled=false}:
  * <ul>
- *   <li>Start the host's own external-application service on port 22033 through the
- *       verified {@code EXTERNAL_APP_SETTING} typed command (retrying until the editor
- *       finishes booting).</li>
+ *   <li>Start the host's own external-application service on port 22033 through
+ *       {@link ExternalAppLinkService#start(ExternalAppLinkConfig)} (retrying until the
+ *       editor finishes booting).</li>
  *   <li>Pre-seed native plugin authorization: tokens listed in
  *       {@code state/<id>/auth-allow.txt} are written through
- *       {@code CExternalAppAuthManager.setAuth(token, null, true)}, the same persisted
- *       grant the native approval UI would produce, then read back through
- *       {@code getAuth(token, null)} so {@code auth.granted} is only recorded for a
- *       grant the host itself confirms. The {@code null} origin matches the probe
- *       connection, which carries no {@code Origin} header; {@code RegisterPlugin}
- *       therefore takes the already-authorized path and no native dialog appears.</li>
+ *       {@link ExternalAppLinkService#setAuth(String, String, boolean)}, the same
+ *       persisted grant the native approval UI would produce, then read back through
+ *       {@link ExternalAppLinkService#getAuth(String, String)} so {@code auth.granted} is
+ *       only recorded for a grant the host itself confirms. The {@code null} origin
+ *       matches the probe connection, which carries no {@code Origin} header;
+ *       {@code RegisterPlugin} therefore takes the already-authorized path and no native
+ *       dialog appears.</li>
  *   <li>Answer Turboism's edit-approval dialog: while {@code approval.mode} exists its
  *       content ({@code approve}|{@code deny}) is applied to the "Turboism Edit Session"
  *       JOptionPane. Without the file the dialog is left untouched — production stays
@@ -83,10 +86,6 @@ public final class EditProtocolHostValidationPlugin implements TurboismPlugin {
     private Thread authThread;
     private Thread dialogThread;
     private Thread resultThread;
-    private volatile Method setAuthMethod;
-    private volatile Method getAuthMethod;
-    private volatile Object authManager;
-    private volatile boolean authManagerResolved;
     private volatile Object toggleDialog;
     private volatile Component remoteCheckBox;
     private volatile Method toggleBuildMethod;
@@ -207,10 +206,12 @@ public final class EditProtocolHostValidationPlugin implements TurboismPlugin {
         while (enabled && System.currentTimeMillis() < deadline) {
             attempts++;
             try {
-                final var result = context.services().find(EditorCommandService.class).orElse(EditorCommandService.unavailable()).execute(
-                    new EditorExternalAppSettingsRequest(EXTERNAL_APP_PORT, false));
+                final ExternalAppLinkService service = context.cubism().externalAppLink();
+                final ExternalAppOperationResult result =
+                    service.start(new ExternalAppLinkConfig(EXTERNAL_APP_PORT, false));
                 record("service.attempt=" + attempts + " status=" + result.status());
-                if (result.executed()) {
+                if (result.succeeded()
+                    || result.status() == ExternalAppOperationResult.Status.ALREADY_CONNECTED) {
                     logger.info("EDIT_PROTOCOL_SERVICE_STARTED port="
                         + EXTERNAL_APP_PORT);
                     record("service.port=" + EXTERNAL_APP_PORT);
@@ -263,20 +264,24 @@ public final class EditProtocolHostValidationPlugin implements TurboismPlugin {
     }
 
     private boolean grant(final String token) {
-        if (!authManagerResolved) {
-            resolveAuthManager();
-        }
-        if (authManager == null || setAuthMethod == null) {
-            return false;
-        }
         try {
-            if (!Boolean.TRUE.equals(readAuth(token))) {
-                setAuthMethod.invoke(authManager, token, null, Boolean.TRUE);
+            final ExternalAppLinkService service = context.cubism().externalAppLink();
+            if (!service.isAvailable()) {
+                return false;
             }
-            // The grant only counts when the manager itself confirms it; a failed
+            final ExternalAppAuthState current = service.getAuth(token, null);
+            if (!current.authorized()) {
+                final ExternalAppOperationResult setResult = service.setAuth(token, null, true);
+                if (!setResult.succeeded()) {
+                    record("auth.set.failed=" + setResult.status() + " token=" + mask(token));
+                    return false;
+                }
+            }
+            // The grant only counts when the host confirms it on readback; a failed
             // readback stays ungranted so the poll retries rather than trusting
             // setAuth blindly.
-            if (getAuthMethod == null || Boolean.TRUE.equals(readAuth(token))) {
+            final ExternalAppAuthState confirmed = service.getAuth(token, null);
+            if (confirmed.available() && confirmed.authorized()) {
                 return true;
             }
             if (unverifiedTokens.add(token)) {
@@ -288,47 +293,6 @@ public final class EditProtocolHostValidationPlugin implements TurboismPlugin {
                 + " token=" + mask(token));
             return false;
         }
-    }
-
-    private Boolean readAuth(final String token) {
-        if (authManager == null || getAuthMethod == null) {
-            return null;
-        }
-        try {
-            return (Boolean) getAuthMethod.invoke(authManager, token, null);
-        } catch (Exception failure) {
-            return null;
-        }
-    }
-
-    private void resolveAuthManager() {
-        final String name = "com.live2d.cubism.doc.webSocket.CExternalAppAuthManager";
-        for (final ClassLoader loader : new ClassLoader[]{
-            Thread.currentThread().getContextClassLoader(),
-            getClass().getClassLoader(),
-            ClassLoader.getSystemClassLoader()}) {
-            if (loader == null) continue;
-            try {
-                final Class<?> manager = Class.forName(name, true, loader);
-                final Field instance = manager.getDeclaredField("INSTANCE");
-                instance.setAccessible(true);
-                authManager = instance.get(null);
-                setAuthMethod = manager.getMethod(
-                    "setAuth", String.class, String.class, boolean.class);
-                try {
-                    getAuthMethod = manager.getMethod(
-                        "getAuth", String.class, String.class);
-                } catch (Throwable missing) {
-                    record("auth.verify=unsupported");
-                }
-                authManagerResolved = true;
-                record("auth.manager=RESOLVED loader=" + loader.getClass().getSimpleName());
-                return;
-            } catch (Throwable ignored) {
-                // try the next loader
-            }
-        }
-        record("auth.manager=UNRESOLVED");
     }
 
     private static String mask(final String token) {

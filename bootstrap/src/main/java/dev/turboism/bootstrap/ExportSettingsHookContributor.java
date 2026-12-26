@@ -28,6 +28,11 @@ final class ExportSettingsHookContributor implements HookContributor {
     }
 
     @Override
+    public boolean defersWeave() {
+        return true;
+    }
+
+    @Override
     public boolean closesOnProcessExit() {
         return true;
     }

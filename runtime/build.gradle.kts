@@ -195,6 +195,7 @@ val generatePythonSdkBindings by
         dependsOn(":sdk:classes")
         inputs.files(
             rootProject.file("scripts/generate_python_sdk.py"),
+            rootProject.file("scripts/python-sdk-read-only-manifest.json"),
             fileTree(rootProject.file("scripts/sdk-api")) { include("*.py") },
             javadocExtractorSource,
             fileTree(sdkSourceDir) { include("**/*.java") },
@@ -225,6 +226,8 @@ val generatePythonSdkBindings by
                 sdkClasses.get().singleFile.absolutePath,
                 "--sdk-source-dir",
                 sdkSourceDir.absolutePath,
+                "--read-only-manifest",
+                rootProject.file("scripts/python-sdk-read-only-manifest.json").absolutePath,
                 "--javadoc-catalog-output",
                 generatedPythonSdkJavadocCatalogFile.get().asFile.absolutePath,
                 "--java-output",
@@ -381,7 +384,11 @@ tasks.named<ProcessResources>("processResources") {
     }
 }
 
-tasks.named("compileJava") {
+tasks.named<JavaCompile>("compileJava") {
+    // `:runtime:compileJava` compiles Error Prone across both handwritten runtime sources and large
+    // generated sources (such as `GeneratedSdkDispatcher.java`), which exceeds Gradle's default
+    // 512 MiB forked compiler worker heap.
+    options.forkOptions.memoryMaximumSize = "2g"
     dependsOn(
         generateCorePublicApiCatalog,
         generateCorePublicApiSelectorContract,
