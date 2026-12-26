@@ -2,14 +2,8 @@ plugins {
     id("turboism.plugin-conventions")
 }
 
-sourceSets.main {
-    java.srcDir("../shared/settings-binding/src/main/java")
-}
-
-spotless {
-    java {
-        target("src/**/*.java", "../shared/settings-binding/src/**/*.java")
-    }
+dependencies {
+    pluginShared(project(":plugins:shared:settings-binding"))
 }
 
 turboismPlugin.verifySubscriberCatalog(

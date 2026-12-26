@@ -2,6 +2,7 @@ package dev.turboism.plugin.mcp;
 
 import static dev.turboism.plugin.mcp.McpSchemas.*;
 
+import dev.turboism.sdk.cubism.CubismFacade;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
@@ -14,9 +15,14 @@ final class McpListQuery {
     static final String CONTAINS = "contains";
     static final String PAGE = "page";
     static final String SIZE = "pageSize";
+    static final String EXPECTED_STATE = "expectedState";
+    static final String SNAPSHOT_STATE = "snapshotState";
+    static final String SNAPSHOT_STATE_AVAILABILITY = "snapshotStateAvailability";
     static final String META = "pagination";
+    static final String STALE_RECOVERY_HINT = "Restart pagination from page 1 to obtain a fresh snapshotState.";
     static final String HELP =
-            "Use contains for case-insensitive ID or name matches, page (from 1) and pageSize (1-64, default 32).";
+            "Use contains for case-insensitive ID or name matches, page (from 1) and pageSize (1-64, default 32). "
+                    + "Echo snapshotState as expectedState (or documentId, modelId, historyGeneration, historyRevision query params for resources) on subsequent pages.";
     static final int MAX_SIZE = 64;
     private static final int DEFAULT_SIZE = 32;
     private static final int FIRST = 1;
@@ -24,10 +30,15 @@ final class McpListQuery {
     private static final String QUERY = "?";
     private static final String PAIR = "&";
     private static final String ASSIGN = "=";
+    private static final String DOCUMENT_ID = "documentId";
+    private static final String MODEL_ID = "modelId";
+    private static final String HISTORY_GENERATION = "historyGeneration";
+    private static final String HISTORY_REVISION = "historyRevision";
     private static final String TOTAL = "total";
     private static final String PAGES = "totalPages";
     private static final String NEXT = "nextPage";
     private static final String MORE = "hasMore";
+    private static final String UNAVAILABLE = "UNAVAILABLE";
     private static final String INVALID = "Invalid list query. " + HELP;
 
     private final String filter;
@@ -35,6 +46,7 @@ final class McpListQuery {
     private final int size;
     private final long start;
     private final boolean paged;
+    private final McpExpectedState.Snapshot expectedState;
     private long total;
 
     /** Each read owns one cursor across all source groups. */
@@ -51,6 +63,11 @@ final class McpListQuery {
         page = McpDomainSupport.integer(args.getOrDefault(PAGE, FIRST));
         size = McpDomainSupport.integer(args.getOrDefault(SIZE, DEFAULT_SIZE));
         if (page < FIRST || size < FIRST || size > MAX_SIZE) throw new IllegalArgumentException(INVALID);
+        if (args.containsKey(EXPECTED_STATE)) {
+            expectedState = McpExpectedState.parseRequired(args.get(EXPECTED_STATE));
+        } else {
+            expectedState = null;
+        }
         start = (long) (page - FIRST) * size;
     }
 
@@ -61,6 +78,7 @@ final class McpListQuery {
 
     static McpListQuery parse(final String uri) {
         final Map<String, Object> args = new LinkedHashMap<>();
+        final Map<String, Object> stateParams = new LinkedHashMap<>();
         final int index = uri.indexOf(QUERY);
         if (index < 0) return new McpListQuery(args);
         try {
@@ -70,16 +88,29 @@ final class McpListQuery {
                 final String key = field.substring(0, split);
                 final String value =
                         URLDecoder.decode(field.substring(split + ASSIGN.length()), StandardCharsets.UTF_8);
-                final Object parsed =
-                        switch (key) {
-                            case CONTAINS -> value;
-                            case PAGE, SIZE -> Integer.valueOf(value);
-                            default -> throw new IllegalArgumentException(INVALID);
-                        };
-                if (args.putIfAbsent(key, parsed) != null) throw new IllegalArgumentException(INVALID);
+                switch (key) {
+                    case CONTAINS -> {
+                        if (args.putIfAbsent(key, value) != null) throw new IllegalArgumentException(INVALID);
+                    }
+                    case PAGE, SIZE -> {
+                        if (args.putIfAbsent(key, Integer.valueOf(value)) != null)
+                            throw new IllegalArgumentException(INVALID);
+                    }
+                    case DOCUMENT_ID, MODEL_ID -> {
+                        if (stateParams.putIfAbsent(key, value) != null) throw new IllegalArgumentException(INVALID);
+                    }
+                    case HISTORY_GENERATION, HISTORY_REVISION -> {
+                        if (stateParams.putIfAbsent(key, Long.valueOf(value)) != null)
+                            throw new IllegalArgumentException(INVALID);
+                    }
+                    default -> throw new IllegalArgumentException(INVALID);
+                }
+            }
+            if (!stateParams.isEmpty()) {
+                args.put(EXPECTED_STATE, stateParams);
             }
             return new McpListQuery(args);
-        } catch (IllegalArgumentException failure) {
+        } catch (IllegalArgumentException | McpExpectedState.ValidationException failure) {
             throw new McpResourceCatalog.ResourceFailure(
                     McpResourceCatalog.ResourceFailure.Kind.INVALID_QUERY, INVALID, failure);
         }
@@ -87,6 +118,24 @@ final class McpListQuery {
 
     boolean paged() {
         return paged;
+    }
+
+    boolean hasExpectedState() {
+        return expectedState != null;
+    }
+
+    McpExpectedState.Snapshot resolveState(final CubismFacade cubism) {
+        if (expectedState != null) {
+            return McpExpectedState.verify(cubism, expectedState, STALE_RECOVERY_HINT);
+        }
+        return McpExpectedState.captureOptional(cubism);
+    }
+
+    McpExpectedState.Snapshot resolveState(final Map<String, Object> binding) {
+        if (expectedState != null) {
+            return McpExpectedState.verifyBinding(binding, expectedState, STALE_RECOVERY_HINT);
+        }
+        return McpExpectedState.fromBinding(binding);
     }
 
     boolean accept(final String... fields) {
@@ -102,6 +151,15 @@ final class McpListQuery {
     }
 
     Map<String, Object> finish(final Map<String, Object> result) {
+        return finish(result, null);
+    }
+
+    Map<String, Object> finish(final Map<String, Object> result, final McpExpectedState.Snapshot snapshot) {
+        final Map<String, Object> snapshotMap = snapshot == null ? null : snapshot.toMap();
+        result.put(SNAPSHOT_STATE, snapshotMap);
+        if (snapshotMap == null) {
+            result.put(SNAPSHOT_STATE_AVAILABILITY, UNAVAILABLE);
+        }
         if (!paged) return result;
         final long pages = (total + size - FIRST) / size;
         final var meta = linked(
@@ -111,6 +169,10 @@ final class McpListQuery {
                 entry(PAGES, pages),
                 entry(MORE, page < pages));
         if (page < pages) meta.put(NEXT, page + FIRST);
+        meta.put(SNAPSHOT_STATE, snapshotMap);
+        if (snapshotMap == null) {
+            meta.put(SNAPSHOT_STATE_AVAILABILITY, UNAVAILABLE);
+        }
         result.put(META, meta);
         return result;
     }
@@ -119,6 +181,7 @@ final class McpListQuery {
         fields.put(CONTAINS, text(FIRST, MAX_TEXT));
         fields.put(PAGE, integer(FIRST, Integer.MAX_VALUE));
         fields.put(SIZE, integer(FIRST, MAX_SIZE));
+        fields.put(EXPECTED_STATE, McpExpectedState.schema());
         return fields;
     }
 
@@ -130,7 +193,9 @@ final class McpListQuery {
                         entry(TOTAL, nonNegativeInteger()),
                         entry(PAGES, nonNegativeInteger()),
                         entry(MORE, booleanSchema()),
-                        entry(NEXT, integer(FIRST, Integer.MAX_VALUE))),
-                List.of(PAGE, SIZE, TOTAL, PAGES, MORE));
+                        entry(NEXT, integer(FIRST, Integer.MAX_VALUE)),
+                        entry(SNAPSHOT_STATE, nullable(McpExpectedState.schema())),
+                        entry(SNAPSHOT_STATE_AVAILABILITY, enumSchema(List.of("AVAILABLE", UNAVAILABLE)))),
+                List.of(PAGE, SIZE, TOTAL, PAGES, MORE, SNAPSHOT_STATE));
     }
 }

@@ -117,6 +117,13 @@ public final class RuntimeTextureAtlasLayoutService
             if (issue.isPresent()) {
                 return failed(TextureAtlasLayoutFailureCode.PLAN_INVALID, issue.orElseThrow());
             }
+            if (lifecycleEvents
+                    .veto(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, java.util.Optional.empty())
+                    .isPresent()) {
+                return failed(
+                        TextureAtlasLayoutFailureCode.VETOED,
+                        "A subscriber locked the texture atlas layout for this invocation.");
+            }
             lifecycleEvents.before(TextureAtlasLifecycleEvent.Operation.APPLY_LAYOUT, java.util.Optional.empty());
             final TextureAtlasLayoutProvider.ApplyOutcome outcome =
                     invocation.session().apply(plan);

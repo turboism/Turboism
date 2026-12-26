@@ -183,7 +183,7 @@ final class McpParameterizedCommandRegistry {
                     EditorParameterizedCommand.SHOW_LABEL_COPY_DIALOG,
                     "PURE_UI_DIALOG",
                     "Interactive timeline label-copy dialog requiring user selection.",
-                    "None (UI-only timeline dialog)."),
+                    "Use turboism.animation.bookmark.write with action=copyLabels."),
             new NonHeadlessUiEntry(
                     EditorParameterizedCommand.SHOW_MOTION_SYNC_SETTING_DAILOG,
                     "INTERACTIVE_SETTINGS_DIALOG",
@@ -198,7 +198,7 @@ final class McpParameterizedCommandRegistry {
                     EditorParameterizedCommand.SHOW_SHOW_LABEL_COPY_DIALOG,
                     "PURE_UI_DIALOG",
                     "Legacy interactive label-copy dialog (absent on Cubism 5.3.00+).",
-                    "None (legacy UI-only dialog)."),
+                    "Use turboism.animation.bookmark.write with action=copyLabels."),
             new NonHeadlessUiEntry(
                     EditorParameterizedCommand.WORKSPACE_SETTING,
                     "PREFERENCE_DIALOG",

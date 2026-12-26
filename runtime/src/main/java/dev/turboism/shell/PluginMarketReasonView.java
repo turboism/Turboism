@@ -152,17 +152,70 @@ final class PluginMarketReasonView {
                 .toList();
     }
 
+    /** Builds a concise risk-tiered text summary of declared permissions for inline confirmation banners. */
+    static String formatPermissionSummary(final PluginLocalization i18n, final List<CatalogPermission> permissions) {
+        if (permissions == null || permissions.isEmpty()) {
+            return i18n.text("market.permissions.none");
+        }
+        final StringBuilder summary = new StringBuilder();
+        for (CatalogPermission permission : sortByRisk(permissions)) {
+            if (summary.length() > 0) {
+                summary.append(" · ");
+            }
+            final PermissionRiskLevel risk = classifyRisk(permission.id());
+            summary.append('[')
+                    .append(riskLabel(i18n, risk))
+                    .append("] ")
+                    .append(localizePermissionName(i18n, permission.id()));
+        }
+        return summary.toString();
+    }
+
+    /** Renders the permission confirmation view including plugin identity, trust source, and target version. */
     static JEditorPane permissions(
             final PluginLocalization i18n,
+            final String pluginName,
+            final boolean official,
             final CatalogRelease release,
             final String readmeUrl,
             final Consumer<String> openUrl) {
+        final String safeName = pluginName == null ? "" : pluginName;
         return dynamicHtmlPane(
                 dark -> {
-                    final StringBuilder body = new StringBuilder("<p>")
-                            .append(escape(i18n.text("market.permission.confirm.message")))
-                            .append("</p>");
-                    appendPermissionList(body, i18n, release.permissions(), readmeUrl, dark, true);
+                    final StringBuilder body = new StringBuilder();
+                    final ShellThemeTokens.BadgeColors trustColors =
+                            official ? ShellThemeTokens.officialBadge(dark) : ShellThemeTokens.thirdPartyBadge(dark);
+                    final ShellThemeTokens.BadgeColors versionColors = ShellThemeTokens.neutralBadge(dark);
+                    final String trustText = official ? i18n.text("market.official") : i18n.text("market.third-party");
+                    body.append("<p style='margin-top:0;margin-bottom:6px;'>");
+                    if (!safeName.isBlank()) {
+                        body.append("<b>").append(escape(safeName)).append("</b> ");
+                    }
+                    body.append("<span style='background-color:")
+                            .append(ShellThemeTokens.toHex(trustColors.background()))
+                            .append(";color:")
+                            .append(ShellThemeTokens.toHex(trustColors.foreground()))
+                            .append(";font-weight:bold;'>&nbsp;")
+                            .append(escape(trustText))
+                            .append("&nbsp;</span> ");
+                    body.append("<span style='background-color:")
+                            .append(ShellThemeTokens.toHex(versionColors.background()))
+                            .append(";color:")
+                            .append(ShellThemeTokens.toHex(versionColors.foreground()))
+                            .append(";'>&nbsp;v")
+                            .append(escape(release.version()))
+                            .append("&nbsp;</span></p>");
+                    if (release.permissions() == null || release.permissions().isEmpty()) {
+                        body.append("<p>")
+                                .append(escape(i18n.text("market.permissions.none")))
+                                .append("</p>");
+                    } else {
+                        final String introKey = official
+                                ? "market.permission.confirm.message.official"
+                                : "market.permission.confirm.message";
+                        body.append("<p>").append(escape(i18n.text(introKey))).append("</p>");
+                        appendPermissionList(body, i18n, release.permissions(), readmeUrl, dark, true);
+                    }
                     return body.toString();
                 },
                 Set.of(readmeUrl),

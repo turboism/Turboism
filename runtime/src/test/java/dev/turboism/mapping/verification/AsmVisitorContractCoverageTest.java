@@ -64,8 +64,9 @@ final class AsmVisitorContractCoverageTest {
     private static final Set<String> REVIEWED_SHAPE_METHODS =
             Set.of("resolveExpected", "readObserved", "matches", "methodShapeSpecs");
 
-    /** Contract-infrastructure helpers that scan bytecode on behalf of contract-bound callers. */
-    private static final Set<String> CONTRACT_INFRASTRUCTURE_UNITS = Set.of("optimization/DynamicLocalAllocator.java");
+    /** Contract-infrastructure helpers that scan or weave bytecode on behalf of contract-bound callers. */
+    private static final Set<String> CONTRACT_INFRASTRUCTURE_UNITS =
+            Set.of("optimization/BufferedRandomAccessPatchScaffold.java", "optimization/DynamicLocalAllocator.java");
 
     @TempDir
     Path tempDir;
