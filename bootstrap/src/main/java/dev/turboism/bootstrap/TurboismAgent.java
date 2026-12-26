@@ -3,6 +3,7 @@ package dev.turboism.bootstrap;
 import dev.turboism.adapter.cubism.optimization.startup.StartupSuppressionInstaller;
 import dev.turboism.adapter.cubism.performance.PerformanceProbeStartupTimeline;
 import dev.turboism.bootstrap.KernelRuntimeLauncher.ResolvedHost;
+import dev.turboism.bootstrap.startup.StartupLoadingWindow;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.kernel.KernelRuntime;
 import dev.turboism.mapping.verification.ArtifactJarSession;

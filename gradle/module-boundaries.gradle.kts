@@ -557,6 +557,7 @@ private fun checkModuleBoundaries(project: Project) {
     checkRuntimeRuntimeSubPackageClassification(project, state)
     checkRuntimeOptimizationSubPackageClassification(project, state)
     checkRuntimeCubismSubPackageClassification(project, state)
+    checkBootstrapSubPackageBoundaries(project, state)
     checkRuntimeSubPackageWaivers(project, state)
     checkOpaqueUserFileRuntime(project, state)
     checkOpaqueUserFileSdk(project, state)
@@ -1142,6 +1143,77 @@ private fun checkRuntimeCubismSubPackageClassification(root: Project, state: Bou
                     "dev.turboism.adapter.cubism.${pkg.replace('/', '.')}: " +
                     "classify it in gradle/module-boundaries.gradle.kts"
             )
+        }
+}
+
+private val bootstrapClassifiedSubPackages = setOf("carrier", "contributor", "startup")
+
+private fun checkBootstrapSubPackageBoundaries(root: Project, state: BoundaryState) {
+    val bootstrapRoot = root.file("bootstrap/src/main/java/dev/turboism/bootstrap")
+    if (!bootstrapRoot.isDirectory) return
+    val subPackages =
+        bootstrapRoot
+            .listFiles()
+            ?.filter { it.isDirectory }
+            ?.map { it.name }
+            ?.toSortedSet()
+            .orEmpty()
+    subPackages
+        .filterNot { it in bootstrapClassifiedSubPackages }
+        .forEach { pkg ->
+            state.reject(
+                "Unclassified :bootstrap sub-package dev.turboism.bootstrap.$pkg: " +
+                    "classify it in gradle/module-boundaries.gradle.kts"
+            )
+        }
+    val importRegex = Regex("""^\s*import\s+(?:static\s+)?dev\.turboism\.bootstrap\.([A-Za-z0-9_$.]+)\s*;""")
+    bootstrapRoot
+        .walkTopDown()
+        .filter { it.isFile && it.extension == "java" }
+        .forEach { file ->
+            val rel = file.relativeTo(bootstrapRoot).invariantSeparatorsPath
+            val ownerSubPkg = if ('/' in rel) rel.substringBefore('/') else null
+            file.readLines().forEachIndexed { idx, line ->
+                val match = importRegex.find(line) ?: return@forEachIndexed
+                val imported = match.groupValues[1]
+                val targetSubPkg =
+                    if ('.' in imported && imported.substringBefore('.') in bootstrapClassifiedSubPackages) {
+                        imported.substringBefore('.')
+                    } else {
+                        null
+                    }
+                val violation =
+                    when (ownerSubPkg) {
+                        "carrier" ->
+                            if (targetSubPkg != "carrier") {
+                                ":bootstrap carrier sub-package is a pure leaf and must not import dev.turboism.bootstrap.$imported"
+                            } else {
+                                null
+                            }
+                        "startup" ->
+                            if (targetSubPkg != "startup") {
+                                ":bootstrap startup sub-package is a pure leaf and must not import dev.turboism.bootstrap.$imported"
+                            } else {
+                                null
+                            }
+                        "contributor" ->
+                            if (targetSubPkg == "startup" || targetSubPkg == "carrier") {
+                                ":bootstrap contributor sub-package must not import dev.turboism.bootstrap.$imported"
+                            } else {
+                                null
+                            }
+                        null ->
+                            if (targetSubPkg == "contributor") {
+                                ":bootstrap root must discover contributors via META-INF/turboism/hooks and must not import dev.turboism.bootstrap.$imported"
+                            } else {
+                                null
+                            }
+                        else -> null
+                    }
+                if (violation != null) {
+                    state.reject("bootstrap/src/main/java/dev/turboism/bootstrap/$rel:${idx + 1}: $violation")
+                }
+            }
         }
 }
 

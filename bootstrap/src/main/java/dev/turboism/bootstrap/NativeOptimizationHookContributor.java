@@ -20,7 +20,7 @@ import dev.turboism.runtime.log.RuntimeDiagnostics;
  * {@link MeshMirrorHookContributor} precedent; the close handle itself owns no
  * protocol line because these hooks do not close on the process-exit path.</p>
  */
-abstract class NativeOptimizationHookContributor implements ReportedHookContributor {
+public abstract class NativeOptimizationHookContributor implements ReportedHookContributor {
 
     private final String protocolId;
     private final String policyId;
@@ -136,7 +136,13 @@ abstract class NativeOptimizationHookContributor implements ReportedHookContribu
      */
     static final String HOOK_SLICE = "editor-model";
 
-    static void log(final HookEnvironment environment, final String line) {
+    /**
+     * Emits an informational bootstrap log line through the runtime diagnostics bridge when available.
+     *
+     * @param environment active bootstrap hook environment
+     * @param line log message line to emit
+     */
+    public static void log(final HookEnvironment environment, final String line) {
         final var runtime = environment.runtime();
         if (runtime.isEmpty()) {
             RuntimeDiagnostics.info("bootstrap", line);

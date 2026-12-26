@@ -15,7 +15,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 
-final class HostClassLocator {
+/** Locates the Cubism Editor host anchor class, its defining class loader, and its backing JAR artifact. */
+public final class HostClassLocator {
 
     Optional<LocatedHost> await(
             final Instrumentation instrumentation, final String hostClassName, final Duration timeout)
@@ -151,8 +152,22 @@ final class HostClassLocator {
         }
     }
 
-    record LocatedHost(Class<?> hostClass, ClassLoader classLoader, Path artifact) {
-        LocatedHost {
+    /**
+     * Located Cubism host class, its defining class loader, and the backing JAR artifact path.
+     *
+     * @param hostClass resolved Cubism host anchor class
+     * @param classLoader class loader owning the Cubism host classes
+     * @param artifact filesystem path to the Cubism host JAR artifact
+     */
+    public record LocatedHost(Class<?> hostClass, ClassLoader classLoader, Path artifact) {
+        /**
+         * Validates that host class, class loader, and artifact path are non-null.
+         *
+         * @param hostClass resolved Cubism host anchor class
+         * @param classLoader class loader owning the Cubism host classes
+         * @param artifact filesystem path to the Cubism host JAR artifact
+         */
+        public LocatedHost {
             hostClass = Objects.requireNonNull(hostClass, "hostClass");
             classLoader = Objects.requireNonNull(classLoader, "classLoader");
             artifact = Objects.requireNonNull(artifact, "artifact");

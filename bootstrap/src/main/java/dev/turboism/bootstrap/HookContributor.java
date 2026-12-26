@@ -21,7 +21,7 @@ package dev.turboism.bootstrap;
  * constant. Adding a hook still means adding a manifest line; this hand-off is
  * the only case where the agent touches contributor internals.</p>
  */
-interface HookContributor {
+public interface HookContributor {
 
     /**
      * @return the stable hook identity used in logs and cleanup ordering
