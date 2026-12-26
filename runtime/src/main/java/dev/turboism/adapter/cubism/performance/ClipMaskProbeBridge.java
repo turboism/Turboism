@@ -1,6 +1,8 @@
 package dev.turboism.adapter.cubism.performance;
 
 import dev.turboism.adapter.cubism.optimization.HashMix64;
+import dev.turboism.core.reflect.HostSlotRegistry;
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.reflect.Method;
 import java.util.LinkedHashMap;
@@ -92,10 +94,10 @@ public final class ClipMaskProbeBridge implements AutoCloseable {
      */
     public ClipMaskProbeBridge(final ClassLoader loader) throws ReflectiveOperationException {
         clippingType = Class.forName(ClipMaskProbeTargets.MASK_SET_OWNER.replace('/', '.'), false, loader);
-        clippingMasks = clippingType.getMethod("getClippingMasks");
+        clippingMasks = ReflectAccess.publicMethod(clippingType, "getClippingMasks");
         final Class<?> texture = Class.forName(ClipMaskProbeTargets.BIND_OWNER.replace('/', '.'), false, loader);
-        textureWidth = texture.getMethod("getWidth");
-        textureHeight = texture.getMethod("getHeight");
+        textureWidth = ReflectAccess.publicMethod(texture, "getWidth");
+        textureHeight = ReflectAccess.publicMethod(texture, "getHeight");
     }
 
     /**
@@ -116,7 +118,7 @@ public final class ClipMaskProbeBridge implements AutoCloseable {
     /** Occupies every slot; refuses to replace another installation. */
     public synchronized void install() {
         if (active) throw new IllegalStateException("clip mask probe already installed");
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         synchronized (properties) {
             for (String key : List.of(
                     FRAME_PROPERTY,

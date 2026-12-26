@@ -39,6 +39,30 @@ public interface AuthoringTransactionService {
     <T> AuthoringTransactionResult<T> execute(AuthoringTransactionOptions options, AuthoringTransactionWork<T> work);
 
     /**
+     * Executes authoring and read-only preview work synchronously on the host UI thread inside a
+     * normal native edit scope, then unconditionally rolls back every mutation before returning.
+     *
+     * <p>Use this for speculative draft evaluation (queries, geometry validation, and native
+     * renders) without polluting the Undo stack. When the callback completes normally and every
+     * mutation is proven restored with an unchanged {@code HistorySnapshot}, this method returns
+     * {@link AuthoringTransactionOutcome#NO_CHANGE} carrying the callback's return value and the
+     * verified history receipt. When the callback throws and rollback succeeds, it returns
+     * {@link AuthoringTransactionOutcome#ROLLED_BACK}. If restoration or history equality cannot
+     * be proven, it returns {@link AuthoringTransactionOutcome#RECOVERY_FAILED}.</p>
+     *
+     * @param options validated transaction options
+     * @param work synchronous callback run on the host UI thread
+     * @param <T> callback result type
+     * @return typed terminal result and immutable history evidence
+     */
+    default <T> AuthoringTransactionResult<T> executeDryRun(
+            final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
+        Objects.requireNonNull(options, "options");
+        Objects.requireNonNull(work, "work");
+        return AuthoringTransactionResult.unavailable("cubism.authoring.transactions.dry-run-unavailable");
+    }
+
+    /**
      * Groups stored-source writes behind one synchronous instance-evaluation barrier.
      *
      * <p>Call only within an active authoring transaction, for parameter bindings and
@@ -77,6 +101,14 @@ public interface AuthoringTransactionService {
 
         @Override
         public <T> AuthoringTransactionResult<T> execute(
+                final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
+            Objects.requireNonNull(options, "options");
+            Objects.requireNonNull(work, "work");
+            return AuthoringTransactionResult.unavailable("cubism.authoring.transactions.unavailable");
+        }
+
+        @Override
+        public <T> AuthoringTransactionResult<T> executeDryRun(
                 final AuthoringTransactionOptions options, final AuthoringTransactionWork<T> work) {
             Objects.requireNonNull(options, "options");
             Objects.requireNonNull(work, "work");

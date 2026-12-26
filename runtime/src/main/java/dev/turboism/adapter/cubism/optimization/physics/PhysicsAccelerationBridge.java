@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.physics;
 
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.util.Collections;
 import java.util.Properties;
@@ -93,7 +94,7 @@ public final class PhysicsAccelerationBridge implements AutoCloseable {
      * Publishes the active gate predicate into {@link System#getProperties()} before weaving.
      */
     public synchronized void install() {
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         if (installedProperties != null) {
             return;
         }

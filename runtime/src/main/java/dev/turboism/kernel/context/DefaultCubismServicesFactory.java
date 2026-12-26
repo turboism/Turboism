@@ -411,6 +411,7 @@ final class DefaultCubismServicesFactory implements CubismServicesFactory {
                 .modelTemplateService(capabilities.modelTemplateService())
                 .deformPathService(capabilities.deformPathService())
                 .partPackageService(partPackageService)
+                .editorBridgeServices(dev.turboism.adapter.cubism.editor.NativeCubismEditorBridgePort.instance())
                 .build();
         final CubismReadCapabilityServiceImpl readCapabilityService = new CubismReadCapabilityServiceImpl(
                 facade,

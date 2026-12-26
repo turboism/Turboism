@@ -1,0 +1,265 @@
+package dev.turboism.sdk.cubism.model;
+
+import dev.turboism.sdk.CubismEditor;
+import java.util.Objects;
+import java.util.Optional;
+
+/**
+ * Immutable operation submitted to {@link AnimationScene#applyKeyframeBatch(java.util.List)} for
+ * atomic multi-track execution inside one host Undo transaction.
+ */
+@CubismEditor
+public sealed interface AnimationKeyframeBatchOperation
+        permits AnimationKeyframeBatchOperation.SetScalar,
+                AnimationKeyframeBatchOperation.SetPoint,
+                AnimationKeyframeBatchOperation.RemoveKeyframe,
+                AnimationKeyframeBatchOperation.SetCurveType,
+                AnimationKeyframeBatchOperation.SetBezierHandles,
+                AnimationKeyframeBatchOperation.ApplyEasingPreset,
+                AnimationKeyframeBatchOperation.TidyHandles,
+                AnimationKeyframeBatchOperation.ApplyFrameStep {
+
+    /**
+     * Target {@link AnimationAttribute#guid()} within the scene.
+     *
+     * @return non-blank attribute guid
+     */
+    String attributeGuid();
+
+    /**
+     * Inserts or overwrites a scalar keyframe on a {@link AnimationAttributeKind#FLOAT} or
+     * {@link AnimationAttributeKind#INTEGER} attribute.
+     *
+     * @param attributeGuid target attribute guid
+     * @param frame timeline frame index
+     * @param value finite scalar value
+     * @param curveType optional outgoing curve type (allowed only on {@link AnimationAttributeKind#FLOAT})
+     */
+    @CubismEditor
+    record SetScalar(String attributeGuid, int frame, double value, Optional<AnimationCurveType> curveType)
+            implements AnimationKeyframeBatchOperation {
+
+        /**
+         * Validates scalar keyframe operation parameters.
+         *
+         * @param attributeGuid non-blank attribute guid
+         * @param frame timeline frame index
+         * @param value finite scalar value
+         * @param curveType non-null optional curve type
+         */
+        public SetScalar {
+            requireNonBlank(attributeGuid, "attributeGuid");
+            if (!Double.isFinite(value)) {
+                throw new IllegalArgumentException("keyframe value must be finite");
+            }
+            Objects.requireNonNull(curveType, "curveType");
+        }
+    }
+
+    /**
+     * Inserts or overwrites a two-dimensional point keyframe on a
+     * {@link AnimationAttributeKind#POINT} attribute.
+     *
+     * @param attributeGuid target attribute guid
+     * @param frame timeline frame index
+     * @param x finite X coordinate
+     * @param y finite Y coordinate
+     */
+    @CubismEditor
+    record SetPoint(String attributeGuid, int frame, float x, float y) implements AnimationKeyframeBatchOperation {
+
+        /**
+         * Validates point keyframe operation parameters.
+         *
+         * @param attributeGuid non-blank attribute guid
+         * @param frame timeline frame index
+         * @param x finite X coordinate
+         * @param y finite Y coordinate
+         */
+        public SetPoint {
+            requireNonBlank(attributeGuid, "attributeGuid");
+            if (!Float.isFinite(x) || !Float.isFinite(y)) {
+                throw new IllegalArgumentException("keyframe coordinates must be finite");
+            }
+        }
+    }
+
+    /**
+     * Removes the keyframe at {@code frame}; absent keys are ignored.
+     *
+     * @param attributeGuid target attribute guid
+     * @param frame timeline frame index to remove
+     */
+    @CubismEditor
+    record RemoveKeyframe(String attributeGuid, int frame) implements AnimationKeyframeBatchOperation {
+
+        /**
+         * Validates keyframe removal parameters.
+         *
+         * @param attributeGuid non-blank attribute guid
+         * @param frame timeline frame index
+         */
+        public RemoveKeyframe {
+            requireNonBlank(attributeGuid, "attributeGuid");
+        }
+    }
+
+    /**
+     * Sets the outgoing interpolation curve type for an existing keyframe on a
+     * {@link AnimationAttributeKind#FLOAT} attribute.
+     *
+     * @param attributeGuid target attribute guid
+     * @param frame timeline frame index of the existing keyframe
+     * @param curveType outgoing curve type to apply
+     */
+    @CubismEditor
+    record SetCurveType(String attributeGuid, int frame, AnimationCurveType curveType)
+            implements AnimationKeyframeBatchOperation {
+
+        /**
+         * Validates curve type assignment parameters.
+         *
+         * @param attributeGuid non-blank attribute guid
+         * @param frame timeline frame index
+         * @param curveType non-null curve type
+         */
+        public SetCurveType {
+            requireNonBlank(attributeGuid, "attributeGuid");
+            Objects.requireNonNull(curveType, "curveType");
+        }
+    }
+
+    /**
+     * Updates incoming and/or outgoing Bezier control handles on an existing keyframe of a
+     * {@link AnimationAttributeKind#FLOAT} attribute.
+     *
+     * @param attributeGuid target attribute guid
+     * @param frame timeline frame index of the existing keyframe
+     * @param inHandle optional incoming handle update
+     * @param outHandle optional outgoing handle update
+     */
+    @CubismEditor
+    record SetBezierHandles(
+            String attributeGuid,
+            int frame,
+            Optional<AnimationBezierHandle> inHandle,
+            Optional<AnimationBezierHandle> outHandle)
+            implements AnimationKeyframeBatchOperation {
+
+        /**
+         * Validates Bezier handle update parameters.
+         *
+         * @param attributeGuid non-blank attribute guid
+         * @param frame timeline frame index
+         * @param inHandle non-null optional incoming handle
+         * @param outHandle non-null optional outgoing handle
+         */
+        public SetBezierHandles {
+            requireNonBlank(attributeGuid, "attributeGuid");
+            Objects.requireNonNull(inHandle, "inHandle");
+            Objects.requireNonNull(outHandle, "outHandle");
+            if (inHandle.isEmpty() && outHandle.isEmpty()) {
+                throw new IllegalArgumentException("at least one of inHandle or outHandle must be present");
+            }
+        }
+    }
+
+    /**
+     * Applies a named {@link AnimationEasingPreset} onto the interval {@code [startFrame, endFrame]}
+     * of a {@link AnimationAttributeKind#FLOAT} attribute, setting {@code startFrame}'s curve type
+     * to {@link AnimationCurveType#BEZIER} and writing the mapped outgoing/incoming handles.
+     *
+     * @param attributeGuid target attribute guid
+     * @param startFrame interval start keyframe index
+     * @param endFrame interval end keyframe index ({@code > startFrame})
+     * @param preset easing preset to apply
+     */
+    @CubismEditor
+    record ApplyEasingPreset(String attributeGuid, int startFrame, int endFrame, AnimationEasingPreset preset)
+            implements AnimationKeyframeBatchOperation {
+
+        /**
+         * Validates easing preset operation parameters.
+         *
+         * @param attributeGuid non-blank attribute guid
+         * @param startFrame interval start keyframe index
+         * @param endFrame interval end keyframe index
+         * @param preset non-null easing preset
+         */
+        public ApplyEasingPreset {
+            requireNonBlank(attributeGuid, "attributeGuid");
+            if (startFrame >= endFrame) {
+                throw new IllegalArgumentException(
+                        "startFrame (" + startFrame + ") must be strictly less than endFrame (" + endFrame + ")");
+            }
+            Objects.requireNonNull(preset, "preset");
+        }
+    }
+
+    /**
+     * Clamps out-of-range Bezier handles on the interval {@code [startFrame, endFrame]} of a
+     * {@link AnimationAttributeKind#FLOAT} attribute so the segment stays time-monotonic.
+     *
+     * @param attributeGuid target attribute guid
+     * @param startFrame interval start keyframe index
+     * @param endFrame interval end keyframe index ({@code > startFrame})
+     */
+    @CubismEditor
+    record TidyHandles(String attributeGuid, int startFrame, int endFrame) implements AnimationKeyframeBatchOperation {
+
+        /**
+         * Validates handle tidying parameters.
+         *
+         * @param attributeGuid non-blank attribute guid
+         * @param startFrame interval start keyframe index
+         * @param endFrame interval end keyframe index
+         */
+        public TidyHandles {
+            requireNonBlank(attributeGuid, "attributeGuid");
+            if (startFrame >= endFrame) {
+                throw new IllegalArgumentException(
+                        "startFrame (" + startFrame + ") must be strictly less than endFrame (" + endFrame + ")");
+            }
+        }
+    }
+
+    /**
+     * Samples the underlying interpolation curve on {@code [startFrame, endFrame)} every
+     * {@code stepFrames} frames ({@code >= 2}) and materializes native
+     * {@link AnimationCurveType#STEP} keyframes.
+     *
+     * @param attributeGuid target attribute guid
+     * @param startFrame interval start keyframe index
+     * @param endFrame interval end keyframe index ({@code > startFrame})
+     * @param stepFrames stepping stride in frames ({@code >= 2})
+     */
+    @CubismEditor
+    record ApplyFrameStep(String attributeGuid, int startFrame, int endFrame, int stepFrames)
+            implements AnimationKeyframeBatchOperation {
+
+        /**
+         * Validates frame-step operation parameters.
+         *
+         * @param attributeGuid non-blank attribute guid
+         * @param startFrame interval start keyframe index
+         * @param endFrame interval end keyframe index
+         * @param stepFrames stepping stride ({@code >= 2})
+         */
+        public ApplyFrameStep {
+            requireNonBlank(attributeGuid, "attributeGuid");
+            if (startFrame >= endFrame) {
+                throw new IllegalArgumentException(
+                        "startFrame (" + startFrame + ") must be strictly less than endFrame (" + endFrame + ")");
+            }
+            if (stepFrames < 2) {
+                throw new IllegalArgumentException("stepFrames must be >= 2, got " + stepFrames);
+            }
+        }
+    }
+
+    private static void requireNonBlank(final String value, final String name) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalArgumentException(name + " must be non-blank");
+        }
+    }
+}

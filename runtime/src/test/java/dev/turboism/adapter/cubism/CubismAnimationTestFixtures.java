@@ -119,6 +119,17 @@ public final class CubismAnimationTestFixtures {
             public void setTimeRemapped(final boolean enabled) {
                 calls.add("track.setTimeRemapped:" + enabled);
             }
+
+            @Override
+            public Optional<dev.turboism.sdk.cubism.model.AnimationTextStyle> textStyle() {
+                calls.add("track.textStyle");
+                return Optional.empty();
+            }
+
+            @Override
+            public void setTextStyle(final dev.turboism.sdk.cubism.model.AnimationTextStyle style) {
+                calls.add("track.setTextStyle:" + style.fontName());
+            }
         };
     }
 

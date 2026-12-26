@@ -144,8 +144,8 @@ final class NativeAutoMeshWrite {
         invoke(fresh, "setPositionUpdated");
         invoke(fresh, "setEdgeUpdated");
         final Method action = sourceUpdateAction(source.getClass(), fresh.getClass());
-        final Object owner =
-                action.getParameterTypes()[0].getField(SINGLETON_FIELD).get(null);
+        final Object owner = ReflectAccess.publicField(action.getParameterTypes()[0], SINGLETON_FIELD)
+                .get(null);
         action.invoke(null, owner, source, fresh, null, null, null, SOURCE_UPDATE_DEFAULTS_MASK, null);
     }
 
@@ -162,8 +162,8 @@ final class NativeAutoMeshWrite {
         if (editableMesh == null) throw new NoSuchMethodException("editable mesh");
         invoke(editableMesh, "setEdgeUpdated");
         final Method action = sourceUpdateAction(source.getClass(), editableMesh.getClass());
-        final Object owner =
-                action.getParameterTypes()[0].getField(SINGLETON_FIELD).get(null);
+        final Object owner = ReflectAccess.publicField(action.getParameterTypes()[0], SINGLETON_FIELD)
+                .get(null);
         action.invoke(null, owner, source, editableMesh, null, null, null, SOURCE_UPDATE_DEFAULTS_MASK, null);
     }
 
@@ -336,8 +336,8 @@ final class NativeAutoMeshWrite {
     private static Object freshMesh(final Object target) throws ReflectiveOperationException {
         final Object guid = call(target, "getMeshGuid", NO_PARAMS);
         final Constructor<?> constructor = guid == null
-                ? target.getClass().getDeclaredConstructor()
-                : target.getClass().getDeclaredConstructor(guid.getClass());
+                ? ReflectAccess.declaredConstructor(target.getClass())
+                : ReflectAccess.declaredConstructor(target.getClass(), guid.getClass());
         ReflectAccess.open(constructor);
         return guid == null ? constructor.newInstance() : constructor.newInstance(guid);
     }

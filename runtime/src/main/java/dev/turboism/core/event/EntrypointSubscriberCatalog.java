@@ -78,6 +78,7 @@ public final class EntrypointSubscriberCatalog {
         if (!EventBus.TurboismEvent.class.isAssignableFrom(parameterType)) {
             throw invalid(method, "subscriber parameter must implement TurboismEvent");
         }
+        // isAssignableFrom(parameterType) verifies TurboismEvent subtype before narrowing.
         @SuppressWarnings("unchecked")
         final Class<? extends EventBus.TurboismEvent> eventType =
                 (Class<? extends EventBus.TurboismEvent>) parameterType;

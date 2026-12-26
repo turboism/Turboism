@@ -546,6 +546,7 @@ final class NativeAgentTransport implements AcpTransport {
         if (value == null) return Map.of();
         if (!(value instanceof Map<?, ?> map))
             throw new IllegalArgumentException("Native protocol value must be an object");
+        // Native protocol JSON object maps parsed by Json always have String keys.
         @SuppressWarnings("unchecked")
         final var checked = (Map<String, Object>) map;
         return checked;

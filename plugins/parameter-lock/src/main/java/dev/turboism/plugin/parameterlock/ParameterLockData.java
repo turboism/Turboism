@@ -50,6 +50,7 @@ record ParameterLockData(int version, String modelGuid, Set<String> lockedParame
         return map;
     }
 
+    // Serialized lock-data map stores string-keyed entries and string lists per schema.
     @SuppressWarnings("unchecked")
     public static ParameterLockData fromMap(final Map<String, ?> map) {
         if (map == null || map.isEmpty()) {

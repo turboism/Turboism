@@ -430,6 +430,7 @@ final class McpDocumentFileDomain {
         };
     }
 
+    // Schema-validated MCP file command options carry String-keyed JSON maps.
     @SuppressWarnings("unchecked")
     private static Optional<EditorFileCommandOptions> parseOptions(
             EditorFileCommand command, Map<String, Object> args) {
@@ -837,6 +838,7 @@ final class McpDocumentFileDomain {
         }
     }
 
+    // Schema-validated expectedState argument is always a Map<String, Object>.
     @SuppressWarnings("unchecked")
     private static Map<String, Object> expected(Map<String, Object> args) {
         var value = (Map<String, Object>) args.get("expectedState");
