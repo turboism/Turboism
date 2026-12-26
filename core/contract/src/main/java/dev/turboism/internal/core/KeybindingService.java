@@ -163,6 +163,8 @@ public interface KeybindingService {
     final class ProfileValidationException extends IllegalArgumentException {
 
         private static final long serialVersionUID = 1L;
+
+        /** Structured validation error classification for this failure. */
         private final ProfileValidationError errorCode;
 
         /**
