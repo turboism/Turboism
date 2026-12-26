@@ -6,9 +6,14 @@ import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.ClosedWatchServiceException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardWatchEventKinds;
+import java.nio.file.WatchEvent;
+import java.nio.file.WatchKey;
+import java.nio.file.WatchService;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -16,6 +21,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
+import javax.swing.SwingUtilities;
 
 /**
  * Exact-version verified host operations over the native auto-backup manager
@@ -42,10 +49,36 @@ public final class VerifiedAutoBackupHostOperations implements AutoBackupAdapter
     /** Backup artifact timestamp pattern: {@code yyyy_MMdd_HHmmss} (host h() naming). */
     static final DateTimeFormatter BACKUP_TIMESTAMP = DateTimeFormatter.ofPattern("yyyy_MMdd_HHmmss");
 
-    /** Bounded retries for the backup file copy (the host may still hold the file). */
-    static final int COPY_ATTEMPTS = 3;
+    /** Bounded WatchService retry budget for background backup file copy (host may briefly hold the file). */
+    static final long COPY_RETRY_TIMEOUT_MILLIS = 400L;
 
-    static final long COPY_RETRY_DELAY_MILLIS = 200L;
+    @FunctionalInterface
+    interface FileCopier {
+        void copy(Path source, Path target) throws IOException;
+    }
+
+    @FunctionalInterface
+    interface WatchServiceFactory {
+        WatchService openAndRegister(Path directory) throws IOException;
+    }
+
+    private static final FileCopier DEFAULT_COPIER = (source, target) ->
+            Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.COPY_ATTRIBUTES);
+
+    private static final WatchServiceFactory DEFAULT_WATCH_SERVICE_FACTORY = directory -> {
+        final WatchService watchService = directory.getFileSystem().newWatchService();
+        try {
+            directory.register(
+                    watchService,
+                    StandardWatchEventKinds.ENTRY_CREATE,
+                    StandardWatchEventKinds.ENTRY_MODIFY,
+                    StandardWatchEventKinds.OVERFLOW);
+            return watchService;
+        } catch (IOException | RuntimeException failure) {
+            closeWatchService(watchService);
+            throw failure;
+        }
+    };
 
     private final VerifiedMemberResolver resolver;
 
@@ -162,7 +195,7 @@ public final class VerifiedAutoBackupHostOperations implements AutoBackupAdapter
     }
 
     @Override
-    public File saveDocumentFor(final File matchFile, final List<String> documentUids, final long timestampMillis) {
+    public File resolveDocumentFile(final File matchFile, final List<String> documentUids) {
         Objects.requireNonNull(matchFile, "matchFile");
         Objects.requireNonNull(documentUids, "documentUids");
         requireResolvable(
@@ -197,7 +230,11 @@ public final class VerifiedAutoBackupHostOperations implements AutoBackupAdapter
                     continue;
                 }
                 if (uidMatches(content, documentUids)) {
-                    return copyBackupFile(content, timestampMillis);
+                    final File source = (File) resolver.invoke(AutoBackupAliases.FILE_CONTENT_FILE, content);
+                    if (source == null) {
+                        throw new IllegalStateException("auto-backup source file is unavailable: <null>");
+                    }
+                    return source;
                 }
             }
         }
@@ -210,7 +247,7 @@ public final class VerifiedAutoBackupHostOperations implements AutoBackupAdapter
             if (!matches(file, matchFile)) {
                 continue;
             }
-            return copyBackupFile(content, timestampMillis);
+            return file;
         }
         return null; // no match: the coordinator fails closed
     }
@@ -270,18 +307,34 @@ public final class VerifiedAutoBackupHostOperations implements AutoBackupAdapter
     }
 
     /**
-     * Silent-by-construction backup: by the time the save hook fires the host
-     * has already written the document to its original file, so the backup is
-     * a pure file copy — no saveDocument, no host UI, no reference switch. The
-     * artifact is a TEMPORARY file (created under a {@code turboism-backup-}
-     * temp directory with the regular {@code <name>_backup<ts>.<ext>} name):
-     * the plugin uploads it and discards it through its artifact handle, so no
-     * backup file ever remains in the host backup directory. The copy retries
-     * briefly because the host may still hold the file; any failure fails
-     * closed.
+     * Silent-by-construction background backup copy: by the time the save hook
+     * fires the host has already written the document to its original file, so
+     * the backup is a pure file copy performed off the Swing EDT — no
+     * saveDocument, no host UI, no reference switch. The artifact is a TEMPORARY
+     * file (created under a {@code turboism-backup-} temp directory with the
+     * regular {@code <name>_backup<ts>.<ext>} name): the plugin uploads it and
+     * discards it through its artifact handle, so no backup file ever remains in
+     * the host backup directory. If the initial copy fails transiently because
+     * the host still holds the file handle, retries are driven by
+     * {@link WatchService} notifications within a bounded timeout; any failure
+     * cleans up the temporary directory and fails closed.
      */
-    private File copyBackupFile(final Object content, final long timestampMillis) {
-        final File source = (File) resolver.invoke(AutoBackupAliases.FILE_CONTENT_FILE, content);
+    static File copyBackupFile(final File source, final long timestampMillis) {
+        return copyBackupFile(
+                source, timestampMillis, COPY_RETRY_TIMEOUT_MILLIS, DEFAULT_COPIER, DEFAULT_WATCH_SERVICE_FACTORY);
+    }
+
+    static File copyBackupFile(
+            final File source,
+            final long timestampMillis,
+            final long retryTimeoutMillis,
+            final FileCopier copier,
+            final WatchServiceFactory watchServiceFactory) {
+        Objects.requireNonNull(copier, "copier");
+        Objects.requireNonNull(watchServiceFactory, "watchServiceFactory");
+        if (SwingUtilities.isEventDispatchThread()) {
+            throw new IllegalStateException("auto-backup file copy must not run on the EDT");
+        }
         if (source == null || !source.isFile()) {
             throw new IllegalStateException(
                     "auto-backup source file is unavailable: " + (source == null ? "<null>" : source));
@@ -291,34 +344,135 @@ public final class VerifiedAutoBackupHostOperations implements AutoBackupAdapter
         final String ext = extension(name);
         final String stamp =
                 BACKUP_TIMESTAMP.format(Instant.ofEpochMilli(timestampMillis).atZone(ZoneId.systemDefault()));
+        final Path tempDir;
         try {
-            final Path tempDir = Files.createTempDirectory("turboism-backup-");
-            final Path target = tempDir.resolve(base + "_backup" + stamp + (ext.isEmpty() ? "" : "." + ext));
-            IOException last = null;
-            for (int attempt = 1; attempt <= COPY_ATTEMPTS; attempt++) {
+            tempDir = Files.createTempDirectory("turboism-backup-");
+        } catch (IOException failure) {
+            throw new IllegalStateException("auto-backup temp backup directory unavailable", failure);
+        }
+        final Path sourcePath = source.toPath().toAbsolutePath();
+        final Path target = tempDir.resolve(base + "_backup" + stamp + (ext.isEmpty() ? "" : "." + ext));
+        boolean succeeded = false;
+        try {
+            IOException last;
+            try {
+                copier.copy(sourcePath, target);
+                succeeded = true;
+                return target.toFile();
+            } catch (IOException failure) {
+                last = failure;
+            }
+            final Path parentDir = sourcePath.getParent();
+            final Path sourceName = sourcePath.getFileName();
+            if (retryTimeoutMillis <= 0L || parentDir == null || sourceName == null || !Files.isDirectory(parentDir)) {
+                throw new IllegalStateException("auto-backup copy failed: " + source + " -> " + target, last);
+            }
+            final WatchService watchService;
+            try {
+                watchService = watchServiceFactory.openAndRegister(parentDir);
+            } catch (IOException | UnsupportedOperationException watchFailure) {
+                last.addSuppressed(watchFailure);
+                throw new IllegalStateException("auto-backup copy failed: " + source + " -> " + target, last);
+            }
+            if (watchService == null) {
+                throw new IllegalStateException("auto-backup copy failed: " + source + " -> " + target, last);
+            }
+            try {
+                // Retry once after WatchService registration to close the window
+                // between the initial failed copy and watch registration.
                 try {
-                    Files.copy(
-                            source.toPath(),
-                            target,
-                            StandardCopyOption.REPLACE_EXISTING,
-                            StandardCopyOption.COPY_ATTRIBUTES);
+                    copier.copy(sourcePath, target);
+                    succeeded = true;
                     return target.toFile();
                 } catch (IOException failure) {
                     last = failure;
-                    if (attempt < COPY_ATTEMPTS) {
-                        try {
-                            // ast-grep-ignore: no-sleep-polling-loop (bounded retry wait for native save file release)
-                            Thread.sleep(COPY_RETRY_DELAY_MILLIS);
-                        } catch (InterruptedException interrupted) {
-                            Thread.currentThread().interrupt();
-                            throw new IllegalStateException("auto-backup copy interrupted", interrupted);
+                }
+                final long deadlineNanos = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(retryTimeoutMillis);
+                while (true) {
+                    final long remainingNanos = deadlineNanos - System.nanoTime();
+                    if (remainingNanos <= 0L) {
+                        break;
+                    }
+                    final WatchKey key;
+                    try {
+                        key = watchService.poll(remainingNanos, TimeUnit.NANOSECONDS);
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException("auto-backup copy interrupted", interrupted);
+                    } catch (ClosedWatchServiceException closed) {
+                        last.addSuppressed(closed);
+                        throw new IllegalStateException("auto-backup copy failed: " + source + " -> " + target, last);
+                    }
+                    if (key == null) {
+                        break;
+                    }
+                    boolean shouldRetry = false;
+                    for (final WatchEvent<?> event : key.pollEvents()) {
+                        final WatchEvent.Kind<?> kind = event.kind();
+                        if (kind == StandardWatchEventKinds.OVERFLOW) {
+                            shouldRetry = true;
+                        } else if (kind == StandardWatchEventKinds.ENTRY_CREATE
+                                || kind == StandardWatchEventKinds.ENTRY_MODIFY) {
+                            final Object context = event.context();
+                            if (context instanceof Path relative && sourceName.equals(relative)) {
+                                shouldRetry = true;
+                            }
                         }
                     }
+                    final boolean valid = key.reset();
+                    if (shouldRetry) {
+                        try {
+                            copier.copy(sourcePath, target);
+                            succeeded = true;
+                            return target.toFile();
+                        } catch (IOException failure) {
+                            last = failure;
+                        }
+                    }
+                    if (!valid) {
+                        break;
+                    }
                 }
+                // Final attempt before failing closed (covers missed events or timeout boundary).
+                try {
+                    copier.copy(sourcePath, target);
+                    succeeded = true;
+                    return target.toFile();
+                } catch (IOException failure) {
+                    last = failure;
+                }
+                throw new IllegalStateException("auto-backup copy failed: " + source + " -> " + target, last);
+            } finally {
+                closeWatchService(watchService);
             }
-            throw new IllegalStateException("auto-backup copy failed: " + source + " -> " + target, last);
-        } catch (IOException failure) {
-            throw new IllegalStateException("auto-backup temp backup directory unavailable", failure);
+        } finally {
+            if (!succeeded) {
+                cleanupTempDir(tempDir, target);
+            }
+        }
+    }
+
+    private static void closeWatchService(final WatchService watchService) {
+        if (watchService == null) {
+            return;
+        }
+        try {
+            watchService.close();
+        } catch (IOException ignored) {
+            // Best-effort cleanup in finally.
+        }
+    }
+
+    private static void cleanupTempDir(final Path tempDir, final Path target) {
+        try {
+            Files.deleteIfExists(target);
+        } catch (IOException ignored) {
+            // Best-effort cleanup of partial target file.
+        }
+        try {
+            Files.deleteIfExists(tempDir);
+        } catch (IOException ignored) {
+            // Best-effort cleanup of temp directory.
         }
     }
 
