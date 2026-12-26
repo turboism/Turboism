@@ -576,6 +576,212 @@ class RuntimeEventBrokerTest {
     }
 
     @Test
+    void keyedRetainedEventsReplayMultipleInstancesInOrderAndEvictIndividually() throws Exception {
+        final RuntimeScheduler scheduler = scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final Object key1 = new Object();
+            final Object key2 = new Object();
+            final Object key3 = new Object();
+            broker.publishRuntimeRetained(new TestEvent("first"), key1);
+            broker.publishRuntimeRetained(new TestEvent("second"), key2);
+            broker.publishRuntimeRetained(new TestEvent("third"), key3);
+
+            final RuntimeEventBroker.Owner firstLate = broker.admit("dev.example.keyed-late-1");
+            final List<String> replayedAll = new CopyOnWriteArrayList<>();
+            final CountDownLatch allLatch = new CountDownLatch(3);
+            broker.subscribe(firstLate.key(), TestEvent.class, event -> {
+                replayedAll.add(event.value());
+                allLatch.countDown();
+            });
+            firstLate.activate();
+
+            assertTrue(allLatch.await(1, TimeUnit.SECONDS));
+            assertEquals(List.of("first", "second", "third"), replayedAll);
+
+            // Evict only the middle key; late subscribers must see first and third in publication order.
+            broker.evictRuntimeRetained(TestEvent.class, key2);
+            final RuntimeEventBroker.Owner secondLate = broker.admit("dev.example.keyed-late-2");
+            final List<String> replayedRemaining = new CopyOnWriteArrayList<>();
+            final CountDownLatch remainingLatch = new CountDownLatch(2);
+            broker.subscribe(secondLate.key(), TestEvent.class, event -> {
+                replayedRemaining.add(event.value());
+                remainingLatch.countDown();
+            });
+            secondLate.activate();
+
+            assertTrue(remainingLatch.await(1, TimeUnit.SECONDS));
+            broker.awaitPendingDeliveries(Duration.ofSeconds(1));
+            assertEquals(List.of("first", "third"), replayedRemaining);
+
+            // Evict remaining keys; late subscriber must see zero retained events.
+            broker.evictRuntimeRetained(TestEvent.class, key1);
+            broker.evictRuntimeRetained(TestEvent.class, key3);
+            final RuntimeEventBroker.Owner thirdLate = broker.admit("dev.example.keyed-late-3");
+            final List<String> replayedNone = new CopyOnWriteArrayList<>();
+            broker.subscribe(thirdLate.key(), TestEvent.class, event -> replayedNone.add(event.value()));
+            thirdLate.activate();
+            broker.awaitPendingDeliveries(Duration.ofSeconds(1));
+            assertTrue(replayedNone.isEmpty());
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void evictingRetainedPublishDeliversLiveEventClearsReplayAndSuppressesStaleConcurrentReplay() throws Exception {
+        final RuntimeScheduler scheduler = scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final Object key1 = new Object();
+            final Object key2 = new Object();
+            broker.publishRuntimeRetained(
+                    new SceneTableHeaderClickEvent(
+                            new SceneTableService.HeaderClick(SceneTableService.SCENE_TABLE_ID, "open-1")),
+                    key1);
+            broker.publishRuntimeRetained(
+                    new SceneTableHeaderClickEvent(
+                            new SceneTableService.HeaderClick(SceneTableService.SCENE_TABLE_ID, "open-2")),
+                    key2);
+
+            // Pause activation replay of key1 inside permission check while key1 closes concurrently.
+            final RuntimeEventBroker.Owner activatingOwner = broker.admit("dev.example.concurrent-activate");
+            final AtomicBoolean armPause = new AtomicBoolean(false);
+            final CountDownLatch replayPaused = new CountDownLatch(1);
+            final CountDownLatch resumeReplay = new CountDownLatch(1);
+            broker.bindOwnerPermissions(activatingOwner.key(), (permissionId, operation) -> {
+                if (armPause.compareAndSet(true, false)) {
+                    replayPaused.countDown();
+                    await(resumeReplay);
+                }
+            });
+            final List<String> observed = new CopyOnWriteArrayList<>();
+            final CountDownLatch expectedDeliveries = new CountDownLatch(2);
+            broker.subscribe(activatingOwner.key(), SceneTableHeaderClickEvent.class, event -> {
+                observed.add(event.click().columnId());
+                expectedDeliveries.countDown();
+            });
+            armPause.set(true);
+
+            final Thread activator = new Thread(activatingOwner::activate, "keyed-replay-activate");
+            activator.start();
+            try {
+                assertTrue(replayPaused.await(2, TimeUnit.SECONDS));
+                broker.publishRuntimeEvictingRetained(
+                        new SceneTableHeaderClickEvent(
+                                new SceneTableService.HeaderClick(SceneTableService.SCENE_TABLE_ID, "close-1")),
+                        key1);
+            } finally {
+                resumeReplay.countDown();
+                activator.join(2_000L);
+            }
+            assertFalse(activator.isAlive(), "activation replay must complete");
+            assertTrue(expectedDeliveries.await(2, TimeUnit.SECONDS));
+            broker.awaitPendingDeliveries(Duration.ofSeconds(1));
+
+            // Stale open-1 must be suppressed after live close-1, while independent key2 still replays.
+            assertEquals(List.of("close-1", "open-2"), observed);
+
+            // A subsequent late subscriber sees only open-2 and zero close-1 events.
+            final RuntimeEventBroker.Owner lateOwner = broker.admit("dev.example.post-close-late");
+            broker.bindOwnerPermissions(lateOwner.key(), PermissionChecker.allowAll());
+            final List<String> lateObserved = new CopyOnWriteArrayList<>();
+            final CountDownLatch lateLatch = new CountDownLatch(1);
+            broker.subscribe(lateOwner.key(), SceneTableHeaderClickEvent.class, event -> {
+                lateObserved.add(event.click().columnId());
+                lateLatch.countDown();
+            });
+            lateOwner.activate();
+            assertTrue(lateLatch.await(1, TimeUnit.SECONDS));
+            broker.awaitPendingDeliveries(Duration.ofSeconds(1));
+            assertEquals(List.of("open-2"), lateObserved);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void singleSlotRetainedEventPreservesLatestWins() throws Exception {
+        final RuntimeScheduler scheduler = scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            broker.publishRuntimeRetained(new TestEvent("v1"));
+            broker.publishRuntimeRetained(new TestEvent("v2"));
+
+            final RuntimeEventBroker.Owner lateOwner = broker.admit("dev.example.single-slot");
+            final List<String> observed = new CopyOnWriteArrayList<>();
+            final CountDownLatch latch = new CountDownLatch(1);
+            broker.subscribe(lateOwner.key(), TestEvent.class, event -> {
+                observed.add(event.value());
+                latch.countDown();
+            });
+            lateOwner.activate();
+
+            assertTrue(latch.await(1, TimeUnit.SECONDS));
+            broker.awaitPendingDeliveries(Duration.ofSeconds(1));
+            assertEquals(List.of("v2"), observed);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void internalSubscriptionSkipsRetainedReplayWhileAdapterPreservesStartupReplay() throws Exception {
+        final RuntimeScheduler scheduler = scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            broker.publishRuntimeRetained(new TestEvent("retained-before-subscribe"));
+
+            // Active internal owner (pluginOwner defaults to ACTIVE) must skip retained replay.
+            final PluginEventOwnerKey activeInternal = broker.pluginOwner("dev.example.internal-active");
+            final List<String> activeInternalObserved = new CopyOnWriteArrayList<>();
+            final CountDownLatch liveLatch = new CountDownLatch(1);
+            broker.subscribeInternal(
+                    activeInternal, TestEvent.class, dev.turboism.sdk.event.EventPriority.NORMAL, event -> {
+                        activeInternalObserved.add(event.value());
+                        if ("live-after-subscribe".equals(event.value())) {
+                            liveLatch.countDown();
+                        }
+                    });
+
+            // Staged internal owner must also skip retained replay upon activate().
+            final RuntimeEventBroker.Owner stagedInternal = broker.admit("dev.example.internal-staged");
+            final List<String> stagedInternalObserved = new CopyOnWriteArrayList<>();
+            broker.subscribeInternal(
+                    stagedInternal.key(),
+                    TestEvent.class,
+                    dev.turboism.sdk.event.EventPriority.NORMAL,
+                    event -> stagedInternalObserved.add(event.value()));
+            stagedInternal.activate();
+
+            // Legacy lifecycle adapter must still receive retained replay upon activate().
+            final RuntimeEventBroker.Owner adapterOwner = broker.admit("dev.example.legacy-adapter");
+            final List<String> adapterObserved = new CopyOnWriteArrayList<>();
+            final CountDownLatch adapterReplayLatch = new CountDownLatch(1);
+            broker.subscribeAdapter(adapterOwner.key(), TestEvent.class, 0, 0, event -> {
+                adapterObserved.add(event.value());
+                adapterReplayLatch.countDown();
+            });
+            adapterOwner.activate();
+
+            assertTrue(adapterReplayLatch.await(1, TimeUnit.SECONDS));
+            broker.awaitPendingDeliveries(Duration.ofSeconds(1));
+            assertTrue(activeInternalObserved.isEmpty(), "active subscribeInternal must not receive retained replay");
+            assertTrue(stagedInternalObserved.isEmpty(), "staged subscribeInternal must not receive retained replay");
+            assertEquals(List.of("retained-before-subscribe"), adapterObserved);
+
+            // Subsequent live events are still delivered to internal subscriptions.
+            broker.publishRuntime(new TestEvent("live-after-subscribe"));
+            assertTrue(liveLatch.await(1, TimeUnit.SECONDS));
+            broker.awaitPendingDeliveries(Duration.ofSeconds(1));
+            assertEquals(List.of("live-after-subscribe"), activeInternalObserved);
+            assertEquals(List.of("live-after-subscribe"), stagedInternalObserved);
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     void retainedRuntimeEventReplaysOnceAfterStagedSubscriberActivates() throws Exception {
         final RuntimeScheduler scheduler = scheduler();
         final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);

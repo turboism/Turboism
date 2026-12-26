@@ -112,6 +112,240 @@ class PhysicsEditorCoordinatorTest {
     }
 
     @Test
+    void eventBusReplaysConcurrentTablesEvictsDisposedTableAndAllowsGcOfClosedPanel() throws Exception {
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        final PhysicsEditorCoordinator coordinator = new PhysicsEditorCoordinator();
+        try {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            coordinator.attachEventBroker(broker);
+
+            final AtomicReference<Panel> panel1Holder =
+                    new AtomicReference<>(onEdt(() -> new Panel(new Outer(true, false))));
+            final AtomicReference<Panel> panel2Holder =
+                    new AtomicReference<>(onEdt(() -> new Panel(new Outer(false, true))));
+            final java.lang.ref.WeakReference<Panel> panel1Ref = new java.lang.ref.WeakReference<>(panel1Holder.get());
+            final java.lang.ref.WeakReference<Panel> panel2Ref = new java.lang.ref.WeakReference<>(panel2Holder.get());
+
+            onEdt(() -> {
+                coordinator.onPanelConstructed(panel1Holder.get(), PROFILE);
+                coordinator.onPanelConstructed(panel2Holder.get(), PROFILE);
+            });
+            flushEdt();
+
+            // Late subscriber receives OPENED for both concurrent tables in publication order.
+            final dev.turboism.core.event.RuntimeEventBroker.Owner activeOwner =
+                    broker.admit("dev.example.physics-table-active");
+            final List<HostTableEvent> activeEvents = new java.util.concurrent.CopyOnWriteArrayList<>();
+            final java.util.concurrent.CountDownLatch openedBoth = new java.util.concurrent.CountDownLatch(2);
+            final java.util.concurrent.CountDownLatch closedFirst = new java.util.concurrent.CountDownLatch(1);
+            broker.subscribe(activeOwner.key(), HostTableEvent.class, event -> {
+                activeEvents.add(event);
+                if (event.kind() == HostTableEvent.Kind.OPENED) {
+                    openedBoth.countDown();
+                } else if (event.kind() == HostTableEvent.Kind.CLOSED) {
+                    closedFirst.countDown();
+                }
+            });
+            activeOwner.activate();
+            assertTrue(openedBoth.await(2, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(2, activeEvents.size());
+            final AtomicReference<HostTableSurface> surface1Holder =
+                    new AtomicReference<>(activeEvents.get(0).surface());
+            final AtomicReference<HostTableSurface> surface2Holder =
+                    new AtomicReference<>(activeEvents.get(1).surface());
+            assertEquals(
+                    HostTableSurfaceService.PHYSICS_GROUPS_TABLE_ID,
+                    surface1Holder.get().tableId());
+            assertEquals(
+                    HostTableSurfaceService.PHYSICS_GROUPS_TABLE_ID,
+                    surface2Holder.get().tableId());
+            assertNotEquals(surface1Holder.get(), surface2Holder.get());
+
+            // Mount and dispose panel1 to trigger CLOSED for table 1.
+            final AtomicReference<JFrame> frame1Holder = new AtomicReference<>(onEdt(() -> {
+                final JFrame frame = new JFrame("physics-table-1");
+                frame.getContentPane().add(new JScrollPane(panel1Holder.get().table));
+                frame.pack();
+                return frame;
+            }));
+            flushEdt();
+            onEdt(() -> {
+                final JFrame frame = frame1Holder.getAndSet(null);
+                frame.getContentPane().removeAll();
+                frame.dispose();
+            });
+            flushEdt();
+
+            assertTrue(closedFirst.await(2, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(3, activeEvents.size());
+            assertEquals(HostTableEvent.Kind.CLOSED, activeEvents.get(2).kind());
+            assertEquals(surface1Holder.get(), activeEvents.get(2).surface());
+
+            // A new late subscriber receives only table 2 OPENED and zero CLOSED events.
+            final dev.turboism.core.event.RuntimeEventBroker.Owner lateAfterOneClosed =
+                    broker.admit("dev.example.physics-table-partial");
+            final List<HostTableEvent> partialReplay = new java.util.concurrent.CopyOnWriteArrayList<>();
+            final java.util.concurrent.CountDownLatch partialLatch = new java.util.concurrent.CountDownLatch(1);
+            broker.subscribe(lateAfterOneClosed.key(), HostTableEvent.class, event -> {
+                partialReplay.add(event);
+                partialLatch.countDown();
+            });
+            lateAfterOneClosed.activate();
+            assertTrue(partialLatch.await(2, java.util.concurrent.TimeUnit.SECONDS));
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(1));
+            assertEquals(1, partialReplay.size());
+            assertEquals(HostTableEvent.Kind.OPENED, partialReplay.get(0).kind());
+            assertEquals(surface2Holder.get(), partialReplay.get(0).surface());
+
+            // Clear strong references and close coordinator so panel2 is also evicted.
+            activeEvents.clear();
+            partialReplay.clear();
+            surface1Holder.set(null);
+            surface2Holder.set(null);
+            activeOwner.beginClosing();
+            lateAfterOneClosed.beginClosing();
+            coordinator.close();
+            flushEdt();
+
+            // Late subscriber after coordinator close receives zero replayed events.
+            final dev.turboism.core.event.RuntimeEventBroker.Owner lateAfterShutdown =
+                    broker.admit("dev.example.physics-table-shutdown");
+            final List<HostTableEvent> shutdownReplay = new java.util.concurrent.CopyOnWriteArrayList<>();
+            broker.subscribe(lateAfterShutdown.key(), HostTableEvent.class, shutdownReplay::add);
+            lateAfterShutdown.activate();
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(1));
+            assertTrue(shutdownReplay.isEmpty(), "coordinator.close() must evict all retained table events");
+
+            // Drop local references and confirm closed UI panels can be garbage collected.
+            panel1Holder.set(null);
+            panel2Holder.set(null);
+            assertTrue(
+                    awaitGarbageCollection(panel1Ref) && awaitGarbageCollection(panel2Ref),
+                    "closed physics table panels must not be pinned in retained event storage");
+        } finally {
+            coordinator.close();
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void eventBusReplaysConcurrentParameterPanelsEvictsClosedPanelAndEvictsAllOnShutdown() throws Exception {
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        final PhysicsEditorCoordinator coordinator = new PhysicsEditorCoordinator();
+        try {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            coordinator.attachEventBroker(broker);
+
+            final AtomicReference<SimulatorPanelFixture> fixture1Holder =
+                    new AtomicReference<>(SimulatorPanelFixture.create());
+            final AtomicReference<SimulatorPanelFixture> fixture2Holder =
+                    new AtomicReference<>(SimulatorPanelFixture.create());
+            final java.lang.ref.WeakReference<Object> panel1Ref =
+                    new java.lang.ref.WeakReference<>(fixture1Holder.get().parameterPanel);
+            final java.lang.ref.WeakReference<Object> panel2Ref =
+                    new java.lang.ref.WeakReference<>(fixture2Holder.get().parameterPanel);
+
+            onEdt(() -> {
+                coordinator.onParameterPanelConstructed(fixture1Holder.get().parameterPanel);
+                coordinator.onParameterPanelConstructed(fixture2Holder.get().parameterPanel);
+            });
+            flushEdt();
+
+            // Late subscriber receives OPENED for both parameter panels in publication order.
+            final dev.turboism.core.event.RuntimeEventBroker.Owner activeOwner =
+                    broker.admit("dev.example.physics-panel-active");
+            final List<HostPanelSurfaceEvent> activeEvents = new java.util.concurrent.CopyOnWriteArrayList<>();
+            final java.util.concurrent.CountDownLatch openedBoth = new java.util.concurrent.CountDownLatch(2);
+            final java.util.concurrent.CountDownLatch closedFirst = new java.util.concurrent.CountDownLatch(1);
+            broker.subscribe(activeOwner.key(), HostPanelSurfaceEvent.class, event -> {
+                activeEvents.add(event);
+                if (event.kind() == HostPanelSurfaceEvent.Kind.OPENED) {
+                    openedBoth.countDown();
+                } else if (event.kind() == HostPanelSurfaceEvent.Kind.CLOSED) {
+                    closedFirst.countDown();
+                }
+            });
+            activeOwner.activate();
+            assertTrue(openedBoth.await(2, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(2, activeEvents.size());
+            final AtomicReference<NativePhysicsParameterPanelSurface> surface1Holder = new AtomicReference<>(
+                    (NativePhysicsParameterPanelSurface) activeEvents.get(0).surface());
+            final AtomicReference<NativePhysicsParameterPanelSurface> surface2Holder = new AtomicReference<>(
+                    (NativePhysicsParameterPanelSurface) activeEvents.get(1).surface());
+            assertNotEquals(surface1Holder.get(), surface2Holder.get());
+
+            // Close surface1: active subscriber sees live CLOSED; new late subscriber sees only surface2 OPENED.
+            onEdt(() -> surface1Holder.get().close());
+            flushEdt();
+            assertTrue(closedFirst.await(2, java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(3, activeEvents.size());
+            assertEquals(HostPanelSurfaceEvent.Kind.CLOSED, activeEvents.get(2).kind());
+            assertEquals(surface1Holder.get(), activeEvents.get(2).surface());
+
+            final dev.turboism.core.event.RuntimeEventBroker.Owner latePartial =
+                    broker.admit("dev.example.physics-panel-partial");
+            final List<HostPanelSurfaceEvent> partialReplay = new java.util.concurrent.CopyOnWriteArrayList<>();
+            final java.util.concurrent.CountDownLatch partialLatch = new java.util.concurrent.CountDownLatch(1);
+            broker.subscribe(latePartial.key(), HostPanelSurfaceEvent.class, event -> {
+                partialReplay.add(event);
+                partialLatch.countDown();
+            });
+            latePartial.activate();
+            assertTrue(partialLatch.await(2, java.util.concurrent.TimeUnit.SECONDS));
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(1));
+            assertEquals(1, partialReplay.size());
+            assertEquals(HostPanelSurfaceEvent.Kind.OPENED, partialReplay.get(0).kind());
+            assertEquals(surface2Holder.get(), partialReplay.get(0).surface());
+
+            // Shut down coordinator: late subscriber receives zero events and closed panels are GC-eligible.
+            activeEvents.clear();
+            partialReplay.clear();
+            surface1Holder.set(null);
+            surface2Holder.set(null);
+            activeOwner.beginClosing();
+            latePartial.beginClosing();
+            coordinator.close();
+            flushEdt();
+
+            final dev.turboism.core.event.RuntimeEventBroker.Owner lateShutdown =
+                    broker.admit("dev.example.physics-panel-shutdown");
+            final List<HostPanelSurfaceEvent> shutdownReplay = new java.util.concurrent.CopyOnWriteArrayList<>();
+            broker.subscribe(lateShutdown.key(), HostPanelSurfaceEvent.class, shutdownReplay::add);
+            lateShutdown.activate();
+            broker.awaitPendingDeliveries(java.time.Duration.ofSeconds(1));
+            assertTrue(shutdownReplay.isEmpty(), "coordinator.close() must evict all retained panel events");
+
+            fixture1Holder.set(null);
+            fixture2Holder.set(null);
+            assertTrue(
+                    awaitGarbageCollection(panel1Ref) && awaitGarbageCollection(panel2Ref),
+                    "closed physics parameter panels must not be pinned in retained event storage");
+        } finally {
+            coordinator.close();
+            scheduler.shutdown();
+        }
+    }
+
+    private static boolean awaitGarbageCollection(final java.lang.ref.WeakReference<?> reference) {
+        for (int attempt = 0; attempt < 20; attempt++) {
+            if (reference.get() == null) {
+                return true;
+            }
+            System.gc();
+            try {
+                // ast-grep-ignore: no-sleep-polling-loop (bounded GC reclamation check in unit test)
+                Thread.sleep(25L);
+            } catch (InterruptedException interrupted) {
+                Thread.currentThread().interrupt();
+                return reference.get() == null;
+            }
+        }
+        return reference.get() == null;
+    }
+
+    @Test
     void pluginScopedServiceForwardsDelegateAvailability() {
         final PhysicsEditorService unavailable =
                 scoped(PhysicsEditorService.unavailable(), new DisposableScope(), () -> true);
