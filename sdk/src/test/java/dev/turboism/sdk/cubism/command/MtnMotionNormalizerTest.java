@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class MtnMotionNormalizerTest {
@@ -82,5 +84,54 @@ class MtnMotionNormalizerTest {
         assertThrows(IllegalArgumentException.class, () -> MtnMotionNormalizer.normalize("PARAM_X=0,abc,1", 0.0d));
         assertFalse(
                 MtnMotionNormalizer.normalize("PARAM_X=1.0", 0.0d).motion3Json().isBlank());
+    }
+
+    @Test
+    void parsesEveryLineBreakStyleWithStableLineNumbers() {
+        String expected = MtnMotionNormalizer.normalize(
+                        "$fps=30\nPARAM_ANGLE_X=0,10,20\nVISIBLE:PARTS_01=1,1,1\n", 0.0d)
+                .motion3Json();
+        for (String separator : List.of("\r\n", "\r", "\n", "\u000B", "\f", "\u0085", "\u2028", "\u2029")) {
+            assertTrue(
+                    ("a" + separator + "b").split("\\R").length == 2,
+                    "separator must be one \\R line break: " + separator);
+            String separated =
+                    "$fps=30" + separator + "PARAM_ANGLE_X=0,10,20" + separator + "VISIBLE:PARTS_01=1,1,1" + separator;
+            assertEquals(
+                    expected, MtnMotionNormalizer.normalize(separated, 0.0d).motion3Json(), separator);
+            IllegalArgumentException failure = assertThrows(
+                    IllegalArgumentException.class,
+                    () -> MtnMotionNormalizer.normalize(
+                            "$fps=30" + separator + "PARAM_ANGLE_X=0,1" + separator + "BAD_LINE", 0.0d),
+                    separator);
+            assertEquals("Malformed MTN line 3: missing '='", failure.getMessage(), separator);
+        }
+    }
+
+    @Test
+    void boundsThePayloadByUtf8BytesRatherThanCharacterCount() {
+        String header = "$fps=30\nPARAM_ANGLE_X=0,1\n#";
+
+        // ASCII padding exactly at the ceiling is accepted; one byte more is rejected.
+        String atCeiling = header + "a".repeat(MtnMotionNormalizer.MAX_MTN_BYTES - header.length());
+        assertEquals(MtnMotionNormalizer.MAX_MTN_BYTES, atCeiling.getBytes(StandardCharsets.UTF_8).length);
+        assertEquals(1, MtnMotionNormalizer.normalize(atCeiling, 0.0d).curveCount());
+        IllegalArgumentException overCeiling = assertThrows(
+                IllegalArgumentException.class, () -> MtnMotionNormalizer.normalize(atCeiling + "a", 0.0d));
+        assertTrue(overCeiling.getMessage().contains("exceeds maximum size"));
+
+        // Multi-byte padding stays below the ceiling in characters while its UTF-8 length reaches it.
+        int euroCount = (MtnMotionNormalizer.MAX_MTN_BYTES - header.length()) / 3;
+        String euros = header + "\u20AC".repeat(euroCount);
+        assertTrue(euros.length() < MtnMotionNormalizer.MAX_MTN_BYTES);
+        assertTrue(euros.getBytes(StandardCharsets.UTF_8).length <= MtnMotionNormalizer.MAX_MTN_BYTES);
+        assertEquals(1, MtnMotionNormalizer.normalize(euros, 0.0d).curveCount());
+        assertThrows(IllegalArgumentException.class, () -> MtnMotionNormalizer.normalize(euros + "\u20AC", 0.0d));
+
+        // An unpaired surrogate encodes as the UTF-8 encoder's one-byte '?' replacement, so a
+        // character-count ceiling would reject a payload whose encoded length still fits.
+        String surrogates = header + "\uD800".repeat(MtnMotionNormalizer.MAX_MTN_BYTES - header.length());
+        assertEquals(MtnMotionNormalizer.MAX_MTN_BYTES, surrogates.getBytes(StandardCharsets.UTF_8).length);
+        assertEquals(1, MtnMotionNormalizer.normalize(surrogates, 0.0d).curveCount());
     }
 }

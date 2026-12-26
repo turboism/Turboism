@@ -274,6 +274,12 @@ public final class VerifiedEditorCommandAdapter implements EditorCommandAdapter 
                 // and brackets only host pre-checks, native mutation, and palette refreshes on the EDT.
                 return operations.execute(command);
             }
+            if (command.command() == EditorFileCommand.IMPORT_MOTION) {
+                // IMPORT_MOTION reads, normalizes, and preflights up to MAX_MOTION_IMPORT_BYTES of
+                // motion data on the calling worker thread; the operation itself brackets only the
+                // scene pre-check and the native import on the EDT.
+                return operations.execute(command);
+            }
             if (command.command() == EditorFileCommand.EXPORT_VIDEO) {
                 final VerifiedEditorFileCommandOperations.VideoRenderStaging staging =
                         onEdt(() -> operations.renderVideoFramesOnEdt(command));
