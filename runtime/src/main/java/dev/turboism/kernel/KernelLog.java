@@ -94,6 +94,10 @@ public final class KernelLog implements AutoCloseable, SubscribableRuntimeLogRea
     // Snapshot state: immediately visible on calling threads
     private final Object snapshotLock = new Object();
     private final ArrayDeque<String> recentLines = new ArrayDeque<>(RECENT_LINE_LIMIT);
+    // Intentionally exempt from RuntimeEventBroker: KernelLog initializes before the
+    // event broker exists and acts as the RuntimeDiagnostics sink for broker failures,
+    // so routing log update notifications through RuntimeEventBroker or RuntimeDiagnostics
+    // would create a startup cycle and infinite recursion.
     private final CopyOnWriteArrayList<Runnable> updateListeners = new CopyOnWriteArrayList<>();
     private long recentLinesBytes = 0L;
     private volatile Path currentActiveFile;
@@ -429,6 +433,9 @@ public final class KernelLog implements AutoCloseable, SubscribableRuntimeLogRea
             try {
                 listener.run();
             } catch (Throwable failure) {
+                // Intentionally silent after fatal-error rethrow: KernelLog is the sink for
+                // RuntimeDiagnostics and RuntimeEventBroker diagnostics, so logging or
+                // publishing a listener failure here would recurse back into remember(...).
                 FatalErrors.rethrowIfFatal(failure);
             }
         }

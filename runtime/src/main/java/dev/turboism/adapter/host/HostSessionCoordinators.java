@@ -13,6 +13,7 @@ import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.sdk.cubism.ProjectContentKind;
 import dev.turboism.sdk.cubism.ProjectFileOperationResult;
 import dev.turboism.sdk.cubism.ProjectFileOperationType;
+import dev.turboism.sdk.cubism.event.EditorStartupEvent;
 import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.plugin.Registration;
@@ -132,10 +133,10 @@ final class HostSessionCoordinators {
             new dev.turboism.adapter.cubism.service.log.CubismLogServiceHost();
     private final dev.turboism.ui.workspace.WorkspaceCoordinator workspaceCoordinator =
             new dev.turboism.ui.workspace.WorkspaceCoordinator();
-    private final Registration editorStartupIngressRetry;
-    private final Registration editorUiReadyIngressRetry;
     private final Object eventBrokerLock = new Object();
     private final List<Registration> staticCacheSubscriptions = new java.util.ArrayList<>();
+    private Registration editorStartupIngressRetry;
+    private Registration editorUiReadyIngressRetry;
     private Registration parameterRowSelectionBrokerBinding;
     private RuntimeEventBroker attachedEventBroker;
 
@@ -162,13 +163,6 @@ final class HostSessionCoordinators {
                         textureAtlasSelection,
                         runtimeTextureAtlasLayouts(),
                         textureAtlasLayouts.lifecycleEvents());
-        this.editorStartupIngressRetry =
-                editorLifecycleEvents.registerStartupListener(ignored -> nativeEditIngress.retryBinding());
-        this.editorUiReadyIngressRetry = editorUiLifecycle.subscribe(snapshot -> {
-            if (snapshot.state() == EditorUiHostSnapshot.State.READY) {
-                nativeEditIngress.retryBinding();
-            }
-        });
         editorObjectLifecycle.semantic().addLegacyHookChangeListener(nativeEditIngress::refreshDemand);
         editorObjectLifecycle.drawable().addLegacyHookChangeListener(nativeEditIngress::refreshDemand);
         editorObjectLifecycle.deformer().addLegacyHookChangeListener(nativeEditIngress::refreshDemand);
@@ -192,12 +186,36 @@ final class HostSessionCoordinators {
             projectFileLifecycle.attachEventBroker(target);
             textureAtlasLayouts.attachEventBroker(target);
             editorLifecycleEvents.attachEventBroker(target);
+            editorUiLifecycle.attachEventBroker(target);
+            editorUiActionRouter.attachEventBroker(target);
+            hostViewPanels.attachEventBroker(target);
+            textureAtlasEditorUi.attachEventBroker(target);
             nativeEditIngress.attachEventBroker(target);
             paletteAppearanceCoordinator.attachEventBroker(target);
             partsTreeCustomObjects.attachEventBroker(target);
             mirrorRelations.attachEventBroker(target);
             physicsEditorCoordinator.attachEventBroker(target);
             dynamicModelAccess.attachEventBroker(target);
+
+            if (editorStartupIngressRetry != null) {
+                previousRegistrations.add(editorStartupIngressRetry);
+            }
+            if (editorUiReadyIngressRetry != null) {
+                previousRegistrations.add(editorUiReadyIngressRetry);
+            }
+            final PluginEventOwnerKey ingressOwner = target.pluginOwner("turboism.runtime.native-edit-ingress-retry");
+            editorStartupIngressRetry = target.subscribeInternal(
+                    ingressOwner,
+                    EditorStartupEvent.Before.class,
+                    EventPriority.NORMAL,
+                    ignored -> nativeEditIngress.retryBinding());
+            editorUiReadyIngressRetry = target.subscribeInternal(
+                    ingressOwner, RuntimeEditorUiHostLifecycle.SnapshotEvent.class, EventPriority.NORMAL, event -> {
+                        if (event.source() == editorUiLifecycle
+                                && event.snapshot().state() == EditorUiHostSnapshot.State.READY) {
+                            nativeEditIngress.retryBinding();
+                        }
+                    });
 
             previousRegistrations.addAll(staticCacheSubscriptions);
             staticCacheSubscriptions.clear();
@@ -562,8 +580,6 @@ final class HostSessionCoordinators {
         }
         outcome = outcome.combine(Outcome.attempt(workspaceCoordinator::close));
         outcome = outcome.combine(Outcome.attempt(physicsEditorCoordinator::close));
-        outcome = outcome.combine(Outcome.attempt(editorStartupIngressRetry::close));
-        outcome = outcome.combine(Outcome.attempt(editorUiReadyIngressRetry::close));
         outcome = outcome.combine(Outcome.attempt(editorLifecycleEvents::close));
         outcome = outcome.combine(Outcome.attempt(projectFileLifecycle::close));
         outcome = outcome.combine(Outcome.attempt(editorObjectLifecycle::close));
@@ -634,6 +650,14 @@ final class HostSessionCoordinators {
         synchronized (eventBrokerLock) {
             toClose.addAll(staticCacheSubscriptions);
             staticCacheSubscriptions.clear();
+            if (editorStartupIngressRetry != null) {
+                toClose.add(editorStartupIngressRetry);
+                editorStartupIngressRetry = null;
+            }
+            if (editorUiReadyIngressRetry != null) {
+                toClose.add(editorUiReadyIngressRetry);
+                editorUiReadyIngressRetry = null;
+            }
             if (parameterRowSelectionBrokerBinding != null) {
                 toClose.add(parameterRowSelectionBrokerBinding);
                 parameterRowSelectionBrokerBinding = null;

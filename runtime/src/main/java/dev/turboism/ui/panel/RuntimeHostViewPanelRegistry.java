@@ -1,6 +1,9 @@
 package dev.turboism.ui.panel;
 
-import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.core.event.PluginEventOwnerKey;
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.HostViewAnchors;
 import dev.turboism.sdk.ui.HostViewPanel;
@@ -20,7 +23,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 import javax.swing.BoxLayout;
 import javax.swing.JComponent;
@@ -49,8 +51,41 @@ public final class RuntimeHostViewPanelRegistry implements HostViewPanel, AutoCl
     private static final Comparator<Handle> ORDER =
             Comparator.comparingInt(Handle::order).thenComparingLong(Handle::sequence);
 
+    private static final String INTERNAL_OWNER_ID = "turboism.runtime.host-view-panel-registry";
+
+    private record HostViewBoundEvent(RuntimeHostViewPanelRegistry source, String anchor, Object view)
+            implements EventBus.TurboismEvent {}
+
+    private record BindListenerBinding(long id, Consumer<Object> listener, Registration registration) {}
+
     private final Map<String, AnchorSurface> anchors = new HashMap<>();
+    private RuntimeEventBroker eventBroker = RuntimeEventBroker.synchronousOnly();
+    private PluginEventOwnerKey internalOwner = eventBroker.pluginOwner(INTERNAL_OWNER_ID);
     private volatile boolean closed;
+
+    /**
+     * Attaches the session event broker used to dispatch host view bind notifications.
+     * Existing bind subscriptions across all anchors are migrated cleanly onto {@code broker}.
+     *
+     * @param broker session event broker
+     */
+    public void attachEventBroker(final RuntimeEventBroker broker) {
+        final RuntimeEventBroker target = Objects.requireNonNull(broker, "broker");
+        final List<AnchorSurface> existingSurfaces;
+        final PluginEventOwnerKey owner;
+        synchronized (this) {
+            if (closed || eventBroker == target) {
+                return;
+            }
+            owner = target.pluginOwner(INTERNAL_OWNER_ID);
+            eventBroker = target;
+            internalOwner = owner;
+            existingSurfaces = List.copyOf(anchors.values());
+        }
+        for (AnchorSurface surface : existingSurfaces) {
+            surface.migrateEventBroker(target, owner);
+        }
+    }
 
     @Override
     public boolean isAvailable() {
@@ -168,9 +203,10 @@ public final class RuntimeHostViewPanelRegistry implements HostViewPanel, AutoCl
 
         private final String anchor;
         private final List<Handle> handles = new ArrayList<>();
-        private final CopyOnWriteArrayList<Consumer<Object>> bindListeners = new CopyOnWriteArrayList<>();
+        private final List<BindListenerBinding> bindListenerBindings = new ArrayList<>();
         private WeakReference<Object> view = new WeakReference<>(null);
         private long sequence;
+        private long nextBindListenerId;
         private boolean closed;
 
         private AnchorSurface(final String anchor) {
@@ -210,26 +246,79 @@ public final class RuntimeHostViewPanelRegistry implements HostViewPanel, AutoCl
         }
 
         private Registration registerBindListener(final Consumer<Object> listener) {
+            final long id;
+            final RuntimeEventBroker broker;
+            final PluginEventOwnerKey owner;
+            synchronized (RuntimeHostViewPanelRegistry.this) {
+                broker = eventBroker;
+                owner = internalOwner;
+            }
             synchronized (this) {
                 if (closed) {
                     throw new IllegalStateException("host view panel anchor is closed: " + anchor);
                 }
+                id = ++nextBindListenerId;
+                bindListenerBindings.add(bindListener(broker, owner, id, listener));
             }
-            bindListeners.add(listener);
-            return () -> bindListeners.remove(listener);
+            return () -> removeBindListener(id);
+        }
+
+        private void migrateEventBroker(final RuntimeEventBroker broker, final PluginEventOwnerKey owner) {
+            final List<Registration> previousRegistrations = new ArrayList<>();
+            synchronized (this) {
+                if (closed) {
+                    return;
+                }
+                final List<BindListenerBinding> existing = List.copyOf(bindListenerBindings);
+                bindListenerBindings.clear();
+                for (BindListenerBinding binding : existing) {
+                    previousRegistrations.add(binding.registration());
+                    bindListenerBindings.add(bindListener(broker, owner, binding.id(), binding.listener()));
+                }
+            }
+            for (Registration previous : previousRegistrations) {
+                previous.close();
+            }
+        }
+
+        private BindListenerBinding bindListener(
+                final RuntimeEventBroker broker,
+                final PluginEventOwnerKey owner,
+                final long id,
+                final Consumer<Object> listener) {
+            final Registration registration =
+                    broker.subscribeInternal(owner, HostViewBoundEvent.class, EventPriority.NORMAL, event -> {
+                        if (event.source() == RuntimeHostViewPanelRegistry.this && anchor.equals(event.anchor())) {
+                            listener.accept(event.view());
+                        }
+                    });
+            return new BindListenerBinding(id, listener, registration);
+        }
+
+        private void removeBindListener(final long id) {
+            Registration toClose = null;
+            synchronized (this) {
+                for (int i = 0; i < bindListenerBindings.size(); i++) {
+                    if (bindListenerBindings.get(i).id() == id) {
+                        toClose = bindListenerBindings.remove(i).registration();
+                        break;
+                    }
+                }
+            }
+            if (toClose != null) {
+                toClose.close();
+            }
         }
 
         private void notifyBindListeners(final Object boundView) {
             if (boundView == null || isClosed()) {
                 return;
             }
-            for (final Consumer<Object> listener : bindListeners) {
-                try {
-                    listener.accept(boundView);
-                } catch (Throwable failure) {
-                    FatalErrors.rethrowIfFatal(failure);
-                }
+            final RuntimeEventBroker broker;
+            synchronized (RuntimeHostViewPanelRegistry.this) {
+                broker = eventBroker;
             }
+            broker.publishRuntimeSync(new HostViewBoundEvent(RuntimeHostViewPanelRegistry.this, anchor, boundView));
         }
 
         private void deactivate() {
@@ -246,17 +335,22 @@ public final class RuntimeHostViewPanelRegistry implements HostViewPanel, AutoCl
 
         private void close() {
             final List<Handle> registered;
+            final List<Registration> listenerRegistrations = new ArrayList<>();
             final Object current;
             synchronized (this) {
                 if (closed) return;
                 closed = true;
                 registered = List.copyOf(handles);
                 handles.clear();
+                for (BindListenerBinding binding : bindListenerBindings) {
+                    listenerRegistrations.add(binding.registration());
+                }
+                bindListenerBindings.clear();
                 current = view.get();
                 view = new WeakReference<>(null);
             }
             registered.forEach(Handle::close);
-            bindListeners.clear();
+            listenerRegistrations.forEach(Registration::close);
             if (current != null) {
                 onEdtEventually("host view panel detach", () -> detach(current));
             }

@@ -1,10 +1,16 @@
 package dev.turboism.ui.action;
 
 import dev.turboism.core.action.RuntimeActionRegistry;
+import dev.turboism.core.event.PluginEventOwnerKey;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.internal.Requirements;
 import dev.turboism.sdk.action.ActionRegistry;
 import dev.turboism.sdk.action.UiActionEvent;
+import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.plugin.Registration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -12,11 +18,48 @@ import java.util.concurrent.ConcurrentHashMap;
 /** Shared action-router catalog keyed by the contribution owner's plugin ID. */
 public final class RuntimeEditorUiActionRouter implements EditorUiActionRouter, AutoCloseable {
 
+    private static final String INTERNAL_OWNER_ID = "turboism.runtime.editor-ui-action-router";
+
+    private record CatalogChangedEvent(RuntimeEditorUiActionRouter source) implements EventBus.TurboismEvent {}
+
+    private record ListenerBinding(long id, Runnable listener, Registration registration) {}
+
     private final ConcurrentHashMap<String, java.util.concurrent.CopyOnWriteArrayList<ActionRegistry>> registries =
             new ConcurrentHashMap<>();
-    private final java.util.concurrent.CopyOnWriteArrayList<Runnable> changeListeners =
-            new java.util.concurrent.CopyOnWriteArrayList<>();
+    private final Object listenerLock = new Object();
+    private final List<ListenerBinding> listenerBindings = new ArrayList<>();
+    private RuntimeEventBroker eventBroker = RuntimeEventBroker.synchronousOnly();
+    private PluginEventOwnerKey internalOwner = eventBroker.pluginOwner(INTERNAL_OWNER_ID);
+    private long nextListenerId;
     private volatile boolean closed;
+
+    /**
+     * Attaches the session event broker used to dispatch action catalog change notifications.
+     * Existing subscriptions are migrated cleanly onto {@code broker}.
+     *
+     * @param broker session event broker
+     */
+    public void attachEventBroker(final RuntimeEventBroker broker) {
+        final RuntimeEventBroker target = Objects.requireNonNull(broker, "broker");
+        final List<Registration> previousRegistrations = new ArrayList<>();
+        synchronized (listenerLock) {
+            if (closed || eventBroker == target) {
+                return;
+            }
+            final PluginEventOwnerKey owner = target.pluginOwner(INTERNAL_OWNER_ID);
+            eventBroker = target;
+            internalOwner = owner;
+            final List<ListenerBinding> existing = List.copyOf(listenerBindings);
+            listenerBindings.clear();
+            for (ListenerBinding binding : existing) {
+                previousRegistrations.add(binding.registration());
+                listenerBindings.add(bindListenerLocked(binding.id(), binding.listener()));
+            }
+        }
+        for (Registration previous : previousRegistrations) {
+            previous.close();
+        }
+    }
 
     /**
      * Adds an action registry under the contributing plugin's ID. Several registries may be held
@@ -56,13 +99,48 @@ public final class RuntimeEditorUiActionRouter implements EditorUiActionRouter, 
      * @return a registration that removes the listener
      */
     public Registration listen(final Runnable listener) {
-        changeListeners.add(Objects.requireNonNull(listener, "listener"));
-        return () -> changeListeners.remove(listener);
+        final Runnable target = Objects.requireNonNull(listener, "listener");
+        final long id;
+        synchronized (listenerLock) {
+            if (closed) {
+                return () -> {};
+            }
+            id = ++nextListenerId;
+            listenerBindings.add(bindListenerLocked(id, target));
+        }
+        return () -> removeListener(id);
     }
 
     private void notifyChanged() {
-        for (Runnable listener : changeListeners) {
-            listener.run();
+        final RuntimeEventBroker broker;
+        synchronized (listenerLock) {
+            broker = eventBroker;
+        }
+        broker.publishRuntimeSync(new CatalogChangedEvent(this));
+    }
+
+    private ListenerBinding bindListenerLocked(final long id, final Runnable listener) {
+        final Registration registration =
+                eventBroker.subscribeInternal(internalOwner, CatalogChangedEvent.class, EventPriority.NORMAL, event -> {
+                    if (event.source() == this) {
+                        listener.run();
+                    }
+                });
+        return new ListenerBinding(id, listener, registration);
+    }
+
+    private void removeListener(final long id) {
+        Registration toClose = null;
+        synchronized (listenerLock) {
+            for (int i = 0; i < listenerBindings.size(); i++) {
+                if (listenerBindings.get(i).id() == id) {
+                    toClose = listenerBindings.remove(i).registration();
+                    break;
+                }
+            }
+        }
+        if (toClose != null) {
+            toClose.close();
         }
     }
 
@@ -107,7 +185,17 @@ public final class RuntimeEditorUiActionRouter implements EditorUiActionRouter, 
 
     @Override
     public void close() {
-        closed = true;
+        final List<Registration> toClose = new ArrayList<>();
+        synchronized (listenerLock) {
+            closed = true;
+            for (ListenerBinding binding : listenerBindings) {
+                toClose.add(binding.registration());
+            }
+            listenerBindings.clear();
+        }
+        for (Registration registration : toClose) {
+            registration.close();
+        }
         registries.clear();
     }
 }

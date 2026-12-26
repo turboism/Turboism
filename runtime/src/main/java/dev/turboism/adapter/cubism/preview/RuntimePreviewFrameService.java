@@ -150,7 +150,7 @@ public final class RuntimePreviewFrameService implements PreviewFrameService {
                 listener.accept(PreviewFocusEvent.cleared());
             }
         };
-        final Registration registryRegistration = registry.addFocusListener(deliver);
+        final Registration registryRegistration = registry.subscribeFocusEvents(ignored -> deliver.run());
         final Registration combined = () -> {
             if (active.compareAndSet(true, false)) {
                 registryRegistration.close();

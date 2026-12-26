@@ -1,86 +1,141 @@
 package dev.turboism.mcp;
 
+import dev.turboism.core.event.PluginEventOwnerKey;
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.mcp.McpHttpConnection;
 import dev.turboism.sdk.plugin.Registration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 /** Process-owned, non-persistent loopback MCP connection slot. */
 public final class McpConnectionRegistry implements AutoCloseable {
 
-    private final CopyOnWriteArrayList<Consumer<Optional<McpHttpConnection>>> listeners = new CopyOnWriteArrayList<>();
+    private static final String INTERNAL_OWNER_ID = "turboism.runtime.mcp-connection-registry";
+
+    private record ConnectionEvent(McpConnectionRegistry source, Optional<McpHttpConnection> snapshot)
+            implements EventBus.TurboismEvent {}
+
+    private record ListenerBinding(
+            long id, Consumer<Optional<McpHttpConnection>> listener, Registration registration) {}
+
+    private final List<ListenerBinding> listenerBindings = new ArrayList<>();
+    private RuntimeEventBroker eventBroker = RuntimeEventBroker.synchronousOnly();
+    private PluginEventOwnerKey internalOwner = eventBroker.pluginOwner(INTERNAL_OWNER_ID);
+    private long nextListenerId;
     private long generation;
     private boolean closed;
     private Published published;
+
+    /**
+     * Attaches the session event broker used to dispatch MCP endpoint publications and revocations.
+     * Existing subscriptions are migrated cleanly onto {@code broker}.
+     *
+     * @param broker session event broker
+     */
+    public void attachEventBroker(final RuntimeEventBroker broker) {
+        final RuntimeEventBroker target = Objects.requireNonNull(broker, "broker");
+        final List<Registration> previousRegistrations = new ArrayList<>();
+        synchronized (this) {
+            if (closed || eventBroker == target) {
+                return;
+            }
+            final PluginEventOwnerKey owner = target.pluginOwner(INTERNAL_OWNER_ID);
+            eventBroker = target;
+            internalOwner = owner;
+            final List<ListenerBinding> existing = List.copyOf(listenerBindings);
+            listenerBindings.clear();
+            for (ListenerBinding binding : existing) {
+                previousRegistrations.add(binding.registration());
+                listenerBindings.add(bindListenerLocked(binding.id(), binding.listener()));
+            }
+        }
+        for (Registration previous : previousRegistrations) {
+            previous.close();
+        }
+    }
 
     /**
      * Replaces the owner's prior publication and returns a generation-bound revocation handle.
      * A second publisher is rejected so a consumer can never be silently redirected to another
      * plugin's endpoint.
      */
-    public synchronized Registration publish(final String ownerPluginId, final McpHttpConnection connection) {
-        if (closed) {
-            throw new IllegalStateException("MCP connection registry is closed");
+    public Registration publish(final String ownerPluginId, final McpHttpConnection connection) {
+        final long publicationGeneration;
+        final RuntimeEventBroker broker;
+        synchronized (this) {
+            if (closed) {
+                throw new IllegalStateException("MCP connection registry is closed");
+            }
+            final String owner = requireOwner(ownerPluginId);
+            if (published != null && !published.ownerPluginId().equals(owner)) {
+                throw new IllegalStateException("An MCP connection is already published by another plugin");
+            }
+            publicationGeneration = ++generation;
+            published = new Published(owner, connection, publicationGeneration);
+            broker = eventBroker;
         }
-        final String owner = requireOwner(ownerPluginId);
-        if (published != null && !published.ownerPluginId().equals(owner)) {
-            throw new IllegalStateException("An MCP connection is already published by another plugin");
-        }
-        final long publicationGeneration = ++generation;
-        published = new Published(owner, connection, publicationGeneration);
-        notifyListeners(Optional.of(connection));
+        broker.publishRuntimeSync(new ConnectionEvent(this, Optional.of(connection)));
         return new Registration() {
-            private boolean closed;
+            private boolean revoked;
 
             @Override
             public void close() {
+                final RuntimeEventBroker revokeBroker;
                 synchronized (McpConnectionRegistry.this) {
-                    if (closed) return;
-                    closed = true;
+                    if (revoked) return;
+                    revoked = true;
                     if (published != null && published.generation() == publicationGeneration) {
                         published = null;
-                        notifyListeners(Optional.empty());
+                        revokeBroker = eventBroker;
+                    } else {
+                        revokeBroker = null;
                     }
+                }
+                if (revokeBroker != null) {
+                    revokeBroker.publishRuntimeSync(new ConnectionEvent(McpConnectionRegistry.this, Optional.empty()));
                 }
             }
         };
     }
 
     /**
-     * Registers a listener that first receives the current snapshot (possibly empty) inside the
-     * registry monitor, then every subsequent publish and revoke in publication order. Listeners
-     * run synchronously on the caller's thread and must return quickly without calling back into
-     * this registry.
+     * Registers a listener that first receives the current snapshot (possibly empty), then every
+     * subsequent publish and revoke in publication order through the attached
+     * {@link RuntimeEventBroker}. Callbacks always run outside the registry monitor so reentrant
+     * reads such as {@link #current()} never deadlock.
      */
-    public synchronized Registration subscribe(final Consumer<Optional<McpHttpConnection>> listener) {
-        java.util.Objects.requireNonNull(listener, "listener");
-        if (closed) {
-            try {
-                listener.accept(Optional.empty());
-            } catch (RuntimeException ignored) {
-                // Same policy as change notifications.
+    public Registration subscribe(final Consumer<Optional<McpHttpConnection>> listener) {
+        final Consumer<Optional<McpHttpConnection>> target = Objects.requireNonNull(listener, "listener");
+        final long id;
+        final Optional<McpHttpConnection> initial;
+        final boolean wasClosed;
+        synchronized (this) {
+            wasClosed = closed;
+            if (wasClosed) {
+                id = -1L;
+                initial = Optional.empty();
+            } else {
+                id = ++nextListenerId;
+                listenerBindings.add(bindListenerLocked(id, target));
+                initial = published == null ? Optional.empty() : Optional.of(published.connection());
             }
-            return () -> {};
         }
-        listeners.add(listener);
         try {
-            listener.accept(published == null ? Optional.empty() : Optional.of(published.connection()));
-        } catch (RuntimeException ignored) {
+            target.accept(initial);
+        } catch (Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
             // Keep the subscription: the initial replay failure must not hide future changes.
         }
-        return new Registration() {
-            private boolean closed;
-
-            @Override
-            public void close() {
-                synchronized (McpConnectionRegistry.this) {
-                    if (closed) return;
-                    closed = true;
-                    listeners.remove(listener);
-                }
-            }
-        };
+        if (wasClosed) {
+            return () -> {};
+        }
+        return () -> removeListener(id);
     }
 
     /** @return the current immutable connection snapshot */
@@ -90,23 +145,55 @@ public final class McpConnectionRegistry implements AutoCloseable {
 
     /** Clears the current process-local endpoint publication. */
     @Override
-    public synchronized void close() {
-        if (closed) return;
-        closed = true;
-        if (published != null) {
+    public void close() {
+        final RuntimeEventBroker broker;
+        final boolean shouldPublishEmpty;
+        final List<Registration> toClose = new ArrayList<>();
+        synchronized (this) {
+            if (closed) return;
+            closed = true;
+            shouldPublishEmpty = published != null;
             published = null;
-            notifyListeners(Optional.empty());
+            generation++;
+            broker = eventBroker;
+            for (ListenerBinding binding : listenerBindings) {
+                toClose.add(binding.registration());
+            }
+            listenerBindings.clear();
         }
-        generation++;
+        try {
+            if (shouldPublishEmpty) {
+                broker.publishRuntimeSync(new ConnectionEvent(this, Optional.empty()));
+            }
+        } finally {
+            for (Registration registration : toClose) {
+                registration.close();
+            }
+        }
     }
 
-    private void notifyListeners(final Optional<McpHttpConnection> snapshot) {
-        for (final Consumer<Optional<McpHttpConnection>> listener : listeners) {
-            try {
-                listener.accept(snapshot);
-            } catch (RuntimeException ignored) {
-                // A failed consumer must not corrupt the registry or block other consumers.
+    private ListenerBinding bindListenerLocked(final long id, final Consumer<Optional<McpHttpConnection>> listener) {
+        final Registration registration =
+                eventBroker.subscribeInternal(internalOwner, ConnectionEvent.class, EventPriority.NORMAL, event -> {
+                    if (event.source() == this) {
+                        listener.accept(event.snapshot());
+                    }
+                });
+        return new ListenerBinding(id, listener, registration);
+    }
+
+    private void removeListener(final long id) {
+        Registration toClose = null;
+        synchronized (this) {
+            for (int i = 0; i < listenerBindings.size(); i++) {
+                if (listenerBindings.get(i).id() == id) {
+                    toClose = listenerBindings.remove(i).registration();
+                    break;
+                }
             }
+        }
+        if (toClose != null) {
+            toClose.close();
         }
     }
 
@@ -119,7 +206,7 @@ public final class McpConnectionRegistry implements AutoCloseable {
 
     private record Published(String ownerPluginId, McpHttpConnection connection, long generation) {
         private Published {
-            java.util.Objects.requireNonNull(connection, "connection");
+            Objects.requireNonNull(connection, "connection");
         }
     }
 }

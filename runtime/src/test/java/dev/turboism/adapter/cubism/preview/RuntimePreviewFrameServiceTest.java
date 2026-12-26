@@ -395,7 +395,13 @@ class RuntimePreviewFrameServiceTest {
             final RuntimePreviewFrameService legacyService =
                     new RuntimePreviewFrameService(registry, PermissionChecker.allowAll(), new DisposableScope());
             final List<PreviewFocusEvent> legacyEvents = new java.util.concurrent.CopyOnWriteArrayList<>();
-            final Registration legacyReg = legacyService.subscribeFocusChanges(legacyEvents::add);
+            final java.util.concurrent.CountDownLatch focusedLegacyLatch = new java.util.concurrent.CountDownLatch(1);
+            final Registration legacyReg = legacyService.subscribeFocusChanges(event -> {
+                legacyEvents.add(event);
+                if (event.kind() == PreviewFocusEvent.Kind.FOCUSED) {
+                    focusedLegacyLatch.countDown();
+                }
+            });
 
             final JPanel surface = surface();
             focused.set(surface);
@@ -403,6 +409,7 @@ class RuntimePreviewFrameServiceTest {
             flushEdt();
 
             assertTrue(focusedBusLatch.await(1, TimeUnit.SECONDS));
+            assertTrue(focusedLegacyLatch.await(1, TimeUnit.SECONDS));
             assertEquals(
                     1,
                     busEvents.stream()

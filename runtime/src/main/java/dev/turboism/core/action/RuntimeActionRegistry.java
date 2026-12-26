@@ -1,6 +1,7 @@
 package dev.turboism.core.action;
 
 import dev.turboism.core.diagnostics.StartupReport;
+import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.core.runtime.contract.PluginTask;
@@ -9,6 +10,8 @@ import dev.turboism.internal.Requirements;
 import dev.turboism.permissions.PermissionChecker;
 import dev.turboism.sdk.action.ActionInvocationEvent;
 import dev.turboism.sdk.action.ActionRegistry;
+import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.Registration;
 import java.util.Objects;
@@ -28,14 +31,17 @@ import java.util.function.Consumer;
  */
 public final class RuntimeActionRegistry implements ActionRegistry {
 
+    private static final String INTERNAL_OWNER_ID = "turboism.runtime.action-registry";
+
+    private record CatalogChangedEvent(RuntimeActionRegistry source) implements EventBus.TurboismEvent {}
+
     private final RuntimeScheduler scheduler;
     private final Consumer<StartupReport.DiagnosticProblem> diagnosticSink;
     private final String ownerPluginId;
     private final PermissionChecker permissionChecker;
     private final RuntimeEventBroker eventBroker;
+    private final PluginEventOwnerKey internalOwner;
     private final ConcurrentHashMap<String, RegisteredAction> actions = new ConcurrentHashMap<>();
-    private final java.util.concurrent.CopyOnWriteArrayList<Runnable> changeListeners =
-            new java.util.concurrent.CopyOnWriteArrayList<>();
 
     public RuntimeActionRegistry(
             RuntimeScheduler scheduler,
@@ -55,7 +61,8 @@ public final class RuntimeActionRegistry implements ActionRegistry {
         this.diagnosticSink = Objects.requireNonNull(diagnosticSink, "diagnosticSink");
         this.ownerPluginId = Objects.requireNonNull(ownerPluginId, "ownerPluginId");
         this.permissionChecker = Objects.requireNonNull(permissionChecker, "permissionChecker");
-        this.eventBroker = eventBroker;
+        this.eventBroker = eventBroker != null ? eventBroker : RuntimeEventBroker.synchronousOnly();
+        this.internalOwner = this.eventBroker.pluginOwner(INTERNAL_OWNER_ID);
     }
 
     @Override
@@ -85,14 +92,16 @@ public final class RuntimeActionRegistry implements ActionRegistry {
      * @return a registration that removes the listener
      */
     public Registration listen(Runnable listener) {
-        changeListeners.add(Objects.requireNonNull(listener, "listener"));
-        return () -> changeListeners.remove(listener);
+        final Runnable target = Objects.requireNonNull(listener, "listener");
+        return eventBroker.subscribeInternal(internalOwner, CatalogChangedEvent.class, EventPriority.NORMAL, event -> {
+            if (event.source() == this) {
+                target.run();
+            }
+        });
     }
 
     private void notifyChanged() {
-        for (Runnable listener : changeListeners) {
-            listener.run();
-        }
+        eventBroker.publishRuntimeSync(new CatalogChangedEvent(this));
     }
 
     /**

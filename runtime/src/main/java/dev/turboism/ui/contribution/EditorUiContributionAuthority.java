@@ -190,7 +190,9 @@ public final class EditorUiContributionAuthority implements AutoCloseable {
     /**
      * Subscribes to the underlying {@link EditorUiHostLifecycle} so UI capability services can
      * notify plugins when required host UI families (such as {@link EditorUiFamily#PANEL} and
-     * {@link EditorUiFamily#MENU}) become ready.
+     * {@link EditorUiFamily#MENU}) become ready. When backed by
+     * {@link dev.turboism.ui.host.RuntimeEditorUiHostLifecycle}, transitions are dispatched through
+     * the session {@link dev.turboism.core.event.RuntimeEventBroker}.
      *
      * @param listener consumer receiving the current snapshot and subsequent transitions
      * @return a registration whose {@code close()} unsubscribes the listener

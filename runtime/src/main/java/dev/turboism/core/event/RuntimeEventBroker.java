@@ -341,6 +341,7 @@ public final class RuntimeEventBroker {
                 0,
                 true,
                 true,
+                true,
                 wrapProgrammaticListener(key, PROGRAMMATIC_FAILURE_BOUNDARY, listener));
     }
 
@@ -424,6 +425,36 @@ public final class RuntimeEventBroker {
                 0,
                 false,
                 false,
+                false,
+                listener);
+    }
+
+    /**
+     * Registers a runtime-internal subscription without plugin permission filtering and replays
+     * matching retained runtime events in publication order when {@code owner} is active.
+     *
+     * @param <T> event type
+     * @param owner internal owner key
+     * @param type concrete event class
+     * @param priority dispatch priority
+     * @param listener event callback
+     * @return registration handle that detaches this subscription when closed
+     */
+    public <T extends EventBus.TurboismEvent> Registration subscribeInternalRetained(
+            final PluginEventOwnerKey owner,
+            final Class<T> type,
+            final EventPriority priority,
+            final Consumer<T> listener) {
+        return subscribe(
+                owner,
+                type,
+                Objects.requireNonNull(priority, "priority"),
+                EventThreadAffinity.ASYNC,
+                0,
+                0,
+                false,
+                false,
+                true,
                 listener);
     }
 
@@ -445,6 +476,7 @@ public final class RuntimeEventBroker {
                 methodOrdinal,
                 false,
                 false,
+                true,
                 listener);
     }
 
@@ -457,6 +489,7 @@ public final class RuntimeEventBroker {
             final int methodOrdinal,
             final boolean deliverWhileEnabling,
             final boolean permissionFiltered,
+            final boolean replayRetained,
             final Consumer<T> listener) {
         final PluginEventOwnerKey key = Objects.requireNonNull(owner, "owner");
         final EventSubscription<T> subscription;
@@ -475,7 +508,7 @@ public final class RuntimeEventBroker {
                     permissionFiltered,
                     listener);
         }
-        if (generations.require(key).lifecycleSnapshot() == OwnerLifecycle.ACTIVE) {
+        if (replayRetained && generations.require(key).lifecycleSnapshot() == OwnerLifecycle.ACTIVE) {
             replayRetained(subscription);
         }
         notifySubscriptionDemand(type);
@@ -972,6 +1005,7 @@ public final class RuntimeEventBroker {
                 descriptor.threadAffinity(),
                 descriptor.entrypointOrdinal(),
                 descriptor.methodOrdinal(),
+                true,
                 true,
                 true,
                 event -> invokeSafely(owner, invoker, descriptor, event));

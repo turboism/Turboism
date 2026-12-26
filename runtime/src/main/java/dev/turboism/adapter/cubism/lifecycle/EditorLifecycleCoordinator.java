@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.lifecycle;
 
+import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.core.runtime.work.PluginWorkExecutorRegistry;
@@ -8,10 +9,12 @@ import dev.turboism.sdk.cubism.EditorLifecycleSnapshot;
 import dev.turboism.sdk.cubism.event.EditorExitEvent;
 import dev.turboism.sdk.cubism.event.EditorStartupEvent;
 import dev.turboism.sdk.cubism.hook.EditorLifecycleHooks;
+import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginLogger;
 import dev.turboism.sdk.plugin.Registration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -23,11 +26,15 @@ import java.util.function.Consumer;
 public final class EditorLifecycleCoordinator implements AutoCloseable {
 
     public static final String OPERATION_ID = "cubism.editor.lifecycle";
+    private static final String INTERNAL_OWNER_ID = "turboism.runtime.editor-lifecycle";
 
     private final LifecycleRegistrationSupport<PluginHooks> registrations;
+    private final Object listenerLock = new Object();
     private final CopyOnWriteArrayList<Consumer<EditorLifecycleSnapshot>> startupListeners =
             new CopyOnWriteArrayList<>();
+    private final CopyOnWriteArrayList<StartupListenerBinding> brokerStartupBindings = new CopyOnWriteArrayList<>();
     private final AtomicBoolean startupPublished = new AtomicBoolean(false);
+    private volatile PluginEventOwnerKey internalOwner;
     private volatile EditorLifecycleSnapshot current;
 
     public EditorLifecycleCoordinator() {
@@ -47,7 +54,29 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
 
     /** Attaches the session event broker used by the preview plugin runtime. */
     public void attachEventBroker(final RuntimeEventBroker broker) {
+        final RuntimeEventBroker previous = registrations.eventBroker();
         registrations.attachEventBroker(broker);
+        if (previous == broker) {
+            return;
+        }
+        final List<Registration> previousRegistrations = new ArrayList<>();
+        synchronized (listenerLock) {
+            final PluginEventOwnerKey owner = broker.pluginOwner(INTERNAL_OWNER_ID);
+            internalOwner = owner;
+            final List<StartupListenerBinding> existingBindings = List.copyOf(brokerStartupBindings);
+            brokerStartupBindings.clear();
+            for (StartupListenerBinding binding : existingBindings) {
+                previousRegistrations.add(binding.registration());
+                brokerStartupBindings.add(bindStartupListener(broker, owner, binding.listener(), false));
+            }
+            for (Consumer<EditorLifecycleSnapshot> listener : startupListeners) {
+                brokerStartupBindings.add(bindStartupListener(broker, owner, listener, false));
+            }
+            startupListeners.clear();
+        }
+        for (Registration previousRegistration : previousRegistrations) {
+            previousRegistration.close();
+        }
     }
 
     /**
@@ -89,13 +118,29 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
      * @return registration handle that unregisters the listener when closed
      */
     public Registration registerStartupListener(final Consumer<EditorLifecycleSnapshot> listener) {
-        Objects.requireNonNull(listener, "listener");
-        startupListeners.add(listener);
-        final EditorLifecycleSnapshot started = current;
-        if (startupPublished.get() && started != null) {
-            notifyStartupListener(listener, started);
+        final Consumer<EditorLifecycleSnapshot> target = Objects.requireNonNull(listener, "listener");
+        final EditorLifecycleSnapshot replaySnapshot;
+        final StartupListenerBinding brokerBinding;
+        synchronized (listenerLock) {
+            final RuntimeEventBroker broker = registrations.eventBroker();
+            final PluginEventOwnerKey owner = internalOwner;
+            if (broker != null && owner != null) {
+                brokerBinding = bindStartupListener(broker, owner, target, startupPublished.get());
+                brokerStartupBindings.add(brokerBinding);
+                replaySnapshot = null;
+            } else {
+                brokerBinding = null;
+                startupListeners.add(target);
+                replaySnapshot = startupPublished.get() ? current : null;
+            }
         }
-        return () -> startupListeners.remove(listener);
+        if (brokerBinding != null) {
+            return () -> removeStartupListener(target);
+        }
+        if (replaySnapshot != null) {
+            notifyStartupListener(target, replaySnapshot);
+        }
+        return () -> removeStartupListener(target);
     }
 
     /** Publishes startup exactly once after plugins are loaded and the verified host is ready. */
@@ -107,9 +152,6 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
         final RuntimeEventBroker broker = registrations.eventBroker();
         if (broker != null) {
             broker.publishRuntimeSyncRetained(new EditorStartupEvent.Before(editor));
-            for (final Consumer<EditorLifecycleSnapshot> listener : startupListeners) {
-                notifyStartupListener(listener, editor);
-            }
             broker.publishRuntimeRetained(new EditorStartupEvent.On(editor));
             broker.publishRuntimeRetained(new EditorStartupEvent.After(editor));
             return;
@@ -231,9 +273,51 @@ public final class EditorLifecycleCoordinator implements AutoCloseable {
 
     @Override
     public void close() {
-        startupListeners.clear();
+        final List<Registration> toClose = new ArrayList<>();
+        synchronized (listenerLock) {
+            for (StartupListenerBinding binding : brokerStartupBindings) {
+                toClose.add(binding.registration());
+            }
+            brokerStartupBindings.clear();
+            startupListeners.clear();
+        }
+        for (Registration registration : toClose) {
+            registration.close();
+        }
         registrations.close();
     }
+
+    private static StartupListenerBinding bindStartupListener(
+            final RuntimeEventBroker broker,
+            final PluginEventOwnerKey owner,
+            final Consumer<EditorLifecycleSnapshot> listener,
+            final boolean replayRetained) {
+        final Consumer<EditorStartupEvent.Before> callback = event -> listener.accept(event.editor());
+        final Registration registration = replayRetained
+                ? broker.subscribeInternalRetained(
+                        owner, EditorStartupEvent.Before.class, EventPriority.NORMAL, callback)
+                : broker.subscribeInternal(owner, EditorStartupEvent.Before.class, EventPriority.NORMAL, callback);
+        return new StartupListenerBinding(listener, registration);
+    }
+
+    private void removeStartupListener(final Consumer<EditorLifecycleSnapshot> listener) {
+        final List<Registration> toClose = new ArrayList<>();
+        synchronized (listenerLock) {
+            startupListeners.remove(listener);
+            brokerStartupBindings.removeIf(binding -> {
+                if (binding.listener().equals(listener)) {
+                    toClose.add(binding.registration());
+                    return true;
+                }
+                return false;
+            });
+        }
+        for (Registration registration : toClose) {
+            registration.close();
+        }
+    }
+
+    private record StartupListenerBinding(Consumer<EditorLifecycleSnapshot> listener, Registration registration) {}
 
     private static void notifyStartupListener(
             final Consumer<EditorLifecycleSnapshot> listener, final EditorLifecycleSnapshot editor) {
