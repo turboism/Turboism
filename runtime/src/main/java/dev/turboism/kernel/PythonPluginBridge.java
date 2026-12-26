@@ -3,6 +3,7 @@ package dev.turboism.kernel;
 import dev.turboism.adapter.cubism.lifecycle.DynamicHookEntrypoint;
 import dev.turboism.core.event.EventSubscriberDescriptor;
 import dev.turboism.script.host.PythonHostManager;
+import dev.turboism.script.host.PythonPluginSpec;
 import dev.turboism.sdk.cubism.CubismPlugin;
 import dev.turboism.sdk.event.EventBus;
 import dev.turboism.sdk.plugin.DisposableScope;
@@ -223,6 +224,7 @@ final class PythonPluginBridge implements TurboismPlugin, DynamicHookEntrypoint 
         return matchesSubscribedType(type.getSuperclass(), subscribed);
     }
 
+    // Dynamic proxy dispatches erased SDK method arguments and return values across Python.
     @SuppressWarnings("unchecked")
     private Object invokeProxy(final Object proxy, final Method method, final Object[] args) throws Throwable {
         final Class<?> declaring = method.getDeclaringClass();

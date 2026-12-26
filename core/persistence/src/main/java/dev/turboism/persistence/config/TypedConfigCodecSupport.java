@@ -117,6 +117,7 @@ public final class TypedConfigCodecSupport {
                                     || containsUnpairedSurrogate(text))) {
                 return Optional.empty();
             }
+            // List elements are validated as strings before narrowing raw to List<String>.
             @SuppressWarnings("unchecked")
             final List<String> strings = (List<String>) raw;
             return Optional.of(encodeStringList(strings));

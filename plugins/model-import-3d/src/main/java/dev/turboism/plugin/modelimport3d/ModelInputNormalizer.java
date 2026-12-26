@@ -95,6 +95,7 @@ final class ModelInputNormalizer {
         return glb(input, Map.of(), "");
     }
 
+    // Parsed glTF JSON document and buffer entries carry String-keyed JSON maps.
     @SuppressWarnings("unchecked")
     private static byte[] glb(byte[] input, Map<String, byte[]> resources, String base) throws IOException {
         require(input.length >= GLB_MIN_BYTES, "Incomplete GLB header.");
@@ -218,6 +219,7 @@ final class ModelInputNormalizer {
         throw new IllegalArgumentException("Incomplete ZIP archive.");
     }
 
+    // Parsed glTF JSON root is verified to be a Map before narrowing to Map<String, Object>.
     @SuppressWarnings("unchecked")
     static byte[] gltf(byte[] json, Map<String, byte[]> files, String base) throws IOException {
         require(json.length <= LIMIT, "glTF JSON exceeds the 16 MiB limit.");
@@ -356,6 +358,7 @@ final class ModelInputNormalizer {
         return value;
     }
 
+    // Each glTF array entry is verified to be a Map before narrowing to Map<String, Object>.
     @SuppressWarnings("unchecked")
     private static List<Map<String, Object>> objects(Object value, String name) {
         require(value instanceof List<?>, name + " must be an array.");

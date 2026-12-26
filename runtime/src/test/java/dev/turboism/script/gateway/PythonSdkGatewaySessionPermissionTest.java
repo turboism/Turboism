@@ -2378,6 +2378,400 @@ final class PythonSdkGatewaySessionPermissionTest {
         }
     }
 
+    @Test
+    void narrowedSessionEnforcesEventBusAndCancellableEventCancelPermissions() throws Exception {
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final var hostOwner = broker.admit("host.plugin.event-veto");
+            final List<PluginPermission> hostPermissions = List.of(
+                    perm(PermissionIds.TURBOISM_EVENT_SUBSCRIBE),
+                    perm(PermissionIds.TURBOISM_EVENT_PUBLISH),
+                    perm(PermissionIds.TURBOISM_CUBISM_PROJECT_INTERCEPT),
+                    perm(PermissionIds.TURBOISM_CUBISM_EDITOR_INTERCEPT),
+                    perm(PermissionIds.TURBOISM_CUBISM_BACKUP_INTERCEPT),
+                    perm(PermissionIds.TURBOISM_ACTION_INVOCATION_INTERCEPT),
+                    perm(PermissionIds.TURBOISM_ACTION_INVOCATION_OBSERVE),
+                    perm(PermissionIds.TURBOISM_CONFIG_PLUGIN_WRITE),
+                    perm(PermissionIds.TURBOISM_CUBISM_MODEL_INTERCEPT),
+                    perm(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE));
+            final dev.turboism.core.event.PluginEventBus hostEventBus = new dev.turboism.core.event.PluginEventBus(
+                    broker, hostOwner.key(), dev.turboism.permissions.PermissionChecker.from(hostPermissions));
+            final PluginContext hostContext = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .eventBus(hostEventBus)
+                    .permissions(hostPermissions)
+                    .build();
+
+            // Parent plugin registers a normal broad subscriber before narrowing.
+            final AtomicInteger parentBeforeVetoCount = new AtomicInteger();
+            hostEventBus.subscribe(dev.turboism.sdk.event.TurboismEvent.class, event -> {
+                if (event instanceof dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.BeforeVeto
+                        || event instanceof dev.turboism.sdk.cubism.event.EditorExitEvent.BeforeVeto
+                        || event instanceof dev.turboism.sdk.cubism.backup.BackupLifecycleEvent.BeforeVeto
+                        || event instanceof dev.turboism.sdk.action.ActionInvocationEvent.BeforeVeto) {
+                    parentBeforeVetoCount.incrementAndGet();
+                }
+            });
+
+            // 1. Narrowed session with only TURBOISM_EVENT_SUBSCRIBE
+            final PluginContext narrowedContext =
+                    GatewayPermissionPolicy.narrowContext(hostContext, Set.of(PermissionIds.TURBOISM_EVENT_SUBSCRIBE));
+            final dev.turboism.sdk.event.EventBus narrowedBus = narrowedContext.eventBus();
+            assertNotNull(narrowedBus);
+
+            // Direct subscription to any of the 4 BeforeVeto events must be rejected.
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> narrowedBus.subscribe(
+                            dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.BeforeVeto.class, e -> {}));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> narrowedBus.subscribe(
+                            dev.turboism.sdk.cubism.event.EditorExitEvent.BeforeVeto.class, e -> {}));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> narrowedBus.subscribe(
+                            dev.turboism.sdk.cubism.backup.BackupLifecycleEvent.BeforeVeto.class, e -> {}));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> narrowedBus.subscribe(
+                            dev.turboism.sdk.action.ActionInvocationEvent.BeforeVeto.class, e -> {}));
+
+            // publish / publishCustom must require TURBOISM_EVENT_PUBLISH.
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> narrowedBus.publish(new dev.turboism.sdk.event.TurboismEvent() {}));
+            assertThrows(CubismPermissionException.class, () -> narrowedBus.publishCustom("custom.evt", Map.of()));
+
+            // subscribeCustom requires TURBOISM_EVENT_SUBSCRIBE (rejected when narrowed to empty permissions).
+            final dev.turboism.sdk.event.EventBus noPermBus =
+                    GatewayPermissionPolicy.narrowContext(hostContext, Set.of()).eventBus();
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> noPermBus.subscribeCustom("dev.provider", "custom.evt", e -> {}));
+
+            // Broad root subscription on narrowedBus must filter out unauthorized BeforeVeto events at delivery time,
+            // while parent plugin's subscriber continues receiving all 4 (proving parent broker permissions are
+            // intact).
+            final AtomicInteger narrowedBeforeVetoCount = new AtomicInteger();
+            narrowedBus.subscribe(dev.turboism.sdk.event.TurboismEvent.class, event -> {
+                if (event instanceof dev.turboism.sdk.event.CancellableEvent cancellable) {
+                    narrowedBeforeVetoCount.incrementAndGet();
+                    cancellable.cancel("should never be delivered");
+                }
+            });
+            hostOwner.activate();
+
+            final var projectOp = new dev.turboism.sdk.cubism.ProjectFileOperation(
+                    dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
+                    dev.turboism.sdk.cubism.ProjectFileOperationType.SAVE,
+                    Optional.empty(),
+                    "ModelA",
+                    Optional.empty());
+            final var editorSnapshot =
+                    new dev.turboism.sdk.cubism.EditorLifecycleSnapshot("test-host", java.time.Instant.EPOCH);
+            final var actionInvocation = new dev.turboism.sdk.action.ActionInvocationEvent(
+                    "dev.example.p", "act.1", Optional.empty(), false, false);
+
+            assertTrue(broker.publishRuntimeCancellableScoped(
+                            dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.BeforeVeto.class, () -> {
+                                final var cb =
+                                        dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.BeforeVeto.openCallback(
+                                                projectOp);
+                                return new dev.turboism.core.event.RuntimeEventBroker.CancellableCallback() {
+                                    @Override
+                                    public dev.turboism.sdk.event.CancellableEvent event() {
+                                        return cb.event();
+                                    }
+
+                                    @Override
+                                    public void close() {
+                                        cb.close();
+                                    }
+                                };
+                            })
+                    .isEmpty());
+            assertTrue(broker.publishRuntimeCancellableScoped(
+                            dev.turboism.sdk.cubism.event.EditorExitEvent.BeforeVeto.class, () -> {
+                                final var cb = dev.turboism.sdk.cubism.event.EditorExitEvent.BeforeVeto.openCallback(
+                                        editorSnapshot);
+                                return new dev.turboism.core.event.RuntimeEventBroker.CancellableCallback() {
+                                    @Override
+                                    public dev.turboism.sdk.event.CancellableEvent event() {
+                                        return cb.event();
+                                    }
+
+                                    @Override
+                                    public void close() {
+                                        cb.close();
+                                    }
+                                };
+                            })
+                    .isEmpty());
+            assertTrue(broker.publishRuntimeCancellableScoped(
+                            dev.turboism.sdk.cubism.backup.BackupLifecycleEvent.BeforeVeto.class, () -> {
+                                final var cb =
+                                        dev.turboism.sdk.cubism.backup.BackupLifecycleEvent.BeforeVeto.openCallback(
+                                                "backupNow");
+                                return new dev.turboism.core.event.RuntimeEventBroker.CancellableCallback() {
+                                    @Override
+                                    public dev.turboism.sdk.event.CancellableEvent event() {
+                                        return cb.event();
+                                    }
+
+                                    @Override
+                                    public void close() {
+                                        cb.close();
+                                    }
+                                };
+                            })
+                    .isEmpty());
+            assertTrue(broker.publishRuntimeCancellableScoped(
+                            dev.turboism.sdk.action.ActionInvocationEvent.BeforeVeto.class, () -> {
+                                final var cb = dev.turboism.sdk.action.ActionInvocationEvent.BeforeVeto.openCallback(
+                                        actionInvocation);
+                                return new dev.turboism.core.event.RuntimeEventBroker.CancellableCallback() {
+                                    @Override
+                                    public dev.turboism.sdk.event.CancellableEvent event() {
+                                        return cb.event();
+                                    }
+
+                                    @Override
+                                    public void close() {
+                                        cb.close();
+                                    }
+                                };
+                            })
+                    .isEmpty());
+
+            assertEquals(
+                    0, narrowedBeforeVetoCount.get(), "Narrowed EventBus must not deliver unauthorized BeforeVeto");
+            assertEquals(
+                    4,
+                    parentBeforeVetoCount.get(),
+                    "Parent plugin subscriber must continue receiving all 4 BeforeVeto events");
+
+            // 2. Direct cancel(String) gateway enforcement on event handles
+            final RecordingDispatchTable dispatcher = new RecordingDispatchTable();
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket(OWNER_ID, scope);
+
+            final PythonSdkGatewaySession subscribeOnlySession = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    hostContext,
+                    Set.of(PermissionIds.TURBOISM_EVENT_SUBSCRIBE, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                    handles,
+                    dispatcher,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+
+            final var projectVetoEvent =
+                    new dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.BeforeVeto(projectOp);
+            final var editorVetoEvent = new dev.turboism.sdk.cubism.event.EditorExitEvent.BeforeVeto(editorSnapshot);
+            final var backupVetoEvent = new dev.turboism.sdk.cubism.backup.BackupLifecycleEvent.BeforeVeto("backupNow");
+            final var actionVetoEvent = new dev.turboism.sdk.action.ActionInvocationEvent.BeforeVeto(actionInvocation);
+            final var configBeforeEvent =
+                    new dev.turboism.sdk.config.PluginConfigChangedEvent.Before("dev.p", "cfg.json", Optional.empty());
+            final var unmappedCancellable = new dev.turboism.sdk.event.CancellableEvent() {
+                @Override
+                public void cancel(final String reason) {}
+
+                @Override
+                public boolean isCancelled() {
+                    return false;
+                }
+
+                @Override
+                public Optional<String> cancellationReason() {
+                    return Optional.empty();
+                }
+            };
+
+            final long projectHandle = handles.register(
+                    OWNER_ID,
+                    projectVetoEvent,
+                    dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.BeforeVeto.class.getName());
+            final long editorHandle = handles.register(
+                    OWNER_ID,
+                    editorVetoEvent,
+                    dev.turboism.sdk.cubism.event.EditorExitEvent.BeforeVeto.class.getName());
+            final long backupHandle = handles.register(
+                    OWNER_ID,
+                    backupVetoEvent,
+                    dev.turboism.sdk.cubism.backup.BackupLifecycleEvent.BeforeVeto.class.getName());
+            final long actionHandle = handles.register(
+                    OWNER_ID,
+                    actionVetoEvent,
+                    dev.turboism.sdk.action.ActionInvocationEvent.BeforeVeto.class.getName());
+            final long configHandle = handles.register(
+                    OWNER_ID,
+                    configBeforeEvent,
+                    dev.turboism.sdk.config.PluginConfigChangedEvent.Before.class.getName());
+            final long unmappedHandle = handles.register(
+                    OWNER_ID, unmappedCancellable, dev.turboism.sdk.event.CancellableEvent.class.getName());
+
+            // Even with MODEL_WRITE + EVENT_SUBSCRIBE, none of the 4 BeforeVeto or PluginConfigChangedEvent.Before
+            // or unmapped CancellableEvent may invoke cancel(String).
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> subscribeOnlySession.handleOverload(
+                            dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.BeforeVeto.class.getName(),
+                            "cancel",
+                            projectHandle,
+                            List.of("denied")));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> subscribeOnlySession.handleOverload(
+                            dev.turboism.sdk.cubism.event.EditorExitEvent.BeforeVeto.class.getName(),
+                            "cancel",
+                            editorHandle,
+                            List.of("denied")));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> subscribeOnlySession.handleOverload(
+                            dev.turboism.sdk.cubism.backup.BackupLifecycleEvent.BeforeVeto.class.getName(),
+                            "cancel",
+                            backupHandle,
+                            List.of("denied")));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> subscribeOnlySession.handleOverload(
+                            dev.turboism.sdk.action.ActionInvocationEvent.BeforeVeto.class.getName(),
+                            "cancel",
+                            actionHandle,
+                            List.of("denied")));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> subscribeOnlySession.handleOverload(
+                            dev.turboism.sdk.config.PluginConfigChangedEvent.Before.class.getName(),
+                            "cancel",
+                            configHandle,
+                            List.of("denied")));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> subscribeOnlySession.handleOverload(
+                            dev.turboism.sdk.event.CancellableEvent.class.getName(),
+                            "cancel",
+                            unmappedHandle,
+                            List.of("denied")));
+            assertEquals(0, dispatcher.invocations.size(), "Blocked cancel() calls must never reach dispatcher");
+
+            // Read-only methods on BeforeVeto remain accessible.
+            assertEquals(
+                    "ok:isCancelled",
+                    subscribeOnlySession.handleOverload(
+                            dev.turboism.sdk.action.ActionInvocationEvent.BeforeVeto.class.getName(),
+                            "isCancelled",
+                            actionHandle,
+                            List.of()));
+            assertEquals(
+                    "ok:cancellationReason",
+                    subscribeOnlySession.handleOverload(
+                            dev.turboism.sdk.action.ActionInvocationEvent.BeforeVeto.class.getName(),
+                            "cancellationReason",
+                            actionHandle,
+                            List.of()));
+
+            // Cubism model Before cancel(String) requires MODEL_INTERCEPT or MODEL_WRITE.
+            final var paramBeforeEvent = new dev.turboism.sdk.cubism.event.ParameterValueEvent.Before(
+                    stubService(dev.turboism.sdk.cubism.model.Parameter.class), 0.0f, 1.0f);
+            final long paramBeforeHandle = handles.register(
+                    OWNER_ID,
+                    paramBeforeEvent,
+                    dev.turboism.sdk.cubism.event.ParameterValueEvent.Before.class.getName());
+            final PythonSdkGatewaySession noModelInterceptSession = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    hostContext,
+                    Set.of(PermissionIds.TURBOISM_EVENT_SUBSCRIBE),
+                    handles,
+                    dispatcher,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> noModelInterceptSession.handleOverload(
+                            dev.turboism.sdk.cubism.event.ParameterValueEvent.Before.class.getName(),
+                            "cancel",
+                            paramBeforeHandle,
+                            List.of("denied")));
+
+            // Session granted all domain intercept + config write permissions succeeds on all mapped cancel() calls,
+            // while unmapped CancellableEvent still fails closed.
+            final PythonSdkGatewaySession authorizedSession = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    hostContext,
+                    Set.of(
+                            PermissionIds.TURBOISM_CUBISM_PROJECT_INTERCEPT,
+                            PermissionIds.TURBOISM_CUBISM_EDITOR_INTERCEPT,
+                            PermissionIds.TURBOISM_CUBISM_BACKUP_INTERCEPT,
+                            PermissionIds.TURBOISM_ACTION_INVOCATION_INTERCEPT,
+                            PermissionIds.TURBOISM_CONFIG_PLUGIN_WRITE,
+                            PermissionIds.TURBOISM_CUBISM_MODEL_INTERCEPT),
+                    handles,
+                    dispatcher,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+            assertEquals(
+                    "ok:cancel",
+                    authorizedSession.handleOverload(
+                            dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.BeforeVeto.class.getName(),
+                            "cancel",
+                            projectHandle,
+                            List.of("ok")));
+            assertEquals(
+                    "ok:cancel",
+                    authorizedSession.handleOverload(
+                            dev.turboism.sdk.cubism.event.EditorExitEvent.BeforeVeto.class.getName(),
+                            "cancel",
+                            editorHandle,
+                            List.of("ok")));
+            assertEquals(
+                    "ok:cancel",
+                    authorizedSession.handleOverload(
+                            dev.turboism.sdk.cubism.backup.BackupLifecycleEvent.BeforeVeto.class.getName(),
+                            "cancel",
+                            backupHandle,
+                            List.of("ok")));
+            assertEquals(
+                    "ok:cancel",
+                    authorizedSession.handleOverload(
+                            dev.turboism.sdk.action.ActionInvocationEvent.BeforeVeto.class.getName(),
+                            "cancel",
+                            actionHandle,
+                            List.of("ok")));
+            assertEquals(
+                    "ok:cancel",
+                    authorizedSession.handleOverload(
+                            dev.turboism.sdk.config.PluginConfigChangedEvent.Before.class.getName(),
+                            "cancel",
+                            configHandle,
+                            List.of("ok")));
+            assertEquals(
+                    "ok:cancel",
+                    authorizedSession.handleOverload(
+                            dev.turboism.sdk.cubism.event.ParameterValueEvent.Before.class.getName(),
+                            "cancel",
+                            paramBeforeHandle,
+                            List.of("ok")));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> authorizedSession.handleOverload(
+                            dev.turboism.sdk.event.CancellableEvent.class.getName(),
+                            "cancel",
+                            unmappedHandle,
+                            List.of("still-denied")));
+        } finally {
+            scope.close();
+            scheduler.shutdown();
+        }
+    }
+
     private enum EnumWithBody {
         SPECIAL {
             @Override

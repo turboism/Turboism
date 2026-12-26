@@ -1246,6 +1246,7 @@ final class AcpClient implements AutoCloseable {
                         .onUnmappableCharacter(CodingErrorAction.REPORT));
     }
 
+    // ACP JSON object maps parsed by Json always have String keys.
     @SuppressWarnings("unchecked")
     private static Map<String, Object> object(final Object value) {
         if (!(value instanceof Map<?, ?> map)) {
@@ -1258,6 +1259,7 @@ final class AcpClient implements AutoCloseable {
         return value == null ? Map.of() : object(value);
     }
 
+    // instanceof List<?> verifies the ACP JSON array before narrowing to List<Object>.
     @SuppressWarnings("unchecked")
     private static List<Object> list(final Object value) {
         if (value == null) return List.of();

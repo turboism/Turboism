@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Audit and ratchet @SuppressWarnings annotations in core production Java sources.
+"""Audit and ratchet @SuppressWarnings annotations in production Java sources.
 
-Scans core production roots (sdk, core/*, bootstrap, runtime) for every real
-``@SuppressWarnings`` (or ``@java.lang.SuppressWarnings``) annotation (ignoring
-occurrences inside comments, string literals, char literals, and text blocks).
+Scans production roots (sdk, core/*, bootstrap, runtime main and tooling, and
+first-party plugins) for every real ``@SuppressWarnings`` (or
+``@java.lang.SuppressWarnings``) annotation (ignoring occurrences inside
+comments, string literals, char literals, and text blocks).
 
 Each suppression is classified as documented when it carries an inline rationale
 comment (a non-empty ``// ...`` or non-Javadoc ``/* ... */`` comment on the
@@ -37,15 +38,15 @@ CORE_PRODUCTION_ROOTS = (
     "core/event-processor/src/main/java",
     "bootstrap/src/main/java",
     "runtime/src/main/java",
+    "runtime/src/tooling/java",
 )
+PLUGIN_ROOT = "plugins"
+PLUGIN_REPORT_BUCKET = "plugins/*/src/main/java"
 
-# Recorded ratchet ceilings for core production Java sources.
+# Recorded ratchet ceilings for production Java sources (core + runtime tooling + plugins).
 # Lower these constants whenever suppressions are removed or documented.
-# The 310 -> 312 step records the two documented "unchecked" sites the Animator
-# parameter-bookmark bridge needs to read erased host label lists
-# (NativeAnimationParameterBookmarkService#list and its undo postcondition).
-TOTAL_SUPPRESS_WARNINGS_MAXIMUM = 312
-UNDOCUMENTED_SUPPRESS_WARNINGS_MAXIMUM = 169
+TOTAL_SUPPRESS_WARNINGS_MAXIMUM = 359
+UNDOCUMENTED_SUPPRESS_WARNINGS_MAXIMUM = 0
 
 SUPPRESS_WARNINGS_RE = re.compile(r"@(?:java\.lang\.)?SuppressWarnings\b")
 
@@ -241,7 +242,7 @@ def scan_java_text(relative_path: str, text: str) -> list[SuppressionFinding]:
 
 
 def scan_repository(repo_root: Path) -> list[SuppressionFinding]:
-    """Scans all core production Java roots under ``repo_root``."""
+    """Scans all production Java roots (core, runtime tooling, and plugins) under ``repo_root``."""
     findings: list[SuppressionFinding] = []
     for rel_root in CORE_PRODUCTION_ROOTS:
         root_dir = repo_root / rel_root
@@ -251,6 +252,16 @@ def scan_repository(repo_root: Path) -> list[SuppressionFinding]:
             rel_path = java_file.relative_to(repo_root).as_posix()
             text = java_file.read_text(encoding="utf-8")
             findings.extend(scan_java_text(rel_path, text))
+    plugins_dir = repo_root / PLUGIN_ROOT
+    if plugins_dir.is_dir():
+        for plugin_dir in sorted(plugins_dir.iterdir()):
+            src_main = plugin_dir / "src" / "main" / "java"
+            if not src_main.is_dir():
+                continue
+            for java_file in sorted(src_main.rglob("*.java")):
+                rel_path = java_file.relative_to(repo_root).as_posix()
+                text = java_file.read_text(encoding="utf-8")
+                findings.extend(scan_java_text(rel_path, text))
     return findings
 
 
@@ -353,9 +364,14 @@ def main(argv: list[str] | None = None) -> int:
         print(f"undocumented: {len(undocumented)}")
         by_root: dict[str, list[SuppressionFinding]] = {}
         for f in findings:
-            root = next((r for r in CORE_PRODUCTION_ROOTS if f.path.startswith(r + "/")), "other")
+            if f.path.startswith(f"{PLUGIN_ROOT}/"):
+                root = PLUGIN_REPORT_BUCKET
+            else:
+                root = next(
+                    (r for r in CORE_PRODUCTION_ROOTS if f.path.startswith(r + "/")), "other"
+                )
             by_root.setdefault(root, []).append(f)
-        for root in CORE_PRODUCTION_ROOTS:
+        for root in (*CORE_PRODUCTION_ROOTS, PLUGIN_REPORT_BUCKET):
             items = by_root.get(root, [])
             undoc = sum(1 for item in items if not item.has_rationale)
             print(f"  {root}: total={len(items)}, undocumented={undoc}")

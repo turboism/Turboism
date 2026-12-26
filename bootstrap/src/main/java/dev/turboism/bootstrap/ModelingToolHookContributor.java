@@ -1,5 +1,6 @@
 package dev.turboism.bootstrap;
 
+import dev.turboism.adapter.cubism.mesh.NativeMeshToolSessionBridge;
 import dev.turboism.adapter.cubism.modeling.ModelingToolHostProfile;
 import dev.turboism.adapter.cubism.modeling.NativeModelingToolBridge;
 import dev.turboism.adapter.cubism.optimization.startup.StartupSuppressionInstaller.AttachmentMode;
@@ -55,8 +56,15 @@ final class ModelingToolHookContributor implements HookContributor {
                 host.classLoader(),
                 ModelingToolHostProfile.from(resolver),
                 host.artifact(),
-                () -> NativeModelingToolBridge.install(owner, coordinator),
-                () -> NativeModelingToolBridge.uninstall(owner),
+                () -> {
+                    NativeModelingToolBridge.install(owner, coordinator);
+                    NativeMeshToolSessionBridge.registerEditModeChangeListener(
+                            owner, NativeModelingToolBridge::afterModeChanged);
+                },
+                () -> {
+                    NativeMeshToolSessionBridge.unregisterEditModeChangeListener(owner);
+                    NativeModelingToolBridge.uninstall(owner);
+                },
                 environment.loadedClasses());
         try {
             coordinator.connect(resolver, generation);

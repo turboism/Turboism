@@ -26,9 +26,11 @@ import dev.turboism.sdk.cubism.model.AnimationSceneTrackSettings;
 import dev.turboism.sdk.cubism.model.AnimationTemplate;
 import dev.turboism.sdk.cubism.model.AnimationTemplateApplyResult;
 import dev.turboism.sdk.cubism.model.AnimationTemplateRow;
+import dev.turboism.sdk.cubism.model.AnimationTextStyle;
 import dev.turboism.sdk.cubism.model.AnimationTrack;
 import dev.turboism.sdk.cubism.model.AnimationTrackAssetBinding;
 import dev.turboism.sdk.cubism.model.AnimationTrackKind;
+import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.PhysicsSettings;
 import dev.turboism.sdk.cubism.model.Point2;
@@ -660,6 +662,15 @@ final class McpAnimationDomain {
                                 args,
                                 binding ->
                                         scene.addTrack(kind, trackName, binding).guid());
+                    } else if (args.get("textStyle") != null) {
+                        if (kind != AnimationTrackKind.TEXT) {
+                            throw new IllegalArgumentException("textStyle is only supported for TEXT tracks");
+                        }
+                        createdGuid = scene.addTrack(
+                                        kind,
+                                        trackName,
+                                        AnimationTrackAssetBinding.ofText("", parseTextStyle(args.get("textStyle"))))
+                                .guid();
                     } else {
                         createdGuid = scene.addTrack(kind, trackName).guid();
                     }
@@ -716,6 +727,10 @@ final class McpAnimationDomain {
                         track.setOriginPoint(parseOriginPoint(args.get("originPoint")));
                         updated = true;
                     }
+                    if (args.get("textStyle") != null) {
+                        track.setTextStyle(parseTextStyle(args.get("textStyle")));
+                        updated = true;
+                    }
                     if (!updated) {
                         throw new IllegalArgumentException("setTrackProperties requires at least one track property");
                     }
@@ -737,6 +752,15 @@ final class McpAnimationDomain {
                                 args,
                                 binding -> track.addChildTrack(childKind, childName, binding)
                                         .guid());
+                    } else if (args.get("textStyle") != null) {
+                        if (childKind != AnimationTrackKind.TEXT) {
+                            throw new IllegalArgumentException("textStyle is only supported for TEXT tracks");
+                        }
+                        createdGuid = track.addChildTrack(
+                                        childKind,
+                                        childName,
+                                        AnimationTrackAssetBinding.ofText("", parseTextStyle(args.get("textStyle"))))
+                                .guid();
                     } else {
                         createdGuid = track.addChildTrack(childKind, childName).guid();
                     }
@@ -791,6 +815,11 @@ final class McpAnimationDomain {
                     if (timeRemapped != null) {
                         track.setTimeRemapped(timeRemapped);
                     }
+                }
+                case "setTextStyle" -> {
+                    final AnimationScene scene = resolveScene(document, optionalText(args.get("sceneGuid")));
+                    final AnimationTrack track = resolveTrack(scene, requireText(args.get("trackGuid"), "trackGuid"));
+                    track.setTextStyle(parseTextStyle(args.get("textStyle")));
                 }
                 default -> throw new IllegalArgumentException("Unsupported scene action: " + action);
             }
@@ -1075,7 +1104,15 @@ final class McpAnimationDomain {
             }
         }
         if (rawTextContent != null) {
-            return consumer.apply(AnimationTrackAssetBinding.ofText(requireString(rawTextContent, "textContent")));
+            final String text = requireString(rawTextContent, "textContent");
+            final Object rawTextStyle = args.get("textStyle");
+            if (rawTextStyle != null) {
+                return consumer.apply(AnimationTrackAssetBinding.ofText(text, parseTextStyle(rawTextStyle)));
+            }
+            return consumer.apply(AnimationTrackAssetBinding.ofText(text));
+        }
+        if (args.get("textStyle") != null) {
+            throw new IllegalArgumentException("textStyle cannot be combined with assetGrantId or linkedSceneGuid");
         }
         return consumer.apply(AnimationTrackAssetBinding.ofScene(
                 linkedSceneGuid, McpDomainSupport.optionalBoolean(args, "resetEffects", true)));
@@ -1509,6 +1546,9 @@ final class McpAnimationDomain {
         out.put("linkedModelGuid", track.linkedModelGuid().orElse(null));
         out.put("linkedSceneGuid", track.linkedSceneGuid().orElse(null));
         out.put("textContent", track.textContent().orElse(null));
+        out.put(
+                "textStyle",
+                track.textStyle().map(McpAnimationDomain::projectTextStyle).orElse(null));
         final Map<String, String> userDataEvents = new LinkedHashMap<>();
         track.userDataEvents().entrySet().stream()
                 .sorted(Map.Entry.comparingByKey())
@@ -2095,6 +2135,83 @@ final class McpAnimationDomain {
             rows.add(new AnimationTemplateRow(attrId, keyframes, rangeMin, rangeMax, orderNumber));
         }
         return new AnimationTemplate(startFrame, endFrame, rows);
+    }
+
+    private static Map<String, Object> projectTextStyle(final AnimationTextStyle style) {
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("fontName", style.fontName());
+        out.put("fontStyle", style.fontStyle());
+        out.put("fontSize", style.fontSize());
+        out.put("fillColor", projectRgbaColor(style.fillColor()));
+        out.put("strokeColor", projectRgbaColor(style.strokeColor()));
+        out.put("strokeWidth", style.strokeWidth());
+        out.put("lineFeed", style.lineFeed());
+        out.put("verticalLine", style.verticalLine());
+        out.put("textAlign", style.textAlign().name());
+        out.put("cap", style.cap());
+        out.put("join", style.join());
+        out.put("miterLimit", style.miterLimit());
+        return out;
+    }
+
+    private static Map<String, Object> projectRgbaColor(final Color color) {
+        final Map<String, Object> out = new LinkedHashMap<>();
+        out.put("red", color.red());
+        out.put("green", color.green());
+        out.put("blue", color.blue());
+        out.put("alpha", color.alpha());
+        return out;
+    }
+
+    private static AnimationTextStyle parseTextStyle(final Object raw) {
+        if (!(raw instanceof Map<?, ?> map)) {
+            throw new IllegalArgumentException("textStyle must be an object");
+        }
+        final String fontName = requireText(map.get("fontName"), "textStyle.fontName");
+        final int fontStyle = requireInt(map.get("fontStyle"), "textStyle.fontStyle");
+        final float fontSize = (float) requireDouble(map.get("fontSize"), "textStyle.fontSize");
+        final Color fillColor = parseRgbaColor(map.get("fillColor"), "textStyle.fillColor");
+        final Color strokeColor = parseRgbaColor(map.get("strokeColor"), "textStyle.strokeColor");
+        final float strokeWidth = (float) requireDouble(map.get("strokeWidth"), "textStyle.strokeWidth");
+        final float lineFeed = (float) requireDouble(map.get("lineFeed"), "textStyle.lineFeed");
+        final boolean verticalLine = requireBool(map.get("verticalLine"), "textStyle.verticalLine");
+        final AnimationTextStyle.TextAlignment textAlign = parseTextAlignment(map.get("textAlign"));
+        final int cap = requireInt(map.get("cap"), "textStyle.cap");
+        final int join = requireInt(map.get("join"), "textStyle.join");
+        final float miterLimit = (float) requireDouble(map.get("miterLimit"), "textStyle.miterLimit");
+        return new AnimationTextStyle(
+                fontName,
+                fontStyle,
+                fontSize,
+                fillColor,
+                strokeColor,
+                strokeWidth,
+                lineFeed,
+                verticalLine,
+                textAlign,
+                cap,
+                join,
+                miterLimit);
+    }
+
+    private static Color parseRgbaColor(final Object raw, final String name) {
+        if (!(raw instanceof Map<?, ?> map)) {
+            throw new IllegalArgumentException(name + " must be an object with red, green, blue, and alpha");
+        }
+        final float red = (float) requireDouble(map.get("red"), name + ".red");
+        final float green = (float) requireDouble(map.get("green"), name + ".green");
+        final float blue = (float) requireDouble(map.get("blue"), name + ".blue");
+        final float alpha = (float) requireDouble(map.get("alpha"), name + ".alpha");
+        return new Color(red, green, blue, alpha);
+    }
+
+    private static AnimationTextStyle.TextAlignment parseTextAlignment(final Object raw) {
+        final String name = requireText(raw, "textStyle.textAlign");
+        try {
+            return AnimationTextStyle.TextAlignment.valueOf(name);
+        } catch (final IllegalArgumentException failure) {
+            throw new IllegalArgumentException("Invalid textStyle.textAlign: " + name, failure);
+        }
     }
 
     private static Point2 parseOriginPoint(final Object raw) {

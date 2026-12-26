@@ -175,6 +175,277 @@ final class PythonCallbackProtocolParityTest {
     }
 
     @Test
+    void allFourBeforeVetoEventsPropagateCancelReasonAndRejectPostCloseInPython() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for E2E verification");
+
+        final RuntimeScheduler scheduler = testScheduler();
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+        final var owner = broker.admit("test.event.before-veto.parity");
+        final DisposableScope scope = new DisposableScope();
+        final List<String> permIds = List.of(
+                PermissionIds.TURBOISM_EVENT_SUBSCRIBE,
+                PermissionIds.TURBOISM_CUBISM_PROJECT_INTERCEPT,
+                PermissionIds.TURBOISM_CUBISM_EDITOR_INTERCEPT,
+                PermissionIds.TURBOISM_CUBISM_BACKUP_INTERCEPT,
+                PermissionIds.TURBOISM_ACTION_INVOCATION_INTERCEPT,
+                PermissionIds.TURBOISM_ACTION_INVOCATION_OBSERVE);
+        final List<PluginPermission> granted =
+                permIds.stream().map(PythonCallbackProtocolParityTest::perm).toList();
+        final PluginEventBus eventBus =
+                new PluginEventBus(broker, owner.key(), dev.turboism.permissions.PermissionChecker.from(granted));
+        final PluginContext context = FakePluginContext.builder()
+                .disposableScope(scope)
+                .eventBus(eventBus)
+                .permissions(granted)
+                .build();
+
+        final Path pluginDir = home.resolve("plugins/before-veto-parity");
+        Files.createDirectories(pluginDir);
+        final Path entry = pluginDir.resolve("main.py");
+        Files.writeString(entry, """
+                from turboism import subscribe_event
+                from turboism.action import ActionInvocationEvent
+                from turboism.cubism.backup import BackupLifecycleEvent
+                from turboism.cubism.event import EditorExitEvent, ProjectFileLifecycleEvent
+
+                leaked = {}
+                post_close_errors = {}
+
+                @subscribe_event(ProjectFileLifecycleEvent.BeforeVeto)
+                def on_project_veto(event):
+                    leaked["project"] = event
+                    if event.operation().display_name == "BlockedModel":
+                        event.cancel("project veto from python")
+
+                @subscribe_event(EditorExitEvent.BeforeVeto)
+                def on_editor_exit_veto(event):
+                    leaked["editor"] = event
+                    if event.editor().host_version == "blocked-host":
+                        event.cancel("editor exit veto from python")
+
+                @subscribe_event(BackupLifecycleEvent.BeforeVeto)
+                def on_backup_veto(event):
+                    leaked["backup"] = event
+                    if event.trigger() == "backupBlocked":
+                        event.cancel("backup veto from python")
+
+                @subscribe_event(ActionInvocationEvent.BeforeVeto)
+                def on_action_veto(event):
+                    leaked["action"] = event
+                    if event.invocation().action_id == "act.blocked":
+                        event.cancel("action veto from python")
+
+                def init(ctx):
+                    pass
+
+                def enable():
+                    pass
+
+                def disable():
+                    for key, evt in leaked.items():
+                        try:
+                            evt.cancel("late cancel after close")
+                            post_close_errors[key] = "NO_ERROR"
+                        except Exception as exc:
+                            post_close_errors[key] = str(exc)
+                    for key in ("project", "editor", "backup", "action"):
+                        err = post_close_errors.get(key, "")
+                        if "IllegalStateException" not in err and "callback scope" not in err:
+                            raise RuntimeError(f"Expected IllegalStateException for {key}, got: {err}")
+
+                def shutdown():
+                    pass
+                """);
+
+        try (PythonHostManager host = new PythonHostManager(config, ignored -> {})) {
+            final PythonHostManager.PluginSession session =
+                    host.initPlugin("test.event.before-veto.parity", entry, "", Set.copyOf(permIds), context, scope);
+            host.enablePlugin(session);
+            owner.activate();
+
+            // 1. ProjectFileLifecycleEvent.BeforeVeto (vetoed + allowed)
+            final var blockedProjectOp = new dev.turboism.sdk.cubism.ProjectFileOperation(
+                    dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
+                    dev.turboism.sdk.cubism.ProjectFileOperationType.SAVE,
+                    Optional.empty(),
+                    "BlockedModel",
+                    Optional.empty());
+            final var allowedProjectOp = new dev.turboism.sdk.cubism.ProjectFileOperation(
+                    dev.turboism.sdk.cubism.ProjectContentKind.MODEL,
+                    dev.turboism.sdk.cubism.ProjectFileOperationType.SAVE,
+                    Optional.empty(),
+                    "AllowedModel",
+                    Optional.empty());
+            assertEquals(
+                    Optional.of("project veto from python"),
+                    broker.publishRuntimeCancellableScoped(
+                            dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.BeforeVeto.class, () -> {
+                                final var cb =
+                                        dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.BeforeVeto.openCallback(
+                                                blockedProjectOp);
+                                return new RuntimeEventBroker.CancellableCallback() {
+                                    @Override
+                                    public dev.turboism.sdk.event.CancellableEvent event() {
+                                        return cb.event();
+                                    }
+
+                                    @Override
+                                    public void close() {
+                                        cb.close();
+                                    }
+                                };
+                            }));
+            assertTrue(broker.publishRuntimeCancellableScoped(
+                            dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.BeforeVeto.class, () -> {
+                                final var cb =
+                                        dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent.BeforeVeto.openCallback(
+                                                allowedProjectOp);
+                                return new RuntimeEventBroker.CancellableCallback() {
+                                    @Override
+                                    public dev.turboism.sdk.event.CancellableEvent event() {
+                                        return cb.event();
+                                    }
+
+                                    @Override
+                                    public void close() {
+                                        cb.close();
+                                    }
+                                };
+                            })
+                    .isEmpty());
+
+            // 2. EditorExitEvent.BeforeVeto (vetoed + allowed)
+            final var blockedEditor =
+                    new dev.turboism.sdk.cubism.EditorLifecycleSnapshot("blocked-host", java.time.Instant.EPOCH);
+            final var allowedEditor =
+                    new dev.turboism.sdk.cubism.EditorLifecycleSnapshot("allowed-host", java.time.Instant.EPOCH);
+            assertEquals(
+                    Optional.of("editor exit veto from python"),
+                    broker.publishRuntimeCancellableScoped(
+                            dev.turboism.sdk.cubism.event.EditorExitEvent.BeforeVeto.class, () -> {
+                                final var cb = dev.turboism.sdk.cubism.event.EditorExitEvent.BeforeVeto.openCallback(
+                                        blockedEditor);
+                                return new RuntimeEventBroker.CancellableCallback() {
+                                    @Override
+                                    public dev.turboism.sdk.event.CancellableEvent event() {
+                                        return cb.event();
+                                    }
+
+                                    @Override
+                                    public void close() {
+                                        cb.close();
+                                    }
+                                };
+                            }));
+            assertTrue(broker.publishRuntimeCancellableScoped(
+                            dev.turboism.sdk.cubism.event.EditorExitEvent.BeforeVeto.class, () -> {
+                                final var cb = dev.turboism.sdk.cubism.event.EditorExitEvent.BeforeVeto.openCallback(
+                                        allowedEditor);
+                                return new RuntimeEventBroker.CancellableCallback() {
+                                    @Override
+                                    public dev.turboism.sdk.event.CancellableEvent event() {
+                                        return cb.event();
+                                    }
+
+                                    @Override
+                                    public void close() {
+                                        cb.close();
+                                    }
+                                };
+                            })
+                    .isEmpty());
+
+            // 3. BackupLifecycleEvent.BeforeVeto (vetoed + allowed)
+            assertEquals(
+                    Optional.of("backup veto from python"),
+                    broker.publishRuntimeCancellableScoped(
+                            dev.turboism.sdk.cubism.backup.BackupLifecycleEvent.BeforeVeto.class, () -> {
+                                final var cb =
+                                        dev.turboism.sdk.cubism.backup.BackupLifecycleEvent.BeforeVeto.openCallback(
+                                                "backupBlocked");
+                                return new RuntimeEventBroker.CancellableCallback() {
+                                    @Override
+                                    public dev.turboism.sdk.event.CancellableEvent event() {
+                                        return cb.event();
+                                    }
+
+                                    @Override
+                                    public void close() {
+                                        cb.close();
+                                    }
+                                };
+                            }));
+            assertTrue(broker.publishRuntimeCancellableScoped(
+                            dev.turboism.sdk.cubism.backup.BackupLifecycleEvent.BeforeVeto.class, () -> {
+                                final var cb =
+                                        dev.turboism.sdk.cubism.backup.BackupLifecycleEvent.BeforeVeto.openCallback(
+                                                "backupAllowed");
+                                return new RuntimeEventBroker.CancellableCallback() {
+                                    @Override
+                                    public dev.turboism.sdk.event.CancellableEvent event() {
+                                        return cb.event();
+                                    }
+
+                                    @Override
+                                    public void close() {
+                                        cb.close();
+                                    }
+                                };
+                            })
+                    .isEmpty());
+
+            // 4. ActionInvocationEvent.BeforeVeto (vetoed + allowed)
+            final var blockedAction = new dev.turboism.sdk.action.ActionInvocationEvent(
+                    "dev.example.p", "act.blocked", Optional.empty(), false, false);
+            final var allowedAction = new dev.turboism.sdk.action.ActionInvocationEvent(
+                    "dev.example.p", "act.allowed", Optional.empty(), false, false);
+            assertEquals(
+                    Optional.of("action veto from python"),
+                    broker.publishRuntimeCancellableScoped(
+                            dev.turboism.sdk.action.ActionInvocationEvent.BeforeVeto.class, () -> {
+                                final var cb = dev.turboism.sdk.action.ActionInvocationEvent.BeforeVeto.openCallback(
+                                        blockedAction);
+                                return new RuntimeEventBroker.CancellableCallback() {
+                                    @Override
+                                    public dev.turboism.sdk.event.CancellableEvent event() {
+                                        return cb.event();
+                                    }
+
+                                    @Override
+                                    public void close() {
+                                        cb.close();
+                                    }
+                                };
+                            }));
+            assertTrue(broker.publishRuntimeCancellableScoped(
+                            dev.turboism.sdk.action.ActionInvocationEvent.BeforeVeto.class, () -> {
+                                final var cb = dev.turboism.sdk.action.ActionInvocationEvent.BeforeVeto.openCallback(
+                                        allowedAction);
+                                return new RuntimeEventBroker.CancellableCallback() {
+                                    @Override
+                                    public dev.turboism.sdk.event.CancellableEvent event() {
+                                        return cb.event();
+                                    }
+
+                                    @Override
+                                    public void close() {
+                                        cb.close();
+                                    }
+                                };
+                            })
+                    .isEmpty());
+
+            // 5. disable() verifies delayed cancel() on all 4 leaked event handles fails with IllegalStateException
+            host.disablePlugin(session);
+            host.shutdownPlugin(session);
+        } finally {
+            scope.close();
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     void multiMethodConfigMigrationAndSwingEdtUiCallbacksWorkEndToEnd() throws Exception {
         final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
         assertTrue(config.enabled(), "Python 3.10+ interpreter is required for E2E verification");

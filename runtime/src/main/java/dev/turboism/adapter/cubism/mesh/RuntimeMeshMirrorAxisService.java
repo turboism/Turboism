@@ -61,6 +61,7 @@ public final class RuntimeMeshMirrorAxisService {
         updateAxis(axisValue, vertical, pivotX, pivotY);
     }
 
+    // Selection center reference identity detects when a new selection snapshot arrives.
     @SuppressWarnings("ReferenceEquality")
     synchronized boolean observeSelectionAxis(final float axisValue, final boolean vertical, final Point center) {
         final boolean recenter =
@@ -75,6 +76,7 @@ public final class RuntimeMeshMirrorAxisService {
         return recenter && position != axisValue;
     }
 
+    // Selection center reference identity ensures the native center matches the active snapshot.
     @SuppressWarnings("ReferenceEquality")
     synchronized boolean needsNativeCenter(final Point center, final float observedPosition, final float position) {
         return selectionCenter == center && nativePosition == observedPosition && axisState.axisValue() == position;

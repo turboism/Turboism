@@ -442,11 +442,13 @@ public final class ExportSettingsAttachBackend {
         return List.copyOf(contributions);
     }
 
+    // EDT dispatch returns the exact List<ExportSettingsOptionSnapshot> produced by the resolver.
     @SuppressWarnings("unchecked")
     private static List<ExportSettingsOptionSnapshot> castResolved(final List<?> values) {
         return (List<ExportSettingsOptionSnapshot>) values;
     }
 
+    // EDT dispatch returns the exact List<ExportSettingsContribution> produced by the registry.
     @SuppressWarnings("unchecked")
     private static List<ExportSettingsContribution> castContributions(final List<?> values) {
         return (List<ExportSettingsContribution>) values;

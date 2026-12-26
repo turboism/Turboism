@@ -23,8 +23,11 @@ public record JavaRuntimeIdentity(Origin origin, String label, String version) {
 
     /** JVM origin reported in front of the version. */
     public enum Origin {
+        /** GraalVM distribution identified via release metadata, vendor, or directory name. */
         GRAALVM,
+        /** JVM bundled inside a Live2D Cubism Editor installation. */
         CUBISM_BUNDLED,
+        /** Any other standard or third-party JVM distribution. */
         OTHER
     }
 
@@ -49,6 +52,13 @@ public record JavaRuntimeIdentity(Origin origin, String label, String version) {
 
     private static final String CUBISM_LIBRARY_DIRECTORY = "lib";
 
+    /**
+     * Normalizes label and version strings and validates the JVM origin.
+     *
+     * @param origin detected JVM origin category
+     * @param label display label for the JVM distribution; defaults to {@code "Java"} when blank
+     * @param version JVM version string, trimmed (may be empty)
+     */
     public JavaRuntimeIdentity {
         origin = Objects.requireNonNull(origin, "origin");
         label = Objects.requireNonNullElse(label, "").trim();

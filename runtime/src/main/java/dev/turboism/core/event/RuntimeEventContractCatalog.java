@@ -151,9 +151,6 @@ public final class RuntimeEventContractCatalog {
             HostPanelSurfaceEvent.class,
             HostTableEvent.class);
 
-    private static final List<Class<? extends EventBus.TurboismEvent>> RUNTIME_OWNED_STANDALONE_VETO_TYPES =
-            List.of(ActionInvocationEvent.BeforeVeto.class);
-
     /**
      * Authoritative set of the 13 mutable object-state {@code Before} transform event types
      * defined in {@code sdk/event-coverage.md}. Only these types and {@link CancellableEvent}
@@ -218,8 +215,7 @@ public final class RuntimeEventContractCatalog {
 
     static boolean isRuntimeOwned(final Class<?> eventType) {
         Objects.requireNonNull(eventType, "eventType");
-        return RUNTIME_OWNED_FAMILIES.stream().anyMatch(family -> family.isAssignableFrom(eventType))
-                || RUNTIME_OWNED_STANDALONE_VETO_TYPES.stream().anyMatch(type -> type.isAssignableFrom(eventType));
+        return RUNTIME_OWNED_FAMILIES.stream().anyMatch(family -> family.isAssignableFrom(eventType));
     }
 
     void requirePluginPublicationAllowed(final PluginEventOwnerKey publisher, final EventBus.TurboismEvent event) {
