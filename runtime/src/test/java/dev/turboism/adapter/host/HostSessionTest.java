@@ -592,18 +592,26 @@ class HostSessionTest {
 
             assertEquals(0, created.listenerCount());
             assertEquals(1, recreated.listenerCount(), "successful MODEL CREATE requests recovery");
+
+            final NativeUndoIngressObserverTest.Manager animationOpened = new NativeUndoIngressObserverTest.Manager();
+            new NativeEditIngressSessionTest.App(animationOpened);
+            completeProjectFile(session, ProjectContentKind.ANIMATION, ProjectFileOperationType.OPEN, true, null);
+            flushEdt();
+
+            assertEquals(0, recreated.listenerCount());
+            assertEquals(1, animationOpened.listenerCount(), "successful ANIMATION OPEN requests recovery");
         } finally {
             session.close();
         }
     }
 
     @Test
-    void failedRejectedAnimationAndModelSaveCompletionsDoNotRequestNativeIngressRecovery() throws Exception {
+    void failedRejectedAndSaveCompletionsDoNotRequestNativeIngressRecovery() throws Exception {
         final NativeUndoIngressObserverTest.Manager attached = new NativeUndoIngressObserverTest.Manager();
         final VerifiedMemberResolver resolver = NativeEditIngressSessionTest.resolverForTest(attached);
         final NativeUndoIngressObserverTest.Manager failedOpen = new NativeUndoIngressObserverTest.Manager();
         final NativeUndoIngressObserverTest.Manager failedCreate = new NativeUndoIngressObserverTest.Manager();
-        final NativeUndoIngressObserverTest.Manager animation = new NativeUndoIngressObserverTest.Manager();
+        final NativeUndoIngressObserverTest.Manager animationSaved = new NativeUndoIngressObserverTest.Manager();
         final NativeUndoIngressObserverTest.Manager saved = new NativeUndoIngressObserverTest.Manager();
         final HostSession session = nativeHistorySession(resolver);
         try {
@@ -623,8 +631,8 @@ class HostSessionTest {
                     new IllegalStateException("rejected by host"));
             flushEdt();
 
-            new NativeEditIngressSessionTest.App(animation);
-            completeProjectFile(session, ProjectContentKind.ANIMATION, ProjectFileOperationType.OPEN, true, null);
+            new NativeEditIngressSessionTest.App(animationSaved);
+            completeProjectFile(session, ProjectContentKind.ANIMATION, ProjectFileOperationType.SAVE, true, null);
             flushEdt();
 
             new NativeEditIngressSessionTest.App(saved);
@@ -634,7 +642,7 @@ class HostSessionTest {
             assertEquals(1, attached.listenerCount());
             assertEquals(0, failedOpen.listenerCount());
             assertEquals(0, failedCreate.listenerCount());
-            assertEquals(0, animation.listenerCount());
+            assertEquals(0, animationSaved.listenerCount());
             assertEquals(0, saved.listenerCount());
         } finally {
             session.close();

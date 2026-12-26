@@ -207,6 +207,31 @@ CASES: list[tuple[str, str, str, str | None]] = [
         'try { work(); } catch (Error failure) { String s = """\nFatalErrors.rethrowIfFatal(failure);\n"""; diagnose(failure); }',
         "unguarded catch (Error failure)",
     ),
+    # Nested shared plugin library production sources must be scanned, while tests/prototypes stay excluded
+    (
+        "shared_plugin_fatal_first_compliant",
+        "plugins/shared/declarative-mesh/src/main/java/dev/turboism/sample/SharedGuarded.java",
+        "try { work(); } catch (ThreadDeath | VirtualMachineError fatal) { throw fatal; } catch (Throwable failure) { diagnose(failure); }",
+        None,
+    ),
+    (
+        "shared_plugin_unguarded_throwable_violating",
+        "plugins/shared/declarative-mesh/src/main/java/dev/turboism/sample/SharedViolating.java",
+        "try { work(); } catch (Throwable failure) { diagnose(failure); }",
+        "unguarded catch (Throwable failure)",
+    ),
+    (
+        "shared_plugin_test_source_excluded",
+        "plugins/shared/settings-binding/src/test/java/dev/turboism/sample/SharedTest.java",
+        "try { work(); } catch (Throwable failure) { diagnose(failure); }",
+        None,
+    ),
+    (
+        "plugin_prototype_source_excluded",
+        "plugins/turbo-mesh/prototypes/exp/src/main/java/dev/turboism/sample/Proto.java",
+        "try { work(); } catch (Throwable failure) { diagnose(failure); }",
+        None,
+    ),
 ]
 
 

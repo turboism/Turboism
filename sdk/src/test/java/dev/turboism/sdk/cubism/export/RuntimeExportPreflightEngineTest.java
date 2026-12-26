@@ -129,6 +129,39 @@ class RuntimeExportPreflightEngineTest {
     }
 
     @Test
+    void directModelEvaluateOverloadActivatesReadScopeAndReportsPartMaskErrorsForOlderTargets() {
+        for (final CubismMocFormat targetFormat : List.of(CubismMocFormat.V5_00_00, CubismMocFormat.V4_02_00)) {
+            final Fixture fixture = Fixture.clean();
+            fixture.parts.add(fakePart("PartMask", "Mask Part", List.of("ArtMesh0")));
+
+            final RuntimeExportPreflightOptions opts =
+                    RuntimeExportPreflightOptions.defaults().withTargetFormat(Optional.of(targetFormat));
+
+            final RuntimeExportPreflightReport report = RuntimeExportPreflightEngine.evaluate(
+                    fixture.buildModel(),
+                    List.of(),
+                    CoreRuntimeInfo.unavailable(),
+                    PhysicsSimulatorService.unavailable(),
+                    NativeExpressionPoseService.unavailable(),
+                    OwHitAreaService.unavailable(),
+                    "5.3.05",
+                    "snap-direct-" + targetFormat.name(),
+                    opts,
+                    () -> false);
+
+            assertEquals(1, fixture.openReadScopeCalls.get(), "Direct evaluate must open ReadScope");
+            assertEquals(1, fixture.closeReadScopeCalls.get(), "Direct evaluate must close ReadScope");
+            assertEquals(RuntimeExportPreflightDecision.BLOCKED, report.decision());
+            assertTrue(
+                    report.issues().stream()
+                            .anyMatch(i -> "MOC3_FEATURE_REQUIRES_V5_03_00".equals(i.code())
+                                    && "PartMask".equals(i.objectId())),
+                    "Expected MOC3_FEATURE_REQUIRES_V5_03_00 for PartMask under " + targetFormat + ", got: "
+                            + report.issues());
+        }
+    }
+
+    @Test
     void detectsMissingAtlasAndOversizedTextureBudget() {
         final Fixture emptyAtlasFixture = Fixture.clean();
         emptyAtlasFixture.atlases.clear();
@@ -429,6 +462,8 @@ class RuntimeExportPreflightEngineTest {
         EffectParameterGroups effectGroups = fakeEffectGroups(List.of("ParamAngleX"), List.of());
         PhysicsSettings physicsSettings = null;
         java.util.function.Function<CubismMocExportSettings, CubismMocExport> mocExportHandler = null;
+        final AtomicInteger openReadScopeCalls = new AtomicInteger();
+        final AtomicInteger closeReadScopeCalls = new AtomicInteger();
 
         static Fixture clean() {
             final Fixture f = new Fixture();
@@ -506,7 +541,10 @@ class RuntimeExportPreflightEngineTest {
                 case "physicsSettings" -> physicsSettings;
                 case "targetVersion" -> ModelTargetVersion.CUBISM_5_3;
                 case "animationDocuments" -> List.of();
-                case "openReadScope" -> (CubismModel.ReadScope) () -> {};
+                case "openReadScope" -> {
+                    openReadScopeCalls.incrementAndGet();
+                    yield (CubismModel.ReadScope) closeReadScopeCalls::incrementAndGet;
+                }
                 case "exportMoc" -> {
                     if (mocExportHandler == null) {
                         throw new UnsupportedOperationException("exportMoc not configured");
@@ -657,7 +695,7 @@ class RuntimeExportPreflightEngineTest {
         return proxy(Part.class, (m, a) -> switch (m.getName()) {
             case "id" -> new PartId(id);
             case "name" -> name;
-            case "maskDrawableIds" ->
+            case "maskDrawableIds", "maskIds" ->
                 maskDrawableIds.stream().map(ArtMeshId::new).toList();
             case "parentId" -> Optional.<PartId>empty();
             default -> throw new UnsupportedOperationException(m.getName());

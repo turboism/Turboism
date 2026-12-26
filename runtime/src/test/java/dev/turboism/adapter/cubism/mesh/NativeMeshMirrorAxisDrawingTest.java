@@ -191,6 +191,156 @@ final class NativeMeshMirrorAxisDrawingTest {
         }
     }
 
+    @Test
+    void disabledBridgeShortCircuitsDrawAxisWithoutTouchingDrawer() throws Exception {
+        try (URLClassLoader loader = host()) {
+            final Object draw =
+                    loader.loadClass("fixture.Draw").getConstructor().newInstance();
+            final Object drawer = draw.getClass().getMethod("drawer").invoke(draw);
+            final RuntimeMeshMirrorAxisService axis = new RuntimeMeshMirrorAxisService();
+            axis.setCurrentAngleDegrees(45.0f);
+            final RuntimeMeshEditUiService ui = new RuntimeMeshEditUiService();
+            ui.contributeMirrorAxisAngleControl(
+                    new MirrorAxisAngleControl("angle", "Angle", "", -180, 180, 0.1f, axis::setCurrentAngleDegrees));
+            NativeMeshMirrorBridge.install(axis, ui, false);
+            NativeMeshMirrorBridge.attachControl(new Object(), new GesturePanel());
+
+            assertFalse(NativeMeshMirrorBridge.drawAxis(draw, 200, true, 1, "axis"));
+            assertEquals(0, drawer.getClass().getField("calls").getInt(drawer));
+        }
+    }
+
+    @Test
+    void canvasPivotCachesPerHostIdentityAndInvalidatesOnTransitions() throws Exception {
+        try (URLClassLoader loader = host()) {
+            final Object draw =
+                    loader.loadClass("fixture.Draw").getConstructor().newInstance();
+            final RuntimeMeshMirrorAxisService axis = new RuntimeMeshMirrorAxisService();
+            axis.setCurrentAngleDegrees(90.0f);
+            NativeMeshMirrorBridge.install(axis, new RuntimeMeshEditUiService());
+
+            final CountingCanvas firstCanvas = new CountingCanvas(200.0f, 100.0f);
+            final CountingPanel panel = new CountingPanel(firstCanvas);
+            NativeMeshMirrorBridge.attachControl(new Object(), panel);
+            assertEquals(1, firstCanvas.widthReads);
+            assertEquals(1, firstCanvas.heightReads);
+
+            for (int frame = 0; frame < 5; frame++) {
+                assertTrue(NativeMeshMirrorBridge.drawAxis(draw, 0, true, 1, "axis"));
+            }
+            assertEquals(1, firstCanvas.widthReads);
+            assertEquals(1, firstCanvas.heightReads);
+
+            // Replacing the canvas instance invalidates the cached pivot on the next draw.
+            final CountingCanvas secondCanvas = new CountingCanvas(600.0f, 400.0f);
+            panel.toolMode.controller.completePack.currentViewContext.currentEditMode.currentModel.source.canvas =
+                    secondCanvas;
+            assertTrue(NativeMeshMirrorBridge.drawAxis(draw, 0, true, 1, "axis"));
+            assertEquals(1, secondCanvas.widthReads);
+            assertEquals(1, secondCanvas.heightReads);
+            // Pivot is now (300, 200); anchor (0, 200) rotated 90° about (300, 200) is (300, -100).
+            final MeshMirrorGeometry.Line updated = axis.resolveLine();
+            assertEquals(300.0f, updated.anchor().x(), 0.001f);
+            assertEquals(-100.0f, updated.anchor().y(), 0.001f);
+
+            // clearHostContext + re-attach invalidates the cached pivot and re-reads canvas dimensions once.
+            NativeMeshMirrorBridge.clearHostContext();
+            NativeMeshMirrorBridge.attachControl(new Object(), panel);
+            assertEquals(2, secondCanvas.widthReads);
+            assertEquals(2, secondCanvas.heightReads);
+        }
+    }
+
+    public static final class CountingPanel {
+        public final CountingToolMode toolMode;
+
+        public CountingPanel(final CountingCanvas canvas) {
+            toolMode = new CountingToolMode(canvas);
+        }
+    }
+
+    public static final class CountingToolMode {
+        final CountingController controller;
+
+        CountingToolMode(final CountingCanvas canvas) {
+            controller = new CountingController(canvas);
+        }
+
+        public CountingController getCtrl$cubism() {
+            return controller;
+        }
+    }
+
+    public static final class CountingController {
+        public final CountingCompletePack completePack;
+
+        CountingController(final CountingCanvas canvas) {
+            completePack = new CountingCompletePack(canvas);
+        }
+    }
+
+    public static final class CountingCompletePack {
+        public CountingViewContext currentViewContext;
+
+        CountingCompletePack(final CountingCanvas canvas) {
+            currentViewContext = new CountingViewContext(canvas);
+        }
+    }
+
+    public static final class CountingViewContext {
+        public CountingEditMode currentEditMode;
+
+        CountingViewContext(final CountingCanvas canvas) {
+            currentEditMode = new CountingEditMode(canvas);
+        }
+    }
+
+    public static final class CountingEditMode {
+        public CountingModel currentModel;
+
+        CountingEditMode(final CountingCanvas canvas) {
+            currentModel = new CountingModel(canvas);
+        }
+    }
+
+    public static final class CountingModel {
+        public CountingSource source;
+
+        CountingModel(final CountingCanvas canvas) {
+            source = new CountingSource(canvas);
+        }
+    }
+
+    public static final class CountingSource {
+        public CountingCanvas canvas;
+
+        CountingSource(final CountingCanvas canvas) {
+            this.canvas = canvas;
+        }
+    }
+
+    public static final class CountingCanvas {
+        private final float width;
+        private final float height;
+        int widthReads;
+        int heightReads;
+
+        CountingCanvas(final float width, final float height) {
+            this.width = width;
+            this.height = height;
+        }
+
+        public float getPixelWidth() {
+            widthReads++;
+            return width;
+        }
+
+        public float getPixelHeight() {
+            heightReads++;
+            return height;
+        }
+    }
+
     private static boolean mouse(final Object view, final int id, final int x, final int y) throws Exception {
         final MouseEvent raw = new MouseEvent(
                 new JPanel(),

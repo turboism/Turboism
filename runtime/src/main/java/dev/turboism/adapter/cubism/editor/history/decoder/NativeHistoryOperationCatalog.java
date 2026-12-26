@@ -134,6 +134,13 @@ public final class NativeHistoryOperationCatalog {
                 final CubismOperation operation = CubismOperation.valueOf(text(node, "operation"));
                 targetOps.put(new TargetOperationKey(targetType, changeOp), operation);
             }
+            for (final NativeHistoryDomainCatalog.ListTargetRule rule :
+                    NativeHistoryDomainCatalog.instance().listTargets()) {
+                targetOps.putIfAbsent(
+                        new TargetOperationKey(rule.targetType(), HistoryChange.Operation.ADD), rule.operation());
+                targetOps.putIfAbsent(
+                        new TargetOperationKey(rule.targetType(), HistoryChange.Operation.REMOVE), rule.operation());
+            }
             return new NativeHistoryOperationCatalog(true, propertyOps, targetOps, moveOps);
         } catch (IOException | RuntimeException ignored) {
             return empty();

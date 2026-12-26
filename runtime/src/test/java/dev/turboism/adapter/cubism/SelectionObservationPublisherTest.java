@@ -22,7 +22,13 @@ import dev.turboism.sdk.cubism.event.SelectionChangedEvent;
 import dev.turboism.sdk.cubism.id.ModelObjectId;
 import dev.turboism.sdk.cubism.service.query.SelectionSummary;
 import dev.turboism.sdk.hostread.ProjectWorkspaceSnapshot;
+import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.test.concurrent.Await;
+import java.awt.AWTEvent;
+import java.awt.Frame;
+import java.awt.GraphicsEnvironment;
+import java.awt.Toolkit;
+import java.awt.event.MouseEvent;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -623,6 +629,183 @@ class SelectionObservationPublisherTest {
         }
     }
 
+    @Test
+    void zeroSubscriptionRegistersNoAwtListenersAndHealthyPathOmitsDegradedInputListener() {
+        final Object previousGate = installHostGate();
+        final MutableHostSource source = new MutableHostSource();
+        try {
+            final int baselineWindowListeners = windowListenerCount();
+            final int baselineInputListeners = inputListenerCount();
+            harness(source);
+
+            assertFalse(publisher.isWindowListenerInstalled(), "zero demand must not install window listener");
+            assertFalse(
+                    publisher.isDegradedInputListenerInstalled(),
+                    "zero demand must not install degraded input listener");
+            assertEquals(baselineWindowListeners, windowListenerCount());
+            assertEquals(baselineInputListeners, inputListenerCount());
+
+            final RuntimeEventBroker.Owner owner = broker.admit("plugin.healthy-demand");
+            final Registration registration = broker.subscribe(owner.key(), SelectionChangedEvent.class, ignored -> {});
+            owner.activate();
+            awaitBaselineCommit();
+
+            if (!GraphicsEnvironment.isHeadless()) {
+                assertTrue(publisher.isWindowListenerInstalled(), "active demand must install window listener");
+                assertFalse(
+                        publisher.isDegradedInputListenerInstalled(),
+                        "healthy host gate path must not install degraded input listener");
+                assertEquals(baselineWindowListeners + 1, windowListenerCount());
+                assertEquals(baselineInputListeners, inputListenerCount());
+            }
+
+            registration.close();
+            assertFalse(publisher.isWindowListenerInstalled(), "unsubscribing must detach window listener");
+            assertFalse(publisher.isDegradedInputListenerInstalled());
+            assertEquals(baselineWindowListeners, windowListenerCount());
+            assertEquals(baselineInputListeners, inputListenerCount());
+        } finally {
+            restoreGate(previousGate);
+        }
+    }
+
+    @Test
+    void missingHostGateMountsDegradedInputListenerAndUnmountsOnUnsubscribe() {
+        final Object previousGate = removeHostGate();
+        final MutableHostSource source = new MutableHostSource();
+        try {
+            final int baselineWindowListeners = windowListenerCount();
+            final int baselineInputListeners = inputListenerCount();
+            harness(source);
+
+            assertFalse(publisher.isWindowListenerInstalled());
+            assertFalse(publisher.isDegradedInputListenerInstalled());
+            assertEquals(baselineWindowListeners, windowListenerCount());
+            assertEquals(baselineInputListeners, inputListenerCount());
+
+            final RuntimeEventBroker.Owner owner = broker.admit("plugin.missing-gate");
+            final Registration registration = broker.subscribe(owner.key(), SelectionChangedEvent.class, ignored -> {});
+            owner.activate();
+            awaitBaselineCommit();
+
+            if (!GraphicsEnvironment.isHeadless()) {
+                assertTrue(publisher.isWindowListenerInstalled());
+                assertTrue(
+                        publisher.isDegradedInputListenerInstalled(),
+                        "missing host gate with active demand must mount degraded input listener");
+                assertEquals(baselineWindowListeners + 1, windowListenerCount());
+                assertEquals(baselineInputListeners + 1, inputListenerCount());
+            }
+
+            registration.close();
+            assertFalse(publisher.isWindowListenerInstalled());
+            assertFalse(publisher.isDegradedInputListenerInstalled());
+            assertEquals(baselineWindowListeners, windowListenerCount());
+            assertEquals(baselineInputListeners, inputListenerCount());
+        } finally {
+            restoreGate(previousGate);
+        }
+    }
+
+    @Test
+    void observationFailureMountsDegradedInputListenerAndRecoveryUnmountsIt() {
+        final Object previousGate = installHostGate();
+        final FlakyHostSource source = new FlakyHostSource();
+        source.failReads.set(true);
+        try {
+            final int baselineInputListeners = inputListenerCount();
+            harness(source);
+
+            final RuntimeEventBroker.Owner owner = broker.admit("plugin.flaky-recovery");
+            broker.subscribe(owner.key(), SelectionChangedEvent.class, ignored -> {});
+            owner.activate();
+
+            Await.condition(
+                    "first failing observation did not run", () -> source.reads.get() >= 1, Duration.ofSeconds(5));
+            if (!GraphicsEnvironment.isHeadless()) {
+                Await.condition(
+                        "observation failure must mount degraded input listener",
+                        () -> publisher.isDegradedInputListenerInstalled(),
+                        Duration.ofSeconds(5));
+                assertTrue(publisher.isWindowListenerInstalled());
+                assertEquals(baselineInputListeners + 1, inputListenerCount());
+            }
+
+            // Recover: a degraded mouse release triggers a fresh observation that succeeds and unmounts the listener.
+            source.failReads.set(false);
+            publisher.onDegradedInputEvent(new MouseEvent(
+                    new javax.swing.JPanel(),
+                    MouseEvent.MOUSE_RELEASED,
+                    System.currentTimeMillis(),
+                    0,
+                    1,
+                    1,
+                    1,
+                    false));
+
+            awaitBaselineCommit();
+            if (!GraphicsEnvironment.isHeadless()) {
+                Await.condition(
+                        "successful recovery must unmount degraded input listener",
+                        () -> !publisher.isDegradedInputListenerInstalled(),
+                        Duration.ofSeconds(5));
+                assertTrue(publisher.isWindowListenerInstalled());
+                assertEquals(baselineInputListeners, inputListenerCount());
+            }
+        } finally {
+            restoreGate(previousGate);
+        }
+    }
+
+    @Test
+    void unsubscribingDetachesFrameTitlePropertyListeners() {
+        if (GraphicsEnvironment.isHeadless()) {
+            return;
+        }
+        final Object previousGate = installHostGate();
+        final Frame frame = new Frame("selection-demand-test");
+        try {
+            final int baselineTitleListeners = frame.getPropertyChangeListeners("title").length;
+            final MutableHostSource source = new MutableHostSource();
+            harness(source);
+            assertEquals(
+                    baselineTitleListeners,
+                    frame.getPropertyChangeListeners("title").length,
+                    "zero demand must not attach Frame title listeners");
+
+            final RuntimeEventBroker.Owner owner = broker.admit("plugin.frame-title");
+            final Registration registration = broker.subscribe(owner.key(), SelectionChangedEvent.class, ignored -> {});
+            owner.activate();
+            awaitBaselineCommit();
+            assertEquals(baselineTitleListeners + 1, frame.getPropertyChangeListeners("title").length);
+
+            registration.close();
+            assertEquals(
+                    baselineTitleListeners,
+                    frame.getPropertyChangeListeners("title").length,
+                    "unsubscribing must detach Frame title listeners");
+        } finally {
+            frame.dispose();
+            restoreGate(previousGate);
+        }
+    }
+
+    private static int windowListenerCount() {
+        if (GraphicsEnvironment.isHeadless()) {
+            return 0;
+        }
+        return Toolkit.getDefaultToolkit().getAWTEventListeners(AWTEvent.WINDOW_EVENT_MASK).length;
+    }
+
+    private static int inputListenerCount() {
+        if (GraphicsEnvironment.isHeadless()) {
+            return 0;
+        }
+        return Toolkit.getDefaultToolkit()
+                .getAWTEventListeners(AWTEvent.MOUSE_EVENT_MASK | AWTEvent.KEY_EVENT_MASK)
+                .length;
+    }
+
     // -- harness ------------------------------------------------------------
 
     private void harness(final HostSnapshotSource source) {
@@ -928,6 +1111,46 @@ class SelectionObservationPublisherTest {
         @Override
         public AdapterResult<ProjectWorkspaceSnapshot> projectWorkspaceSnapshot() {
             return AdapterResult.unavailable(SafeModeDiagnostic.capabilityUnavailable(WORKSPACE_CAPABILITY_ID));
+        }
+    }
+
+    /** Source that can fail on demand to exercise degraded input listener mount and recovery unmount. */
+    private static final class FlakyHostSource implements HostSnapshotSource {
+        final AtomicInteger reads = new AtomicInteger();
+        final java.util.concurrent.atomic.AtomicBoolean failReads = new java.util.concurrent.atomic.AtomicBoolean();
+
+        @Override
+        public Optional<HostProject> activeProject() {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<HostDocument> activeDocument() {
+            return Optional.empty();
+        }
+
+        @Override
+        public Optional<HostModel> activeModel() {
+            return Optional.empty();
+        }
+
+        @Override
+        public HostSelection selection() {
+            reads.incrementAndGet();
+            if (failReads.get()) {
+                throw new IllegalStateException("simulated host read failure");
+            }
+            return HostSelection.empty();
+        }
+
+        @Override
+        public boolean isHostPresent() {
+            return true;
+        }
+
+        @Override
+        public long invalidationToken() {
+            return reads.get();
         }
     }
 }

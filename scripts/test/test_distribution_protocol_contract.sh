@@ -83,8 +83,21 @@ done
 ! grep -R -E '^import java\.nio\.file\.(Path|Files);' "$PRODUCTION" \
   || fail "protocol production code must not use Path or Files"
 
-for restricted in sdk/src/main/java plugins/*/src/main/java; do
-  [[ -d "$restricted" ]] || continue
+restricted_roots=()
+if [[ -d "sdk/src/main/java" ]]; then
+  restricted_roots+=("sdk/src/main/java")
+fi
+if [[ -d "plugins" ]]; then
+  while IFS= read -r -d '' plugin_main_java; do
+    restricted_roots+=("$plugin_main_java")
+  done < <(
+    find plugins \
+      \( -name build -o -name .gradle -o -name .git -o -name prototypes -o -name fixtures -o -path '*/src/test' -o -path '*/src/main/resources' \) -prune \
+      -o -type d -path '*/src/main/java' -print0 \
+    | LC_ALL=C sort -z
+  )
+fi
+for restricted in "${restricted_roots[@]}"; do
   ! grep -R -E '^import dev\.turboism\.distribution(\.|;)' "$restricted" \
     || fail "SDK/plugins must not import distribution internals: $restricted"
 done
