@@ -1,0 +1,608 @@
+package dev.turboism.adapter.cubism.externalapp;
+
+import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.ExternalAppIntegrationVerificationManifest;
+import dev.turboism.mapping.verification.IntegrationExternalAppAliases;
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent;
+import dev.turboism.sdk.cubism.externalapp.ExternalAppAuthState;
+import dev.turboism.sdk.cubism.externalapp.ExternalAppAuthorizedClient;
+import dev.turboism.sdk.cubism.externalapp.ExternalAppLinkConfig;
+import dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService;
+import dev.turboism.sdk.cubism.externalapp.ExternalAppLinkStatus;
+import dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult;
+import dev.turboism.sdk.cubism.externalapp.ExternalAppOperationResult.Status;
+import dev.turboism.sdk.cubism.externalapp.ExternalAppSessionSummary;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Consumer;
+
+/**
+ * Runtime implementation of {@link ExternalAppLinkService} gated on
+ * {@link ExternalAppIntegrationVerificationManifest}.
+ *
+ * <p>All host class/member access goes strictly through {@link VerifiedMemberResolver} and
+ * generated {@link IntegrationExternalAppAliases}. State-change notifications are strictly
+ * event-driven via the host's {@code Function0} callback registration, preserving any pre-existing
+ * host callback chain.</p>
+ */
+public final class RuntimeExternalAppLinkService implements ExternalAppLinkService, AutoCloseable {
+
+    private static final String UNAVAILABLE_REASON =
+            "External-application WebSocket integration is unavailable on this host (requires Cubism 5.1.00+).";
+    private static final String CONFIG_INSTANCE_ALIAS = "cubism.editor-command.config.instance";
+    private static final String CONFIG_READ_ALIAS = "cubism.editor-command.config.read";
+    private static final String CONFIG_WRITE_ALIAS = "cubism.editor-command.config.write";
+    private static final String REMOTE_CONFIG_KEY = "CExternalAppSettingDialog.RemoteConnect";
+
+    private final VerifiedMemberResolver externalResolver;
+    private final VerifiedMemberResolver configResolver;
+    private final Consumer<ExternalAppLinkStateChangedEvent> eventPublisher;
+    private final Clock clock;
+    private final Object lifecycleLock = new Object();
+
+    private Object installedCallbackInstance;
+    private Object installedCallbackProxy;
+    private Object previousHostCallback;
+
+    /**
+     * Creates a runtime external-application link service.
+     *
+     * @param externalResolver verified resolver for the {@code integration-external-app} slice,
+     *     or {@code null} for fail-closed unavailable behavior
+     * @param configResolver optional verified resolver for host config persistence (top-menu slice)
+     * @param eventPublisher optional consumer receiving {@link ExternalAppLinkStateChangedEvent}
+     */
+    public RuntimeExternalAppLinkService(
+            final VerifiedMemberResolver externalResolver,
+            final VerifiedMemberResolver configResolver,
+            final Consumer<ExternalAppLinkStateChangedEvent> eventPublisher) {
+        this(externalResolver, configResolver, eventPublisher, Clock.systemUTC());
+    }
+
+    /**
+     * Creates a runtime external-application link service with an explicit clock (for testing).
+     *
+     * @param externalResolver verified resolver for the {@code integration-external-app} slice
+     * @param configResolver optional verified resolver for host config persistence
+     * @param eventPublisher optional consumer receiving {@link ExternalAppLinkStateChangedEvent}
+     * @param clock clock used to timestamp state-change events
+     */
+    public RuntimeExternalAppLinkService(
+            final VerifiedMemberResolver externalResolver,
+            final VerifiedMemberResolver configResolver,
+            final Consumer<ExternalAppLinkStateChangedEvent> eventPublisher,
+            final Clock clock) {
+        this.externalResolver = externalResolver;
+        this.configResolver = configResolver;
+        this.eventPublisher = eventPublisher;
+        this.clock = Objects.requireNonNull(clock, "clock");
+    }
+
+    /**
+     * Installs the event-driven callback bridge on the host's WebSocket server instance while
+     * chaining any pre-existing host callback.
+     *
+     * @return {@code true} if the callback bridge is installed, {@code false} if unavailable
+     */
+    public boolean installCallbackBridge() {
+        synchronized (lifecycleLock) {
+            if (installedCallbackProxy != null) {
+                return true;
+            }
+            if (!isAuthorized()) {
+                return false;
+            }
+            final Object instance = resolveServerInstance();
+            final Object existing = externalResolver.readField(IntegrationExternalAppAliases.CALLBACK_FIELD, instance);
+            final Object proxy = externalResolver.createFunctionalArgumentProxy(
+                    IntegrationExternalAppAliases.SET_CALLBACK, 0, ignored -> {
+                        try {
+                            externalResolver.invokeFunctionalArgument(
+                                    IntegrationExternalAppAliases.SET_CALLBACK, 0, existing);
+                        } finally {
+                            dispatchStateChangedSafely();
+                        }
+                        return null;
+                    });
+            externalResolver.invoke(IntegrationExternalAppAliases.SET_CALLBACK, instance, proxy);
+            this.installedCallbackInstance = instance;
+            this.installedCallbackProxy = proxy;
+            this.previousHostCallback = existing;
+            return true;
+        }
+    }
+
+    @Override
+    public void close() {
+        synchronized (lifecycleLock) {
+            final Object proxy = installedCallbackProxy;
+            final Object instance = installedCallbackInstance;
+            final Object previous = previousHostCallback;
+            installedCallbackProxy = null;
+            installedCallbackInstance = null;
+            previousHostCallback = null;
+            if (proxy == null || instance == null || !isAuthorized()) {
+                return;
+            }
+            try {
+                final Object current =
+                        externalResolver.readField(IntegrationExternalAppAliases.CALLBACK_FIELD, instance);
+                if (current == proxy) {
+                    externalResolver.invoke(IntegrationExternalAppAliases.SET_CALLBACK, instance, previous);
+                }
+            } catch (RuntimeException ignored) {
+                // Best-effort restore during host disconnect or shutdown.
+            }
+        }
+    }
+
+    @Override
+    public boolean isAvailable() {
+        return isAuthorized();
+    }
+
+    @Override
+    public ExternalAppLinkStatus status() {
+        if (!isAuthorized()) {
+            return ExternalAppLinkStatus.unavailable();
+        }
+        final Object instance = resolveServerInstance();
+        final boolean connected = (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.CONNECTED, instance);
+        final int port = (Integer) externalResolver.invoke(IntegrationExternalAppAliases.GET_PORT, instance);
+        final boolean allowRemote = (Boolean) externalResolver.invokeStatic(IntegrationExternalAppAliases.GET_REMOTE);
+        final int sessionCount = readSessionsInternal(instance).size();
+        return new ExternalAppLinkStatus(
+                true, connected, port, allowRemote, sessionCount, externalResolver.admittedCubismVersion());
+    }
+
+    @Override
+    public List<ExternalAppSessionSummary> activeSessions() {
+        if (!isAuthorized()) {
+            return List.of();
+        }
+        return readSessionsInternal(resolveServerInstance());
+    }
+
+    @Override
+    public ExternalAppOperationResult start(final ExternalAppLinkConfig config) {
+        Objects.requireNonNull(config, "config");
+        synchronized (lifecycleLock) {
+            if (!isAuthorized()) {
+                return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
+            }
+            final Object manager = externalResolver.readStaticField(IntegrationExternalAppAliases.MANAGER);
+            final Object instance = externalResolver.invoke(IntegrationExternalAppAliases.INSTANCE, manager);
+            final boolean connected =
+                    (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.CONNECTED, instance);
+            if (connected) {
+                return new ExternalAppOperationResult(
+                        Status.ALREADY_CONNECTED,
+                        "External-application WebSocket server is already running.",
+                        statusOf(instance));
+            }
+            final int oldPort = (Integer) externalResolver.invoke(IntegrationExternalAppAliases.GET_PORT, instance);
+            final boolean oldRemote = (Boolean) externalResolver.invokeStatic(IntegrationExternalAppAliases.GET_REMOTE);
+            final Object companion = externalResolver.readStaticField(IntegrationExternalAppAliases.COMPANION);
+            final ConfigState configState = readRemoteConfigIfSupported();
+            try {
+                externalResolver.invoke(IntegrationExternalAppAliases.SET_PORT, instance, config.port());
+                externalResolver.invoke(
+                        IntegrationExternalAppAliases.SET_REMOTE, companion, config.allowRemoteConnections());
+                writeRemoteConfigIfSupported(configState, config.allowRemoteConnections());
+                externalResolver.invoke(IntegrationExternalAppAliases.START, instance);
+                return new ExternalAppOperationResult(
+                        Status.OK,
+                        "External-application WebSocket server started on port " + config.port() + ".",
+                        statusOf(instance));
+            } catch (RuntimeException | Error failure) {
+                // @containment-exempt: fatal errors are rethrown after rollback
+                rollback(manager, instance, companion, oldPort, oldRemote, configState, false);
+                FatalErrors.rethrowIfFatal(failure);
+                return new ExternalAppOperationResult(
+                        Status.FAILED,
+                        "Failed to start external-application WebSocket server: " + safeMessage(failure),
+                        statusOf(instance));
+            }
+        }
+    }
+
+    @Override
+    public ExternalAppOperationResult stop() {
+        synchronized (lifecycleLock) {
+            if (!isAuthorized()) {
+                return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
+            }
+            final Object manager = externalResolver.readStaticField(IntegrationExternalAppAliases.MANAGER);
+            final Object instance = externalResolver.invoke(IntegrationExternalAppAliases.INSTANCE, manager);
+            final boolean connected =
+                    (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.CONNECTED, instance);
+            if (!connected) {
+                return new ExternalAppOperationResult(
+                        Status.NOT_CONNECTED,
+                        "External-application WebSocket server is not running.",
+                        statusOf(instance));
+            }
+            try {
+                externalResolver.invoke(IntegrationExternalAppAliases.STOP, manager);
+                return new ExternalAppOperationResult(
+                        Status.OK, "External-application WebSocket server stopped.", statusOf(instance));
+            } catch (RuntimeException failure) {
+                return new ExternalAppOperationResult(
+                        Status.FAILED,
+                        "Failed to stop external-application WebSocket server: " + safeMessage(failure),
+                        statusOf(instance));
+            }
+        }
+    }
+
+    @Override
+    public ExternalAppOperationResult restart(final ExternalAppLinkConfig config) {
+        Objects.requireNonNull(config, "config");
+        synchronized (lifecycleLock) {
+            if (!isAuthorized()) {
+                return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
+            }
+            final Object manager = externalResolver.readStaticField(IntegrationExternalAppAliases.MANAGER);
+            final Object instance = externalResolver.invoke(IntegrationExternalAppAliases.INSTANCE, manager);
+            final boolean wasConnected =
+                    (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.CONNECTED, instance);
+            final int oldPort = (Integer) externalResolver.invoke(IntegrationExternalAppAliases.GET_PORT, instance);
+            final boolean oldRemote = (Boolean) externalResolver.invokeStatic(IntegrationExternalAppAliases.GET_REMOTE);
+            final Object companion = externalResolver.readStaticField(IntegrationExternalAppAliases.COMPANION);
+            final ConfigState configState = readRemoteConfigIfSupported();
+            try {
+                if (wasConnected) {
+                    externalResolver.invoke(IntegrationExternalAppAliases.STOP, manager);
+                }
+                externalResolver.invoke(IntegrationExternalAppAliases.SET_PORT, instance, config.port());
+                externalResolver.invoke(
+                        IntegrationExternalAppAliases.SET_REMOTE, companion, config.allowRemoteConnections());
+                writeRemoteConfigIfSupported(configState, config.allowRemoteConnections());
+                externalResolver.invoke(IntegrationExternalAppAliases.START, instance);
+                return new ExternalAppOperationResult(
+                        Status.OK,
+                        "External-application WebSocket server restarted on port " + config.port() + ".",
+                        statusOf(instance));
+            } catch (RuntimeException | Error failure) {
+                // @containment-exempt: fatal errors are rethrown after rollback
+                rollback(manager, instance, companion, oldPort, oldRemote, configState, wasConnected);
+                FatalErrors.rethrowIfFatal(failure);
+                return new ExternalAppOperationResult(
+                        Status.FAILED,
+                        "Failed to restart external-application WebSocket server: " + safeMessage(failure),
+                        statusOf(instance));
+            }
+        }
+    }
+
+    @Override
+    public ExternalAppAuthState getAuth(final String clientToken, final String origin) {
+        final String token = requireToken(clientToken);
+        if (!isAuthorized()) {
+            return ExternalAppAuthState.unavailable(UNAVAILABLE_REASON);
+        }
+        final Object authManager = externalResolver.readStaticField(IntegrationExternalAppAliases.AUTH_INSTANCE);
+        final boolean known =
+                (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.AUTH_EXISTS, authManager, token);
+        final boolean authorized = isV2Auth()
+                ? (Boolean)
+                        externalResolver.invoke(IntegrationExternalAppAliases.AUTH_GET_V2, authManager, token, origin)
+                : (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.AUTH_GET_V1, authManager, token);
+        return new ExternalAppAuthState(true, known, authorized, "");
+    }
+
+    @Override
+    public ExternalAppOperationResult setAuth(final String clientToken, final String origin, final boolean authorized) {
+        final String token = requireToken(clientToken);
+        if (!isAuthorized()) {
+            return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
+        }
+        final Object authManager = externalResolver.readStaticField(IntegrationExternalAppAliases.AUTH_INSTANCE);
+        try {
+            if (isV2Auth()) {
+                externalResolver.invoke(
+                        IntegrationExternalAppAliases.AUTH_SET_V2, authManager, token, origin, authorized);
+            } else {
+                externalResolver.invoke(IntegrationExternalAppAliases.AUTH_SET_V1, authManager, token, authorized);
+            }
+            return new ExternalAppOperationResult(
+                    Status.OK,
+                    "Updated authorization for token "
+                            + ExternalAppAuthorizedClient.maskToken(token)
+                            + " to "
+                            + authorized
+                            + ".",
+                    status());
+        } catch (RuntimeException failure) {
+            return new ExternalAppOperationResult(
+                    Status.FAILED,
+                    "Failed to update authorization for token "
+                            + ExternalAppAuthorizedClient.maskToken(token)
+                            + ": "
+                            + safeMessage(failure),
+                    status());
+        }
+    }
+
+    @Override
+    public ExternalAppOperationResult revokeAuth(final String clientToken, final String origin) {
+        final String token = requireToken(clientToken);
+        if (!isAuthorized()) {
+            return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
+        }
+        final ExternalAppOperationResult denied = setAuth(token, origin, false);
+        if (!denied.succeeded()) {
+            return denied;
+        }
+        final ExternalAppOperationResult saved = saveAuth();
+        if (!saved.succeeded()) {
+            return saved;
+        }
+        return new ExternalAppOperationResult(
+                Status.OK,
+                "Revoked and persisted authorization for token " + ExternalAppAuthorizedClient.maskToken(token) + ".",
+                status());
+    }
+
+    @Override
+    public ExternalAppOperationResult saveAuth() {
+        if (!isAuthorized()) {
+            return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
+        }
+        final Object authManager = externalResolver.readStaticField(IntegrationExternalAppAliases.AUTH_INSTANCE);
+        try {
+            externalResolver.invoke(IntegrationExternalAppAliases.AUTH_SAVE, authManager);
+            return new ExternalAppOperationResult(
+                    Status.OK, "Saved external-application authorization table.", status());
+        } catch (RuntimeException failure) {
+            return new ExternalAppOperationResult(
+                    Status.FAILED,
+                    "Failed to save external-application authorization table: " + safeMessage(failure),
+                    status());
+        }
+    }
+
+    @Override
+    public ExternalAppOperationResult clearOldAuth() {
+        if (!isAuthorized()) {
+            return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
+        }
+        final Object authManager = externalResolver.readStaticField(IntegrationExternalAppAliases.AUTH_INSTANCE);
+        try {
+            externalResolver.invoke(IntegrationExternalAppAliases.AUTH_CLEAR_OLD, authManager);
+            return new ExternalAppOperationResult(
+                    Status.OK, "Cleared expired external-application authorization entries.", status());
+        } catch (RuntimeException failure) {
+            return new ExternalAppOperationResult(
+                    Status.FAILED, "Failed to clear expired authorization entries: " + safeMessage(failure), status());
+        }
+    }
+
+    @Override
+    public ExternalAppOperationResult resetAuth() {
+        if (!isAuthorized()) {
+            return ExternalAppOperationResult.unavailable(UNAVAILABLE_REASON);
+        }
+        if (!externalResolver.hasAlias(IntegrationExternalAppAliases.AUTH_RESET)) {
+            return new ExternalAppOperationResult(
+                    Status.UNSUPPORTED_VERSION,
+                    "resetAuth requires Cubism 5.1.02 or later; clear() is not used as a fallback.",
+                    status());
+        }
+        final Object authManager = externalResolver.readStaticField(IntegrationExternalAppAliases.AUTH_INSTANCE);
+        try {
+            externalResolver.invoke(IntegrationExternalAppAliases.AUTH_RESET, authManager);
+            return new ExternalAppOperationResult(
+                    Status.OK, "Reset external-application authorization table.", status());
+        } catch (RuntimeException failure) {
+            return new ExternalAppOperationResult(
+                    Status.FAILED,
+                    "Failed to reset external-application authorization table: " + safeMessage(failure),
+                    status());
+        }
+    }
+
+    @Override
+    public List<ExternalAppAuthorizedClient> listAuthorizedClients() {
+        if (!isAuthorized()) {
+            return List.of();
+        }
+        final Object authManager = externalResolver.readStaticField(IntegrationExternalAppAliases.AUTH_INSTANCE);
+        final Object appData = externalResolver.invoke(IntegrationExternalAppAliases.AUTH_GET_DATA, authManager);
+        if (appData == null) {
+            return List.of();
+        }
+        final Object rawApps = externalResolver.invoke(IntegrationExternalAppAliases.AUTH_DATA_GET_APPS, appData);
+        if (!(rawApps instanceof Map<?, ?> apps) || apps.isEmpty()) {
+            return List.of();
+        }
+        final boolean hasOrigin = externalResolver.hasAlias(IntegrationExternalAppAliases.AUTH_ENTRY_ORIGIN);
+        final List<ExternalAppAuthorizedClient> clients = new ArrayList<>(apps.size());
+        for (Map.Entry<?, ?> entry : apps.entrySet()) {
+            final String token = entry.getKey() == null ? "" : String.valueOf(entry.getKey());
+            final Object memory = entry.getValue();
+            if (memory == null) {
+                continue;
+            }
+            final long accessTime =
+                    (Long) externalResolver.invoke(IntegrationExternalAppAliases.AUTH_ENTRY_ACCESS_TIME, memory);
+            final boolean authorized =
+                    (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.AUTH_ENTRY_AUTHORIZED, memory);
+            final boolean unauthorized =
+                    (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.AUTH_ENTRY_UNAUTHORIZED, memory);
+            final String origin = hasOrigin
+                    ? stringOrEmpty(externalResolver.invoke(IntegrationExternalAppAliases.AUTH_ENTRY_ORIGIN, memory))
+                    : "";
+            clients.add(new ExternalAppAuthorizedClient(
+                    token, ExternalAppAuthorizedClient.maskToken(token), origin, authorized, unauthorized, accessTime));
+        }
+        return List.copyOf(clients);
+    }
+
+    private boolean isAuthorized() {
+        if (externalResolver == null) {
+            return false;
+        }
+        if (!externalResolver.authorizesFeature(
+                ExternalAppIntegrationVerificationManifest.ADAPTER_SLICE_ID,
+                ExternalAppIntegrationVerificationManifest.CAPABILITY_ID,
+                ExternalAppIntegrationVerificationManifest.LINK_SERVICE_COMMON_ALIASES)) {
+            return false;
+        }
+        return externalResolver.authorizesFeature(
+                        ExternalAppIntegrationVerificationManifest.ADAPTER_SLICE_ID,
+                        ExternalAppIntegrationVerificationManifest.CAPABILITY_ID,
+                        ExternalAppIntegrationVerificationManifest.AUTH_V2_ALIASES)
+                || externalResolver.authorizesFeature(
+                        ExternalAppIntegrationVerificationManifest.ADAPTER_SLICE_ID,
+                        ExternalAppIntegrationVerificationManifest.CAPABILITY_ID,
+                        ExternalAppIntegrationVerificationManifest.AUTH_V1_ALIASES);
+    }
+
+    private boolean isV2Auth() {
+        return externalResolver.hasAlias(IntegrationExternalAppAliases.AUTH_GET_V2)
+                && externalResolver.hasAlias(IntegrationExternalAppAliases.AUTH_SET_V2);
+    }
+
+    private Object resolveServerInstance() {
+        final Object manager = externalResolver.readStaticField(IntegrationExternalAppAliases.MANAGER);
+        return externalResolver.invoke(IntegrationExternalAppAliases.INSTANCE, manager);
+    }
+
+    private ExternalAppLinkStatus statusOf(final Object instance) {
+        final boolean connected = (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.CONNECTED, instance);
+        final int port = (Integer) externalResolver.invoke(IntegrationExternalAppAliases.GET_PORT, instance);
+        final boolean allowRemote = (Boolean) externalResolver.invokeStatic(IntegrationExternalAppAliases.GET_REMOTE);
+        final int sessionCount = readSessionsInternal(instance).size();
+        return new ExternalAppLinkStatus(
+                true, connected, port, allowRemote, sessionCount, externalResolver.admittedCubismVersion());
+    }
+
+    private List<ExternalAppSessionSummary> readSessionsInternal(final Object instance) {
+        final Object raw = externalResolver.invoke(IntegrationExternalAppAliases.SESSIONS, instance);
+        if (!(raw instanceof Collection<?> sessions) || sessions.isEmpty()) {
+            return List.of();
+        }
+        final boolean hasOrigin = externalResolver.hasAlias(IntegrationExternalAppAliases.SESSION_ORIGIN);
+        final List<ExternalAppSessionSummary> summaries = new ArrayList<>(sessions.size());
+        for (Object session : sessions) {
+            if (session == null) {
+                continue;
+            }
+            final String sessionId =
+                    stringOrEmpty(externalResolver.invoke(IntegrationExternalAppAliases.SESSION_ID, session));
+            final String clientName =
+                    stringOrEmpty(externalResolver.invoke(IntegrationExternalAppAliases.SESSION_NAME, session));
+            final String rawToken =
+                    stringOrEmpty(externalResolver.invoke(IntegrationExternalAppAliases.SESSION_TOKEN, session));
+            final String origin = hasOrigin
+                    ? stringOrEmpty(externalResolver.invoke(IntegrationExternalAppAliases.SESSION_ORIGIN, session))
+                    : "";
+            final boolean authorized =
+                    (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.SESSION_AUTHORIZED, session);
+            final boolean connected =
+                    (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.SESSION_CONNECTED, session);
+            summaries.add(new ExternalAppSessionSummary(
+                    sessionId,
+                    clientName,
+                    ExternalAppAuthorizedClient.maskToken(rawToken),
+                    origin,
+                    authorized,
+                    connected));
+        }
+        return List.copyOf(summaries);
+    }
+
+    private void rollback(
+            final Object manager,
+            final Object instance,
+            final Object companion,
+            final int oldPort,
+            final boolean oldRemote,
+            final ConfigState configState,
+            final boolean restoreRunning) {
+        try {
+            externalResolver.invoke(IntegrationExternalAppAliases.STOP, manager);
+        } catch (RuntimeException ignored) {
+            // Continue restoring configuration even if stop reports already-stopped.
+        }
+        try {
+            externalResolver.invoke(IntegrationExternalAppAliases.SET_PORT, instance, oldPort);
+            externalResolver.invoke(IntegrationExternalAppAliases.SET_REMOTE, companion, oldRemote);
+            writeRemoteConfigIfSupported(configState, configState == null ? null : configState.oldValue());
+            if (restoreRunning) {
+                externalResolver.invoke(IntegrationExternalAppAliases.START, instance);
+            }
+        } catch (RuntimeException ignored) {
+            // Best-effort rollback before reporting FAILED status.
+        }
+    }
+
+    private ConfigState readRemoteConfigIfSupported() {
+        if (configResolver == null
+                || !configResolver.hasAlias(CONFIG_INSTANCE_ALIAS)
+                || !configResolver.hasAlias(CONFIG_READ_ALIAS)
+                || !configResolver.hasAlias(CONFIG_WRITE_ALIAS)) {
+            return null;
+        }
+        try {
+            final Object config = configResolver.readStaticField(CONFIG_INSTANCE_ALIAS);
+            final Object oldValue = configResolver.invoke(CONFIG_READ_ALIAS, config, REMOTE_CONFIG_KEY, false);
+            return new ConfigState(config, oldValue);
+        } catch (RuntimeException ignored) {
+            return null;
+        }
+    }
+
+    private void writeRemoteConfigIfSupported(final ConfigState state, final Object value) {
+        if (state == null || configResolver == null) {
+            return;
+        }
+        configResolver.invoke(CONFIG_WRITE_ALIAS, state.config(), REMOTE_CONFIG_KEY, value);
+    }
+
+    private void dispatchStateChangedSafely() {
+        if (eventPublisher == null || !isAuthorized()) {
+            return;
+        }
+        try {
+            final Object instance = resolveServerInstance();
+            final List<ExternalAppSessionSummary> sessions = readSessionsInternal(instance);
+            final boolean connected =
+                    (Boolean) externalResolver.invoke(IntegrationExternalAppAliases.CONNECTED, instance);
+            final int port = (Integer) externalResolver.invoke(IntegrationExternalAppAliases.GET_PORT, instance);
+            final boolean allowRemote =
+                    (Boolean) externalResolver.invokeStatic(IntegrationExternalAppAliases.GET_REMOTE);
+            final ExternalAppLinkStatus snapshot = new ExternalAppLinkStatus(
+                    true, connected, port, allowRemote, sessions.size(), externalResolver.admittedCubismVersion());
+            eventPublisher.accept(new ExternalAppLinkStateChangedEvent(snapshot, sessions, clock.instant()));
+        } catch (RuntimeException ignored) {
+            // Never let event publication failure disrupt the host callback chain.
+        }
+    }
+
+    private static String requireToken(final String clientToken) {
+        Objects.requireNonNull(clientToken, "clientToken");
+        final String trimmed = clientToken.trim();
+        if (trimmed.isEmpty()) {
+            throw new IllegalArgumentException("clientToken must not be blank");
+        }
+        return trimmed;
+    }
+
+    private static String stringOrEmpty(final Object value) {
+        return value == null ? "" : String.valueOf(value);
+    }
+
+    private static String safeMessage(final Throwable failure) {
+        final String message = failure.getMessage();
+        return message == null || message.isBlank() ? failure.getClass().getSimpleName() : message;
+    }
+
+    private record ConfigState(Object config, Object oldValue) {}
+}
