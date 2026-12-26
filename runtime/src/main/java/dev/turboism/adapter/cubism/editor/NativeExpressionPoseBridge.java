@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor;
 
+import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.sdk.cubism.expressionpose.NativeExpressionPoseService;
 import java.io.File;
 import java.lang.reflect.Field;
@@ -609,7 +610,7 @@ public final class NativeExpressionPoseBridge {
 
     private static void addElementToHostList(final List<?> list, final Object element) {
         try {
-            List.class.getMethod("add", Object.class).invoke(list, element);
+            ReflectAccess.publicMethod(List.class, "add", Object.class).invoke(list, element);
         } catch (InvocationTargetException invocationFailure) {
             final Throwable cause = invocationFailure.getCause();
             if (cause instanceof RuntimeException runtime) {
@@ -682,7 +683,7 @@ public final class NativeExpressionPoseBridge {
         try {
             final ClassLoader loader = fallbackLoader != null ? fallbackLoader : HOST_CLASS_LOADER.get();
             final Class<?> providerType = Class.forName(profile.assetIoProviderClass(), false, loader);
-            final Field providerField = providerType.getField(profile.assetIoProviderField());
+            final Field providerField = ReflectAccess.publicField(providerType, profile.assetIoProviderField());
             final Object provider = providerField.get(null);
             if (provider == null) {
                 throw new IllegalStateException("OW v2 asset I/O provider singleton is null.");

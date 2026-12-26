@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor.history;
 
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -187,7 +188,7 @@ public final class VerifiedNativeEditBeginHookInstaller implements AutoCloseable
 
     private synchronized List<Class<?>> prepareAndRegister(final java.util.function.Consumer<String> receiver) {
         installed.set(true);
-        if (System.getProperties().putIfAbsent(CALLBACK_KEY, receiver) != null) {
+        if (HostSlotRegistry.putIfAbsent(CALLBACK_KEY, receiver) != null) {
             throw new IllegalStateException("Native edit entry callback is already owned by another installation");
         }
         publishedReceiver = receiver;
@@ -282,7 +283,7 @@ public final class VerifiedNativeEditBeginHookInstaller implements AutoCloseable
         }
         registeredTransformers.clear();
         if (publishedReceiver != null) {
-            System.getProperties().remove(CALLBACK_KEY, publishedReceiver);
+            HostSlotRegistry.remove(CALLBACK_KEY, publishedReceiver);
             publishedReceiver = null;
         }
         final List<Class<?>> restore;

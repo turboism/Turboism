@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.inspector;
 
 import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
 import dev.turboism.core.reflect.HostHandles;
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.reflect.MethodHandleCache;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -92,7 +93,7 @@ public final class InspectorPropertyBypassBridge implements AutoCloseable {
     /** Occupies every callback slot; refuses to replace another installation. */
     public synchronized void install() {
         if (active.get()) throw new IllegalStateException("inspector property bypass already installed");
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         synchronized (properties) {
             for (final String key : propertyKeys()) {
                 if (properties.containsKey(key)) {

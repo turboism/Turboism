@@ -23,23 +23,26 @@ final class PreviewFramebufferCapture implements AutoCloseable {
         glType = Class.forName("com.jogamp.opengl.GL", false, loader);
         final Class<?> profileType = Class.forName("com.jogamp.opengl.GLProfile", false, loader);
         final Object profile = invoke(wrapper, "getGlProfile");
-        reader = Class.forName("com.jogamp.opengl.util.awt.AWTGLReadBufferUtil", true, loader)
-                .getConstructor(profileType, boolean.class)
+        reader = ReflectAccess.publicConstructor(
+                        Class.forName("com.jogamp.opengl.util.awt.AWTGLReadBufferUtil", true, loader),
+                        profileType,
+                        boolean.class)
                 .newInstance(profile, false);
     }
 
     BufferedImage capture() throws Exception {
         final AtomicReference<BufferedImage> pixels = new AtomicReference<>();
-        withContext(gl -> pixels.set((BufferedImage) reader.getClass()
-                .getMethod("readPixelsToBufferedImage", glType, boolean.class)
-                .invoke(reader, gl, true)));
+        withContext(gl -> pixels.set((BufferedImage)
+                ReflectAccess.publicMethod(reader.getClass(), "readPixelsToBufferedImage", glType, boolean.class)
+                        .invoke(reader, gl, true)));
         if (pixels.get() == null) throw new IllegalStateException("Preview framebuffer unavailable");
         return pixels.get();
     }
 
     @Override
     public void close() throws Exception {
-        withContext(gl -> reader.getClass().getMethod("dispose", glType).invoke(reader, gl));
+        withContext(gl ->
+                ReflectAccess.publicMethod(reader.getClass(), "dispose", glType).invoke(reader, gl));
     }
 
     private void withContext(final GlAction action) throws Exception {
@@ -48,7 +51,8 @@ final class PreviewFramebufferCapture implements AutoCloseable {
                 runnableType.getClassLoader(), new Class<?>[] {runnableType}, (proxy, method, arguments) -> {
                     if ("run".equals(method.getName())) {
                         try {
-                            final Object gl = drawableType.getMethod("getGL").invoke(arguments[0]);
+                            final Object gl = ReflectAccess.publicMethod(drawableType, "getGL")
+                                    .invoke(arguments[0]);
                             action.run(gl);
                         } catch (Exception exception) {
                             failure.set(exception);
@@ -59,7 +63,8 @@ final class PreviewFramebufferCapture implements AutoCloseable {
                     if ("hashCode".equals(method.getName())) return System.identityHashCode(proxy);
                     return arguments != null && arguments.length == 1 && proxy == arguments[0];
                 });
-        drawableType.getMethod("invoke", boolean.class, runnableType).invoke(drawable, true, callback);
+        ReflectAccess.publicMethod(drawableType, "invoke", boolean.class, runnableType)
+                .invoke(drawable, true, callback);
         if (failure.get() != null) throw failure.get();
     }
 
