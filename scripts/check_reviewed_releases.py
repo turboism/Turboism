@@ -18,6 +18,7 @@ from pathlib import Path
 from turboism_dev import class_pins
 from turboism_dev.json_io import dump_json, read_json
 from turboism_dev.paths import COMPATIBILITY_MATRIX, repo_root
+from turboism_dev.plugin_sources import plugin_main_java_roots, plugin_main_roots
 from turboism_dev.versions import (
     reviewed_range_versions,
     cubism_version_key,
@@ -376,7 +377,7 @@ r2_JAVA_ROOTS = (
     "buildSrc/src/main",
     "scripts/verification-sources/templates",
 )
-r2_JAVA_ROOT_GLOBS = ("plugins/*/src/main",)
+r2_JAVA_ROOT_GLOBS = ("plugins/**/src/main",)
 r2_JAVA_EXCLUDE = re.compile(
     r"(?:^|/)(?:src/test|test|selfcheck|regression-src|isolationFixtures)(?:/|$)"
 )
@@ -676,8 +677,7 @@ def r2_java_findings(
 
 def r2_java_roots(root: Path) -> list[Path]:
     resolved = [root / base for base in r2_JAVA_ROOTS]
-    for pattern in r2_JAVA_ROOT_GLOBS:
-        resolved.extend(sorted(root.glob(pattern)))
+    resolved.extend(plugin_main_roots(root))
     return resolved
 
 
@@ -1647,12 +1647,7 @@ def r3_check_version_branch_guard(root: Path) -> list[str]:
         root / "bootstrap/src/main/java",
         root / "sdk/src/main/java",
     ]
-    plugins_dir = root / "plugins"
-    if plugins_dir.is_dir():
-        for plugin in sorted(plugins_dir.iterdir()):
-            src = plugin / "src/main/java"
-            if src.is_dir():
-                shipped_roots.append(src)
+    shipped_roots.extend(plugin_main_java_roots(root))
 
     observed_range_sites: set[str] = set()
     for base in shipped_roots:
