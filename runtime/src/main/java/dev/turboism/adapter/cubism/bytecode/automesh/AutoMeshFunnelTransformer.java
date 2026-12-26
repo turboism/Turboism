@@ -7,6 +7,7 @@ import dev.turboism.automesh.host.AutoMeshHostProfile;
 import dev.turboism.automesh.host.NativeAutoMeshBridge;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import dev.turboism.mapping.verification.StaticSelector;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
@@ -45,6 +46,8 @@ public final class AutoMeshFunnelTransformer implements ClassFileTransformer {
 
     /** Reviewed bytecode contract covering the Auto-Mesh funnel and attach transformers. */
     public static final String CONTRACT_ID = "auto-mesh-ingress";
+
+    private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
     /**
      * One exact injection site: the funnel identity plus the owner, method name and descriptor

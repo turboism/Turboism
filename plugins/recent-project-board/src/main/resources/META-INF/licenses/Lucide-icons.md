@@ -1,7 +1,7 @@
 # Bundled icon sources
 
 The board header and card controls use [Lucide v0.468.0](https://github.com/lucide-icons/lucide/tree/0.468.0/icons).
-Bundled icons: `plus`, `clapperboard`, `layout-grid` and `trash-2`.
+Bundled icons: `plus`, `clapperboard`, `layout-grid`, `trash-2`, `pin`, `pin-off` and `x`.
 
 Lucide is licensed under the ISC license, including the upstream Feather notice. The full text is
 in [Lucide-LICENSE.txt](Lucide-LICENSE.txt).
@@ -16,6 +16,9 @@ active theme foreground and a control never needs its own colour.
 | `clapperboard` | Header New Animation project |
 | `layout-grid` | Header layout cycle |
 | `trash-2` | Per-card preview deletion |
+| `pin` | Per-card pin project |
+| `pin-off` | Per-card unpin project |
+| `x` | Header clear active search and type filters |
 
 Each PNG is drawn at 20 logical pixels by the runtime's theme-masked icon node.
 

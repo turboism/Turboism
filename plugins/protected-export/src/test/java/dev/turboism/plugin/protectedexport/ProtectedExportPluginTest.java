@@ -477,16 +477,24 @@ class ProtectedExportPluginTest {
         assertEquals(85, ProtectedExportSettings.VISIBLE_WATERMARK_OPACITY.defaultValue());
         assertEquals(Boolean.FALSE, ProtectedExportSettings.WATERMARK_ENABLED.defaultValue());
         assertEquals(Boolean.FALSE, ProtectedExportSettings.WATERMARK_PROMPT_ON_EXPORT.defaultValue());
-        assertEquals(List.of(ProtectedExportPlugin.INSPECT_WATERMARK_ACTION_ID), registeredActions);
-        assertEquals(1, registeredMenus.size());
+        assertEquals(
+                List.of(
+                        ProtectedExportPlugin.INSPECT_WATERMARK_ACTION_ID,
+                        ProtectedExportPlugin.EXPORT_PREFLIGHT_ACTION_ID),
+                registeredActions);
+        assertEquals(2, registeredMenus.size());
         assertEquals("Turboism/action.inspect-watermark", registeredMenus.get(0).menuPath());
         assertEquals(
                 ProtectedExportPlugin.INSPECT_WATERMARK_ACTION_ID,
                 registeredMenus.get(0).actionId());
+        assertEquals("Turboism/action.export-preflight", registeredMenus.get(1).menuPath());
+        assertEquals(
+                ProtectedExportPlugin.EXPORT_PREFLIGHT_ACTION_ID,
+                registeredMenus.get(1).actionId());
 
         plugin.disable();
-        assertEquals(1, closedActions.get());
-        assertEquals(1, closedMenus.get());
+        assertEquals(2, closedActions.get());
+        assertEquals(2, closedMenus.get());
         assertEquals(28, closedSettings.get());
     }
 
@@ -1175,7 +1183,9 @@ class ProtectedExportPluginTest {
 
             final ActionRegistry actions = proxy(ActionRegistry.class, (p, m, args) -> switch (m.getName()) {
                 case "register" -> {
-                    inspectAction.set((ActionRegistry.Action) args[1]);
+                    if (ProtectedExportPlugin.INSPECT_WATERMARK_ACTION_ID.equals(args[0])) {
+                        inspectAction.set((ActionRegistry.Action) args[1]);
+                    }
                     yield (Registration) () -> {};
                 }
                 default -> defaultValue(m.getReturnType());
