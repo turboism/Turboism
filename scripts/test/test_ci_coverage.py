@@ -1942,19 +1942,22 @@ def self_test_affected_selector() -> None:
         ":plugins:atlas-maxrects-bssf:test",
         ":testing:integration-tests:test",
     ]
-    # Shared plugin source trees under plugins/shared/ map to all compiling plugins + reverse dependents.
+    # Shared plugin subprojects under plugins/shared/ map to their own tests + consuming plugins + reverse dependents.
     assert select(["plugins/shared/psd/src/main/java/Foo.java"]) == [
         ":plugins:mcp:test",
         ":plugins:psd-clip-mask-import:test",
+        ":plugins:shared:psd:test",
         ":testing:integration-tests:test",
     ]
     assert select(["plugins/shared/declarative-mesh/src/main/java/Bar.java"]) == [
         ":plugins:mcp:test",
+        ":plugins:shared:declarative-mesh:test",
         ":plugins:turbo-mesh:test",
         ":testing:integration-tests:test",
     ]
     assert select(["plugins/shared/settings-binding/src/main/java/Baz.java"]) == [
         ":plugins:protected-export:test",
+        ":plugins:shared:settings-binding:test",
         ":plugins:webdav-backup:test",
     ]
     # External rootProject.file(...) java.srcDir consumer.

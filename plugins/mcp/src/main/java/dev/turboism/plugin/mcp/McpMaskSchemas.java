@@ -138,6 +138,10 @@ final class McpMaskSchemas {
                         entry(McpMaskDomain.LAYERS, boundedArray(binding, McpMaskDomain.MAX_IMPORT_PREVIEW_ROWS)),
                         entry(McpMaskDomain.NEXT, nonNegativeInteger()),
                         entry(McpListQuery.META, McpListQuery.metadataSchema()),
+                        entry(McpListQuery.SNAPSHOT_STATE, nullable(McpExpectedState.schema())),
+                        entry(
+                                McpListQuery.SNAPSHOT_STATE_AVAILABILITY,
+                                enumSchema(List.of("AVAILABLE", "UNAVAILABLE"))),
                         entry(McpMaskDomain.POLICY, stringSchema()),
                         entry("psdDocumentCount", nonNegativeInteger()),
                         entry(

@@ -162,6 +162,49 @@ class TextureAtlasAutoLayoutTransformerTest {
     }
 
     @Test
+    void aLifecycleVetoStopsTheEntryBeforeAnyLayoutRunsAndFailsOpenOnFailure() throws Exception {
+        final String ingress = "test.texture-atlas.lifecycle-veto";
+        final String vetoKey = TextureAtlasAutoLayoutTransformer.LIFECYCLE_VETO_KEY;
+        final var transformer = new TextureAtlasAutoLayoutTransformer(
+                "fixture/AutoLayout", "a", "(Ljava/lang/Object;)Z", null, ingress);
+        final byte[] transformed = transformer.transform(null, null, "fixture/AutoLayout", null, null, fixtureClass());
+        final var type = new FixtureLoader(null).define("fixture.AutoLayout", transformed);
+        final Object receiver = type.getConstructor().newInstance();
+        final var pack = type.getMethod("a", Object.class);
+        final java.util.concurrent.atomic.AtomicInteger consulted = new java.util.concurrent.atomic.AtomicInteger();
+        final java.util.concurrent.atomic.AtomicBoolean vetoed = new java.util.concurrent.atomic.AtomicBoolean(true);
+        final java.util.concurrent.atomic.AtomicBoolean failing = new java.util.concurrent.atomic.AtomicBoolean(false);
+        try {
+            // The runtime ingress would claim the layout, so a veto winning proves it ran first. The
+            // injected constant-dynamic slot resolves its callback once, so the published predicate
+            // delegates to mutable state instead of being replaced.
+            System.getProperties().put(ingress, (Predicate<Object>) target -> true);
+            System.getProperties().put(vetoKey, (Predicate<Object>) target -> {
+                consulted.incrementAndGet();
+                if (failing.get()) {
+                    throw new IllegalStateException("subscriber failed");
+                }
+                return vetoed.get();
+            });
+
+            assertFalse((Boolean) pack.invoke(receiver, new Object()), "a vetoed entry reports not applied");
+            assertEquals(1, consulted.get());
+            assertEquals(0, type.getField("nativeCalls").getInt(null), "a vetoed entry never packs natively");
+
+            vetoed.set(false);
+            assertTrue((Boolean) pack.invoke(receiver, new Object()), "an allowed entry still runs the ingress");
+
+            // A failing subscriber must never break the host layout.
+            failing.set(true);
+            assertTrue((Boolean) pack.invoke(receiver, new Object()));
+            assertFalse(java.util.Arrays.toString(transformed).contains("dev/turboism"));
+        } finally {
+            System.getProperties().remove(vetoKey);
+            System.getProperties().remove(ingress);
+        }
+    }
+
+    @Test
     void aScaleLockVetoStopsNativePackingAfterDispatchDeclines() throws Exception {
         final String ingress = "test.texture-atlas.scale-lock-dispatch";
         final String veto = TextureAtlasAutoLayoutTransformer.SCALE_LOCK_VETO_KEY;

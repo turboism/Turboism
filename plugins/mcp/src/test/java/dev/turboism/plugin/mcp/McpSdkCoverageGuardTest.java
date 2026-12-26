@@ -222,6 +222,7 @@ final class McpSdkCoverageGuardTest {
                                 McpDeformerLifecycleDomain.DELETE_AND_REFLECT,
                                 Set.of(McpDeformerLifecycleDomain.OP_DELETE_AND_REFLECT)),
                         Map.entry(McpAnimationDomain.RESOURCE_WRITE, Set.of("animation_resource_write")),
+                        Map.entry(McpAnimationDomain.BOOKMARK_WRITE, Set.of("animation_bookmark_write")),
                         Map.entry(McpKeyformWriteDomain.WRITE, Set.of("ordinary_stored_batch")),
                         Map.entry(McpMaskDomain.WRITE, Set.of("clip_mask_batch")),
                         Map.entry(McpSourcePropertiesDomain.WRITE, Set.of("source_properties_batch")),

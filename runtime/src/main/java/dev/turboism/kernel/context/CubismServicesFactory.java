@@ -14,4 +14,12 @@ interface CubismServicesFactory {
             BooleanSupplier generationAdmission) {
         return create(dependencies, pluginTasks);
     }
+
+    default CubismContextServices create(
+            CorePluginContext.Dependencies dependencies,
+            RuntimePluginTaskScheduler pluginTasks,
+            BooleanSupplier generationAdmission,
+            SdkBoundaryProxy boundaryProxy) {
+        return create(dependencies, pluginTasks, generationAdmission);
+    }
 }
