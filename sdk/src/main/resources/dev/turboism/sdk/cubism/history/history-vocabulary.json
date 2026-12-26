@@ -159,7 +159,7 @@
   }, {
     "type": "MODEL_IMAGE",
     "category": "ADD_REMOVE",
-    "operations": [ "ADD", "REMOVE" ],
+    "operations": [ "ADD", "REMOVE", "SET" ],
     "i18nKey": "history.target.model-image"
   }, {
     "type": "MODEL_IMAGE_GROUP",
@@ -174,12 +174,12 @@
   }, {
     "type": "RAW_IMAGE_WRAPPER",
     "category": "ADD_REMOVE",
-    "operations": [ "ADD", "REMOVE" ],
+    "operations": [ "ADD", "REMOVE", "SET" ],
     "i18nKey": "history.target.raw-image-wrapper"
   }, {
     "type": "MODEL_IMAGE_INPUT",
     "category": "ADD_REMOVE",
-    "operations": [ "ADD", "REMOVE" ],
+    "operations": [ "ADD", "REMOVE", "SET" ],
     "i18nKey": "history.target.model-image-input"
   }, {
     "type": "LAYER_INPUT",
@@ -1065,7 +1065,7 @@
   }, {
     "name": "rawImage",
     "category": "CORE",
-    "operations": [ "ADD" ],
+    "operations": [ "ADD", "SET" ],
     "i18nKey": "history.property.raw-image"
   }, {
     "name": "modelImage",
@@ -1077,6 +1077,16 @@
     "category": "CORE",
     "operations": [ "SET" ],
     "i18nKey": "history.property.texture-input"
+  }, {
+    "name": "textureImage",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.texture-image"
+  }, {
+    "name": "textureInputBinding",
+    "category": "DOMAIN",
+    "operations": [ "SET" ],
+    "i18nKey": "history.property.texture-input-binding"
   }, {
     "name": "defaultValue",
     "category": "CORE",
@@ -1243,9 +1253,27 @@
     "groupBehavior": "NONE",
     "preferDomainTarget": false
   }, {
+    "code": "history.detail.lambda-undo-projected",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.lambda-projected",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.lambda-undo-classified",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.lambda-classified",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
     "code": "history.detail.local-simple-undo-opaque",
     "category": "DETAIL",
     "i18nKey": "history.entry.fallback.local-action",
+    "groupBehavior": "NONE",
+    "preferDomainTarget": false
+  }, {
+    "code": "history.detail.local-simple-undo-classified",
+    "category": "DETAIL",
+    "i18nKey": "history.entry.fallback.local-classified",
     "groupBehavior": "NONE",
     "preferDomainTarget": false
   }, {

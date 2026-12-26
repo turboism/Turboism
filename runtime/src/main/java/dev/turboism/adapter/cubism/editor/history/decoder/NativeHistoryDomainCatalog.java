@@ -108,6 +108,7 @@ public final class NativeHistoryDomainCatalog {
                 EditorHistorySemanticSelectorContract.AUTO_YURE_EXTENSION_DOMAIN_REQUIRED_ALIASES;
             case "ROTATE_3D" -> EditorHistorySemanticSelectorContract.ROTATE_3D_DOMAIN_REQUIRED_ALIASES;
             case "ANIMATION" -> EditorHistorySemanticSelectorContract.ANIMATION_DOMAIN_REQUIRED_ALIASES;
+            case "TEXTURE_RESOURCES" -> EditorHistorySemanticSelectorContract.TEXTURE_RESOURCES_DOMAIN_REQUIRED_ALIASES;
             default -> Set.of();
         };
     }
@@ -193,6 +194,7 @@ public final class NativeHistoryDomainCatalog {
     enum IdStrategy {
         ID_VALUE,
         GUID_VALUE,
+        DELEGATE_GUID_VALUE,
         OWNER_CONTROLLABLE,
         NAME_OR_FALLBACK,
         SINGLETON

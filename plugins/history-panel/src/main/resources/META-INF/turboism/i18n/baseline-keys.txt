@@ -37,8 +37,11 @@ history.entry.fallback.group
 history.entry.fallback.group-no-change
 history.entry.fallback.group-truncated
 history.entry.fallback.keyform-coordinates-incomplete
+history.entry.fallback.lambda-classified
+history.entry.fallback.lambda-projected
 history.entry.fallback.limit
 history.entry.fallback.local-action
+history.entry.fallback.local-classified
 history.entry.fallback.morph-target-partial
 history.entry.fallback.move-delta-unavailable
 history.entry.fallback.opaque-action
@@ -247,8 +250,10 @@ history.property.tag
 history.property.target-deformer
 history.property.target-version
 history.property.text-layer
+history.property.texture-image
 history.property.texture-index
 history.property.texture-input
+history.property.texture-input-binding
 history.property.texture-order
 history.property.track
 history.property.track-bounds
