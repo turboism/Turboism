@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.atlas.interactive;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.adapter.cubism.optimization.atlas.interactive.AtlasInteractiveRenderTarget.Generation;
@@ -38,10 +38,10 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
     private static final String INTEGER_OWNER = "java/lang/Integer";
     private static final String DOUBLE_OWNER = "java/lang/Double";
     private static final String BIPREDICATE_OWNER = "java/util/function/BiPredicate";
-    private static final String UT_THREAD_OWNER = OptimizationHostNames.UT_THREAD_OWNER;
+    private static final String UT_THREAD_OWNER = OptimizationAtlasHostNames.UT_THREAD_OWNER;
     private static final String GRAPHICS_OWNER = "java/awt/Graphics";
-    private static final String LAYER_CORE_A_OWNER = OptimizationHostNames.LAYER_CORE_A_OWNER;
-    private static final String NOIDS_GRAPHICS_A_OWNER = OptimizationHostNames.NOIDS_GRAPHICS_A_OWNER;
+    private static final String LAYER_CORE_A_OWNER = OptimizationAtlasHostNames.LAYER_CORE_A_OWNER;
+    private static final String NOIDS_GRAPHICS_A_OWNER = OptimizationAtlasHostNames.NOIDS_GRAPHICS_A_OWNER;
     private static final String POINT_OWNER = "java/awt/Point";
     private static final String KOTLIN_INTRINSICS_OWNER = "kotlin/jvm/internal/Intrinsics";
     private static final String AWT_EXCEPTION_OWNER = "java/awt/AWTException";
@@ -429,7 +429,7 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
                     final boolean itf) {
                 super.visitMethodInsn(opcode, owner, name, descriptor, itf);
                 if (LAYER_CORE_A_OWNER.equals(owner)
-                        && OptimizationHostNames.LAYER_CORE_A_METHOD_K.equals(name)
+                        && OptimizationAtlasHostNames.LAYER_CORE_A_METHOD_K.equals(name)
                         && gSlot < 0) {
                     awaitGraphicsStore = true;
                 } else if (BASIC_STROKE_OWNER.equals(owner) && "<init>".equals(name)) {
@@ -440,7 +440,7 @@ public final class AtlasInteractiveRenderTransformer implements ClassFileTransfo
                         && txSlot < 0) {
                     awaitTxStore = true;
                 } else if (LAYER_CORE_A_OWNER.equals(owner)
-                        && OptimizationHostNames.ATLAS_INTERACTIVE_RENDER_METHOD_B.equals(name)
+                        && OptimizationAtlasHostNames.ATLAS_INTERACTIVE_RENDER_METHOD_B.equals(name)
                         && "(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;".equals(descriptor)) {
                     awaitIconBoolValue = true;
                 } else if (awaitIconBoolValue && BOOLEAN_OWNER.equals(owner) && "booleanValue".equals(name)) {

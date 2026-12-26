@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ArtifactJarSession;
@@ -26,12 +27,12 @@ import java.util.zip.ZipFile;
 /** Complete-JAR admission and immutable dependency plans for the lazy-edge weave. */
 final class LazyTriangulationEdgePreparation {
     private static final String P = "com.live2d.graphics3d.editableMesh.triangulation.";
-    private static final String H = P + OptimizationHostNames.LAZY_TRIANGULATION_EDGE_PREPARATION_H,
-            J = P + OptimizationHostNames.LAZY_TRIANGULATION_EDGE_PREPARATION_J,
+    private static final String H = P + OptimizationMeshHostNames.LAZY_TRIANGULATION_EDGE_PREPARATION_H,
+            J = P + OptimizationMeshHostNames.LAZY_TRIANGULATION_EDGE_PREPARATION_J,
             T = P + "TriPoint",
-            L = P + OptimizationHostNames.LAZY_TRIANGULATION_EDGE_PREPARATION_L,
-            R = P + OptimizationHostNames.LAZY_TRIANGULATION_EDGE_PREPARATION_R;
-    private static final String K = P + OptimizationHostNames.LAZY_TRIANGULATION_EDGE_PREPARATION_K,
+            L = P + OptimizationMeshHostNames.LAZY_TRIANGULATION_EDGE_PREPARATION_L,
+            R = P + OptimizationMeshHostNames.LAZY_TRIANGULATION_EDGE_PREPARATION_R;
+    private static final String K = P + OptimizationMeshHostNames.LAZY_TRIANGULATION_EDGE_PREPARATION_K,
             TL = P + "TriangleList";
     private static final String V = "com.live2d.graphics3d.type.GVector2";
     private static final String ASSERTIONS = "kotlin._Assertions", INTRINSICS = "kotlin.jvm.internal.Intrinsics";
@@ -121,7 +122,7 @@ final class LazyTriangulationEdgePreparation {
     static String mathSingleton(final String cubismVersion) {
         if (cubismVersion != null
                 && ReviewedHostArtifacts.reviewedCubismVersions().contains(cubismVersion)) {
-            return OptimizationHostNames.math(cubismVersion);
+            return OptimizationMeshHostNames.math(cubismVersion);
         }
         Matcher version = VERSION.matcher(cubismVersion == null ? "" : cubismVersion);
         require(version.matches(), "unreviewed host version");
@@ -129,8 +130,8 @@ final class LazyTriangulationEdgePreparation {
         int minor = Integer.parseInt(version.group(VERSION_MINOR_GROUP));
         return major < MATH_SINGLETON_MOVED_MAJOR
                         || (major == MATH_SINGLETON_MOVED_MAJOR && minor < MATH_SINGLETON_MOVED_MINOR)
-                ? TargetClassTable.baselineValue("optimization-host-names", "math")
-                : OptimizationHostNames.mathDefault();
+                ? TargetClassTable.baselineValue("optimization-mesh-host-names", "math")
+                : OptimizationMeshHostNames.mathDefault();
     }
 
     /**
@@ -251,30 +252,30 @@ final class LazyTriangulationEdgePreparation {
                 "dependency finality");
         final var unusedConstructor = edge.getDeclaredConstructor(point, point);
         for (String name :
-                new String[] {OptimizationHostNames.CAPTURE_MEMBER_A, OptimizationHostNames.CAPTURE_MEMBER_B})
+                new String[] {OptimizationMeshHostNames.CAPTURE_MEMBER_A, OptimizationMeshHostNames.CAPTURE_MEMBER_B})
             require(edge.getDeclaredMethod(name).getReturnType() == point, "edge endpoint link");
         for (String name : new String[] {
-            OptimizationHostNames.CAPTURE_MEMBER_A2,
-            OptimizationHostNames.CAPTURE_MEMBER_B2,
-            OptimizationHostNames.CAPTURE_MEMBER_C
+            OptimizationMeshHostNames.CAPTURE_MEMBER_A2,
+            OptimizationMeshHostNames.CAPTURE_MEMBER_B2,
+            OptimizationMeshHostNames.CAPTURE_MEMBER_C
         }) require(face.getDeclaredMethod(name).getReturnType() == point, "face endpoint link");
         require(point.getDeclaredMethod("getIndex").getReturnType() == int.class, "point index link");
         require(
-                geometry.getDeclaredField(OptimizationHostNames.GEOMETRY_FIELD_A)
+                geometry.getDeclaredField(OptimizationMeshHostNames.GEOMETRY_FIELD_A)
                                 .getType()
                         == geometry,
                 "geometry singleton link");
         require(
-                geometry.getDeclaredMethod(OptimizationHostNames.GEOMETRY_METHOD_A, edge, edge)
+                geometry.getDeclaredMethod(OptimizationMeshHostNames.GEOMETRY_METHOD_A, edge, edge)
                                 .getReturnType()
                         == vector,
                 "edge intersection link");
         require(
-                geometry.getDeclaredMethod(OptimizationHostNames.GEOMETRY_METHOD_A2, vector, vector, vector, vector)
+                geometry.getDeclaredMethod(OptimizationMeshHostNames.GEOMETRY_METHOD_A2, vector, vector, vector, vector)
                                 .getReturnType()
                         == vector,
                 "endpoint intersection link");
-        var angle = geometry.getDeclaredMethod(OptimizationHostNames.ANGLE, vector, vector);
+        var angle = geometry.getDeclaredMethod(OptimizationMeshHostNames.ANGLE, vector, vector);
         require(angle.getReturnType() == float.class && Modifier.isFinal(angle.getModifiers()), "native angle link");
         for (String name : new String[] {"getX", "getY"}) {
             var getter = vector.getDeclaredMethod(name);
@@ -285,50 +286,50 @@ final class LazyTriangulationEdgePreparation {
         require(
                 Modifier.isFinal(math.getModifiers()) && math.getSuperclass() == Object.class,
                 "angle threshold hierarchy");
-        var threshold = math.getDeclaredMethod(OptimizationHostNames.THRESHOLD);
+        var threshold = math.getDeclaredMethod(OptimizationMeshHostNames.THRESHOLD);
         require(
                 threshold.getReturnType() == float.class && Modifier.isFinal(threshold.getModifiers()),
                 "angle threshold method link");
-        var epsilon = math.getDeclaredField(OptimizationHostNames.EPSILON);
+        var epsilon = math.getDeclaredField(OptimizationMeshHostNames.EPSILON);
         require(
                 epsilon.getType() == float.class
                         && Modifier.isPrivate(epsilon.getModifiers())
                         && Modifier.isStatic(epsilon.getModifiers())
                         && Modifier.isFinal(epsilon.getModifiers()),
                 "immutable angle threshold field");
-        var mathSingleton = math.getDeclaredField(OptimizationHostNames.MATH_SINGLETON);
+        var mathSingleton = math.getDeclaredField(OptimizationMeshHostNames.MATH_SINGLETON);
         require(
                 mathSingleton.getType() == math
                         && Modifier.isStatic(mathSingleton.getModifiers())
                         && Modifier.isFinal(mathSingleton.getModifiers()),
                 "angle threshold singleton link");
         require(
-                host.getDeclaredMethod(OptimizationHostNames.HOST_METHOD_D).getReturnType() == void.class,
+                host.getDeclaredMethod(OptimizationCommonHostNames.HOST_METHOD_D).getReturnType() == void.class,
                 "native angle operation link");
         require(
-                host.getDeclaredMethod(OptimizationHostNames.HOST_METHOD_C).getReturnType() == void.class,
+                host.getDeclaredMethod(OptimizationMeshHostNames.HOST_METHOD_C).getReturnType() == void.class,
                 "host operation link");
         Class<?> collection = types.get(K), list = types.get(TL);
         require(
                 Modifier.isFinal(collection.getModifiers()) && Modifier.isFinal(list.getModifiers()),
                 "builder finality");
         require(
-                list.getDeclaredMethod(OptimizationHostNames.LIST_METHOD_B).getReturnType() == collection,
+                list.getDeclaredMethod(OptimizationMeshHostNames.LIST_METHOD_B).getReturnType() == collection,
                 "builder return link");
         require(
                 collection
-                                .getDeclaredMethod(OptimizationHostNames.COLLECTION_METHOD_A, edge, boolean.class)
+                                .getDeclaredMethod(OptimizationMeshHostNames.COLLECTION_METHOD_A, edge, boolean.class)
                                 .getReturnType()
                         == boolean.class,
                 "builder membership link");
         require(
                 collection
-                                .getDeclaredMethod(OptimizationHostNames.COLLECTION_METHOD_A2, edge)
+                                .getDeclaredMethod(OptimizationMeshHostNames.COLLECTION_METHOD_A2, edge)
                                 .getReturnType()
                         == boolean.class,
                 "builder append link");
         require(
-                host.getDeclaredMethod(OptimizationHostNames.HOST_METHOD_A, face, face, edge)
+                host.getDeclaredMethod(OptimizationMeshHostNames.HOST_METHOD_A, face, face, edge)
                                 .getReturnType()
                         == java.util.List.class,
                 "host membership link");

@@ -11,7 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.optimization.DownscaleFastOp;
 import dev.turboism.adapter.cubism.optimization.EdgeCleanFastOp;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
 import java.io.ByteArrayOutputStream;
@@ -279,10 +279,10 @@ final class PsdOptimizationParityTest {
         // Build a synthetic CWritableImage > 262,144 pixels to exercise DownscaleFastOp via fastCreateReducedOrDefault.
         final SyntheticWritableImageLoader writableLoader =
                 new SyntheticWritableImageLoader(PsdOptimizationParityTest.class.getClassLoader());
-        final Class<?> colorTypeClass = writableLoader.loadClass(OptimizationHostNames.COLOR_TYPE_ENUM);
+        final Class<?> colorTypeClass = writableLoader.loadClass(OptimizationAtlasHostNames.COLOR_TYPE_ENUM);
         final Class<?> writableClass = writableLoader.loadClass("com.live2d.graphics.CWritableImage");
         final Object argbType =
-                colorTypeClass.getField(OptimizationHostNames.FIELD_ARGB_TYPE2).get(null);
+                colorTypeClass.getField(OptimizationAtlasHostNames.FIELD_ARGB_TYPE2).get(null);
         final Constructor<?> writableCtor = writableClass.getConstructor(int.class, int.class, colorTypeClass);
         final Method getIntBuffer = writableClass.getMethod("getIntBuffer");
 
@@ -633,7 +633,7 @@ final class PsdOptimizationParityTest {
         mv.visitMethodInsn(
                 Opcodes.INVOKEVIRTUAL,
                 PSD_DOC_INTERNAL,
-                OptimizationHostNames.PSD_LAYER_DECODE_METHOD_H,
+                OptimizationAtlasHostNames.PSD_LAYER_DECODE_METHOD_H,
                 "()[Ljava/lang/Object;",
                 false);
         mv.visitVarInsn(Opcodes.ASTORE, 4);
@@ -643,7 +643,7 @@ final class PsdOptimizationParityTest {
             mv.visitMethodInsn(
                     Opcodes.INVOKEVIRTUAL,
                     PSD_DOC_INTERNAL,
-                    OptimizationHostNames.PSD_LAYER_DECODE_METHOD_H,
+                    OptimizationAtlasHostNames.PSD_LAYER_DECODE_METHOD_H,
                     "()[Ljava/lang/Object;",
                     false);
             mv.visitVarInsn(Opcodes.ASTORE, 4);
@@ -713,7 +713,7 @@ final class PsdOptimizationParityTest {
 
         final MethodVisitor getLayers = cw.visitMethod(
                 Opcodes.ACC_PUBLIC,
-                OptimizationHostNames.PSD_LAYER_DECODE_METHOD_H,
+                OptimizationAtlasHostNames.PSD_LAYER_DECODE_METHOD_H,
                 "()[Ljava/lang/Object;",
                 null,
                 null);
@@ -901,7 +901,7 @@ final class PsdOptimizationParityTest {
 
     private static final class SyntheticWritableImageLoader extends ClassLoader {
         private static final String WRITABLE_INTERNAL = "com/live2d/graphics/CWritableImage";
-        private static final String COLOR_TYPE_INTERNAL = OptimizationHostNames.COLOR_TYPE_ENUM.replace('.', '/');
+        private static final String COLOR_TYPE_INTERNAL = OptimizationAtlasHostNames.COLOR_TYPE_ENUM.replace('.', '/');
         private static final String COLOR_TYPE_DESC = "L" + COLOR_TYPE_INTERNAL + ";";
 
         SyntheticWritableImageLoader(final ClassLoader parent) {
@@ -918,7 +918,7 @@ final class PsdOptimizationParityTest {
                     }
                     return loaded;
                 }
-                if (OptimizationHostNames.COLOR_TYPE_ENUM.equals(name)) {
+                if (OptimizationAtlasHostNames.COLOR_TYPE_ENUM.equals(name)) {
                     final byte[] bytes = buildColorTypeClass();
                     final Class<?> defined = defineClass(name, bytes, 0, bytes.length);
                     if (resolve) {
@@ -949,14 +949,14 @@ final class PsdOptimizationParityTest {
                     null);
             cw.visitField(
                             Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL,
-                            OptimizationHostNames.FIELD_ARGB_TYPE2,
+                            OptimizationAtlasHostNames.FIELD_ARGB_TYPE2,
                             COLOR_TYPE_DESC,
                             null,
                             null)
                     .visitEnd();
             cw.visitField(
                             Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC | Opcodes.ACC_FINAL,
-                            OptimizationHostNames.FIELD_GRAY_TYPE,
+                            OptimizationAtlasHostNames.FIELD_GRAY_TYPE,
                             COLOR_TYPE_DESC,
                             null,
                             null)
@@ -976,12 +976,12 @@ final class PsdOptimizationParityTest {
             clinit.visitInsn(Opcodes.DUP);
             clinit.visitMethodInsn(Opcodes.INVOKESPECIAL, COLOR_TYPE_INTERNAL, "<init>", "()V", false);
             clinit.visitFieldInsn(
-                    Opcodes.PUTSTATIC, COLOR_TYPE_INTERNAL, OptimizationHostNames.FIELD_ARGB_TYPE2, COLOR_TYPE_DESC);
+                    Opcodes.PUTSTATIC, COLOR_TYPE_INTERNAL, OptimizationAtlasHostNames.FIELD_ARGB_TYPE2, COLOR_TYPE_DESC);
             clinit.visitTypeInsn(Opcodes.NEW, COLOR_TYPE_INTERNAL);
             clinit.visitInsn(Opcodes.DUP);
             clinit.visitMethodInsn(Opcodes.INVOKESPECIAL, COLOR_TYPE_INTERNAL, "<init>", "()V", false);
             clinit.visitFieldInsn(
-                    Opcodes.PUTSTATIC, COLOR_TYPE_INTERNAL, OptimizationHostNames.FIELD_GRAY_TYPE, COLOR_TYPE_DESC);
+                    Opcodes.PUTSTATIC, COLOR_TYPE_INTERNAL, OptimizationAtlasHostNames.FIELD_GRAY_TYPE, COLOR_TYPE_DESC);
             clinit.visitInsn(Opcodes.RETURN);
             clinit.visitMaxs(0, 0);
             clinit.visitEnd();

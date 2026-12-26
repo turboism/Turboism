@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.warpgrid;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.mapping.verification.BytecodeContractTable;
@@ -1282,7 +1282,7 @@ public final class WarpGridInterpolationTransformer implements ClassFileTransfor
     private static final class BorderGridMethodAdapter extends MethodVisitor {
         private static final String INTRINSICS_OWNER = "kotlin/jvm/internal/Intrinsics";
         private static final String CHECK_NOT_NULL_METHOD = "checkNotNullParameter";
-        private static final String BORDER_ITEMS_FIELD = OptimizationHostNames.BORDER_ITEMS_FIELD;
+        private static final String BORDER_ITEMS_FIELD = OptimizationDeformHostNames.BORDER_ITEMS_FIELD;
         private static final String ARRAY_LIST_INTERNAL = "java/util/ArrayList";
         private static final String ARRAY_LIST_DESCRIPTOR = "Ljava/util/ArrayList;";
         private static final String IS_EMPTY_METHOD = "isEmpty";

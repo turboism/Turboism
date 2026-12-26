@@ -26,7 +26,7 @@ public record WarpNormalPointElisionTarget(HostArtifactDigest digest, String ver
 
     /** Reviewed Cubism versions carrying {@code selectOutSideOfParentPoint}. */
     public static final Set<String> SUPPORTED_VERSIONS =
-            TargetClassTable.supportedVersions("optimization-host-names", "warpNormalPointElision.supportedSince");
+            TargetClassTable.supportedVersions("optimization-deform-host-names", "warpNormalPointElision.supportedSince");
 
     /** Warp deformer overlay entity owner. */
     public static final String OWNER = "com/live2d/cubism/doc/model/deformer/warp/WarpDeformer_Draw";

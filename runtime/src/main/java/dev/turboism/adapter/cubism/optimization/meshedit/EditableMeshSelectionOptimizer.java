@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -122,7 +122,7 @@ public final class EditableMeshSelectionOptimizer {
                         meshPointRef,
                         lookup.findVirtual(
                                 meshPointRef,
-                                OptimizationHostNames.MESH_POINT_METHOD_A,
+                                OptimizationMeshHostNames.MESH_POINT_METHOD_A,
                                 MethodType.methodType(int.class)));
             } catch (final ReflectiveOperationException failure) {
                 throw new IllegalStateException(

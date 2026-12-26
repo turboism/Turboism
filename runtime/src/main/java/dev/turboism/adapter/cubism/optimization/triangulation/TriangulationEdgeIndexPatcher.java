@@ -2,7 +2,8 @@ package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Handle;
@@ -53,11 +54,11 @@ public final class TriangulationEdgeIndexPatcher {
     /** Owner class the patch applies to. */
     static final String OWNER = "com/live2d/graphics3d/editableMesh/triangulation/TriangleList";
 
-    static final String EDGE = OptimizationHostNames.EDGE2;
-    static final String TRIANGLE = OptimizationHostNames.TRIANGLE;
+    static final String EDGE = OptimizationMeshHostNames.EDGE2;
+    static final String TRIANGLE = OptimizationCommonHostNames.TRIANGLE;
     static final String POINT = "com/live2d/graphics3d/editableMesh/triangulation/TriPoint";
     /** The private final {@code LinkedHashSet} field inside {@link #OWNER}. */
-    static final String SET_FIELD = OptimizationHostNames.SET_FIELD;
+    static final String SET_FIELD = OptimizationMeshHostNames.SET_FIELD;
     /** The woven helper; resolved on the host classpath like any other plugin class. */
     static final String BRIDGE = "dev/turboism/adapter/cubism/optimization/triangulation/TriangulationEdgeIndex";
 
@@ -152,24 +153,24 @@ public final class TriangulationEdgeIndexPatcher {
                                             }
                                         };
                                     }
-                                    if (OptimizationHostNames.A_L_METHOD_A.equals(name) && A_L_DESC.equals(desc)) {
+                                    if (OptimizationMeshHostNames.A_L_METHOD_A.equals(name) && A_L_DESC.equals(desc)) {
                                         survey.aLFound = true;
                                         return countInvoke(() -> survey.aLAddSites++, "add", "(" + OBJ + ")Z");
                                     }
-                                    if (OptimizationHostNames.A_L_METHOD_B.equals(name) && A_L_DESC.equals(desc)) {
+                                    if (OptimizationMeshHostNames.A_L_METHOD_B.equals(name) && A_L_DESC.equals(desc)) {
                                         survey.bLFound = true;
                                         return countInvoke(() -> survey.bLRemoveSites++, "remove", "(" + OBJ + ")Z");
                                     }
-                                    if (OptimizationHostNames.A_L_METHOD_C.equals(name) && A_L_DESC.equals(desc)) {
+                                    if (OptimizationMeshHostNames.A_L_METHOD_C.equals(name) && A_L_DESC.equals(desc)) {
                                         return countInvoke(
                                                 () -> survey.cLContainsSites++, "contains", "(" + OBJ + ")Z");
                                     }
-                                    if (OptimizationHostNames.TRIANGULATION_EDGE_INDEX_METHOD_C.equals(name)
+                                    if (OptimizationMeshHostNames.TRIANGULATION_EDGE_INDEX_METHOD_C.equals(name)
                                             && "()V".equals(desc)) {
                                         survey.cFound = true;
                                         return countInvoke(() -> survey.cClearSites++, "clear", "()V");
                                     }
-                                    if (OptimizationHostNames.A_J_METHOD_A.equals(name) && A_J_DESC.equals(desc)) {
+                                    if (OptimizationMeshHostNames.A_J_METHOD_A.equals(name) && A_J_DESC.equals(desc)) {
                                         survey.aJFound = true;
                                         return prologueProbe(survey);
                                     }
@@ -366,7 +367,7 @@ public final class TriangulationEdgeIndexPatcher {
                                         }
                                     };
                                 }
-                                if (OptimizationHostNames.OWNER_MEMBER_A2.equals(name) && A_L_DESC.equals(desc)) {
+                                if (OptimizationMeshHostNames.OWNER_MEMBER_A2.equals(name) && A_L_DESC.equals(desc)) {
                                     return new MethodVisitor(Opcodes.ASM9, mv) {
                                         @Override
                                         public void visitMethodInsn(
@@ -393,7 +394,7 @@ public final class TriangulationEdgeIndexPatcher {
                                         }
                                     };
                                 }
-                                if (OptimizationHostNames.OWNER_MEMBER_B.equals(name) && A_L_DESC.equals(desc)) {
+                                if (OptimizationMeshHostNames.OWNER_MEMBER_B.equals(name) && A_L_DESC.equals(desc)) {
                                     return new MethodVisitor(Opcodes.ASM9, mv) {
                                         @Override
                                         public void visitMethodInsn(
@@ -418,7 +419,7 @@ public final class TriangulationEdgeIndexPatcher {
                                         }
                                     };
                                 }
-                                if (OptimizationHostNames.OWNER_MEMBER_C.equals(name) && A_L_DESC.equals(desc)) {
+                                if (OptimizationMeshHostNames.OWNER_MEMBER_C.equals(name) && A_L_DESC.equals(desc)) {
                                     return new MethodVisitor(Opcodes.ASM9, mv) {
                                         @Override
                                         public void visitMethodInsn(
@@ -443,7 +444,7 @@ public final class TriangulationEdgeIndexPatcher {
                                         }
                                     };
                                 }
-                                if (OptimizationHostNames.OWNER_MEMBER_C2.equals(name) && "()V".equals(desc)) {
+                                if (OptimizationMeshHostNames.OWNER_MEMBER_C2.equals(name) && "()V".equals(desc)) {
                                     return new MethodVisitor(Opcodes.ASM9, mv) {
                                         @Override
                                         public void visitMethodInsn(
@@ -468,7 +469,7 @@ public final class TriangulationEdgeIndexPatcher {
                                         }
                                     };
                                 }
-                                if (OptimizationHostNames.OWNER_MEMBER_A3.equals(name) && A_J_DESC.equals(desc)) {
+                                if (OptimizationMeshHostNames.OWNER_MEMBER_A3.equals(name) && A_J_DESC.equals(desc)) {
                                     return new MethodVisitor(Opcodes.ASM9, mv) {
                                         int index = -1;
                                         final int[] trail = new int[3];
@@ -597,9 +598,9 @@ public final class TriangulationEdgeIndexPatcher {
     /** Emits {@code aload_v; l.<getter>(); TriPoint.getIndex()} for the vertex getters a/b/c. */
     private static void emitVertexIndices(final MethodVisitor mv, final int variable) {
         for (final String getter : new String[] {
-            OptimizationHostNames.CLASS_VISITOR_MEMBER_A,
-            OptimizationHostNames.CLASS_VISITOR_MEMBER_B,
-            OptimizationHostNames.CLASS_VISITOR_MEMBER_C
+            OptimizationCommonHostNames.CLASS_VISITOR_MEMBER_A,
+            OptimizationCommonHostNames.CLASS_VISITOR_MEMBER_B,
+            OptimizationCommonHostNames.CLASS_VISITOR_MEMBER_C
         }) {
             mv.visitVarInsn(Opcodes.ALOAD, variable);
             mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, TRIANGLE, getter, "()" + POINT_DESC, false);
@@ -617,11 +618,11 @@ public final class TriangulationEdgeIndexPatcher {
         mv.visitFieldInsn(Opcodes.GETFIELD, OWNER, SET_FIELD, SET_DESC);
         mv.visitVarInsn(Opcodes.ALOAD, 1);
         mv.visitMethodInsn(
-                Opcodes.INVOKEVIRTUAL, EDGE, OptimizationHostNames.EDGE_POINT_DESC_METHOD_A, "()" + POINT_DESC, false);
+                Opcodes.INVOKEVIRTUAL, EDGE, OptimizationMeshHostNames.EDGE_POINT_DESC_METHOD_A, "()" + POINT_DESC, false);
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, POINT, "getIndex", "()I", false);
         mv.visitVarInsn(Opcodes.ALOAD, 1);
         mv.visitMethodInsn(
-                Opcodes.INVOKEVIRTUAL, EDGE, OptimizationHostNames.EDGE_POINT_DESC_METHOD_B, "()" + POINT_DESC, false);
+                Opcodes.INVOKEVIRTUAL, EDGE, OptimizationMeshHostNames.EDGE_POINT_DESC_METHOD_B, "()" + POINT_DESC, false);
         mv.visitMethodInsn(Opcodes.INVOKEVIRTUAL, POINT, "getIndex", "()I", false);
         mv.visitMethodInsn(
                 Opcodes.INVOKESTATIC, bridge, "tryQuery", "(Ljava/util/LinkedHashSet;II)Ljava/util/List;", false);

@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
 import dev.turboism.adapter.cubism.optimization.HashMix64;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
@@ -1345,7 +1345,7 @@ public final class EditableMeshRenderOptimizer {
                 mh = MethodHandles.publicLookup()
                         .findVirtual(
                                 weightEntry.getClass(),
-                                OptimizationHostNames.WEIGHT_ENTRY_METHOD_A,
+                                OptimizationMeshHostNames.WEIGHT_ENTRY_METHOD_A,
                                 MethodType.methodType(ipr))
                         .asType(MethodType.methodType(Object.class, Object.class));
                 entryGetRef = mh;
@@ -1359,7 +1359,7 @@ public final class EditableMeshRenderOptimizer {
                 mh = MethodHandles.publicLookup()
                         .findVirtual(
                                 weightEntry.getClass(),
-                                OptimizationHostNames.WEIGHT_ENTRY_METHOD_B,
+                                OptimizationMeshHostNames.WEIGHT_ENTRY_METHOD_B,
                                 MethodType.methodType(float.class))
                         .asType(MethodType.methodType(float.class, Object.class));
                 entryGetWeight = mh;
@@ -1372,26 +1372,26 @@ public final class EditableMeshRenderOptimizer {
                 return -1;
             }
             final String name = ref.getClass().getName();
-            if (OptimizationHostNames.RESOLVE_HOST_CLASS.equals(name)) {
+            if (OptimizationMeshHostNames.RESOLVE_HOST_CLASS.equals(name)) {
                 MethodHandle mh = refGetIndexEditable;
                 if (mh == null) {
                     mh = MethodHandles.publicLookup()
                             .findVirtual(
                                     ref.getClass(),
-                                    OptimizationHostNames.EDITABLE_REF_INDEX_METHOD_B,
+                                    OptimizationMeshHostNames.EDITABLE_REF_INDEX_METHOD_B,
                                     MethodType.methodType(int.class))
                             .asType(MethodType.methodType(int.class, Object.class));
                     refGetIndexEditable = mh;
                 }
                 return (int) mh.invokeExact(ref);
             }
-            if (OptimizationHostNames.RESOLVE_CLASS_SUFFIX.equals(name)) {
+            if (OptimizationMeshHostNames.RESOLVE_CLASS_SUFFIX.equals(name)) {
                 MethodHandle mh = refGetIndexAction;
                 if (mh == null) {
                     mh = MethodHandles.publicLookup()
                             .findVirtual(
                                     ref.getClass(),
-                                    OptimizationHostNames.ACTION_REF_INDEX_METHOD_B,
+                                    OptimizationMeshHostNames.ACTION_REF_INDEX_METHOD_B,
                                     MethodType.methodType(int.class))
                             .asType(MethodType.methodType(int.class, Object.class));
                     refGetIndexAction = mh;

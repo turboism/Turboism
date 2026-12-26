@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.sorting;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationRenderHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
@@ -213,7 +213,7 @@ public final class SortingInfoCacheTransformer implements ClassFileTransformer {
             // this.c == 0 -> cache never populated -> native
             super.visitVarInsn(Opcodes.ALOAD, 0);
             super.visitFieldInsn(
-                    Opcodes.GETFIELD, SortingInfoCacheTarget.SORTING_OWNER, OptimizationHostNames.SORTING_FIELD_C, "J");
+                    Opcodes.GETFIELD, SortingInfoCacheTarget.SORTING_OWNER, OptimizationRenderHostNames.SORTING_FIELD_C, "J");
             super.visitInsn(Opcodes.LCONST_0);
             super.visitInsn(Opcodes.LCMP);
             super.visitJumpInsn(Opcodes.IFEQ, nativePath);
@@ -221,7 +221,7 @@ public final class SortingInfoCacheTransformer implements ClassFileTransformer {
             // this.e < 0 -> non-model entity -> native
             super.visitVarInsn(Opcodes.ALOAD, 0);
             super.visitFieldInsn(
-                    Opcodes.GETFIELD, SortingInfoCacheTarget.SORTING_OWNER, OptimizationHostNames.SORTING_FIELD_E, "I");
+                    Opcodes.GETFIELD, SortingInfoCacheTarget.SORTING_OWNER, OptimizationRenderHostNames.SORTING_FIELD_E, "I");
             super.visitJumpInsn(Opcodes.IFLT, nativePath);
 
             // slot = System.getProperties().get(MODEL_UPDATE_SKIPPED_FRAME)

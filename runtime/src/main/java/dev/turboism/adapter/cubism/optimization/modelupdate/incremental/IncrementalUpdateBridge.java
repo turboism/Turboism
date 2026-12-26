@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.modelupdate.incremental;
 
 import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
 import dev.turboism.adapter.cubism.optimization.modelupdate.DrawableFormDigest;
 import dev.turboism.adapter.cubism.optimization.modelupdate.incremental.IncrementalUpdateTarget.Dep;
 import dev.turboism.core.io.Sha256;
@@ -226,8 +226,8 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
         final Class<?> pathFormType = Class.forName(PF, false, loader);
         final Map<Dep, MethodHandle> handles = resolve(target, loader);
         final String up = target.updater().replace('/', '.');
-        getSkipInterpolation = handles.get(dep(up, OptimizationHostNames.GET_SKIP_INTERPOLATION, "()Z"));
-        setSkipInterpolation = handles.get(dep(up, OptimizationHostNames.SET_SKIP_INTERPOLATION, "(Z)V"));
+        getSkipInterpolation = handles.get(dep(up, OptimizationModelHostNames.GET_SKIP_INTERPOLATION, "()Z"));
+        setSkipInterpolation = handles.get(dep(up, OptimizationModelHostNames.SET_SKIP_INTERPOLATION, "(Z)V"));
         getAllDeformers = handles.get(dep(CM, "getAllDeformers"));
         getAllArtPaths = handles.get(dep(CM, "getAllArtPaths"));
         getAllAffecters = handles.get(dep(CM, "getAllAffecters"));
@@ -270,7 +270,7 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
                 handles.get(dep(GV, "getX")),
                 handles.get(dep(GV, "getY")));
         updaterInstance = Class.forName(up, false, loader)
-                .getField(OptimizationHostNames.UPDATER_INSTANCE)
+                .getField(OptimizationModelHostNames.UPDATER_INSTANCE)
                 .get(null);
         glueType = optionalClass(loader, "com.live2d.cubism.doc.model.affecter.glue.CGlue");
     }

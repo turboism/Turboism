@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.atlas;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.runtime.log.RuntimeDiagnostics;
@@ -42,7 +42,7 @@ public final class TextureAtlasPreviewImages implements AutoCloseable {
     private static final String GRAPHICS_PACKAGE = "com.live2d.graphics.";
     private static final String IMAGE_RESOURCE_CLASS = GRAPHICS_PACKAGE + "CImageResource";
     private static final String WRITABLE_IMAGE_CLASS = GRAPHICS_PACKAGE + "CWritableImage";
-    private static final String COLOR_TYPE_CLASS = GRAPHICS_PACKAGE + OptimizationHostNames.COLOR_TYPE_CLASS;
+    private static final String COLOR_TYPE_CLASS = GRAPHICS_PACKAGE + OptimizationAtlasHostNames.COLOR_TYPE_CLASS;
     private static final String GET_IMAGE_METHOD = "getImage";
     private static final String CREATE_SCALED_METHOD = "createScaled";
     private static final String GET_BUFFERED_IMAGE_METHOD = "getJBufferedImage";

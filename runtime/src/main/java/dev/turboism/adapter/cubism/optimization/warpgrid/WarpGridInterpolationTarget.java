@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.warpgrid;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -19,10 +19,10 @@ import java.util.Set;
 public record WarpGridInterpolationTarget(HostArtifactDigest digest, String version) {
 
     /** Internal name of the warp grid helper owner. */
-    public static final String OWNER = OptimizationHostNames.WARP_GRID_INTERPOLATION_OWNER;
+    public static final String OWNER = OptimizationDeformHostNames.WARP_GRID_INTERPOLATION_OWNER;
 
     /** Hot point-interpolation method name on {@code o}. */
-    public static final String METHOD = OptimizationHostNames.WARP_GRID_INTERPOLATION_METHOD;
+    public static final String METHOD = OptimizationDeformHostNames.WARP_GRID_INTERPOLATION_METHOD;
 
     /** JVM descriptor of {@code o.a(float[], float[], int, int, int, float[], int, int, boolean)}. */
     public static final String DESCRIPTOR = "([F[FIII[FIIZ)V";
@@ -31,7 +31,7 @@ public record WarpGridInterpolationTarget(HostArtifactDigest digest, String vers
     public static final String OOB_RUN_DESCRIPTOR = "([F[FIII[FIIZ)I";
 
     /** Static singleton field name on {@code o}. */
-    public static final String SINGLETON_FIELD = OptimizationHostNames.SINGLETON_FIELD3;
+    public static final String SINGLETON_FIELD = OptimizationDeformHostNames.SINGLETON_FIELD3;
 
     /** Internal name of {@code CSimpleGrid}. */
     public static final String SIMPLE_GRID_OWNER = "com/live2d/cubism/doc/model/deformer/warp/bezier/CSimpleGrid";
@@ -43,13 +43,13 @@ public record WarpGridInterpolationTarget(HostArtifactDigest digest, String vers
     public static final String SIMPLE_GRID_GET01_EX_DESCRIPTOR = "(FFLcom/live2d/graphics3d/type/GVector2;[F)[F";
 
     /** Internal name of {@code warp.grid.a} border grid inverse evaluator. */
-    public static final String BORDER_GRID_OWNER = OptimizationHostNames.BORDER_GRID_OWNER;
+    public static final String BORDER_GRID_OWNER = OptimizationDeformHostNames.BORDER_GRID_OWNER;
 
     /** Internal name of {@code warp.grid.a$b} border cell entry. */
-    public static final String BORDER_GRID_ITEM_OWNER = OptimizationHostNames.BORDER_GRID_ITEM_OWNER;
+    public static final String BORDER_GRID_ITEM_OWNER = OptimizationDeformHostNames.BORDER_GRID_ITEM_OWNER;
 
     /** Method name of extended border-grid lookup on {@code warp.grid.a}. */
-    public static final String BORDER_GRID_METHOD = OptimizationHostNames.BORDER_GRID_METHOD;
+    public static final String BORDER_GRID_METHOD = OptimizationDeformHostNames.BORDER_GRID_METHOD;
 
     /** Descriptor of {@code warp.grid.a.a(float, float, GVector2, float[])}. */
     public static final String BORDER_GRID_DESCRIPTOR = "(FFLcom/live2d/graphics3d/type/GVector2;[F)[F";
@@ -111,7 +111,7 @@ public record WarpGridInterpolationTarget(HostArtifactDigest digest, String vers
     public static final String IS_QUAD_TRANSFORM_DESCRIPTOR = "()Z";
 
     /** Reviewed Cubism versions sharing the warp grid interpolation bytecode shape. */
-    public static final Set<String> SUPPORTED_VERSIONS = TargetClassTable.supportedVersions("optimization-host-names");
+    public static final Set<String> SUPPORTED_VERSIONS = TargetClassTable.supportedVersions("optimization-deform-host-names");
 
     public WarpGridInterpolationTarget {
         Objects.requireNonNull(digest, "digest");

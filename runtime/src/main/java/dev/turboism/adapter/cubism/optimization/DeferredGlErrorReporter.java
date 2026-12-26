@@ -11,7 +11,7 @@ import java.util.Objects;
  */
 public final class DeferredGlErrorReporter {
 
-    private static final String FRAME_OWNER = OptimizationHostNames.FRAME_OWNER3;
+    private static final String FRAME_OWNER = OptimizationCommonHostNames.FRAME_OWNER3;
     private static final String GL_OWNER = "com/jogamp/opengl/GL";
     private static final String GL_CONTEXT_OWNER = "com/jogamp/opengl/GLContext";
     private static final String GL_CONTEXT_DESCRIPTOR = "()Lcom/jogamp/opengl/GLContext;";
@@ -85,7 +85,7 @@ public final class DeferredGlErrorReporter {
         return new FrameContextAccessors(
                 HostHandles.virtual(
                         frame,
-                        OptimizationHostNames.FRAME_METHOD_A,
+                        OptimizationCommonHostNames.FRAME_METHOD_A,
                         GL3_RETURN_DESCRIPTOR,
                         MethodType.methodType(Object.class, Object.class)),
                 HostHandles.virtual(

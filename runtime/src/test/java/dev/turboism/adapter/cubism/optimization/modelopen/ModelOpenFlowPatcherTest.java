@@ -7,7 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
 import java.io.File;
 import java.io.InputStream;
 import java.lang.reflect.InvocationTargetException;
@@ -61,7 +61,7 @@ final class ModelOpenFlowPatcherTest {
         final Class<?> modelSourceClass = loader.loadClass(ModelOpenFlowPatcher.MODEL_SOURCE.replace('/', '.'));
         final Class<?> docLoaderClass = loader.loadClass(ModelOpenFlowPatcher.DOCUMENT_LOADER.replace('/', '.'));
         final Object docLoader = docLoaderClass.getDeclaredConstructor().newInstance();
-        final Method loadMethod = docLoaderClass.getDeclaredMethod(OptimizationHostNames.DOC_LOAD_NAME, File.class);
+        final Method loadMethod = docLoaderClass.getDeclaredMethod(OptimizationModelHostNames.DOC_LOAD_NAME, File.class);
 
         // 1. Normal return clears prior stale state on entry, elides duplicate setup, and cleans up on exit.
         final Object staleSource = modelSourceClass.getDeclaredConstructor().newInstance();
@@ -140,7 +140,7 @@ final class ModelOpenFlowPatcherTest {
         init.visitEnd();
 
         final MethodVisitor mv =
-                cw.visitMethod(Opcodes.ACC_PUBLIC, OptimizationHostNames.DOC_LOAD_NAME, DOC_LOAD_DESC, null, null);
+                cw.visitMethod(Opcodes.ACC_PUBLIC, OptimizationModelHostNames.DOC_LOAD_NAME, DOC_LOAD_DESC, null, null);
         mv.visitCode();
         final Label afterInternalAthrow = new Label();
         final Label tryStart = new Label();
@@ -158,7 +158,7 @@ final class ModelOpenFlowPatcherTest {
         mv.visitMethodInsn(
                 Opcodes.INVOKESTATIC,
                 ModelOpenFlowPatcher.MODEL_SOURCE_COMPANION,
-                OptimizationHostNames.COMPANION_LOAD_NAME,
+                OptimizationModelHostNames.COMPANION_LOAD_NAME,
                 COMPANION_LOAD_DESC,
                 false);
         mv.visitVarInsn(Opcodes.ASTORE, 2);
@@ -317,7 +317,7 @@ final class ModelOpenFlowPatcherTest {
 
             final MethodVisitor load = cw.visitMethod(
                     Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
-                    OptimizationHostNames.COMPANION_LOAD_NAME,
+                    OptimizationModelHostNames.COMPANION_LOAD_NAME,
                     COMPANION_LOAD_DESC,
                     null,
                     null);

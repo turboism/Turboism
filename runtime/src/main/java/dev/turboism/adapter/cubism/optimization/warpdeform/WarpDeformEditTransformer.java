@@ -4,7 +4,7 @@ import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.mapping.verification.BytecodeContractTable;
@@ -69,10 +69,10 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
     private static final String SET_ENABLED_METHOD = "setEnabled";
     private static final String SET_ENABLED_DESCRIPTOR = "(Z)V";
     private static final String GET_SELECTION_METHOD = "getSelection";
-    private static final String BUFFER_UPLOAD_METHOD = OptimizationHostNames.BUFFER_UPLOAD_METHOD2;
+    private static final String BUFFER_UPLOAD_METHOD = OptimizationDeformHostNames.BUFFER_UPLOAD_METHOD2;
     private static final String BUFFER_UPLOAD_DESCRIPTOR = "()V";
-    private static final String ACTION_PACK_OWNER = OptimizationHostNames.ACTION_PACK_OWNER;
-    private static final String ACTION_PACK_DEFORMERS_METHOD = OptimizationHostNames.ACTION_PACK_BASE_DEFORMERS_METHOD;
+    private static final String ACTION_PACK_OWNER = OptimizationDeformHostNames.ACTION_PACK_OWNER;
+    private static final String ACTION_PACK_DEFORMERS_METHOD = OptimizationDeformHostNames.ACTION_PACK_BASE_DEFORMERS_METHOD;
     private static final String ACTION_PACK_DEFORMERS_DESC = "()Ljava/util/List;";
     private static final String CANVAS_SETTING_OWNER = "com/live2d/cubism/setting/AppSetting$CanvasSetting";
     private static final String HIDE_SELECTED_METHOD = "getHideSelectedState";
@@ -101,7 +101,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
             "(Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;Ljava/lang/Object;FF)"
                     + "Ljava/lang/Object;";
     private static final String MH_EXT_BICUBIC_EVAL_DESC = "([FIIFF)Ljava/lang/Object;";
-    private static final String EXT_RESULT_J_OWNER = OptimizationHostNames.extResultJOwnerDefault();
+    private static final String EXT_RESULT_J_OWNER = OptimizationDeformHostNames.extResultJOwnerDefault();
 
     private final ClassLoader loader;
     private final Path artifact;
@@ -292,7 +292,7 @@ public final class WarpDeformEditTransformer implements ClassFileTransformer {
                             WarpDeformEditTarget.ROT_HELPER_DESCRIPTOR);
                     if (scan[0] != EXPECTED_ROT_HELPER_SCRATCH_SITES) {
                         throw new IllegalArgumentException(
-                                OptimizationHostNames.WARP_DEFORM_EDIT_MEMBER_FRAGMENT + scan[0]);
+                                OptimizationDeformHostNames.WARP_DEFORM_EDIT_MEMBER_FRAGMENT + scan[0]);
                     }
                     rotHelperFreeLocal = scan[1];
                 }

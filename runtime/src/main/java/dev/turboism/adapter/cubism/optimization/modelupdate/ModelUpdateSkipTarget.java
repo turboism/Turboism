@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.modelupdate;
 
 import dev.turboism.adapter.cubism.optimization.EquivalentContract;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ModelUpdateTargetTable;
@@ -58,16 +58,16 @@ public record ModelUpdateSkipTarget(
     }
 
     /** The reviewed entry method name, identical across versions. */
-    public static final String METHOD = OptimizationHostNames.MODEL_UPDATE_SKIP_METHOD;
+    public static final String METHOD = OptimizationModelHostNames.MODEL_UPDATE_SKIP_METHOD;
 
     /** Reviewed color chooser owner whose live preview mutates keyform colors without bumping document timestamps. */
-    public static final String COLOR_CHOOSER_OWNER = OptimizationHostNames.COLOR_CHOOSER_OWNER;
+    public static final String COLOR_CHOOSER_OWNER = OptimizationModelHostNames.COLOR_CHOOSER_OWNER;
 
     /** Reviewed color chooser listener dispatch method name. */
-    public static final String COLOR_CHOOSER_NOTIFY_METHOD = OptimizationHostNames.COLOR_CHOOSER_NOTIFY_METHOD;
+    public static final String COLOR_CHOOSER_NOTIFY_METHOD = OptimizationModelHostNames.COLOR_CHOOSER_NOTIFY_METHOD;
 
     /** Reviewed color chooser listener dispatch descriptor. */
-    public static final String COLOR_CHOOSER_NOTIFY_DESCRIPTOR = OptimizationHostNames.COLOR_CHOOSER_NOTIFY_DESCRIPTOR;
+    public static final String COLOR_CHOOSER_NOTIFY_DESCRIPTOR = OptimizationModelHostNames.COLOR_CHOOSER_NOTIFY_DESCRIPTOR;
 
     private static final int CONTEXT_PARAM_INDEX = 5;
 
@@ -114,7 +114,7 @@ public record ModelUpdateSkipTarget(
     private static final String WARN = "com.live2d.cubism.setting.AppSetting$Warning";
     private static final String CS = "com.live2d.cubism.setting.AppSetting$CanvasSetting";
     private static final String DEVSET = "com.live2d.cubism.setting.AppSetting$DeveloperSetting";
-    private static final String FT = OptimizationHostNames.MODEL_UPDATE_SKIP_FT2;
+    private static final String FT = OptimizationModelHostNames.MODEL_UPDATE_SKIP_FT2;
     private static final String MS = "com.live2d.cubism.doc.model.CModelSource";
     private static final String DR = "com.live2d.cubism.doc.model.drawable.ACDrawable";
     private static final String MF = "com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshForm";
@@ -201,38 +201,38 @@ public record ModelUpdateSkipTarget(
             deps.add(new Dep(MV, "isExternalAppAnimation", "()Z"));
         }
         deps.add(new Dep(MV, "isRecording", "()Z"));
-        deps.add(new Dep(MV, "getCurrentViewMode", OptimizationHostNames.MV_MEMBER_FRAGMENT));
-        deps.add(new Dep(developSetting(), OptimizationHostNames.DEVELOP_SETTING_METHOD_H, "()Z"));
-        deps.add(new Dep(developSetting(), OptimizationHostNames.DEVELOP_SETTING_METHOD_K, "()Z"));
-        deps.add(new Dep(appearanceSetting(), OptimizationHostNames.APPEARANCE_SETTING_METHOD_D, "()F"));
+        deps.add(new Dep(MV, "getCurrentViewMode", OptimizationModelHostNames.MV_MEMBER_FRAGMENT));
+        deps.add(new Dep(developSetting(), OptimizationModelHostNames.DEVELOP_SETTING_METHOD_H, "()Z"));
+        deps.add(new Dep(developSetting(), OptimizationModelHostNames.DEVELOP_SETTING_METHOD_K, "()Z"));
+        deps.add(new Dep(appearanceSetting(), OptimizationModelHostNames.APPEARANCE_SETTING_METHOD_D, "()F"));
         deps.add(new Dep(AS, "getDraw", "()Lcom/live2d/cubism/setting/AppSetting$DrawSetting;"));
         deps.add(new Dep(DS, "getOptimizeArtMesh", "()Z"));
         deps.add(new Dep(DS, "getOptimizeDeformer", "()Z"));
         deps.add(new Dep(DS, "getOptimizeDrawOrder", "()Z"));
         deps.add(new Dep(DS, "getOptimizeHierarchy", "()Z"));
-        deps.add(new Dep(FT, OptimizationHostNames.FT_METHOD_A, "(Lcom/live2d/cubism/view/context/CEViewContext;)Z"));
+        deps.add(new Dep(FT, OptimizationModelHostNames.FT_METHOD_A, "(Lcom/live2d/cubism/view/context/CEViewContext;)Z"));
         deps.add(new Dep(MS, "isModelEditing", "()Z"));
-        deps.add(new Dep(updateContext(), OptimizationHostNames.UPDATE_CONTEXT_METHOD_A, "()Z"));
-        deps.add(new Dep(updateContext(), OptimizationHostNames.UPDATE_CONTEXT_METHOD_B, "()Z"));
-        deps.add(new Dep(updateContext(), OptimizationHostNames.UPDATE_CONTEXT_METHOD_C, "()F"));
-        deps.add(new Dep(updateContext(), OptimizationHostNames.UPDATE_CONTEXT_METHOD_D, "()Z"));
-        deps.add(new Dep(updateContext(), OptimizationHostNames.UPDATE_CONTEXT_METHOD_E, "()Z"));
-        deps.add(new Dep(updateContext(), OptimizationHostNames.UPDATE_CONTEXT_METHOD_F, "()Z"));
+        deps.add(new Dep(updateContext(), OptimizationModelHostNames.UPDATE_CONTEXT_METHOD_A, "()Z"));
+        deps.add(new Dep(updateContext(), OptimizationModelHostNames.UPDATE_CONTEXT_METHOD_B, "()Z"));
+        deps.add(new Dep(updateContext(), OptimizationModelHostNames.UPDATE_CONTEXT_METHOD_C, "()F"));
+        deps.add(new Dep(updateContext(), OptimizationModelHostNames.UPDATE_CONTEXT_METHOD_D, "()Z"));
+        deps.add(new Dep(updateContext(), OptimizationModelHostNames.UPDATE_CONTEXT_METHOD_E, "()Z"));
+        deps.add(new Dep(updateContext(), OptimizationModelHostNames.UPDATE_CONTEXT_METHOD_F, "()Z"));
         deps.add(new Dep(
                 updateContext(),
-                OptimizationHostNames.UPDATE_CONTEXT_METHOD_G,
+                OptimizationModelHostNames.UPDATE_CONTEXT_METHOD_G,
                 "()Lcom/live2d/cubism/view/context/CEViewContext_ModelingView;"));
         deps.add(new Dep(
                 updateContext(),
-                OptimizationHostNames.UPDATE_CONTEXT_METHOD_H,
+                OptimizationModelHostNames.UPDATE_CONTEXT_METHOD_H,
                 "()Lcom/live2d/cubism/doc/modeling/CModelingEditMode_Main;"));
-        deps.add(new Dep(updateContext(), OptimizationHostNames.UPDATE_CONTEXT_METHOD_I, "()Ljava/util/List;"));
+        deps.add(new Dep(updateContext(), OptimizationModelHostNames.UPDATE_CONTEXT_METHOD_I, "()Ljava/util/List;"));
         if (extendedUpdateContext()) {
             deps.add(
-                    new Dep(updateContext(), OptimizationHostNames.UPDATE_CONTEXT_METHOD_L, "()Ljava/util/ArrayList;"));
-            deps.add(new Dep(updateContext(), OptimizationHostNames.UPDATE_CONTEXT_METHOD_M, "()Ljava/lang/Integer;"));
+                    new Dep(updateContext(), OptimizationModelHostNames.UPDATE_CONTEXT_METHOD_L, "()Ljava/util/ArrayList;"));
+            deps.add(new Dep(updateContext(), OptimizationModelHostNames.UPDATE_CONTEXT_METHOD_M, "()Ljava/lang/Integer;"));
             deps.add(
-                    new Dep(updateContext(), OptimizationHostNames.UPDATE_CONTEXT_METHOD_N, "()Ljava/util/ArrayList;"));
+                    new Dep(updateContext(), OptimizationModelHostNames.UPDATE_CONTEXT_METHOD_N, "()Ljava/util/ArrayList;"));
         }
         deps.add(new Dep(DR, "getDeformedForm", "()Lcom/live2d/cubism/doc/model/drawable/ACDrawableForm;"));
         deps.add(new Dep(DR, "getDrawOrder", "()I"));
@@ -246,8 +246,8 @@ public record ModelUpdateSkipTarget(
         deps.add(new Dep(SP, "getEndVelocity", "()Lcom/live2d/graphics3d/type/GVector2;"));
         deps.add(new Dep(GV, "getX", "()F"));
         deps.add(new Dep(GV, "getY", "()F"));
-        deps.add(new Dep(owner().replace('/', '.'), OptimizationHostNames.OWNER_METHOD_A, "()Z"));
-        deps.add(new Dep(owner().replace('/', '.'), OptimizationHostNames.OWNER_METHOD_B, "()Z"));
+        deps.add(new Dep(owner().replace('/', '.'), OptimizationModelHostNames.OWNER_METHOD_A, "()Z"));
+        deps.add(new Dep(owner().replace('/', '.'), OptimizationModelHostNames.OWNER_METHOD_B, "()Z"));
         deps.add(new Dep(AS, "getDeveloper", "()Lcom/live2d/cubism/setting/AppSetting$DeveloperSetting;"));
         deps.add(new Dep(DEVSET, "getHighLightDeformerChild", "()Z"));
         if (appearanceAuxSettings()) {

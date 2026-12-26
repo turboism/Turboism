@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -15,10 +15,10 @@ import org.objectweb.asm.Opcodes;
  */
 final class MeshEditGeometryPatcher {
 
-    static final String PITD_COMPANION_INTERNAL = OptimizationHostNames.PITD_COMPANION_INTERNAL;
-    static final String PIT_COMPANION_INTERNAL = OptimizationHostNames.PIT_COMPANION_INTERNAL;
+    static final String PITD_COMPANION_INTERNAL = OptimizationMeshHostNames.PITD_COMPANION_INTERNAL;
+    static final String PIT_COMPANION_INTERNAL = OptimizationMeshHostNames.PIT_COMPANION_INTERNAL;
     static final String MESH_UTILS_INTERNAL = "com/live2d/graphics3d/mesh/MeshUtils";
-    static final String MESH_GEN_TRANSFORMER_INTERNAL = OptimizationHostNames.MESH_GEN_TRANSFORMER_INTERNAL;
+    static final String MESH_GEN_TRANSFORMER_INTERNAL = OptimizationMeshHostNames.MESH_GEN_TRANSFORMER_INTERNAL;
     static final String DRAW_EDITABLE_MESH_INTERNAL =
             "com/live2d/cubism/doc/model/drawable/artMesh/DrawEntity_EditableMesh";
     static final String DRAW_ARTMESH_SELECTION_INTERNAL =
@@ -39,51 +39,51 @@ final class MeshEditGeometryPatcher {
     private static final String FIND_STRICT_BRIDGE_DESC = "([F[IILjava/lang/Object;[I)I";
     private static final String TRANSFORM_BATCH_BRIDGE_DESC = "([F[F[II[F[F)[F";
 
-    private static final String PITD_FIND_METHOD_NAME = OptimizationHostNames.PITD_FIND_METHOD_NAME;
+    private static final String PITD_FIND_METHOD_NAME = OptimizationMeshHostNames.PITD_FIND_METHOD_NAME;
     private static final String PITD_FIND_METHOD_DESC = "(Lcom/live2d/graphics3d/type/GVector2;[F[IIZ)"
             + "Lcom/live2d/cubism/doc/model/drawable/artMesh/PointInTriangleD;";
-    private static final String PIT_FIND_METHOD_NAME = OptimizationHostNames.PIT_FIND_METHOD_NAME;
+    private static final String PIT_FIND_METHOD_NAME = OptimizationMeshHostNames.PIT_FIND_METHOD_NAME;
     private static final String PIT_FIND_METHOD_DESC = "(Lcom/live2d/graphics3d/type/GVector2;[F[IIZ)"
             + "Lcom/live2d/cubism/doc/model/drawable/artMesh/PointInTriangle;";
-    private static final String MESH_UTILS_FIND_NAME = OptimizationHostNames.MESH_UTILS_FIND_NAME;
+    private static final String MESH_UTILS_FIND_NAME = OptimizationMeshHostNames.MESH_UTILS_FIND_NAME;
     private static final String MESH_UTILS_FIND_DESC = "([F[IILcom/live2d/graphics3d/type/GVector2;[I)Z";
     private static final String MESH_GEN_TRANSFORM_NAME = "transform";
     private static final String MESH_GEN_TRANSFORM_DESC = "([F[F)[F";
 
-    private static final String FIELD_STRIDE = OptimizationHostNames.FIELD_STRIDE;
-    private static final String FIELD_SRC_POS = OptimizationHostNames.FIELD_SRC_POS;
-    private static final String FIELD_DST_POS = OptimizationHostNames.FIELD_DST_POS;
-    private static final String FIELD_INDICES = OptimizationHostNames.FIELD_INDICES;
+    private static final String FIELD_STRIDE = OptimizationMeshHostNames.FIELD_STRIDE;
+    private static final String FIELD_SRC_POS = OptimizationMeshHostNames.FIELD_SRC_POS;
+    private static final String FIELD_DST_POS = OptimizationMeshHostNames.FIELD_DST_POS;
+    private static final String FIELD_INDICES = OptimizationMeshHostNames.FIELD_INDICES;
     private static final String INT_DESC = "I";
     private static final String FLOAT_ARRAY_DESC = "[F";
     private static final String INT_ARRAY_DESC = "[I";
 
-    private static final String EDITABLE_MESH_BASE_SETTING_DESC = OptimizationHostNames.EDITABLE_MESH_BASE_SETTING_DESC;
-    private static final String EDITABLE_MESH_DRAW_SETTING_DESC = OptimizationHostNames.EDITABLE_MESH_DRAW_SETTING_DESC;
+    private static final String EDITABLE_MESH_BASE_SETTING_DESC = OptimizationMeshHostNames.EDITABLE_MESH_BASE_SETTING_DESC;
+    private static final String EDITABLE_MESH_DRAW_SETTING_DESC = OptimizationMeshHostNames.EDITABLE_MESH_DRAW_SETTING_DESC;
     private static final String POINTS_ENTITY_DESC = "Lcom/live2d/graphics3d/geometry/GSimplePointsEntity;";
     private static final String FIELD_BASE_SETTING = "baseSetting";
     private static final String FIELD_POINT_HIGHLIGHT = "eArtMeshPointHighlight";
     private static final String FIELD_SELECTED_POINT = "eArtMeshSelectedPoint";
 
     private static final String UPDATE_EXE_NAME = "update_exe";
-    private static final String UPDATE_EXE_DESC = OptimizationHostNames.UPDATE_EXE_DESC1
+    private static final String UPDATE_EXE_DESC = OptimizationMeshHostNames.UPDATE_EXE_DESC1
             + "Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource;"
             + "Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;"
             + "Lcom/live2d/graphics3d/editableMesh/GEditableMeshSelection;"
-            + OptimizationHostNames.UPDATE_EXE_DESC2;
+            + OptimizationMeshHostNames.UPDATE_EXE_DESC2;
     private static final String UPDATE_DISABLED_NAME = "updateAsDisabled";
     private static final String UPDATE_DISABLED_DESC = "()V";
     private static final String DRAW_MESH_LINES_NAME = "drawMeshLines";
     private static final String DRAW_MESH_POINTS_NAME = "drawMeshPoints";
     private static final String DRAW_ISOLATED_POINTS_NAME = "drawMeshIsolatedHighlightPoints";
     private static final String DRAW_POINTS_METHOD_DESC =
-            "(Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;" + OptimizationHostNames.DRAW_POINTS_METHOD_DESC;
+            "(Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;" + OptimizationMeshHostNames.DRAW_POINTS_METHOD_DESC;
     private static final String DRAW_SELECTED_POINT_NAME = "drawSelectedPoint";
     private static final String DRAW_SELECTED_POINT_DESC =
             "(Lcom/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource;"
                     + "Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;"
                     + "Lcom/live2d/graphics3d/editableMesh/GEditableMeshSelection;"
-                    + OptimizationHostNames.DRAW_SELECTED_POINT_DESC;
+                    + OptimizationMeshHostNames.DRAW_SELECTED_POINT_DESC;
 
     private static final String POINTS_ENTITY_INTERNAL = "com/live2d/graphics3d/geometry/GSimplePointsEntity";
     private static final String SET_ENABLED_NAME = "setEnabled";
@@ -115,7 +115,7 @@ final class MeshEditGeometryPatcher {
     private static final String INVALIDATE_RENDER_DESC = "(Ljava/lang/Object;)V";
 
     private static final String DRAW_SOFT_SELECTION_NAME = "drawSoftSelection";
-    private static final String DRAW_SOFT_SELECTION_DESC = OptimizationHostNames.DRAW_SOFT_SELECTION_DESC;
+    private static final String DRAW_SOFT_SELECTION_DESC = OptimizationMeshHostNames.DRAW_SOFT_SELECTION_DESC;
     private static final String ART_MESH_SOURCE_INTERNAL =
             "com/live2d/cubism/doc/model/drawable/artMesh/CArtMeshSource";
     private static final String GET_SELECTION_NAME = "getSelection";
@@ -124,7 +124,7 @@ final class MeshEditGeometryPatcher {
     private static final String GET_RED_NAME = "getRed";
     private static final String GET_GREEN_NAME = "getGreen";
     private static final String GET_BLUE_NAME = "getBlue";
-    private static final String GRAPHICS_MESH_INTERNAL = OptimizationHostNames.GRAPHICS_MESH_INTERNAL;
+    private static final String GRAPHICS_MESH_INTERNAL = OptimizationMeshHostNames.GRAPHICS_MESH_INTERNAL;
     private static final String GET_VERTEX_COUNT_NAME = "getVertexCount";
     private static final String SET_COLORS_NAME = "setColors";
     private static final String GET_COLORS_NAME = "getColors";

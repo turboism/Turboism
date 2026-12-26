@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -31,9 +31,9 @@ import org.objectweb.asm.Type;
  */
 public final class MeshTriangulationHashPatcher {
     private static final String[] CORNER_FIELDS = {
-        OptimizationHostNames.CORNER_FIELDS_A,
-        OptimizationHostNames.CORNER_FIELDS_B,
-        OptimizationHostNames.CORNER_FIELDS_C
+        OptimizationMeshHostNames.CORNER_FIELDS_A,
+        OptimizationMeshHostNames.CORNER_FIELDS_B,
+        OptimizationMeshHostNames.CORNER_FIELDS_C
     };
 
     private final String expectedInternalName;

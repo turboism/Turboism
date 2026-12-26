@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -16,11 +16,11 @@ import org.objectweb.asm.Opcodes;
  */
 final class AutoMeshThinningPatcher {
 
-    static final String THINNING_TARGET_INTERNAL = OptimizationHostNames.THINNING_TARGET_INTERNAL;
+    static final String THINNING_TARGET_INTERNAL = OptimizationMeshHostNames.THINNING_TARGET_INTERNAL;
 
     private static final String ACCELERATOR_INTERNAL =
             "dev/turboism/adapter/cubism/optimization/meshedit/AutoMeshThinningAccelerator";
-    private static final String TARGET_METHOD_NAME = OptimizationHostNames.TARGET_METHOD_NAME;
+    private static final String TARGET_METHOD_NAME = OptimizationMeshHostNames.TARGET_METHOD_NAME;
     private static final String TARGET_METHOD_DESC = "(Ljava/awt/image/BufferedImage;)Ljava/awt/image/BufferedImage;";
     private static final String BRIDGE_METHOD_NAME = "tryThin";
     private static final int SOURCE_ARG_SLOT = 1;

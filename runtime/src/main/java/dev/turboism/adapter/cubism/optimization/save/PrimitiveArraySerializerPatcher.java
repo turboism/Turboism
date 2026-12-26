@@ -6,7 +6,7 @@ import static org.objectweb.asm.Opcodes.POP;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import java.util.Set;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -22,8 +22,8 @@ import org.objectweb.asm.MethodVisitor;
  */
 public final class PrimitiveArraySerializerPatcher {
 
-    static final String FLOAT_SERIALIZER = OptimizationHostNames.FLOAT_SERIALIZER;
-    static final String INT_SERIALIZER = OptimizationHostNames.INT_SERIALIZER;
+    static final String FLOAT_SERIALIZER = OptimizationPersistenceHostNames.FLOAT_SERIALIZER;
+    static final String INT_SERIALIZER = OptimizationPersistenceHostNames.INT_SERIALIZER;
 
     private static final String BRIDGE_OWNER =
             "dev/turboism/adapter/cubism/optimization/save/PrimitiveArraySerializerBridge";

@@ -240,7 +240,7 @@ val generateHostTableBindings by
     tasks.registering(Exec::class) {
         group = "build"
         description =
-            "Validates all 57 host mapping JSON tables against schema v2 and generates OptimizationHostNames.java."
+            "Validates all host mapping JSON tables against schema v2 and generates domain Optimization*HostNames.java bindings and HostTableVersions.java."
         inputs.files(
             rootProject.file("scripts/generate_host_table_bindings.py"),
             rootProject.file("scripts/turboism_dev/class_pins.py"),

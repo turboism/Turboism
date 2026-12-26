@@ -410,7 +410,14 @@ Cubism Editor 자체에 기능이 없는 확인된 호스트 경계. 공식 업�
 | target-classes/`motionsync-presets-ow.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`object-context-menu.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`off-canvas-background.json` | `TargetClassTable` | 5.0.00–5.3.05 |
-| target-classes/`optimization-host-names.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`optimization-animation-host-names.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`optimization-atlas-host-names.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`optimization-common-host-names.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`optimization-deform-host-names.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`optimization-mesh-host-names.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`optimization-model-host-names.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`optimization-persistence-host-names.json` | `TargetClassTable` | 5.0.00–5.3.05 |
+| target-classes/`optimization-render-host-names.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`ow-expression-pose.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`ow-hitarea.json` | `TargetClassTable` | 5.0.00–5.3.05 |
 | target-classes/`ow-model-settings.json` | `TargetClassTable` | 5.0.00–5.3.05 |

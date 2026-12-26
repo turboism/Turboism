@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.memory;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.adapter.cubism.optimization.WeakIdentityMap;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.ReflectAccess;
@@ -54,7 +54,7 @@ final class GlDeleteQueue {
     private static final String G_TEXTURE_2D_CLASS = MemoryLeakMitigationTarget.G_TEXTURE_2D_OWNER;
     private static final String G_MESH_RENDERER_CLASS = MemoryLeakMitigationTarget.G_MESH_RENDERER_OWNER;
     private static final String MESH_CONTAINER_CLASS = "com/live2d/graphics3d/component/GMeshContainer";
-    private static final String RENDER_TEXTURE_CLASS = OptimizationHostNames.RENDER_TEXTURE_CLASS;
+    private static final String RENDER_TEXTURE_CLASS = OptimizationPersistenceHostNames.RENDER_TEXTURE_CLASS;
     private static final String LINE_RENDERER_CLASS = MemoryLeakMitigationTarget.G_LINE_RENDERER_OWNER;
     private static final String POINT_RENDERER_CLASS = MemoryLeakMitigationTarget.G_POINT_RENDERER_OWNER;
     private static final String GROUP_RENDERER_CLASS = MemoryLeakMitigationTarget.G_GROUP_RENDERER_OWNER;
@@ -156,27 +156,27 @@ final class GlDeleteQueue {
         bufferBaseClass = HostHandles.load(loader, MemoryLeakMitigationTarget.GL_BUFFER_BASE_OWNER);
         bufGetGl = HostHandles.virtual(
                 bufferBaseClass,
-                OptimizationHostNames.BUF_GET_GL,
+                OptimizationPersistenceHostNames.BUF_GET_GL,
                 "()L" + GL2ES2_INTERFACE + ";",
                 MethodType.methodType(Object.class, Object.class));
         bufSetGl = HostHandles.virtual(
                 bufferBaseClass,
-                OptimizationHostNames.BUF_SET_GL,
+                OptimizationPersistenceHostNames.BUF_SET_GL,
                 "(L" + GL2ES2_INTERFACE + ";)V",
                 MethodType.methodType(void.class, Object.class, Object.class));
         bufGetIntBuffer = HostHandles.virtual(
                 bufferBaseClass,
-                OptimizationHostNames.BUF_GET_INT_BUFFER,
+                OptimizationPersistenceHostNames.BUF_GET_INT_BUFFER,
                 "()Ljava/nio/IntBuffer;",
                 MethodType.methodType(IntBuffer.class, Object.class));
         bufSetReinit = HostHandles.virtual(
                 bufferBaseClass,
-                OptimizationHostNames.BUF_SET_REINIT,
+                OptimizationPersistenceHostNames.BUF_SET_REINIT,
                 "(Z)V",
                 MethodType.methodType(void.class, Object.class, boolean.class));
         bufSetDirty = HostHandles.virtual(
                 bufferBaseClass,
-                OptimizationHostNames.BUF_SET_DIRTY,
+                OptimizationPersistenceHostNames.BUF_SET_DIRTY,
                 "(Z)V",
                 MethodType.methodType(void.class, Object.class, boolean.class));
 
@@ -194,7 +194,7 @@ final class GlDeleteQueue {
                 "()Lcom/live2d/graphics3d/entity/Components;",
                 MethodType.methodType(Object.class, Object.class));
         entitiesGetList = resolveOptionalListGetter(entitiesClass, "getList");
-        componentsGetList = resolveOptionalListGetter(componentsClass, OptimizationHostNames.COMPONENTS_GET_LIST);
+        componentsGetList = resolveOptionalListGetter(componentsClass, OptimizationPersistenceHostNames.COMPONENTS_GET_LIST);
         final Class<?> meshRendererClass = HostHandles.load(loader, G_MESH_RENDERER_CLASS);
         meshRendererGetContainer = HostHandles.virtual(
                 meshRendererClass,
@@ -237,8 +237,8 @@ final class GlDeleteQueue {
         renderingMap = mapObj;
 
         final Class<?> wrapperClass = HostHandles.load(loader, MemoryLeakMitigationTarget.GL_WRAPPER_OWNER);
-        wrapperCallbacksField = HostHandles.field(wrapperClass, OptimizationHostNames.WRAPPER_CALLBACKS_FIELD);
-        wrapperImageField = HostHandles.field(wrapperClass, OptimizationHostNames.WRAPPER_IMAGE_FIELD);
+        wrapperCallbacksField = HostHandles.field(wrapperClass, OptimizationPersistenceHostNames.WRAPPER_CALLBACKS_FIELD);
+        wrapperImageField = HostHandles.field(wrapperClass, OptimizationPersistenceHostNames.WRAPPER_IMAGE_FIELD);
 
         final Class<?> drawableIf = HostHandles.load(loader, GL_AUTO_DRAWABLE_INTERFACE);
         final Class<?> glIf = HostHandles.load(loader, GL_INTERFACE);
@@ -799,7 +799,7 @@ final class GlDeleteQueue {
                 || name.equals("com.live2d.graphics3d.geometry.GSimpleLinesEntity")
                 || name.equals("com.live2d.cubism.doc.model.drawable.artMesh.DrawEntity_EditableMesh")
                 || name.equals("com.live2d.cubism.view.context.drawImpl.EditableMeshSelectionEntity")
-                || name.equals(OptimizationHostNames.IS_INTERESTING_RESOURCE_TYPE_CLASS_SUFFIX)
+                || name.equals(OptimizationPersistenceHostNames.IS_INTERESTING_RESOURCE_TYPE_CLASS_SUFFIX)
                 || name.equals("com.live2d.cubism.view.context.CEViewContext_MeshEditor$ImageAndMeshEntity")
                 || (Map.class.isAssignableFrom(type) && name.equals("java.util.HashMap"))
                 || (Iterable.class.isAssignableFrom(type) && name.equals("com.live2d.type.CArrayList"));

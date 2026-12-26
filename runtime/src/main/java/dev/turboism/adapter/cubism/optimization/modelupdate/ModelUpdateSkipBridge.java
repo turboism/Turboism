@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.optimization.modelupdate;
 
 import dev.turboism.adapter.cubism.lifecycle.ProjectFileLifecycleCoordinator;
 import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
 import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipTarget.Dep;
 import dev.turboism.adapter.cubism.optimization.modelupdate.UnchangedFramePredicate.Decision;
@@ -89,9 +89,9 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
     private static final String MF = "com.live2d.cubism.doc.model.drawable.artMesh.CArtMeshForm";
     private static final String PF = "com.live2d.cubism.doc.model.drawable.artPath.CArtPathForm";
     private static final String AS = "com.live2d.cubism.setting.AppSetting";
-    private static final String FT = OptimizationHostNames.MODEL_UPDATE_SKIP_FT;
+    private static final String FT = OptimizationModelHostNames.MODEL_UPDATE_SKIP_FT;
     private static final String APP_SETTING_SINGLETON = "INSTANCE";
-    private static final String FORM_ANIMATION_SINGLETON = OptimizationHostNames.FORM_ANIMATION_SINGLETON;
+    private static final String FORM_ANIMATION_SINGLETON = OptimizationModelHostNames.FORM_ANIMATION_SINGLETON;
     private static final MethodType SINGLETON_GETTER = MethodType.methodType(Object.class);
 
     private static volatile boolean configuredDefault = false;
@@ -270,9 +270,9 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
                 : MethodHandles.dropArguments(MethodHandles.constant(boolean.class, false), 0, Object.class);
         isRecording = handles.get(dep(MV, "isRecording"));
         getCurrentViewMode = handles.get(dep(MV, "getCurrentViewMode"));
-        developH = handles.get(dep(target.developSetting(), OptimizationHostNames.DEVELOP_H));
-        developK = handles.get(dep(target.developSetting(), OptimizationHostNames.DEVELOP_K));
-        appearanceD = handles.get(dep(target.appearanceSetting(), OptimizationHostNames.APPEARANCE_D));
+        developH = handles.get(dep(target.developSetting(), OptimizationModelHostNames.DEVELOP_H));
+        developK = handles.get(dep(target.developSetting(), OptimizationModelHostNames.DEVELOP_K));
+        appearanceD = handles.get(dep(target.appearanceSetting(), OptimizationModelHostNames.APPEARANCE_D));
         getDraw = handles.get(dep(AS, "getDraw"));
         optimizeArtMesh = handles.get(dep(DS, "getOptimizeArtMesh"));
         optimizeDeformer = handles.get(dep(DS, "getOptimizeDeformer"));
@@ -286,25 +286,25 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
         hideSelected = target.appearanceAuxSettings() ? handles.get(dep(CS, "getHideSelectedState")) : null;
         getDeveloper = handles.get(dep(AS, "getDeveloper"));
         highLightDeformerChild = handles.get(dep(DEVSET, "getHighLightDeformerChild"));
-        formAnimationGate = handles.get(dep(FT, OptimizationHostNames.FORM_ANIMATION_GATE));
+        formAnimationGate = handles.get(dep(FT, OptimizationModelHostNames.FORM_ANIMATION_GATE));
         isModelEditing = handles.get(dep(MS, "isModelEditing"));
-        ucA = handles.get(dep(target.updateContext(), OptimizationHostNames.UC_A));
-        ucB = handles.get(dep(target.updateContext(), OptimizationHostNames.UC_B));
-        ucC = handles.get(dep(target.updateContext(), OptimizationHostNames.UC_C));
-        ucD = handles.get(dep(target.updateContext(), OptimizationHostNames.UC_D));
-        ucE = handles.get(dep(target.updateContext(), OptimizationHostNames.UC_E));
-        ucF = handles.get(dep(target.updateContext(), OptimizationHostNames.UC_F));
-        ucG = handles.get(dep(target.updateContext(), OptimizationHostNames.UC_G));
-        ucH = handles.get(dep(target.updateContext(), OptimizationHostNames.UC_H));
-        ucSelection = handles.get(dep(target.updateContext(), OptimizationHostNames.UC_SELECTION));
+        ucA = handles.get(dep(target.updateContext(), OptimizationModelHostNames.UC_A));
+        ucB = handles.get(dep(target.updateContext(), OptimizationModelHostNames.UC_B));
+        ucC = handles.get(dep(target.updateContext(), OptimizationModelHostNames.UC_C));
+        ucD = handles.get(dep(target.updateContext(), OptimizationModelHostNames.UC_D));
+        ucE = handles.get(dep(target.updateContext(), OptimizationModelHostNames.UC_E));
+        ucF = handles.get(dep(target.updateContext(), OptimizationModelHostNames.UC_F));
+        ucG = handles.get(dep(target.updateContext(), OptimizationModelHostNames.UC_G));
+        ucH = handles.get(dep(target.updateContext(), OptimizationModelHostNames.UC_H));
+        ucSelection = handles.get(dep(target.updateContext(), OptimizationModelHostNames.UC_SELECTION));
         ucAliasStack = target.extendedUpdateContext()
-                ? handles.get(dep(target.updateContext(), OptimizationHostNames.UC_ALIAS_STACK))
+                ? handles.get(dep(target.updateContext(), OptimizationModelHostNames.UC_ALIAS_STACK))
                 : null;
         ucRenderHash = target.extendedUpdateContext()
-                ? handles.get(dep(target.updateContext(), OptimizationHostNames.UC_RENDER_HASH))
+                ? handles.get(dep(target.updateContext(), OptimizationModelHostNames.UC_RENDER_HASH))
                 : null;
         ucRenderCodes = target.extendedUpdateContext()
-                ? handles.get(dep(target.updateContext(), OptimizationHostNames.UC_RENDER_CODES))
+                ? handles.get(dep(target.updateContext(), OptimizationModelHostNames.UC_RENDER_CODES))
                 : null;
         getDeformedForm = handles.get(dep(DR, "getDeformedForm"));
         getDrawOrder = handles.get(dep(DR, "getDrawOrder"));
@@ -321,8 +321,8 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
                 handles.get(dep(SP, "getEndVelocity")),
                 handles.get(dep(GV, "getX")),
                 handles.get(dep(GV, "getY")));
-        updaterA = handles.get(dep(target.owner().replace('/', '.'), OptimizationHostNames.UPDATER_A));
-        updaterB = handles.get(dep(target.owner().replace('/', '.'), OptimizationHostNames.UPDATER_B));
+        updaterA = handles.get(dep(target.owner().replace('/', '.'), OptimizationModelHostNames.UPDATER_A));
+        updaterB = handles.get(dep(target.owner().replace('/', '.'), OptimizationModelHostNames.UPDATER_B));
         // Defer singleton initialization until a native frame so Cubism can select its user data directory first.
         final Class<?> appSettingType = Class.forName(AS, false, loader);
         getAppSetting = HostHandles.getter(

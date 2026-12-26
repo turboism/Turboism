@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -207,13 +207,13 @@ final class MatrixScratchSortBatchScopeTest {
               public float getZ() { return z; }
             }
             """;
-        final String meshInternal = OptimizationHostNames.MESH_OWNER;
+        final String meshInternal = OptimizationMeshHostNames.MESH_OWNER;
         final int meshSlash = meshInternal.lastIndexOf('/');
         final String meshPackage = meshInternal.substring(0, meshSlash).replace('/', '.');
         final String meshSimple = meshInternal.substring(meshSlash + 1);
-        final String invertMethod = OptimizationHostNames.MATRIX_INVERT_METHOD;
-        final String matrixDataMethod = OptimizationHostNames.MATRIX_DATA_METHOD;
-        final String componentsListMethod = OptimizationHostNames.COMPONENTS_LIST_METHOD;
+        final String invertMethod = OptimizationMeshHostNames.MATRIX_INVERT_METHOD;
+        final String matrixDataMethod = OptimizationMeshHostNames.MATRIX_DATA_METHOD;
+        final String componentsListMethod = OptimizationMeshHostNames.COMPONENTS_LIST_METHOD;
 
         final String matrix44 = """
             package com.live2d.graphics3d.type;
@@ -370,7 +370,7 @@ final class MatrixScratchSortBatchScopeTest {
             transformCls = loader.loadClass("com.live2d.graphics3d.component.GTransform");
             cameraCls = loader.loadClass("com.live2d.graphics3d.GCamera");
             matrixCls = loader.loadClass("com.live2d.graphics3d.type.GMatrix44");
-            meshCls = loader.loadClass(OptimizationHostNames.MESH_OWNER.replace('/', '.'));
+            meshCls = loader.loadClass(OptimizationMeshHostNames.MESH_OWNER.replace('/', '.'));
             meshContainerCls = loader.loadClass("com.live2d.graphics3d.component.GMeshContainer");
             meshRendererCls = loader.loadClass("com.live2d.graphics3d.component.GMeshRenderer");
         }

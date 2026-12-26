@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.hittest;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -23,10 +23,10 @@ public record MeshHitTestTarget(HostArtifactDigest digest, String version) {
     public static final String ENABLE_PROPERTY = "turboism.optimization.meshHitTest";
 
     /** Reviewed Cubism versions sharing the mesh hit-test bytecode shape. */
-    public static final Set<String> SUPPORTED_VERSIONS = TargetClassTable.supportedVersions("optimization-host-names");
+    public static final Set<String> SUPPORTED_VERSIONS = TargetClassTable.supportedVersions("optimization-mesh-host-names");
 
     /** Internal name of the abstract mesh base class. */
-    public static final String OWNER = OptimizationHostNames.MESH_HIT_TEST_OWNER;
+    public static final String OWNER = OptimizationMeshHostNames.MESH_HIT_TEST_OWNER;
 
     /** Internal name of the 2D mesh subclass. */
     public static final String GMESH2_OWNER = "com/live2d/graphics3d/mesh/GMesh2";
@@ -71,14 +71,14 @@ public record MeshHitTestTarget(HostArtifactDigest digest, String version) {
     public static final String GET_BOUNDS_DESCRIPTOR = "()Lcom/live2d/graphics3d/type/GBounds;";
 
     /** Default-argument bounds containment helper method name on {@code GBounds}. */
-    public static final String BOUNDS_CONTAINS_DEFAULT_METHOD = OptimizationHostNames.BOUNDS_CONTAINS_DEFAULT_METHOD;
+    public static final String BOUNDS_CONTAINS_DEFAULT_METHOD = OptimizationMeshHostNames.BOUNDS_CONTAINS_DEFAULT_METHOD;
 
     /** Descriptor of {@code GBounds.a(GBounds, GVector2, float, int, Object)}. */
     public static final String BOUNDS_CONTAINS_DEFAULT_DESCRIPTOR =
             "(Lcom/live2d/graphics3d/type/GBounds;Lcom/live2d/graphics3d/type/GVector2;FILjava/lang/Object;)Z";
 
     /** Bounds containment method name on {@code GBounds}. */
-    public static final String BOUNDS_CONTAINS_METHOD = OptimizationHostNames.BOUNDS_CONTAINS_METHOD;
+    public static final String BOUNDS_CONTAINS_METHOD = OptimizationMeshHostNames.BOUNDS_CONTAINS_METHOD;
 
     /** Descriptor of {@code GBounds.a(GVector2, float)}. */
     public static final String BOUNDS_CONTAINS_DESCRIPTOR = "(Lcom/live2d/graphics3d/type/GVector2;F)Z";
@@ -102,7 +102,7 @@ public record MeshHitTestTarget(HostArtifactDigest digest, String version) {
     public static final String UTIL_PACKAGE_PREFIX = "com/live2d/util/";
 
     /** Bounds tolerance accessor method name on the utility singleton. */
-    public static final String TOLERANCE_GETTER_METHOD = OptimizationHostNames.TOLERANCE_GETTER_METHOD;
+    public static final String TOLERANCE_GETTER_METHOD = OptimizationMeshHostNames.TOLERANCE_GETTER_METHOD;
 
     /** Class initializer method name. */
     public static final String CLINIT_METHOD = "<clinit>";

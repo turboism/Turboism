@@ -38,7 +38,14 @@ class TargetClassTableTest {
             "mesh-interpolation",
             "mesh-mirror",
             "mesh-triangulation-hash",
-            "optimization-host-names",
+            "optimization-animation-host-names",
+            "optimization-atlas-host-names",
+            "optimization-common-host-names",
+            "optimization-deform-host-names",
+            "optimization-mesh-host-names",
+            "optimization-model-host-names",
+            "optimization-persistence-host-names",
+            "optimization-render-host-names",
             "ow-expression-pose",
             "ow-hitarea",
             "ow-motion",
@@ -253,23 +260,23 @@ class TargetClassTableTest {
     @Test
     void generatedOptimizationHostNamesResolveCollapsedVersionVaryingSymbols() {
         assertNotEquals(
-                OptimizationHostNames.classEdgeHelper("5.0.00"), OptimizationHostNames.classEdgeHelper("5.2.00"));
-        assertNotEquals(OptimizationHostNames.errorOwner("5.0.00"), OptimizationHostNames.errorOwner("5.2.03"));
-        assertNotEquals(OptimizationHostNames.errorOwner("5.2.03"), OptimizationHostNames.errorOwner("5.3.00"));
+                OptimizationAtlasHostNames.classEdgeHelper("5.0.00"), OptimizationAtlasHostNames.classEdgeHelper("5.2.00"));
+        assertNotEquals(OptimizationRenderHostNames.errorOwner("5.0.00"), OptimizationRenderHostNames.errorOwner("5.2.03"));
+        assertNotEquals(OptimizationRenderHostNames.errorOwner("5.2.03"), OptimizationRenderHostNames.errorOwner("5.3.00"));
         assertNotEquals(
-                OptimizationHostNames.textureUploadPreparationTarget("5.2.00"),
-                OptimizationHostNames.textureUploadPreparationTarget("5.3.00"));
-        assertNotEquals(OptimizationHostNames.docLoadDesc("5.0.00"), OptimizationHostNames.docLoadDesc("5.3.00"));
-        assertNotEquals(OptimizationHostNames.renderSystem("5.0.00"), OptimizationHostNames.renderSystem("5.3.00"));
+                OptimizationRenderHostNames.textureUploadPreparationTarget("5.2.00"),
+                OptimizationRenderHostNames.textureUploadPreparationTarget("5.3.00"));
+        assertNotEquals(OptimizationModelHostNames.docLoadDesc("5.0.00"), OptimizationModelHostNames.docLoadDesc("5.3.00"));
+        assertNotEquals(OptimizationRenderHostNames.renderSystem("5.0.00"), OptimizationRenderHostNames.renderSystem("5.3.00"));
         assertNotEquals(
-                OptimizationHostNames.renderImplDescriptor("5.0.00"),
-                OptimizationHostNames.renderImplDescriptor("5.3.00"));
-        assertNotEquals(OptimizationHostNames.shaderHelper("5.0.00"), OptimizationHostNames.shaderHelper("5.2.00"));
-        assertNotEquals(OptimizationHostNames.shaderHelper("5.2.00"), OptimizationHostNames.shaderHelper("5.3.00"));
-        assertNotEquals(OptimizationHostNames.math("5.0.00"), OptimizationHostNames.math("5.2.00"));
+                OptimizationRenderHostNames.renderImplDescriptor("5.0.00"),
+                OptimizationRenderHostNames.renderImplDescriptor("5.3.00"));
+        assertNotEquals(OptimizationRenderHostNames.shaderHelper("5.0.00"), OptimizationRenderHostNames.shaderHelper("5.2.00"));
+        assertNotEquals(OptimizationRenderHostNames.shaderHelper("5.2.00"), OptimizationRenderHostNames.shaderHelper("5.3.00"));
+        assertNotEquals(OptimizationMeshHostNames.math("5.0.00"), OptimizationMeshHostNames.math("5.2.00"));
         assertNotEquals(
-                OptimizationHostNames.legacyOverlayMethod("5.0.00"),
-                OptimizationHostNames.legacyOverlayMethod("5.0.06"));
+                OptimizationDeformHostNames.legacyOverlayMethod("5.0.00"),
+                OptimizationDeformHostNames.legacyOverlayMethod("5.0.06"));
         assertEquals(
                 ReviewedResourceTable.supportedVersions("host-symbols"),
                 HostTableVersions.supportedVersions("host-symbols"));

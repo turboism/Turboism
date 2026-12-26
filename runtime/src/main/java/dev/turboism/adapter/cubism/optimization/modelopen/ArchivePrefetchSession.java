@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.modelopen;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
 import java.io.File;
@@ -46,16 +46,16 @@ final class ArchivePrefetchSession {
     private static final String FIELD_INPUT = "input";
     private static final String FIELD_HEADER = "header";
     private static final String FIELD_PATH_TO_FILE_INFO_MAP = "pathToFileInfoMap";
-    private static final String FIELD_RANDOM_ACCESS_FILE = OptimizationHostNames.FIELD_RANDOM_ACCESS_FILE;
-    private static final String RANDOM_ACCESS_FILE_IMPL = OptimizationHostNames.RANDOM_ACCESS_FILE_IMPL;
-    private static final String ARCHIVE_FORMAT_ENTRY = OptimizationHostNames.ARCHIVE_FORMAT_ENTRY;
-    private static final String ARCHIVE_FORMAT_HEADER = OptimizationHostNames.ARCHIVE_FORMAT_HEADER;
+    private static final String FIELD_RANDOM_ACCESS_FILE = OptimizationModelHostNames.FIELD_RANDOM_ACCESS_FILE;
+    private static final String RANDOM_ACCESS_FILE_IMPL = OptimizationModelHostNames.RANDOM_ACCESS_FILE_IMPL;
+    private static final String ARCHIVE_FORMAT_ENTRY = OptimizationModelHostNames.ARCHIVE_FORMAT_ENTRY;
+    private static final String ARCHIVE_FORMAT_HEADER = OptimizationModelHostNames.ARCHIVE_FORMAT_HEADER;
     private static final String COMPRESS_OPTION_CLASS = "com.live2d.serialize.CompressOption";
     private static final String COMPRESS_OPTION_RAW = "RAW";
-    private static final String METHOD_ENTRY_OFFSET = OptimizationHostNames.METHOD_ENTRY_OFFSET;
-    private static final String METHOD_ENTRY_SIZE = OptimizationHostNames.METHOD_ENTRY_SIZE;
-    private static final String METHOD_ENTRY_COMPRESS_OPTION = OptimizationHostNames.METHOD_ENTRY_COMPRESS_OPTION;
-    private static final String METHOD_HEADER_XOR_KEY = OptimizationHostNames.METHOD_HEADER_XOR_KEY;
+    private static final String METHOD_ENTRY_OFFSET = OptimizationModelHostNames.METHOD_ENTRY_OFFSET;
+    private static final String METHOD_ENTRY_SIZE = OptimizationModelHostNames.METHOD_ENTRY_SIZE;
+    private static final String METHOD_ENTRY_COMPRESS_OPTION = OptimizationModelHostNames.METHOD_ENTRY_COMPRESS_OPTION;
+    private static final String METHOD_HEADER_XOR_KEY = OptimizationModelHostNames.METHOD_HEADER_XOR_KEY;
 
     private static final int STATE_QUEUED = 0;
     private static final int STATE_IN_PROGRESS = 1;

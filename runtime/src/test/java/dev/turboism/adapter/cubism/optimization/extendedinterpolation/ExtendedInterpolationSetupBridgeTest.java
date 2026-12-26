@@ -9,7 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.objectweb.asm.Opcodes.*;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -33,7 +33,7 @@ final class ExtendedInterpolationSetupBridgeTest {
     private static final String MODEL_SOURCE = "com/live2d/cubism/doc/model/CModelSource";
     private static final String GUID = "com/live2d/type/Guid";
     private static final String DEFORMER_GUID = "com/live2d/type/CDeformerGuid";
-    private static final String DEFORMER_GUID_COMPANION = OptimizationHostNames.DEFORMER_GUID_COMPANION_OWNER;
+    private static final String DEFORMER_GUID_COMPANION = OptimizationCommonHostNames.DEFORMER_GUID_COMPANION_OWNER;
     private static final String FORM = "com/live2d/cubism/doc/model/ACForm";
     private static final String GRID = "com/live2d/cubism/doc/model/interpolator/KeyformGridSource";
     private static final String BINDING = "com/live2d/cubism/doc/model/interpolator/KeyformBindingSource";
@@ -741,7 +741,7 @@ final class ExtendedInterpolationSetupBridgeTest {
         final Object companion = loader.getStatic(DEFORMER_GUID, "Companion");
         return companion
                 .getClass()
-                .getMethod(OptimizationHostNames.GUID_ROOT_ACCESSOR)
+                .getMethod(OptimizationCommonHostNames.GUID_ROOT_ACCESSOR)
                 .invoke(companion);
     }
 
@@ -1003,7 +1003,7 @@ final class ExtendedInterpolationSetupBridgeTest {
         writer.visitField(ACC_PUBLIC, "root", deformerGuidDesc, null, null).visitEnd();
         emitDefaultCtor(writer);
         emitFieldGetter(
-                writer, DEFORMER_GUID_COMPANION, OptimizationHostNames.GUID_ROOT_ACCESSOR, "root", deformerGuidDesc);
+                writer, DEFORMER_GUID_COMPANION, OptimizationCommonHostNames.GUID_ROOT_ACCESSOR, "root", deformerGuidDesc);
         writer.visitEnd();
         return writer.toByteArray();
     }

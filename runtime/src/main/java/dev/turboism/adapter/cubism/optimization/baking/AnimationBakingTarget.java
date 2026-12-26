@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.baking;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.mapping.verification.HostArtifactDigest;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
@@ -60,7 +60,7 @@ public record AnimationBakingTarget(
             TargetClassTable.baselineValue(TARGET_CLASSES_RESOURCE, "viewportDisplayOwner");
 
     /** Field name storing the enclosing wrapper on {@link #VIEWPORT_DISPLAY_OWNER}. */
-    public static final String VIEWPORT_CANVAS_FIELD = OptimizationHostNames.DISPLAY_CANVAS_FIELD;
+    public static final String VIEWPORT_CANVAS_FIELD = OptimizationCommonHostNames.DISPLAY_CANVAS_FIELD;
 
     /** Field descriptor of {@link #VIEWPORT_CANVAS_FIELD}. */
     public static final String VIEWPORT_CANVAS_FIELD_DESCRIPTOR =

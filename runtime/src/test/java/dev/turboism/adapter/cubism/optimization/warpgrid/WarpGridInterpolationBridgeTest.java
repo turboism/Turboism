@@ -5,7 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
 import dev.turboism.core.runtime.work.FatalErrors;
 import java.lang.invoke.MethodHandle;
 import java.lang.ref.WeakReference;
@@ -305,38 +305,38 @@ class WarpGridInterpolationBridgeTest {
             defineStub(WarpGridInterpolationTarget.BORDER_GRID_OWNER, cw -> {
                 cw.visitField(
                                 Opcodes.ACC_PUBLIC,
-                                OptimizationHostNames.BORDER_FIELD_I,
+                                OptimizationDeformHostNames.BORDER_FIELD_I,
                                 "Ljava/util/ArrayList;",
                                 null,
                                 null)
                         .visitEnd();
-                cw.visitField(Opcodes.ACC_PUBLIC, OptimizationHostNames.BORDER_FIELD_G, "J", null, null)
+                cw.visitField(Opcodes.ACC_PUBLIC, OptimizationDeformHostNames.BORDER_FIELD_G, "J", null, null)
                         .visitEnd();
-                cw.visitField(Opcodes.ACC_PUBLIC, OptimizationHostNames.BORDER_FIELD_C, "I", null, null)
+                cw.visitField(Opcodes.ACC_PUBLIC, OptimizationDeformHostNames.BORDER_FIELD_C, "I", null, null)
                         .visitEnd();
-                cw.visitField(Opcodes.ACC_PUBLIC, OptimizationHostNames.BORDER_FIELD_D, GVEC_DESC, null, null)
+                cw.visitField(Opcodes.ACC_PUBLIC, OptimizationDeformHostNames.BORDER_FIELD_D, GVEC_DESC, null, null)
                         .visitEnd();
-                cw.visitField(Opcodes.ACC_PUBLIC, OptimizationHostNames.BORDER_FIELD_E, GVEC_DESC, null, null)
+                cw.visitField(Opcodes.ACC_PUBLIC, OptimizationDeformHostNames.BORDER_FIELD_E, GVEC_DESC, null, null)
                         .visitEnd();
-                cw.visitField(Opcodes.ACC_PUBLIC, OptimizationHostNames.BORDER_FIELD_F, GVEC_DESC, null, null)
+                cw.visitField(Opcodes.ACC_PUBLIC, OptimizationDeformHostNames.BORDER_FIELD_F, GVEC_DESC, null, null)
                         .visitEnd();
             });
             defineStub(WarpGridInterpolationTarget.BORDER_GRID_ITEM_OWNER, cw -> {
-                cw.visitField(Opcodes.ACC_PUBLIC, OptimizationHostNames.ITEM_FIELD_B, GVEC_DESC, null, null)
+                cw.visitField(Opcodes.ACC_PUBLIC, OptimizationDeformHostNames.ITEM_FIELD_B, GVEC_DESC, null, null)
                         .visitEnd();
-                cw.visitField(Opcodes.ACC_PUBLIC, OptimizationHostNames.ITEM_FIELD_C, GVEC_DESC, null, null)
+                cw.visitField(Opcodes.ACC_PUBLIC, OptimizationDeformHostNames.ITEM_FIELD_C, GVEC_DESC, null, null)
                         .visitEnd();
-                cw.visitField(Opcodes.ACC_PUBLIC, OptimizationHostNames.ITEM_FIELD_D, GVEC_DESC, null, null)
+                cw.visitField(Opcodes.ACC_PUBLIC, OptimizationDeformHostNames.ITEM_FIELD_D, GVEC_DESC, null, null)
                         .visitEnd();
-                cw.visitField(Opcodes.ACC_PUBLIC, OptimizationHostNames.ITEM_FIELD_E, GVEC_DESC, null, null)
+                cw.visitField(Opcodes.ACC_PUBLIC, OptimizationDeformHostNames.ITEM_FIELD_E, GVEC_DESC, null, null)
                         .visitEnd();
-                cw.visitField(Opcodes.ACC_PUBLIC, OptimizationHostNames.ITEM_FIELD_F, "F", null, null)
+                cw.visitField(Opcodes.ACC_PUBLIC, OptimizationDeformHostNames.ITEM_FIELD_F, "F", null, null)
                         .visitEnd();
-                cw.visitField(Opcodes.ACC_PUBLIC, OptimizationHostNames.ITEM_FIELD_G, "F", null, null)
+                cw.visitField(Opcodes.ACC_PUBLIC, OptimizationDeformHostNames.ITEM_FIELD_G, "F", null, null)
                         .visitEnd();
-                cw.visitField(Opcodes.ACC_PUBLIC, OptimizationHostNames.ITEM_FIELD_H, "F", null, null)
+                cw.visitField(Opcodes.ACC_PUBLIC, OptimizationDeformHostNames.ITEM_FIELD_H, "F", null, null)
                         .visitEnd();
-                cw.visitField(Opcodes.ACC_PUBLIC, OptimizationHostNames.ITEM_FIELD_I, "F", null, null)
+                cw.visitField(Opcodes.ACC_PUBLIC, OptimizationDeformHostNames.ITEM_FIELD_I, "F", null, null)
                         .visitEnd();
             });
         }

@@ -13,7 +13,8 @@ import static org.objectweb.asm.Opcodes.PUTFIELD;
 import static org.objectweb.asm.Opcodes.RETURN;
 
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationAtlasHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationCommonHostNames;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -29,16 +30,16 @@ import org.objectweb.asm.MethodVisitor;
  */
 final class PsdLayerEncodePatcher {
 
-    static final String TARGET_INTERNAL_NAME = OptimizationHostNames.TARGET_INTERNAL_NAME3;
+    static final String TARGET_INTERNAL_NAME = OptimizationAtlasHostNames.TARGET_INTERNAL_NAME3;
 
     private static final String BRIDGE_OWNER = "dev/turboism/adapter/cubism/optimization/psd/PsdExportEncodeBridge";
     private static final String CTOR_NAME = "<init>";
     private static final String CTOR_DESC = "(Ljava/awt/image/BufferedImage;I)V";
-    private static final String FIELD_F_NAME = OptimizationHostNames.FIELD_F_NAME;
-    private static final String FIELD_F_DESC = OptimizationHostNames.FIELD_F_DESC;
-    private static final String WRITE_METHOD_NAME = OptimizationHostNames.WRITE_METHOD_NAME;
-    private static final String WRITE_METHOD_DESC = OptimizationHostNames.WRITE_METHOD_DESC;
-    private static final String SERIALIZE_METHOD_NAME = OptimizationHostNames.SERIALIZE_METHOD_NAME;
+    private static final String FIELD_F_NAME = OptimizationAtlasHostNames.FIELD_F_NAME;
+    private static final String FIELD_F_DESC = OptimizationAtlasHostNames.FIELD_F_DESC;
+    private static final String WRITE_METHOD_NAME = OptimizationCommonHostNames.WRITE_METHOD_NAME;
+    private static final String WRITE_METHOD_DESC = OptimizationAtlasHostNames.WRITE_METHOD_DESC;
+    private static final String SERIALIZE_METHOD_NAME = OptimizationAtlasHostNames.SERIALIZE_METHOD_NAME;
     private static final String SERIALIZE_METHOD_DESC = "()[B";
     private static final String BRIDGE_INIT_METHOD = "tryInitializeLayerChannels";
     private static final String BRIDGE_INIT_DESC = "(Ljava/lang/Object;Ljava/awt/image/BufferedImage;I)Z";

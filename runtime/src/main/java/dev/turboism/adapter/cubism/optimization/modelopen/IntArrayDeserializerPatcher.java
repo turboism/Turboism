@@ -10,7 +10,7 @@ import static org.objectweb.asm.Opcodes.INVOKEVIRTUAL;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -23,7 +23,7 @@ import org.objectweb.asm.MethodVisitor;
  */
 final class IntArrayDeserializerPatcher {
 
-    static final String TARGET_INTERNAL_NAME = OptimizationHostNames.TARGET_INTERNAL_NAME2;
+    static final String TARGET_INTERNAL_NAME = OptimizationModelHostNames.TARGET_INTERNAL_NAME2;
     private static final String CREATE_INSTANCE_NAME = "createInstance";
     private static final String CREATE_INSTANCE_DESC =
             "(Lorg/jdom/Element;Lcom/live2d/serialize/XmlReader;)Ljava/lang/Object;";

@@ -20,7 +20,7 @@ import static org.objectweb.asm.Opcodes.RETURN;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationModelHostNames;
 import java.util.ArrayList;
 import java.util.List;
 import org.objectweb.asm.ClassReader;
@@ -37,14 +37,14 @@ import org.objectweb.asm.MethodVisitor;
 final class ArchiveReadPatcher {
 
     static final String ARCHIVE_READER = "com/live2d/serialize/archiver/ArchiveReader";
-    static final String GRAPHICS_READ_LAMBDA = OptimizationHostNames.GRAPHICS_READ_LAMBDA;
-    static final String SERIALIZE_READ_LAMBDA = OptimizationHostNames.SERIALIZE_READ_LAMBDA;
+    static final String GRAPHICS_READ_LAMBDA = OptimizationModelHostNames.GRAPHICS_READ_LAMBDA;
+    static final String SERIALIZE_READ_LAMBDA = OptimizationModelHostNames.SERIALIZE_READ_LAMBDA;
 
     private static final String READ_FILE_BY_PATH_NAME = "readFileByFilePath";
     private static final String READ_FILE_BY_PATH_DESC = "(Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V";
     private static final String CLOSE_NAME = "close";
     private static final String CLOSE_DESC = "()V";
-    private static final String LAMBDA_INVOKE_NAME = OptimizationHostNames.LAMBDA_INVOKE_NAME;
+    private static final String LAMBDA_INVOKE_NAME = OptimizationModelHostNames.LAMBDA_INVOKE_NAME;
     private static final String LAMBDA_INVOKE_DESC = "(Ljava/io/InputStream;)V";
 
     private static final String BYTE_ARRAY_INPUT_STREAM = "java/io/ByteArrayInputStream";

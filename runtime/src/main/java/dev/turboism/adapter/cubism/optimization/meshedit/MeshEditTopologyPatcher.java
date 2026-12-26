@@ -1,6 +1,6 @@
 package dev.turboism.adapter.cubism.optimization.meshedit;
 
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -16,8 +16,8 @@ import org.objectweb.asm.Opcodes;
  */
 final class MeshEditTopologyPatcher {
 
-    static final String TRIANGULATION_G_INTERNAL = OptimizationHostNames.TRIANGULATION_G_INTERNAL;
-    static final String EDITABLE_MESH_HELPER_INTERNAL = OptimizationHostNames.EDITABLE_MESH_HELPER_INTERNAL;
+    static final String TRIANGULATION_G_INTERNAL = OptimizationMeshHostNames.TRIANGULATION_G_INTERNAL;
+    static final String EDITABLE_MESH_HELPER_INTERNAL = OptimizationMeshHostNames.EDITABLE_MESH_HELPER_INTERNAL;
     static final String MESH_HANDLER_INTERNAL = "com/live2d/graphics3d/editableMesh/GEditableMeshHandler";
     static final String G_EDITABLE_MESH_INTERNAL = "com/live2d/graphics3d/editableMesh/GEditableMesh2";
 
@@ -32,15 +32,15 @@ final class MeshEditTopologyPatcher {
     private static final String SYSTEM_INTERNAL = "java/lang/System";
     private static final String ARRAYCOPY_NAME = "arraycopy";
 
-    private static final String TRIANGULATE_METHOD_NAME = OptimizationHostNames.TRIANGULATE_METHOD_NAME;
+    private static final String TRIANGULATE_METHOD_NAME = OptimizationMeshHostNames.TRIANGULATE_METHOD_NAME;
     private static final String TRIANGULATE_DESC_PREFIX =
             "(Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;Lcom/live2d/util/";
     private static final String TRIANGULATE_DESC_SUFFIX = "/a;)V";
-    private static final String NON_DELAUNAY_METHOD_NAME = OptimizationHostNames.NON_DELAUNAY_METHOD_NAME;
+    private static final String NON_DELAUNAY_METHOD_NAME = OptimizationMeshHostNames.NON_DELAUNAY_METHOD_NAME;
     private static final String NON_DELAUNAY_DESC =
             "(Lcom/live2d/graphics3d/editableMesh/GEditableMesh2;)Ljava/util/List;";
-    private static final String DUP_POINTS_METHOD_NAME = OptimizationHostNames.DUP_POINTS_METHOD_NAME;
-    private static final String FIND_TRIANGLES_METHOD_NAME = OptimizationHostNames.FIND_TRIANGLES_METHOD_NAME;
+    private static final String DUP_POINTS_METHOD_NAME = OptimizationMeshHostNames.DUP_POINTS_METHOD_NAME;
+    private static final String FIND_TRIANGLES_METHOD_NAME = OptimizationMeshHostNames.FIND_TRIANGLES_METHOD_NAME;
 
     private static final String BUILD_INCIDENT_MATRIX_NAME = "buildIncidentEdgeMatrix";
     private static final String BUILD_INCIDENT_MATRIX_DESC = "(Ljava/util/List;Ljava/util/List;)[[I";
@@ -65,7 +65,7 @@ final class MeshEditTopologyPatcher {
     private static final String GET_POINT_INDEX_UID_NAME = "getPointIndexByUid";
     private static final String GET_POINT_REF_UID_NAME = "getPointRefByUid";
     private static final String LONG_TO_INT_DESC = "(J)I";
-    private static final String GET_POINT_REF_UID_DESC = OptimizationHostNames.GET_POINT_REF_UID_DESC;
+    private static final String GET_POINT_REF_UID_DESC = OptimizationMeshHostNames.GET_POINT_REF_UID_DESC;
     private static final String CHECK_SIMILAR_NAME = "checkSimilarEdge_exe";
     private static final String CHECK_SIMILAR_DESC = "(II)Ljava/lang/Integer;";
     private static final String CHECK_CROSS_NAME = "checkCross__";

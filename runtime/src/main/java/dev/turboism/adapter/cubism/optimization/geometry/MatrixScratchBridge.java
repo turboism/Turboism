@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.optimization.geometry;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.OptimizationProperties;
 import dev.turboism.adapter.cubism.optimization.OptimizationRuntimeSignals;
 import dev.turboism.core.reflect.HostHandles;
@@ -72,7 +72,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
     private static final int MAX_SORT_SCOPE_DEPTH = 64;
 
     private static final String MESH_CONTAINER_OWNER = "com/live2d/graphics3d/component/GMeshContainer";
-    private static final String MESH_OWNER = OptimizationHostNames.MESH_OWNER;
+    private static final String MESH_OWNER = OptimizationMeshHostNames.MESH_OWNER;
     private static final String CAMERA_OWNER = "com/live2d/graphics3d/GCamera";
     private static final String GET_MESH_CONTAINER_METHOD = "getMeshContainer";
     private static final String GET_MESH_CONTAINER_DESCRIPTOR = "()L" + MESH_CONTAINER_OWNER + ";";
@@ -82,7 +82,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
     private static final String FLOAT_ARRAY_GETTER_DESCRIPTOR = "()[F";
     private static final String GET_STEP_METHOD = "getStep";
     private static final String INT_GETTER_DESCRIPTOR = "()I";
-    private static final String MATRIX_INVERT_METHOD = OptimizationHostNames.MATRIX_INVERT_METHOD;
+    private static final String MATRIX_INVERT_METHOD = OptimizationMeshHostNames.MATRIX_INVERT_METHOD;
     private static final String MATRIX_INVERT_DESCRIPTOR =
             "(L" + MatrixScratchTransformer.MATRIX + ";)L" + MatrixScratchTransformer.MATRIX + ";";
 
@@ -93,7 +93,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
     private static final String GET_ENTITY_DESCRIPTOR = "()L" + ENTITY_OWNER + ";";
     private static final String GET_COMPONENTS_METHOD = "getComponents";
     private static final String GET_COMPONENTS_DESCRIPTOR = "()L" + COMPONENTS_OWNER + ";";
-    private static final String COMPONENTS_LIST_METHOD = OptimizationHostNames.COMPONENTS_LIST_METHOD;
+    private static final String COMPONENTS_LIST_METHOD = OptimizationMeshHostNames.COMPONENTS_LIST_METHOD;
     private static final String COMPONENTS_LIST_DESCRIPTOR = "()Ljava/util/List;";
     private static final String LIST_INTERNAL = "java/util/List";
     private static final String RANDOM_ACCESS_INTERNAL = "java/util/RandomAccess";
@@ -112,7 +112,7 @@ public final class MatrixScratchBridge implements AutoCloseable {
     private static final String STATIC_MATRIX_FIELD = "internalStaticMatrixLocalToParent";
     private static final String STATIC_MATRIX_DESCRIPTOR = "L" + MatrixScratchTransformer.MATRIX + ";";
     private static final String MATRIX_CONSTRUCTOR_DESCRIPTOR = "()V";
-    private static final String MATRIX_DATA_METHOD = OptimizationHostNames.MATRIX_DATA_METHOD;
+    private static final String MATRIX_DATA_METHOD = OptimizationMeshHostNames.MATRIX_DATA_METHOD;
     private static final String MATRIX_DATA_DESCRIPTOR = "()[F";
     private static final String VECTOR_X_METHOD = "getX";
     private static final String VECTOR_Y_METHOD = "getY";

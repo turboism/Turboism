@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.animation;
 import dev.turboism.adapter.cubism.optimization.DynamicLocalAllocator;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationAnimationHostNames;
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
@@ -53,14 +53,14 @@ public final class AnimationAccelerationTransformer implements ClassFileTransfor
     private static final String FIELD_BEZIER_HANDLE_COLOR = "color_BezierHandle";
     private static final String FMT_PAD5 = "%05d";
     private static final String FMT_TIMECODE_NEG = "-%02d:%02d:";
-    private static final String METHOD_TIMELINE_FRAME_B = OptimizationHostNames.METHOD_TIMELINE_FRAME_B;
-    private static final String METHOD_TIMELINE_FRAME_C = OptimizationHostNames.METHOD_TIMELINE_FRAME_C;
-    private static final String CORE_TIMELINE_OWNER = OptimizationHostNames.CORE_TIMELINE_OWNER;
+    private static final String METHOD_TIMELINE_FRAME_B = OptimizationAnimationHostNames.METHOD_TIMELINE_FRAME_B;
+    private static final String METHOD_TIMELINE_FRAME_C = OptimizationAnimationHostNames.METHOD_TIMELINE_FRAME_C;
+    private static final String CORE_TIMELINE_OWNER = OptimizationAnimationHostNames.CORE_TIMELINE_OWNER;
     private static final String GRAPH_POINT_COLOR_PREFIX = "drawCurve$getPointColor";
     private static final String GRAPH_TEXT_COLOR_PREFIX = "drawCurve$getPointTextColor";
     private static final String CONTRACT_ID = "animation-acceleration";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
-    private static final String LOG_INVOKE_METHOD = OptimizationHostNames.LOG_INVOKE_METHOD;
+    private static final String LOG_INVOKE_METHOD = OptimizationAnimationHostNames.LOG_INVOKE_METHOD;
     private static final int EXPECTED_FORMAT_NEG_SUBFRAME_CALLS = 4;
     private static final int EXPECTED_TOTAL_SITES = 7;
 

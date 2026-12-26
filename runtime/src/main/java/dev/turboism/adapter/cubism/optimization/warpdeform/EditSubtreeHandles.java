@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.optimization.warpdeform;
 
 import dev.turboism.adapter.cubism.optimization.HashMix64;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -101,15 +101,15 @@ final class EditSubtreeHandles {
             "com/live2d/cubism/doc/model/deformer/rotation/RotationDeformer_DrawBone";
     private static final String GUID_OWNER = "com/live2d/type/Guid";
     private static final String AC_GUID_SELECTION_OWNER = "com/live2d/cubism/doc/selection/ACGuidSelection";
-    private static final String IMMEDIATE_DRAWER_OWNER = OptimizationHostNames.IMMEDIATE_DRAWER_OWNER;
-    private static final String IMMEDIATE_POOL_OWNER = OptimizationHostNames.IMMEDIATE_POOL_OWNER;
-    private static final String IMMEDIATE_DRAWER_ITEM_OWNER = OptimizationHostNames.IMMEDIATE_DRAWER_ITEM_OWNER;
+    private static final String IMMEDIATE_DRAWER_OWNER = OptimizationDeformHostNames.IMMEDIATE_DRAWER_OWNER;
+    private static final String IMMEDIATE_POOL_OWNER = OptimizationDeformHostNames.IMMEDIATE_POOL_OWNER;
+    private static final String IMMEDIATE_DRAWER_ITEM_OWNER = OptimizationDeformHostNames.IMMEDIATE_DRAWER_ITEM_OWNER;
 
     private static final String GET_RENDER_SYSTEM_METHOD = "getRenderSystem";
-    private static final String RENDER_SYSTEM_IMMEDIATE_METHOD = OptimizationHostNames.RENDER_SYSTEM_IMMEDIATE_METHOD;
-    private static final String IMMEDIATE_POOLS_FIELD = OptimizationHostNames.IMMEDIATE_POOLS_FIELD;
-    private static final String IMMEDIATE_POOL_ACTIVE_MAP_FIELD = OptimizationHostNames.IMMEDIATE_POOL_ACTIVE_MAP_FIELD;
-    private static final String IMMEDIATE_ITEM_ENTITY_METHOD = OptimizationHostNames.IMMEDIATE_ITEM_ENTITY_METHOD;
+    private static final String RENDER_SYSTEM_IMMEDIATE_METHOD = OptimizationDeformHostNames.RENDER_SYSTEM_IMMEDIATE_METHOD;
+    private static final String IMMEDIATE_POOLS_FIELD = OptimizationDeformHostNames.IMMEDIATE_POOLS_FIELD;
+    private static final String IMMEDIATE_POOL_ACTIVE_MAP_FIELD = OptimizationDeformHostNames.IMMEDIATE_POOL_ACTIVE_MAP_FIELD;
+    private static final String IMMEDIATE_ITEM_ENTITY_METHOD = OptimizationDeformHostNames.IMMEDIATE_ITEM_ENTITY_METHOD;
     private static final String GET_LINE_RENDERER_METHOD = "getLineRenderer";
     private static final String GET_LINE_POINT_COUNT_METHOD = "getLinePointCount";
     private static final String GET_POINT_RENDERER_METHOD = "getPointRenderer";
@@ -117,7 +117,7 @@ final class EditSubtreeHandles {
     private static final String GET_MESH_CONTAINER_METHOD = "getMeshContainer";
     private static final String GET_INDEX_COUNT_METHOD = "getIndexCount";
 
-    private static final String SINGLETON_FIELD = OptimizationHostNames.SINGLETON_FIELD2;
+    private static final String SINGLETON_FIELD = OptimizationDeformHostNames.SINGLETON_FIELD2;
     private static final String INSTANCE_FIELD = "INSTANCE";
     private static final String COMPANION_FIELD = "Companion";
     private static final MethodType SINGLETON_GETTER = MethodType.methodType(Object.class);
@@ -601,7 +601,7 @@ final class EditSubtreeHandles {
                     HostHandles.field(HostHandles.load(loader, COORD_TYPE_OWNER), COMPANION_FIELD);
             final MethodHandle canvasCoordTypeGetter = HostHandles.virtual(
                     coordTypeCompanionClass,
-                    OptimizationHostNames.CANVAS_COORD_TYPE,
+                    OptimizationDeformHostNames.CANVAS_COORD_TYPE,
                     "()L" + COORD_TYPE_OWNER + ";",
                     objUnary);
             // Bootstrap binding runs before Cubism applies the Environment Settings language.
@@ -617,8 +617,8 @@ final class EditSubtreeHandles {
                 final Object companion = Objects.requireNonNull(coordCompanionField.get(null), "CoordType.Companion");
                 return canvasCoordTypeGetter.invokeExact(companion);
             });
-            rotModeAutoField = HostHandles.field(rotModeClass, OptimizationHostNames.ROT_MODE_AUTO);
-            rotModeBoneField = HostHandles.field(rotModeClass, OptimizationHostNames.ROT_MODE_BONE);
+            rotModeAutoField = HostHandles.field(rotModeClass, OptimizationDeformHostNames.ROT_MODE_AUTO);
+            rotModeBoneField = HostHandles.field(rotModeClass, OptimizationDeformHostNames.ROT_MODE_BONE);
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             throw new ReflectiveOperationException("Failed loading singleton/enum constants", failure);
@@ -627,7 +627,7 @@ final class EditSubtreeHandles {
         if (WarpDeformEditTarget.hostFlag(version, WarpDeformEditTarget.SUPPORTS_SUBSET_AFFECTERS_FLAG)) {
             updaterUpdateAffectersSubset = HostHandles.virtual(
                     updater.updaterClass(),
-                    OptimizationHostNames.UPDATER_UPDATE_AFFECTERS_SUBSET,
+                    OptimizationDeformHostNames.UPDATER_UPDATE_AFFECTERS_SUBSET,
                     "(L"
                             + CMODEL_OWNER
                             + ";L"
@@ -648,24 +648,24 @@ final class EditSubtreeHandles {
             updaterUpdateAffectersSubset = null;
         }
         updaterOptimizeUpdateParam = HostHandles.virtual(
-                updater.updaterClass(), OptimizationHostNames.UPDATER_OPTIMIZE_UPDATE_PARAM, "()Z", boolUnary);
+                updater.updaterClass(), OptimizationDeformHostNames.UPDATER_OPTIMIZE_UPDATE_PARAM, "()Z", boolUnary);
 
         updCtxGetSubDivision = HostHandles.virtual(
-                updater.updateContextClass(), OptimizationHostNames.UPD_CTX_GET_SUB_DIVISION, "()Z", boolUnary);
+                updater.updateContextClass(), OptimizationDeformHostNames.UPD_CTX_GET_SUB_DIVISION, "()Z", boolUnary);
         updCtxGetSubParam = tryOptionalVirtual(
                 updater.updateContextClass(),
-                OptimizationHostNames.UPD_CTX_GET_SUB_PARAM,
+                OptimizationDeformHostNames.UPD_CTX_GET_SUB_PARAM,
                 "()Ljava/lang/Integer;",
                 objUnary);
         updCtxGetBoolA = HostHandles.virtual(
-                updater.updateContextClass(), OptimizationHostNames.UPD_CTX_GET_BOOL_A, "()Z", boolUnary);
+                updater.updateContextClass(), OptimizationDeformHostNames.UPD_CTX_GET_BOOL_A, "()Z", boolUnary);
         updCtxGetBoolF = HostHandles.virtual(
-                updater.updateContextClass(), OptimizationHostNames.UPD_CTX_GET_BOOL_F, "()Z", boolUnary);
+                updater.updateContextClass(), OptimizationDeformHostNames.UPD_CTX_GET_BOOL_F, "()Z", boolUnary);
         updCtxGetGlueIntensity = HostHandles.virtual(
-                updater.updateContextClass(), OptimizationHostNames.UPD_CTX_GET_GLUE_INTENSITY, "()F", floatUnary);
+                updater.updateContextClass(), OptimizationDeformHostNames.UPD_CTX_GET_GLUE_INTENSITY, "()F", floatUnary);
         updCtxGetSelection = tryOptionalVirtual(
                 updater.updateContextClass(),
-                OptimizationHostNames.UPD_CTX_GET_SELECTION,
+                OptimizationDeformHostNames.UPD_CTX_GET_SELECTION,
                 "()Ljava/util/List;",
                 objUnary);
 
@@ -768,7 +768,7 @@ final class EditSubtreeHandles {
         utilBGetMousePos = cPointClass == null
                 ? null
                 : tryOptionalVirtual(
-                        utilBClass, OptimizationHostNames.UTIL_B_GET_MOUSE_POS, "()L" + CPOINT_OWNER + ";", objUnary);
+                        utilBClass, OptimizationDeformHostNames.UTIL_B_GET_MOUSE_POS, "()L" + CPOINT_OWNER + ";", objUnary);
         pointGetX = tryOptionalVirtual(cPointClass, "getX", "()I", intUnary);
         pointGetY = tryOptionalVirtual(cPointClass, "getY", "()I", intUnary);
         appArtMeshField = tryOptionalField(artMeshSettingClass, INSTANCE_FIELD);
@@ -824,10 +824,10 @@ final class EditSubtreeHandles {
         devSettingGetHighLightDeformerChild =
                 tryOptionalVirtual(devSettingClass, "getHighLightDeformerChild", "()Z", boolUnary);
         warpOIsCtrlChildMode =
-                HostHandles.virtual(warpOClass, OptimizationHostNames.WARP_O_IS_CTRL_CHILD_MODE, "()Z", boolUnary);
+                HostHandles.virtual(warpOClass, OptimizationDeformHostNames.WARP_O_IS_CTRL_CHILD_MODE, "()Z", boolUnary);
         formAnimIsActive = HostHandles.virtual(
                 formAnimTClass,
-                OptimizationHostNames.FORM_ANIM_IS_ACTIVE,
+                OptimizationDeformHostNames.FORM_ANIM_IS_ACTIVE,
                 "(L" + CE_VIEW_OWNER + ";L" + CMODEL_OWNER + ";)Z",
                 MethodType.methodType(boolean.class, Object.class, Object.class, Object.class));
 
@@ -847,14 +847,14 @@ final class EditSubtreeHandles {
         morphTargetUtilsInstance = LazyValue.nullable(() -> tryStaticField(morphUtilsClass, SINGLETON_FIELD));
         morphTargetUseExtended = tryOptionalVirtual(
                 morphUtilsClass,
-                OptimizationHostNames.MORPH_TARGET_USE_EXTENDED,
+                OptimizationDeformHostNames.MORPH_TARGET_USE_EXTENDED,
                 "(L" + AC_CONTROLLABLE_SOURCE_OWNER + ";)Z",
                 MethodType.methodType(boolean.class, Object.class, Object.class));
         keyFormMorphCompanion = LazyValue.nullable(
                 () -> tryStaticField(HostHandles.load(loader, KEYFORM_MORPH_OWNER), COMPANION_FIELD));
         morphTargetResolveBaseForm = tryOptionalVirtual(
                 keyFormMorphCompanionClass,
-                OptimizationHostNames.MORPH_TARGET_RESOLVE_BASE_FORM,
+                OptimizationDeformHostNames.MORPH_TARGET_RESOLVE_BASE_FORM,
                 "(L" + AC_CONTROLLABLE_SOURCE_OWNER + ";)L" + AC_FORM_OWNER + ";",
                 setObj.changeReturnType(Object.class));
         morphTargetSetGetList = iMorphSetClass == null
@@ -1133,79 +1133,79 @@ final class EditSubtreeHandles {
 
         actionPackGetEditMode = HostHandles.virtual(
                 actionPackBaseClass,
-                OptimizationHostNames.ACTION_PACK_GET_EDIT_MODE,
+                OptimizationDeformHostNames.ACTION_PACK_GET_EDIT_MODE,
                 "()L" + EDIT_MODE_MAIN_OWNER + ";",
                 objUnary);
         actionPackGetSelected = HostHandles.virtual(
-                actionPackClass, OptimizationHostNames.ACTION_PACK_GET_SELECTED, "()Ljava/util/List;", objUnary);
+                actionPackClass, OptimizationDeformHostNames.ACTION_PACK_GET_SELECTED, "()Ljava/util/List;", objUnary);
         actionPackQIsAbstract =
-                isAbstractVirtualMethod(actionPackBaseClass, OptimizationHostNames.ACTION_PACK_Q_IS_ABSTRACT);
+                isAbstractVirtualMethod(actionPackBaseClass, OptimizationDeformHostNames.ACTION_PACK_Q_IS_ABSTRACT);
         actionPackGetQ = actionPackQIsAbstract
                 ? null
                 : tryOptionalVirtual(
-                        actionPackBaseClass, OptimizationHostNames.ACTION_PACK_GET_Q, "()Ljava/util/List;", objUnary);
+                        actionPackBaseClass, OptimizationDeformHostNames.ACTION_PACK_GET_Q, "()Ljava/util/List;", objUnary);
         actionPackGetS = tryOptionalVirtual(
-                actionPackBaseClass, OptimizationHostNames.ACTION_PACK_GET_S, "()Ljava/util/List;", objUnary);
+                actionPackBaseClass, OptimizationDeformHostNames.ACTION_PACK_GET_S, "()Ljava/util/List;", objUnary);
         actionPackGetU = tryOptionalVirtual(
-                actionPackBaseClass, OptimizationHostNames.ACTION_PACK_GET_U, "()Ljava/util/List;", objUnary);
+                actionPackBaseClass, OptimizationDeformHostNames.ACTION_PACK_GET_U, "()Ljava/util/List;", objUnary);
         actionPackGetF = HostHandles.virtual(
-                actionPackBaseClass, OptimizationHostNames.ACTION_PACK_GET_F, "()Ljava/util/List;", objUnary);
+                actionPackBaseClass, OptimizationDeformHostNames.ACTION_PACK_GET_F, "()Ljava/util/List;", objUnary);
         actionPackGetG = HostHandles.virtual(
-                actionPackBaseClass, OptimizationHostNames.ACTION_PACK_GET_G, "()Ljava/util/List;", objUnary);
+                actionPackBaseClass, OptimizationDeformHostNames.ACTION_PACK_GET_G, "()Ljava/util/List;", objUnary);
         actionPackGetW = tryOptionalVirtual(
-                actionPackBaseClass, OptimizationHostNames.ACTION_PACK_GET_W, "()Ljava/util/Set;", objUnary);
+                actionPackBaseClass, OptimizationDeformHostNames.ACTION_PACK_GET_W, "()Ljava/util/Set;", objUnary);
         actionPackGetXSet = tryOptionalVirtual(
-                actionPackBaseClass, OptimizationHostNames.ACTION_PACK_GET_X_SET, "()Ljava/util/Set;", objUnary);
+                actionPackBaseClass, OptimizationDeformHostNames.ACTION_PACK_GET_X_SET, "()Ljava/util/Set;", objUnary);
         actionPackGetK = tryOptionalVirtual(
-                actionPackBaseClass, OptimizationHostNames.ACTION_PACK_GET_K, "()Ljava/util/List;", objUnary);
+                actionPackBaseClass, OptimizationDeformHostNames.ACTION_PACK_GET_K, "()Ljava/util/List;", objUnary);
         actionPackGetD = tryOptionalVirtual(
-                actionPackBaseClass, OptimizationHostNames.ACTION_PACK_GET_D, "()Ljava/util/List;", objUnary);
+                actionPackBaseClass, OptimizationDeformHostNames.ACTION_PACK_GET_D, "()Ljava/util/List;", objUnary);
         actionPackGetLList = tryOptionalVirtual(
-                actionPackBaseClass, OptimizationHostNames.ACTION_PACK_GET_L_LIST, "()Ljava/util/List;", objUnary);
+                actionPackBaseClass, OptimizationDeformHostNames.ACTION_PACK_GET_L_LIST, "()Ljava/util/List;", objUnary);
         actionPackGetAm =
-                tryOptionalMethodReturnType(actionPackBaseClass, OptimizationHostNames.ACTION_PACK_GET_AM, objUnary);
+                tryOptionalMethodReturnType(actionPackBaseClass, OptimizationDeformHostNames.ACTION_PACK_GET_AM, objUnary);
         actionPackGetL =
-                HostHandles.virtual(actionPackBaseClass, OptimizationHostNames.ACTION_PACK_GET_L, "()Z", boolUnary);
+                HostHandles.virtual(actionPackBaseClass, OptimizationDeformHostNames.ACTION_PACK_GET_L, "()Z", boolUnary);
         actionPackGetM =
-                HostHandles.virtual(actionPackBaseClass, OptimizationHostNames.ACTION_PACK_GET_M, "()Z", boolUnary);
+                HostHandles.virtual(actionPackBaseClass, OptimizationDeformHostNames.ACTION_PACK_GET_M, "()Z", boolUnary);
         actionPackGetP =
-                tryOptionalVirtual(actionPackBaseClass, OptimizationHostNames.ACTION_PACK_GET_P, "()Z", boolUnary);
+                tryOptionalVirtual(actionPackBaseClass, OptimizationDeformHostNames.ACTION_PACK_GET_P, "()Z", boolUnary);
         kotlinLazyClass = tryOptionalLoad(loader, "kotlin/Lazy");
         lazyIsInitialized = kotlinLazyClass == null
                 ? null
                 : tryOptionalInterface(kotlinLazyClass, "isInitialized", "()Z", boolUnary);
-        actionPackLazyEField = tryOptionalField(actionPackBaseClass, OptimizationHostNames.ACTION_PACK_LAZY_E_FIELD);
-        actionPackLazyGField = tryOptionalField(actionPackBaseClass, OptimizationHostNames.ACTION_PACK_LAZY_G_FIELD);
-        actionPackLazyIField = tryOptionalField(actionPackBaseClass, OptimizationHostNames.ACTION_PACK_LAZY_I_FIELD);
-        actionPackLazyQField = tryOptionalField(actionPackBaseClass, OptimizationHostNames.ACTION_PACK_LAZY_Q_FIELD);
-        actionPackLazyAField = tryOptionalField(actionPackBaseClass, OptimizationHostNames.ACTION_PACK_LAZY_A_FIELD);
-        actionPackLazyBField = tryOptionalField(actionPackBaseClass, OptimizationHostNames.ACTION_PACK_LAZY_B_FIELD);
+        actionPackLazyEField = tryOptionalField(actionPackBaseClass, OptimizationDeformHostNames.ACTION_PACK_LAZY_E_FIELD);
+        actionPackLazyGField = tryOptionalField(actionPackBaseClass, OptimizationDeformHostNames.ACTION_PACK_LAZY_G_FIELD);
+        actionPackLazyIField = tryOptionalField(actionPackBaseClass, OptimizationDeformHostNames.ACTION_PACK_LAZY_I_FIELD);
+        actionPackLazyQField = tryOptionalField(actionPackBaseClass, OptimizationDeformHostNames.ACTION_PACK_LAZY_Q_FIELD);
+        actionPackLazyAField = tryOptionalField(actionPackBaseClass, OptimizationDeformHostNames.ACTION_PACK_LAZY_A_FIELD);
+        actionPackLazyBField = tryOptionalField(actionPackBaseClass, OptimizationDeformHostNames.ACTION_PACK_LAZY_B_FIELD);
 
         final Class<?> overlayViewClass = HostHandles.load(
                 loader, WarpDeformEditTarget.hostValue(version, WarpDeformEditTarget.OVERLAY_VIEW_OWNER_VALUE));
         overlayViewGetModelingView = tryOptionalVirtual(
                 overlayViewClass,
-                OptimizationHostNames.OVERLAY_VIEW_GET_MODELING_VIEW,
+                OptimizationDeformHostNames.OVERLAY_VIEW_GET_MODELING_VIEW,
                 "()L" + CE_MODELING_VIEW_OWNER + ";",
                 objUnary);
         overlayViewGetCompletePack = tryOptionalVirtual(
                 overlayViewClass,
-                OptimizationHostNames.OVERLAY_VIEW_GET_COMPLETE_PACK,
+                OptimizationDeformHostNames.OVERLAY_VIEW_GET_COMPLETE_PACK,
                 "()L" + COMPLETE_PACK_OWNER + ";",
                 objUnary);
         overlayViewGetModel = tryOptionalVirtual(
-                overlayViewClass, OptimizationHostNames.OVERLAY_VIEW_GET_MODEL, "()L" + CMODEL_OWNER + ";", objUnary);
+                overlayViewClass, OptimizationDeformHostNames.OVERLAY_VIEW_GET_MODEL, "()L" + CMODEL_OWNER + ";", objUnary);
         if (legacyOverlayModel) {
             jViewGetModelingView = overlayViewGetModelingView;
             actionPackGetDeformers = HostHandles.virtual(
                     actionPackBaseClass,
-                    OptimizationHostNames.ACTION_PACK_BASE_DEFORMERS_METHOD,
+                    OptimizationDeformHostNames.ACTION_PACK_BASE_DEFORMERS_METHOD,
                     "()Ljava/util/List;",
                     objUnary);
         } else {
             jViewGetModelingView = null;
             actionPackGetDeformers = tryOptionalVirtual(
-                    actionPackClass, OptimizationHostNames.ACTION_PACK_GET_DEFORMERS, "()Ljava/util/List;", objUnary);
+                    actionPackClass, OptimizationDeformHostNames.ACTION_PACK_GET_DEFORMERS, "()Ljava/util/List;", objUnary);
         }
 
         entitySetEnabled = HostHandles.virtual(entityClass, "setEnabled", "(Z)V", setBool);
@@ -1301,7 +1301,7 @@ final class EditSubtreeHandles {
                         + ";)V";
                 HostHandles.virtual(
                         upd,
-                        OptimizationHostNames.UPD_METHOD_A,
+                        OptimizationDeformHostNames.UPD_METHOD_A,
                         coreDesc,
                         MethodType.methodType(
                                 void.class,
@@ -1337,7 +1337,7 @@ final class EditSubtreeHandles {
                 final HostHandles.HostField instanceField = HostHandles.field(cls, SINGLETON_FIELD);
                 final MethodHandle apply = HostHandles.virtual(
                         cls,
-                        OptimizationHostNames.APPLY,
+                        OptimizationDeformHostNames.APPLY,
                         "(L" + AC_CONTROLLABLE_OWNER + ";Ljava/util/List;)V",
                         MethodType.methodType(void.class, Object.class, Object.class, Object.class));
                 final MorphTargetBinding evaluator = resolveMorphConstraintEvaluator(loader, owner);
@@ -1357,11 +1357,11 @@ final class EditSubtreeHandles {
     private static MorphTargetBinding resolveMorphConstraintEvaluator(
             final ClassLoader loader, final String morphOwner) {
         try {
-            final Class<?> inner = HostHandles.load(loader, morphOwner + OptimizationHostNames.INNER);
+            final Class<?> inner = HostHandles.load(loader, morphOwner + OptimizationDeformHostNames.INNER);
             final HostHandles.HostField instanceField = HostHandles.field(inner, SINGLETON_FIELD);
             final MethodHandle mh = HostHandles.virtual(
                     inner,
-                    OptimizationHostNames.INNER_METHOD_A,
+                    OptimizationDeformHostNames.INNER_METHOD_A,
                     "(Ljava/util/List;Ljava/util/List;)Ljava/lang/Float;",
                     MethodType.methodType(Object.class, Object.class, Object.class, Object.class));
             return new MorphTargetBinding(null, null, instanceField, mh);
@@ -1477,7 +1477,7 @@ final class EditSubtreeHandles {
             try {
                 final Class<?> ret =
                         modelingViewClass.getMethod("getDevelopSetting").getReturnType();
-                devGetC = tryOptionalVirtual(ret, OptimizationHostNames.DEV_GET_C, "()Z", boolUnary);
+                devGetC = tryOptionalVirtual(ret, OptimizationDeformHostNames.DEV_GET_C, "()Z", boolUnary);
             } catch (Throwable ignored) {
                 FatalErrors.rethrowIfFatal(ignored);
             }
@@ -1489,8 +1489,8 @@ final class EditSubtreeHandles {
             try {
                 final Class<?> ret =
                         modelingViewClass.getMethod("getAppearanceSetting").getReturnType();
-                appGetA = tryOptionalVirtual(ret, OptimizationHostNames.APP_GET_A, "()Z", boolUnary);
-                appGetD = tryOptionalVirtual(ret, OptimizationHostNames.APP_GET_D, "()F", floatUnary);
+                appGetA = tryOptionalVirtual(ret, OptimizationDeformHostNames.APP_GET_A, "()Z", boolUnary);
+                appGetD = tryOptionalVirtual(ret, OptimizationDeformHostNames.APP_GET_D, "()F", floatUnary);
             } catch (Throwable ignored) {
                 FatalErrors.rethrowIfFatal(ignored);
             }
