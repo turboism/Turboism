@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.Color;
 import dev.turboism.sdk.cubism.model.CubismModel;
-import dev.turboism.sdk.cubism.model.ParameterControllerAssessorMode;
 import dev.turboism.sdk.cubism.model.ParameterControllerKind;
 import dev.turboism.sdk.cubism.model.ParameterControllerMarker;
 import dev.turboism.sdk.cubism.model.ParameterControllerPoint;

@@ -169,8 +169,7 @@ final class NativeParameterControllerBridge {
             "cubism.editor-model.param-ctrl-target-assessor.target-marker-guid";
     private static final String ALIAS_PC_ASSESSOR_TARGET_TRACK_GUID =
             "cubism.editor-model.param-ctrl-target-assessor.target-track-guid";
-    private static final String ALIAS_PC_SINGLE_ASSESSOR_CLASS =
-            "cubism.editor-model.param-ctrl-single-assessor.class";
+    private static final String ALIAS_PC_SINGLE_ASSESSOR_CLASS = "cubism.editor-model.param-ctrl-single-assessor.class";
     private static final String ALIAS_PC_SINGLE_ASSESSOR_CREATE =
             "cubism.editor-model.param-ctrl-single-assessor.create";
     private static final String ALIAS_PC_DIRECTION_ASSESSOR_CLASS =
@@ -635,9 +634,8 @@ final class NativeParameterControllerBridge {
                             spec.targetTracking().targetControllerGuid(),
                             spec.targetTracking().targetTrackGuid());
             if (targetMarker != null) {
-                final ParameterControllerKind ownerKind = existing != null
-                        ? markerKind(resolver, existing)
-                        : spec.kind();
+                final ParameterControllerKind ownerKind =
+                        existing != null ? markerKind(resolver, existing) : spec.kind();
                 final ParameterControllerKind targetKind = markerKind(resolver, targetMarker);
                 resolveAssessorMode(ownerKind, targetKind, spec.targetTracking().mode());
             }
@@ -736,8 +734,8 @@ final class NativeParameterControllerBridge {
                                 reconcileControlParameters(
                                         resolver, edit, marker, spec.controlParameterIds(), transactionLabel);
 
-                                final Object assessor = buildTargetAssessor(
-                                        resolver, marker, targetMarker, spec.targetTracking());
+                                final Object assessor =
+                                        buildTargetAssessor(resolver, marker, targetMarker, spec.targetTracking());
                                 admitUndoIfPresent(
                                         resolver,
                                         edit,
@@ -1200,8 +1198,8 @@ final class NativeParameterControllerBridge {
                                 final String newGuid =
                                         guidValue(resolver, resolver.invoke(ALIAS_PC_MARKER_GUID, reversed));
                                 if (targetMarker != null && existingTracking != null) {
-                                    final Object assessor = buildTargetAssessor(
-                                            resolver, reversed, targetMarker, existingTracking);
+                                    final Object assessor =
+                                            buildTargetAssessor(resolver, reversed, targetMarker, existingTracking);
                                     admitUndoIfPresent(
                                             resolver,
                                             edit,
@@ -1661,9 +1659,7 @@ final class NativeParameterControllerBridge {
                         assessor,
                         Boolean.valueOf(tracking.enablePreStartContact()));
                 resolver.invoke(
-                        ALIAS_PC_AIM_ASSESSOR_SET_POST_END,
-                        assessor,
-                        Boolean.valueOf(tracking.enablePostEndContact()));
+                        ALIAS_PC_AIM_ASSESSOR_SET_POST_END, assessor, Boolean.valueOf(tracking.enablePostEndContact()));
                 yield assessor;
             }
             case AREA_POSITION -> {
@@ -1783,8 +1779,7 @@ final class NativeParameterControllerBridge {
             final String targetMarkerGuid,
             final String explicitTargetTrackGuid) {
         try {
-            return resolveTargetMarkerInScene(
-                    resolver, scene, currentTrack, targetMarkerGuid, explicitTargetTrackGuid);
+            return resolveTargetMarkerInScene(resolver, scene, currentTrack, targetMarkerGuid, explicitTargetTrackGuid);
         } catch (final NoSuchElementException | IllegalArgumentException ignored) {
             return null;
         }

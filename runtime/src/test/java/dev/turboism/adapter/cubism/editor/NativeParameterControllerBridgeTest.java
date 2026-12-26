@@ -907,7 +907,8 @@ final class NativeParameterControllerBridgeTest {
                 .filter(m -> "DisambiguatedFollower".equals(m.name()))
                 .findFirst()
                 .orElseThrow();
-        assertEquals("track-guid-2", disambiguated.targetTracking().orElseThrow().targetTrackGuid());
+        assertEquals(
+                "track-guid-2", disambiguated.targetTracking().orElseThrow().targetTrackGuid());
     }
 
     @Test
@@ -960,7 +961,8 @@ final class NativeParameterControllerBridgeTest {
                         customColor,
                         Boolean.TRUE));
 
-        final var before = NativeParameterControllerBridge.listControllers(resolver, host.modelSource).get(0);
+        final var before = NativeParameterControllerBridge.listControllers(resolver, host.modelSource)
+                .get(0);
         assertEquals(2, before.pointGuids().size());
         final String origStart = before.pointGuids().get(0);
         final String origEnd = before.pointGuids().get(1);
@@ -1018,12 +1020,14 @@ final class NativeParameterControllerBridgeTest {
                         List.of(),
                         coral,
                         Boolean.TRUE));
-        final var marker53 = NativeParameterControllerBridge.listControllers(resolver53, host.modelSource).get(0);
+        final var marker53 = NativeParameterControllerBridge.listControllers(resolver53, host.modelSource)
+                .get(0);
         assertEquals(Optional.of(coral), marker53.pointColor());
         assertEquals(Optional.of(Boolean.TRUE), marker53.selectLock());
 
         // 5.2.03: read returns pointColor present and selectLock Optional.empty()
-        final var marker52 = NativeParameterControllerBridge.listControllers(resolver52, host.modelSource).get(0);
+        final var marker52 = NativeParameterControllerBridge.listControllers(resolver52, host.modelSource)
+                .get(0);
         assertEquals(Optional.of(coral), marker52.pointColor());
         assertEquals(Optional.empty(), marker52.selectLock());
 
@@ -1083,7 +1087,8 @@ final class NativeParameterControllerBridgeTest {
         final FakeGroupEffect groupEffect = new FakeGroupEffect();
         final FakeCalcOrderSet calcOrderSet = new FakeCalcOrderSet();
         final FakeBakeUtils bakeUtils = new FakeBakeUtils();
-        final FakeTrackModel track = new FakeTrackModel(new FakeGuid("track-guid-1"), modelSource, groupSet, groupEffect);
+        final FakeTrackModel track =
+                new FakeTrackModel(new FakeGuid("track-guid-1"), modelSource, groupSet, groupEffect);
         final FakeModelSource secondaryModelSource;
         final FakeGroupSet secondaryGroupSet;
         final FakeGroupEffect secondaryGroupEffect;
@@ -1181,7 +1186,10 @@ final class NativeParameterControllerBridgeTest {
             selectors.add(EditorTestFixtures.method(
                     "cubism.editor-model.scene-source.scene-name", FakeScene.class, "name", "()Ljava/lang/String;"));
             selectors.add(EditorTestFixtures.method(
-                    "cubism.editor-model.scene-source.root-track", FakeScene.class, "rootTrack", "()Ljava/lang/Object;"));
+                    "cubism.editor-model.scene-source.root-track",
+                    FakeScene.class,
+                    "rootTrack",
+                    "()Ljava/lang/Object;"));
             selectors.add(dev.turboism.mapping.verification.StaticSelector.classSelector(
                     "cubism.editor-model.track-group.class", EditorTestFixtures.internal(FakeTrackGroup.class)));
             selectors.add(EditorTestFixtures.method(
@@ -1367,10 +1375,7 @@ final class NativeParameterControllerBridgeTest {
                     "cubism.editor-model.float-color.set-alpha", FakeFloatColor.class, "setAlpha", "(F)V"));
             if (includeSelectLock) {
                 selectors.add(EditorTestFixtures.method(
-                        "cubism.editor-model.param-ctrl-marker.select-lock",
-                        FakeMarker.class,
-                        "isSelectLock",
-                        "()Z"));
+                        "cubism.editor-model.param-ctrl-marker.select-lock", FakeMarker.class, "isSelectLock", "()Z"));
                 selectors.add(EditorTestFixtures.method(
                         "cubism.editor-model.param-ctrl-marker.set-select-lock",
                         FakeMarker.class,
@@ -1740,10 +1745,12 @@ final class NativeParameterControllerBridgeTest {
                     .map(dev.turboism.mapping.verification.StaticSelector::alias)
                     .toList();
             final java.util.LinkedHashSet<String> caps = new java.util.LinkedHashSet<>();
-            caps.add(dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract
-                    .CAPABILITY_ID);
-            caps.add(dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract
-                    .CAPABILITY_ID);
+            caps.add(
+                    dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract
+                            .CAPABILITY_ID);
+            caps.add(
+                    dev.turboism.mapping.verification.selector.EditorParameterControllerWriteSelectorContract
+                            .CAPABILITY_ID);
             final Map<String, List<String>> capAliases = new LinkedHashMap<>();
             capAliases.put(
                     dev.turboism.mapping.verification.selector.EditorParameterControllerReadSelectorContract
@@ -1754,8 +1761,9 @@ final class NativeParameterControllerBridgeTest {
                             .CAPABILITY_ID,
                     allAliases);
             if (includeSelectLock) {
-                caps.add(dev.turboism.mapping.verification.selector.EditorParameterControllerSelectLockSelectorContract
-                        .CAPABILITY_ID);
+                caps.add(
+                        dev.turboism.mapping.verification.selector.EditorParameterControllerSelectLockSelectorContract
+                                .CAPABILITY_ID);
                 capAliases.put(
                         dev.turboism.mapping.verification.selector.EditorParameterControllerSelectLockSelectorContract
                                 .CAPABILITY_ID,

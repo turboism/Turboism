@@ -354,9 +354,8 @@ final class McpParameterControllerDomain {
                                     : null;
                     final List<String> pointGuids = parsePointGuids(args.get("pointGuids"));
                     final List<ParameterControllers.PointSpec> inlinePoints = parsePointSpecs(args.get("points"));
-                    final Color pointColor = args.get("pointColor") == null
-                            ? null
-                            : parseColor(args.get("pointColor"), "pointColor");
+                    final Color pointColor =
+                            args.get("pointColor") == null ? null : parseColor(args.get("pointColor"), "pointColor");
                     final Boolean selectLock = parseOptionalBoolean(args, "selectLock");
                     upsertSpec = new ParameterControllers.ControllerSpec(
                             controllerGuid,
@@ -782,11 +781,7 @@ final class McpParameterControllerDomain {
     private static Map<String, Object> colorSchema() {
         final Map<String, Object> channel = Map.of("type", "number");
         return object(
-                linked(
-                        entry("red", channel),
-                        entry("green", channel),
-                        entry("blue", channel),
-                        entry("alpha", channel)),
+                linked(entry("red", channel), entry("green", channel), entry("blue", channel), entry("alpha", channel)),
                 List.of("red", "green", "blue", "alpha"));
     }
 
