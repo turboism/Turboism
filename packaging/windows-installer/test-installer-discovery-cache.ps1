@@ -225,6 +225,61 @@ try {
     $staleOutput = Join-Path $homePath 'stale-before-publish.json'
     Assert-DiscoveryCacheThrows { Write-CubismInstallerSnapshot -TurboismHome $homePath -SnapshotPath $staleOutput -Candidates @($stable) } 'changed bytes cannot inherit an earlier version admission'
     Assert-DiscoveryCache (-not (Test-Path -LiteralPath $staleOutput)) 'stale candidate is rejected before snapshot publication'
+
+    # Verify installer checkbox selection handoff for multi-version Cubism setups.
+    $secondRoot = Join-Path $scanDrive 'L2D/Live2D Cubism 5.2'
+    foreach ($directory in @((Join-Path $secondRoot 'app/lib'), (Join-Path $secondRoot 'app/jre/bin'))) {
+        [void][System.IO.Directory]::CreateDirectory($directory)
+    }
+    [System.IO.File]::WriteAllText((Join-Path $secondRoot 'app/lib/Live2D_Cubism.jar'), 'synthetic reviewed artifact 5.2')
+    [System.IO.File]::WriteAllText((Join-Path $secondRoot 'app/jre/bin/java.exe'), 'synthetic Java 5.2')
+    $secondBat = Join-Path $secondRoot 'CubismEditor5.bat'
+    [System.IO.File]::WriteAllText($secondBat, "@echo off`r`nrem synthetic 5.2 BAT`r`n")
+    [System.IO.File]::WriteAllText($jar, 'synthetic reviewed artifact')
+    [System.IO.File]::WriteAllText($java, 'synthetic Java, not executable')
+    [System.IO.File]::WriteAllText($bat, "@echo off`r`nrem synthetic 5.3 BAT`r`n")
+    $script:CubismArtifactVersionResolver = {
+        param($j, $a, $h)
+        if ($a -like '*5.2*') { return '5.2.03' }
+        return '5.3.04'
+    }
+    $multiReport = Join-Path $homePath 'multi.result'
+    Write-CubismInstallerDiscoveryReport -TurboismHome $homePath -OutputPath $multiReport -Roots @($secondRoot, $root) | Out-Null
+    $multiSnapshot = $multiReport + '.json'
+    $multiHash = Get-CubismSha256 $multiSnapshot
+    $selectionFile = Join-Path $homePath 'cubism-selection.txt'
+    [System.IO.File]::WriteAllText($selectionFile, "1`r`n")
+    & $powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $configurator -Home $homePath -InitializeSelection -SkipReceipt -InstallerDiscoverySnapshot $multiSnapshot -InstallerDiscoverySnapshotSha256 $multiHash -InstallerSelectedIndicesFile $selectionFile
+    Assert-DiscoveryCache ($LASTEXITCODE -eq 0) 'headless initialization accepts installer checkbox selection file'
+    $multiState = Read-CubismInstallationState -StatePath $statePath
+    Assert-DiscoveryCache ($multiState.Valid -and $multiState.Installations.Count -eq 2) 'multi-version state records both discovered installations'
+    $sel52 = @($multiState.Installations | Where-Object { $_.Version -ceq '5.2.03' })[0]
+    $sel53 = @($multiState.Installations | Where-Object { $_.Version -ceq '5.3.04' })[0]
+    Assert-DiscoveryCache ((-not $sel52.Selected) -and $sel53.Selected) 'installer checkbox selection marks only checked versions selected'
+    $emptySelectionFile = Join-Path $homePath 'cubism-selection-empty.txt'
+    [System.IO.File]::WriteAllText($emptySelectionFile, "")
+    & $powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $configurator -Home $homePath -InitializeSelection -SkipReceipt -InstallerDiscoverySnapshot $multiSnapshot -InstallerDiscoverySnapshotSha256 $multiHash -InstallerSelectedIndicesFile $emptySelectionFile
+    Assert-DiscoveryCache ($LASTEXITCODE -eq 0) 'empty installer checkbox selection file succeeds'
+    $noneState = Read-CubismInstallationState -StatePath $statePath
+    Assert-DiscoveryCache (@($noneState.Installations | Where-Object { $_.Selected }).Count -eq 0) 'unchecking all Cubism versions leaves zero installations selected'
+
+    # Verify discovery report annotates each Cubism installation with its currently bound Turboism version.
+    $boundHome = Join-Path $fixture 'Turboism-0.70.18'
+    [void][System.IO.Directory]::CreateDirectory($boundHome)
+    [System.IO.File]::WriteAllText((Join-Path $boundHome 'installed-build.json'), '{"schemaVersion":1,"variant":"full","version":"0.70.18"}', [System.Text.Encoding]::UTF8)
+    $managedBat = "rem TURBOISM MANAGED BEGIN`r`nset `"TURBOISM_HOME=$boundHome`"`r`nrem TURBOISM MANAGED END`r`n@echo off`r`n"
+    [System.IO.File]::WriteAllText($secondBat, $managedBat, [System.Text.Encoding]::Default)
+    $versionedReport = Join-Path $homePath 'versioned.result'
+    Write-CubismInstallerDiscoveryReport -TurboismHome $homePath -OutputPath $versionedReport -Roots @($secondRoot, $root) | Out-Null
+    $versionedRows = @([System.IO.File]::ReadAllLines($versionedReport, [System.Text.Encoding]::Unicode))
+    Assert-DiscoveryCache (@($versionedRows | Where-Object { $_.StartsWith('DISPLAY|[') -and $_.Contains(' | Turboism 0.70.18] ') }).Count -eq 1) 'discovery report displays installed Turboism version for bound Cubism'
+    Assert-DiscoveryCache (@($versionedRows | Where-Object { $_.StartsWith('DISPLAY|[') -and (-not $_.Contains('Turboism')) }).Count -eq 1) 'discovery report shows unbound status without Turboism version'
+    Remove-Item -LiteralPath (Join-Path $boundHome 'installed-build.json')
+    $unknownVerReport = Join-Path $homePath 'unknown-ver.result'
+    Write-CubismInstallerDiscoveryReport -TurboismHome $homePath -OutputPath $unknownVerReport -Roots @($secondRoot) | Out-Null
+    $unknownVerRows = @([System.IO.File]::ReadAllLines($unknownVerReport, [System.Text.Encoding]::Unicode))
+    Assert-DiscoveryCache (@($unknownVerRows | Where-Object { $_.StartsWith('DISPLAY|[') -and $_.Contains(' | Turboism] ') }).Count -eq 1) 'discovery report still marks bound Cubism when installed-build.json is absent'
+
     Write-Output "INSTALLER_DISCOVERY_CACHE_PASS assertions=$script:Assertions PowerShell=$($PSVersionTable.PSVersion)"
 }
 finally {

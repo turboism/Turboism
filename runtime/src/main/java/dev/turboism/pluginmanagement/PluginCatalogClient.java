@@ -81,6 +81,11 @@ public final class PluginCatalogClient {
     private static final Pattern JAR_FILE_NAME_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*\\.jar");
     private static final Pattern ZIP_FILE_NAME_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]*\\.zip");
     private static final Pattern README_SEGMENT_PATTERN = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._+-]*");
+    private static final Set<String> HTML_MEDIA_TYPES = Set.of("text/html", "application/xhtml+xml");
+    private static final String HTML_DOCTYPE_PREFIX = "<!doctype html";
+    private static final String HTML_TAG_PREFIX = "<html";
+    private static final String UTF8_BOM = "\uFEFF";
+    private static final int HTML_PREFIX_PROBE_LENGTH = 32;
     private static final int RESPONSE_READ_BUFFER_BYTES = 8192;
     private static final int ARTIFACT_READ_BUFFER_BYTES = 16 * 1024;
     private static final int ARTIFACT_WRITE_BUFFER_BYTES = 64 * 1024;
@@ -404,11 +409,32 @@ public final class PluginCatalogClient {
                 throw new IOException("Plugin README request failed: HTTP " + response.statusCode());
             }
             final String markdown = new String(response.body(), java.nio.charset.StandardCharsets.UTF_8);
+            if (isHtmlDocumentResponse(response.contentType(), markdown)) {
+                continue;
+            }
             if (!markdown.isBlank()) {
                 return Optional.of(markdown);
             }
         }
         return Optional.empty();
+    }
+
+    private static boolean isHtmlDocumentResponse(final Optional<String> contentType, final String body) {
+        if (contentType.isPresent()) {
+            final String rawType = contentType.get().toLowerCase(Locale.ROOT);
+            final int semicolon = rawType.indexOf(';');
+            final String mediaType = (semicolon >= 0 ? rawType.substring(0, semicolon) : rawType).trim();
+            if (HTML_MEDIA_TYPES.contains(mediaType)) {
+                return true;
+            }
+        }
+        if (body == null || body.isBlank()) {
+            return false;
+        }
+        final String stripped = body.startsWith(UTF8_BOM) ? body.substring(1).stripLeading() : body.stripLeading();
+        final String lowerPrefix = stripped.substring(0, Math.min(stripped.length(), HTML_PREFIX_PROBE_LENGTH))
+                .toLowerCase(Locale.ROOT);
+        return lowerPrefix.startsWith(HTML_DOCTYPE_PREFIX) || lowerPrefix.startsWith(HTML_TAG_PREFIX);
     }
 
     private static boolean isSafeReadmeSegment(final String value) {
@@ -829,7 +855,10 @@ public final class PluginCatalogClient {
             final Optional<String> responseEtag = Optional.ofNullable(connection.getHeaderField("ETag"))
                     .map(String::trim)
                     .filter(value -> !value.isEmpty());
-            return new RawResponse(status, body, responseEtag);
+            final Optional<String> responseContentType = Optional.ofNullable(connection.getContentType())
+                    .map(String::trim)
+                    .filter(value -> !value.isEmpty());
+            return new RawResponse(status, body, responseEtag, responseContentType);
         } finally {
             disconnectQuietly(connection);
         }
@@ -1047,7 +1076,7 @@ public final class PluginCatalogClient {
         }
     }
 
-    private record RawResponse(int statusCode, byte[] body, Optional<String> etag) {}
+    private record RawResponse(int statusCode, byte[] body, Optional<String> etag, Optional<String> contentType) {}
 
     /** Outcome of a catalog fetch with ETag revalidation. */
     public sealed interface CatalogFetchResult permits CatalogFetchResult.Fetched, CatalogFetchResult.NotModified {

@@ -20,6 +20,8 @@ Unicode true
 Var InstallerConfigurationOperation
 Var PluginSelectedCount
 Var PluginTotalCount
+Var CubismSelectedCount
+Var CubismSelectableCount
 
 !include "MUI2.nsh"
 !include "nsDialogs.nsh"
@@ -158,10 +160,10 @@ LangString TurboismWelcomeTitle ${LANG_SIMPCHINESE} "欢迎安装 Turboism"
 LangString TurboismWelcomeTitle ${LANG_JAPANESE} "Turboism セットアップへようこそ"
 LangString TurboismWelcomeTitle ${LANG_KOREAN} "Turboism 설치 프로그램에 오신 것을 환영합니다"
 
-LangString TurboismWelcomeText ${LANG_ENGLISH} "This wizard installs Turboism, an enhanced runtime for Live2D Cubism Editor.$\r$\n$\r$\nInstallation is per-user. On the final options page you may create Turboism shortcuts; backing up and modifying the official Cubism startup BAT files is selected by default so existing Cubism shortcuts load Turboism, and it can be unchecked there.$\r$\nCurrently supported versions: 5.0.00–5.3.05$\r$\n$\r$\nClick Next to continue."
-LangString TurboismWelcomeText ${LANG_SIMPCHINESE} "本向导将安装 Turboism —— Live2D Cubism 编辑器的增强运行时。$\r$\n$\r$\n安装为免管理员模式。在最后的选项页面中，您可以创建 Turboism 快捷方式；默认已勾选备份并修改 Cubism 官方启动 BAT，使现有 Cubism 快捷方式加载 Turboism，可取消勾选。$\r$\n当前支持版本：5.0.00–5.3.05$\r$\n$\r$\n点击“下一步”继续。"
-LangString TurboismWelcomeText ${LANG_JAPANESE} "このウィザードは Live2D Cubism Editor 用の拡張ランタイム Turboism をインストールします。$\r$\n$\r$\nインストールはユーザー単位です。最後のオプション画面で Turboism ショートカットを作成できます。既存の Cubism ショートカットから Turboism を読み込むため、Cubism 公式起動 BAT のバックアップと変更は既定で選択されており、解除できます。$\r$\n現在対応しているバージョン：5.0.00〜5.3.05$\r$\n$\r$\n「次へ」をクリックして続行します。"
-LangString TurboismWelcomeText ${LANG_KOREAN} "이 마법사는 Live2D Cubism Editor용 확장 런타임인 Turboism을 설치합니다.$\r$\n$\r$\n설치는 사용자 단위로 이루어집니다. 마지막 옵션 페이지에서 Turboism 바로 가기를 만들 수 있습니다. 기존 Cubism 바로 가기에서 Turboism을 로드하도록 Cubism 공식 시작 BAT 파일의 백업 및 수정이 기본으로 선택되어 있으며 해제할 수 있습니다.$\r$\n현재 지원 버전: 5.0.00–5.3.05$\r$\n$\r$\n계속하려면 [다음]을 클릭하세요."
+LangString TurboismWelcomeText ${LANG_ENGLISH} "This wizard installs Turboism, an enhanced runtime for Live2D Cubism Editor.$\r$\n$\r$\nInstallation is per-user. On the final options page you may create Turboism shortcuts, or optionally enable backing up and modifying the official Cubism startup BAT files (requires UAC when Cubism is under Program Files).$\r$\nCurrently supported versions: 5.0.00–5.3.05$\r$\n$\r$\nClick Next to continue."
+LangString TurboismWelcomeText ${LANG_SIMPCHINESE} "本向导将安装 Turboism —— Live2D Cubism 编辑器的增强运行时。$\r$\n$\r$\n安装为免管理员模式。在最后的选项页面中，您可以创建 Turboism 快捷方式；如需通过现有 Cubism 快捷方式直接加载 Turboism，也可按需勾选备份并修改 Cubism 官方启动 BAT（默认不勾选，勾选且修改系统目录时将触发一次管理员授权）。$\r$\n当前支持版本：5.0.00–5.3.05$\r$\n$\r$\n点击“下一步”继续。"
+LangString TurboismWelcomeText ${LANG_JAPANESE} "このウィザードは Live2D Cubism Editor 用の拡張ランタイム Turboism をインストールします。$\r$\n$\r$\nインストールはユーザー単位です。最後のオプション画面で Turboism ショートカットを作成できます。既存の Cubism ショートカットから Turboism を読み込む場合は、Cubism 公式起動 BAT のバックアップと変更を任意で選択できます（既定では未選択、Program Files 配下の変更時のみ UAC が必要です）。$\r$\n現在対応しているバージョン：5.0.00〜5.3.05$\r$\n$\r$\n「次へ」をクリックして続行します。"
+LangString TurboismWelcomeText ${LANG_KOREAN} "이 마법사는 Live2D Cubism Editor용 확장 런타임인 Turboism을 설치합니다.$\r$\n$\r$\n설치는 사용자 단위로 이루어집니다. 마지막 옵션 페이지에서 Turboism 바로 가기를 만들 수 있으며, 기존 Cubism 바로 가기에서 Turboism을 로드하려는 경우 Cubism 공식 시작 BAT 파일의 백업 및 수정을 선택적으로 활성화할 수 있습니다(기본값 해제, Program Files 수정 시에만 UAC 필요).$\r$\n현재 지원 버전: 5.0.00–5.3.05$\r$\n$\r$\n계속하려면 [다음]을 클릭하세요."
 
 LangString LicenseTopText ${LANG_ENGLISH} "Please review the AGPL-3.0-only before installing Turboism. Scroll down to see the full text:"
 LangString LicenseTopText ${LANG_SIMPCHINESE} "请在安装 Turboism 前阅读 AGPL-3.0-only。滚动查看全文："
@@ -321,6 +323,14 @@ LangString CubismDiscoveryTimeout ${LANG_ENGLISH} "Cubism scanning timed out. Tu
 LangString CubismDiscoveryTimeout ${LANG_SIMPCHINESE} "Cubism 扫描超时。仍可安装 Turboism，并在之后进行配置。"
 LangString CubismDiscoveryTimeout ${LANG_JAPANESE} "Cubism のスキャンがタイムアウトしました。Turboism はそのままインストールし、後で設定できます。"
 LangString CubismDiscoveryTimeout ${LANG_KOREAN} "Cubism 스캔 시간이 초과되었습니다. Turboism은 그대로 설치할 수 있으며 나중에 구성할 수 있습니다."
+LangString CubismSelectAllText ${LANG_ENGLISH} "Select all"
+LangString CubismSelectAllText ${LANG_SIMPCHINESE} "全选"
+LangString CubismSelectAllText ${LANG_JAPANESE} "すべて選択"
+LangString CubismSelectAllText ${LANG_KOREAN} "모두 선택"
+LangString CubismSelectionCountText ${LANG_ENGLISH} "Selected: $CubismSelectedCount / $CubismSelectableCount"
+LangString CubismSelectionCountText ${LANG_SIMPCHINESE} "已选：$CubismSelectedCount / $CubismSelectableCount"
+LangString CubismSelectionCountText ${LANG_JAPANESE} "選択中：$CubismSelectedCount / $CubismSelectableCount"
+LangString CubismSelectionCountText ${LANG_KOREAN} "선택됨: $CubismSelectedCount / $CubismSelectableCount"
 
 LangString LaunchOptionsTitle ${LANG_ENGLISH} "Choose normal launch integration"
 LangString LaunchOptionsTitle ${LANG_SIMPCHINESE} "选择常规启动集成"
@@ -334,10 +344,10 @@ LangString DesktopShortcutOption ${LANG_ENGLISH} "Create a Turboism desktop shor
 LangString DesktopShortcutOption ${LANG_SIMPCHINESE} "创建 Turboism 桌面快捷方式"
 LangString DesktopShortcutOption ${LANG_JAPANESE} "Turboism のデスクトップショートカットを作成"
 LangString DesktopShortcutOption ${LANG_KOREAN} "Turboism 바탕 화면 바로 가기 만들기"
-LangString BatIntegrationOption ${LANG_ENGLISH} "Modify the selected official Cubism startup BAT files so existing Cubism shortcuts load Turboism (recommended)"
-LangString BatIntegrationOption ${LANG_SIMPCHINESE} "修改所选 Cubism 官方启动 BAT，使现有 Cubism 快捷方式加载 Turboism（推荐）"
-LangString BatIntegrationOption ${LANG_JAPANESE} "選択した Cubism 公式起動 BAT を変更し、既存の Cubism ショートカットで Turboism を読み込む（推奨）"
-LangString BatIntegrationOption ${LANG_KOREAN} "선택한 Cubism 공식 시작 BAT를 수정하여 기존 Cubism 바로 가기에서 Turboism을 로드하도록 합니다(권장)"
+LangString BatIntegrationOption ${LANG_ENGLISH} "Modify the selected official Cubism startup BAT files so existing Cubism shortcuts load Turboism (optional; requires UAC under Program Files)"
+LangString BatIntegrationOption ${LANG_SIMPCHINESE} "修改所选 Cubism 官方启动 BAT，使现有 Cubism 快捷方式加载 Turboism（可选，修改系统目录需一次管理员授权）"
+LangString BatIntegrationOption ${LANG_JAPANESE} "選択した Cubism 公式起動 BAT を変更し、既存の Cubism ショートカットで Turboism を読み込む（任意・Program Files 配下では UAC が必要）"
+LangString BatIntegrationOption ${LANG_KOREAN} "선택한 Cubism 공식 시작 BAT를 수정하여 기존 Cubism 바로 가기에서 Turboism을 로드하도록 합니다(선택 사항, Program Files 수정 시 UAC 필요)"
 LangString NoLaunchWarning ${LANG_ENGLISH} "All normal launch paths are disabled. Turboism will not activate from the Start menu, desktop, or existing Cubism shortcuts. Choose No to go back, or Yes to deliberately continue."
 LangString NoLaunchWarning ${LANG_SIMPCHINESE} "所有常规启动路径均已关闭。Turboism 不会通过开始菜单、桌面或现有 Cubism 快捷方式激活。选择“否”返回修改，或选择“是”明确继续。"
 LangString NoLaunchWarning ${LANG_JAPANESE} "通常の起動経路がすべて無効です。Turboism はスタートメニュー、デスクトップ、または既存の Cubism ショートカットから有効になりません。「いいえ」で戻るか、「はい」で意図的に続行してください。"
@@ -459,9 +469,12 @@ Var PluginCurrentIndex
 Var CubismDiscoveryDialog
 Var CubismDiscoveryList
 Var CubismDiscoveryStatus
+Var CubismSelectAllCheckbox
+Var CubismSelectionCountLabel
 Var CubismDiscoveryNext
 Var CubismDiscoveryWorkDir
 Var CubismDiscoveryResult
+Var CubismDiscoverySelectionFile
 Var CubismDiscoveryHandle
 Var CubismDiscoveryGeneration
 Var CubismDiscoveryStarted
@@ -469,6 +482,9 @@ Var CubismDiscoveryPollCount
 Var CubismDiscoveryComplete
 Var CubismDiscoverySupported
 Var CubismDiscoveryOther
+Var CubismDiscoveryItemIndex
+Var CubismDiscoveryHasSelection
+Var CubismDiscoverySavedMask
 Var CubismDiscoveryResultSeen
 Var CubismDiscoveryEndSeen
 Var CubismDiscoveryMalformed
@@ -516,6 +532,9 @@ Var unCfgFont           ; Uninstall confirm page font handle (checkbox inherits 
 !ifndef PLUGIN_LISTVIEW_STYLE
   !define PLUGIN_LISTVIEW_STYLE 0x5021400D
 !endif
+!ifndef CUBISM_LISTVIEW_STYLE
+  !define CUBISM_LISTVIEW_STYLE 0x5031400D
+!endif
 !ifndef PLUGIN_SELECTALL_STYLE
   !define PLUGIN_SELECTALL_STYLE 0x50010C03
 !endif
@@ -545,10 +564,16 @@ Function .onInit
   StrCpy $CubismDiscoveryStarted 0
   StrCpy $CubismDiscoveryPollCount 0
   StrCpy $CubismDiscoveryComplete 0
+  StrCpy $CubismSelectedCount 0
+  StrCpy $CubismSelectableCount 0
+  StrCpy $CubismDiscoveryItemIndex 0
+  StrCpy $CubismDiscoveryHasSelection 0
+  StrCpy $CubismDiscoverySavedMask ""
+  StrCpy $CubismDiscoverySelectionFile ""
   StrCpy $CubismImportActive 0
   StrCpy $createStartMenu 1
   StrCpy $createDesktopShortcut 1
-  StrCpy $integrateCubismBat 1
+  StrCpy $integrateCubismBat 0
   ${If} $INSTDIR == ""
     StrCpy $INSTDIR "$LOCALAPPDATA\Turboism"
   ${EndIf}
@@ -812,23 +837,164 @@ FunctionEnd
 
 
 
+Function InsertCubismListViewItem
+  System::Call '*(i 1, i r0, i 0, i 0, &i${NSIS_PTR_SIZE} 0, t r2, i 0, i 0, p 0) p .r3'
+  ${If} $3 != 0
+    SendMessage $CubismDiscoveryList 0x104D 0 $3
+    System::Free $3
+  ${EndIf}
+  ${If} $1 == 1
+    StrCpy $4 0x2000
+  ${ElseIf} $1 == 0
+    StrCpy $4 0x1000
+  ${Else}
+    StrCpy $4 0
+  ${EndIf}
+  System::Call '*(i 8, i r0, i 0, i r4, &i${NSIS_PTR_SIZE} 0xF000, p 0, i 0, i 0, p 0) p .r3'
+  ${If} $3 != 0
+    SendMessage $CubismDiscoveryList 0x102B $0 $3
+    System::Free $3
+  ${EndIf}
+FunctionEnd
+
+Function SyncCubismSelectionFromListView
+  StrCpy $4 0
+  StrCpy $5 ""
+  ${If} $CubismDiscoveryList == ""
+    Return
+  ${EndIf}
+  ${If} $CubismDiscoverySupported > 0
+    IntOp $next $CubismDiscoverySupported - 1
+    ${For} $0 0 $next
+      SendMessage $CubismDiscoveryList 0x102C $0 0xF000 $1
+      IntOp $1 $1 & 0xF000
+      ${If} $1 == 8192
+        IntOp $4 $4 + 1
+        StrCpy $ch "1"
+      ${Else}
+        StrCpy $ch "0"
+      ${EndIf}
+      StrCpy $5 "$5$ch"
+    ${Next}
+  ${EndIf}
+  ; Keep unsupported or invalid rows unchecked without a checkbox indicator.
+  ${If} $CubismDiscoveryItemIndex > $CubismDiscoverySupported
+    IntOp $next $CubismDiscoveryItemIndex - 1
+    ${For} $0 $CubismDiscoverySupported $next
+      SendMessage $CubismDiscoveryList 0x102C $0 0xF000 $1
+      IntOp $1 $1 & 0xF000
+      ${If} $1 != 0
+        System::Call '*(i 8, i r0, i 0, i 0, &i${NSIS_PTR_SIZE} 0xF000, p 0, i 0, i 0, p 0) p .r3'
+        ${If} $3 != 0
+          SendMessage $CubismDiscoveryList 0x102B $0 $3
+          System::Free $3
+        ${EndIf}
+      ${EndIf}
+    ${Next}
+  ${EndIf}
+  StrCpy $CubismSelectedCount $4
+  StrCpy $CubismDiscoverySavedMask "$5"
+  StrCpy $CubismDiscoveryHasSelection 1
+FunctionEnd
+
+Function UpdateCubismSelectionMeta
+  StrCpy $CubismSelectableCount $CubismDiscoverySupported
+  ${If} $CubismSelectionCountLabel != ""
+    ${NSD_SetText} $CubismSelectionCountLabel "$(CubismSelectionCountText)"
+  ${EndIf}
+  ${If} $CubismSelectAllCheckbox != ""
+    ${If} $CubismDiscoverySupported > 0
+      EnableWindow $CubismSelectAllCheckbox 1
+      ${If} $CubismSelectedCount == $CubismDiscoverySupported
+        ${NSD_SetState} $CubismSelectAllCheckbox ${BST_CHECKED}
+      ${Else}
+        ${NSD_SetState} $CubismSelectAllCheckbox ${BST_UNCHECKED}
+      ${EndIf}
+    ${Else}
+      ${NSD_SetState} $CubismSelectAllCheckbox ${BST_UNCHECKED}
+      EnableWindow $CubismSelectAllCheckbox 0
+    ${EndIf}
+  ${EndIf}
+FunctionEnd
+
+Function CubismSelectionPoll
+  StrCpy $2 $CubismSelectedCount
+  Call SyncCubismSelectionFromListView
+  ${If} $CubismSelectedCount != $2
+    Call UpdateCubismSelectionMeta
+  ${EndIf}
+FunctionEnd
+
+Function CubismSelectAllClick
+  Pop $0
+  ${If} $CubismDiscoverySupported <= 0
+    Return
+  ${EndIf}
+  ${NSD_GetState} $CubismSelectAllCheckbox $0
+  ${If} $0 == ${BST_CHECKED}
+    StrCpy $4 0x2000
+  ${Else}
+    StrCpy $4 0x1000
+  ${EndIf}
+  IntOp $next $CubismDiscoverySupported - 1
+  ${For} $0 0 $next
+    System::Call '*(i 8, i r0, i 0, i r4, &i${NSIS_PTR_SIZE} 0xF000, p 0, i 0, i 0, p 0) p .r3'
+    ${If} $3 != 0
+      SendMessage $CubismDiscoveryList 0x102B $0 $3
+      System::Free $3
+    ${EndIf}
+  ${Next}
+  Call SyncCubismSelectionFromListView
+  Call UpdateCubismSelectionMeta
+FunctionEnd
+
+Function WriteCubismSelectionFile
+  StrCpy $CubismDiscoverySelectionFile ""
+  ${If} $CubismDiscoveryWorkDir == ""
+  ${OrIf} $CubismDiscoverySnapshotHash == ""
+    Return
+  ${EndIf}
+  StrCpy $0 "$CubismDiscoveryWorkDir\cubism-selection.txt"
+  ClearErrors
+  FileOpen $1 "$0" w
+  ${If} ${Errors}
+    Return
+  ${EndIf}
+  ${If} $CubismDiscoverySupported > 0
+    IntOp $next $CubismDiscoverySupported - 1
+    ${For} $pos 0 $next
+      StrCpy $ch "$CubismDiscoverySavedMask" 1 $pos
+      ${If} $ch == "1"
+        FileWrite $1 "$pos$\r$\n"
+      ${EndIf}
+    ${Next}
+  ${EndIf}
+  FileClose $1
+  ${IfNot} ${Errors}
+    StrCpy $CubismDiscoverySelectionFile "$0"
+  ${EndIf}
+FunctionEnd
+
 Function CubismDiscoveryEnableNext
   StrCpy $CubismDiscoveryComplete 1
   EnableWindow $CubismDiscoveryNext 1
   ${If} $CubismImportButton != ""
     EnableWindow $CubismImportButton 1
   ${EndIf}
+  Call UpdateCubismSelectionMeta
 FunctionEnd
 
 Function CubismDiscoveryRestoreImport
   ${NSD_KillTimer} CubismDiscoveryPoll
+  ${NSD_KillTimer} CubismSelectionPoll
   StrCpy $CubismImportActive 0
   StrCpy $CubismImportRoot "$CubismDiscoveryError"
   StrCpy $CubismDiscoveryResult "$CubismImportPreviousResult"
-  SendMessage $CubismDiscoveryList ${LB_RESETCONTENT} 0 0
+  SendMessage $CubismDiscoveryList 0x1009 0 0
   Call CubismDiscoveryReadResult
   Call CubismDiscoveryUpdateStatus
   Call CubismDiscoveryEnableNext
+  ${NSD_CreateTimer} CubismSelectionPoll 50
   ${If} $CubismImportRoot == "InvalidCubismRoot"
     MessageBox MB_OK|MB_ICONEXCLAMATION "$(CubismImportInvalid)"
   ${Else}
@@ -843,6 +1009,7 @@ Function CubismDiscoveryFail
   ${EndIf}
   StrCpy $CubismDiscoverySnapshotHash ""
   ${NSD_KillTimer} CubismDiscoveryPoll
+  ${NSD_KillTimer} CubismSelectionPoll
   ${NSD_SetText} $CubismDiscoveryStatus "$(CubismDiscoveryFailed)"
   Call CubismDiscoveryEnableNext
 FunctionEnd
@@ -865,7 +1032,7 @@ Function CubismDiscoveryPoll
 
 ReadCubismDiscoveryResult:
   ${NSD_KillTimer} CubismDiscoveryPoll
-  SendMessage $CubismDiscoveryList ${LB_RESETCONTENT} 0 0
+  SendMessage $CubismDiscoveryList 0x1009 0 0
   Call CubismDiscoveryReadResult
   ${If} $CubismDiscoveryMalformed != 0
     Call CubismDiscoveryFail
@@ -874,6 +1041,7 @@ ReadCubismDiscoveryResult:
   StrCpy $CubismImportActive 0
   Call CubismDiscoveryUpdateStatus
   Call CubismDiscoveryEnableNext
+  ${NSD_CreateTimer} CubismSelectionPoll 50
 FunctionEnd
 
 Function CubismDiscoveryUpdateStatus
@@ -896,6 +1064,7 @@ Function CubismDiscoveryReadResult
   StrCpy $CubismDiscoveryMalformed 0
   StrCpy $CubismDiscoverySupported 0
   StrCpy $CubismDiscoveryOther 0
+  StrCpy $CubismDiscoveryItemIndex 0
   StrCpy $2 0
   FileOpen $CubismDiscoveryHandle "$CubismDiscoveryResult" r
   ${If} $CubismDiscoveryHandle == ""
@@ -1003,8 +1172,23 @@ CubismDiscoveryReadLoop:
     ${EndIf}
     StrCpy $3 "$line" "" 8
     ${If} $CubismDiscoveryList != ""
-      SendMessage $CubismDiscoveryList ${LB_ADDSTRING} 0 "STR:$3"
-      SendMessage $CubismDiscoveryList ${LB_SETHORIZONTALEXTENT} 8192 0
+      Push $2
+      StrCpy $0 $CubismDiscoveryItemIndex
+      ${If} $CubismDiscoveryItemIndex < $CubismDiscoverySupported
+        StrCpy $1 1
+        ${If} $CubismDiscoveryHasSelection == 1
+          StrLen $len $CubismDiscoverySavedMask
+          ${If} $CubismDiscoveryItemIndex < $len
+            StrCpy $1 "$CubismDiscoverySavedMask" 1 $CubismDiscoveryItemIndex
+          ${EndIf}
+        ${EndIf}
+      ${Else}
+        StrCpy $1 -1
+      ${EndIf}
+      StrCpy $2 "$3"
+      Call InsertCubismListViewItem
+      Pop $2
+      IntOp $CubismDiscoveryItemIndex $CubismDiscoveryItemIndex + 1
     ${EndIf}
     Goto CubismDiscoveryReadLoop
   ${EndIf}
@@ -1024,6 +1208,11 @@ CubismDiscoveryReadDone:
     StrCpy $CubismDiscoveryMalformed 1
     StrCpy $CubismDiscoverySnapshotHash ""
   ${EndIf}
+  ${If} $CubismDiscoveryList != ""
+    SendMessage $CubismDiscoveryList 0x101E 0 -1
+    Call SyncCubismSelectionFromListView
+    Call UpdateCubismSelectionMeta
+  ${EndIf}
 FunctionEnd
 
 Function CubismDiscoveryPrepareFiles
@@ -1041,6 +1230,10 @@ FunctionEnd
 Function CubismDiscoveryBack
   Pop $0
   ${NSD_KillTimer} CubismDiscoveryPoll
+  ${NSD_KillTimer} CubismSelectionPoll
+  ${If} $CubismDiscoveryComplete == 1
+    Call SyncCubismSelectionFromListView
+  ${EndIf}
   EnableWindow $CubismDiscoveryNext 1
   StrCpy $CubismDiscoveryComplete 0
 FunctionEnd
@@ -1080,11 +1273,14 @@ Function CubismDiscoveryImport
   ${If} $CubismImportPreviousHash != ""
     StrCpy $0 '-InstallerDiscoverySnapshot "$CubismImportPreviousResult.json" -InstallerDiscoverySnapshotSha256 "$CubismImportPreviousHash"'
   ${EndIf}
+  ${NSD_KillTimer} CubismSelectionPoll
+  Call SyncCubismSelectionFromListView
   StrCpy $CubismImportActive 1
   StrCpy $CubismDiscoveryComplete 0
   StrCpy $CubismDiscoveryPollCount 0
   EnableWindow $CubismDiscoveryNext 0
   EnableWindow $CubismImportButton 0
+  EnableWindow $CubismSelectAllCheckbox 0
   ${NSD_SetText} $CubismDiscoveryStatus "$(CubismImportChecking)"
   ClearErrors
   ExecShell "" "$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$CubismDiscoveryWorkDir\configure_turboism.ps1" -Home "$CubismDiscoveryWorkDir" -InstallerDiscoveryOutput "$CubismDiscoveryResult" -InstallerImportRequest "$CubismImportRequest" -InstallerLanguage $LANGUAGE $0' SW_HIDE
@@ -1104,12 +1300,24 @@ Function CubismDiscoveryCreate
     Abort
   ${EndIf}
   !insertmacro MUI_HEADER_TEXT "$(CubismDiscoveryTitle)" ""
-  ${NSD_CreateLabel} 0 0 100% 28u "$(CubismDiscoveryScanning)"
+  ${NSD_CreateLabel} 0 0 100% 20u "$(CubismDiscoveryScanning)"
   Pop $CubismDiscoveryStatus
-  ${NSD_CreateListBox} 0 22% 100% 62% ""
+  nsDialogs::CreateControl "BUTTON" ${PLUGIN_SELECTALL_STYLE} 0 0 22u 35% 12u "$(CubismSelectAllText)"
+  Pop $CubismSelectAllCheckbox
+  ${NSD_OnClick} $CubismSelectAllCheckbox CubismSelectAllClick
+  EnableWindow $CubismSelectAllCheckbox 0
+  nsDialogs::CreateControl "STATIC" ${PLUGIN_COUNT_STYLE} ${WS_EX_TRANSPARENT} 35% 22u 65% 12u "$(CubismSelectionCountText)"
+  Pop $CubismSelectionCountLabel
+  nsDialogs::CreateControl "SysListView32" ${CUBISM_LISTVIEW_STYLE} ${WS_EX_CLIENTEDGE} 0 36u 100% 82u ""
   Pop $CubismDiscoveryList
   ${NSD_AddStyle} $CubismDiscoveryList ${WS_HSCROLL}
-  ${NSD_CreateButton} 0 86% 110u 12% "$(CubismImportButton)"
+  SendMessage $CubismDiscoveryList 0x1036 0 0x00010024
+  System::Call '*(i 2, i 0, i 600, p 0, i 0, i 0) p .r0'
+  ${If} $0 != 0
+    SendMessage $CubismDiscoveryList 0x1061 0 $0
+    System::Free $0
+  ${EndIf}
+  ${NSD_CreateButton} 0 122u 110u 16u "$(CubismImportButton)"
   Pop $CubismImportButton
   ${NSD_OnClick} $CubismImportButton CubismDiscoveryImport
   EnableWindow $CubismImportButton 0
@@ -1145,6 +1353,9 @@ Function CubismDiscoveryLeave
     Abort
   ${EndIf}
   ${NSD_KillTimer} CubismDiscoveryPoll
+  ${NSD_KillTimer} CubismSelectionPoll
+  Call SyncCubismSelectionFromListView
+  Call WriteCubismSelectionFile
 FunctionEnd
 
 Function LaunchOptionsCreate
@@ -1206,7 +1417,12 @@ Function RunFinalConfiguration
     Goto InstallerConfigurationDone
   ${EndIf}
   StrCpy $InstallerConfigurationOperation "InitializeSelection"
-  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\configure_turboism.ps1" -Home "$INSTDIR" -InitializeSelection ${INITIALIZE_RECEIPT_SWITCH} ${CUBISM_DISCOVERY_HANDOFF}'
+  StrCpy $1 ""
+  ${If} $CubismDiscoverySelectionFile != ""
+  ${AndIf} ${FileExists} "$CubismDiscoverySelectionFile"
+    StrCpy $1 '-InstallerSelectedIndicesFile "$CubismDiscoverySelectionFile"'
+  ${EndIf}
+  nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$INSTDIR\configure_turboism.ps1" -Home "$INSTDIR" -InitializeSelection ${INITIALIZE_RECEIPT_SWITCH} ${CUBISM_DISCOVERY_HANDOFF} $1'
   Pop $0
   ${If} $0 != 0
     MessageBox MB_ICONEXCLAMATION|MB_OK "$(InitialConfigurationError)" /SD IDOK
@@ -1259,6 +1475,7 @@ InstallerConfigurationDone:
     RMDir /r "$CubismDiscoveryWorkDir"
     StrCpy $CubismDiscoveryWorkDir ""
     StrCpy $CubismDiscoveryResult ""
+    StrCpy $CubismDiscoverySelectionFile ""
     StrCpy $CubismDiscoverySnapshotHash ""
   ${EndIf}
   ${If} $PluginReadmeDir != ""

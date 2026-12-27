@@ -1372,10 +1372,19 @@ def check_configurator_flow_contract():
         and 'LangString CubismDiscoveryScanning ${LANG_SIMPCHINESE} "正在扫描已安装的 Cubism 编辑器……"'
         in text,
     )
+    sync_cubism_start = text.index("Function SyncCubismSelectionFromListView")
+    sync_cubism = text[sync_cubism_start : text.index("FunctionEnd", sync_cubism_start)]
     check(
-        "CF1j2 scaled discovery list exposes complete paths horizontally",
-        "${NSD_AddStyle} $CubismDiscoveryList ${WS_HSCROLL}" in discovery_create
-        and "${LB_SETHORIZONTALEXTENT} 8192" in reader,
+        "CF1j2 scaled discovery list exposes complete paths horizontally with per-version checkboxes",
+        'nsDialogs::CreateControl "SysListView32" ${CUBISM_LISTVIEW_STYLE}' in discovery_create
+        and "${NSD_AddStyle} $CubismDiscoveryList ${WS_HSCROLL}" in discovery_create
+        and "SendMessage $CubismDiscoveryList 0x1036 0 0x00010024" in discovery_create
+        and "SendMessage $CubismDiscoveryList 0x101E 0 -1" in reader
+        and "${NSD_OnClick} $CubismSelectAllCheckbox CubismSelectAllClick" in discovery_create
+        and "IntOp $1 $1 & 0xF000" in sync_cubism
+        and "${If} $1 == 8192" in sync_cubism
+        and "== 0x2000" not in sync_cubism
+        and "-InstallerSelectedIndicesFile" in text,
     )
     check(
         "CF1k exact artifact probes and the entire pre-install worker are time-bounded",
@@ -1968,13 +1977,13 @@ def check_launcher_and_shortcut_contract():
         and "!insertmacro RemoveLegacyStartMenuShortcuts" in uninstall,
     )
     check(
-        "L6 installer selects BAT integration by default without defensive help copy",
-        "selected by default" in text
-        and "默认已勾选" in text
+        "L6 installer leaves BAT integration unchecked by default for UAC-free setup",
+        "optionally enable" in text
+        and "默认不勾选" in text
         and "当前支持版本：5.0.00–5.3.05" in text
         and "Currently supported versions: 5.0.00–5.3.05" in text
         and "BatIntegrationHelp" not in text
-        and "StrCpy $integrateCubismBat 1" in text
+        and "StrCpy $integrateCubismBat 0" in text
         and "$integrateCubismBat" in text
         and "$batCheck" in configure,
     )
