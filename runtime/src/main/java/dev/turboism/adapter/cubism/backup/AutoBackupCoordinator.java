@@ -651,10 +651,11 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
                 final String packNames = adapter.documents().stream()
                         .map(AutoBackupAdapter.Document::name)
                         .collect(java.util.stream.Collectors.joining(", "));
+                final String matchName = matchFile.getName().isEmpty() ? saved.name() : matchFile.getName();
                 throw new IllegalStateException(
                         "auto-backup save-triggered backup: no pack content matches the saved document: "
                                 + saved.name()
-                                + "; attempted match file: " + matchFile.getPath()
+                                + "; attempted match file: " + matchName
                                 + "; pack contents: " + packNames);
             }
             final File confirmed = awaitArtifact(artifact, startedAt);
@@ -1101,23 +1102,35 @@ public final class AutoBackupCoordinator implements EditorAutoBackupService, Aut
     }
 
     private static final int MAX_FAILURE_SUMMARY_LENGTH = 240;
+    private static final int MAX_RAW_FAILURE_MESSAGE_LENGTH = 2_048;
+    private static final String REDACTED_PATH_PLACEHOLDER = "<path>";
+    private static final String DEFAULT_FAILURE_SUMMARY = "backup failed";
+    private static final String FAILURE_SUMMARY_ELLIPSIS = "...";
+    private static final int FAILURE_SUMMARY_TRUNCATED_PREFIX_LENGTH =
+            MAX_FAILURE_SUMMARY_LENGTH - FAILURE_SUMMARY_ELLIPSIS.length();
     private static final java.util.regex.Pattern HOST_PATH_PATTERN = java.util.regex.Pattern.compile(
             "(?:file://|[A-Za-z]:[\\\\/]|\\\\\\\\|(?<![A-Za-z0-9._-])/)(?:[^\\s;,\"']+(?:\\s+[^\\s;,\"']*[\\\\/][^\\s;,\"']*)*)");
+    private static final java.util.regex.Pattern RELATIVE_PATH_PATTERN =
+            java.util.regex.Pattern.compile("[^\\s;,\"'()\\[\\]{}:\\\\/]+[\\\\/][^\\s;,\"'()\\[\\]{}]*");
     private static final java.util.regex.Pattern CONTROL_OR_WHITESPACE_PATTERN =
             java.util.regex.Pattern.compile("[\\p{Cntrl}\\s]+");
 
     private static String formatFailureSummary(final Throwable failure) {
         final String raw = failure == null ? null : failure.getMessage();
         String candidate = raw == null ? "" : raw;
-        candidate = HOST_PATH_PATTERN.matcher(candidate).replaceAll("<path>");
+        if (candidate.length() > MAX_RAW_FAILURE_MESSAGE_LENGTH) {
+            candidate = candidate.substring(0, MAX_RAW_FAILURE_MESSAGE_LENGTH);
+        }
+        candidate = HOST_PATH_PATTERN.matcher(candidate).replaceAll(REDACTED_PATH_PLACEHOLDER);
+        candidate = RELATIVE_PATH_PATTERN.matcher(candidate).replaceAll(REDACTED_PATH_PLACEHOLDER);
         candidate =
                 CONTROL_OR_WHITESPACE_PATTERN.matcher(candidate).replaceAll(" ").trim();
         if (candidate.isEmpty()) {
             final String typeName = failure == null ? "" : failure.getClass().getSimpleName();
-            candidate = typeName.isEmpty() ? "backup failed" : typeName;
+            candidate = typeName.isEmpty() ? DEFAULT_FAILURE_SUMMARY : typeName;
         }
         if (candidate.length() > MAX_FAILURE_SUMMARY_LENGTH) {
-            return candidate.substring(0, MAX_FAILURE_SUMMARY_LENGTH - 3) + "...";
+            return candidate.substring(0, FAILURE_SUMMARY_TRUNCATED_PREFIX_LENGTH) + FAILURE_SUMMARY_ELLIPSIS;
         }
         return candidate;
     }

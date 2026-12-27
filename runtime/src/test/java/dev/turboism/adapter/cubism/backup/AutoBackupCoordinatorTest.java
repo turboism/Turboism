@@ -1157,8 +1157,82 @@ class AutoBackupCoordinatorTest {
             assertTrue(
                     failed.failureSummary().contains("no pack content matches"),
                     "failureSummary should summarize unmatched document: " + failed.failureSummary());
+            assertFalse(
+                    failed.failureSummary().contains("private-workspace"),
+                    "failureSummary must not leak relative host paths: " + failed.failureSummary());
             assertTrue(failed.failureSummary().length() <= 240);
             assertTrue(completed.isEmpty(), "unmatched backupAfterSave must not emit BackupCompletedEvent");
+        } finally {
+            service.close();
+        }
+    }
+
+    @Test
+    void backupNowRedactsRelativeAndAbsolutePathsAndBoundsOverlongFailureSummary() throws Exception {
+        final List<dev.turboism.sdk.event.TurboismEvent> phases = new CopyOnWriteArrayList<>();
+        final List<dev.turboism.sdk.cubism.backup.BackupCompletedEvent> completed = new CopyOnWriteArrayList<>();
+        final Clock fixedClock = Clock.fixed(Instant.ofEpochMilli(203_500L), ZoneId.of("UTC"));
+        final String longNoise = "x".repeat(3_000);
+        final AutoBackupCoordinator service = new AutoBackupCoordinator(
+                new AutoBackupAdapter() {
+                    @Override
+                    public Snapshot settings() {
+                        return new Snapshot(true, 10, 5, temporary.toFile());
+                    }
+
+                    @Override
+                    public Snapshot applySettings(final Snapshot target) {
+                        return target;
+                    }
+
+                    @Override
+                    public List<Document> documents() {
+                        return List.of();
+                    }
+
+                    @Override
+                    public void triggerBackupNow() {
+                        throw new IllegalStateException(
+                                "failed reading private-workspace/model.cmo3 and ./secret/dir/a.cmo3 and "
+                                        + "..\\win-secret\\b.cmo3 and /Users/alice/private/c.cmo3 "
+                                        + longNoise);
+                    }
+
+                    @Override
+                    public File saveDocumentFor(
+                            final File matchFile, final List<String> documentUids, final long timestampMillis) {
+                        return null;
+                    }
+
+                    @Override
+                    public boolean available() {
+                        return true;
+                    }
+                },
+                completed::add,
+                fixedClock,
+                5_000L,
+                reason -> {},
+                null,
+                dev.turboism.permissions.PermissionChecker.allowAll(),
+                java.util.concurrent.Executors.newSingleThreadExecutor(),
+                phases::add);
+        try {
+            assertThrows(
+                    java.util.concurrent.ExecutionException.class,
+                    () -> service.backupNow().toCompletableFuture().get(10, TimeUnit.SECONDS));
+
+            assertEquals(2, phases.size());
+            final var failed = (dev.turboism.sdk.cubism.backup.BackupLifecycleEvent.Failed) phases.get(1);
+            final String summary = failed.failureSummary();
+            assertFalse(summary.contains("private-workspace"), "relative path leaked: " + summary);
+            assertFalse(summary.contains("secret/dir"), "dot-relative path leaked: " + summary);
+            assertFalse(summary.contains("win-secret"), "windows relative path leaked: " + summary);
+            assertFalse(summary.contains("/Users/alice"), "absolute path leaked: " + summary);
+            assertTrue(summary.contains("<path>"), "expected redacted path placeholder: " + summary);
+            assertEquals(240, summary.length(), "overlong summary should be bounded to 240 chars");
+            assertTrue(summary.endsWith("..."), "truncated summary should end with ellipsis: " + summary);
+            assertTrue(completed.isEmpty(), "failed backupNow must not emit BackupCompletedEvent");
         } finally {
             service.close();
         }

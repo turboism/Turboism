@@ -75,7 +75,7 @@ public final class RuntimeEventContractCatalog {
 
     /** Mailbox delivery lane for asynchronous event observations. */
     enum DeliveryLane {
-        /** Reserved-capacity lane for low-frequency critical lifecycle events; dequeued first. */
+        /** Reserved-capacity lane for critical lifecycle events; dequeued first. */
         CRITICAL,
         /** Latest-snapshot lane overwriting pending entries by {@code (subscription, concreteType)}. */
         COALESCED,
