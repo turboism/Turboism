@@ -12,19 +12,7 @@
     "warp-deform-edit-acceleration#coreUpdate",
     "warp-deform-edit-acceleration#overlayHelper"
   ],
-  "wildcardDescriptorEntries": [
-    "animation-baking#graphEditorPaint",
-    "animation-baking#headerRowPaint",
-    "animation-baking#trackGroupUpdateForFormAnimation",
-    "animation-baking#viewportDisplay",
-    "matrix-scratch#default",
-    "mesh-interpolation#serializeExe",
-    "shader-uniform#default",
-    "skipped-frame-mesh-setup-elision#default",
-    "uniform-location-call-site#default",
-    "warp-deform-edit-acceleration#drawSelectedPoint",
-    "warp-deform-edit-acceleration#reinit"
-  ],
+  "wildcardDescriptorEntries": [],
   "uncoveredAsmVisitors": [],
   "undeclaredEmittedCallees": [],
   "undeclaredEmittedFields": [],

@@ -604,9 +604,20 @@ public static class SyntheticCubismProbe {
     $oneGenericArgs = '-NoProfile -ExecutionPolicy Bypass -File "{0}" -Home "{1}" -CubismJava "{2}" -ProbeOnly' -f (Join-Path $scriptDir "launch-cubism-turboism.ps1"), $turboismHome, $explicitProbeJava
     $oneGenericProcess = Start-Process -FilePath $currentPowerShell -ArgumentList $oneGenericArgs -Wait -PassThru -NoNewWindow
     Assert-ManagedLaunch ($oneGenericProcess.ExitCode -eq 0) "explicit compatible GraalVM overrides the persisted bundled recovery choice"
-    $explicitGenericArgs = '-NoProfile -ExecutionPolicy Bypass -File "{0}" -Home "{1}" -CubismJava "{2}" -ProbeOnly' -f (Join-Path $scriptDir "launch-cubism-turboism.ps1"), $turboismHome, (Get-Process -Id $PID).Path
+    $explicitGenericJava = Join-Path $temp "explicit generic jdk\bin\java.exe"
+    New-Item -ItemType Directory -Path (Split-Path -Parent $explicitGenericJava) -Force | Out-Null
+    [System.IO.File]::WriteAllBytes($explicitGenericJava, [byte[]](35, 36, 37, 38))
+    [System.IO.File]::WriteAllText(
+        (Join-Path $temp "explicit generic jdk\release"),
+        "IMPLEMENTOR=`"Eclipse Adoptium`"`r`nJAVA_VERSION=`"17.0.14`"`r`n",
+        (New-Object System.Text.UTF8Encoding($false))
+    )
+    $explicitGenericArgs = '-NoProfile -ExecutionPolicy Bypass -File "{0}" -Home "{1}" -CubismJava "{2}" -ProbeOnly' -f (Join-Path $scriptDir "launch-cubism-turboism.ps1"), $turboismHome, $explicitGenericJava
     $explicitGenericProcess = Start-Process -FilePath $currentPowerShell -ArgumentList $explicitGenericArgs -Wait -PassThru -NoNewWindow
     Assert-ManagedLaunch ($explicitGenericProcess.ExitCode -eq 0) "explicit generic Cubism Java remains an advanced one-launch override"
+    $nonJavaExplicitArgs = '-NoProfile -ExecutionPolicy Bypass -File "{0}" -Home "{1}" -CubismJava "{2}" -ProbeOnly' -f (Join-Path $scriptDir "launch-cubism-turboism.ps1"), $turboismHome, (Get-Process -Id $PID).Path
+    $nonJavaExplicitProcess = Start-Process -FilePath $currentPowerShell -ArgumentList $nonJavaExplicitArgs -Wait -PassThru -NoNewWindow
+    Assert-ManagedLaunch ($nonJavaExplicitProcess.ExitCode -ne 0) "explicit non-Java executable is rejected instead of being invoked as a JVM"
     $missingExplicitArgs = '-NoProfile -ExecutionPolicy Bypass -File "{0}" -Home "{1}" -CubismJava "{2}" -ProbeOnly' -f (Join-Path $scriptDir "launch-cubism-turboism.ps1"), $turboismHome, (Join-Path $temp "missing-java.exe")
     $missingExplicitProcess = Start-Process -FilePath $currentPowerShell -ArgumentList $missingExplicitArgs -Wait -PassThru -NoNewWindow
     Assert-ManagedLaunch ($missingExplicitProcess.ExitCode -ne 0) "explicit missing Cubism Java fails instead of being silently replaced"

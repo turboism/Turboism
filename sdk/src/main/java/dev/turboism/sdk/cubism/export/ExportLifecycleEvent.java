@@ -139,6 +139,7 @@ public sealed interface ExportLifecycleEvent extends TurboismEvent
      * @param descriptor the export descriptor
      */
     @CubismEditor(from = "5.0.00")
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_OBSERVATION)
     record Before(Descriptor descriptor) implements ExportLifecycleEvent {
         /**
          * Creates a new {@code Before} instance.
@@ -156,6 +157,7 @@ public sealed interface ExportLifecycleEvent extends TurboismEvent
      * rendering or writing to disk.
      */
     @CubismEditor(from = "5.0.00")
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT)
     final class BeforeVeto implements ExportLifecycleEvent, CancellableEvent {
 
         private final Descriptor descriptor;
@@ -269,6 +271,7 @@ public sealed interface ExportLifecycleEvent extends TurboismEvent
      * @param descriptor the export descriptor
      */
     @CubismEditor(from = "5.0.00")
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record On(Descriptor descriptor) implements ExportLifecycleEvent {
         /**
          * Creates a new {@code On} instance.
@@ -288,6 +291,7 @@ public sealed interface ExportLifecycleEvent extends TurboismEvent
      * @param failureSummary optional bounded failure summary when {@code succeeded} is {@code false}
      */
     @CubismEditor(from = "5.0.00")
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record After(Descriptor descriptor, boolean succeeded, Optional<String> failureSummary)
             implements ExportLifecycleEvent {
         /**
