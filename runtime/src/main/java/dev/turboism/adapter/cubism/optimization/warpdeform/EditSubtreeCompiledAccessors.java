@@ -5,7 +5,6 @@ import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
 import dev.turboism.core.reflect.HostAccessorFactory;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.reflect.Method;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
@@ -21,12 +20,6 @@ import org.objectweb.asm.Opcodes;
  * generating direct typed virtual calls against verified Cubism host classes.
  */
 public final class EditSubtreeCompiledAccessors {
-
-    private static final String CONTRACT_ID = "warp-deform-edit-acceleration";
-
-    static {
-        BytecodeContractTable.load(CONTRACT_ID);
-    }
 
     private static final String GENERATED_PACKAGE_PREFIX =
             EditSubtreeCompiledAccessors.class.getPackageName().replace('.', '/') + "/";

@@ -151,6 +151,17 @@ final class AsmEmissionContractScanner {
             final Map<String, ContractMemberDeclarations> contractDeclarations,
             final BytecodeContractTable.ReferenceResolver resolver)
             throws IOException {
+        return scan(classesRoot, infrastructureUnits, Map.of(), validContractIds, contractDeclarations, resolver);
+    }
+
+    static ScanReport scan(
+            final Path classesRoot,
+            final Set<String> infrastructureUnits,
+            final Map<String, Set<String>> companionUnitContracts,
+            final Set<String> validContractIds,
+            final Map<String, ContractMemberDeclarations> contractDeclarations,
+            final BytecodeContractTable.ReferenceResolver resolver)
+            throws IOException {
         final List<Path> classFiles;
         try (Stream<Path> walk = Files.walk(classesRoot)) {
             classFiles = walk.filter(Files::isRegularFile)
@@ -246,8 +257,12 @@ final class AsmEmissionContractScanner {
             }
             totalUnits++;
 
+            final Set<String> boundCompanionContracts = companionUnitContracts.getOrDefault(unitPath, Set.of());
+            final Set<String> effectiveContractIds = new TreeSet<>(acc.contractIds);
+            effectiveContractIds.addAll(boundCompanionContracts);
+
             final Set<String> missingIds = new TreeSet<>();
-            for (final String contractId : acc.contractIds) {
+            for (final String contractId : effectiveContractIds) {
                 if (!validContractIds.contains(contractId)) {
                     missingIds.add(contractId);
                 }
@@ -255,17 +270,17 @@ final class AsmEmissionContractScanner {
             if (!missingIds.isEmpty()) {
                 invalidRefs.put(unitPath, Collections.unmodifiableSet(missingIds));
                 uncovered.add(unitPath);
-            } else if (acc.callsContractLoad || acc.callsReviewedShape) {
+            } else if (acc.callsContractLoad || acc.callsReviewedShape || !boundCompanionContracts.isEmpty()) {
                 directlyCovered++;
             } else {
                 uncovered.add(unitPath);
             }
 
-            unitContracts.put(unitPath, Collections.unmodifiableSet(new TreeSet<>(acc.contractIds)));
+            unitContracts.put(unitPath, Collections.unmodifiableSet(effectiveContractIds));
 
             final Set<String> declaredCallees = new TreeSet<>();
             final Set<String> declaredFields = new TreeSet<>();
-            for (final String contractId : acc.contractIds) {
+            for (final String contractId : effectiveContractIds) {
                 final ContractMemberDeclarations decls =
                         contractDeclarations.getOrDefault(contractId, ContractMemberDeclarations.EMPTY);
                 declaredCallees.addAll(decls.callees());
@@ -286,7 +301,9 @@ final class AsmEmissionContractScanner {
                     }
                 }
             }
-            unresolvableMembers.addAll(acc.unresolvableSites);
+            for (final Map.Entry<String, Integer> site : acc.unresolvableSiteCounts.entrySet()) {
+                unresolvableMembers.add(site.getKey() + " x" + site.getValue());
+            }
         }
 
         return new ScanReport(
@@ -433,7 +450,6 @@ final class AsmEmissionContractScanner {
                                             return;
                                         }
 
-                                        acc.hasEmittedMemberInsn = true;
                                         final String targetOwner = callArgs[1] instanceof String s ? s : null;
                                         final String targetName = callArgs[2] instanceof String s ? s : null;
                                         final String targetDesc = callArgs[3] instanceof String s ? s : null;
@@ -447,11 +463,13 @@ final class AsmEmissionContractScanner {
                                         final String kind = isEmitMethod ? "METHOD" : "FIELD";
                                         if (targetOwner != null && targetName != null && targetDesc != null) {
                                             if (isHostOwner(targetOwner)) {
+                                                acc.hasEmittedMemberInsn = true;
                                                 acc.resolvedHostMembers.add(
                                                         new EmittedMember(kind, targetOwner, targetName, targetDesc));
                                             }
                                         } else {
-                                            acc.unresolvableSites.add(unitPath
+                                            acc.hasEmittedMemberInsn = true;
+                                            final String siteKey = unitPath
                                                     + "#"
                                                     + simpleClassName
                                                     + "."
@@ -464,7 +482,8 @@ final class AsmEmissionContractScanner {
                                                     + (targetName != null ? targetName : "?")
                                                     + " desc="
                                                     + (targetDesc != null ? targetDesc : "?")
-                                                    + "]");
+                                                    + "]";
+                                            acc.unresolvableSiteCounts.merge(siteKey, 1, Integer::sum);
                                         }
                                     }
                                 };
@@ -568,7 +587,7 @@ final class AsmEmissionContractScanner {
         boolean callsReviewedShape;
         final Set<String> contractIds = new TreeSet<>();
         final Set<EmittedMember> resolvedHostMembers = new LinkedHashSet<>();
-        final Set<String> unresolvableSites = new TreeSet<>();
+        final Map<String, Integer> unresolvableSiteCounts = new TreeMap<>();
     }
 
     /** Lightweight operand-stack and local-slot string constant propagator for ASM9 bytecode inspection. */

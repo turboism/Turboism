@@ -5,7 +5,6 @@ import dev.turboism.core.reflect.HostAccessorFactory;
 import dev.turboism.core.reflect.HostHandles;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
-import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
@@ -46,12 +45,6 @@ public final class SceneHandlerCacheBridge implements AutoCloseable {
 
     /** Property key exposing diagnostic counters. */
     public static final String STATS_PROPERTY = "turboism.scene-handler.stats";
-
-    private static final String CONTRACT_ID = "scene-handler-cache";
-
-    static {
-        BytecodeContractTable.load(CONTRACT_ID);
-    }
 
     private static final long INITIAL_EPOCH = 1L;
     private static final int MAX_DEFERRED_ENTITIES = 16;

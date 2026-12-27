@@ -16,12 +16,6 @@ import org.objectweb.asm.Opcodes;
  */
 final class PhysicsMethodEmitters {
 
-    private static final String CONTRACT_ID = "physics-acceleration";
-
-    static {
-        BytecodeContractTable.load(CONTRACT_ID);
-    }
-
     private static final String INTRINSICS_OWNER = "kotlin/jvm/internal/Intrinsics";
     private static final String CHECK_NOT_NULL_PARAM = "checkNotNullParameter";
     private static final String CHECK_NOT_NULL_DESC = "(Ljava/lang/Object;Ljava/lang/String;)V";
