@@ -1388,7 +1388,13 @@ public final class EditorDocumentTestFixtures {
         }
     }
 
-    public static final class ModelTrack extends TrackSource {
+    public interface MotionExportableTrack {
+        EyeBlinkEffect eyeBlink();
+
+        LipSyncEffect lipSync();
+    }
+
+    public static final class ModelTrack extends TrackSource implements MotionExportableTrack {
         final ModelSource model;
         ResourceFile resourceRef;
         final FormAnimationSet formAnimationSet = new FormAnimationSet();
@@ -2261,15 +2267,53 @@ public final class EditorDocumentTestFixtures {
         }
     }
 
-    public static final class Moc3Track extends TrackSource {
+    public static final class Moc3Track extends TrackSource implements MotionExportableTrack {
         ResourceLinkedMoc3 resource;
 
         public Moc3Track(final SceneSource scene, final String name) {
-            super(new TrackGuid().value(), name, new int[0], new EffectManager());
+            super(new TrackGuid().value(), name, new int[0], defaultMoc3Effects());
         }
 
         Moc3Track(final String guid, final String name) {
-            super(guid, name, new int[0], new EffectManager());
+            super(guid, name, new int[0], defaultMoc3Effects());
+        }
+
+        private static EffectManager defaultMoc3Effects() {
+            final EffectManager manager = new EffectManager();
+            manager.effects.add(new EyeBlinkEffect(
+                    "effect-moc3-eyeblink",
+                    "EyeBlink",
+                    java.util.List.of(new Id("live2dParam_ParamEyeLOpen")),
+                    false,
+                    false));
+            manager.effects.add(new LipSyncEffect(
+                    "effect-moc3-lipsync",
+                    "LipSync",
+                    java.util.List.of(new Id("live2dParam_ParamMouthOpenY")),
+                    null,
+                    false,
+                    true));
+            return manager;
+        }
+
+        @Override
+        public EyeBlinkEffect eyeBlink() {
+            for (Effect e : effectManager.effectList()) {
+                if (e instanceof EyeBlinkEffect eb) {
+                    return eb;
+                }
+            }
+            return null;
+        }
+
+        @Override
+        public LipSyncEffect lipSync() {
+            for (Effect e : effectManager.effectList()) {
+                if (e instanceof LipSyncEffect ls) {
+                    return ls;
+                }
+            }
+            return null;
         }
 
         public void setMoc3(final ResourceLinkedMoc3 resource) {

@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.project-work-time
-version: 0.68.4
+version: 0.68.5
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Shows Editor session time and the active project's cumulative work time in Cubis
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.4` |
+| Version | `0.68.5` |
 | Plugin ID | `dev.turboism.plugin.project-work-time` |
 | Category | `workflow` |
 | Tags | time, project, status-bar |
@@ -38,7 +38,7 @@ Shows Editor session time and the active project's cumulative work time in Cubis
 ## Requirements and compatibility
 
 - **SDK API range:** `[0.70.19,)`.
-- **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts `5.0.00` through `5.3.04`; the status bar requires a host surface that supports compact status metrics.
+- **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts listed in the compatibility block below; the status bar requires a host surface that supports compact status metrics.
 - **Interface mode:** `swing`.
 - **Plugin dependencies:** None declared.
 
@@ -108,6 +108,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | Totals look lower than expected | The first sample establishes the baseline; the first foreground second is not retroactively counted. |
 
 ## Changelog
+
+### 0.68.5
+
+- Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
 
 ### 0.68.4
 

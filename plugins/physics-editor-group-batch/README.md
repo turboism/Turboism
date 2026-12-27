@@ -108,6 +108,7 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 
 ### 0.1.2
 
+- Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
 - Restore model-session group enable retention across closing and reopening Physics Settings. Cubism marks `CPhysicsSettingsSource.enable` as `@DontSerialize` and resets every group back to `true` when Physics Settings closes, so the runtime coordinator now captures confirmed flags on simulator close and restores them before Physics Settings initializes on reopen.
 - Fix live header checkbox reflection on native row clicks, drags, and table-model reloads (`CSimpleTableModel.setValueAt` does not emit `TableModelEvent`), use stable `Guid.getUuidString()` identities across undo/copy operations, and sync the header checkbox to actual row states if a bulk transaction rolls back.
 
