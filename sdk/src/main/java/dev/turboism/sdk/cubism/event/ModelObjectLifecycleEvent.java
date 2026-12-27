@@ -14,12 +14,12 @@ import java.util.Optional;
  *
  * <p>The family mixes one synchronous veto scope with three observation states.
  * {@link BeforeVeto} is delivered synchronously on the calling thread inside a callback scope
- * before {@code ModelObjectService} performs a create, delete, rename, reparent, or
- * delete-and-reflect-to-children mutation, so a subscriber holding
- * {@code turboism.cubism.model-object.intercept} may call {@link BeforeVeto#cancel(String)} to
- * refuse the operation before the model tree is mutated. {@link Before} is published synchronously
- * once the operation is admitted, while {@link On} and {@link After} are asynchronous observations.
- * Only {@code BeforeVeto} can veto.</p>
+ * before {@code ModelObjectService} or direct {@code CubismModel} structural write boundaries
+ * perform a create, delete, rename, reparent, or delete-and-reflect-to-children mutation, so a
+ * subscriber holding {@code turboism.cubism.model-object.intercept} may call
+ * {@link BeforeVeto#cancel(String)} to refuse the operation before the model tree is mutated.
+ * {@link Before} is published synchronously once the operation is admitted, while {@link On} and
+ * {@link After} are asynchronous observations. Only {@code BeforeVeto} can veto.</p>
  */
 @CubismEditor(from = "5.0.00", to = "5.3.99")
 public sealed interface ModelObjectLifecycleEvent extends TurboismEvent

@@ -369,12 +369,45 @@ public final class EditorBackedCubismModelAccess
     }
 
     /**
+     * Returns the canonical active model identity minted by {@link EditorModelGeneration},
+     * matching {@code ModelTextures#sessionIdentity()} for cross-operation subscriber correlation.
+     *
+     * @return the canonical active model identity
+     */
+    public String currentModelIdentity() {
+        return modelGeneration.mint().identity();
+    }
+
+    /**
      * Binds the session lifecycle event publisher for PSD texture replacement operations.
      *
      * @param events the lifecycle event publisher owned by the host session
      */
     public void bindPsdTextureReplaceLifecycleEvents(final PsdTextureReplaceLifecycleEvents events) {
         this.textureAccess.bindPsdTextureReplaceLifecycleEvents(events);
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for direct model-object structural writes.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindModelObjectLifecycleEvents(
+            final dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents events) {
+        final dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents checked =
+                Objects.requireNonNull(events, "events");
+        this.objectReadAccess.bindModelObjectLifecycleEvents(checked);
+        this.partOpacityAccess.bindModelObjectLifecycleEvents(checked);
+        this.aliasAccess.bindModelObjectLifecycleEvents(checked);
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for direct drawable mesh-edit operations.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindMeshEditLifecycleEvents(final dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents events) {
+        this.objectReadAccess.bindMeshEditLifecycleEvents(Objects.requireNonNull(events, "events"));
     }
 
     /**

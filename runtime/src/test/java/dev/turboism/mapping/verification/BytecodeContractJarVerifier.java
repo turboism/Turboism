@@ -137,6 +137,26 @@ final class BytecodeContractJarVerifier {
         }
     }
 
+    /** Bidirectional ratchet result for {@code bytecode-contract-expected-shape-baseline.json}. */
+    record ExpectedShapeBaselineCheckResult(
+            Set<String> unexpectedMissingExpectedShape, Set<String> staleBaselineEntries) {
+
+        boolean isSuccess() {
+            return unexpectedMissingExpectedShape.isEmpty() && staleBaselineEntries.isEmpty();
+        }
+
+        String formatFailureSummary() {
+            final StringBuilder sb = new StringBuilder("Bytecode contract expectedShape coverage ratchet failed:");
+            BaselineCheckResult.appendDiff(
+                    sb,
+                    "Unexpected new concrete methods omitting expectedShape (not in baseline)",
+                    unexpectedMissingExpectedShape);
+            BaselineCheckResult.appendDiff(
+                    sb, "Stale missingExpectedShapeEntries (remove fixed entries from baseline)", staleBaselineEntries);
+            return sb.toString();
+        }
+    }
+
     /**
      * Verifies all concrete {@code com/live2d/*} and {@code jp/noids/*} method contracts in
      * {@code contractPaths} against {@code inventoriesByVersion}.
@@ -321,6 +341,24 @@ final class BytecodeContractJarVerifier {
                 Collections.unmodifiableSet(wildcardDescriptorEntries),
                 Collections.unmodifiableSet(missingExpectedShapeEntries),
                 List.copyOf(missingEntries));
+    }
+
+    /**
+     * Checks observed concrete methods omitting {@code expectedShape} strictly against
+     * {@code bytecode-contract-expected-shape-baseline.json}. Fails both on newly introduced
+     * methods missing {@code expectedShape} and on stale baseline entries that have been fixed.
+     */
+    static ExpectedShapeBaselineCheckResult verifyExpectedShapeBaseline(
+            final VerificationResult result, final Path baselinePath) throws IOException {
+        final JsonNode root = MAPPER.readTree(baselinePath.toFile());
+        return verifyExpectedShapeBaseline(result, readStringSet(root, "missingExpectedShapeEntries"));
+    }
+
+    static ExpectedShapeBaselineCheckResult verifyExpectedShapeBaseline(
+            final VerificationResult result, final Set<String> expectedMissingEntries) {
+        return new ExpectedShapeBaselineCheckResult(
+                difference(result.missingExpectedShapeEntries(), expectedMissingEntries),
+                difference(expectedMissingEntries, result.missingExpectedShapeEntries()));
     }
 
     /**

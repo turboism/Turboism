@@ -2176,12 +2176,37 @@ final class AsmEmissionContractScanner {
                 } else if (callArgs[0] instanceof ClassTypeValue ctv) {
                     returnValue = ctv.ownerValue();
                 }
+            } else if (opcode == Opcodes.INVOKESTATIC
+                    && "org/objectweb/asm/Type".equals(owner)
+                    && "getDescriptor".equals(name)
+                    && "(Ljava/lang/Class;)Ljava/lang/String;".equals(descriptor)
+                    && callArgs.length == 1
+                    && callArgs[0] instanceof Type type) {
+                returnValue = type.getDescriptor();
             } else if (opcode == Opcodes.INVOKEVIRTUAL
                     && "java/lang/String".equals(owner)
                     && "concat".equals(name)
                     && "(Ljava/lang/String;)Ljava/lang/String;".equals(descriptor)
                     && callArgs.length == 1) {
                 returnValue = evaluateConcatRecipe("\u0001\u0001", new Object[] {receiver, callArgs[0]});
+            } else if (opcode == Opcodes.INVOKEVIRTUAL
+                    && "java/lang/String".equals(owner)
+                    && "replace".equals(name)
+                    && "(CC)Ljava/lang/String;".equals(descriptor)
+                    && receiver instanceof String s
+                    && callArgs.length == 2
+                    && callArgs[0] instanceof Integer oldChar
+                    && callArgs[1] instanceof Integer newChar) {
+                returnValue = s.replace((char) oldChar.intValue(), (char) newChar.intValue());
+            } else if (opcode == Opcodes.INVOKEVIRTUAL
+                    && "java/lang/String".equals(owner)
+                    && "replace".equals(name)
+                    && "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Ljava/lang/String;".equals(descriptor)
+                    && receiver instanceof String s
+                    && callArgs.length == 2
+                    && callArgs[0] instanceof String target
+                    && callArgs[1] instanceof String replacement) {
+                returnValue = s.replace(target, replacement);
             } else if (opcode == Opcodes.INVOKEVIRTUAL
                     && "java/lang/String".equals(owner)
                     && "substring".equals(name)

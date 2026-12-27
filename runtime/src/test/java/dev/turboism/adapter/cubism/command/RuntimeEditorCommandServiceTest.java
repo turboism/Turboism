@@ -25,6 +25,7 @@ import dev.turboism.sdk.cubism.command.EditorFileCommandRequest;
 import dev.turboism.sdk.cubism.command.EditorGridSettingsRequest;
 import dev.turboism.sdk.cubism.command.EditorModelingStatisticsRequest;
 import dev.turboism.sdk.cubism.command.EditorOverwritePolicy;
+import dev.turboism.sdk.cubism.command.EditorParameterizedCommand;
 import dev.turboism.sdk.cubism.command.EditorParameterizedRequest;
 import dev.turboism.sdk.cubism.command.EditorResizeModelRequest;
 import dev.turboism.sdk.cubism.event.CubismOperation;
@@ -172,7 +173,8 @@ class RuntimeEditorCommandServiceTest {
                 EditorFileCommand.EXPORT_VIDEO,
                 EditorFileCommand.EXPORT_ANIMATED_GIF,
                 EditorFileCommand.EXPORT_PNG_SEQUENCE,
-                EditorFileCommand.EXPORT_COLLECTED_ANIMATION);
+                EditorFileCommand.EXPORT_COLLECTED_ANIMATION,
+                EditorFileCommand.EXPORT_MODEL_PART_PACKAGE);
 
         for (final EditorFileCommand command : exportCommands) {
             final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
@@ -253,6 +255,39 @@ class RuntimeEditorCommandServiceTest {
                 assertEquals("After:true", exportPhases.get(3));
             } finally {
                 scheduler.shutdown();
+            }
+        }
+    }
+
+    @Test
+    void everyExportFileAndParameterizedCommandMapsToAnExportLifecycleKind() {
+        for (final EditorFileCommand command : EditorFileCommand.values()) {
+            final ExportLifecycleEvent.Kind mapped = RuntimeEditorCommandService.exportKindOf(command);
+            if (command.name().contains("EXPORT")) {
+                assertTrue(
+                        mapped != null,
+                        () -> "Export file command must map to an ExportLifecycleEvent.Kind: " + command);
+            } else {
+                assertTrue(
+                        mapped == null,
+                        () -> "Non-export file command must not map to an ExportLifecycleEvent.Kind: " + command);
+            }
+        }
+        assertEquals(
+                ExportLifecycleEvent.Kind.MODEL_PART_PACKAGE,
+                RuntimeEditorCommandService.exportKindOf(EditorFileCommand.EXPORT_MODEL_PART_PACKAGE));
+
+        for (final EditorParameterizedCommand command : EditorParameterizedCommand.values()) {
+            final ExportLifecycleEvent.Kind mapped = RuntimeEditorCommandService.exportKindOf(command);
+            if (command.name().startsWith("EXPORT_")) {
+                assertTrue(
+                        mapped != null,
+                        () -> "Export parameterized command must map to an ExportLifecycleEvent.Kind: " + command);
+            } else {
+                assertTrue(
+                        mapped == null,
+                        () -> "Non-export parameterized command must not map to an ExportLifecycleEvent.Kind: "
+                                + command);
             }
         }
     }

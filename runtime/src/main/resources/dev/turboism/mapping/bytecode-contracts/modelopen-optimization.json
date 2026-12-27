@@ -152,7 +152,16 @@
         "budget": 0,
         "safetyMargin": 0
       },
-      "expectedShape": [ "access:18", "field:178:Y29tL2xpdmUyZC9ncmFwaGljcy9DSW1hZ2VSZXNvdXJjZQ==:Y2FjaGVMaXN0:TGNvbS9saXZlMmQvdHlwZS9DQXJyYXlMaXN0Ow==", "call:182:Y29tL2xpdmUyZC90eXBlL0NBcnJheUxpc3Q=:aXRlcmF0b3I=:KClMamF2YS91dGlsL0l0ZXJhdG9yOw==:false", "var:58:1", "var:25:1", "call:185:amF2YS91dGlsL0l0ZXJhdG9y:aGFzTmV4dA==:KCla:true", "jump:153:23", "var:25:1", "call:185:amF2YS91dGlsL0l0ZXJhdG9y:bmV4dA==:KClMamF2YS9sYW5nL09iamVjdDs=:true", "type:192:Y29tL2xpdmUyZC9ncmFwaGljcy9DSW1hZ2VSZXNvdXJjZSRi", "var:58:2", "var:25:2", "call:182:Y29tL2xpdmUyZC9ncmFwaGljcy9DSW1hZ2VSZXNvdXJjZSRi:YQ==:KClMamF2YS9sYW5nL3JlZi9Tb2Z0UmVmZXJlbmNlOw==:false", "jump:198:20", "var:25:2", "call:182:Y29tL2xpdmUyZC9ncmFwaGljcy9DSW1hZ2VSZXNvdXJjZSRi:YQ==:KClMamF2YS9sYW5nL3JlZi9Tb2Z0UmVmZXJlbmNlOw==:false", "op:89", "call:184:a290bGluL2p2bS9pbnRlcm5hbC9JbnRyaW5zaWNz:Y2hlY2tOb3ROdWxs:KExqYXZhL2xhbmcvT2JqZWN0OylW:false", "call:182:amF2YS9sYW5nL3JlZi9Tb2Z0UmVmZXJlbmNl:Z2V0:KClMamF2YS9sYW5nL09iamVjdDs=:false", "var:25:0", "jump:166:3", "var:25:1", "call:185:amF2YS91dGlsL0l0ZXJhdG9y:cmVtb3Zl:KClW:true", "jump:167:3", "op:177" ]
+      "expectedShape": [ "access:18", "field:178:Y29tL2xpdmUyZC9ncmFwaGljcy9DSW1hZ2VSZXNvdXJjZQ==:Y2FjaGVMaXN0:TGNvbS9saXZlMmQvdHlwZS9DQXJyYXlMaXN0Ow==", "call:182:Y29tL2xpdmUyZC90eXBlL0NBcnJheUxpc3Q=:aXRlcmF0b3I=:KClMamF2YS91dGlsL0l0ZXJhdG9yOw==:false", "var:58:1", "var:25:1", "call:185:amF2YS91dGlsL0l0ZXJhdG9y:aGFzTmV4dA==:KCla:true", "jump:153:23", "var:25:1", "call:185:amF2YS91dGlsL0l0ZXJhdG9y:bmV4dA==:KClMamF2YS9sYW5nL09iamVjdDs=:true", "type:192:Y29tL2xpdmUyZC9ncmFwaGljcy9DSW1hZ2VSZXNvdXJjZSRi", "var:58:2", "var:25:2", "call:182:Y29tL2xpdmUyZC9ncmFwaGljcy9DSW1hZ2VSZXNvdXJjZSRi:YQ==:KClMamF2YS9sYW5nL3JlZi9Tb2Z0UmVmZXJlbmNlOw==:false", "jump:198:20", "var:25:2", "call:182:Y29tL2xpdmUyZC9ncmFwaGljcy9DSW1hZ2VSZXNvdXJjZSRi:YQ==:KClMamF2YS9sYW5nL3JlZi9Tb2Z0UmVmZXJlbmNlOw==:false", "op:89", "call:184:a290bGluL2p2bS9pbnRlcm5hbC9JbnRyaW5zaWNz:Y2hlY2tOb3ROdWxs:KExqYXZhL2xhbmcvT2JqZWN0OylW:false", "call:182:amF2YS9sYW5nL3JlZi9Tb2Z0UmVmZXJlbmNl:Z2V0:KClMamF2YS9sYW5nL09iamVjdDs=:false", "var:25:0", "jump:166:3", "var:25:1", "call:185:amF2YS91dGlsL0l0ZXJhdG9y:cmVtb3Zl:KClW:true", "jump:167:3", "op:177" ],
+      "referencedFields": [ {
+        "owner": "com/live2d/graphics/CImageResource",
+        "name": "loadedBytes",
+        "descriptor": "I"
+      }, {
+        "owner": "com/live2d/graphics/CImageResource",
+        "name": "loadedCount",
+        "descriptor": "I"
+      } ]
     },
     "modelSourceSetup": {
       "owner": "com/live2d/cubism/doc/model/CModelSource",

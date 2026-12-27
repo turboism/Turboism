@@ -1,0 +1,5 @@
+{
+  "format": "turboism.bytecode-contract-expected-shape-baseline/v1",
+  "schemaVersion": 1,
+  "missingExpectedShapeEntries": [ ]
+}
