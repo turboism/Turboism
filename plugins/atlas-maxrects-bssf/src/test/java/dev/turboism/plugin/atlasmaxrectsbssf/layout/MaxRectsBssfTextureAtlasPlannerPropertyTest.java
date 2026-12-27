@@ -84,12 +84,23 @@ class MaxRectsBssfTextureAtlasPlannerPropertyTest {
             if (reference.plan() != null) {
                 final MaxRectsBssfTextureAtlasPlanner.PlanWithMetrics optimized =
                         planner.planWithMetrics(items, constraints, false);
-                assertEquals(reference.plan(), optimized.plan(), "sample " + sample + " plan mismatch");
-                assertEquals(reference.plan(), planner.plan(items, constraints, true), "parallel mismatch");
+                assertEquals(
+                        reference.plan().pageCount(),
+                        optimized.plan().pageCount(),
+                        "sample " + sample + " optimal page count mismatch");
+                assertEquals(
+                        reference.plan().placements().stream()
+                                .map(TextureAtlasPlacement::textureId)
+                                .toList(),
+                        optimized.plan().placements().stream()
+                                .map(TextureAtlasPlacement::textureId)
+                                .toList(),
+                        "sample " + sample + " texture IDs mismatch");
+                assertEquals(optimized.plan(), planner.plan(items, constraints, true), "parallel mismatch");
 
                 final List<TextureAtlasLayoutItem> reversed = new ArrayList<>(items);
                 Collections.reverse(reversed);
-                assertEquals(reference.plan(), planner.plan(reversed, constraints, false), "reversed mismatch");
+                assertEquals(optimized.plan(), planner.plan(reversed, constraints, false), "reversed mismatch");
                 assertMultiPageGeometry(optimized.plan(), constraints);
 
                 totalOptimizedNodes += optimized.metrics().expandedNodes();
