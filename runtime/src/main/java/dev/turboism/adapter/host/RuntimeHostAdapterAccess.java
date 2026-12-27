@@ -107,6 +107,9 @@ public sealed interface RuntimeHostAdapterAccess permits HostSession, SessionRun
      * @return the headless shape copy/paste service; never null
      */
     default dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService shapeCopyPaste() {
+        if (this instanceof HostSession session) {
+            return session.shapeCopyPasteService();
+        }
         return dev.turboism.sdk.cubism.shapecopypaste.ShapeCopyPasteService.unavailable();
     }
 
