@@ -1375,6 +1375,12 @@
         "template": 1
       }
     ],
+    "cubism.editor-history.manager.set-position": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 4
+      }
+    ],
     "cubism.editor-history.manager.revert": [
       {
         "versions": "5.0.00-5.3.05",
@@ -15359,6 +15365,114 @@
       {
         "versions": "5.0.00-5.3.05",
         "template": 6
+      }
+    ],
+    "cubism.texture-atlas.page-edit.command.add-listener": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 90
+      }
+    ],
+    "cubism.texture-atlas.page-edit.command.add.create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 90
+      }
+    ],
+    "cubism.texture-atlas.page-edit.command.add.redo": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 90
+      }
+    ],
+    "cubism.texture-atlas.page-edit.command.delete.create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 90
+      }
+    ],
+    "cubism.texture-atlas.page-edit.command.delete.redo": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 90
+      }
+    ],
+    "cubism.texture-atlas.page-edit.command.resize.create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 90
+      }
+    ],
+    "cubism.texture-atlas.page-edit.command.resize.redo": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 90
+      }
+    ],
+    "cubism.texture-atlas.page-edit.command.set-can-redo": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 90
+      }
+    ],
+    "cubism.texture-atlas.page-edit.container.child-count": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 90
+      }
+    ],
+    "cubism.texture-atlas.page-edit.container.set-dirty": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 90
+      }
+    ],
+    "cubism.texture-atlas.page-edit.data-model.pages": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 90
+      }
+    ],
+    "cubism.texture-atlas.page-edit.data-model.undo-manager": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 90
+      }
+    ],
+    "cubism.texture-atlas.page-edit.page-state.create": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 90
+      }
+    ],
+    "cubism.texture-atlas.page-edit.page-state.height": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 90
+      }
+    ],
+    "cubism.texture-atlas.page-edit.page-state.resize": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 90
+      }
+    ],
+    "cubism.texture-atlas.page-edit.page-state.width": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 90
+      }
+    ],
+    "cubism.texture-atlas.page-edit.undo-manager.add-edit": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 90
+      }
+    ],
+    "cubism.texture-atlas.page-edit.view.rebuild-tabs": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 90
       }
     ]
   },

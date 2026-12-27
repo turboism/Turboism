@@ -296,9 +296,12 @@ PR_FAST_GATE = "devCheck"
 BUILDSRC_TEST_TASK = ":buildSrc:test"
 BUILDSRC_SPOTLESS_TASK = ":buildSrc:spotlessCheck"
 PR_EVENT_CONDITION = "github.event_name == 'pull_request'"
-MAIN_PUSH_EVENT_CONDITION = "github.event_name == 'push'"
+COMPLETED_COMMIT_EVENT_CONDITION = (
+    "github.event_name == 'push' || github.event_name == 'merge_group'"
+)
 NON_PR_EVENT_CONDITION = "github.event_name != 'pull_request'"
 PR_CONCURRENCY_CANCEL = "${{ github.event_name == 'pull_request' }}"
+PUSH_SHA_CONCURRENCY_TOKEN = "github.event_name == 'push' && github.sha || github.ref"
 AFFECTED_TEST_SELECTOR = "scripts/select_affected_tests.py"
 MAIN_SAFE_CONCURRENCY_WORKFLOWS = (
     "ci.yml",
@@ -306,13 +309,17 @@ MAIN_SAFE_CONCURRENCY_WORKFLOWS = (
     "remote-hygiene.yml",
     "unified-channel-checks.yml",
 )
+SHA_ISOLATED_PUSH_CONCURRENCY_WORKFLOWS = (
+    "ci.yml",
+    "remote-hygiene.yml",
+)
 HISTORY_BOUNDARY_WORKFLOWS = (
     ("remote-hygiene.yml", "hashFiles('scripts/check_remote_hygiene.py')"),
     ("release.yml", "hashFiles('scripts/check_remote_hygiene.py')"),
     ("publish-selected-plugins.yml", "hashFiles('scripts/check_remote_hygiene.py')"),
     ("release-github-only.yml", "hashFiles('release-tools/scripts/check_remote_hygiene.py')"),
 )
-CI_EVENT_PARTITIONS = frozenset({PR_EVENT_CONDITION, MAIN_PUSH_EVENT_CONDITION})
+CI_EVENT_PARTITIONS = frozenset({PR_EVENT_CONDITION, COMPLETED_COMMIT_EVENT_CONDITION})
 FORBIDDEN_BROAD_CHANNEL_PATHS = frozenset({"release-notes/**", "runtime/**", "scripts/test/**"})
 PACKAGING_GATE = "checkReleasePackaging"
 FORMAL_RELEASE_GATE = "checkRelease"
@@ -510,8 +517,11 @@ CHANNEL_SWITCH_CHAIN = ["beta", "nightly", "stable"]
 def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
     workflow = workflow_document(root, "ci.yml")
     triggers = workflow.get("on", workflow.get(True, {}))
-    assert "pull_request" in triggers and "push" in triggers, "missing ordinary CI event"
+    assert "pull_request" in triggers and "merge_group" in triggers and "push" in triggers, (
+        "missing ordinary CI event (expected pull_request, merge_group, and push)"
+    )
     assert not triggers["pull_request"], "pull requests must not be path/branch filtered"
+    assert not triggers["merge_group"], "merge queue groups must not be filtered"
     assert triggers["push"] == {"branches": ["main"]}, "main pushes must run CI"
     assert workflow.get("permissions") == {"contents": "read"}, "CI must be read-only"
     assert "secrets." not in str(workflow["jobs"]["dev-check"]), (
@@ -533,11 +543,11 @@ def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
         for step in job.get("steps", [])
         if step.get("if") == PR_EVENT_CONDITION and "./gradlew" in step.get("run", "")
     ]
-    main_steps = [
+    completed_steps = [
         step
         for job in workflow["jobs"].values()
         for step in job.get("steps", [])
-        if step.get("if") == MAIN_PUSH_EVENT_CONDITION and "./gradlew" in step.get("run", "")
+        if step.get("if") == COMPLETED_COMMIT_EVENT_CONDITION and "./gradlew" in step.get("run", "")
     ]
     pr_fast_steps = [
         step
@@ -569,11 +579,25 @@ def check_workflow(root: Path, gates: dict[str, set[str]]) -> None:
     ), (
         "CI checkout must set fetch-depth: 0 so PR base commits are reachable for affected-module diffing"
     )
-    assert len(main_steps) == 1 and all(
-        t in main_steps[0]["run"]
+    assert len(completed_steps) == 1 and all(
+        t in completed_steps[0]["run"]
         for t in (*ORDINARY_GATES, BUILDSRC_TEST_TASK, BUILDSRC_SPOTLESS_TASK)
     ), (
-        "main push CI must run :buildSrc:test, :buildSrc:spotlessCheck, devCheck and checkCompletedCommit in one invocation"
+        "merge_group and main push CI must run :buildSrc:test, :buildSrc:spotlessCheck, devCheck and checkCompletedCommit in one invocation"
+    )
+    completed_env = completed_steps[0].get("env") or {}
+    sdk_base_ref = str(completed_env.get("TURBOISM_SDK_API_BASE_REF", ""))
+    assert "github.event.merge_group.base_sha" in sdk_base_ref, (
+        "completed-commit CI step must bind TURBOISM_SDK_API_BASE_REF to github.event.merge_group.base_sha on merge_group"
+    )
+    gifsicle_steps = [
+        step
+        for job in workflow["jobs"].values()
+        for step in job.get("steps", [])
+        if step.get("if") == COMPLETED_COMMIT_EVENT_CONDITION and "gifsicle" in step.get("run", "")
+    ]
+    assert len(gifsicle_steps) == 1, (
+        "merge_group and main push CI must install gifsicle before running checkCompletedCommit"
     )
     guard_runs = [
         step
@@ -967,6 +991,12 @@ def check_host_table_jar_verification_gate(
     assert "github.repository == 'turboism/Turboism'" in ci_if, (
         "ci.yml host-table-jar-verification must be restricted to turboism/Turboism"
     )
+    assert "github.event_name == 'push'" in ci_if, (
+        "ci.yml host-table-jar-verification must run on main pushes"
+    )
+    assert "github.event_name == 'merge_group'" in ci_if, (
+        "ci.yml host-table-jar-verification must run on merge_group events"
+    )
     assert "github.event.pull_request.head.repo.full_name == github.repository" in ci_if, (
         "ci.yml host-table-jar-verification must skip fork pull requests"
     )
@@ -1059,7 +1089,7 @@ def check_channel_topology(document: dict) -> None:
 
 
 def check_main_concurrency(root: Path) -> None:
-    """PR-and-main workflows must cancel superseded PR runs only, never main pushes."""
+    """PR-and-main workflows must cancel superseded PR runs only, and isolate main pushes per commit."""
     for name in MAIN_SAFE_CONCURRENCY_WORKFLOWS:
         document = workflow_document(root, name)
         concurrency = document.get("concurrency") or {}
@@ -1067,6 +1097,13 @@ def check_main_concurrency(root: Path) -> None:
             f"{name} must set concurrency.cancel-in-progress to {PR_CONCURRENCY_CANCEL!r} "
             f"so main push builds queue instead of cancelling; got {concurrency.get('cancel-in-progress')!r}"
         )
+        if name in SHA_ISOLATED_PUSH_CONCURRENCY_WORKFLOWS:
+            group = str(concurrency.get("group", ""))
+            assert PUSH_SHA_CONCURRENCY_TOKEN in group, (
+                f"{name} must isolate main push concurrency per github.sha "
+                f"({PUSH_SHA_CONCURRENCY_TOKEN!r}) so rapid merges cannot evict queued runs; "
+                f"got {group!r}"
+            )
 
 
 def check_job_timeouts(root: Path) -> None:
@@ -1090,6 +1127,9 @@ def check_history_gate(root: Path) -> None:
     document = workflow_document(root, "remote-hygiene.yml")
     triggers = document.get("on", document.get(True)) or {}
     assert "pull_request" in triggers, "history hygiene must gate every pull request"
+    assert "merge_group" in triggers and not triggers["merge_group"], (
+        "history hygiene must gate every merge_group without filters"
+    )
     assert triggers.get("push") == {"branches": ["main"]}, (
         "history hygiene push trigger must target main only to avoid duplicate PR branch runs"
     )
@@ -1751,6 +1791,22 @@ def self_test() -> None:
         PR_FAST_GATE,
         allow_event_partition=True,
     ) == [["--no-daemon", PR_FAST_GATE]]
+    assert gate_commands(
+        {
+            "jobs": {
+                "ci": {
+                    "steps": [
+                        {
+                            "if": COMPLETED_COMMIT_EVENT_CONDITION,
+                            "run": "./gradlew --no-daemon devCheck checkCompletedCommit",
+                        }
+                    ]
+                }
+            }
+        },
+        "checkCompletedCommit",
+        allow_event_partition=True,
+    ) == [["--no-daemon", "devCheck", "checkCompletedCommit"]]
     packaging = {
         "run": "./gradlew --no-daemon checkReleasePackaging " + identity + " --console=plain"
     }

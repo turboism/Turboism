@@ -86,7 +86,6 @@ final class NativeTemporaryDeformHandlerAdapter {
     private static final int REFRESH_ACTION_DEFAULT_MASK = 3;
     private static final int ADD_ENTITY_DEFAULT_MASK = 2;
     private static final int PREMULTIPLY_DEFAULT_MASK = 15;
-    private static final int MATERIAL_SET_DEFAULT_MASK = 4;
     private static final float POINT_STEP_0 = 0.5F;
     private static final float POINT_STEP_1 = 0.45F;
     private static final float POINT_STEP_2 = 0.25F;
@@ -272,8 +271,8 @@ final class NativeTemporaryDeformHandlerAdapter {
                 final Class<?> rotationClass = tryLoadHostClass(ROTATION_DEFORMER_CLASS);
                 for (final Object obj : iterable) {
                     if (warpClass != null && warpClass.isInstance(obj)) {
-                        final NativeWarpDeformerTargetAdapter adapter =
-                                new NativeWarpDeformerTargetAdapter(obj, model, editLevel, hostLoader, classes);
+                        final NativeWarpDeformerTargetAdapter adapter = new NativeWarpDeformerTargetAdapter(
+                                obj, model, editLevel, hostLoader, classes, profile.bezierCacheKeyClassName());
                         adapter.setActionContext(actionContext);
                         capturedAll.add(adapter);
                         capturedWarps.add(adapter);
@@ -803,7 +802,7 @@ final class NativeTemporaryDeformHandlerAdapter {
         }
     }
 
-    private void applyPointMaterial(final Object renderer, final UiColor fillColor, final UiColor borderColor)
+    void applyPointMaterial(final Object renderer, final UiColor fillColor, final UiColor borderColor)
             throws ReflectiveOperationException {
         final Object material =
                 ReflectHandles.invoke1(ReflectHandles.method(renderer.getClass(), "getMaterial"), renderer);
@@ -827,17 +826,8 @@ final class NativeTemporaryDeformHandlerAdapter {
                 premultiply, toNativeColor(fillColor), 0.0F, 0.0F, 0.0F, 0.0F, PREMULTIPLY_DEFAULT_MASK, null);
         final Object outer = ReflectHandles.invoke(
                 premultiply, toNativeColor(borderColor), 0.0F, 0.0F, 0.0F, 0.0F, PREMULTIPLY_DEFAULT_MASK, null);
-        final MethodHandle setColor = ReflectHandles.method(
-                materialClass,
-                "setColor$default",
-                materialClass,
-                String.class,
-                colorClass,
-                Integer.class,
-                int.class,
-                Object.class);
-        ReflectHandles.invoke(setColor, material, UNIFORM_INNER_COLOR, inner, null, MATERIAL_SET_DEFAULT_MASK, null);
-        ReflectHandles.invoke(setColor, material, UNIFORM_OUTER_COLOR, outer, null, MATERIAL_SET_DEFAULT_MASK, null);
+        writeMaterialColor(materialClass, material, colorClass, UNIFORM_INNER_COLOR, inner);
+        writeMaterialColor(materialClass, material, colorClass, UNIFORM_OUTER_COLOR, outer);
 
         // Cubism point shaders read 4 normalized step thresholds for inner/outer ring blending.
         final Object steps = ReflectHandles.invoke0(ReflectHandles.constructor(vec4Class));
@@ -846,16 +836,41 @@ final class NativeTemporaryDeformHandlerAdapter {
         ReflectHandles.invoke(setCoord, steps, 1, POINT_STEP_1);
         ReflectHandles.invoke(setCoord, steps, 2, POINT_STEP_2);
         ReflectHandles.invoke(setCoord, steps, 3, POINT_STEP_3);
-        final MethodHandle setVector4 = ReflectHandles.method(
-                materialClass,
-                "setVector4$default",
-                materialClass,
-                String.class,
-                vec4Class,
-                Integer.class,
-                int.class,
-                Object.class);
-        ReflectHandles.invoke(setVector4, material, UNIFORM_POINT_STEPS, steps, null, MATERIAL_SET_DEFAULT_MASK, null);
+        writeMaterialVector4(materialClass, material, vec4Class, UNIFORM_POINT_STEPS, steps);
+    }
+
+    private static void writeMaterialColor(
+            final Class<?> materialClass,
+            final Object material,
+            final Class<?> colorClass,
+            final String uniformName,
+            final Object color)
+            throws ReflectiveOperationException {
+        final Optional<MethodHandle> threeArg =
+                ReflectHandles.optionalMethod(materialClass, "setColor", String.class, colorClass, Integer.class);
+        if (threeArg.isPresent()) {
+            ReflectHandles.invoke(threeArg.get(), material, uniformName, color, null);
+            return;
+        }
+        final MethodHandle twoArg = ReflectHandles.method(materialClass, "setColor", String.class, colorClass);
+        ReflectHandles.invoke(twoArg, material, uniformName, color);
+    }
+
+    private static void writeMaterialVector4(
+            final Class<?> materialClass,
+            final Object material,
+            final Class<?> vec4Class,
+            final String uniformName,
+            final Object vector4)
+            throws ReflectiveOperationException {
+        final Optional<MethodHandle> threeArg =
+                ReflectHandles.optionalMethod(materialClass, "setVector4", String.class, vec4Class, Integer.class);
+        if (threeArg.isPresent()) {
+            ReflectHandles.invoke(threeArg.get(), material, uniformName, vector4, null);
+            return;
+        }
+        final MethodHandle twoArg = ReflectHandles.method(materialClass, "setVector4", String.class, vec4Class);
+        ReflectHandles.invoke(twoArg, material, uniformName, vector4);
     }
 
     private Object resolveLineShader() throws ReflectiveOperationException {

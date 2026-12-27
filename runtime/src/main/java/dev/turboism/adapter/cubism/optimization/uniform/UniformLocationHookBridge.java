@@ -374,7 +374,7 @@ public final class UniformLocationHookBridge implements AutoCloseable {
                         throw new IllegalStateException("uniform callback slot occupied: " + key);
                     }
                 frameState.clearActive();
-                properties.putAll(callbacks);
+                HostSlotRegistry.putAll(properties, callbacks);
                 installed = true;
             }
         }
@@ -762,7 +762,7 @@ public final class UniformLocationHookBridge implements AutoCloseable {
             Properties properties = HostSlotRegistry.backingProperties();
             synchronized (properties) {
                 callbacks.forEach((key, value) -> {
-                    if (properties.get(key) == value) properties.remove(key);
+                    if (properties.get(key) == value) HostSlotRegistry.remove(properties, key);
                 });
             }
         }

@@ -7,6 +7,7 @@
       "exports": [
         "DeferredAuthoringTransaction",
         "SdkEnum",
+        "SdkEnumValue",
         "SdkException",
         "SdkFuture",
         "SdkInputStream",
@@ -26664,6 +26665,27 @@
                 "return_annotation": "bool"
               }
             ],
+            "merge_entries_since": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "HistorySnapshot",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "since"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "label"
+                  }
+                ],
+                "return_annotation": "bool"
+              }
+            ],
             "move_to": [
               {
                 "is_async": false,
@@ -44787,7 +44809,144 @@
             }
           },
           "is_dataclass": true,
-          "methods": {}
+          "methods": {
+            "encode_png": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bytes | bytearray | memoryview"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "allow_parallel_strips"
+                  }
+                ],
+                "return_annotation": "bytes | bytearray | memoryview"
+              }
+            ],
+            "write_png": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "output"
+                  }
+                ],
+                "return_annotation": "None"
+              },
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "output"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "allow_parallel_strips"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ]
+          }
+        },
+        "CubismExportTexture.PngEncoder": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {},
+          "is_dataclass": false,
+          "methods": {
+            "encode_argb_to_bytes": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Sequence[float | int] | Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "argb"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "width"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "height"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "allow_parallel_strips"
+                  }
+                ],
+                "return_annotation": "bytes | bytearray | memoryview"
+              }
+            ],
+            "encode_argb_to_stream": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "Sequence[float | int] | Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "argb"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "width"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "height"
+                  },
+                  {
+                    "annotation": "bool",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "allow_parallel_strips"
+                  },
+                  {
+                    "annotation": "Any",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "output"
+                  }
+                ],
+                "return_annotation": "None"
+              }
+            ]
+          }
         },
         "CubismMocExport": {
           "bases": [
@@ -59327,6 +59486,9 @@
         "PhysicsBakeTarget": {
           "annotation": null
         },
+        "PngEncoder": {
+          "annotation": null
+        },
         "PointPosition": {
           "annotation": null
         },
@@ -59648,6 +59810,7 @@
         "PhysicsBakeTarget",
         "PhysicsSettings",
         "PhysicsSettingsSource",
+        "PngEncoder",
         "Point2",
         "PointPosition",
         "PointSpec",
@@ -82550,6 +82713,39 @@
                 "return_annotation": "PanelView.Scroll"
               }
             ],
+            "search_input": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "id"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "label"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "value"
+                  },
+                  {
+                    "annotation": "str",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "action_id"
+                  }
+                ],
+                "return_annotation": "PanelView.SearchInput"
+              }
+            ],
             "select": [
               {
                 "is_async": false,
@@ -83427,6 +83623,36 @@
               "annotation": "PanelView",
               "has_default": true,
               "order": 0
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "PanelView.SearchInput": {
+          "bases": [
+            "SdkRecord",
+            "PanelView"
+          ],
+          "fields": {
+            "action_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            },
+            "id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 0
+            },
+            "label": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            },
+            "value": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
             }
           },
           "is_dataclass": true,
@@ -86347,6 +86573,9 @@
         "Scroll": {
           "annotation": null
         },
+        "SearchInput": {
+          "annotation": null
+        },
         "Select": {
           "annotation": null
         },
@@ -86450,6 +86679,7 @@
         "SdkException",
         "SdkObject",
         "SdkRecord",
+        "SearchInput",
         "Select",
         "SelectionTableDialogRequest",
         "SelectionTableDialogResultListener",

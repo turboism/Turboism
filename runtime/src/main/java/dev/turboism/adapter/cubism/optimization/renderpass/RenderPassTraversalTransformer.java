@@ -49,9 +49,6 @@ public final class RenderPassTraversalTransformer implements ClassFileTransforme
     private static final String ITERATOR_DESCRIPTOR = "()Ljava/util/Iterator;";
     private static final String ITERATOR_OWNER = "java/util/Iterator";
     private static final String HAS_NEXT_METHOD = "hasNext";
-    private static final String HAS_NEXT_DESCRIPTOR = "()Z";
-    private static final String NEXT_METHOD = "next";
-    private static final String NEXT_DESCRIPTOR = "()Ljava/lang/Object;";
     private static final String LIST_OWNER = "java/util/List";
     private static final String LIST_SIZE_METHOD = "size";
     private static final String LIST_SIZE_DESCRIPTOR = "()I";

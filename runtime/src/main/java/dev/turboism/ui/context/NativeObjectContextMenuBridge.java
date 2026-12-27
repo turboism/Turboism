@@ -1,5 +1,6 @@
 package dev.turboism.ui.context;
 
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.context.ContextMenuRegistry.Location;
@@ -42,7 +43,7 @@ public final class NativeObjectContextMenuBridge {
         for (Location location : Location.values()) {
             callbacks.put(location, (menu, source) -> augment(menu, location.name(), source));
         }
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         try {
             synchronized (properties) {
                 for (Location location : Location.values()) {
@@ -50,7 +51,8 @@ public final class NativeObjectContextMenuBridge {
                         throw new IllegalStateException("object context-menu callback property is already installed");
                     }
                 }
-                callbacks.forEach((location, callback) -> properties.put(propertyKey(location), callback));
+                callbacks.forEach(
+                        (location, callback) -> HostSlotRegistry.put(properties, propertyKey(location), callback));
             }
         } catch (RuntimeException | Error failure) {
             HANDLER.compareAndSet(requested, null);
@@ -58,7 +60,8 @@ public final class NativeObjectContextMenuBridge {
         }
         return () -> {
             synchronized (properties) {
-                callbacks.forEach((location, callback) -> properties.remove(propertyKey(location), callback));
+                callbacks.forEach(
+                        (location, callback) -> HostSlotRegistry.remove(properties, propertyKey(location), callback));
             }
             HANDLER.compareAndSet(requested, null);
         };

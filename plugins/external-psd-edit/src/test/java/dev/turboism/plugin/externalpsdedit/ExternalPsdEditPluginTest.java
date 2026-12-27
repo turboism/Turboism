@@ -9,7 +9,14 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.action.ActionRegistry;
+import dev.turboism.sdk.cubism.EditorLifecycleSnapshot;
+import dev.turboism.sdk.cubism.ProjectContentKind;
+import dev.turboism.sdk.cubism.ProjectContentSnapshot;
+import dev.turboism.sdk.cubism.ProjectFileOperation;
+import dev.turboism.sdk.cubism.ProjectFileOperationType;
+import dev.turboism.sdk.cubism.event.EditorExitEvent;
 import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
+import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.event.TextureAtlasLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ModelImageId;
@@ -1890,8 +1897,8 @@ class ExternalPsdEditPluginTest {
         plugin.init(context);
         plugin.enable();
 
-        // With no live sessions, onModelOpened must not perform any texture source reads.
-        plugin.onModelOpened(null);
+        // With no live sessions, model open event must not perform any texture source reads.
+        context.eventBus().publish(modelFileEvent(ProjectFileOperationType.OPEN));
         assertEquals(0, context.cubism().textures().relationReads());
 
         context.actions()
@@ -1903,7 +1910,7 @@ class ExternalPsdEditPluginTest {
                                 item(ContextMenuRegistry.ObjectKind.ART_MESH, "mesh-1")));
 
         context.cubism().relations(relations(OTHER_BINDING, List.of()));
-        plugin.onModelOpened(null);
+        context.eventBus().publish(modelFileEvent(ProjectFileOperationType.OPEN));
 
         final FakePsdEditFile file = context.cubism().textures().issued().get(RAW_A);
         assertTrue(file.stopped.get());
@@ -1928,12 +1935,42 @@ class ExternalPsdEditPluginTest {
                                 item(ContextMenuRegistry.ObjectKind.ART_MESH, "mesh-1")));
 
         context.cubism().relations(relations("binding-after-close", List.of()));
-        plugin.onModelClosed(null);
+        context.eventBus().publish(modelFileEvent(ProjectFileOperationType.CLOSE));
 
         final FakePsdEditFile file = context.cubism().textures().issued().get(RAW_A);
         assertTrue(file.stopped.get());
         assertTrue(context.uiHost().notifications().stream()
                 .anyMatch(n -> n.id().equals("external-psd-edit.warn.session-invalidated")));
+    }
+
+    @Test
+    void editorExitEventStopsActiveSessions() {
+        final RecordingPluginContext context = new RecordingPluginContext(new TestPluginLogger());
+        context.cubism().relations(relations(BINDING, List.of(artMesh("mesh-1", IMAGE_A))));
+        final ExternalPsdEditPlugin plugin = new ExternalPsdEditPlugin();
+        plugin.init(context);
+        plugin.enable();
+        context.actions()
+                .execute(
+                        ExternalPsdEditPlugin.OPEN_ACTION_ID,
+                        selection(
+                                BINDING,
+                                ContextMenuRegistry.Location.PART_TAB,
+                                item(ContextMenuRegistry.ObjectKind.ART_MESH, "mesh-1")));
+
+        context.eventBus()
+                .publish(new EditorExitEvent.Before(new EditorLifecycleSnapshot("5.3.05", java.time.Instant.now())));
+
+        final FakePsdEditFile file = context.cubism().textures().issued().get(RAW_A);
+        assertTrue(file.stopped.get());
+        assertEquals(0, plugin.liveSessions());
+    }
+
+    private static ProjectFileLifecycleEvent.On modelFileEvent(final ProjectFileOperationType operation) {
+        return new ProjectFileLifecycleEvent.On(
+                new ProjectFileOperation(
+                        ProjectContentKind.MODEL, operation, Optional.of("model-1"), "Model", Optional.empty()),
+                new ProjectContentSnapshot("model-1", "Model", ProjectContentKind.MODEL, Optional.empty(), List.of()));
     }
 
     @ParameterizedTest(name = "operation failure on {0}")

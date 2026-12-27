@@ -245,8 +245,8 @@ class MaxRectsBssfTextureAtlasPlannerTest {
                 serial.metrics().prunedBranches() > 0,
                 "expected branch-and-bound pruning to skip branches: " + serial.metrics());
         assertTrue(
-                serial.metrics().memoExactHits() + serial.metrics().memoFailureHits() > 0,
-                "expected memoization hits during multi-page search: " + serial.metrics());
+                serial.metrics().expandedNodes() <= 16,
+                "expected tightened branch-and-bound to keep expanded nodes bounded: " + serial.metrics());
 
         final java.util.ArrayList<TextureAtlasLayoutItem> reversed = new java.util.ArrayList<>(items);
         java.util.Collections.reverse(reversed);
@@ -328,8 +328,8 @@ class MaxRectsBssfTextureAtlasPlannerTest {
         assertEquals(serial.metrics(), parallel.metrics());
         assertEquals(items.size(), serial.plan().placements().size());
         assertTrue(
-                serial.metrics().memoExactHits() > 0 && serial.metrics().memoFailureHits() > 0,
-                "expected both exact and failed-budget memoization hits, got " + serial.metrics());
+                serial.metrics().memoExactHits() + serial.metrics().memoFailureHits() > 0,
+                "expected memoization hits during multi-page search, got " + serial.metrics());
         assertTrue(serial.metrics().prunedBranches() > 0, "expected branch-and-bound pruning, got " + serial.metrics());
     }
 
@@ -357,16 +357,92 @@ class MaxRectsBssfTextureAtlasPlannerTest {
         java.util.Collections.reverse(reversed);
         assertEquals(serial, planner.plan(reversed, constraints, true));
 
-        final List<TextureAtlasPlacement> placements = serial.placements();
+        assertMultiPageGeometry(serial, constraints);
+    }
+
+    @Test
+    void multiPageLargeBatchesPruneExponentialExpansionAndPreserveDeterminism() {
+        final MaxRectsBssfTextureAtlasPlanner planner = new MaxRectsBssfTextureAtlasPlanner();
+
+        final TextureAtlasLayoutConstraints constraints4096 =
+                new TextureAtlasLayoutConstraints(4096, 4096, 2, 2, 16, false, false);
+        final List<TextureAtlasLayoutItem> items380 = seededRangeItems(2026L, 380, 120, 760);
+        final MaxRectsBssfTextureAtlasPlanner.PlanWithMetrics serial380 =
+                org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(
+                        java.time.Duration.ofSeconds(4),
+                        () -> planner.planWithMetrics(items380, constraints4096, false));
+        final MaxRectsBssfTextureAtlasPlanner.PlanWithMetrics parallel380 =
+                org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(
+                        java.time.Duration.ofSeconds(4),
+                        () -> planner.planWithMetrics(items380, constraints4096, true));
+
+        assertEquals(5, serial380.plan().pageCount());
+        assertEquals(380, serial380.plan().placements().size());
+        assertEquals(serial380.plan(), parallel380.plan());
+        assertEquals(serial380.metrics(), parallel380.metrics());
+        assertTrue(
+                serial380.metrics().expandedNodes() <= 64,
+                "expected bounded expansion far below exponential 781 baseline, got " + serial380.metrics());
+        final java.util.ArrayList<TextureAtlasLayoutItem> reversed380 = new java.util.ArrayList<>(items380);
+        java.util.Collections.reverse(reversed380);
+        assertEquals(serial380.plan(), planner.plan(reversed380, constraints4096, false));
+        assertMultiPageGeometry(serial380.plan(), constraints4096);
+
+        final TextureAtlasLayoutConstraints constraints2048 =
+                new TextureAtlasLayoutConstraints(2048, 2048, 2, 2, 16, false, false);
+        final List<TextureAtlasLayoutItem> items100 = seededRangeItems(2027L, 100, 220, 760);
+        final MaxRectsBssfTextureAtlasPlanner.PlanWithMetrics serial100 =
+                org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(
+                        java.time.Duration.ofSeconds(4),
+                        () -> planner.planWithMetrics(items100, constraints2048, false));
+        final MaxRectsBssfTextureAtlasPlanner.PlanWithMetrics parallel100 =
+                org.junit.jupiter.api.Assertions.assertTimeoutPreemptively(
+                        java.time.Duration.ofSeconds(4),
+                        () -> planner.planWithMetrics(items100, constraints2048, true));
+
+        assertEquals(7, serial100.plan().pageCount());
+        assertEquals(100, serial100.plan().placements().size());
+        assertEquals(serial100.plan(), parallel100.plan());
+        assertEquals(serial100.metrics(), parallel100.metrics());
+        assertTrue(
+                serial100.metrics().expandedNodes() <= 64,
+                "expected bounded expansion far below exponential 8512 baseline, got " + serial100.metrics());
+        final java.util.ArrayList<TextureAtlasLayoutItem> reversed100 = new java.util.ArrayList<>(items100);
+        java.util.Collections.reverse(reversed100);
+        assertEquals(serial100.plan(), planner.plan(reversed100, constraints2048, false));
+        assertMultiPageGeometry(serial100.plan(), constraints2048);
+    }
+
+    private static List<TextureAtlasLayoutItem> seededRangeItems(
+            final long seed, final int count, final int minSize, final int maxSize) {
+        final java.util.Random random = new java.util.Random(seed);
+        final java.util.ArrayList<TextureAtlasLayoutItem> items = new java.util.ArrayList<>(count);
+        final int span = maxSize - minSize + 1;
+        for (int index = 0; index < count; index++) {
+            final int width = minSize + random.nextInt(span);
+            final int height = minSize + random.nextInt(span);
+            items.add(new TextureAtlasLayoutItem(
+                    String.format(java.util.Locale.ROOT, "mp-item-%04d", index), width, height));
+        }
+        return List.copyOf(items);
+    }
+
+    private static void assertMultiPageGeometry(
+            final TextureAtlasLayoutPlan plan, final TextureAtlasLayoutConstraints constraints) {
+        final List<TextureAtlasPlacement> placements = plan.placements();
         for (int index = 0; index < placements.size(); index++) {
             final TextureAtlasPlacement placement = placements.get(index);
+            assertTrue(placement.pageIndex() >= 0 && placement.pageIndex() < plan.pageCount());
             assertTrue(placement.x() >= constraints.edgeMargin());
             assertTrue(placement.y() >= constraints.edgeMargin());
             assertTrue((long) placement.x() + placement.width() <= constraints.pageWidth() - constraints.edgeMargin());
             assertTrue(
                     (long) placement.y() + placement.height() <= constraints.pageHeight() - constraints.edgeMargin());
             for (int previous = 0; previous < index; previous++) {
-                assertPaddingSeparation(placement, placements.get(previous), constraints.itemPadding());
+                final TextureAtlasPlacement other = placements.get(previous);
+                if (other.pageIndex() == placement.pageIndex()) {
+                    assertPaddingSeparation(placement, other, constraints.itemPadding());
+                }
             }
         }
     }

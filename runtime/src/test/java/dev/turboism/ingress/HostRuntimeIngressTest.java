@@ -1,4 +1,4 @@
-package dev.turboism.runtime.ingress;
+package dev.turboism.ingress;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;

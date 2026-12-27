@@ -4,6 +4,7 @@ import dev.turboism.sdk.cubism.command.EditorCommand;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
 import dev.turboism.sdk.cubism.edit.EditObjectKind;
+import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.id.ArtPathId;
 import dev.turboism.sdk.cubism.id.DeformerId;
@@ -16,6 +17,7 @@ import dev.turboism.sdk.cubism.model.ModelObjectKind;
 import dev.turboism.sdk.cubism.model.ModelObjectReference;
 import dev.turboism.sdk.cubism.model.ModelObjectService;
 import dev.turboism.sdk.cubism.model.PartId;
+import dev.turboism.sdk.cubism.service.query.SelectionQueryService;
 import dev.turboism.sdk.cubism.service.query.SelectionSummary;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome;
@@ -104,6 +106,7 @@ class InPlacePasteService {
         EditorCommandService commands = null;
         boolean pasted = false;
         boolean applied = false;
+        HistorySnapshot historyBefore = null;
         internalOperation.set(true);
         try {
             final PaletteTree before = readPalette();
@@ -113,7 +116,14 @@ class InPlacePasteService {
                 return;
             }
             final List<PaletteTree.Node> resolvedSources = ((InPlacePlacementPlanner.Resolved) validation).sources();
+            if (!editorSelectionMatchesSources(before, resolvedSources)) {
+                logger.warn(
+                        "Paste in Place refused: the editor selection no longer matches the context-menu selection.");
+                notify("WARNING", i18n.text("status.selectionChanged"));
+                return;
+            }
             final Map<String, Optional<DeformerId>> sourceDeformers = readParentDeformers(resolvedSources);
+            historyBefore = captureHistorySnapshot();
 
             commands = context.services().require(EditorCommandService.class);
             requireExecuted(commands.execute(EditorCommand.COPY), "status.copyFailed");
@@ -135,17 +145,20 @@ class InPlacePasteService {
             final List<DeformerAssignment> deformerAssignments =
                     computeDeformerAssignments(planned.plan().pairs(), sourceDeformers);
             final List<PaletteTree.TransientDeformer> newTransientDeformers = after.newTransientDeformersSince(before);
+            applied = true;
             if (!planned.plan().isEmpty() || !deformerAssignments.isEmpty() || !newTransientDeformers.isEmpty()) {
                 apply(planned.plan(), deformerAssignments, newTransientDeformers, after);
             }
-            applied = true;
             if (!planned.warnings().isEmpty()) {
                 logger.info("Paste in Place renamed copies: " + String.join("; ", planned.warnings()));
             }
+            mergeHistory(historyBefore, PASTE_IN_PLACE_TRANSACTION_LABEL);
             notify("INFO", i18n.format("status.done", planned.plan().pairs().size()));
         } catch (final RuntimeException failure) {
             if (pasted && !applied) {
                 rollbackPaste(commands);
+            } else if (applied) {
+                mergeHistory(historyBefore, PASTE_IN_PLACE_TRANSACTION_LABEL);
             }
             logger.warn("Paste in Place failed: " + failure);
             notify("ERROR", i18n.format("status.failed", failure.getMessage()));
@@ -301,6 +314,7 @@ class InPlacePasteService {
         EditorCommandService commands = null;
         boolean pasted = false;
         boolean applied = false;
+        HistorySnapshot historyBefore = null;
         internalOperation.set(true);
         try {
             final PaletteTree before = readPalette();
@@ -310,7 +324,13 @@ class InPlacePasteService {
                 return;
             }
             final List<PaletteTree.Node> resolvedSources = ((InPlacePlacementPlanner.Resolved) validation).sources();
+            if (!editorSelectionMatchesSources(before, resolvedSources)) {
+                logger.warn("Paste to Targets refused: the editor selection no longer matches the dialog sources.");
+                notify("WARNING", i18n.text("status.selectionChanged"));
+                return;
+            }
             final Map<String, Optional<DeformerId>> sourceDeformers = readParentDeformers(resolvedSources);
+            historyBefore = captureHistorySnapshot();
 
             commands = context.services().require(EditorCommandService.class);
             requireExecuted(commands.execute(EditorCommand.COPY), "status.copyFailed");
@@ -380,10 +400,13 @@ class InPlacePasteService {
                     planned.plan().pairs(),
                     rowBySource,
                     after);
+            mergeHistory(historyBefore, PASTE_TO_TARGETS_TRANSACTION_LABEL);
             notify("INFO", i18n.format("status.done", planned.plan().pairs().size()));
         } catch (final RuntimeException failure) {
             if (pasted && !applied) {
                 rollbackPaste(commands);
+            } else if (applied) {
+                mergeHistory(historyBefore, PASTE_TO_TARGETS_TRANSACTION_LABEL);
             }
             logger.warn("Paste to Targets execution failed: " + failure);
             notify("ERROR", i18n.format("status.failed", failure.getMessage()));
@@ -624,7 +647,8 @@ class InPlacePasteService {
      * @return {@code true} when new palette objects were observed and handled; {@code false} when
      *     native paste has not committed any new palette objects yet
      */
-    boolean tryFinishNativePaste(final CopySnapshot snapshot, final PaletteTree beforePaste) {
+    boolean tryFinishNativePaste(
+            final CopySnapshot snapshot, final PaletteTree beforePaste, final HistorySnapshot beforeHistory) {
         if (snapshot == null || beforePaste == null) {
             return true;
         }
@@ -666,9 +690,11 @@ class InPlacePasteService {
             if (!planned.warnings().isEmpty()) {
                 logger.info("Paste in Place renamed copies: " + String.join("; ", planned.warnings()));
             }
+            mergeHistory(beforeHistory, PASTE_IN_PLACE_TRANSACTION_LABEL);
             notify("INFO", i18n.format("status.done", planned.plan().pairs().size()));
             return true;
         } catch (final RuntimeException failure) {
+            mergeHistory(beforeHistory, PASTE_IN_PLACE_TRANSACTION_LABEL);
             logger.warn("Paste in Place failed after native paste: " + failure);
             notify("ERROR", i18n.format("status.failed", failure.getMessage()));
             return true;
@@ -677,17 +703,44 @@ class InPlacePasteService {
         }
     }
 
-    private Optional<String> activeDocumentId() {
+    Optional<String> activeDocumentId() {
         return context.cubism()
                 .activeDocument()
                 .map(document -> document.documentId())
                 .filter(id -> !id.isBlank());
     }
 
-    private record DeformerAssignment(String copyId, EditObjectKind kind, Optional<DeformerId> targetDeformer) {}
+    record DeformerAssignment(String copyId, EditObjectKind kind, Optional<DeformerId> targetDeformer) {}
 
-    private PaletteTree readPalette() {
+    PaletteTree readPalette() {
         return PaletteTree.fromModel(context.cubism().model().active());
+    }
+
+    /** Captures the native Undo history before a paste batch; unavailable history fails open. */
+    HistorySnapshot captureHistorySnapshot() {
+        try {
+            final HistorySnapshot snapshot = context.cubism().history().snapshot();
+            return snapshot == null ? HistorySnapshot.unavailable() : snapshot;
+        } catch (RuntimeException failure) {
+            return HistorySnapshot.unavailable();
+        }
+    }
+
+    /** Collapses the native paste and placement entries into one Undo group when possible. */
+    private void mergeHistory(final HistorySnapshot before, final String label) {
+        if (before == null || before.availability() != HistorySnapshot.Availability.AVAILABLE) {
+            return;
+        }
+        try {
+            if (context.cubism().history().mergeEntriesSince(before, label)) {
+                logger.info("Paste in Place grouped Undo history entries into: " + label);
+            } else {
+                logger.warn("Paste in Place could not group Undo history entries recorded since position "
+                        + before.position());
+            }
+        } catch (RuntimeException failure) {
+            logger.warn("Paste in Place skipped Undo history grouping: " + failure.getMessage());
+        }
     }
 
     /** Captures each source's parent deformer before paste so copies can return to the same deformer. */
@@ -772,46 +825,112 @@ class InPlacePasteService {
         };
     }
 
-    private void apply(
+    void apply(
             final PlacementPlan plan,
             final List<DeformerAssignment> deformerAssignments,
             final List<PaletteTree.TransientDeformer> transientDeformers,
             final PaletteTree after) {
-        runInTransaction(PASTE_IN_PLACE_TRANSACTION_LABEL, () -> {
-            final ModelObjectService objects = context.modelObjects();
-            final CubismModel model = deformerAssignments.isEmpty()
-                    ? null
-                    : context.cubism().model().active();
-            for (final PlacementPlan.Move move : plan.moves()) {
-                objects.reparent(reference(after, move.objectId()), reference(after, move.parentId()), move.index());
-            }
-            for (final DeformerAssignment assignment : deformerAssignments) {
-                final Optional<DeformerId> currentDeformer =
-                        readParentDeformer(model, assignment.copyId(), assignment.kind());
-                if (assignment.targetDeformer().equals(currentDeformer)) {
-                    continue;
-                }
-                try {
-                    applyDeformerAssignment(model, assignment);
-                    logger.info("Paste in Place set deformer for copy="
-                            + assignment.copyId()
-                            + " -> "
-                            + assignment.targetDeformer().map(DeformerId::value).orElse("root"));
-                } catch (final RuntimeException failure) {
-                    final Optional<DeformerId> afterDeformer =
-                            readParentDeformer(model, assignment.copyId(), assignment.kind());
-                    if (!assignment.targetDeformer().equals(afterDeformer)) {
-                        throw failure;
+        try {
+            runInTransaction(PASTE_IN_PLACE_TRANSACTION_LABEL, () -> {
+                final ModelObjectService objects = context.modelObjects();
+                final CubismModel model = deformerAssignments.isEmpty()
+                        ? null
+                        : context.cubism().model().active();
+                for (final PlacementPlan.Move move : plan.moves()) {
+                    try {
+                        objects.reparent(
+                                reference(after, move.objectId()), reference(after, move.parentId()), move.index());
+                        logger.info("Paste in Place reparented copy="
+                                + move.objectId()
+                                + " parent="
+                                + move.parentId()
+                                + " index="
+                                + move.index());
+                    } catch (final RuntimeException failure) {
+                        if (!isReparentApplied(move)) {
+                            throw failure;
+                        }
+                        logger.warn("Paste in Place reparent succeeded with unverified history for copy="
+                                + move.objectId()
+                                + ": "
+                                + failure.getMessage());
                     }
-                    logger.warn("Paste in Place setTargetDeformer succeeded with unverified history for copy="
-                            + assignment.copyId()
-                            + ": "
-                            + failure.getMessage());
                 }
-            }
-        });
-        // Native DELETE opens its own Cubism edit session, so run it after the transaction closes.
-        deleteTransientDeformers(context.modelObjects(), transientDeformers);
+                for (final DeformerAssignment assignment : deformerAssignments) {
+                    final Optional<DeformerId> currentDeformer =
+                            readParentDeformer(model, assignment.copyId(), assignment.kind());
+                    if (assignment.targetDeformer().equals(currentDeformer)) {
+                        continue;
+                    }
+                    try {
+                        applyDeformerAssignment(model, assignment);
+                        logger.info("Paste in Place set deformer for copy="
+                                + assignment.copyId()
+                                + " -> "
+                                + assignment
+                                        .targetDeformer()
+                                        .map(DeformerId::value)
+                                        .orElse("root"));
+                    } catch (final RuntimeException failure) {
+                        final Optional<DeformerId> afterDeformer =
+                                readParentDeformer(model, assignment.copyId(), assignment.kind());
+                        if (!assignment.targetDeformer().equals(afterDeformer)) {
+                            throw failure;
+                        }
+                        logger.warn("Paste in Place setTargetDeformer succeeded with unverified history for copy="
+                                + assignment.copyId()
+                                + ": "
+                                + failure.getMessage());
+                    }
+                }
+            });
+        } finally {
+            // Native DELETE opens its own Cubism edit session, so run it after the transaction closes.
+            deleteTransientDeformers(context.modelObjects(), transientDeformers);
+        }
+    }
+
+    /**
+     * Verifies that the native editor selection still resolves to the sources captured from the
+     * context menu. An unavailable query fails open so the native host remains usable.
+     */
+    private boolean editorSelectionMatchesSources(final PaletteTree before, final List<PaletteTree.Node> sources) {
+        final SelectionQueryService selectionQuery;
+        try {
+            selectionQuery = context.selectionQuery();
+        } catch (RuntimeException failure) {
+            return true;
+        }
+        if (selectionQuery == null || !selectionQuery.isAvailable()) {
+            return true;
+        }
+        final List<String> currentIds;
+        try {
+            currentIds = selectionQuery.currentSelection().selectedModelObjectIds().stream()
+                    .map(ModelObjectId::value)
+                    .filter(id -> before.node(id).isPresent())
+                    .distinct()
+                    .toList();
+        } catch (dev.turboism.sdk.cubism.CubismServiceException | RuntimeException failure) {
+            logger.warn("Paste in Place skipped selection verification: " + failure.getMessage());
+            return true;
+        }
+        if (currentIds.isEmpty()) {
+            return false;
+        }
+        final InPlacePlacementPlanner.Outcome actual = InPlacePlacementPlanner.resolve(before, currentIds);
+        if (!(actual instanceof InPlacePlacementPlanner.Resolved resolved)) {
+            return false;
+        }
+        final Set<String> expectedIds = new LinkedHashSet<>();
+        for (final PaletteTree.Node source : sources) {
+            expectedIds.add(source.id());
+        }
+        final Set<String> actualIds = new LinkedHashSet<>();
+        for (final PaletteTree.Node source : resolved.sources()) {
+            actualIds.add(source.id());
+        }
+        return expectedIds.equals(actualIds);
     }
 
     /** Removes Cubism's auto-generated temporary rotation deformer after copies detach from it. */

@@ -517,8 +517,11 @@ public final class EditorModelVerificationManifest {
                                                             .NATIVE_INVOCATION_ALIASES)),
                                     dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasSelectorContract
                                             .DIALOG_INJECTION_ALIASES),
-                            dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasSelectorContract
-                                    .STATISTICS_ALIASES)),
+                            union(
+                                    dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasSelectorContract
+                                            .STATISTICS_ALIASES,
+                                    dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasSelectorContract
+                                            .PAGE_EDIT_ALIASES))),
             STRUCTURE_ALIASES);
 
     private static final Set<String> TEXTURE_ATLAS_ALIASES_52 = union(
@@ -936,6 +939,7 @@ public final class EditorModelVerificationManifest {
                                                             "cubism.editor-history.manager.class",
                                                             "cubism.editor-history.manager.entries",
                                                             "cubism.editor-history.manager.position",
+                                                            "cubism.editor-history.manager.set-position",
                                                             "cubism.editor-history.manager.can-undo",
                                                             "cubism.editor-history.manager.can-redo",
                                                             "cubism.editor-history.manager.add-edit",
@@ -1707,6 +1711,7 @@ public final class EditorModelVerificationManifest {
                                 "cubism.editor-history.manager.position",
                                 "cubism.editor-history.manager.redo",
                                 "cubism.editor-history.manager.revert",
+                                "cubism.editor-history.manager.set-position",
                                 "cubism.editor-history.manager.undo",
                                 "cubism.editor-history.manager.undo-state-listener",
                                 "cubism.editor-history.manager.undo-state-listener-remove",
@@ -2951,6 +2956,24 @@ public final class EditorModelVerificationManifest {
                                 "cubism.texture-atlas.native.settings.model-image",
                                 "cubism.texture-atlas.native.settings.rotate",
                                 "cubism.texture-atlas.native.settings.scale",
+                                "cubism.texture-atlas.page-edit.command.add-listener",
+                                "cubism.texture-atlas.page-edit.command.add.create",
+                                "cubism.texture-atlas.page-edit.command.add.redo",
+                                "cubism.texture-atlas.page-edit.command.delete.create",
+                                "cubism.texture-atlas.page-edit.command.delete.redo",
+                                "cubism.texture-atlas.page-edit.command.resize.create",
+                                "cubism.texture-atlas.page-edit.command.resize.redo",
+                                "cubism.texture-atlas.page-edit.command.set-can-redo",
+                                "cubism.texture-atlas.page-edit.container.child-count",
+                                "cubism.texture-atlas.page-edit.container.set-dirty",
+                                "cubism.texture-atlas.page-edit.data-model.pages",
+                                "cubism.texture-atlas.page-edit.data-model.undo-manager",
+                                "cubism.texture-atlas.page-edit.page-state.create",
+                                "cubism.texture-atlas.page-edit.page-state.height",
+                                "cubism.texture-atlas.page-edit.page-state.resize",
+                                "cubism.texture-atlas.page-edit.page-state.width",
+                                "cubism.texture-atlas.page-edit.undo-manager.add-edit",
+                                "cubism.texture-atlas.page-edit.view.rebuild-tabs",
                                 "cubism.texture-atlas.scale-lock.edit-layer-image",
                                 "cubism.texture-atlas.statistics.data-model.current-page",
                                 "cubism.texture-atlas.statistics.page-state.atlas",
@@ -3944,6 +3967,7 @@ public final class EditorModelVerificationManifest {
                 dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasSelectorContract.NATIVE_INVOCATION_ALIASES,
                 dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasSelectorContract.DIALOG_INJECTION_ALIASES,
                 dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasSelectorContract.STATISTICS_ALIASES,
+                dev.turboism.adapter.cubism.textureatlas.VerifiedTextureAtlasSelectorContract.PAGE_EDIT_ALIASES,
                 persistence ? EditorHistoryMoveSelectorContract.REQUIRED_ALIASES : Set.of());
         return cubism5303ValidationScope(capabilities, aliases);
     }
@@ -4214,6 +4238,24 @@ public final class EditorModelVerificationManifest {
             "cubism.editor-model.undo.local-simple-factory-create",
             "cubism.editor-model.undo.local-simple-factory-instance",
             "cubism.texture-atlas.scale-lock.edit-layer-image",
+            "cubism.texture-atlas.page-edit.command.add-listener",
+            "cubism.texture-atlas.page-edit.command.add.create",
+            "cubism.texture-atlas.page-edit.command.add.redo",
+            "cubism.texture-atlas.page-edit.command.delete.create",
+            "cubism.texture-atlas.page-edit.command.delete.redo",
+            "cubism.texture-atlas.page-edit.command.resize.create",
+            "cubism.texture-atlas.page-edit.command.resize.redo",
+            "cubism.texture-atlas.page-edit.command.set-can-redo",
+            "cubism.texture-atlas.page-edit.container.child-count",
+            "cubism.texture-atlas.page-edit.container.set-dirty",
+            "cubism.texture-atlas.page-edit.data-model.pages",
+            "cubism.texture-atlas.page-edit.data-model.undo-manager",
+            "cubism.texture-atlas.page-edit.page-state.create",
+            "cubism.texture-atlas.page-edit.page-state.height",
+            "cubism.texture-atlas.page-edit.page-state.resize",
+            "cubism.texture-atlas.page-edit.page-state.width",
+            "cubism.texture-atlas.page-edit.undo-manager.add-edit",
+            "cubism.texture-atlas.page-edit.view.rebuild-tabs",
             "cubism.texture-atlas.statistics.data-model.current-page",
             "cubism.texture-atlas.statistics.page-state.atlas",
             "cubism.texture-atlas.statistics.view-data-model",

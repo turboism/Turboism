@@ -81,7 +81,8 @@ interface: embedded
 | `turboism.cubism.model.write` | `application` | 디포머 탭 배경 메뉴에서 네이티브 디포머 레이블 색상을 기록합니다. |
 | `turboism.cubism.model.read` | `application` | 선택한 팔레트 객체를 해석하고 모델 열기 시 저장된 색상을 재생합니다. |
 | `turboism.cubism.project.read` | `application` | 프로젝트별 레이블 색상 저장을 위한 활성 프로젝트 ID를 확인합니다. |
-| `turboism.cubism.model.observe` | `application` | 모델 열기/생성 수명 주기 콜백을 수신해 저장된 색상을 복원합니다. |
+| `turboism.cubism.model.observe` | `application` | 모델 열기/생성 수명 주기 이벤트를 관찰해 저장된 색상을 복원합니다. |
+| `turboism.event.subscribe` | `application` | 모델 파일 수명 주기 이벤트를 구독해 모델 열기 및 생성 시 저장된 색상을 복원합니다. |
 | `turboism.file.read` | `application` | 프로젝트별 저장 색상 레코드를 읽습니다. |
 | `turboism.file.write` | `application` | 색상 적용 또는 초기화 후 프로젝트별 설정을 저장합니다. |
 

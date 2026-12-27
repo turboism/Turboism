@@ -2,7 +2,10 @@ package dev.turboism.plugin.parameterlock;
 
 import dev.turboism.sdk.cubism.CubismPlugin;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
-import dev.turboism.sdk.cubism.ProjectContentSnapshot;
+import dev.turboism.sdk.cubism.ProjectContentKind;
+import dev.turboism.sdk.cubism.ProjectFileOperationType;
+import dev.turboism.sdk.cubism.event.ParameterValueEvent;
+import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterGroupId;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.CubismModel;
@@ -48,7 +51,8 @@ import java.util.concurrent.atomic.AtomicLong;
  * Official Parameter Lock Plugin.
  *
  * <p>Protects Cubism parameter values from accidental slider manipulation, input,
- * or script mutation by returning the current unmodified value in {@link #beforeSetParameterValue}.</p>
+ * or script mutation by replacing candidate values with the current unmodified value in
+ * {@link ParameterValueEvent.Before}.</p>
  *
  * <p>Each parameter and parameter group row in the Parameters palette features an independent
  * native lock icon (matching Parts/Deformer row behavior). Parameter group rows recursively
@@ -157,6 +161,8 @@ public final class ParameterLockPlugin implements CubismPlugin {
         currentActivationKey = null;
         fullyDecorated = false;
 
+        subscribeEvents();
+
         // Dispatch initial activation and poll chain on UI thread to match host thread affinity.
         dispatchToUi(() -> {
             if (!enabled.get() || epoch.get() != currentEpoch) {
@@ -211,42 +217,54 @@ public final class ParameterLockPlugin implements CubismPlugin {
         logger.info("ParameterLockPlugin shutdown");
     }
 
+    private void subscribeEvents() {
+        final Registration paramSub =
+                context.eventBus().subscribe(ParameterValueEvent.Before.class, this::onBeforeSetParameterValue);
+        final Registration modelSub =
+                context.eventBus().subscribe(ProjectFileLifecycleEvent.On.class, this::onProjectFileLifecycle);
+        synchronized (registrations) {
+            registrations.add(paramSub);
+            registrations.add(modelSub);
+        }
+        context.disposableScope().register(paramSub);
+        context.disposableScope().register(modelSub);
+    }
+
     // ── Parameter Mutation Interception ──
 
-    @Override
-    public float beforeSetParameterValue(final Parameter parameter, final float value) {
-        if (!enabled.get() || parameter == null) {
-            return value;
+    private void onBeforeSetParameterValue(final ParameterValueEvent.Before event) {
+        if (!enabled.get() || event == null) {
+            return;
+        }
+        final Parameter parameter = event.parameter();
+        if (parameter == null) {
+            return;
         }
         final String scopeKey = resolveCurrentActiveScopeKey();
         if (scopeKey == null) {
-            return value;
+            return;
         }
         if (!lockState.hasLoaded(scopeKey)) {
             triggerAsyncPreload(scopeKey, activeModelGuidOrNull());
         }
         final String paramId = parameter.id().value();
         if (lockState.isLocked(scopeKey, paramId)) {
-            return parameter.getValue();
+            event.setValue(parameter.getValue());
         }
-        return value;
     }
 
-    // ── Model Lifecycle Hooks ──
+    // ── Model Lifecycle Events ──
 
-    @Override
-    public void onModelOpened(final ProjectContentSnapshot model) {
-        handleModelEvent();
-    }
-
-    @Override
-    public void onModelCreated(final ProjectContentSnapshot model) {
-        handleModelEvent();
-    }
-
-    @Override
-    public void onModelClosed(final ProjectContentSnapshot model) {
-        handleModelEvent();
+    private void onProjectFileLifecycle(final ProjectFileLifecycleEvent.On event) {
+        if (event.operation().kind() != ProjectContentKind.MODEL) {
+            return;
+        }
+        final ProjectFileOperationType operation = event.operation().operation();
+        if (operation == ProjectFileOperationType.OPEN
+                || operation == ProjectFileOperationType.CREATE
+                || operation == ProjectFileOperationType.CLOSE) {
+            handleModelEvent();
+        }
     }
 
     private void handleModelEvent() {

@@ -17,9 +17,11 @@ import static dev.turboism.adapter.cubism.editor.physics.NativePhysicsSimulatorB
 import static dev.turboism.mapping.verification.ReviewedResourceTable.hostSymbol;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.sdk.cubism.physics.PhysicsSimulatorService;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -42,6 +44,8 @@ public final class NativeRandomPoseBridge {
     private static final String CURRENT_INDEX_SETTER = hostSymbol("randomPose.currentIndexSetter");
     private static final String CURRENT_GETTER = hostSymbol("randomPose.currentGetter");
     private static final String VERIFY_METHOD = hostSymbol("randomPose.verifyMethod");
+    private static final String DEEP_COPY_METHOD = hostSymbol("randomPose.deepCopyMethod");
+    private static final String REINIT_METHOD = hostSymbol("randomPose.reinitMethod");
     private static final String PARAMETERS_GETTER = hostSymbol("randomPose.parametersGetter");
     private static final String GROUPS_GETTER = hostSymbol("randomPose.groupsGetter");
     private static final String SCROLL_POSITION_GETTER = hostSymbol("randomPose.scrollPositionGetter");
@@ -51,6 +55,7 @@ public final class NativeRandomPoseBridge {
     private static final String GROUP_EXPAND_GETTER = hostSymbol("randomPose.groupExpandGetter");
     private static final String GROUP_EXPAND_SETTER = hostSymbol("randomPose.groupExpandSetter");
 
+    private static final String COPY_CONTEXT_CLASS = hostSymbol("randomPose.copyContextClass");
     private static final String PARAM_DATA_CLASS = hostSymbol("randomPose.paramDataClass");
     private static final String GROUP_DATA_CLASS = hostSymbol("randomPose.groupDataClass");
     private static final String PARAMETER_ID_CLASS = hostSymbol("randomPose.parameterIdClass");
@@ -68,6 +73,10 @@ public final class NativeRandomPoseBridge {
     private static final String OPERATION_READ = "Read random pose settings";
     private static final String OPERATION_UPDATE = "Update random pose settings";
     private static final String OPERATION_EXECUTE = "Execute random pose";
+    private static final String OP_UPDATE_RANDOM_POSE = "cubism.model.physics.update-random-pose";
+    private static final String LABEL_UPDATE_RANDOM_POSE = "Turboism: Update Random Pose Settings";
+    private static final String SUBJECT_RANDOM_POSE = "physics:random-pose";
+    private static final String REFUSAL_UPDATE_RANDOM_POSE = "PhysicsSimulator.updateRandomPoseConfig";
 
     private static final String ERR_UNSUPPORTED_ACTION = "The host does not expose this physics window action.";
     private static final String ERR_PRESET_OUT_OF_RANGE = "The requested random pose preset index is out of range.";
@@ -82,13 +91,14 @@ public final class NativeRandomPoseBridge {
         });
     }
 
-    /** Updates the active model's random-pose configuration and verifies consistency. */
+    /** Updates the active model's random-pose configuration inside an authoring transaction. */
     static PhysicsSimulatorService.RandomPoseCatalog updateRandomPoseConfig(
             final PhysicsSimulatorService.RandomPoseUpdateRequest request) {
         Objects.requireNonNull(request, "request");
+        final PhysicsAuthoringRuntime authoring = NativePhysicsSimulatorBridge.requireAuthoringRuntime();
         return EditorHostThread.dispatch(OPERATION_UPDATE, () -> {
             final NativePhysicsSimulatorBridge.HostContext context = NativePhysicsSimulatorBridge.hostContext();
-            return updateConfig(context.loader(), context.source(), request);
+            return updateConfig(context.loader(), context.source(), authoring, request);
         });
     }
 
@@ -119,34 +129,183 @@ public final class NativeRandomPoseBridge {
         return new PhysicsSimulatorService.RandomPoseCatalog(true, currentIndex, presets);
     }
 
-    /** Package-private configuration updater used by production dispatch and unit tests. */
+    /** Package-private configuration updater used by unit tests without an authoring runtime. */
     static PhysicsSimulatorService.RandomPoseCatalog updateConfig(
             final ClassLoader loader,
             final Object modelSource,
             final PhysicsSimulatorService.RandomPoseUpdateRequest request) {
+        return updateConfig(loader, modelSource, null, request);
+    }
+
+    /** Package-private transactional configuration updater used by production dispatch and unit tests. */
+    static PhysicsSimulatorService.RandomPoseCatalog updateConfig(
+            final ClassLoader loader,
+            final Object modelSource,
+            final PhysicsAuthoringRuntime authoring,
+            final PhysicsSimulatorService.RandomPoseUpdateRequest request) {
+        Objects.requireNonNull(request, "request");
         final Object manager = requireManager(modelSource);
         final List<?> settings = asList(invoke(manager, SETTINGS_GETTER));
+        final PhysicsSimulatorService.RandomPoseCatalog beforeCatalog = readCatalog(modelSource);
+
         if (request.currentIndex() != null) {
             final int nextIndex = request.currentIndex().intValue();
             if (nextIndex < 0 || nextIndex >= settings.size()) {
                 throw new IllegalArgumentException(ERR_PRESET_OUT_OF_RANGE);
             }
-            invoke(manager, CURRENT_INDEX_SETTER, Integer.valueOf(nextIndex));
         }
-        final int targetIndex = request.presetIndex() != null
-                ? request.presetIndex().intValue()
-                : readInt(invoke(manager, CURRENT_INDEX_GETTER), 0);
-        if ((!request.parameters().isEmpty() || !request.groups().isEmpty())) {
-            if (targetIndex < 0 || targetIndex >= settings.size()) {
+        final int resolvedCurrentIndex =
+                request.currentIndex() != null ? request.currentIndex().intValue() : beforeCatalog.currentIndex();
+        if (request.presetIndex() != null) {
+            final int requestedPresetIndex = request.presetIndex().intValue();
+            if (requestedPresetIndex < 0 || requestedPresetIndex >= settings.size()) {
                 throw new IllegalArgumentException(ERR_PRESET_OUT_OF_RANGE);
             }
-            final Object setting = settings.get(targetIndex);
-            applyParameterUpdates(loader, setting, request.parameters());
-            applyGroupUpdates(loader, setting, request.groups());
         }
+        final int targetIndex =
+                request.presetIndex() != null ? request.presetIndex().intValue() : resolvedCurrentIndex;
+        final boolean hasPresetMutations =
+                !request.parameters().isEmpty() || !request.groups().isEmpty();
+        if (hasPresetMutations
+                && (targetIndex < 0 || targetIndex >= settings.size() || settings.get(targetIndex) == null)) {
+            throw new IllegalArgumentException(ERR_PRESET_OUT_OF_RANGE);
+        }
+
+        final Map<String, Boolean> requestedParameters = effectiveParameterStates(request.parameters());
+        final Map<String, Boolean> requestedGroups = effectiveGroupStates(request.groups());
+        if (matchesRequest(beforeCatalog, targetIndex, request, requestedParameters, requestedGroups)) {
+            return beforeCatalog;
+        }
+
+        final Runnable applyAndRefresh = () -> {
+            if (request.currentIndex() != null) {
+                invoke(
+                        manager,
+                        CURRENT_INDEX_SETTER,
+                        Integer.valueOf(request.currentIndex().intValue()));
+            }
+            if (hasPresetMutations) {
+                final List<?> liveSettings = asList(invoke(manager, SETTINGS_GETTER));
+                if (targetIndex < 0 || targetIndex >= liveSettings.size() || liveSettings.get(targetIndex) == null) {
+                    throw new IllegalArgumentException(ERR_PRESET_OUT_OF_RANGE);
+                }
+                final Object setting = liveSettings.get(targetIndex);
+                applyParameterUpdates(loader, setting, request.parameters());
+                applyGroupUpdates(loader, setting, request.groups());
+            }
+            refreshAfterChange(manager, modelSource);
+        };
+
+        if (authoring != null) {
+            final Object beforeSnapshot = invoke(manager, DEEP_COPY_METHOD, newCopyContext(loader));
+            authoring
+                    .authoringWriter()
+                    .apply(EditorAuthoringWrite.of(OP_UPDATE_RANDOM_POSE, LABEL_UPDATE_RANDOM_POSE)
+                            .subject(SUBJECT_RANDOM_POSE)
+                            .refusalLabel(REFUSAL_UPDATE_RANDOM_POSE)
+                            .admit((edit, transactionLabel) -> authoring.admitSimpleUndo(
+                                    edit, transactionLabel, manager, () -> refreshAfterChange(manager, modelSource)))
+                            .mutate(applyAndRefresh)
+                            .verifyApplied(() -> matchesRequest(
+                                    readCatalog(modelSource),
+                                    targetIndex,
+                                    request,
+                                    requestedParameters,
+                                    requestedGroups))
+                            .compensate(() -> {
+                                invoke(manager, REINIT_METHOD, beforeSnapshot, newCopyContext(loader));
+                                refreshAfterChange(manager, modelSource);
+                            })
+                            .restored(() -> readCatalog(modelSource).equals(beforeCatalog))
+                            .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
+                            .afterCommit(() -> authoring.notifyCommitted(SUBJECT_RANDOM_POSE, LABEL_UPDATE_RANDOM_POSE))
+                            .build());
+        } else {
+            applyAndRefresh.run();
+        }
+        return readCatalog(modelSource);
+    }
+
+    private static void refreshAfterChange(final Object manager, final Object modelSource) {
         invoke(manager, VERIFY_METHOD);
         invoke(modelSource, UPDATE_MODEL_INSTANCES);
-        return readCatalog(modelSource);
+    }
+
+    private static Object newCopyContext(final ClassLoader loader) {
+        return newInstance(type(loader, COPY_CONTEXT_CLASS), new Class<?>[0]);
+    }
+
+    private static Map<String, Boolean> effectiveParameterStates(
+            final List<PhysicsSimulatorService.RandomPoseParameterEntry> updates) {
+        final Map<String, Boolean> states = new LinkedHashMap<>();
+        for (final PhysicsSimulatorService.RandomPoseParameterEntry update : updates) {
+            states.put(update.parameterId(), Boolean.valueOf(update.enabled()));
+        }
+        return states;
+    }
+
+    private static Map<String, Boolean> effectiveGroupStates(
+            final List<PhysicsSimulatorService.RandomPoseGroupEntry> updates) {
+        final Map<String, Boolean> states = new LinkedHashMap<>();
+        for (final PhysicsSimulatorService.RandomPoseGroupEntry update : updates) {
+            states.put(update.groupId(), Boolean.valueOf(update.expanded()));
+        }
+        return states;
+    }
+
+    private static boolean matchesRequest(
+            final PhysicsSimulatorService.RandomPoseCatalog catalog,
+            final int targetIndex,
+            final PhysicsSimulatorService.RandomPoseUpdateRequest request,
+            final Map<String, Boolean> requestedParameters,
+            final Map<String, Boolean> requestedGroups) {
+        if (!catalog.available()) {
+            return false;
+        }
+        if (request.currentIndex() != null
+                && catalog.currentIndex() != request.currentIndex().intValue()) {
+            return false;
+        }
+        if (requestedParameters.isEmpty() && requestedGroups.isEmpty()) {
+            return true;
+        }
+        final PhysicsSimulatorService.RandomPosePresetEntry targetPreset = findPreset(catalog, targetIndex);
+        if (targetPreset == null) {
+            return false;
+        }
+        if (!requestedParameters.isEmpty()) {
+            final Map<String, Boolean> currentParameters = new LinkedHashMap<>();
+            for (final PhysicsSimulatorService.RandomPoseParameterEntry entry : targetPreset.parameters()) {
+                currentParameters.put(entry.parameterId(), Boolean.valueOf(entry.enabled()));
+            }
+            for (final Map.Entry<String, Boolean> entry : requestedParameters.entrySet()) {
+                if (!entry.getValue().equals(currentParameters.get(entry.getKey()))) {
+                    return false;
+                }
+            }
+        }
+        if (!requestedGroups.isEmpty()) {
+            final Map<String, Boolean> currentGroups = new LinkedHashMap<>();
+            for (final PhysicsSimulatorService.RandomPoseGroupEntry entry : targetPreset.groups()) {
+                currentGroups.put(entry.groupId(), Boolean.valueOf(entry.expanded()));
+            }
+            for (final Map.Entry<String, Boolean> entry : requestedGroups.entrySet()) {
+                if (!entry.getValue().equals(currentGroups.get(entry.getKey()))) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static PhysicsSimulatorService.RandomPosePresetEntry findPreset(
+            final PhysicsSimulatorService.RandomPoseCatalog catalog, final int index) {
+        for (final PhysicsSimulatorService.RandomPosePresetEntry preset : catalog.presets()) {
+            if (preset.index() == index) {
+                return preset;
+            }
+        }
+        return null;
     }
 
     /** Package-private random-pose executor used by production dispatch and unit tests. */

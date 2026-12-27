@@ -65,10 +65,10 @@ public final class NativeTemporaryDeformBridge {
                         || properties.containsKey(ON_TOOL_DETAIL_REFRESH_PROPERTY)) {
                     throw new IllegalStateException("temporary deform bridge callback properties already exist");
                 }
-                properties.put(ON_UNBIND_PROPERTY, onUnbind);
-                properties.put(ON_SWITCH_NATIVE_PROPERTY, onSwitchNative);
-                properties.put(ON_TOOL_DETAIL_INIT_PROPERTY, onToolDetailInit);
-                properties.put(ON_TOOL_DETAIL_REFRESH_PROPERTY, onToolDetailRefresh);
+                HostSlotRegistry.put(properties, ON_UNBIND_PROPERTY, onUnbind);
+                HostSlotRegistry.put(properties, ON_SWITCH_NATIVE_PROPERTY, onSwitchNative);
+                HostSlotRegistry.put(properties, ON_TOOL_DETAIL_INIT_PROPERTY, onToolDetailInit);
+                HostSlotRegistry.put(properties, ON_TOOL_DETAIL_REFRESH_PROPERTY, onToolDetailRefresh);
                 ACTIVE_GENERATION.set(generation);
             }
         } catch (RuntimeException | Error installFailure) {
@@ -119,7 +119,7 @@ public final class NativeTemporaryDeformBridge {
     private static Throwable removeExpected(
             final Properties properties, final String key, final Object expected, final Throwable prior) {
         try {
-            properties.remove(key, expected);
+            HostSlotRegistry.remove(properties, key, expected);
             return prior;
         } catch (RuntimeException | Error failure) {
             // @containment-exempt: cleanup failure merged and rethrown with fatal prioritized

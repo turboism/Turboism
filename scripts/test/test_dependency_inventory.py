@@ -107,14 +107,31 @@ class DependencyInventoryTest(unittest.TestCase):
         self.assertEqual(first, self.tree.inventory.read_bytes())
 
     def test_intra_package_imports_do_not_create_cycles(self):
-        self.tree.write_baseline()
-        target = self.tree.sources / "dev/turboism/core/sub/Other.java"
+        tree = InventoryTree(
+            sources={
+                "dev/turboism/core/Api.java": "package dev.turboism.core;\n\nclass Api {}\n",
+                "dev/turboism/core/sub/Impl.java": (
+                    "package dev.turboism.core.sub;\n\nimport dev.turboism.core.Api;\n\nclass Impl {}\n"
+                ),
+            }
+        )
+        self.addCleanup(tree.cleanup)
+        tree.write_baseline()
+        target = tree.sources / "dev/turboism/core/sub/Other.java"
         target.write_text(
             "package dev.turboism.core.sub;\n\nimport dev.turboism.core.sub.Impl;\n\nclass Other {}\n",
             encoding="utf-8",
         )
-        result = self.tree.run("--check")
+        result = tree.run("--check")
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_check_rejects_cycles_even_when_baseline_matches(self):
+        self.tree.write_baseline()
+        result = self.tree.run("--check")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("dependency inventory zero-cycle violation", result.stderr)
+        self.assertIn("topPackageCycle: dev.turboism.core, dev.turboism.ui", result.stderr)
+        self.assertIn("packageCycle: dev.turboism.core.sub, dev.turboism.ui", result.stderr)
 
     def test_imports_resolve_to_the_longest_declared_package(self):
         inventory = self.tree.write_baseline()
