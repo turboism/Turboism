@@ -13,8 +13,6 @@ final class Moc3UvMaskUtils {
 
     private static final float PIXEL_CENTER_OFFSET = 0.5f;
     private static final float EDGE_EPSILON = 1e-4f;
-    private static final int DISTANCE_INFINITY = 100_000_000;
-    private static final int VERTICAL_INFINITY_STEPS = 10_000;
     private static final double PARABOLA_DENOMINATOR_SCALE = 2.0;
 
     private Moc3UvMaskUtils() {}
@@ -84,76 +82,103 @@ final class Moc3UvMaskUtils {
         }
     }
 
-    /** Dilates a binary mask by {@code radius} four-connected steps to preserve antialiased borders. */
+    /** Dilates a binary mask by {@code radius} four-connected steps using at most two ping-pong buffers. */
     static boolean[] dilateMask(final boolean[] mask, final int width, final int height, final int radius) {
+        if (radius <= 0) {
+            return mask;
+        }
         boolean[] current = mask;
+        boolean[] next = new boolean[mask.length];
+        boolean[] spare = null;
         for (int step = 0; step < radius; step++) {
-            final boolean[] next = Arrays.copyOf(current, current.length);
             for (int y = 0; y < height; y++) {
                 final int row = y * width;
                 for (int x = 0; x < width; x++) {
-                    if (current[row + x]) {
-                        continue;
-                    }
-                    if ((x > 0 && current[row + x - 1])
-                            || (x + 1 < width && current[row + x + 1])
-                            || (y > 0 && current[row - width + x])
-                            || (y + 1 < height && current[row + width + x])) {
-                        next[row + x] = true;
-                    }
+                    final int idx = row + x;
+                    next[idx] = current[idx]
+                            || (x > 0 && current[idx - 1])
+                            || (x + 1 < width && current[idx + 1])
+                            || (y > 0 && current[idx - width])
+                            || (y + 1 < height && current[idx + width]);
                 }
             }
-            current = next;
+            if (step == 0) {
+                current = next;
+                if (radius > 1) {
+                    spare = new boolean[mask.length];
+                    next = spare;
+                }
+            } else {
+                final boolean[] previous = current;
+                current = next;
+                next = previous;
+            }
         }
         return current;
     }
 
     /**
-     * Computes exact squared Euclidean distance from every pixel to the nearest {@code true} pixel
-     * in {@code forbidden} using a separable two-pass transform.
+     * Computes exact squared Euclidean distance to the nearest {@code true} pixel in
+     * {@code forbidden}, capped at {@code capSq} (where {@code 1 <= capSq <= Byte.MAX_VALUE}),
+     * using cache-friendly row-major sweeps.
      */
-    static int[] squaredDistanceTransform(final boolean[] forbidden, final int width, final int height) {
+    static byte[] cappedSquaredDistanceTransform(
+            final boolean[] forbidden, final int width, final int height, final int capSq) {
+        if (capSq < 1 || capSq > Byte.MAX_VALUE) {
+            throw new IllegalArgumentException("capSq must be in [1, 127]: " + capSq);
+        }
         final int size = width * height;
-        final int[] distSq = new int[size];
+        final byte[] result = new byte[size];
+        if (size == 0) {
+            return result;
+        }
+        final int maxRadius = (int) Math.ceil(Math.sqrt(capSq));
+        final byte maxRadiusByte = (byte) maxRadius;
+        final byte capByte = (byte) capSq;
 
-        // Pass 1 computes vertical squared distance per column via top-down and bottom-up sweeps.
-        final int[] colDist = new int[height];
+        // Pass 1 computes vertical distance in pure row-major order to avoid power-of-two stride misses.
         for (int x = 0; x < width; x++) {
-            int d = VERTICAL_INFINITY_STEPS;
-            for (int y = 0; y < height; y++) {
-                if (forbidden[y * width + x]) {
-                    d = 0;
-                } else if (d < VERTICAL_INFINITY_STEPS) {
-                    d++;
+            result[x] = forbidden[x] ? 0 : maxRadiusByte;
+        }
+        for (int y = 1; y < height; y++) {
+            final int row = y * width;
+            final int prev = row - width;
+            for (int x = 0; x < width; x++) {
+                if (forbidden[row + x]) {
+                    result[row + x] = 0;
+                } else {
+                    final int up = result[prev + x] + 1;
+                    result[row + x] = up < maxRadius ? (byte) up : maxRadiusByte;
                 }
-                colDist[y] = d;
             }
-            d = VERTICAL_INFINITY_STEPS;
-            for (int y = height - 1; y >= 0; y--) {
-                if (forbidden[y * width + x]) {
-                    d = 0;
-                } else if (d < VERTICAL_INFINITY_STEPS) {
-                    d++;
+        }
+        for (int y = height - 2; y >= 0; y--) {
+            final int row = y * width;
+            final int next = row + width;
+            for (int x = 0; x < width; x++) {
+                final int cur = result[row + x];
+                final int down = result[next + x] + 1;
+                if (down < cur) {
+                    result[row + x] = (byte) down;
                 }
-                final int best = Math.min(colDist[y], d);
-                distSq[y * width + x] = best >= VERTICAL_INFINITY_STEPS ? DISTANCE_INFINITY : best * best;
             }
         }
 
-        // Pass 2 computes the exact 1D lower envelope of parabolas along each row.
-        final int[] rowInput = new int[width];
+        // Pass 2 computes the exact 1D lower envelope of parabolas along each row, skipping distant sites.
+        final byte[] rowVDist = new byte[width];
         final int[] v = new int[width];
         final double[] z = new double[width + 1];
         for (int y = 0; y < height; y++) {
             final int rowOffset = y * width;
-            System.arraycopy(distSq, rowOffset, rowInput, 0, width);
+            System.arraycopy(result, rowOffset, rowVDist, 0, width);
 
             int k = -1;
             for (int q = 0; q < width; q++) {
-                final int fq = rowInput[q];
-                if (fq >= DISTANCE_INFINITY) {
+                final int dy = rowVDist[q];
+                if (dy >= maxRadius) {
                     continue;
                 }
+                final int fq = dy * dy;
                 if (k < 0) {
                     k = 0;
                     v[0] = q;
@@ -161,13 +186,17 @@ final class Moc3UvMaskUtils {
                     z[1] = Double.POSITIVE_INFINITY;
                     continue;
                 }
-                double s = intersectParabolas(q, fq, v[k], rowInput[v[k]]);
+                int pv = v[k];
+                int pDy = rowVDist[pv];
+                double s = intersectParabolas(q, fq, pv, pDy * pDy);
                 while (s <= z[k]) {
                     k--;
                     if (k < 0) {
                         break;
                     }
-                    s = intersectParabolas(q, fq, v[k], rowInput[v[k]]);
+                    pv = v[k];
+                    pDy = rowVDist[pv];
+                    s = intersectParabolas(q, fq, pv, pDy * pDy);
                 }
                 k++;
                 v[k] = q;
@@ -176,7 +205,7 @@ final class Moc3UvMaskUtils {
             }
 
             if (k < 0) {
-                Arrays.fill(distSq, rowOffset, rowOffset + width, DISTANCE_INFINITY);
+                Arrays.fill(result, rowOffset, rowOffset + width, capByte);
                 continue;
             }
 
@@ -185,11 +214,18 @@ final class Moc3UvMaskUtils {
                 while (z[envelopeIndex + 1] < x) {
                     envelopeIndex++;
                 }
-                final int dx = x - v[envelopeIndex];
-                distSq[rowOffset + x] = dx * dx + rowInput[v[envelopeIndex]];
+                final int vx = v[envelopeIndex];
+                final int dx = x - vx;
+                if (dx >= maxRadius || dx <= -maxRadius) {
+                    result[rowOffset + x] = capByte;
+                } else {
+                    final int dy = rowVDist[vx];
+                    final int distSq = dx * dx + dy * dy;
+                    result[rowOffset + x] = distSq < capSq ? (byte) distSq : capByte;
+                }
             }
         }
-        return distSq;
+        return result;
     }
 
     private static double intersectParabolas(final int q, final int fq, final int p, final int fp) {

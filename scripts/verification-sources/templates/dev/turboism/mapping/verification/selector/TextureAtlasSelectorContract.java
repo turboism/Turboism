@@ -145,5 +145,26 @@ public final class TextureAtlasSelectorContract {
             "cubism.texture-atlas.scale-lock.edit-layer-data",
             "cubism.texture-atlas.scale-lock.edit-layer-ref");
 
+    /** Native staging-model page commands, undo manager, and view tab rebuild selectors. */
+    public static final Set<String> PAGE_EDIT_ALIASES = Set.of(
+            "cubism.texture-atlas.page-edit.data-model.pages",
+            "cubism.texture-atlas.page-edit.data-model.undo-manager",
+            "cubism.texture-atlas.page-edit.undo-manager.add-edit",
+            "cubism.texture-atlas.page-edit.page-state.create",
+            "cubism.texture-atlas.page-edit.page-state.width",
+            "cubism.texture-atlas.page-edit.page-state.height",
+            "cubism.texture-atlas.page-edit.page-state.resize",
+            "cubism.texture-atlas.page-edit.container.child-count",
+            "cubism.texture-atlas.page-edit.container.set-dirty",
+            "cubism.texture-atlas.page-edit.command.add.create",
+            "cubism.texture-atlas.page-edit.command.add.redo",
+            "cubism.texture-atlas.page-edit.command.delete.create",
+            "cubism.texture-atlas.page-edit.command.delete.redo",
+            "cubism.texture-atlas.page-edit.command.resize.create",
+            "cubism.texture-atlas.page-edit.command.resize.redo",
+            "cubism.texture-atlas.page-edit.command.set-can-redo",
+            "cubism.texture-atlas.page-edit.command.add-listener",
+            "cubism.texture-atlas.page-edit.view.rebuild-tabs");
+
     private TextureAtlasSelectorContract() {}
 }

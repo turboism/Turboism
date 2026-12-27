@@ -1,0 +1,646 @@
+package dev.turboism.mapping.verification;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
+import org.junit.jupiter.api.Test;
+import org.objectweb.asm.ClassReader;
+import org.objectweb.asm.ClassVisitor;
+import org.objectweb.asm.FieldVisitor;
+import org.objectweb.asm.MethodVisitor;
+import org.objectweb.asm.Opcodes;
+
+/**
+ * Static bytecode semantic verification across all 21 reviewed Cubism Editor JARs for the
+ * headless PNG/video frame rendering pipeline, non-null default progress monitor factory,
+ * and 19/20-argument animated GIF export parameter slot contracts.
+ */
+final class MediaExportBytecodeSemanticVerificationTest {
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final String MEDIA_CONTRACTS_RESOURCE = "/dev/turboism/adapter/cubism/media-export-contracts.json";
+    private static final String JOPTIONPANE_OWNER = "javax/swing/JOptionPane";
+    private static final int TRANSPARENT_GIF_BG_RGB = 0x00FFFFFF;
+
+    private static final Set<String> REQUIRED_MEDIA_ALIASES = Set.of(
+            "cubism.editor-command.file.media.app-ctrl-instance",
+            "cubism.editor-command.file.media.scene-width",
+            "cubism.editor-command.file.media.scene-height",
+            "cubism.editor-command.file.media.canvas-create",
+            "cubism.editor-command.file.media.array-list-create",
+            "cubism.editor-command.file.media.frame-time-create",
+            "cubism.editor-command.file.media.frame-time-set",
+            "cubism.editor-command.file.media.render-ctx-create",
+            "cubism.editor-command.file.media.render-ctx-dispose",
+            "cubism.editor-command.file.media.render-ctx-render-frame",
+            "cubism.editor-command.file.media.writable-image.buffered-image",
+            "cubism.editor-command.file.media.image-unpremultiply.instance",
+            "cubism.editor-command.file.media.image-unpremultiply.apply",
+            "cubism.editor-command.file.media.writable-image.write-image",
+            "cubism.editor-command.file.media.progress-monitor.default",
+            "cubism.editor-command.file.media.export-gif");
+
+    private record InsnEvent(int opcode, int intArg, String owner, String name, String desc, Object cst) {
+        static InsnEvent plain(final int opcode) {
+            return new InsnEvent(opcode, -1, null, null, null, null);
+        }
+
+        static InsnEvent withInt(final int opcode, final int arg) {
+            return new InsnEvent(opcode, arg, null, null, null, null);
+        }
+
+        static InsnEvent type(final int opcode, final String type) {
+            return new InsnEvent(opcode, -1, type, null, null, null);
+        }
+
+        static InsnEvent method(final int opcode, final String owner, final String name, final String desc) {
+            return new InsnEvent(opcode, -1, owner, name, desc, null);
+        }
+
+        static InsnEvent ldc(final Object cst) {
+            return new InsnEvent(Opcodes.LDC, -1, null, null, null, cst);
+        }
+    }
+
+    private record ParsedClass(
+            Map<String, Integer> fieldAccessByKey,
+            Map<String, Integer> methodAccessByKey,
+            Map<String, List<InsnEvent>> methodInsnsByKey) {}
+
+    @Test
+    void mediaExportContractsCoverAllReviewedCubismVersions() throws Exception {
+        final List<String> reviewedVersions = loadReviewedVersions();
+        assertEquals(21, reviewedVersions.size(), "Expected 21 reviewed Cubism releases");
+
+        final JsonNode contractsRoot = loadMediaContracts();
+        assertEquals(
+                "turboism.media-export-contracts/v1",
+                contractsRoot.path("format").asText(""));
+        assertEquals(1, contractsRoot.path("schemaVersion").asInt(-1));
+
+        for (final String version : reviewedVersions) {
+            final JsonNode profile = findContractProfile(contractsRoot, version);
+            assertNotNull(profile, "Missing media-export-contracts.json profile for Cubism " + version);
+            final JsonNode gif = profile.path("gifExport");
+            assertEquals(0, gif.path("appCtrlArgIndex").asInt(-1));
+            assertEquals(1, gif.path("sceneDocArgIndex").asInt(-1));
+            assertEquals(2, gif.path("startFrameArgIndex").asInt(-1));
+            assertEquals(3, gif.path("endFrameArgIndex").asInt(-1));
+            assertEquals(4, gif.path("canvasArgIndex").asInt(-1));
+            assertEquals(5, gif.path("widthArgIndex").asInt(-1));
+            assertEquals(6, gif.path("heightArgIndex").asInt(-1));
+            assertEquals(7, gif.path("roundedFpsArgIndex").asInt(-1));
+            assertEquals(8, gif.path("outputFileArgIndex").asInt(-1));
+            assertEquals(9, gif.path("loopCountArgIndex").asInt(-1));
+            assertEquals(11, gif.path("qualityArgIndex").asInt(-1));
+            final boolean extraBool = gif.path("hasExtraBooleanArg").asBoolean();
+            assertEquals(extraBool ? 20 : 19, gif.path("parameterCount").asInt(-1));
+            assertEquals(extraBool ? 4 : 3, gif.path("falseFlagArgIndices").size());
+            assertEquals(
+                    extraBool ? 15 : 14,
+                    gif.path("transparentBackgroundArgIndex").asInt(-1));
+            assertEquals(
+                    extraBool ? 15 : 14,
+                    gif.path("transparentBackgroundLocalSlot").asInt(-1));
+            assertEquals(extraBool ? 16 : 15, gif.path("fpsArgIndex").asInt(-1));
+            assertEquals(
+                    extraBool ? 17 : 16, gif.path("progressMonitorArgIndex").asInt(-1));
+            assertEquals(
+                    extraBool ? 18 : 17, gif.path("progressMonitorLocalSlot").asInt(-1));
+            assertEquals(extraBool ? 18 : 17, gif.path("firstListArgIndex").asInt(-1));
+            assertEquals(extraBool ? 19 : 18, gif.path("secondListArgIndex").asInt(-1));
+        }
+    }
+
+    @Test
+    void allReviewedCubismJarsSatisfyMediaExportBytecodeSemantics() throws Exception {
+        final Path refRoot = resolveCubismRefRoot();
+        assumeTrue(
+                refRoot != null && Files.isDirectory(refRoot),
+                "Set TURBOISM_CUBISM_REF_ROOT or TURBOISM_CUBISM_REF to run 21-JAR media export bytecode verification");
+
+        final Path projectRoot = EditorSelectorContractTestPaths.projectRoot();
+        final List<String> reviewedVersions = loadReviewedVersions();
+        final JsonNode contractsRoot = loadMediaContracts();
+        final List<String> failures = new ArrayList<>();
+
+        for (final String version : reviewedVersions) {
+            final Path jarPath = refRoot.resolve(version).resolve("Live2D_Cubism.jar");
+            if (!Files.isRegularFile(jarPath)) {
+                failures.add(version + ": missing host JAR " + jarPath);
+                continue;
+            }
+            final Path recordPath = projectRoot.resolve(
+                    "build/generated/verification/cubism-" + version + "-editor-file-commands.json");
+            if (!Files.isRegularFile(recordPath)) {
+                failures.add(version + ": missing materialized verification record " + recordPath);
+                continue;
+            }
+
+            final Map<String, JsonNode> selectorsByAlias = loadSelectorsByAlias(recordPath);
+            final JsonNode profile = findContractProfile(contractsRoot, version);
+            if (profile == null) {
+                failures.add(version + ": missing media-export-contracts.json profile");
+                continue;
+            }
+
+            final Map<String, ParsedClass> classCache = new LinkedHashMap<>();
+            try (JarFile jar = new JarFile(jarPath.toFile())) {
+                // 1. Verify every required media selector exists with exact flags in the JAR.
+                for (final String alias : REQUIRED_MEDIA_ALIASES) {
+                    final JsonNode sel = selectorsByAlias.get(alias);
+                    if (sel == null) {
+                        failures.add(version + ": missing selector alias " + alias + " in verification record");
+                        continue;
+                    }
+                    verifySelectorInJar(version, jar, classCache, sel, failures);
+                }
+
+                // 2. Verify low-level PNG render & write pipeline has ZERO JOptionPane calls.
+                for (final String alias : List.of(
+                        "cubism.editor-command.file.media.render-ctx-render-frame",
+                        "cubism.editor-command.file.media.writable-image.buffered-image",
+                        "cubism.editor-command.file.media.image-unpremultiply.apply",
+                        "cubism.editor-command.file.media.writable-image.write-image")) {
+                    final JsonNode sel = selectorsByAlias.get(alias);
+                    if (sel != null) {
+                        verifyNoJOptionPaneCalls(version, jar, classCache, sel, failures);
+                    }
+                }
+
+                // 3. Verify non-null default progress monitor factory exists.
+                final JsonNode progressSel =
+                        selectorsByAlias.get("cubism.editor-command.file.media.progress-monitor.default");
+                if (progressSel != null) {
+                    verifyNonNullFactoryMethod(version, jar, classCache, progressSel, failures);
+                }
+
+                // 4. Verify GIF export bytecode parameter semantics match media-export-contracts.json.
+                final JsonNode gifSel = selectorsByAlias.get("cubism.editor-command.file.media.export-gif");
+                if (gifSel != null && progressSel != null) {
+                    verifyGifExportBytecodeSemantics(
+                            version, jar, classCache, gifSel, progressSel, profile.path("gifExport"), failures);
+                }
+            }
+        }
+
+        assertTrue(
+                failures.isEmpty(),
+                "Media export bytecode semantic verification failed (" + failures.size() + " issue(s)):\n  - "
+                        + String.join("\n  - ", failures));
+    }
+
+    private static void verifySelectorInJar(
+            final String version,
+            final JarFile jar,
+            final Map<String, ParsedClass> classCache,
+            final JsonNode sel,
+            final List<String> failures)
+            throws IOException {
+        final String alias = sel.path("alias").asText();
+        final String kind = sel.path("kind").asText();
+        final String owner = sel.path("ownerInternalName").asText();
+        final String memberName = sel.path("memberName").asText("");
+        final String descriptor = sel.path("descriptor").asText("");
+        final int requiredFlags = sel.path("requiredAccessFlags").asInt(0);
+        final int forbiddenFlags = sel.path("forbiddenAccessFlags").asInt(0);
+
+        final ParsedClass parsed = readParsedClass(jar, classCache, owner);
+        if (parsed == null) {
+            failures.add(version + " [" + alias + "]: missing class " + owner);
+            return;
+        }
+        final String key = memberName + ":" + descriptor;
+        if ("field".equals(kind)) {
+            final Integer access = parsed.fieldAccessByKey().get(key);
+            if (access == null) {
+                failures.add(
+                        version + " [" + alias + "]: missing field " + owner + "." + memberName + ":" + descriptor);
+                return;
+            }
+            if ((access & requiredFlags) != requiredFlags || (access & forbiddenFlags) != 0) {
+                failures.add(version + " [" + alias + "]: field access flags mismatch (actual=" + access + ")");
+            }
+        } else {
+            final Integer access = parsed.methodAccessByKey().get(key);
+            if (access == null) {
+                failures.add(version + " [" + alias + "]: missing method " + owner + "." + memberName + descriptor);
+                return;
+            }
+            if ((access & requiredFlags) != requiredFlags || (access & forbiddenFlags) != 0) {
+                failures.add(version + " [" + alias + "]: method access flags mismatch (actual=" + access + ")");
+            }
+        }
+    }
+
+    private static void verifyNoJOptionPaneCalls(
+            final String version,
+            final JarFile jar,
+            final Map<String, ParsedClass> classCache,
+            final JsonNode sel,
+            final List<String> failures)
+            throws IOException {
+        final String owner = sel.path("ownerInternalName").asText();
+        final String memberName = sel.path("memberName").asText();
+        final String descriptor = sel.path("descriptor").asText();
+        final ParsedClass parsed = readParsedClass(jar, classCache, owner);
+        if (parsed == null) return;
+        final List<InsnEvent> insns = parsed.methodInsnsByKey().get(memberName + ":" + descriptor);
+        if (insns == null) return;
+
+        for (int i = 0; i < insns.size(); i++) {
+            final InsnEvent insn = insns.get(i);
+            if (JOPTIONPANE_OWNER.equals(insn.owner()) && insn.name() != null) {
+                failures.add(version + ": forbidden JOptionPane call " + insn.owner() + "." + insn.name() + insn.desc()
+                        + " in " + owner + "." + memberName + descriptor + " at insn#" + i);
+            }
+        }
+    }
+
+    private static void verifyNonNullFactoryMethod(
+            final String version,
+            final JarFile jar,
+            final Map<String, ParsedClass> classCache,
+            final JsonNode sel,
+            final List<String> failures)
+            throws IOException {
+        final String owner = sel.path("ownerInternalName").asText();
+        final String memberName = sel.path("memberName").asText();
+        final String descriptor = sel.path("descriptor").asText();
+        final ParsedClass parsed = readParsedClass(jar, classCache, owner);
+        if (parsed == null) return;
+        final List<InsnEvent> insns = parsed.methodInsnsByKey().get(memberName + ":" + descriptor);
+        if (insns == null) return;
+
+        boolean hasAReturn = false;
+        boolean returnsNullDirectly = false;
+        for (int i = 0; i < insns.size(); i++) {
+            if (insns.get(i).opcode() == Opcodes.ARETURN) {
+                hasAReturn = true;
+                if (i > 0 && insns.get(i - 1).opcode() == Opcodes.ACONST_NULL) {
+                    returnsNullDirectly = true;
+                }
+            }
+        }
+        if (!hasAReturn || returnsNullDirectly) {
+            failures.add(version + ": progress monitor factory " + owner + "." + memberName + descriptor
+                    + " does not return a non-null instance");
+        }
+    }
+
+    private static void verifyGifExportBytecodeSemantics(
+            final String version,
+            final JarFile jar,
+            final Map<String, ParsedClass> classCache,
+            final JsonNode gifSel,
+            final JsonNode progressSel,
+            final JsonNode gifContract,
+            final List<String> failures)
+            throws IOException {
+        final String owner = gifSel.path("ownerInternalName").asText();
+        final String bridgeName = gifSel.path("memberName").asText();
+        final String bridgeDesc = gifSel.path("descriptor").asText();
+        final ParsedClass parsed = readParsedClass(jar, classCache, owner);
+        if (parsed == null) return;
+        final List<InsnEvent> bridgeInsns = parsed.methodInsnsByKey().get(bridgeName + ":" + bridgeDesc);
+        if (bridgeInsns == null) return;
+
+        InsnEvent targetCall = null;
+        for (final InsnEvent insn : bridgeInsns) {
+            if (owner.equals(insn.owner()) && insn.desc() != null && insn.desc().endsWith(")Z")) {
+                targetCall = insn;
+                break;
+            }
+        }
+        if (targetCall == null) {
+            failures.add(version + ": GIF static bridge " + owner + "." + bridgeName + bridgeDesc
+                    + " did not delegate to an implementation method");
+            return;
+        }
+        final List<InsnEvent> ops = parsed.methodInsnsByKey().get(targetCall.name() + ":" + targetCall.desc());
+        if (ops == null) {
+            failures.add(version + ": missing GIF implementation method " + owner + "." + targetCall.name()
+                    + targetCall.desc());
+            return;
+        }
+
+        // Check 1: frame count = iload endFrame - iload startFrame + 1.
+        final int startFrameSlot = gifContract.path("startFrameArgIndex").asInt(-1);
+        final int endFrameSlot = gifContract.path("endFrameArgIndex").asInt(-1);
+        boolean foundFrameCount = false;
+        for (int i = 0; i + 4 < ops.size(); i++) {
+            if (isVarOp(ops.get(i), Opcodes.ILOAD, endFrameSlot)
+                    && isVarOp(ops.get(i + 1), Opcodes.ILOAD, startFrameSlot)
+                    && ops.get(i + 2).opcode() == Opcodes.ISUB
+                    && ops.get(i + 3).opcode() == Opcodes.ICONST_1
+                    && ops.get(i + 4).opcode() == Opcodes.IADD) {
+                foundFrameCount = true;
+                break;
+            }
+        }
+        if (!foundFrameCount) {
+            failures.add(version + ": GIF impl missing frame-range arithmetic (iload " + endFrameSlot + " - iload "
+                    + startFrameSlot + " + 1)");
+        }
+
+        // Check 2: width and height copied to locals and passed to new BufferedImage(w, h, 2).
+        final int widthSlot = gifContract.path("widthArgIndex").asInt(-1);
+        final int heightSlot = gifContract.path("heightArgIndex").asInt(-1);
+        int widthCopyLocal = -1;
+        int heightCopyLocal = -1;
+        for (int i = 0; i + 1 < ops.size(); i++) {
+            if (isVarOp(ops.get(i), Opcodes.ILOAD, widthSlot) && ops.get(i + 1).opcode() == Opcodes.ISTORE) {
+                widthCopyLocal = ops.get(i + 1).intArg();
+            }
+            if (isVarOp(ops.get(i), Opcodes.ILOAD, heightSlot) && ops.get(i + 1).opcode() == Opcodes.ISTORE) {
+                heightCopyLocal = ops.get(i + 1).intArg();
+            }
+        }
+        boolean foundBufferedImage = false;
+        for (int i = 0; i + 5 < ops.size(); i++) {
+            final InsnEvent newInsn = ops.get(i);
+            final InsnEvent initCall = ops.get(i + 5);
+            if (newInsn.opcode() == Opcodes.NEW
+                    && "java/awt/image/BufferedImage".equals(newInsn.owner())
+                    && ops.get(i + 1).opcode() == Opcodes.DUP
+                    && (isVarOp(ops.get(i + 2), Opcodes.ILOAD, widthSlot)
+                            || (widthCopyLocal >= 0 && isVarOp(ops.get(i + 2), Opcodes.ILOAD, widthCopyLocal)))
+                    && (isVarOp(ops.get(i + 3), Opcodes.ILOAD, heightSlot)
+                            || (heightCopyLocal >= 0 && isVarOp(ops.get(i + 3), Opcodes.ILOAD, heightCopyLocal)))
+                    && isIntConst(ops.get(i + 4), 2)
+                    && "java/awt/image/BufferedImage".equals(initCall.owner())
+                    && "<init>".equals(initCall.name())
+                    && "(III)V".equals(initCall.desc())) {
+                foundBufferedImage = true;
+                break;
+            }
+        }
+        if (!foundBufferedImage) {
+            failures.add(version + ": GIF impl missing BufferedImage(iload " + widthSlot + ", iload " + heightSlot
+                    + ", 2) allocation");
+        }
+
+        // Check 3: transparentBackground slot (iload 14 or iload 15) copied to local and gates 0x00FFFFFF bg color.
+        final int expectedTransparentSlot =
+                gifContract.path("transparentBackgroundLocalSlot").asInt(-1);
+        int transparentCopyLocal = -1;
+        for (int i = 0; i + 1 < ops.size(); i++) {
+            if (isVarOp(ops.get(i), Opcodes.ILOAD, expectedTransparentSlot)
+                    && ops.get(i + 1).opcode() == Opcodes.ISTORE) {
+                transparentCopyLocal = ops.get(i + 1).intArg();
+                break;
+            }
+        }
+        boolean foundTransparentBranch = false;
+        if (transparentCopyLocal >= 0) {
+            for (int i = 0; i + 2 < ops.size(); i++) {
+                if (isVarOp(ops.get(i), Opcodes.ILOAD, transparentCopyLocal)
+                        && ops.get(i + 1).opcode() == Opcodes.IFEQ
+                        && ops.get(i + 2).opcode() == Opcodes.LDC
+                        && Integer.valueOf(TRANSPARENT_GIF_BG_RGB)
+                                .equals(ops.get(i + 2).cst())) {
+                    foundTransparentBranch = true;
+                    break;
+                }
+            }
+        }
+        if (!foundTransparentBranch) {
+            failures.add(version + ": GIF impl transparentBackground local slot " + expectedTransparentSlot
+                    + " did not guard transparent background branch (0x00FFFFFF)");
+        }
+
+        // Check 4: progress monitor slot passed to a helper in the progress monitor's parent package
+        // whose descriptor takes and returns the verified progress monitor type from the selector record.
+        final int expectedProgressSlot =
+                gifContract.path("progressMonitorLocalSlot").asInt(-1);
+        final String progressMonitorOwner =
+                progressSel.path("ownerInternalName").asText("");
+        final String expectedProgressTypeDesc = "L" + progressMonitorOwner + ";";
+        final String expectedProgressWrapperDesc = "(" + expectedProgressTypeDesc + ")" + expectedProgressTypeDesc;
+        final String expectedOwnerPrefix = parentPackagePrefix(progressMonitorOwner);
+        boolean foundProgressMonitor = false;
+        for (int i = 0; i + 1 < ops.size(); i++) {
+            final InsnEvent call = ops.get(i + 1);
+            if (isVarOp(ops.get(i), Opcodes.ALOAD, expectedProgressSlot)
+                    && call.owner() != null
+                    && !expectedOwnerPrefix.isEmpty()
+                    && call.owner().startsWith(expectedOwnerPrefix)
+                    && expectedProgressWrapperDesc.equals(call.desc())) {
+                foundProgressMonitor = true;
+                break;
+            }
+        }
+        if (!foundProgressMonitor) {
+            failures.add(version + ": GIF impl missing progress monitor load at aload " + expectedProgressSlot);
+        }
+    }
+
+    private static String parentPackagePrefix(final String internalName) {
+        final int lastSlash = internalName.lastIndexOf('/');
+        if (lastSlash <= 0) {
+            return "";
+        }
+        final int parentSlash = internalName.lastIndexOf('/', lastSlash - 1);
+        return parentSlash > 0 ? internalName.substring(0, parentSlash + 1) : internalName.substring(0, lastSlash + 1);
+    }
+
+    private static boolean isVarOp(final InsnEvent insn, final int opcode, final int varIndex) {
+        return insn.opcode() == opcode && insn.intArg() == varIndex;
+    }
+
+    private static boolean isIntConst(final InsnEvent insn, final int expected) {
+        if (expected == 2 && insn.opcode() == Opcodes.ICONST_2) {
+            return true;
+        }
+        return (insn.opcode() == Opcodes.BIPUSH || insn.opcode() == Opcodes.SIPUSH) && insn.intArg() == expected;
+    }
+
+    private static ParsedClass readParsedClass(
+            final JarFile jar, final Map<String, ParsedClass> cache, final String internalName) throws IOException {
+        if (cache.containsKey(internalName)) {
+            return cache.get(internalName);
+        }
+        final JarEntry entry = jar.getJarEntry(internalName + ".class");
+        if (entry == null) {
+            cache.put(internalName, null);
+            return null;
+        }
+        final Map<String, Integer> fieldAccess = new LinkedHashMap<>();
+        final Map<String, Integer> methodAccess = new LinkedHashMap<>();
+        final Map<String, List<InsnEvent>> methodInsns = new LinkedHashMap<>();
+        try (InputStream in = jar.getInputStream(entry)) {
+            new ClassReader(in)
+                    .accept(
+                            new ClassVisitor(Opcodes.ASM9) {
+                                @Override
+                                public FieldVisitor visitField(
+                                        final int access,
+                                        final String name,
+                                        final String descriptor,
+                                        final String signature,
+                                        final Object value) {
+                                    fieldAccess.put(name + ":" + descriptor, access);
+                                    return null;
+                                }
+
+                                @Override
+                                public MethodVisitor visitMethod(
+                                        final int access,
+                                        final String name,
+                                        final String descriptor,
+                                        final String signature,
+                                        final String[] exceptions) {
+                                    final String key = name + ":" + descriptor;
+                                    methodAccess.put(key, access);
+                                    final List<InsnEvent> events = new ArrayList<>();
+                                    methodInsns.put(key, events);
+                                    return new MethodVisitor(Opcodes.ASM9) {
+                                        @Override
+                                        public void visitInsn(final int opcode) {
+                                            events.add(InsnEvent.plain(opcode));
+                                        }
+
+                                        @Override
+                                        public void visitIntInsn(final int opcode, final int operand) {
+                                            events.add(InsnEvent.withInt(opcode, operand));
+                                        }
+
+                                        @Override
+                                        public void visitVarInsn(final int opcode, final int varIndex) {
+                                            events.add(InsnEvent.withInt(opcode, varIndex));
+                                        }
+
+                                        @Override
+                                        public void visitTypeInsn(final int opcode, final String type) {
+                                            events.add(InsnEvent.type(opcode, type));
+                                        }
+
+                                        @Override
+                                        public void visitFieldInsn(
+                                                final int opcode,
+                                                final String owner,
+                                                final String fName,
+                                                final String fDesc) {
+                                            events.add(InsnEvent.method(opcode, owner, fName, fDesc));
+                                        }
+
+                                        @Override
+                                        public void visitMethodInsn(
+                                                final int opcode,
+                                                final String owner,
+                                                final String mName,
+                                                final String mDesc,
+                                                final boolean isInterface) {
+                                            events.add(InsnEvent.method(opcode, owner, mName, mDesc));
+                                        }
+
+                                        @Override
+                                        public void visitJumpInsn(
+                                                final int opcode, final org.objectweb.asm.Label label) {
+                                            events.add(InsnEvent.plain(opcode));
+                                        }
+
+                                        @Override
+                                        public void visitLdcInsn(final Object value) {
+                                            events.add(InsnEvent.ldc(value));
+                                        }
+                                    };
+                                }
+                            },
+                            ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+        }
+        final ParsedClass parsed = new ParsedClass(fieldAccess, methodAccess, methodInsns);
+        cache.put(internalName, parsed);
+        return parsed;
+    }
+
+    private static Map<String, JsonNode> loadSelectorsByAlias(final Path recordPath) throws IOException {
+        final JsonNode root = MAPPER.readTree(Files.readString(recordPath));
+        final Map<String, JsonNode> map = new LinkedHashMap<>();
+        for (final JsonNode sel : root.path("selectors")) {
+            final String alias = sel.path("alias").asText("");
+            if (!alias.isEmpty()) {
+                map.put(alias, sel);
+            }
+        }
+        return map;
+    }
+
+    private static List<String> loadReviewedVersions() throws IOException {
+        final Path reviewedReleasesPath =
+                EditorSelectorContractTestPaths.projectRoot().resolve("compatibility/cubism/reviewed-releases.json");
+        assertTrue(Files.isRegularFile(reviewedReleasesPath), "Missing " + reviewedReleasesPath);
+        final JsonNode releases = MAPPER.readTree(reviewedReleasesPath.toFile()).path("releases");
+        final List<String> versions = new ArrayList<>();
+        for (final JsonNode release : releases) {
+            final String v = release.path("version").asText("");
+            assertFalse(v.isBlank(), "Blank version in reviewed-releases.json");
+            versions.add(v);
+        }
+        return versions;
+    }
+
+    private static JsonNode loadMediaContracts() throws IOException {
+        try (InputStream in =
+                MediaExportBytecodeSemanticVerificationTest.class.getResourceAsStream(MEDIA_CONTRACTS_RESOURCE)) {
+            assertNotNull(in, "Missing classpath resource " + MEDIA_CONTRACTS_RESOURCE);
+            return MAPPER.readTree(in);
+        }
+    }
+
+    private static JsonNode findContractProfile(final JsonNode contractsRoot, final String version) {
+        for (final JsonNode profile : contractsRoot.path("profiles")) {
+            final String range = profile.path("versions").asText("");
+            final int sep = range.indexOf("..");
+            if (sep <= 0) continue;
+            final String minV = range.substring(0, sep);
+            final String maxV = range.substring(sep + 2);
+            if (compareVersions(version, minV) >= 0 && compareVersions(version, maxV) <= 0) {
+                return profile;
+            }
+        }
+        return null;
+    }
+
+    private static int compareVersions(final String left, final String right) {
+        final String[] a = left.split("\\.");
+        final String[] b = right.split("\\.");
+        for (int i = 0; i < 3; i++) {
+            final int cmp = Integer.compare(Integer.parseInt(a[i]), Integer.parseInt(b[i]));
+            if (cmp != 0) return cmp;
+        }
+        return 0;
+    }
+
+    private static Path resolveCubismRefRoot() {
+        for (final String prop : List.of("turboism.cubismRefRoot", "turboism.test.cubismRefDir")) {
+            final String value = System.getProperty(prop, "");
+            if (!value.isBlank()) {
+                return Path.of(value);
+            }
+        }
+        for (final String env : List.of("TURBOISM_CUBISM_REF_ROOT", "TURBOISM_CUBISM_REF")) {
+            final String value = System.getenv(env);
+            if (value != null && !value.isBlank()) {
+                return Path.of(value);
+            }
+        }
+        return null;
+    }
+}

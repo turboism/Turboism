@@ -30,12 +30,12 @@ final class WarpDeformSlotPublication {
                 }
             }
             try {
-                properties.putAll(slots);
+                HostSlotRegistry.putAll(properties, slots);
                 return properties;
             } catch (final RuntimeException | Error failure) {
                 FatalErrors.rethrowIfFatal(failure);
                 for (final Map.Entry<String, Object> entry : slots.entrySet()) {
-                    properties.remove(entry.getKey(), entry.getValue());
+                    HostSlotRegistry.remove(properties, entry.getKey(), entry.getValue());
                 }
                 throw failure;
             }
@@ -54,7 +54,7 @@ final class WarpDeformSlotPublication {
         }
         synchronized (properties) {
             for (final Map.Entry<String, Object> entry : slots.entrySet()) {
-                properties.remove(entry.getKey(), entry.getValue());
+                HostSlotRegistry.remove(properties, entry.getKey(), entry.getValue());
             }
         }
     }

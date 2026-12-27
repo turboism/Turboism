@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorTextureRelationsSelectorContract;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
@@ -117,14 +118,14 @@ final class EditorTextureRelationsAccess {
     private static final String GUID_VALUE = "cubism.editor-model.guid.value";
 
     private final VerifiedMemberResolver resolver;
-    private final EditorParameterCombinedAccess.ModelGuard modelGuard;
+    private final EditorModelGuard modelGuard;
     private final LongSupplier generationSupplier;
     /** Local observation sequence; it is not a native Cubism revision. */
     private final AtomicLong revision = new AtomicLong();
 
     EditorTextureRelationsAccess(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final LongSupplier generationSupplier) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");

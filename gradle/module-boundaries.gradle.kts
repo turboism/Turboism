@@ -102,7 +102,8 @@ private class RuntimePackageRule(
     val message: String,
 )
 
-private val runtimeCompositionLayers = setOf("shell", "kernel", "distribution", "pluginmanagement")
+private val runtimeCompositionLayers =
+    setOf("shell", "kernel", "distribution", "pluginmanagement", "ingress")
 private val runtimeFeatureImpls =
     setOf(
         "recentfile",
@@ -125,11 +126,11 @@ private val runtimeFeatureImpls =
         "psd",
     )
 // Bottom-most packages: the JDK, the SDK and their leaf siblings only — every layer above
-// them is forbidden. Leaf utility sub-packages under `runtime` (`exec`, `log`, `env`, `json`)
-// carry the same isolation via sub-package rules so `runtime.ingress` can act as a composition
-// seam without weakening leaf isolation.
-private val runtimeLeafPackages = setOf("internal")
-private val runtimeClassifiedRuntimeSubPackages = setOf("env", "exec", "ingress", "json", "log")
+// them is forbidden. `dev.turboism.runtime` contains only leaf utility sub-packages (`env`,
+// `exec`, `json`, `log`) while `dev.turboism.ingress` acts as a dedicated top-level composition
+// seam.
+private val runtimeLeafPackages = setOf("internal", "runtime")
+private val runtimeClassifiedRuntimeSubPackages = setOf("env", "exec", "json", "log")
 private val runtimeLeafSubPackages = setOf("env", "exec", "json", "log")
 private val runtimeInfra =
     setOf(
@@ -202,7 +203,7 @@ private val runtimePackageRules =
  */
 private val runtimeClassifiedTopPackages =
     runtimeCompositionLayers +
-        setOf("core", "adapter", "mapping", "ui", "runtime") +
+        setOf("core", "adapter", "mapping", "ui") +
         runtimeFeatureImpls +
         runtimeInfra
 
@@ -374,21 +375,19 @@ private val runtimeCubismSubPackageAllowedTargets: Map<String, Set<String>> =
         "editor/model" to setOf("editor/transaction"),
         "editor/ow" to
             setOf(
-                "editor",
                 "editor/host",
                 "editor/physics",
                 "editor/transaction",
                 "optimization/baking",
             ),
-        "editor/physics" to
-            setOf("editor", "editor/host", "editor/transaction", "optimization/baking"),
+        "editor/physics" to setOf("editor/host", "editor/transaction", "optimization/baking"),
         "editor/transaction" to setOf("editor/host"),
         "externalapp" to emptySet(),
         "filechooser" to setOf("optimization"),
         "guide" to setOf("optimization"),
         "integration" to setOf("optimization"),
         "lifecycle" to setOf("editor/history"),
-        "mesh" to setOf("modeling", "optimization"),
+        "mesh" to setOf("optimization"),
         "mirror" to setOf("editor/transaction", "mesh", "optimization"),
         "model" to emptySet(),
         "modeling" to setOf("mesh", "optimization"),
@@ -443,7 +442,7 @@ private val runtimeLeafSubPackageRules: List<RuntimeSubPackageRule> = run {
                 runtimeFeatureImpls +
                 (runtimeInfra - runtimeLeafPackages))
             .map { "$it/" }
-            .toSet() + setOf("runtime/ingress/")
+            .toSet()
     runtimeLeafSubPackages.sorted().map { leaf ->
         RuntimeSubPackageRule(
             sourcePrefix = "runtime/$leaf/",
@@ -457,18 +456,18 @@ private val runtimeLeafSubPackageRules: List<RuntimeSubPackageRule> = run {
 private val runtimeIngressBoundaryRules: List<RuntimeSubPackageRule> =
     listOf(
         RuntimeSubPackageRule(
-            sourcePrefix = "runtime/ingress/",
-            forbiddenPrefixes = setOf("shell/", "distribution/", "pluginmanagement/", "bootstrap/"),
+            sourcePrefix = "ingress/",
+            forbiddenPrefixes =
+                setOf("kernel/", "shell/", "distribution/", "pluginmanagement/", "bootstrap/"),
             message =
-                "runtime.ingress composition seam must not reach into shell, distribution, pluginmanagement, or bootstrap",
+                "ingress composition seam must not reach into kernel, shell, distribution, pluginmanagement, or bootstrap",
         ),
         RuntimeSubPackageRule(
             sourcePrefix = "",
-            forbiddenPrefixes = setOf("runtime/ingress/"),
+            forbiddenPrefixes = setOf("ingress/"),
             message =
-                "only composition layers (kernel, shell, distribution, pluginmanagement) may reference runtime.ingress",
-            excludedSourcePrefixes =
-                runtimeCompositionLayers.map { "$it/" }.toSet() + setOf("runtime/ingress/"),
+                "only composition layers (kernel, shell, distribution, pluginmanagement) may reference ingress",
+            excludedSourcePrefixes = runtimeCompositionLayers.map { "$it/" }.toSet(),
         ),
     )
 
@@ -1216,23 +1215,27 @@ private fun checkBootstrapSubPackageBoundaries(root: Project, state: BoundarySta
                     "classify it in gradle/module-boundaries.gradle.kts"
             )
         }
-    val importRegex =
-        Regex("""^\s*import\s+(?:static\s+)?dev\.turboism\.bootstrap\.([A-Za-z0-9_$.]+)\s*;""")
     bootstrapRoot
         .walkTopDown()
         .filter { it.isFile && it.extension == "java" }
         .forEach { file ->
             val rel = file.relativeTo(bootstrapRoot).invariantSeparatorsPath
             val ownerSubPkg = if ('/' in rel) rel.substringBefore('/') else null
-            file.readLines().forEachIndexed { idx, line ->
-                val match = importRegex.find(line) ?: return@forEachIndexed
-                val imported = match.groupValues[1]
+            val references =
+                JavaSourceScan.bootstrapPackageReferences(
+                    JavaSourceScan.SourceFile(
+                        "bootstrap/src/main/java/dev/turboism/bootstrap/$rel",
+                        file.readLines(),
+                    )
+                )
+            references.forEach { reference ->
+                val referenced = reference.target().removePrefix("dev.turboism.bootstrap.")
                 val targetSubPkg =
                     if (
-                        '.' in imported &&
-                            imported.substringBefore('.') in bootstrapClassifiedSubPackages
+                        '.' in referenced &&
+                            referenced.substringBefore('.') in bootstrapClassifiedSubPackages
                     ) {
-                        imported.substringBefore('.')
+                        referenced.substringBefore('.')
                     } else {
                         null
                     }
@@ -1240,25 +1243,25 @@ private fun checkBootstrapSubPackageBoundaries(root: Project, state: BoundarySta
                     when (ownerSubPkg) {
                         "carrier" ->
                             if (targetSubPkg != "carrier") {
-                                ":bootstrap carrier sub-package is a pure leaf and must not import dev.turboism.bootstrap.$imported"
+                                ":bootstrap carrier sub-package is a pure leaf and must not reference dev.turboism.bootstrap.$referenced"
                             } else {
                                 null
                             }
                         "startup" ->
                             if (targetSubPkg != "startup") {
-                                ":bootstrap startup sub-package is a pure leaf and must not import dev.turboism.bootstrap.$imported"
+                                ":bootstrap startup sub-package is a pure leaf and must not reference dev.turboism.bootstrap.$referenced"
                             } else {
                                 null
                             }
                         "contributor" ->
                             if (targetSubPkg == "startup" || targetSubPkg == "carrier") {
-                                ":bootstrap contributor sub-package must not import dev.turboism.bootstrap.$imported"
+                                ":bootstrap contributor sub-package must not reference dev.turboism.bootstrap.$referenced"
                             } else {
                                 null
                             }
                         null ->
                             if (targetSubPkg == "contributor") {
-                                ":bootstrap root must discover contributors via META-INF/turboism/hooks and must not import dev.turboism.bootstrap.$imported"
+                                ":bootstrap root must discover contributors via META-INF/turboism/hooks and must not reference dev.turboism.bootstrap.$referenced"
                             } else {
                                 null
                             }
@@ -1266,7 +1269,7 @@ private fun checkBootstrapSubPackageBoundaries(root: Project, state: BoundarySta
                     }
                 if (violation != null) {
                     state.reject(
-                        "bootstrap/src/main/java/dev/turboism/bootstrap/$rel:${idx + 1}: $violation"
+                        "bootstrap/src/main/java/dev/turboism/bootstrap/$rel:${reference.lineNumber()}: $violation"
                     )
                 }
             }

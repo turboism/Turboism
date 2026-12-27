@@ -1,7 +1,7 @@
 package dev.turboism.adapter.cubism.editor.ow;
 
-import dev.turboism.adapter.cubism.editor.EditorParameterCombinedAccess;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
@@ -187,7 +187,7 @@ public final class NativeMotionSyncBridge {
      */
     public static MotionSyncSettings read(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final String identity,
             final Object modelSource,
             final Object model) {
@@ -211,7 +211,7 @@ public final class NativeMotionSyncBridge {
      */
     public static MotionSyncSettings replace(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
             final String identity,
             final Object modelSource,
@@ -273,7 +273,7 @@ public final class NativeMotionSyncBridge {
      */
     public static MotionSyncSettings.BakeResult bake(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final String identity,
             final Object modelSource,
             final Object model,
@@ -336,7 +336,7 @@ public final class NativeMotionSyncBridge {
      */
     public static CompletableFuture<MotionSyncSettings.BakeResult> bakeAsync(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final String identity,
             final Object modelSource,
             final Object model,
@@ -361,7 +361,7 @@ public final class NativeMotionSyncBridge {
      */
     public static CompletableFuture<MotionSyncSettings.BakeResult> bakeAsync(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final String identity,
             final Object modelSource,
             final Object model,
@@ -457,7 +457,7 @@ public final class NativeMotionSyncBridge {
 
     private static BakeSnapshot captureBakeSnapshotOnEdt(
             final VerifiedMemberResolver resolver,
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final String identity,
             final Object modelSource,
             final Object model,
@@ -574,7 +574,7 @@ public final class NativeMotionSyncBridge {
     }
 
     private static int commitBakeOnEdt(
-            final EditorParameterCombinedAccess.ModelGuard modelGuard,
+            final EditorModelGuard modelGuard,
             final String identity,
             final Object modelSource,
             final Object model,

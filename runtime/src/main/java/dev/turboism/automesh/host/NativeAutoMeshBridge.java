@@ -1,5 +1,6 @@
 package dev.turboism.automesh.host;
 
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.sdk.plugin.Registration;
 import java.util.Objects;
@@ -73,7 +74,7 @@ public final class NativeAutoMeshBridge {
         if (!HANDLER.compareAndSet(null, requested)) {
             throw new IllegalStateException("auto mesh guard bridge is already installed");
         }
-        final Properties properties = System.getProperties();
+        final Properties properties = HostSlotRegistry.backingProperties();
         final Function<Object, Object> callback = NativeAutoMeshBridge::dispatch;
         final Function<Object, Object> attachCallback = NativeAutoMeshBridge::dispatchAttach;
         final String[] keys = {callbackKey(AutoMeshFunnel.MODELING_MODE), callbackKey(AutoMeshFunnel.MESH_EDITOR_MODE)};
@@ -88,18 +89,18 @@ public final class NativeAutoMeshBridge {
                     throw new IllegalStateException("auto mesh attach callback property is already installed");
                 }
                 for (final String key : keys) {
-                    properties.put(key, callback);
+                    HostSlotRegistry.put(properties, key, callback);
                 }
-                properties.put(ATTACH_KEY, attachCallback);
+                HostSlotRegistry.put(properties, ATTACH_KEY, attachCallback);
             }
         } catch (RuntimeException | Error failure) {
             FatalErrors.rethrowIfFatal(failure);
             HANDLER.compareAndSet(requested, null);
             synchronized (properties) {
                 for (final String key : keys) {
-                    properties.remove(key, callback);
+                    HostSlotRegistry.remove(properties, key, callback);
                 }
-                properties.remove(ATTACH_KEY, attachCallback);
+                HostSlotRegistry.remove(properties, ATTACH_KEY, attachCallback);
             }
             throw failure;
         }
@@ -114,9 +115,9 @@ public final class NativeAutoMeshBridge {
                 }
                 synchronized (properties) {
                     for (final String key : keys) {
-                        properties.remove(key, callback);
+                        HostSlotRegistry.remove(properties, key, callback);
                     }
-                    properties.remove(ATTACH_KEY, attachCallback);
+                    HostSlotRegistry.remove(properties, ATTACH_KEY, attachCallback);
                 }
                 DIAGNOSTICS.compareAndSet(requestedDiagnostics, null);
                 HANDLER.compareAndSet(requested, null);

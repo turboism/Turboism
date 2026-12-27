@@ -16,7 +16,9 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.time.Duration;
+import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -184,10 +186,43 @@ public final class PluginCatalogClient {
 
         private final AtomicReference<State> state = new AtomicReference<>(State.ACTIVE);
         private final AtomicReference<HttpURLConnection> connection = new AtomicReference<>();
+        private final Object childrenLock = new Object();
+        private final Set<DownloadControl> children = new HashSet<>();
+
+        /**
+         * Creates a child control whose cancellation is immediately triggered when this parent
+         * control is cancelled (or immediately if this parent is already cancelled).
+         * Closing the returned handle deregisters the child from the parent.
+         */
+        ChildControl createChild() {
+            final DownloadControl child = new DownloadControl();
+            final boolean alreadyCancelled;
+            synchronized (childrenLock) {
+                alreadyCancelled = state.get() == State.CANCELLED;
+                if (!alreadyCancelled) {
+                    children.add(child);
+                }
+            }
+            if (alreadyCancelled) {
+                child.cancel();
+            }
+            return new ChildControl(this, child);
+        }
+
+        private void removeChild(final DownloadControl child) {
+            synchronized (childrenLock) {
+                children.remove(child);
+            }
+        }
 
         /** Requests cancellation until the installation starts committing files. */
         public boolean cancel() {
-            if (!state.compareAndSet(State.ACTIVE, State.CANCELLED)) return false;
+            final List<DownloadControl> childrenToCancel;
+            synchronized (childrenLock) {
+                if (!state.compareAndSet(State.ACTIVE, State.CANCELLED)) return false;
+                childrenToCancel = children.isEmpty() ? List.of() : List.copyOf(children);
+                children.clear();
+            }
             final HttpURLConnection active = connection.get();
             if (active != null) {
                 try {
@@ -196,7 +231,30 @@ public final class PluginCatalogClient {
                     // Cancellation state is already recorded; drop only the best-effort async disconnect.
                 }
             }
+            for (DownloadControl child : childrenToCancel) {
+                child.cancel();
+            }
             return true;
+        }
+
+        /** AutoCloseable registration handle for a child {@link DownloadControl}. */
+        static final class ChildControl implements AutoCloseable {
+            private final DownloadControl parent;
+            private final DownloadControl control;
+
+            private ChildControl(final DownloadControl parent, final DownloadControl control) {
+                this.parent = parent;
+                this.control = control;
+            }
+
+            DownloadControl control() {
+                return control;
+            }
+
+            @Override
+            public void close() {
+                parent.removeChild(control);
+            }
         }
 
         /** Returns whether cancellation was accepted. */

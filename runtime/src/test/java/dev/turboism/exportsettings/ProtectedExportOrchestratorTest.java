@@ -1648,6 +1648,7 @@ class ProtectedExportOrchestratorTest {
         unchunked.behaviorSampleChunkSize = 1000;
 
         final ProtectedExportOrchestrator chunkedOrch = chunked.orchestrator();
+        chunkedOrch.enableLastCapturedBehaviorRetentionForTest();
         assertTrue(chunkedOrch.requestExport(chunked.outerDialog, chunked.planner));
         final ProtectedExportOrchestrator.Report chunkedReport = chunked.awaitReport();
         assertTrue(
@@ -1655,6 +1656,7 @@ class ProtectedExportOrchestratorTest {
                 "expected chunked publish: " + chunkedReport.failureKey() + " " + chunkedReport.failureDetail());
 
         final ProtectedExportOrchestrator unchunkedOrch = unchunked.orchestrator();
+        unchunkedOrch.enableLastCapturedBehaviorRetentionForTest();
         assertTrue(unchunkedOrch.requestExport(unchunked.outerDialog, unchunked.planner));
         final ProtectedExportOrchestrator.Report unchunkedReport = unchunked.awaitReport();
         assertTrue(
@@ -1689,6 +1691,18 @@ class ProtectedExportOrchestratorTest {
         }
         chunkedOrch.close();
         unchunkedOrch.close();
+        assertNull(chunkedOrch.lastCapturedBehaviorForTest(), "close() must clear retained test behavior snapshot");
+
+        // Default production configuration does not retain lastCapturedBehavior on the orchestrator singleton.
+        final Path defaultDir = Files.createDirectories(tempDir.resolve("default-no-retain"));
+        final Fixture defaultFixture = new Fixture(defaultDir);
+        final ProtectedExportOrchestrator defaultOrch = defaultFixture.orchestrator();
+        assertTrue(defaultOrch.requestExport(defaultFixture.outerDialog, defaultFixture.planner));
+        assertTrue(defaultFixture.awaitReport().published());
+        assertNull(
+                defaultOrch.lastCapturedBehaviorForTest(),
+                "Default orchestrator must not retain behavior snapshot after export");
+        defaultOrch.close();
     }
 
     @Test
