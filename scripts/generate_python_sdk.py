@@ -4814,9 +4814,7 @@ def render_module_files(
                 ")",
             ]
         )
-        root_pyi_reexports = sorted(
-            {*_ROOT_PUBLIC_BASE_EXPORTS, *_ROOT_PUBLIC_RUNTIME_EXPORTS}
-        )
+        root_pyi_reexports = sorted({*_ROOT_PUBLIC_BASE_EXPORTS, *_ROOT_PUBLIC_RUNTIME_EXPORTS})
         pyi_lines.extend(
             [
                 "from turboism._runtime import (",
