@@ -13,7 +13,7 @@ import static org.objectweb.asm.Opcodes.POP;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
@@ -30,7 +30,7 @@ public final class UtImagePngPatcher {
     private static final String CONTRACT_ID = "save-optimization";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
 
-    public static final String TARGET = OptimizationHostNames.UT_IMAGE_PNG_TARGET;
+    public static final String TARGET = OptimizationPersistenceHostNames.UT_IMAGE_PNG_TARGET;
 
     private static final String BRIDGE_OWNER = "dev/turboism/adapter/cubism/optimization/save/ImageSaveFastPngSupport";
     private static final String TRY_SAVE_PNG_STATUS_NAME = "trySavePngStatus";
@@ -38,7 +38,7 @@ public final class UtImagePngPatcher {
             "(Ljava/awt/image/BufferedImage;Ljava/lang/Object;Ljava/lang/String;)I";
 
     private static final String SAVE_IMAGE_EXE_NAME = "saveImage_exe";
-    private static final String SAVE_IMAGE_EXE_DESC = OptimizationHostNames.SAVE_IMAGE_EXE_DESC;
+    private static final String SAVE_IMAGE_EXE_DESC = OptimizationPersistenceHostNames.SAVE_IMAGE_EXE_DESC;
 
     private UtImagePngPatcher() {}
 

@@ -95,6 +95,7 @@ final class HostTableJarVerifier {
         private final JarFile jarFile;
         private final boolean memberInspectionEnabled;
         private final Map<String, ClassMembers> memberCache;
+        private final Map<String, Set<String>> interfacesCache;
         private final Map<String, byte[]> syntheticBytecode;
         private final Map<String, Map<MethodKey, MethodLocalLayout>> methodLayoutCache;
 
@@ -108,6 +109,7 @@ final class HostTableJarVerifier {
             this.jarFile = jarFile;
             this.memberInspectionEnabled = memberInspectionEnabled;
             this.memberCache = new HashMap<>(initialMembers);
+            this.interfacesCache = new HashMap<>();
             this.syntheticBytecode = new HashMap<>(syntheticBytecode);
             this.methodLayoutCache = new HashMap<>();
         }
@@ -166,10 +168,30 @@ final class HostTableJarVerifier {
             final byte[] bytes = readClassBytes(internalClassName);
             if (bytes == null) {
                 memberCache.put(internalClassName, null);
+                interfacesCache.putIfAbsent(internalClassName, null);
                 return null;
             }
             final ClassMembers parsed = parseClassMembers(bytes);
             memberCache.put(internalClassName, parsed);
+            interfacesCache.putIfAbsent(internalClassName, parseClassInterfaces(bytes));
+            return parsed;
+        }
+
+        /**
+         * Reads and caches the internal names of interfaces directly implemented by a class in
+         * this inventory via ASM9, or {@code null} when the class bytecode is absent.
+         */
+        Set<String> readInterfaces(final String internalClassName) throws IOException {
+            if (interfacesCache.containsKey(internalClassName)) {
+                return interfacesCache.get(internalClassName);
+            }
+            final byte[] bytes = readClassBytes(internalClassName);
+            if (bytes == null) {
+                interfacesCache.put(internalClassName, null);
+                return null;
+            }
+            final Set<String> parsed = parseClassInterfaces(bytes);
+            interfacesCache.put(internalClassName, parsed);
             return parsed;
         }
 
@@ -224,6 +246,18 @@ final class HostTableJarVerifier {
                 jarFile.close();
             }
         }
+    }
+
+    /** Parses internal interface names directly implemented by a class from raw bytecode via ASM9. */
+    static Set<String> parseClassInterfaces(final byte[] bytecode) {
+        final ClassReader reader = new ClassReader(bytecode);
+        final String[] interfaces = reader.getInterfaces();
+        if (interfaces == null || interfaces.length == 0) {
+            return Set.of();
+        }
+        final Set<String> result = new LinkedHashSet<>(interfaces.length);
+        Collections.addAll(result, interfaces);
+        return Collections.unmodifiableSet(result);
     }
 
     /** Parses declared field and method descriptors from raw class bytecode using ASM9. */

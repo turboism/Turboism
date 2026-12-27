@@ -284,20 +284,11 @@ final class EditorCommandSlicesWiringContractTest {
                 } else {
                     result = commands.execute(requests.get(command));
                 }
-                if (command == EditorParameterizedCommand.MODELING_STATISTICS) {
-                    // VerifiedValidationAndToolsCommandExecutor.modelingStatistics intentionally fails
-                    // closed with UNAVAILABLE until a non-modal palette-controller holder chain exists.
-                    assertEquals(
-                            EditorCommandResult.Status.UNAVAILABLE,
-                            result.status(),
-                            "MODELING_STATISTICS must preserve its intentional fail-closed guard");
-                } else {
-                    assertNotEquals(
-                            EditorCommandResult.Status.UNAVAILABLE,
-                            result.status(),
-                            "TYPED_CONTRACT_VERIFIED command " + command
-                                    + " returned UNAVAILABLE through production wiring");
-                }
+                assertNotEquals(
+                        EditorCommandResult.Status.UNAVAILABLE,
+                        result.status(),
+                        "TYPED_CONTRACT_VERIFIED command " + command
+                                + " returned UNAVAILABLE through production wiring");
             }
         }
     }

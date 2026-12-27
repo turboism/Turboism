@@ -78,7 +78,7 @@ final class EventDeliveryPipeline {
     <T extends EventBus.TurboismEvent> void publishExact(final T event) {
         for (EventSubscription<? extends EventBus.TurboismEvent> subscription : registry.exactRoute(event.getClass())) {
             if (publicRoutes.mayReceive(subscription.owner(), event.getClass())) {
-                enqueue(event, subscription, UNRETAINED_SEQUENCE);
+                enqueue(event, subscription, null, UNRETAINED_SEQUENCE);
             }
         }
     }
@@ -88,17 +88,18 @@ final class EventDeliveryPipeline {
         final EventRouteKey routeKey = new EventRouteKey(event.providerId(), event.eventId());
         for (EventSubscription<PluginCustomEvent> subscription : registry.customRoute(routeKey)) {
             if (publicRoutes.mayReceiveCustom(subscription.owner(), event)) {
-                enqueue(event, subscription, UNRETAINED_SEQUENCE);
+                enqueue(event, subscription, null, UNRETAINED_SEQUENCE);
             }
         }
     }
 
     /** Routes one event through the assignable-type plan, which covers root and supertype routes. */
-    <T extends EventBus.TurboismEvent> void publishRouted(final T event, final long sequence) {
+    <T extends EventBus.TurboismEvent> void publishRouted(
+            final T event, final RetainedEventKey retentionKey, final long sequence) {
         for (EventSubscription<? extends EventBus.TurboismEvent> subscription :
                 registry.dispatchPlan(event.getClass())) {
             if (publicRoutes.mayReceive(subscription.owner(), event.getClass())) {
-                enqueue(event, subscription, sequence);
+                enqueue(event, subscription, retentionKey, sequence);
             }
         }
     }
@@ -146,6 +147,7 @@ final class EventDeliveryPipeline {
     void enqueue(
             final EventBus.TurboismEvent event,
             final EventSubscription<? extends EventBus.TurboismEvent> subscription,
+            final RetainedEventKey retentionKey,
             final long sequence) {
         if (!subscription.active() || !subscription.type().isInstance(event)) {
             return;
@@ -163,7 +165,7 @@ final class EventDeliveryPipeline {
             return;
         }
         final EventDelivery delivery = new EventDelivery(event, subscription);
-        final EventOwnerGenerations.EnqueueResult result = owner.enqueue(delivery, lane, sequence);
+        final EventOwnerGenerations.EnqueueResult result = owner.enqueue(delivery, lane, retentionKey, sequence);
         if (result == EventOwnerGenerations.EnqueueResult.SCHEDULE) {
             scheduleDrain(owner);
         } else if (result == EventOwnerGenerations.EnqueueResult.SATURATED) {

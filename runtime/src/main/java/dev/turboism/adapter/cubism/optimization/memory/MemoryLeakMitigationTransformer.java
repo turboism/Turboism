@@ -3,7 +3,7 @@ package dev.turboism.adapter.cubism.optimization.memory;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.HostClassWriters;
 import dev.turboism.adapter.cubism.optimization.HostCodeSource;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.adapter.cubism.optimization.SlotBridgeEmitter;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
@@ -59,15 +59,15 @@ public final class MemoryLeakMitigationTransformer implements ClassFileTransform
     private static final String BIPREDICATE_TEST_METHOD = "test";
     private static final String BIPREDICATE_TEST_DESCRIPTOR = "(Ljava/lang/Object;Ljava/lang/Object;)Z";
 
-    private static final String INT_BUFFER_GETTER_METHOD = OptimizationHostNames.INT_BUFFER_GETTER_METHOD;
+    private static final String INT_BUFFER_GETTER_METHOD = OptimizationPersistenceHostNames.INT_BUFFER_GETTER_METHOD;
     private static final String INT_BUFFER_GETTER_DESCRIPTOR = "()Ljava/nio/IntBuffer;";
     private static final String ARRAY_LIST_OWNER = "java/util/ArrayList";
     private static final String ARRAY_LIST_ADD_METHOD = "add";
     private static final String ARRAY_LIST_ADD_DESCRIPTOR = "(Ljava/lang/Object;)Z";
     private static final String ARRAY_LIST_COLLECTION_CTOR_DESCRIPTOR = "(Ljava/util/Collection;)V";
     private static final String CTOR_METHOD = "<init>";
-    private static final String C_IMAGE_COMPANION_OWNER = OptimizationHostNames.C_IMAGE_COMPANION_OWNER;
-    private static final String SENTINEL_IMAGE_METHOD = OptimizationHostNames.SENTINEL_IMAGE_METHOD;
+    private static final String C_IMAGE_COMPANION_OWNER = OptimizationPersistenceHostNames.C_IMAGE_COMPANION_OWNER;
+    private static final String SENTINEL_IMAGE_METHOD = OptimizationPersistenceHostNames.SENTINEL_IMAGE_METHOD;
     private static final String SENTINEL_IMAGE_DESCRIPTOR = "()Ljava/awt/image/BufferedImage;";
     private static final String LIST_OWNER = "java/util/List";
     private static final String LIST_IS_EMPTY_METHOD = "isEmpty";
