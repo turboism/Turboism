@@ -2,7 +2,7 @@ package dev.turboism.adapter.cubism.optimization.triangulation;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.ModuleClassFileTransformer;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationMeshHostNames;
 import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.core.reflect.CodeSources;
 import dev.turboism.mapping.verification.ArtifactJarSession;
@@ -41,14 +41,14 @@ public final class TextureAtlasTriangleSetTransformer
     private static final String GLOBAL_FACTORY = "forGlobal";
     private static final String FACTORY_TYPE = "(" + SET_TYPE + "Ljava/lang/Class;)" + SET_TYPE;
     private static final String ANGLE_CALLER = TriangulationEdgeIndexTransformer.MEMBERSHIP_INTERNAL_NAME;
-    private static final String ANGLE_METHOD = OptimizationHostNames.ANGLE_METHOD;
+    private static final String ANGLE_METHOD = OptimizationMeshHostNames.ANGLE_METHOD;
     private static final String ANGLE_VECTOR = "com/live2d/graphics3d/type/GVector2";
     private static final String ANGLE_COMPUTE_DESC = "(L" + ANGLE_VECTOR + ";L" + ANGLE_VECTOR + ";)F";
     private static final String CLASS_SUFFIX = ".class";
     private static final String OBJECT_SUPER = "java/lang/Object";
-    private static final String SINGLETON_FIELD = OptimizationHostNames.SINGLETON_FIELD;
-    private static final String THRESHOLD_FIELD = OptimizationHostNames.THRESHOLD_FIELD;
-    private static final String THRESHOLD_METHOD = OptimizationHostNames.THRESHOLD_METHOD;
+    private static final String SINGLETON_FIELD = OptimizationMeshHostNames.SINGLETON_FIELD;
+    private static final String THRESHOLD_FIELD = OptimizationMeshHostNames.THRESHOLD_FIELD;
+    private static final String THRESHOLD_METHOD = OptimizationMeshHostNames.THRESHOLD_METHOD;
     private static final String FLOAT_DESCRIPTOR = "F";
     private static final String FLOAT_GETTER_DESC = "()F";
     private static final String GET_X = "getX";

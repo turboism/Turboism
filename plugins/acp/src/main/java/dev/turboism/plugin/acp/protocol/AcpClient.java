@@ -130,6 +130,8 @@ public final class AcpClient implements AutoCloseable {
      * @param configuration the configuration
      * @param listener the listener
      * @return the result
+     * @throws IOException if starting the agent transport fails
+     * @throws AcpException if the ACP initialize handshake fails
      */
     public static AcpClient start(final AgentLaunchSpec configuration, final AcpListener listener)
             throws IOException, AcpException {
@@ -255,6 +257,7 @@ public final class AcpClient implements AutoCloseable {
      * @param connection the connection
      * @param timeout the timeout
      * @return the result
+     * @throws AcpException if creating the session fails
      */
     public AcpSession newSession(final Path cwd, final McpHttpConnection connection, final Duration timeout)
             throws AcpException {
@@ -269,6 +272,7 @@ public final class AcpClient implements AutoCloseable {
      * @param connection the connection
      * @param timeout the timeout
      * @return the result
+     * @throws AcpException if loading the session fails
      */
     public AcpSession loadSession(
             final String sessionId, final Path cwd, final McpHttpConnection connection, final Duration timeout)
@@ -285,6 +289,7 @@ public final class AcpClient implements AutoCloseable {
      * @param connection the connection
      * @param timeout the timeout
      * @return the result
+     * @throws AcpException if resuming the session fails
      */
     public AcpSession resumeSession(
             final String sessionId, final Path cwd, final McpHttpConnection connection, final Duration timeout)
@@ -324,6 +329,7 @@ public final class AcpClient implements AutoCloseable {
      *
      * @param timeout the timeout
      * @return the result
+     * @throws AcpException if listing sessions fails
      */
     public List<AcpSessionSummary> listSessions(final Duration timeout) throws AcpException {
         final Map<String, Object> response = object(await(request("session/list", Map.of()), timeout));
@@ -430,6 +436,7 @@ public final class AcpClient implements AutoCloseable {
      *
      * @param methodId the method id
      * @param timeout the timeout
+     * @throws AcpException if authentication fails
      */
     public void authenticate(final String methodId, final Duration timeout) throws AcpException {
         await(request("authenticate", Map.of("methodId", requireText(methodId, "methodId", 512))), timeout);
@@ -439,6 +446,7 @@ public final class AcpClient implements AutoCloseable {
      * Ends the agent's authenticated state when it advertises the logout capability.
      *
      * @param timeout the timeout
+     * @throws AcpException if logout fails
      */
     public void logout(final Duration timeout) throws AcpException {
         await(request("logout", Map.of()), timeout);
@@ -516,6 +524,7 @@ public final class AcpClient implements AutoCloseable {
      *
      * @param sessionId the session id
      * @param timeout the timeout
+     * @throws AcpException if closing the session fails
      */
     public void closeSession(final String sessionId, final Duration timeout) throws AcpException {
         final String target = requireText(sessionId, "sessionId", 512);
@@ -528,6 +537,7 @@ public final class AcpClient implements AutoCloseable {
      *
      * @param sessionId the session id
      * @param timeout the timeout
+     * @throws AcpException if deleting the session fails
      */
     public void deleteSession(final String sessionId, final Duration timeout) throws AcpException {
         final String target = requireText(sessionId, SESSION_ID_KEY, MAX_SESSION_ID_CHARS);

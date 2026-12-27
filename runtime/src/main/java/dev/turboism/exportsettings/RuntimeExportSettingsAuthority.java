@@ -1,7 +1,9 @@
 package dev.turboism.exportsettings;
 
+import dev.turboism.adapter.cubism.lifecycle.ExportLifecycleCoordinator;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
+import dev.turboism.sdk.cubism.export.ExportLifecycleEvent;
 import dev.turboism.sdk.cubism.export.ExportSettingsContribution;
 import dev.turboism.sdk.cubism.export.ExportSettingsDecision;
 import dev.turboism.sdk.plugin.Registration;
@@ -49,6 +51,8 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
     public static final String IDENTITY_MISMATCH_KEY = "export-settings.identity-mismatch";
     /** A dialog whose decision was already consumed must never be confirmed again. */
     public static final String DIALOG_CONSUMED_KEY = "export-settings.dialog-consumed";
+    /** An {@link ExportLifecycleEvent.BeforeVeto} subscriber synchronously vetoed the export. */
+    public static final String EVENT_VETOED_KEY = "export-settings.event-vetoed";
 
     private static final String MESSAGES_BUNDLE = "dev.turboism.exportsettings.messages";
     private static final String EDIT_SETTINGS_LABEL_KEY = "export-settings.edit-settings";
@@ -74,6 +78,8 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
     private volatile boolean protectedExportRedirectSeamInstalled;
     /** Armed-session orchestrator, or {@code null} when protected export is not wired. */
     private volatile ProtectedExportOrchestrator protectedExportOrchestrator;
+    /** Shared export lifecycle coordinator, or {@code null} when event publication is not wired. */
+    private volatile ExportLifecycleCoordinator exportLifecycleCoordinator;
     /**
      * User-visible sink for vetoed confirmations. Every decision-gate veto reports its
      * bounded reason here; the default sink is a no-op so the authority stays inert
@@ -166,6 +172,16 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
     /** The wired orchestrator, or empty when protected export is unavailable. */
     public Optional<ProtectedExportOrchestrator> protectedExportOrchestrator() {
         return Optional.ofNullable(protectedExportOrchestrator);
+    }
+
+    /**
+     * Installs the shared {@link ExportLifecycleCoordinator} used to publish four-phase
+     * {@link ExportLifecycleEvent} notifications and enforce synchronous {@code BeforeVeto}.
+     *
+     * @param coordinator shared export lifecycle coordinator, or {@code null} to detach
+     */
+    public void exportLifecycleCoordinator(final ExportLifecycleCoordinator coordinator) {
+        exportLifecycleCoordinator = coordinator;
     }
 
     /**
@@ -463,8 +479,30 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
             if (state == null) {
                 if (staleKey != null) {
                     reportVeto(staleKey, null);
+                    return Boolean.FALSE;
                 }
-                return staleKey != null ? Boolean.FALSE : Boolean.TRUE;
+                final ProtectedExportOrchestrator orchestrator = protectedExportOrchestrator;
+                if (orchestrator != null && orchestrator.isInnerExportDialog(owner)) {
+                    return Boolean.TRUE;
+                }
+                final ExportLifecycleCoordinator coordinator = exportLifecycleCoordinator;
+                if (coordinator == null) {
+                    return Boolean.TRUE;
+                }
+                final ExportSettingsIdentity currentIdentity =
+                        identity().identity().orElse(null);
+                final ExportLifecycleCoordinator.Invocation invocation = coordinator.begin(
+                        nativeExportDescriptor(ExportLifecycleEvent.Origin.NATIVE_EMBEDDED_DIALOG, currentIdentity));
+                if (invocation.isCancelled()) {
+                    final String reason = invocation.cancellationReason().orElse(null);
+                    synchronized (dialogsLock) {
+                        invalidDialogs.put(owner, EVENT_VETOED_KEY);
+                    }
+                    reportVeto(EVENT_VETOED_KEY, reason);
+                    return Boolean.FALSE;
+                }
+                coordinator.complete(invocation, true, Optional.empty());
+                return Boolean.TRUE;
             }
 
             Decision decision;
@@ -475,6 +513,7 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
                 decision = Decision.vetoed(ATTACH_FAILED_KEY);
                 state.invalidate(ATTACH_FAILED_KEY);
             }
+            final ExportLifecycleCoordinator.Invocation nativeInvocation = decision.lifecycleInvocation();
             try {
                 closeAttachment(state.takeAttachment());
             } catch (Throwable failure) {
@@ -496,6 +535,17 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
                 // vetoed or session-armed decision entirely.
                 synchronized (dialogsLock) {
                     invalidDialogs.put(owner, decision.vetoKey() != null ? decision.vetoKey() : DIALOG_CONSUMED_KEY);
+                }
+            }
+            if (nativeInvocation != null) {
+                final ExportLifecycleCoordinator coordinator = exportLifecycleCoordinator;
+                if (coordinator != null) {
+                    if (decision.allowed()) {
+                        coordinator.complete(nativeInvocation, true, Optional.empty());
+                    } else {
+                        coordinator.complete(
+                                nativeInvocation, false, ExportLifecycleCoordinator.optionalText(decision.vetoKey()));
+                    }
                 }
             }
             if (!decision.allowed() && decision.vetoKey() != null) {
@@ -537,7 +587,20 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
             return Decision.vetoed(SELECTION_UNREADABLE_KEY);
         }
         if (!selected) {
-            return Decision.proceed();
+            final ExportLifecycleCoordinator coordinator = exportLifecycleCoordinator;
+            if (coordinator == null) {
+                return Decision.proceed();
+            }
+            final ExportSettingsIdentity resolvedIdentity = state.capturedIdentity() != null
+                    ? state.capturedIdentity()
+                    : identity().identity().orElse(null);
+            final ExportLifecycleCoordinator.Invocation invocation = coordinator.begin(
+                    nativeExportDescriptor(ExportLifecycleEvent.Origin.NATIVE_EMBEDDED_DIALOG, resolvedIdentity));
+            if (invocation.isCancelled()) {
+                return Decision.vetoed(
+                        EVENT_VETOED_KEY, invocation.cancellationReason().orElse(null));
+            }
+            return Decision.proceed(invocation);
         }
 
         final IdentityRead current = identity();
@@ -579,6 +642,19 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
             }
             final ProtectedExportOrchestrator orchestrator = protectedExportOrchestrator;
             if (orchestrator != null && orchestrator.isOrchestrationOption(option.pluginId(), option.optionId())) {
+                final ExportLifecycleCoordinator coordinator = exportLifecycleCoordinator;
+                final ExportLifecycleCoordinator.Invocation invocation;
+                if (coordinator != null) {
+                    invocation = coordinator.begin(nativeExportDescriptor(
+                            ExportLifecycleEvent.Origin.PROTECTED_EXPORT_ORCHESTRATOR, identity));
+                    if (invocation.isCancelled()) {
+                        return Decision.vetoed(
+                                EVENT_VETOED_KEY,
+                                invocation.cancellationReason().orElse(null));
+                    }
+                } else {
+                    invocation = null;
+                }
                 // Armed: the session reports its own terminal outcome. Refused: the
                 // orchestrator already named the refusal through its own reporter. The
                 // planner travels from the live contribution, so a revoked registration
@@ -587,7 +663,8 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
                         owner,
                         option.registry()
                                 .protectedExportPlanner(option.optionId())
-                                .orElse(null));
+                                .orElse(null),
+                        invocation);
                 return Decision.silentVeto();
             }
             return Decision.vetoed(decision.messageKey(), resolveMessage(option, decision.messageKey()));
@@ -790,26 +867,47 @@ public final class RuntimeExportSettingsAuthority implements NativeExportSetting
         }
     }
 
+    private static ExportLifecycleEvent.Descriptor nativeExportDescriptor(
+            final ExportLifecycleEvent.Origin origin, final ExportSettingsIdentity identity) {
+        return new ExportLifecycleEvent.Descriptor(
+                ExportLifecycleEvent.Kind.EMBEDDED_MODEL,
+                origin,
+                identity == null ? Optional.empty() : Optional.of(identity.documentId()),
+                identity == null
+                        ? Optional.empty()
+                        : Optional.of(identity.modelId().value()),
+                Optional.empty(),
+                Optional.empty());
+    }
+
     /**
      * One decision-gate outcome: {@code allowed} continues the native export; a veto
      * with {@code vetoKey == null} is the armed orchestration handoff (the session
      * reports its own outcome); a veto with a key must reach the user-visible sink.
      */
-    private record Decision(boolean allowed, String vetoKey, String vetoDetail) {
+    private record Decision(
+            boolean allowed,
+            String vetoKey,
+            String vetoDetail,
+            ExportLifecycleCoordinator.Invocation lifecycleInvocation) {
         private static Decision proceed() {
-            return new Decision(true, null, null);
+            return new Decision(true, null, null, null);
+        }
+
+        private static Decision proceed(final ExportLifecycleCoordinator.Invocation invocation) {
+            return new Decision(true, null, null, invocation);
         }
 
         private static Decision silentVeto() {
-            return new Decision(false, null, null);
+            return new Decision(false, null, null, null);
         }
 
         private static Decision vetoed(final String key) {
-            return new Decision(false, key, null);
+            return new Decision(false, key, null, null);
         }
 
         private static Decision vetoed(final String key, final String detail) {
-            return new Decision(false, key, detail);
+            return new Decision(false, key, detail, null);
         }
     }
 

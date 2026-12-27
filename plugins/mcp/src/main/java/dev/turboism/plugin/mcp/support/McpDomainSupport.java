@@ -419,6 +419,7 @@ public final class McpDomainSupport {
     /**
      * Executes a batch of parsed operations in one Undo authoring transaction and formats the standard
      * batch result envelope.
+     * @param <T> the parsed operation type
      * @param cubism the cubism
      * @param context the context
      * @param args the args

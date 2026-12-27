@@ -331,6 +331,7 @@ public final class AgentAvailability {
      *
      * @param input the input
      * @return the result
+     * @throws IOException if reading from the probe stream fails
      */
     public static String readProbeOutput(final java.io.InputStream input) throws IOException {
         final var captured = new java.io.ByteArrayOutputStream();

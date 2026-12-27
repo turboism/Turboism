@@ -493,6 +493,12 @@ final class HistoryPanelTestFixtures {
             if (key.equals("history.entry.change.set-after")) {
                 return arguments[0] + "" + arguments[1] + " " + arguments[2] + " changed to " + arguments[3];
             }
+            if (key.equals("history.entry.change.set-before")) {
+                return arguments[0] + "" + arguments[1] + " " + arguments[2] + " changed from " + arguments[3];
+            }
+            if (key.equals("history.entry.change.set-property")) {
+                return arguments[0] + "" + arguments[1] + " " + arguments[2] + " changed";
+            }
             if (key.equals("history.entry.change.add")) {
                 return arguments[0] + "" + arguments[1] + " added";
             }

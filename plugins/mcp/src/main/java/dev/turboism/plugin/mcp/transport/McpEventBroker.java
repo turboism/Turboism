@@ -337,6 +337,7 @@ public final class McpEventBroker implements AutoCloseable {
          * Blocks without polling until the next event, gap frame, or close sentinel arrives.
          *
          * @return the result
+         * @throws InterruptedException if interrupted while waiting for the next frame
          */
         public StreamFrame take() throws InterruptedException {
             return queue.take();

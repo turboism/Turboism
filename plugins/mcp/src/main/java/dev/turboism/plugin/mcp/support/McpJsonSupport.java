@@ -36,6 +36,7 @@ public final class McpJsonSupport {
      * {@link Double} replaced by {@code null}. Map keys are rewritten the same
      * way as values. The input is never mutated; when nothing needs rewriting
      * the same instance is returned.
+     * @param <T> the value type
      * @param value the value
      * @return the result
      */

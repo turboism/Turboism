@@ -420,6 +420,88 @@ public final class FastPngEncoder {
     }
 
     /**
+     * Encodes RGBA scanlines produced by a strip-scoped {@link StripRowEncoderFactory} directly
+     * into a standalone PNG byte array.
+     *
+     * <p>Sequential encoding invokes {@code stripRowEncoderFactory.create(0, height)} once on the
+     * caller thread. Parallel strip encoding invokes {@code stripRowEncoderFactory.create(yStart, yEnd)}
+     * independently per strip on {@link #STRIP_LANE} workers so callers can keep band scratch
+     * buffers strictly strip-local with zero cross-thread sharing.</p>
+     *
+     * @param width image width in pixels
+     * @param height image height in pixels
+     * @param stripRowEncoderFactory factory creating a row encoder scoped to {@code [yStart, yEnd)}
+     * @param allowParallelStrips {@code true} to allow parallel strip compression when eligible
+     * @param checkInterrupt {@code true} to abort cooperatively when the current thread is interrupted
+     * @return complete encoded PNG byte payload, or {@code null} when interrupted
+     * @throws IOException if stream serialization fails
+     */
+    public static byte[] encodeRgbaToBytes(
+            final int width,
+            final int height,
+            final StripRowEncoderFactory stripRowEncoderFactory,
+            final boolean allowParallelStrips,
+            final boolean checkInterrupt)
+            throws IOException {
+        return encodeRgbaToBytes(width, height, stripRowEncoderFactory, null, allowParallelStrips, checkInterrupt);
+    }
+
+    /**
+     * Encodes RGBA scanlines produced by a strip-scoped {@link StripRowEncoderFactory} directly
+     * into a standalone PNG byte array, optionally using caller-aligned parallel strip boundaries.
+     *
+     * @param width image width in pixels
+     * @param height image height in pixels
+     * @param stripRowEncoderFactory factory creating a row encoder scoped to {@code [yStart, yEnd)}
+     * @param parallelStripBounds optional ascending row boundaries {@code [0, y1, ..., height]} for
+     *     parallel strip splitting, or {@code null} to use {@link #defaultStripRows(int)}
+     * @param allowParallelStrips {@code true} to allow parallel strip compression when eligible
+     * @param checkInterrupt {@code true} to abort cooperatively when the current thread is interrupted
+     * @return complete encoded PNG byte payload, or {@code null} when interrupted
+     * @throws IOException if stream serialization fails
+     */
+    public static byte[] encodeRgbaToBytes(
+            final int width,
+            final int height,
+            final StripRowEncoderFactory stripRowEncoderFactory,
+            final int[] parallelStripBounds,
+            final boolean allowParallelStrips,
+            final boolean checkInterrupt)
+            throws IOException {
+        return encodePngBytes(
+                width,
+                height,
+                PNG_COLOR_TYPE_RGBA,
+                BYTES_PER_PIXEL,
+                stripRowEncoderFactory,
+                parallelStripBounds,
+                allowParallelStrips,
+                checkInterrupt);
+    }
+
+    /**
+     * Returns the target parallel strip count used to partition large images across {@link #STRIP_LANE}.
+     *
+     * @return target number of parallel encoding strips
+     */
+    public static int targetStripCount() {
+        return TARGET_STRIP_COUNT;
+    }
+
+    /**
+     * Encodes one packed {@code 0xAARRGGBB} scanline into a PNG {@code SUB}-filtered RGBA row buffer.
+     *
+     * @param pixels packed ARGB pixels containing the scanline
+     * @param rowOffset starting element index of the scanline in {@code pixels}
+     * @param width scanline width in pixels
+     * @param row destination PNG scanline buffer of length at least {@code 1 + width * 4}
+     */
+    public static void encodeArgbSubFilteredRow(
+            final int[] pixels, final int rowOffset, final int width, final byte[] row) {
+        fillSubFilteredRow(pixels, rowOffset, width, row);
+    }
+
+    /**
      * Encodes packed {@code 0xAARRGGBB} pixels into {@code output} as a valid RGBA PNG.
      *
      * @param pixels packed ARGB pixels in row-major order
@@ -557,7 +639,8 @@ public final class FastPngEncoder {
             final OutputStream output,
             final int stripRows)
             throws IOException {
-        final CompressedStrip[] strips = compressStrips(width, height, bytesPerPixel, rowEncoder, stripRows, false);
+        final CompressedStrip[] strips =
+                compressStrips(width, height, bytesPerPixel, (yStart, yEnd) -> rowEncoder, stripRows, null, false);
         final StripChecksums checksums = combineStrips(strips);
         writeParallelPng(new StreamSink(output), width, height, colorType, strips, checksums);
     }
@@ -587,11 +670,40 @@ public final class FastPngEncoder {
             final boolean allowParallelStrips,
             final boolean checkInterrupt)
             throws IOException {
+        return encodePngBytes(
+                width,
+                height,
+                colorType,
+                bytesPerPixel,
+                (yStart, yEnd) -> rowEncoder,
+                null,
+                allowParallelStrips,
+                checkInterrupt);
+    }
+
+    private static byte[] encodePngBytes(
+            final int width,
+            final int height,
+            final byte colorType,
+            final int bytesPerPixel,
+            final StripRowEncoderFactory stripRowEncoderFactory,
+            final int[] parallelStripBounds,
+            final boolean allowParallelStrips,
+            final boolean checkInterrupt)
+            throws IOException {
         if (allowParallelStrips && shouldEncodeParallel(width, height)) {
             return encodeParallelPngBytes(
-                    width, height, colorType, bytesPerPixel, rowEncoder, defaultStripRows(height), checkInterrupt);
+                    width,
+                    height,
+                    colorType,
+                    bytesPerPixel,
+                    stripRowEncoderFactory,
+                    defaultStripRows(height),
+                    parallelStripBounds,
+                    checkInterrupt);
         }
-        return encodeSequentialPngBytes(width, height, colorType, bytesPerPixel, rowEncoder, checkInterrupt);
+        return encodeSequentialPngBytes(
+                width, height, colorType, bytesPerPixel, stripRowEncoderFactory, checkInterrupt);
     }
 
     private static byte[] encodeParallelPngBytes(
@@ -603,8 +715,22 @@ public final class FastPngEncoder {
             final int stripRows,
             final boolean checkInterrupt)
             throws IOException {
-        final CompressedStrip[] strips =
-                compressStrips(width, height, bytesPerPixel, rowEncoder, stripRows, checkInterrupt);
+        return encodeParallelPngBytes(
+                width, height, colorType, bytesPerPixel, (yStart, yEnd) -> rowEncoder, stripRows, null, checkInterrupt);
+    }
+
+    private static byte[] encodeParallelPngBytes(
+            final int width,
+            final int height,
+            final byte colorType,
+            final int bytesPerPixel,
+            final StripRowEncoderFactory stripRowEncoderFactory,
+            final int stripRows,
+            final int[] parallelStripBounds,
+            final boolean checkInterrupt)
+            throws IOException {
+        final CompressedStrip[] strips = compressStrips(
+                width, height, bytesPerPixel, stripRowEncoderFactory, stripRows, parallelStripBounds, checkInterrupt);
         if (strips == null) {
             return null;
         }
@@ -619,13 +745,13 @@ public final class FastPngEncoder {
             final int height,
             final byte colorType,
             final int bytesPerPixel,
-            final RowEncoder rowEncoder,
+            final StripRowEncoderFactory stripRowEncoderFactory,
             final boolean checkInterrupt)
             throws IOException {
         final EncoderScratch scratch = acquireEncoderScratch();
         try {
             final int idatLength =
-                    deflateRowsIntoIdat(scratch, width, height, bytesPerPixel, rowEncoder, checkInterrupt);
+                    deflateRowsIntoIdat(scratch, width, height, bytesPerPixel, stripRowEncoderFactory, checkInterrupt);
             if (idatLength < 0) {
                 return null;
             }
@@ -648,7 +774,8 @@ public final class FastPngEncoder {
             throws IOException {
         final EncoderScratch scratch = acquireEncoderScratch();
         try {
-            final int idatLength = deflateRowsIntoIdat(scratch, width, height, bytesPerPixel, rowEncoder, false);
+            final int idatLength =
+                    deflateRowsIntoIdat(scratch, width, height, bytesPerPixel, (yStart, yEnd) -> rowEncoder, false);
             final long idatCrc = crc32Combine(IDAT_TYPE_CRC32, scratch.crc.getValue(), idatLength);
             emitSequentialChunks(new StreamSink(output), scratch, width, height, colorType, idatLength, idatCrc);
         } finally {
@@ -715,7 +842,7 @@ public final class FastPngEncoder {
             final int width,
             final int height,
             final int bytesPerPixel,
-            final RowEncoder rowEncoder,
+            final StripRowEncoderFactory stripRowEncoderFactory,
             final boolean checkInterrupt) {
         final int rowBytes = scanlineBytes(width, bytesPerPixel);
         final byte[] row = scratch.ensureRowBuffer(rowBytes);
@@ -728,6 +855,10 @@ public final class FastPngEncoder {
 
         final Deflater deflater = acquireZlibDeflater();
         try {
+            if (checkInterrupt && Thread.currentThread().isInterrupted()) {
+                return INTERRUPTED_IDAT_LENGTH;
+            }
+            final RowEncoder rowEncoder = stripRowEncoderFactory.create(0, height);
             for (int y = 0; y < height; y++) {
                 if (checkInterrupt
                         && (y & INTERRUPT_CHECK_ROW_MASK) == 0
@@ -761,19 +892,27 @@ public final class FastPngEncoder {
             final int width,
             final int height,
             final int bytesPerPixel,
-            final RowEncoder rowEncoder,
+            final StripRowEncoderFactory stripRowEncoderFactory,
             final int stripRows,
+            final int[] parallelStripBounds,
             final boolean checkInterrupt) {
         final int rowBytes = scanlineBytes(width, bytesPerPixel);
-        final int stripCount = (height + stripRows - 1) / stripRows;
+        final int stripCount =
+                parallelStripBounds != null ? parallelStripBounds.length - 1 : (height + stripRows - 1) / stripRows;
         final CompressedStrip[] strips = new CompressedStrip[stripCount];
         if (stripCount == 1 || Boolean.TRUE.equals(ON_STRIP_WORKER.get())) {
             for (int stripIndex = 0; stripIndex < stripCount; stripIndex++) {
                 if (checkInterrupt && Thread.currentThread().isInterrupted()) {
                     return null;
                 }
-                final CompressedStrip strip =
-                        compressStripAt(stripIndex, stripCount, height, rowBytes, rowEncoder, stripRows);
+                final CompressedStrip strip = compressStripAt(
+                        stripIndex,
+                        stripCount,
+                        height,
+                        rowBytes,
+                        stripRowEncoderFactory,
+                        stripRows,
+                        parallelStripBounds);
                 if (strip == null) {
                     if (checkInterrupt) {
                         return null;
@@ -798,16 +937,28 @@ public final class FastPngEncoder {
             try {
                 futures[index] = STRIP_LANE.submit(() -> {
                     try {
-                        strips[stripIndex] =
-                                compressStripAt(stripIndex, stripCount, height, rowBytes, rowEncoder, stripRows);
+                        strips[stripIndex] = compressStripAt(
+                                stripIndex,
+                                stripCount,
+                                height,
+                                rowBytes,
+                                stripRowEncoderFactory,
+                                stripRows,
+                                parallelStripBounds);
                     } finally {
                         // Clears any cancellation interrupt flag before returning this pooled worker to STRIP_LANE.
                         Thread.interrupted();
                     }
                 });
             } catch (RejectedExecutionException saturated) {
-                final CompressedStrip strip =
-                        compressStripAt(stripIndex, stripCount, height, rowBytes, rowEncoder, stripRows);
+                final CompressedStrip strip = compressStripAt(
+                        stripIndex,
+                        stripCount,
+                        height,
+                        rowBytes,
+                        stripRowEncoderFactory,
+                        stripRows,
+                        parallelStripBounds);
                 if (strip == null) {
                     cancelStrips(futures);
                     if (checkInterrupt) {
@@ -837,11 +988,14 @@ public final class FastPngEncoder {
             final int stripCount,
             final int height,
             final int rowBytes,
-            final RowEncoder rowEncoder,
-            final int stripRows) {
-        final int yStart = stripIndex * stripRows;
-        final int yEnd = Math.min(height, yStart + stripRows);
-        return compressStrip(yStart, yEnd, rowBytes, rowEncoder, stripIndex == stripCount - 1);
+            final StripRowEncoderFactory stripRowEncoderFactory,
+            final int stripRows,
+            final int[] parallelStripBounds) {
+        final int yStart = parallelStripBounds != null ? parallelStripBounds[stripIndex] : stripIndex * stripRows;
+        final int yEnd = parallelStripBounds != null
+                ? parallelStripBounds[stripIndex + 1]
+                : Math.min(height, yStart + stripRows);
+        return compressStrip(yStart, yEnd, rowBytes, stripRowEncoderFactory, stripIndex == stripCount - 1);
     }
 
     /**
@@ -851,8 +1005,11 @@ public final class FastPngEncoder {
             final int yStart,
             final int yEnd,
             final int rowBytes,
-            final RowEncoder rowEncoder,
+            final StripRowEncoderFactory stripRowEncoderFactory,
             final boolean isLastStrip) {
+        if (Thread.currentThread().isInterrupted()) {
+            return null;
+        }
         final RawDeflaterScratch scratch = acquireRawDeflaterScratch();
         try {
             final Adler32 adler = scratch.adler;
@@ -864,6 +1021,7 @@ public final class FastPngEncoder {
             adler.reset();
             crc.reset();
 
+            final RowEncoder rowEncoder = stripRowEncoderFactory.create(yStart, yEnd);
             final Deflater deflater = acquireRawDeflater();
             try {
                 for (int y = yStart; y < yEnd; y++) {
@@ -1565,8 +1723,28 @@ public final class FastPngEncoder {
         }
     }
 
+    /** Encodes a single PNG scanline into the provided filtered row buffer. */
     @FunctionalInterface
-    interface RowEncoder {
+    public interface RowEncoder {
+        /**
+         * Encodes image row {@code y} into the PNG filtered scanline buffer {@code row}.
+         *
+         * @param y zero-based image row index
+         * @param row destination PNG scanline buffer (filter byte followed by pixel bytes)
+         */
         void encodeRow(int y, byte[] row);
+    }
+
+    /** Creates a stateful {@link RowEncoder} scoped to one scanline strip {@code [yStart, yEnd)}. */
+    @FunctionalInterface
+    public interface StripRowEncoderFactory {
+        /**
+         * Creates a strip-local {@link RowEncoder} for the contiguous row range {@code [yStart, yEnd)}.
+         *
+         * @param yStart inclusive start row of the strip
+         * @param yEnd exclusive end row of the strip
+         * @return stateful {@link RowEncoder} for {@code [yStart, yEnd)}
+         */
+        RowEncoder create(int yStart, int yEnd);
     }
 }

@@ -11,6 +11,7 @@ public final class McpWriteAdmission {
     /**
      * Handles scoped.
      *
+     * @param <T> the result type
      * @param check the check
      * @param work the work
      * @return the result
@@ -29,6 +30,7 @@ public final class McpWriteAdmission {
     /**
      * Handles capture.
      *
+     * @param <T> the result type
      * @param work the work
      * @return the result
      */

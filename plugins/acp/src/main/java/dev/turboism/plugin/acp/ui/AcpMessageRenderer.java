@@ -140,6 +140,7 @@ public final class AcpMessageRenderer {
      * @param base the base
      * @param markdown the markdown
      * @return the result
+     * @throws BadLocationException if inserting into the styled document fails
      */
     public static StreamRender insert(
             final StyledDocument document,
@@ -161,6 +162,7 @@ public final class AcpMessageRenderer {
      * @param markdown the markdown
      * @param images the images
      * @return the result
+     * @throws BadLocationException if inserting into the styled document fails
      */
     public static StreamRender insert(
             final StyledDocument document,

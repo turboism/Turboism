@@ -2,6 +2,7 @@ package dev.turboism.plugin.acp.protocol;
 /** Checked failure crossing the external ACP agent process boundary. */
 public final class AcpException extends Exception {
 
+    /** Optional protocol error code. */
     private final Long code;
 
     /**

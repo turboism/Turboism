@@ -421,6 +421,7 @@ public final class McpHttpServer implements AutoCloseable {
      *
      * @param context the context
      * @return the result
+     * @throws IOException if starting the HTTP server fails
      */
     public static McpHttpServer start(final PluginContext context) throws IOException {
         return start(context, null);
@@ -432,6 +433,7 @@ public final class McpHttpServer implements AutoCloseable {
      * @param context the context
      * @param settings the settings
      * @return the result
+     * @throws IOException if starting the HTTP server fails
      */
     public static McpHttpServer start(final PluginContext context, final McpPluginSettings settings)
             throws IOException {
@@ -554,6 +556,7 @@ public final class McpHttpServer implements AutoCloseable {
      *
      * @param dependencies the dependencies
      * @return the result
+     * @throws IOException if starting the HTTP server fails
      */
     public static McpHttpServer start(final Dependencies dependencies) throws IOException {
         return start(dependencies, new StartupStage());
@@ -1951,6 +1954,7 @@ public final class McpHttpServer implements AutoCloseable {
      * original frames, keeping the exact original Throwable as cause.
      */
     public static final class McpStartupFailure extends IOException {
+        /** Startup stage at which initialization failed. */
         private final String stage;
 
         private McpStartupFailure(

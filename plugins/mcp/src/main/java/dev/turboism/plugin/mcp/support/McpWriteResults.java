@@ -122,6 +122,7 @@ public final class McpWriteResults {
     /**
      * Counts retained entries owned by {@code session} so separate sessions keep isolated budgets.
      *
+     * @param <K> the map key type
      * @param store the store
      * @param sessionExtractor the session extractor
      * @param session the session

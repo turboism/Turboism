@@ -250,6 +250,7 @@ public final class McpResourceCatalog {
             FAILED
         }
 
+        /** Failure classification for this resource read. */
         private final Kind kind;
 
         /**

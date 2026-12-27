@@ -170,6 +170,7 @@ public final class McpRegisteredTool {
      * {@link McpRequestRegistry#throwIfCancelled()}, and executes {@code compute} on the calling
      * MCP worker thread. In-process {@link #invokeRaw(Map)} executes both phases sequentially on
      * the caller thread without re-enqueuing onto the UI scheduler.</p>
+     * @param <S> the snapshot type
      * @param publicDefinition the public definition
      * @param effect the effect
      * @param transactionEligible the transaction eligible
@@ -204,6 +205,8 @@ public final class McpRegisteredTool {
      *
      * <p>When {@code prepare} returns {@link PrepareResult.Complete}, the standalone path returns
      * that response immediately on the calling MCP worker thread without hopping to the UI thread.</p>
+     * @param <P> the prepared argument type
+     * @param <S> the snapshot type
      * @param publicDefinition the public definition
      * @param effect the effect
      * @param transactionEligible the transaction eligible

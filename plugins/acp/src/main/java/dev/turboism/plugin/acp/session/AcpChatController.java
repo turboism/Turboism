@@ -1523,6 +1523,7 @@ public final class AcpChatController implements AutoCloseable, AcpListener {
      * @param spec the spec
      * @param conversationId the conversation id
      * @return the result
+     * @throws IOException if invoking the CLI cleanup process fails
      */
     public static boolean deleteAntigravityConversation(final AgentLaunchSpec spec, final String conversationId)
             throws IOException {
@@ -2757,6 +2758,8 @@ public final class AcpChatController implements AutoCloseable, AcpListener {
          * @param configuration the configuration
          * @param listener the listener
          * @return the result
+         * @throws IOException if starting the agent transport fails
+         * @throws AcpException if the ACP handshake fails
          */
         AcpClient start(AgentLaunchSpec configuration, AcpListener listener) throws IOException, AcpException;
     }

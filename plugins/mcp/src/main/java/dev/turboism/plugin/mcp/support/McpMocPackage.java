@@ -224,6 +224,7 @@ public final class McpMocPackage {
      * @param state the state
      * @param sourceHash the source hash
      * @return the result
+     * @throws IOException if packaging the archive fails
      */
     public static Archive build(CubismMocExport export, Budgets budgets, Map<String, Object> state, String sourceHash)
             throws IOException {
@@ -239,6 +240,7 @@ public final class McpMocPackage {
      * @param sourceHash the source hash
      * @param physicsJson the physics json
      * @return the result
+     * @throws IOException if packaging the archive fails
      */
     public static Archive build(
             CubismMocExport export, Budgets budgets, Map<String, Object> state, String sourceHash, String physicsJson)
@@ -256,6 +258,7 @@ public final class McpMocPackage {
      * @param mocVersion the moc version
      * @param physicsJson the physics json
      * @return the result
+     * @throws IOException if packaging the archive fails
      */
     public static Archive build(
             CubismMocExport export,
@@ -280,6 +283,7 @@ public final class McpMocPackage {
      * @param expressions the expressions
      * @param poseJson the pose json
      * @return the result
+     * @throws IOException if packaging the archive fails
      */
     public static Archive build(
             CubismMocExport export,

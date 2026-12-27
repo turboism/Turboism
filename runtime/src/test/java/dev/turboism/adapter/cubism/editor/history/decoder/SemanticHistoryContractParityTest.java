@@ -747,6 +747,14 @@ class SemanticHistoryContractParityTest {
                 HistoryChange.Operation.REMOVE,
                 CubismOperation.UPDATE_BLEND_SHAPE_BINDING);
 
+        // Declarative BasicDataUndoDecoder activated operations
+        assertMapped("ART_MESH", "clippingMasks", HistoryChange.Operation.SET, CubismOperation.REPLACE_CLIP_MASKS);
+        assertMapped("ALIAS", "clippingMasks", HistoryChange.Operation.SET, CubismOperation.REPLACE_CLIP_MASKS);
+        assertMapped("PART", "useOffscreen", HistoryChange.Operation.SET, CubismOperation.UPDATE_PART_COMPOSITING);
+        assertMapped("PART", "clippingMasks", HistoryChange.Operation.SET, CubismOperation.UPDATE_PART_COMPOSITING);
+        assertMapped(
+                "PART", "enableDrawOrderGroup", HistoryChange.Operation.SET, CubismOperation.UPDATE_PART_COMPOSITING);
+
         final HistoryVocabulary vocabulary = HistoryVocabulary.standard();
         final Set<HistoryChange.Operation> expectedSetAddRemove =
                 Set.of(HistoryChange.Operation.SET, HistoryChange.Operation.ADD, HistoryChange.Operation.REMOVE);

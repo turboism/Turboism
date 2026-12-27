@@ -51,6 +51,7 @@ public final class McpExpectedState {
 
     /** Cross-package type {@code ValidationException}. */
     public static final class ValidationException extends RuntimeException {
+        /** Machine-readable validation error code. */
         private final String code;
 
         /**

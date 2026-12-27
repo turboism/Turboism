@@ -38,6 +38,7 @@ public record AcpProjectAccess(Path directory) {
      * Handles save.
      *
      * @param writable the writable
+     * @throws IOException if persisting the project access file fails
      */
     public void save(final boolean writable) throws IOException {
         Files.createDirectories(directory);

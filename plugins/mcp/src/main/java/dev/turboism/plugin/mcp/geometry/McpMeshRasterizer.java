@@ -2495,6 +2495,7 @@ public final class McpMeshRasterizer {
      * @param image the image
      * @param maxBytes the max bytes
      * @return the result
+     * @throws IOException if PNG encoding fails or exceeds the byte budget
      */
     public static byte[] encodePng(final BufferedImage image, final int maxBytes) throws IOException {
         final ByteArrayOutputStream encoded = new ByteArrayOutputStream();

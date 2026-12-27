@@ -25,6 +25,7 @@ public record AcpAttachment(String name, String mimeType, String uri, String dat
      *
      * @param path the path
      * @return the result
+     * @throws IOException if reading the attachment file fails
      */
     public static AcpAttachment fromPath(final Path path) throws IOException {
         if (!Files.isRegularFile(path)) throw new IOException("Not a regular file: " + path.getFileName());
@@ -45,6 +46,7 @@ public record AcpAttachment(String name, String mimeType, String uri, String dat
      *
      * @param image the image
      * @return the result
+     * @throws IOException if encoding the clipboard image fails
      */
     public static AcpAttachment fromClipboard(final Image image) throws IOException {
         final int width = image.getWidth(null), height = image.getHeight(null);
@@ -104,6 +106,7 @@ public record AcpAttachment(String name, String mimeType, String uri, String dat
      * Handles preview.
      *
      * @return the result
+     * @throws IOException if decoding the image preview fails
      */
     public ImageIcon preview() throws IOException {
         if (!mimeType.startsWith("image/")) return null;

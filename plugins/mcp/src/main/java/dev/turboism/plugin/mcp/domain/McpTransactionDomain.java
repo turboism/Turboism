@@ -58,6 +58,7 @@ public final class McpTransactionDomain {
     /**
      * Handles execute or join.
      *
+     * @param <T> the transaction result type
      * @param transactions the transactions
      * @param options the options
      * @param action the action

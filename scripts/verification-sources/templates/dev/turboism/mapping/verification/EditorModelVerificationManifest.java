@@ -3281,7 +3281,7 @@ public final class EditorModelVerificationManifest {
     }
 
     private static Set<String> cubism5_0_05Aliases() {
-        return cubism5_0_03Aliases();
+        return union(cubism5_0_03Aliases(), Set.of("cubism.editor-history.semantic.basic-data.locked-in-hierarchy"));
     }
 
     private static Set<String> cubism5_0_06Aliases() {
@@ -3448,6 +3448,7 @@ public final class EditorModelVerificationManifest {
                         "cubism.editor-history.semantic.param-ctrl-element.is-add",
                         "cubism.editor-history.semantic.param-ctrl-marker.class",
                         "cubism.editor-history.semantic.param-ctrl-point.class",
+                        "cubism.editor-history.semantic.scene-basic-data.loop-motion-edit-assist",
                         "cubism.editor-model.mv-param-ctrl-group.head-guid",
                         "cubism.editor-model.app-controller.view-change-listeners",
                         "cubism.editor-model.art-mesh-param-ctrl-point.class",
@@ -3569,6 +3570,12 @@ public final class EditorModelVerificationManifest {
                 EditorAliasSelectorContract.REQUIRED_ALIASES,
                 EditorParameterControllerSelectLockSelectorContract.REQUIRED_ALIASES,
                 Set.of(
+                        "cubism.editor-history.semantic.basic-data.art-mesh.alpha-composition",
+                        "cubism.editor-history.semantic.basic-data.part.clip-guid-list",
+                        "cubism.editor-history.semantic.basic-data.part.color-composition",
+                        "cubism.editor-history.semantic.basic-data.part.color-overlap",
+                        "cubism.editor-history.semantic.basic-data.part.invert-clipping-mask",
+                        "cubism.editor-history.semantic.basic-data.part.use-offscreen",
                         "cubism.editor-model.alpha-composition.atop",
                         "cubism.editor-model.alpha-composition.class",
                         "cubism.editor-model.alpha-composition.conjoint",
@@ -3807,6 +3814,7 @@ public final class EditorModelVerificationManifest {
         values.addAll(EditorHistorySemanticSelectorContract.GESTURE_ACTIONS_REQUIRED_ALIASES);
         values.addAll(CUBISM_5302_PROPAGATED_ALIASES);
         values.addAll(EditorHistorySemanticSelectorContract.ALIAS_BASIC_DATA_REQUIRED_ALIASES);
+        values.addAll(EditorHistorySemanticSelectorContract.BASIC_DATA_OPTIONAL_VERSIONED_ALIASES);
         values.addAll(EditorHistorySemanticSelectorContract.ALIAS_FORM_REQUIRED_ALIASES);
         values.addAll(EditorHistorySemanticSelectorContract.PARAMETER_CONTROLLER_DOMAIN_REQUIRED_ALIASES);
         values.addAll(EditorPartKeyformSelectorContract.REQUIRED_ALIASES);
@@ -3862,6 +3870,7 @@ public final class EditorModelVerificationManifest {
                 dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract
                         .REQUIRED_ALIASES);
         values.addAll(EditorHistorySemanticSelectorContract.ALIAS_BASIC_DATA_REQUIRED_ALIASES);
+        values.addAll(EditorHistorySemanticSelectorContract.BASIC_DATA_OPTIONAL_VERSIONED_ALIASES);
         values.addAll(EditorHistorySemanticSelectorContract.ALIAS_FORM_REQUIRED_ALIASES);
         values.addAll(EditorHistorySemanticSelectorContract.PARAMETER_CONTROLLER_DOMAIN_REQUIRED_ALIASES);
         values.addAll(
@@ -4248,6 +4257,8 @@ public final class EditorModelVerificationManifest {
         values.addAll(CUBISM_52_PROPAGATED_ALIASES);
         values.addAll(CUBISM_52_EXPANDED_AUTHORING_ALIASES);
         values.addAll(EditorHistorySemanticSelectorContract.PARAMETER_CONTROLLER_DOMAIN_REQUIRED_ALIASES);
+        values.add("cubism.editor-history.semantic.basic-data.locked-in-hierarchy");
+        values.add("cubism.editor-history.semantic.scene-basic-data.loop-motion-edit-assist");
         values.add("cubism.texture-atlas.texture-manager.reinit-input");
         return Set.copyOf(values);
     }

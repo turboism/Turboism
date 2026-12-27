@@ -45,6 +45,7 @@ public final class McpExecutionBridge {
     /**
      * Handles execute.
      *
+     * @param <T> the result type
      * @param invocation the invocation
      * @return the result
      */
@@ -55,6 +56,7 @@ public final class McpExecutionBridge {
     /**
      * Handles direct.
      *
+     * @param <T> the result type
      * @param invocation the invocation
      * @return the result
      */
@@ -66,6 +68,7 @@ public final class McpExecutionBridge {
     /**
      * Handles ui.
      *
+     * @param <T> the result type
      * @param invocation the invocation
      * @return the result
      */
@@ -98,6 +101,7 @@ public final class McpExecutionBridge {
     /**
      * Handles stage.
      *
+     * @param <T> the result type
      * @param invocation the invocation
      * @return the result
      */

@@ -7,7 +7,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * Structured Q&A request and response models shared across native agent providers, the internal
+ * Structured Q&amp;A request and response models shared across native agent providers, the internal
  * ACP JSON-RPC boundary, and the Swing question dialog.
  */
 public final class AcpQuestion {

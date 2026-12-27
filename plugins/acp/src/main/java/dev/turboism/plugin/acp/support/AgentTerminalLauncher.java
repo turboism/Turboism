@@ -60,6 +60,7 @@ public final class AgentTerminalLauncher {
      * @param command the command
      * @param environment the environment
      * @param workingDirectory the working directory
+     * @throws IOException if launching the terminal process fails
      */
     public static void open(
             final List<String> command, final Map<String, String> environment, final Path workingDirectory)

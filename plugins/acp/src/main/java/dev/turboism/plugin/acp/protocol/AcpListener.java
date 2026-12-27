@@ -167,7 +167,7 @@ public interface AcpListener {
     }
 
     /**
-     * Collects answers to a structured Q&A request from the user. Implementations may block the
+     * Collects answers to a structured Q&amp;A request from the user. Implementations may block the
      * permission worker while presenting UI; closing or cancellation returns {@link
      * AcpQuestion.Response#cancelled()}.
      * @param source the source

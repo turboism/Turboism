@@ -5,13 +5,11 @@ import java.awt.Frame;
 import java.awt.KeyboardFocusManager;
 import java.awt.Window;
 import java.awt.im.InputContext;
-import java.awt.im.InputSubset;
 import java.beans.PropertyChangeEvent;
 import java.beans.PropertyChangeListener;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.Objects;
 import java.util.WeakHashMap;
 import java.util.function.Supplier;
@@ -159,32 +157,12 @@ final class MainViewImeLockController {
         final long epoch = focusEpoch;
         SwingUtilities.invokeLater(() -> {
             if (locked && focusEpoch == epoch) {
-                enforceEnglishComposition(component);
+                lockComposition(component);
             }
         });
     }
 
-    private void enforceEnglishComposition(final Component component) {
-        final InputContext inputContext = component.getInputContext();
-        if (inputContext == null) {
-            return;
-        }
-        final boolean compositionEnabled;
-        try {
-            compositionEnabled = inputContext.isCompositionEnabled();
-        } catch (final UnsupportedOperationException unsupported) {
-            return;
-        }
-        if (!compositionEnabled && compositionOverrides.containsKey(inputContext)) {
-            return;
-        }
-        applyEnglish(inputContext);
-        if (compositionEnabled) {
-            compositionOverrides.put(inputContext, Boolean.TRUE);
-        }
-    }
-
-    /** Switches the target input context to English input mode and remembers the prior active state. */
+    /** Suspends composition on the target input context and remembers its prior active state. */
     private void lockComposition(final Component component) {
         final InputContext inputContext = component.getInputContext();
         if (inputContext == null) {
@@ -205,16 +183,12 @@ final class MainViewImeLockController {
         }
     }
 
+    // Toggles composition open status without setCharacterSubsets so Windows preserves half-width conversion flags.
     private static void applyEnglish(final InputContext inputContext) {
         try {
             inputContext.endComposition();
         } catch (final UnsupportedOperationException unsupported) {
             // Inactive compositions may be unsupported on the host input method.
-        }
-        try {
-            inputContext.setCharacterSubsets(new Character.Subset[] {InputSubset.LATIN_DIGITS});
-        } catch (final UnsupportedOperationException unsupported) {
-            // Input methods without subset control fall back to composition open status.
         }
         try {
             inputContext.setCompositionEnabled(false);
@@ -223,7 +197,7 @@ final class MainViewImeLockController {
         }
     }
 
-    /** Restores every remembered input context to the locale's native input mode after the lock ends. */
+    /** Restores composition open status on every remembered input context after the lock ends. */
     private void restoreCompositionStates() {
         if (compositionOverrides.isEmpty()) {
             return;
@@ -235,29 +209,11 @@ final class MainViewImeLockController {
                 continue;
             }
             try {
-                inputContext.setCharacterSubsets(nativeSubsets(inputContext));
-            } catch (final UnsupportedOperationException unsupported) {
-                // Input methods without subset control rely on composition open status only.
-            }
-            try {
                 inputContext.setCompositionEnabled(true);
             } catch (final UnsupportedOperationException unsupported) {
                 // Composition control is optional for host input methods.
             }
         }
-    }
-
-    private static Character.Subset[] nativeSubsets(final InputContext inputContext) {
-        final Locale locale = inputContext.getLocale();
-        final String language =
-                locale != null ? locale.getLanguage() : Locale.getDefault().getLanguage();
-        if (Locale.JAPANESE.getLanguage().equals(language)) {
-            return new Character.Subset[] {InputSubset.KANJI};
-        }
-        if (Locale.KOREAN.getLanguage().equals(language)) {
-            return new Character.Subset[] {InputSubset.HANJA};
-        }
-        return new Character.Subset[] {InputSubset.SIMPLIFIED_HANZI};
     }
 
     private void disableInputMethods(final Component component) {

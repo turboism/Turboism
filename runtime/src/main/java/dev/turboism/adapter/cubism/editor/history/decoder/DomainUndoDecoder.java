@@ -55,12 +55,8 @@ final class DomainUndoDecoder {
         if (matchedRule.isEmpty()) {
             return Optional.empty();
         }
-        final Optional<HistoryTarget> domainTarget = ModelTargetProjection.resolveDomain(resolver, target);
-        if (domainTarget.isEmpty()) {
-            return Optional.empty();
-        }
         final NativeHistoryDomainCatalog.TargetRule rule = matchedRule.orElseThrow();
-        final HistoryTarget projected = domainTarget.orElseThrow();
+        final HistoryTarget projected = ModelTargetProjection.projectDomainRule(resolver, target, rule);
         final Object afterSnapshot = redo != null ? redo : (context.mayReadLiveTarget(entry) ? target : null);
         final Optional<String> beforeSummary = summarizeSnapshot(resolver, undo, rule);
         final Optional<String> afterSummary = summarizeSnapshot(resolver, afterSnapshot, rule);

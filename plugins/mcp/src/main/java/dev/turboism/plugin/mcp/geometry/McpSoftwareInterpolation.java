@@ -394,6 +394,7 @@ public final class McpSoftwareInterpolation {
      * Evaluates 2D point positions across an N-D keyform grid, honoring {@code ELLIPSE} circular-arc
      * interpolation on any axis configured with {@link ParameterInterpolation.Method#ELLIPSE} and
      * {@code SNS_CURVE} / {@code LINEAR} on all other axes.
+     * @param <F> the keyform record type
      * @param axes the axes
      * @param cellToForm the cell to form
      * @param formByGuid the form by guid

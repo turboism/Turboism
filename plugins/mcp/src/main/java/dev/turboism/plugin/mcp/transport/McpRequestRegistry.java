@@ -74,6 +74,7 @@ public final class McpRequestRegistry {
     /**
      * Handles in session.
      *
+     * @param <T> the result type
      * @param sessionId the session id
      * @param work the work
      * @return the result

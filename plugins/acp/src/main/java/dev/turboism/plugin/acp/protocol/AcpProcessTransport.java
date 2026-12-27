@@ -81,6 +81,7 @@ public final class AcpProcessTransport implements AcpTransport {
      *
      * @param configuration the configuration
      * @return the result
+     * @throws IOException if spawning the agent process fails
      */
     public static AcpProcessTransport start(final AgentLaunchSpec configuration) throws IOException {
         final AgentLaunchSpec launch = Objects.requireNonNull(configuration, "configuration");
@@ -408,6 +409,8 @@ public final class AcpProcessTransport implements AcpTransport {
      *
      * @param timeoutNanos the timeout nanos
      * @return the result
+     * @throws InterruptedException if the current thread is interrupted while waiting
+     * @throws java.util.concurrent.TimeoutException if the process does not exit before the timeout
      */
     public int awaitExit(final long timeoutNanos) throws InterruptedException, java.util.concurrent.TimeoutException {
         if (!process.waitFor(Math.max(1L, timeoutNanos), TimeUnit.NANOSECONDS)) {

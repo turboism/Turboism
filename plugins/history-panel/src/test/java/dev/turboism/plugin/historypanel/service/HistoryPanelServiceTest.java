@@ -2516,6 +2516,224 @@ class HistoryPanelServiceTest {
         assertEquals("Artmesh icon " + longName + " Set opacity", rows.get(1).label());
     }
 
+    @Test
+    void rendersUnnamedSetWithoutAfterForBeforeOnlyPlainAndEncodedValuesAndBothEmpty() {
+        final HistoryTarget unnamedMesh = new HistoryTarget("ART_MESH", Optional.of("mesh-1"), Optional.empty());
+        final HistoryTarget unnamedDoc = new HistoryTarget("DOCUMENT", Optional.empty(), Optional.empty());
+        final HistoryEditContext objectContext =
+                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of());
+        final HistoryEditContext defaultFormContext =
+                new HistoryEditContext(HistoryEditContext.Kind.DEFAULT_FORM, Optional.empty(), List.of());
+        final HistoryEditContext keyformContext = new HistoryEditContext(
+                HistoryEditContext.Kind.KEYFORM,
+                Optional.of("kf-1"),
+                List.of(new HistoryParameterCoordinate(
+                        new HistoryTarget("PARAMETER", Optional.of("ParamAngleX"), Optional.of("Angle X")), "10")));
+
+        final HistoryEntry beforeOnlyPlain = new HistoryEntry(
+                0,
+                "Before-only plain",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("set-before-plain")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Before-only plain",
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(unnamedMesh),
+                        List.of(new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("opacity"),
+                                Optional.of("0.5"),
+                                Optional.empty(),
+                                keyformContext)),
+                        Optional.empty(),
+                        Optional.of("history.detail.post-state-unavailable")));
+
+        final HistoryEntry beforeOnlyEncoded = new HistoryEntry(
+                0,
+                "Before-only token",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("set-before-token")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Before-only token",
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(unnamedMesh),
+                        List.of(new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("autoYureConfig"),
+                                Optional.of(dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(false)),
+                                Optional.empty(),
+                                objectContext)),
+                        Optional.empty(),
+                        Optional.of("history.detail.post-state-unavailable")));
+
+        final HistoryEntry bothEmpty = new HistoryEntry(
+                1,
+                "Both empty",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("set-both-empty")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Both empty",
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(unnamedDoc),
+                        List.of(new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("selection"),
+                                Optional.empty(),
+                                Optional.empty(),
+                                defaultFormContext)),
+                        Optional.empty(),
+                        Optional.of("history.detail.post-state-unavailable")));
+
+        final HistorySnapshot fakeSnapshot = available(1, 2, 2, List.of(beforeOnlyPlain, bothEmpty), true, false);
+        final List<PanelView.Toggle> fakeRows = toggles(render(fakeSnapshot));
+
+        assertEquals(
+                "Artmesh icon Artmesh(mesh-1) at keyform [Angle X=10] opacity changed from 0.5 · 1 affected",
+                fakeRows.get(0).label());
+        assertEquals(
+                "Document default shape selection changed · 1 affected",
+                fakeRows.get(1).label());
+
+        final HistorySnapshot bundleSnapshot = available(1, 2, 2, List.of(beforeOnlyEncoded, bothEmpty), true, false);
+        final List<PanelView.Toggle> bundleRows = toggles(renderWithBundle(bundleSnapshot));
+
+        assertEquals(
+                "Artmesh icon Artmesh(mesh-1) Auto Sway Settings changed from No · 1 affected",
+                bundleRows.get(0).label());
+        assertFalse(
+                bundleRows.get(0).label().contains("@hv:"), bundleRows.get(0).label());
+        assertTrue(
+                bundleRows.get(1).label().contains("selection changed"),
+                bundleRows.get(1).label());
+        assertFalse(
+                bundleRows.get(1).label().contains("Edit (state unavailable)"),
+                bundleRows.get(1).label());
+    }
+
+    @Test
+    void unnamedSetWithoutAfterFallsBackSafelyWhenPropertyOrContextIsMissing() {
+        final HistoryTarget unnamedMesh = new HistoryTarget("ART_MESH", Optional.of("mesh-1"), Optional.empty());
+        final HistoryEditContext objectContext =
+                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of());
+        final HistoryEditContext unknownContext =
+                new HistoryEditContext(HistoryEditContext.Kind.UNKNOWN, Optional.empty(), List.of());
+        final HistoryEditContext emptyKeyformContext =
+                new HistoryEditContext(HistoryEditContext.Kind.KEYFORM, Optional.of("kf-empty"), List.of());
+
+        final HistoryEntry missingProperty = new HistoryEntry(
+                0,
+                "Missing property",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("fb-missing-prop")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Missing property",
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(unnamedMesh),
+                        List.of(new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.empty(),
+                                Optional.of("0.5"),
+                                Optional.empty(),
+                                objectContext)),
+                        Optional.empty(),
+                        Optional.of("history.detail.post-state-unavailable")));
+
+        final HistoryEntry unknownProperty = new HistoryEntry(
+                1,
+                "Unknown property",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("fb-unknown-prop")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Unknown property",
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(unnamedMesh),
+                        List.of(new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("unregisteredPropertyName"),
+                                Optional.of("0.5"),
+                                Optional.empty(),
+                                objectContext)),
+                        Optional.empty(),
+                        Optional.of("history.detail.post-state-unavailable")));
+
+        final HistoryEntry unknownContextEntry = new HistoryEntry(
+                2,
+                "Unknown context",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("fb-unknown-ctx")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Unknown context",
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(unnamedMesh),
+                        List.of(new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("opacity"),
+                                Optional.of("0.5"),
+                                Optional.empty(),
+                                unknownContext)),
+                        Optional.empty(),
+                        Optional.of("history.detail.post-state-unavailable")));
+
+        final HistoryEntry emptyKeyformEntry = new HistoryEntry(
+                3,
+                "Empty keyform",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("fb-empty-kf")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Empty keyform",
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(unnamedMesh),
+                        List.of(new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("opacity"),
+                                Optional.empty(),
+                                Optional.empty(),
+                                emptyKeyformContext)),
+                        Optional.empty(),
+                        Optional.of("history.detail.post-state-unavailable")));
+
+        final HistorySnapshot snapshot = available(
+                1,
+                4,
+                4,
+                List.of(missingProperty, unknownProperty, unknownContextEntry, emptyKeyformEntry),
+                true,
+                false);
+        final List<PanelView.Toggle> rows = toggles(renderWithBundle(snapshot));
+
+        for (final PanelView.Toggle row : rows) {
+            assertEquals("Artmesh icon Edit (state unavailable) · 1 affected", row.label());
+        }
+    }
+
     private static PanelView renderWithBundle(final HistorySnapshot snapshot) {
         return service(new FakeHistory(snapshot), new RecordingUiHost(), bundleLocalization("messages"))
                 .render(snapshot);
