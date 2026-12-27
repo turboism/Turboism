@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.frame-animation-import
-version: 0.68.7
+version: 0.68.8
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 項目 | 内容 |
 |---|---|
-| バージョン | `0.68.7` |
+| バージョン | `0.68.8` |
 | プラグイン ID | `dev.turboism.plugin.frame-animation-import` |
 | カテゴリ | `modeling` (モデリング) |
 | タグ | animation, frame-animation, sprite-sheet, parameter |
@@ -39,7 +39,7 @@ interface: swing
 ## 要件と互換性
 
 - **SDK API 範囲:** `[0.70.19,)`.
-- **Cubism:** 検証済みの全 Editor バージョン `5.0.00` ～ `5.3.04` をサポート。
+- **Cubism:** 下記の互換性ブロックに記載された検証済みの全 Editor バージョンをサポートします。
 - **UI モード:** `swing`.
 - **依存関係:** なし。
 
@@ -114,6 +114,10 @@ interface: swing
 | インポートが失敗する | ステータス通知と実行ログを確認してください。 |
 
 ## 変更履歴
+
+### 0.68.8
+
+- ローカライズされた README を修正し、Cubism 互換性ドキュメントを自動生成の互換性マトリクスと整合させました。
 
 ### 0.1.0
 
