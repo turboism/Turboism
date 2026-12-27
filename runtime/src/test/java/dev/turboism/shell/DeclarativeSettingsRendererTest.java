@@ -1188,6 +1188,7 @@ class DeclarativeSettingsRendererTest {
                         "settings.plugins.automatic-updates");
                 final JComboBox<?> channelCombo = findComboBox(startupForm);
                 assertTrue(channelCombo != null, "missing update channel dropdown on Startup tab");
+                assertEquals(3, channelCombo.getItemCount());
                 assertTrue(channelCombo.getWidth() > 0 && channelCombo.getHeight() > 0);
 
                 int previousBottom = channelCombo.getY() + channelCombo.getHeight();
@@ -1206,6 +1207,7 @@ class DeclarativeSettingsRendererTest {
                     previousBottom = box.getY() + box.getHeight();
                 }
 
+                selectOption(channelCombo, dev.turboism.internal.core.CoreUpdateService.CHANNEL_NIGHTLY);
                 selectOption(channelCombo, dev.turboism.internal.core.CoreUpdateService.CHANNEL_BETA);
 
                 separateExportBox.doClick();

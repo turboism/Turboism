@@ -64,9 +64,6 @@ public final class EditorAutoMeshEditableWrite implements AutoMeshEditableWrite<
 
     private static final String SET_SOURCE_UVS = "cubism.editor-model.art-mesh-source.set-uvs";
 
-    /** Index of the pack among the bridge's token-and-receiver-prefixed arguments. */
-    private static final int PACK_ARGUMENT = 2;
-
     private final VerifiedMemberResolver resolver;
     private final Consumer<String> diagnostics;
 

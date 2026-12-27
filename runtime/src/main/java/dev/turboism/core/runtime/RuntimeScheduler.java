@@ -39,7 +39,6 @@ import java.util.function.Consumer;
  */
 public final class RuntimeScheduler {
 
-    private static final String SIDECAR_COMPLETION_TASK_TYPE = "sidecar.complete";
     private static final int GLOBAL_TIMER_LIMIT = 1024;
 
     private final WorkBudgetPolicy policy;

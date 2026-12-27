@@ -8,13 +8,19 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
 import dev.turboism.adapter.cubism.optimization.baking.AnimationBakingBridge;
+import dev.turboism.core.event.PluginEventBus;
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.VerifiedMethodCallSite;
 import dev.turboism.mapping.verification.selector.EditorPhysicsBakeSelectorContract;
+import dev.turboism.permissions.PermissionChecker;
+import dev.turboism.sdk.cubism.event.PhysicsBakeLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ParameterId;
 import dev.turboism.sdk.cubism.model.PhysicsSettings;
+import dev.turboism.testkit.RuntimeTestKit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -50,6 +56,138 @@ final class NativePhysicsBakeBridgeTest {
                         unverified, (id, m) -> {}, null, "model-1", host.modelSource, host.model, request));
         assertFalse(AnimationBakingBridge.isBakingActive());
         assertEquals(0, host.editMode.beginCount);
+    }
+
+    @Test
+    void publishesPhysicsBakeLifecycleEventsForSyncAsyncVetoSuccessAndSubmitFailure() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        final ExecutorService worker = Executors.newSingleThreadExecutor();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("test.physics-bake.lifecycle");
+            owner.activate();
+            final PluginEventBus bus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+            final List<PhysicsBakeLifecycleEvent> recorded = new CopyOnWriteArrayList<>();
+            final AtomicBoolean vetoNext = new AtomicBoolean(true);
+            final AtomicReference<CountDownLatch> afterLatch = new AtomicReference<>(new CountDownLatch(1));
+
+            bus.subscribe(PhysicsBakeLifecycleEvent.BeforeVeto.class, event -> {
+                recorded.add(event);
+                if (vetoNext.get()) {
+                    event.cancel("bake-blocked");
+                }
+            });
+            bus.subscribe(PhysicsBakeLifecycleEvent.Before.class, recorded::add);
+            bus.subscribe(PhysicsBakeLifecycleEvent.On.class, recorded::add);
+            bus.subscribe(PhysicsBakeLifecycleEvent.After.class, event -> {
+                recorded.add(event);
+                afterLatch.get().countDown();
+            });
+
+            final PhysicsBakeLifecycleEvents events = new PhysicsBakeLifecycleEvents();
+            events.attachEventBroker(broker);
+            final FakeHost host = new FakeHost();
+            final VerifiedMemberResolver resolver =
+                    host.resolver(Set.of(EditorPhysicsBakeSelectorContract.CAPABILITY_ID));
+            final var request = defaultRequest(false, PhysicsSettings.CurveMode.OPTIMAL_CURVE, false);
+
+            // 1. Sync veto short-circuits with zero host mutation and zero Before/On/After.
+            final IllegalStateException syncVeto = assertThrows(
+                    IllegalStateException.class,
+                    () -> NativePhysicsBakeBridge.bake(
+                            resolver, (id, m) -> {}, null, "model-1", host.modelSource, host.model, request, events));
+            assertTrue(syncVeto.getMessage().contains("bake-blocked"));
+            assertEquals(0, host.editMode.beginCount);
+            assertEquals(1, recorded.size());
+            assertTrue(recorded.get(0) instanceof PhysicsBakeLifecycleEvent.BeforeVeto);
+            recorded.clear();
+
+            // 2. Async veto returns failed future with zero Before/On/After.
+            final CompletableFuture<PhysicsSettings.PhysicsBakeResult> vetoedAsync = NativePhysicsBakeBridge.bakeAsync(
+                    resolver, (id, m) -> {}, null, "model-1", host.modelSource, host.model, request, worker, events);
+            assertTrue(vetoedAsync.isCompletedExceptionally());
+            assertEquals(1, recorded.size());
+            assertTrue(recorded.get(0) instanceof PhysicsBakeLifecycleEvent.BeforeVeto);
+            recorded.clear();
+
+            // 3. Sync success emits Before -> On -> After(succeeded=true) with parameter/keyframe counts.
+            vetoNext.set(false);
+            afterLatch.set(new CountDownLatch(1));
+            final PhysicsSettings.PhysicsBakeResult syncResult = NativePhysicsBakeBridge.bake(
+                    resolver, (id, m) -> {}, null, "model-1", host.modelSource, host.model, request, events);
+            assertTrue(afterLatch.get().await(5, TimeUnit.SECONDS), "Expected sync After event");
+            final PhysicsBakeLifecycleEvent.After syncAfter = recorded.stream()
+                    .filter(PhysicsBakeLifecycleEvent.After.class::isInstance)
+                    .map(PhysicsBakeLifecycleEvent.After.class::cast)
+                    .findFirst()
+                    .orElseThrow();
+            assertEquals(PhysicsBakeLifecycleEvent.Mode.SYNC, syncAfter.mode());
+            assertTrue(syncAfter.succeeded());
+            assertEquals(syncResult.keyframeCountsByParameter().size(), syncAfter.bakedParameterCount());
+            assertEquals(syncResult.totalKeyframesWritten(), syncAfter.totalKeyframesWritten());
+            assertEquals(
+                    1,
+                    recorded.stream()
+                            .filter(PhysicsBakeLifecycleEvent.On.class::isInstance)
+                            .count());
+            recorded.clear();
+
+            // 4. Async success emits Before -> On -> After(succeeded=true).
+            afterLatch.set(new CountDownLatch(1));
+            final PhysicsSettings.PhysicsBakeResult asyncResult = NativePhysicsBakeBridge.bakeAsync(
+                            resolver,
+                            (id, m) -> {},
+                            null,
+                            "model-1",
+                            host.modelSource,
+                            host.model,
+                            request,
+                            worker,
+                            events)
+                    .get(10, TimeUnit.SECONDS);
+            assertTrue(afterLatch.get().await(5, TimeUnit.SECONDS), "Expected async After event");
+            final PhysicsBakeLifecycleEvent.After asyncAfter = recorded.stream()
+                    .filter(PhysicsBakeLifecycleEvent.After.class::isInstance)
+                    .map(PhysicsBakeLifecycleEvent.After.class::cast)
+                    .findFirst()
+                    .orElseThrow();
+            assertEquals(PhysicsBakeLifecycleEvent.Mode.ASYNC, asyncAfter.mode());
+            assertTrue(asyncAfter.succeeded());
+            assertEquals(asyncResult.totalKeyframesWritten(), asyncAfter.totalKeyframesWritten());
+            recorded.clear();
+
+            // 5. Async submit failure still publishes paired After(succeeded=false) and no On.
+            afterLatch.set(new CountDownLatch(1));
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> NativePhysicsBakeBridge.bakeAsync(
+                            resolver,
+                            (id, m) -> {},
+                            null,
+                            "model-1",
+                            host.modelSource,
+                            host.model,
+                            request,
+                            command -> {
+                                throw new IllegalStateException("executor-rejected");
+                            },
+                            events));
+            assertTrue(afterLatch.get().await(5, TimeUnit.SECONDS), "Expected async submit-failure After event");
+            assertEquals(
+                    0,
+                    recorded.stream()
+                            .filter(PhysicsBakeLifecycleEvent.On.class::isInstance)
+                            .count());
+            final PhysicsBakeLifecycleEvent.After failedAfter = recorded.stream()
+                    .filter(PhysicsBakeLifecycleEvent.After.class::isInstance)
+                    .map(PhysicsBakeLifecycleEvent.After.class::cast)
+                    .findFirst()
+                    .orElseThrow();
+            assertFalse(failedAfter.succeeded());
+        } finally {
+            worker.shutdownNow();
+            scheduler.shutdown();
+        }
     }
 
     @Test

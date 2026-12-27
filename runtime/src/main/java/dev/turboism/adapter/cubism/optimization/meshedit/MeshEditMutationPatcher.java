@@ -2,9 +2,6 @@ package dev.turboism.adapter.cubism.optimization.meshedit;
 
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
-import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
-import org.objectweb.asm.FieldVisitor;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -125,68 +122,52 @@ final class MeshEditMutationPatcher {
         final FormShape shape = surveyArtMeshForm(reader);
         MeshEditAsmSupport.requireShape(shape.isValid(), "Incompatible CArtMeshForm mutation hook shape");
 
-        final ClassWriter writer = MeshEditAsmSupport.newClassWriter(reader, loader);
-        reader.accept(
-                new ClassVisitor(MeshEditAsmSupport.ASM_API, writer) {
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String desc,
-                            final String signature,
-                            final String[] exceptions) {
-                        final MethodVisitor mv = super.visitMethod(access, name, desc, signature, exceptions);
-                        if (mv == null) {
-                            return null;
-                        }
-                        if (INIT_NAME.equals(name)) {
-                            return new FieldCallbackVisitor(
-                                    mv,
-                                    ART_MESH_FORM_INTERNAL,
-                                    FIELD_POSITIONS,
-                                    FLOAT_ARRAY_DESC,
-                                    REGISTER_POSITIONS_NAME,
-                                    FLOAT_ARRAY_VOID_DESC,
-                                    false);
-                        }
-                        if (SET_POSITIONS_NAME.equals(name) && FLOAT_ARRAY_VOID_DESC.equals(desc)) {
-                            return new FieldCallbackVisitor(
-                                    mv,
-                                    ART_MESH_FORM_INTERNAL,
-                                    FIELD_POSITIONS,
-                                    FLOAT_ARRAY_DESC,
-                                    ON_POSITIONS_MUTATED_NAME,
-                                    FLOAT_ARRAY_VOID_DESC,
-                                    true);
-                        }
-                        if (isFormReinit(name, desc)) {
-                            return new FieldCallbackVisitor(
-                                    mv,
-                                    ART_MESH_FORM_INTERNAL,
-                                    FIELD_POSITIONS,
-                                    FLOAT_ARRAY_DESC,
-                                    ON_POSITIONS_MUTATED_NAME,
-                                    FLOAT_ARRAY_VOID_DESC,
-                                    true);
-                        }
-                        if (isFormInPlaceMutator(name, desc)) {
-                            return new FieldCallbackVisitor(
-                                    mv,
-                                    ART_MESH_FORM_INTERNAL,
-                                    FIELD_POSITIONS,
-                                    FLOAT_ARRAY_DESC,
-                                    ON_POSITIONS_MUTATED_NAME,
-                                    FLOAT_ARRAY_VOID_DESC,
-                                    false);
-                        }
-                        if (isFormTransform(name, desc)) {
-                            return new ReturnedFormPositionsCallbackVisitor(mv, true);
-                        }
-                        return mv;
-                    }
-                },
-                ClassReader.SKIP_FRAMES);
-        final byte[] patched = writer.toByteArray();
+        final byte[] patched = MeshEditAsmSupport.rewriteMethods(reader, loader, (name, desc, mv) -> {
+            if (INIT_NAME.equals(name)) {
+                return new FieldCallbackVisitor(
+                        mv,
+                        ART_MESH_FORM_INTERNAL,
+                        FIELD_POSITIONS,
+                        FLOAT_ARRAY_DESC,
+                        REGISTER_POSITIONS_NAME,
+                        FLOAT_ARRAY_VOID_DESC,
+                        false);
+            }
+            if (SET_POSITIONS_NAME.equals(name) && FLOAT_ARRAY_VOID_DESC.equals(desc)) {
+                return new FieldCallbackVisitor(
+                        mv,
+                        ART_MESH_FORM_INTERNAL,
+                        FIELD_POSITIONS,
+                        FLOAT_ARRAY_DESC,
+                        ON_POSITIONS_MUTATED_NAME,
+                        FLOAT_ARRAY_VOID_DESC,
+                        true);
+            }
+            if (isFormReinit(name, desc)) {
+                return new FieldCallbackVisitor(
+                        mv,
+                        ART_MESH_FORM_INTERNAL,
+                        FIELD_POSITIONS,
+                        FLOAT_ARRAY_DESC,
+                        ON_POSITIONS_MUTATED_NAME,
+                        FLOAT_ARRAY_VOID_DESC,
+                        true);
+            }
+            if (isFormInPlaceMutator(name, desc)) {
+                return new FieldCallbackVisitor(
+                        mv,
+                        ART_MESH_FORM_INTERNAL,
+                        FIELD_POSITIONS,
+                        FLOAT_ARRAY_DESC,
+                        ON_POSITIONS_MUTATED_NAME,
+                        FLOAT_ARRAY_VOID_DESC,
+                        false);
+            }
+            if (isFormTransform(name, desc)) {
+                return new ReturnedFormPositionsCallbackVisitor(mv, true);
+            }
+            return mv;
+        });
         artMeshFormPatched = true;
         return patched;
     }
@@ -196,58 +177,40 @@ final class MeshEditMutationPatcher {
         final SourceShape shape = surveyArtMeshSource(reader);
         MeshEditAsmSupport.requireShape(shape.isValid(), "Incompatible CArtMeshSource mutation hook shape");
 
-        final ClassWriter writer = MeshEditAsmSupport.newClassWriter(reader, loader);
-        reader.accept(
-                new ClassVisitor(MeshEditAsmSupport.ASM_API, writer) {
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String desc,
-                            final String signature,
-                            final String[] exceptions) {
-                        final MethodVisitor mv = super.visitMethod(access, name, desc, signature, exceptions);
-                        if (mv == null) {
-                            return null;
-                        }
-                        if (INIT_NAME.equals(name)) {
-                            return new SourceDualFieldCallbackVisitor(
-                                    mv, REGISTER_POSITIONS_NAME, REGISTER_INDICES_NAME, false);
-                        }
-                        if (SET_POSITIONS_NAME.equals(name) && FLOAT_ARRAY_VOID_DESC.equals(desc)) {
-                            return new FieldCallbackVisitor(
-                                    mv,
-                                    ART_MESH_SOURCE_INTERNAL,
-                                    FIELD_POSITIONS,
-                                    FLOAT_ARRAY_DESC,
-                                    ON_POSITIONS_MUTATED_NAME,
-                                    FLOAT_ARRAY_VOID_DESC,
-                                    true);
-                        }
-                        if (SET_INDICES_NAME.equals(name) && INT_ARRAY_VOID_DESC.equals(desc)) {
-                            return new FieldCallbackVisitor(
-                                    mv,
-                                    ART_MESH_SOURCE_INTERNAL,
-                                    FIELD_INDICES,
-                                    INT_ARRAY_DESC,
-                                    ON_INDICES_MUTATED_NAME,
-                                    INT_ARRAY_VOID_DESC,
-                                    true);
-                        }
-                        if (isSourceReinitOrDeserialize(name, desc)) {
-                            return new SourceDualFieldCallbackVisitor(
-                                    mv, ON_POSITIONS_MUTATED_NAME, ON_INDICES_MUTATED_NAME, true);
-                        }
-                        if ((REINIT_INSTANCE_NAME.equals(name) && REINIT_INSTANCE_DESC.equals(desc))
-                                || (SET_MESH_UPDATED_NAME.equals(name) && VOID_DESC.equals(desc))) {
-                            return new SourceDualFieldCallbackVisitor(
-                                    mv, ON_POSITIONS_MUTATED_NAME, ON_INDICES_MUTATED_NAME, false);
-                        }
-                        return mv;
-                    }
-                },
-                ClassReader.SKIP_FRAMES);
-        final byte[] patched = writer.toByteArray();
+        final byte[] patched = MeshEditAsmSupport.rewriteMethods(reader, loader, (name, desc, mv) -> {
+            if (INIT_NAME.equals(name)) {
+                return new SourceDualFieldCallbackVisitor(mv, REGISTER_POSITIONS_NAME, REGISTER_INDICES_NAME, false);
+            }
+            if (SET_POSITIONS_NAME.equals(name) && FLOAT_ARRAY_VOID_DESC.equals(desc)) {
+                return new FieldCallbackVisitor(
+                        mv,
+                        ART_MESH_SOURCE_INTERNAL,
+                        FIELD_POSITIONS,
+                        FLOAT_ARRAY_DESC,
+                        ON_POSITIONS_MUTATED_NAME,
+                        FLOAT_ARRAY_VOID_DESC,
+                        true);
+            }
+            if (SET_INDICES_NAME.equals(name) && INT_ARRAY_VOID_DESC.equals(desc)) {
+                return new FieldCallbackVisitor(
+                        mv,
+                        ART_MESH_SOURCE_INTERNAL,
+                        FIELD_INDICES,
+                        INT_ARRAY_DESC,
+                        ON_INDICES_MUTATED_NAME,
+                        INT_ARRAY_VOID_DESC,
+                        true);
+            }
+            if (isSourceReinitOrDeserialize(name, desc)) {
+                return new SourceDualFieldCallbackVisitor(mv, ON_POSITIONS_MUTATED_NAME, ON_INDICES_MUTATED_NAME, true);
+            }
+            if ((REINIT_INSTANCE_NAME.equals(name) && REINIT_INSTANCE_DESC.equals(desc))
+                    || (SET_MESH_UPDATED_NAME.equals(name) && VOID_DESC.equals(desc))) {
+                return new SourceDualFieldCallbackVisitor(
+                        mv, ON_POSITIONS_MUTATED_NAME, ON_INDICES_MUTATED_NAME, false);
+            }
+            return mv;
+        });
         artMeshSourcePatched = true;
         return patched;
     }
@@ -255,204 +218,112 @@ final class MeshEditMutationPatcher {
     private static byte[] patchMeshPointRef(final byte[] bytes, final ClassLoader loader) {
         final ClassReader reader = MeshEditAsmSupport.newClassReader(bytes);
         final boolean[] found = new boolean[2];
-        reader.accept(
-                new ClassVisitor(MeshEditAsmSupport.ASM_API) {
-                    @Override
-                    public FieldVisitor visitField(
-                            final int access,
-                            final String name,
-                            final String desc,
-                            final String signature,
-                            final Object value) {
-                        if (FIELD_POSITIONS.equals(name) && FLOAT_ARRAY_DESC.equals(desc)) {
-                            found[0] = true;
-                        }
-                        return null;
-                    }
-
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String desc,
-                            final String signature,
-                            final String[] exceptions) {
-                        if (MOVE_TO_ON_LOCAL_NAME.equals(name) && MOVE_TO_ON_LOCAL_DESC.equals(desc)) {
-                            found[1] = true;
-                        }
-                        return null;
+        MeshEditAsmSupport.scanMetadata(
+                reader,
+                (name, desc) -> {
+                    if (FIELD_POSITIONS.equals(name) && FLOAT_ARRAY_DESC.equals(desc)) {
+                        found[0] = true;
                     }
                 },
-                ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+                (name, desc) -> {
+                    if (MOVE_TO_ON_LOCAL_NAME.equals(name) && MOVE_TO_ON_LOCAL_DESC.equals(desc)) {
+                        found[1] = true;
+                    }
+                });
         MeshEditAsmSupport.requireShape(found[0] && found[1], "Incompatible MeshPointRef mutation hook shape");
 
-        final ClassWriter writer = MeshEditAsmSupport.newClassWriter(reader, loader);
-        reader.accept(
-                new ClassVisitor(MeshEditAsmSupport.ASM_API, writer) {
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String desc,
-                            final String signature,
-                            final String[] exceptions) {
-                        final MethodVisitor mv = super.visitMethod(access, name, desc, signature, exceptions);
-                        if (mv == null || !MOVE_TO_ON_LOCAL_NAME.equals(name) || !MOVE_TO_ON_LOCAL_DESC.equals(desc)) {
-                            return mv;
-                        }
-                        return new FieldCallbackVisitor(
-                                mv,
-                                MESH_POINT_REF_INTERNAL,
-                                FIELD_POSITIONS,
-                                FLOAT_ARRAY_DESC,
-                                ON_POSITIONS_MUTATED_NAME,
-                                FLOAT_ARRAY_VOID_DESC,
-                                false);
-                    }
-                },
-                ClassReader.SKIP_FRAMES);
-        final byte[] patched = writer.toByteArray();
+        final byte[] patched = MeshEditAsmSupport.rewriteMethod(
+                reader,
+                loader,
+                MOVE_TO_ON_LOCAL_NAME,
+                MOVE_TO_ON_LOCAL_DESC,
+                mv -> new FieldCallbackVisitor(
+                        mv,
+                        MESH_POINT_REF_INTERNAL,
+                        FIELD_POSITIONS,
+                        FLOAT_ARRAY_DESC,
+                        ON_POSITIONS_MUTATED_NAME,
+                        FLOAT_ARRAY_VOID_DESC,
+                        false));
         meshPointRefPatched = true;
         return patched;
     }
 
     private static byte[] patchArtMesh(final byte[] bytes, final ClassLoader loader) {
         final ClassReader reader = MeshEditAsmSupport.newClassReader(bytes);
-        final boolean[] found = new boolean[1];
-        reader.accept(
-                new ClassVisitor(MeshEditAsmSupport.ASM_API) {
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String desc,
-                            final String signature,
-                            final String[] exceptions) {
-                        if (PREPARE_AFFECTED_FORM_NAME.equals(name) && PREPARE_AFFECTED_FORM_DESC.equals(desc)) {
-                            found[0] = true;
-                        }
-                        return null;
-                    }
-                },
-                ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
-        MeshEditAsmSupport.requireShape(found[0], "Incompatible CArtMesh mutation hook shape");
+        MeshEditAsmSupport.requireMethod(
+                reader,
+                PREPARE_AFFECTED_FORM_NAME,
+                PREPARE_AFFECTED_FORM_DESC,
+                "Incompatible CArtMesh mutation hook shape");
 
-        final ClassWriter writer = MeshEditAsmSupport.newClassWriter(reader, loader);
-        reader.accept(
-                new ClassVisitor(MeshEditAsmSupport.ASM_API, writer) {
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String desc,
-                            final String signature,
-                            final String[] exceptions) {
-                        final MethodVisitor mv = super.visitMethod(access, name, desc, signature, exceptions);
-                        if (mv == null
-                                || !PREPARE_AFFECTED_FORM_NAME.equals(name)
-                                || !PREPARE_AFFECTED_FORM_DESC.equals(desc)) {
-                            return mv;
-                        }
-                        return new ReturnedFormPositionsCallbackVisitor(mv, false);
-                    }
-                },
-                ClassReader.SKIP_FRAMES);
-        final byte[] patched = writer.toByteArray();
+        final byte[] patched = MeshEditAsmSupport.rewriteMethod(
+                reader,
+                loader,
+                PREPARE_AFFECTED_FORM_NAME,
+                PREPARE_AFFECTED_FORM_DESC,
+                mv -> new ReturnedFormPositionsCallbackVisitor(mv, false));
         artMeshPatched = true;
         return patched;
     }
 
     private static FormShape surveyArtMeshForm(final ClassReader reader) {
         final FormShape shape = new FormShape();
-        reader.accept(
-                new ClassVisitor(MeshEditAsmSupport.ASM_API) {
-                    @Override
-                    public FieldVisitor visitField(
-                            final int access,
-                            final String name,
-                            final String desc,
-                            final String signature,
-                            final Object value) {
-                        if (FIELD_POSITIONS.equals(name) && FLOAT_ARRAY_DESC.equals(desc)) {
-                            shape.hasPositionsField = true;
-                        }
-                        return null;
-                    }
-
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String desc,
-                            final String signature,
-                            final String[] exceptions) {
-                        if (INIT_NAME.equals(name)) {
-                            shape.hasInit = true;
-                        } else if (SET_POSITIONS_NAME.equals(name) && FLOAT_ARRAY_VOID_DESC.equals(desc)) {
-                            shape.hasSetPositions = true;
-                        } else if (SET_ZERO_NAME.equals(name) && VOID_DESC.equals(desc)) {
-                            shape.hasSetZero = true;
-                        } else if (BLEND_NAME.equals(name) && BLEND_DESC.equals(desc)) {
-                            shape.hasBlend = true;
-                        } else if (INTERPOLATE_NAME.equals(name) && INTERPOLATE_DESC.equals(desc)) {
-                            shape.hasInterpolate = true;
-                        } else if (isFormReinit(name, desc)) {
-                            shape.hasReinit = true;
-                        } else if (isFormTransform(name, desc)) {
-                            shape.hasTransform = true;
-                        }
-                        return null;
+        MeshEditAsmSupport.scanMetadata(
+                reader,
+                (name, desc) -> {
+                    if (FIELD_POSITIONS.equals(name) && FLOAT_ARRAY_DESC.equals(desc)) {
+                        shape.hasPositionsField = true;
                     }
                 },
-                ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+                (name, desc) -> {
+                    if (INIT_NAME.equals(name)) {
+                        shape.hasInit = true;
+                    } else if (SET_POSITIONS_NAME.equals(name) && FLOAT_ARRAY_VOID_DESC.equals(desc)) {
+                        shape.hasSetPositions = true;
+                    } else if (SET_ZERO_NAME.equals(name) && VOID_DESC.equals(desc)) {
+                        shape.hasSetZero = true;
+                    } else if (BLEND_NAME.equals(name) && BLEND_DESC.equals(desc)) {
+                        shape.hasBlend = true;
+                    } else if (INTERPOLATE_NAME.equals(name) && INTERPOLATE_DESC.equals(desc)) {
+                        shape.hasInterpolate = true;
+                    } else if (isFormReinit(name, desc)) {
+                        shape.hasReinit = true;
+                    } else if (isFormTransform(name, desc)) {
+                        shape.hasTransform = true;
+                    }
+                });
         return shape;
     }
 
     private static SourceShape surveyArtMeshSource(final ClassReader reader) {
         final SourceShape shape = new SourceShape();
-        reader.accept(
-                new ClassVisitor(MeshEditAsmSupport.ASM_API) {
-                    @Override
-                    public FieldVisitor visitField(
-                            final int access,
-                            final String name,
-                            final String desc,
-                            final String signature,
-                            final Object value) {
-                        if (FIELD_POSITIONS.equals(name) && FLOAT_ARRAY_DESC.equals(desc)) {
-                            shape.hasPositionsField = true;
-                        } else if (FIELD_INDICES.equals(name) && INT_ARRAY_DESC.equals(desc)) {
-                            shape.hasIndicesField = true;
-                        }
-                        return null;
-                    }
-
-                    @Override
-                    public MethodVisitor visitMethod(
-                            final int access,
-                            final String name,
-                            final String desc,
-                            final String signature,
-                            final String[] exceptions) {
-                        if (INIT_NAME.equals(name)) {
-                            shape.hasInit = true;
-                        } else if (SET_POSITIONS_NAME.equals(name) && FLOAT_ARRAY_VOID_DESC.equals(desc)) {
-                            shape.hasSetPositions = true;
-                        } else if (SET_INDICES_NAME.equals(name) && INT_ARRAY_VOID_DESC.equals(desc)) {
-                            shape.hasSetIndices = true;
-                        } else if (DESERIALIZE_NAME.equals(name) && DESERIALIZE_DESC.equals(desc)) {
-                            shape.hasDeserialize = true;
-                        } else if (isFormReinit(name, desc)) {
-                            shape.hasReinit = true;
-                        } else if (REINIT_INSTANCE_NAME.equals(name) && REINIT_INSTANCE_DESC.equals(desc)) {
-                            shape.hasReinitInstance = true;
-                        } else if (SET_MESH_UPDATED_NAME.equals(name) && VOID_DESC.equals(desc)) {
-                            shape.hasSetMeshUpdated = true;
-                        }
-                        return null;
+        MeshEditAsmSupport.scanMetadata(
+                reader,
+                (name, desc) -> {
+                    if (FIELD_POSITIONS.equals(name) && FLOAT_ARRAY_DESC.equals(desc)) {
+                        shape.hasPositionsField = true;
+                    } else if (FIELD_INDICES.equals(name) && INT_ARRAY_DESC.equals(desc)) {
+                        shape.hasIndicesField = true;
                     }
                 },
-                ClassReader.SKIP_CODE | ClassReader.SKIP_DEBUG | ClassReader.SKIP_FRAMES);
+                (name, desc) -> {
+                    if (INIT_NAME.equals(name)) {
+                        shape.hasInit = true;
+                    } else if (SET_POSITIONS_NAME.equals(name) && FLOAT_ARRAY_VOID_DESC.equals(desc)) {
+                        shape.hasSetPositions = true;
+                    } else if (SET_INDICES_NAME.equals(name) && INT_ARRAY_VOID_DESC.equals(desc)) {
+                        shape.hasSetIndices = true;
+                    } else if (DESERIALIZE_NAME.equals(name) && DESERIALIZE_DESC.equals(desc)) {
+                        shape.hasDeserialize = true;
+                    } else if (isFormReinit(name, desc)) {
+                        shape.hasReinit = true;
+                    } else if (REINIT_INSTANCE_NAME.equals(name) && REINIT_INSTANCE_DESC.equals(desc)) {
+                        shape.hasReinitInstance = true;
+                    } else if (SET_MESH_UPDATED_NAME.equals(name) && VOID_DESC.equals(desc)) {
+                        shape.hasSetMeshUpdated = true;
+                    }
+                });
         return shape;
     }
 

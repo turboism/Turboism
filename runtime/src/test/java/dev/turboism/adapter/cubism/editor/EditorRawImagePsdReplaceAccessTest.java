@@ -8,10 +8,18 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.core.event.PluginEventBus;
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.runtime.RuntimeScheduler;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorRawImagePsdReplaceSelectorContract;
+import dev.turboism.permissions.PermissionChecker;
+import dev.turboism.psd.PsdReplaceHost;
+import dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent;
+import dev.turboism.sdk.cubism.id.RawImageId;
+import dev.turboism.testkit.RuntimeTestKit;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -19,6 +27,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,6 +44,85 @@ class EditorRawImagePsdReplaceAccessTest {
     @BeforeEach
     void resetFixture() {
         EditorRawImagePsdReplaceNativeFixture.reset();
+    }
+
+    @Test
+    void coordinatorReplaceWithStagedPsdEmitsLifecycleEventsAndHonorsBeforeVeto(@TempDir final Path temp)
+            throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("test.psd-replace.lifecycle");
+            owner.activate();
+            final PluginEventBus bus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+            final List<PsdTextureReplaceLifecycleEvent> recorded = new CopyOnWriteArrayList<>();
+            final AtomicBoolean vetoNext = new AtomicBoolean(true);
+            final CountDownLatch afterLatch = new CountDownLatch(1);
+
+            bus.subscribe(PsdTextureReplaceLifecycleEvent.BeforeVeto.class, event -> {
+                recorded.add(event);
+                if (vetoNext.get()) {
+                    event.cancel("psd-replace-blocked");
+                }
+            });
+            bus.subscribe(PsdTextureReplaceLifecycleEvent.Before.class, recorded::add);
+            bus.subscribe(PsdTextureReplaceLifecycleEvent.On.class, recorded::add);
+            bus.subscribe(PsdTextureReplaceLifecycleEvent.After.class, event -> {
+                recorded.add(event);
+                afterLatch.countDown();
+            });
+
+            final PsdTextureReplaceLifecycleEvents events = new PsdTextureReplaceLifecycleEvents();
+            events.attachEventBroker(broker);
+            final VerifiedMemberResolver emptyResolver = resolver("5.3.02", false);
+            final EditorTexturePsdCoordinator coordinator = new EditorTexturePsdCoordinator(
+                    emptyResolver,
+                    (identity, model) -> {},
+                    () -> 1L,
+                    new EditorTextureRelationsAccess(emptyResolver, (identity, model) -> {}, () -> 1L),
+                    events);
+
+            final Path stage = readyStage(temp);
+            final RawImageId target = new RawImageId("raw-1");
+            final AtomicInteger admissionCalls = new AtomicInteger();
+
+            // 1. Vetoed replace returns VETOED without invoking admission or emitting Before/On/After.
+            final PsdReplaceHost.Replacement vetoed = coordinator.replaceWithStagedPsd(
+                    "model-1", new Object(), new Object(), target, stage, "hero.psd", admissionCalls::incrementAndGet);
+            assertEquals("VETOED", vetoed.nativeStatus());
+            assertFalse(vetoed.nativeReturned());
+            assertEquals(0, admissionCalls.get());
+            assertEquals(1, recorded.size());
+            assertTrue(recorded.get(0) instanceof PsdTextureReplaceLifecycleEvent.BeforeVeto);
+            recorded.clear();
+
+            // 2. Unvetoed pre-check failure emits Before -> After(succeeded=false) with no On.
+            vetoNext.set(false);
+            final PsdReplaceHost.Replacement failed = coordinator.replaceWithStagedPsd(
+                    "model-1", new Object(), new Object(), target, stage, "hero.psd", admissionCalls::incrementAndGet);
+            assertEquals("TARGET_NOT_FOUND", failed.nativeStatus());
+            assertEquals(1, admissionCalls.get());
+            assertTrue(afterLatch.await(5, TimeUnit.SECONDS), "Expected After lifecycle event");
+            assertEquals(
+                    1,
+                    recorded.stream()
+                            .filter(PsdTextureReplaceLifecycleEvent.Before.class::isInstance)
+                            .count());
+            assertEquals(
+                    0,
+                    recorded.stream()
+                            .filter(PsdTextureReplaceLifecycleEvent.On.class::isInstance)
+                            .count());
+            final PsdTextureReplaceLifecycleEvent.After failedAfter = recorded.stream()
+                    .filter(PsdTextureReplaceLifecycleEvent.After.class::isInstance)
+                    .map(PsdTextureReplaceLifecycleEvent.After.class::cast)
+                    .findFirst()
+                    .orElseThrow();
+            assertFalse(failedAfter.succeeded());
+            assertEquals("TARGET_NOT_FOUND", failedAfter.statusCode());
+        } finally {
+            scheduler.shutdown();
+        }
     }
 
     @ParameterizedTest

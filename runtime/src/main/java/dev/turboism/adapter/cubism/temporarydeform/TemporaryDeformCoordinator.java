@@ -107,6 +107,7 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
                     this.profile = candidate.get();
                     this.hostLoader = Objects.requireNonNull(nextResolver.hostClassLoader(), "hostClassLoader");
                     this.hostClasses = new HostClassCache(this.hostLoader);
+                    toolDetailAdapter.setHostProfile(this.profile);
                 }
             }
             reconcileSurfacesOnEdt();
@@ -354,6 +355,7 @@ public final class TemporaryDeformCoordinator implements AutoCloseable, NativeTe
         deactivateOnEdt(true, TemporaryDeformLifecycleEvent.Kind.DEACTIVATE);
         menuAdapter.clear();
         toolDetailAdapter.clearAll();
+        toolDetailAdapter.setHostProfile(null);
         resolver = null;
         profile = null;
         hostLoader = null;

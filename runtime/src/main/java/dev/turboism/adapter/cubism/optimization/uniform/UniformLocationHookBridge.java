@@ -78,9 +78,6 @@ public final class UniformLocationHookBridge implements AutoCloseable {
     /** Loader-neutral supplier of scalar diagnostics. */
     public static final String STATS_PROPERTY = OptimizationProperties.UNIFORM_LOCATION_STATS_PROPERTY;
 
-    /** {@code GL.getContext()} and {@code static GLContext.getCurrent()} both answer {@code GLContext}. */
-    private static final String GL_CONTEXT_DESCRIPTOR = "()Lcom/jogamp/opengl/GLContext;";
-
     private final FrameUniformLocationCache cache = new FrameUniformLocationCache(4096);
     private final MethodHandle frameToGl, glToContext, currentContext, contextShared, contextCreated;
     private final MethodHandle contextHandle;

@@ -59,6 +59,9 @@ final class EditorDocumentReadAccess {
     private final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
             authoringCoordinator;
     private final PhysicsAuthoringRuntime physicsAuthoringRuntime;
+    private volatile dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents
+            physicsSettingsLifecycleEvents =
+                    new dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents();
 
     EditorDocumentReadAccess(final VerifiedMemberResolver resolver, final EditorModelGuard modelGuard) {
         this(resolver, modelGuard, null, null);
@@ -82,6 +85,11 @@ final class EditorDocumentReadAccess {
         this.modelGuard = Objects.requireNonNull(modelGuard, "modelGuard");
         this.authoringCoordinator = authoringCoordinator;
         this.physicsAuthoringRuntime = physicsAuthoringRuntime;
+    }
+
+    void bindPhysicsSettingsLifecycleEvents(
+            final dev.turboism.adapter.cubism.editor.physics.PhysicsSettingsLifecycleEvents events) {
+        this.physicsSettingsLifecycleEvents = Objects.requireNonNull(events, "events");
     }
 
     PhysicsSettings physicsSettings(final String identity, final Object source, final Object model) {
@@ -705,7 +713,15 @@ final class EditorDocumentReadAccess {
                 EditorPhysicsReadSelectorContract.WRITE_CAPABILITY_ID,
                 EditorPhysicsReadSelectorContract.WRITE_REQUIRED_ALIASES,
                 "Physics settings document editing");
-        NativePhysicsBridge.replace(resolver, modelGuard, physicsAuthoringRuntime, identity, source, model, document);
+        NativePhysicsBridge.replace(
+                resolver,
+                modelGuard,
+                physicsAuthoringRuntime,
+                identity,
+                source,
+                model,
+                document,
+                physicsSettingsLifecycleEvents);
     }
 
     private Map<String, ParameterId> safeParametersByGuid(final Object model) {

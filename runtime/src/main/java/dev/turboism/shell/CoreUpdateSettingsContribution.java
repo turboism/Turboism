@@ -50,7 +50,8 @@ final class CoreUpdateSettingsContribution {
         Objects.requireNonNull(updates, "updates");
         final List<SettingsControl.Option> options = List.of(
                 new SettingsControl.Option(CoreUpdateService.CHANNEL_STABLE, i18n.text("updates.channel.stable")),
-                new SettingsControl.Option(CoreUpdateService.CHANNEL_BETA, i18n.text("updates.channel.beta")));
+                new SettingsControl.Option(CoreUpdateService.CHANNEL_BETA, i18n.text("updates.channel.beta")),
+                new SettingsControl.Option(CoreUpdateService.CHANNEL_NIGHTLY, i18n.text("updates.channel.nightly")));
         return new SettingsContribution(
                 CHANNEL_CONTRIBUTION_ID,
                 new SettingsTab(STARTUP_TAB_ID, i18n.text("settings.tab.startup"), OptionalInt.of(STARTUP_TAB_ORDER)),

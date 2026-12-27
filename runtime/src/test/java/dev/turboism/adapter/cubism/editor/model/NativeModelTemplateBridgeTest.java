@@ -10,12 +10,18 @@ import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransaction
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.adapter.cubism.optimization.HostArtifactTestLoader;
+import dev.turboism.core.event.PluginEventBus;
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.core.runtime.RuntimeScheduler;
+import dev.turboism.permissions.PermissionChecker;
+import dev.turboism.sdk.cubism.event.ModelTemplateLifecycleEvent;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.template.ModelTemplateService;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.ui.appearance.NativeLabelColor;
 import dev.turboism.sdk.ui.appearance.PresetColor;
 import dev.turboism.sdk.ui.appearance.UiColor;
+import dev.turboism.testkit.RuntimeTestKit;
 import java.io.UncheckedIOException;
 import java.lang.reflect.Field;
 import java.net.URL;
@@ -25,6 +31,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import javax.swing.SwingUtilities;
 import javax.tools.JavaCompiler;
@@ -75,6 +85,142 @@ class NativeModelTemplateBridgeTest {
         });
         assertNotNull(thrown.get());
         assertInstanceOf(EditorAmbientTransactionRejection.class, thrown.get());
+    }
+
+    @Test
+    void applyCanonicalizesIdBeforeVetoAndImportTemplateEmitsLifecycleEvents() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final RuntimeEventBroker.Owner owner = broker.admit("test.template.lifecycle");
+            owner.activate();
+            final PluginEventBus bus = new PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+            final List<ModelTemplateLifecycleEvent> recorded = new CopyOnWriteArrayList<>();
+            final AtomicBoolean vetoApply = new AtomicBoolean(true);
+            final AtomicBoolean vetoImport = new AtomicBoolean(true);
+            final AtomicBoolean vetoDelete = new AtomicBoolean(true);
+            final CountDownLatch afterLatch = new CountDownLatch(2);
+
+            bus.subscribe(ModelTemplateLifecycleEvent.BeforeVeto.class, event -> {
+                recorded.add(event);
+                if (event.operation() == ModelTemplateLifecycleEvent.Operation.APPLY
+                        && vetoApply.get()
+                        && "local:hero".equals(event.templateId())) {
+                    event.cancel("apply-hero-blocked");
+                } else if (event.operation() == ModelTemplateLifecycleEvent.Operation.IMPORT && vetoImport.get()) {
+                    event.cancel("import-blocked");
+                } else if (event.operation() == ModelTemplateLifecycleEvent.Operation.DELETE && vetoDelete.get()) {
+                    event.cancel("delete-blocked");
+                }
+            });
+            bus.subscribe(ModelTemplateLifecycleEvent.Before.class, recorded::add);
+            bus.subscribe(ModelTemplateLifecycleEvent.On.class, recorded::add);
+            bus.subscribe(ModelTemplateLifecycleEvent.After.class, event -> {
+                recorded.add(event);
+                afterLatch.countDown();
+            });
+
+            final EditorAuthoringTransactionCoordinator coordinator =
+                    new EditorAuthoringTransactionCoordinator(new AvailableStubHost());
+            final EditorAuthoringWriter writer = write -> {
+                throw new AssertionError("authoringWriter must not be invoked");
+            };
+            final ModelTemplateLifecycleEvents events = new ModelTemplateLifecycleEvents();
+            events.attachEventBroker(broker);
+            final NativeModelTemplateBridge bridge =
+                    new NativeModelTemplateBridge(new ClassLoader(null) {}, null, writer, coordinator, events);
+
+            SwingUtilities.invokeAndWait(() -> {
+                // 1. Unprefixed "hero" is canonicalized to "local:hero" BEFORE BeforeVeto so veto cannot be bypassed.
+                final IllegalStateException applyVeto = assertThrows(
+                        IllegalStateException.class,
+                        () -> bridge.apply(new ModelTemplateService.ApplyRequest(
+                                "hero",
+                                List.of(),
+                                List.of(),
+                                false,
+                                ModelTemplateService.IdMergeMode.OVERWRITE,
+                                ModelTemplateService.MergeOptions.defaults())));
+                assertTrue(applyVeto.getMessage().contains("apply-hero-blocked"));
+                assertEquals(1, recorded.size());
+                assertTrue(recorded.get(0) instanceof ModelTemplateLifecycleEvent.BeforeVeto);
+                assertEquals("local:hero", recorded.get(0).templateId());
+                recorded.clear();
+
+                // 2. importTemplate emits BeforeVeto(IMPORT, "local:imported") and short-circuits on veto.
+                final IllegalStateException importVeto = assertThrows(
+                        IllegalStateException.class,
+                        () -> bridge.importTemplate(new ModelTemplateService.ImportRequest(
+                                "imported", "", "", new byte[] {1, 2, 3}, null, false)));
+                assertTrue(importVeto.getMessage().contains("import-blocked"));
+                assertEquals(1, recorded.size());
+                assertEquals(
+                        ModelTemplateLifecycleEvent.Operation.IMPORT,
+                        recorded.get(0).operation());
+                assertEquals("local:imported", recorded.get(0).templateId());
+                recorded.clear();
+
+                // 3. delete emits BeforeVeto(DELETE, "local:hero") and short-circuits on veto.
+                final IllegalStateException deleteVeto =
+                        assertThrows(IllegalStateException.class, () -> bridge.delete("hero"));
+                assertTrue(deleteVeto.getMessage().contains("delete-blocked"));
+                assertEquals(1, recorded.size());
+                assertEquals(
+                        ModelTemplateLifecycleEvent.Operation.DELETE,
+                        recorded.get(0).operation());
+                assertEquals("local:hero", recorded.get(0).templateId());
+                recorded.clear();
+
+                // 4. Unvetoed apply("hero") and importTemplate("imported") emit canonical IDs across Before and
+                // After(false).
+                vetoApply.set(false);
+                vetoImport.set(false);
+                assertThrows(
+                        UnsupportedOperationException.class,
+                        () -> bridge.apply(new ModelTemplateService.ApplyRequest(
+                                "hero",
+                                List.of(),
+                                List.of(),
+                                false,
+                                ModelTemplateService.IdMergeMode.OVERWRITE,
+                                ModelTemplateService.MergeOptions.defaults())));
+                assertThrows(
+                        UnsupportedOperationException.class,
+                        () -> bridge.importTemplate(new ModelTemplateService.ImportRequest(
+                                "imported", "", "", new byte[] {1, 2, 3}, null, false)));
+            });
+
+            assertTrue(afterLatch.await(5, TimeUnit.SECONDS), "Expected 2 After lifecycle events");
+            assertEquals(
+                    0,
+                    recorded.stream()
+                            .filter(ModelTemplateLifecycleEvent.On.class::isInstance)
+                            .count());
+            final List<ModelTemplateLifecycleEvent.Before> befores = recorded.stream()
+                    .filter(ModelTemplateLifecycleEvent.Before.class::isInstance)
+                    .map(ModelTemplateLifecycleEvent.Before.class::cast)
+                    .toList();
+            final List<ModelTemplateLifecycleEvent.After> afters = recorded.stream()
+                    .filter(ModelTemplateLifecycleEvent.After.class::isInstance)
+                    .map(ModelTemplateLifecycleEvent.After.class::cast)
+                    .toList();
+            assertEquals(
+                    List.of(
+                            new ModelTemplateLifecycleEvent.Before(
+                                    ModelTemplateLifecycleEvent.Operation.APPLY, "local:hero"),
+                            new ModelTemplateLifecycleEvent.Before(
+                                    ModelTemplateLifecycleEvent.Operation.IMPORT, "local:imported")),
+                    befores);
+            assertEquals(
+                    List.of(
+                            new ModelTemplateLifecycleEvent.After(
+                                    ModelTemplateLifecycleEvent.Operation.APPLY, "local:hero", false),
+                            new ModelTemplateLifecycleEvent.After(
+                                    ModelTemplateLifecycleEvent.Operation.IMPORT, "local:imported", false)),
+                    afters);
+        } finally {
+            scheduler.shutdown();
+        }
     }
 
     @Test

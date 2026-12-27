@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.modelupdate.incremental;
 
 import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
 import dev.turboism.adapter.cubism.optimization.modelupdate.DrawableFormDigest;
+import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateBridgeSupport;
 import dev.turboism.core.io.Sha256;
 import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
@@ -10,17 +11,12 @@ import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
 import java.lang.ref.WeakReference;
 import java.nio.ByteBuffer;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.security.MessageDigest;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -994,44 +990,15 @@ public final class IncrementalUpdateBridge implements AutoCloseable {
     }
 
     private void writeProbe(final byte[] post, final Throwable failure) {
-        try {
-            final String path = System.getProperty(RESULT_PROPERTY);
-            if (path == null || path.isBlank()) return;
-            final StringBuilder json = new StringBuilder(256).append('{');
-            json.append("\"target\":\"").append(target.version()).append('\"');
-            if (post != null) {
-                json.append(",\"postDigest\":\"")
-                        .append(HexFormat.of().formatHex(post))
-                        .append('\"');
-            }
-            if (failure != null) {
-                json.append(",\"error\":\"").append(escape(describe(failure))).append('\"');
-            }
-            json.append("}\n");
-            Files.writeString(
-                    Path.of(path),
-                    json.toString(),
-                    StandardCharsets.UTF_8,
-                    StandardOpenOption.CREATE,
-                    StandardOpenOption.APPEND);
-        } catch (Throwable ignored) {
-            FatalErrors.rethrowIfFatal(ignored);
-            failures.increment();
-        }
-    }
-
-    /** Exception class/message plus the top frames, for offline diagnosis. */
-    private static String describe(final Throwable failure) {
-        final StringBuilder text = new StringBuilder(256).append(failure);
-        final StackTraceElement[] trace = failure.getStackTrace();
-        for (int i = 0; i < Math.min(trace.length, 4); i++) {
-            text.append(" @ ").append(trace[i]);
-        }
-        return text.toString();
-    }
-
-    private static String escape(final String text) {
-        return text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ");
+        ModelUpdateBridgeSupport.appendProbeLine(
+                RESULT_PROPERTY,
+                () -> {
+                    final StringBuilder json = new StringBuilder(256).append('{');
+                    json.append("\"target\":\"").append(target.version()).append('\"');
+                    ModelUpdateBridgeSupport.appendPostAndError(json, post, failure);
+                    return json.append("}\n");
+                },
+                failures::increment);
     }
 
     /** Work counts only; no interaction benefit is inferred from them. */

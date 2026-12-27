@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.editor.transaction;
 
+import dev.turboism.sdk.cubism.event.AuthoringTransactionLifecycleEvent;
 import dev.turboism.sdk.cubism.history.HistoryAction;
 import dev.turboism.sdk.cubism.history.HistoryChange;
 import dev.turboism.sdk.cubism.history.HistoryEntryDetail;
@@ -8,6 +9,7 @@ import dev.turboism.sdk.cubism.history.HistoryOrigin;
 import dev.turboism.sdk.cubism.history.HistorySnapshot;
 import dev.turboism.sdk.cubism.history.HistoryTarget;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
+import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOutcome;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionReceipt;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork;
@@ -37,6 +39,7 @@ public final class EditorAuthoringTransactionCoordinator {
     private final ThreadLocal<EditorAuthoringScope> ambient = new ThreadLocal<>();
     private final AtomicLong transactionSequence = new AtomicLong();
     private final AtomicBoolean editScopeGate;
+    private volatile AuthoringTransactionLifecycleEvents lifecycleEvents;
 
     /**
      * Creates a coordinator over one verified host adapter.
@@ -44,7 +47,7 @@ public final class EditorAuthoringTransactionCoordinator {
      * @param host native edit, history, refresh, and diagnostic boundary
      */
     public EditorAuthoringTransactionCoordinator(final Host host) {
-        this(host, new AtomicBoolean());
+        this(host, new AtomicBoolean(), new AuthoringTransactionLifecycleEvents());
     }
 
     /**
@@ -58,8 +61,32 @@ public final class EditorAuthoringTransactionCoordinator {
      *     interleave in either direction
      */
     public EditorAuthoringTransactionCoordinator(final Host host, final AtomicBoolean editScopeGate) {
+        this(host, editScopeGate, new AuthoringTransactionLifecycleEvents());
+    }
+
+    /**
+     * Creates a coordinator over one verified host adapter with lifecycle event publication.
+     *
+     * @param host native edit, history, refresh, and diagnostic boundary
+     * @param editScopeGate the editing-scope gate shared with the edit session manager
+     * @param lifecycleEvents publisher for {@link AuthoringTransactionLifecycleEvent}
+     */
+    public EditorAuthoringTransactionCoordinator(
+            final Host host,
+            final AtomicBoolean editScopeGate,
+            final AuthoringTransactionLifecycleEvents lifecycleEvents) {
         this.host = Objects.requireNonNull(host, "host");
         this.editScopeGate = Objects.requireNonNull(editScopeGate, "editScopeGate");
+        this.lifecycleEvents = Objects.requireNonNull(lifecycleEvents, "lifecycleEvents");
+    }
+
+    /**
+     * Binds the session-owned lifecycle event publisher for authoring transactions.
+     *
+     * @param events publisher owned by the host session
+     */
+    public void bindLifecycleEvents(final AuthoringTransactionLifecycleEvents events) {
+        this.lifecycleEvents = Objects.requireNonNull(events, "events");
     }
 
     /**
@@ -155,6 +182,14 @@ public final class EditorAuthoringTransactionCoordinator {
             return AuthoringTransactionResult.rejectedScope(
                     Optional.empty(), diagnostic("authoring.scope-rejected", null));
         }
+        final AuthoringTransactionLifecycleEvent.Kind kind = forceRollback
+                ? AuthoringTransactionLifecycleEvent.Kind.DRY_RUN
+                : AuthoringTransactionLifecycleEvent.Kind.EXECUTE;
+        final Optional<String> vetoReason =
+                lifecycleEvents.veto(kind, checkedBinding.pluginId(), checkedOptions.label());
+        if (vetoReason.isPresent()) {
+            return AuthoringTransactionResult.rejectedScope(Optional.empty(), diagnostic("authoring.vetoed", null));
+        }
         // The shared editing-scope gate makes the session/transaction exclusion atomic across
         // threads: an admitted edit session holds the gate for its lifetime, so a concurrent
         // session open always wins or loses the CAS cleanly.
@@ -165,6 +200,10 @@ public final class EditorAuthoringTransactionCoordinator {
         // Once the CAS succeeds every path — including an Error raised before the scope is
         // established — must release the gate; a missed release wedges every session and
         // transaction across threads.
+        String admittedTransactionId = null;
+        boolean beforePublished = false;
+        AuthoringTransactionOutcome settledOutcome = AuthoringTransactionOutcome.RECOVERY_FAILED;
+        boolean succeeded = false;
         try {
             if (!checkedBinding.isCurrentThread() || !current(checkedBinding)) {
                 return AuthoringTransactionResult.rejectedScope(
@@ -183,33 +222,54 @@ public final class EditorAuthoringTransactionCoordinator {
 
             final EditorAuthoringScope scope =
                     new EditorAuthoringScope(checkedBinding, checkedOptions, nextTransactionId(), before);
+            admittedTransactionId = scope.transactionId();
+            lifecycleEvents.before(kind, checkedBinding.pluginId(), checkedOptions.label(), admittedTransactionId);
+            beforePublished = true;
             ambient.set(scope);
             try {
-                final T value;
+                final AuthoringTransactionResult<T> result;
+                T value = null;
+                AuthoringTransactionResult<T> recovered = null;
                 try {
                     value = checkedWork.run();
                     if (!current(checkedBinding)) {
                         throw new ScopeRejectedException("authoring binding changed before commit");
                     }
                 } catch (ScopeRejectedException failure) {
-                    return recover(scope, failure, true);
+                    recovered = recover(scope, failure, true);
                 } catch (Exception | Error failure) {
                     // @containment-exempt: delegates to recover() which runs Undo cleanup and rethrows primary
                     // fatal/Error
-                    return recover(scope, failure, false);
+                    recovered = recover(scope, failure, false);
                 }
-                if (!scope.changed()) {
-                    return noChange(scope, value);
+                if (recovered != null) {
+                    result = recovered;
+                } else if (!scope.changed()) {
+                    result = noChange(scope, value);
+                } else if (forceRollback) {
+                    result = recoverDryRun(scope, value);
+                } else {
+                    result = commit(scope, value);
                 }
-                if (forceRollback) {
-                    return recoverDryRun(scope, value);
-                }
-                return commit(scope, value);
+                settledOutcome = result.outcome();
+                succeeded = result.successful();
+                lifecycleEvents.on(
+                        kind, checkedBinding.pluginId(), checkedOptions.label(), admittedTransactionId, settledOutcome);
+                return result;
             } finally {
                 ambient.remove();
             }
         } finally {
             editScopeGate.set(false);
+            if (beforePublished) {
+                lifecycleEvents.after(
+                        kind,
+                        checkedBinding.pluginId(),
+                        checkedOptions.label(),
+                        admittedTransactionId,
+                        settledOutcome,
+                        succeeded);
+            }
         }
     }
 

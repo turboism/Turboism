@@ -24,7 +24,6 @@ public final class EditableMeshTopologyOptimizer {
 
     private static final int EMPTY_SLOT = -1;
     private static final long EMPTY_LONG_KEY = Long.MIN_VALUE;
-    private static final int INT_MASK = 0x7FFFFFFF;
     private static final long LOW_INT_MASK = 0xFFFFFFFFL;
     private static final int PACK_SHIFT = 32;
     private static final int COORD_BITS_PER_VAL = 32;

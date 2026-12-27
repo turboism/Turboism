@@ -1,7 +1,13 @@
 package dev.turboism.adapter.cubism.integration;
 
+import dev.turboism.core.event.PluginEventOwnerKey;
+import dev.turboism.core.event.RuntimeEventBroker;
+import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventPriority;
+import dev.turboism.sdk.plugin.Registration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -14,7 +20,11 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * {@link NativeEditToggleInjector} drives it from the injected checkbox's item events, and
  * {@link EditToggleApprovalGate} answers the bridge's approval queries from this state.</p>
  */
-public final class EditToggleState {
+public final class EditToggleState implements AutoCloseable {
+
+    private static final String INTERNAL_OWNER_ID = "turboism.runtime.edit-toggle-state";
+
+    private record StateChangedEvent(EditToggleState source, boolean enabled) implements EventBus.TurboismEvent {}
 
     /** Listener notified on the event thread that produced the change (today: the EDT). */
     @FunctionalInterface
@@ -25,7 +35,42 @@ public final class EditToggleState {
     }
 
     private final AtomicBoolean enabled = new AtomicBoolean(false);
-    private final CopyOnWriteArrayList<Listener> listeners = new CopyOnWriteArrayList<>();
+    private final Object listenerLock = new Object();
+    private final List<ListenerBinding> listeners = new ArrayList<>();
+    private volatile RuntimeEventBroker eventBroker;
+
+    /** Creates an edit-toggle state backed by a synchronous fallback broker until attached. */
+    public EditToggleState() {
+        this(RuntimeEventBroker.synchronousOnly());
+    }
+
+    /**
+     * Creates an edit-toggle state backed by the supplied {@link RuntimeEventBroker}.
+     *
+     * @param eventBroker runtime event broker, or {@code null} to use the synchronous fallback
+     */
+    public EditToggleState(final RuntimeEventBroker eventBroker) {
+        this.eventBroker = eventBroker != null ? eventBroker : RuntimeEventBroker.synchronousOnly();
+    }
+
+    /**
+     * Attaches the live {@link RuntimeEventBroker} for state transition notifications, rebinding
+     * any active listeners seamlessly.
+     *
+     * @param broker runtime event broker
+     */
+    public void attachEventBroker(final RuntimeEventBroker broker) {
+        Objects.requireNonNull(broker, "broker");
+        synchronized (listenerLock) {
+            if (eventBroker == broker) {
+                return;
+            }
+            eventBroker = broker;
+            for (final ListenerBinding binding : listeners) {
+                binding.rebindLocked(broker);
+            }
+        }
+    }
 
     /** {@return the current edit-toggle state; {@code false} until a verified toggle flips it} */
     public boolean isEnabled() {
@@ -38,14 +83,79 @@ public final class EditToggleState {
      */
     public void setEnabled(final boolean value) {
         if (enabled.compareAndSet(!value, value)) {
-            for (final Listener listener : listeners) {
-                listener.editToggleChanged(value);
-            }
+            eventBroker.publishRuntimeSync(new StateChangedEvent(this, value));
         }
+    }
+
+    /**
+     * Registers {@code listener} for state transitions and returns a {@link Registration} that
+     * unsubscribes it when closed. Never invoked for no-op writes.
+     *
+     * @param listener transition listener
+     * @return registration handle that removes the listener when closed
+     */
+    public Registration subscribe(final Listener listener) {
+        final Listener target = Objects.requireNonNull(listener, "listener");
+        final ListenerBinding binding = new ListenerBinding(this, target);
+        synchronized (listenerLock) {
+            binding.rebindLocked(eventBroker);
+            listeners.add(binding);
+        }
+        return () -> {
+            synchronized (listenerLock) {
+                if (listeners.remove(binding)) {
+                    binding.closeLocked();
+                }
+            }
+        };
     }
 
     /** Registers {@code listener} for state transitions; never invoked for no-op writes. */
     public void addListener(final Listener listener) {
-        listeners.add(Objects.requireNonNull(listener, "listener"));
+        subscribe(listener);
+    }
+
+    /**
+     * Closes all active listener registrations (including legacy {@link #addListener(Listener)}
+     * registrations) and detaches from any attached live {@link RuntimeEventBroker}.
+     */
+    @Override
+    public void close() {
+        synchronized (listenerLock) {
+            for (final ListenerBinding binding : listeners) {
+                binding.closeLocked();
+            }
+            listeners.clear();
+            eventBroker = RuntimeEventBroker.synchronousOnly();
+        }
+    }
+
+    private static final class ListenerBinding {
+        private final EditToggleState source;
+        private final Listener listener;
+        private Registration registration;
+
+        private ListenerBinding(final EditToggleState source, final Listener listener) {
+            this.source = source;
+            this.listener = listener;
+        }
+
+        private void rebindLocked(final RuntimeEventBroker broker) {
+            closeLocked();
+            final PluginEventOwnerKey owner = broker.pluginOwner(INTERNAL_OWNER_ID);
+            registration = broker.subscribeInternal(owner, StateChangedEvent.class, EventPriority.NORMAL, event -> {
+                if (event.source() == source) {
+                    listener.editToggleChanged(event.enabled());
+                }
+            });
+        }
+
+        private void closeLocked() {
+            final Registration current = registration;
+            registration = null;
+            if (current != null) {
+                current.close();
+            }
+        }
     }
 }

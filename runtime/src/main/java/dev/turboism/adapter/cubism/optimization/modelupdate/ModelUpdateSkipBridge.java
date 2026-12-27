@@ -14,12 +14,7 @@ import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -1091,60 +1086,33 @@ public final class ModelUpdateSkipBridge implements AutoCloseable {
     }
 
     private void writeProbe(final Frame frame, final byte[] post, final Throwable failure) {
-        try {
-            final String path = System.getProperty(RESULT_PROPERTY);
-            if (path == null || path.isBlank()) return;
-            final StringBuilder json = new StringBuilder(512).append('{');
-            json.append("\"target\":\"").append(target.version()).append('\"');
-            json.append(",\"docLastModified\":").append(frame == null ? "null" : frame.documentLastModified());
-            json.append(",\"paramSetUpdateVersion\":")
-                    .append(frame == null ? "null" : frame.parameterSetUpdateVersion());
-            if (post != null)
-                json.append(",\"postDigest\":\"")
-                        .append(HexFormat.of().formatHex(post))
-                        .append('\"');
-            if (failure != null)
-                json.append(",\"error\":\"").append(escape(describe(failure))).append('\"');
-            if (frame != null) {
-                json.append(",\"flags\":{");
-                json.append("\"modelEditing\":").append(frame.modelEditing());
-                json.append(",\"randomPose\":").append(frame.randomPoseAnimation());
-                json.append(",\"externalApp\":").append(frame.externalAppAnimation());
-                json.append(",\"recording\":").append(frame.recording());
-                json.append(",\"developH\":").append(frame.developSettingH());
-                json.append(",\"developK\":").append(frame.developSettingK());
-                json.append(",\"formGate\":").append(frame.formAnimationGate());
-                json.append(",\"updateContextA\":").append(frame.updateContextA());
-                json.append(",\"contextParamNull\":").append(frame.contextParam() == null);
-                json.append(",\"stacksEmpty\":").append(frame.axStacksEmpty());
-                json.append(",\"conflict\":").append(frame.conflictPolygon());
-                json.append('}');
-            }
-            json.append("}\n");
-            Files.writeString(
-                    Path.of(path),
-                    json.toString(),
-                    StandardCharsets.UTF_8,
-                    StandardOpenOption.CREATE,
-                    StandardOpenOption.APPEND);
-        } catch (Throwable ignored) {
-            FatalErrors.rethrowIfFatal(ignored);
-            failures.increment();
-        }
-    }
-
-    /** Exception class/message plus the top bridge frames, for offline diagnosis. */
-    private static String describe(final Throwable failure) {
-        final StringBuilder text = new StringBuilder(256).append(failure);
-        final StackTraceElement[] trace = failure.getStackTrace();
-        for (int i = 0; i < Math.min(trace.length, 4); i++) {
-            text.append(" @ ").append(trace[i]);
-        }
-        return text.toString();
-    }
-
-    private static String escape(final String text) {
-        return text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", " ");
+        ModelUpdateBridgeSupport.appendProbeLine(
+                RESULT_PROPERTY,
+                () -> {
+                    final StringBuilder json = new StringBuilder(512).append('{');
+                    json.append("\"target\":\"").append(target.version()).append('\"');
+                    json.append(",\"docLastModified\":").append(frame == null ? "null" : frame.documentLastModified());
+                    json.append(",\"paramSetUpdateVersion\":")
+                            .append(frame == null ? "null" : frame.parameterSetUpdateVersion());
+                    ModelUpdateBridgeSupport.appendPostAndError(json, post, failure);
+                    if (frame != null) {
+                        json.append(",\"flags\":{");
+                        json.append("\"modelEditing\":").append(frame.modelEditing());
+                        json.append(",\"randomPose\":").append(frame.randomPoseAnimation());
+                        json.append(",\"externalApp\":").append(frame.externalAppAnimation());
+                        json.append(",\"recording\":").append(frame.recording());
+                        json.append(",\"developH\":").append(frame.developSettingH());
+                        json.append(",\"developK\":").append(frame.developSettingK());
+                        json.append(",\"formGate\":").append(frame.formAnimationGate());
+                        json.append(",\"updateContextA\":").append(frame.updateContextA());
+                        json.append(",\"contextParamNull\":").append(frame.contextParam() == null);
+                        json.append(",\"stacksEmpty\":").append(frame.axStacksEmpty());
+                        json.append(",\"conflict\":").append(frame.conflictPolygon());
+                        json.append('}');
+                    }
+                    return json.append("}\n");
+                },
+                failures::increment);
     }
 
     /** Work counts only; no interaction benefit is inferred from them. */

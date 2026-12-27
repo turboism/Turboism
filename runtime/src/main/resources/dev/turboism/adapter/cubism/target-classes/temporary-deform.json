@@ -1,12 +1,12 @@
 {
   "format": "turboism.host-table/v2",
   "schemaVersion": 2,
-  "default": [ "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager", "af" ],
+  "default": [ "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager", "af", "com/live2d/ui/control/CComboBox2" ],
   "overrides": {
-    "5.2.00..5.2.03": [ "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager", "X" ],
-    "5.3.00..5.3.01": [ "com/live2d/cubism/view/context/temporaryHandler/g", "X" ],
-    "5.3.02": [ "com/live2d/cubism/view/context/temporaryHandler/f", "Y" ],
-    "5.3.03..5.3.05": [ "com/live2d/cubism/view/context/temporaryHandler/f", "T" ]
+    "5.2.00..5.2.03": [ "com/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerManager", "X", "com/live2d/ui/control/CComboBox2" ],
+    "5.3.00..5.3.01": [ "com/live2d/cubism/view/context/temporaryHandler/g", "X", "com/live2d/ui/control/CComboBox2" ],
+    "5.3.02": [ "com/live2d/cubism/view/context/temporaryHandler/f", "Y", "com/live2d/ui/control/CComboBox2" ],
+    "5.3.03..5.3.05": [ "com/live2d/cubism/view/context/temporaryHandler/f", "T", "com/live2d/ui/control/CComboBox2" ]
   },
   "values": {
     "default": {
@@ -27,7 +27,11 @@
       "bezierCacheKeyInternalName": "com/live2d/cubism/doc/model/extension/warpBezier/d",
       "switchDescriptor": "(Lcom/live2d/cubism/view/context/temporaryHandler/TemporaryHandlerType;Lcom/live2d/cubism/view/context/actionManager/aG;)V",
       "toolDetailInitDescriptor": "(Lcom/live2d/cubism/pack/CECompletePack;)V",
-      "toolDetailRefreshDescriptor": "(Lcom/live2d/cubism/view/context/CEViewContext_ModelingView;)V"
+      "toolDetailRefreshDescriptor": "(Lcom/live2d/cubism/view/context/CEViewContext_ModelingView;)V",
+      "comboBoxInternalName": "com/live2d/ui/control/CComboBox2",
+      "comboBoxOnSelectedField": "onSelectedFunc",
+      "comboBoxSetOnSelectedMethod": "setOnSelected",
+      "comboBoxSetOnSelectedDescriptor": "(Lkotlin/jvm/functions/Function1;)V"
     },
     "overrides": {
       "5.0.00..5.0.06": {

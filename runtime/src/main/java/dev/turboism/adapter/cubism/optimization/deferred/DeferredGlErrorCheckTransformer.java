@@ -122,9 +122,8 @@ public final class DeferredGlErrorCheckTransformer implements ClassFileTransform
     private static final int FRAME_SCOPE_EXTRA_SLOTS = 3;
 
     /** Method-local slots fixed by the non-static {@code (GL,String,Z)} signature. */
-    private static final int ERROR_GL_LOCAL = 1;
-
     private static final int ERROR_CONTEXT_LOCAL = 2;
+
     private static final int ERROR_THROWING_LOCAL = 3;
 
     private enum Kind {

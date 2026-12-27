@@ -63,7 +63,6 @@ public final class AtlasDirectCompositingPatcher {
     private static final String PROGRESS_SUB_DESC = "(ILkotlin/jvm/functions/Function1;)V";
     private static final String CONFIRM_TASK_CTOR_OWNER = OptimizationAtlasHostNames.CONFIRM_TASK_CTOR_OWNER;
 
-    private static final String WRITABLE_IMAGE_INTERNAL = "com/live2d/graphics/CWritableImage";
     private static final String IMAGE_RESOURCE_INTERNAL = "com/live2d/graphics/CImageResource";
     private static final String IMAGE_RESOURCE_CTOR_DESC = OptimizationAtlasHostNames.IMAGE_RESOURCE_CTOR_DESC;
     private static final int IMAGE_RESOURCE_DEFAULT_MASK = 6;

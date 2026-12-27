@@ -9,9 +9,6 @@ import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.lang.ref.Reference;
-import java.lang.ref.ReferenceQueue;
-import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -125,7 +122,8 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
 
     // Per-frame and cross-frame caches (host rendering is single-threaded)
     final DigestTable currentFrameMasks = new DigestTable(64);
-    private final WeakResolvedRendererMap resolvedRenderers = new WeakResolvedRendererMap();
+    private final DualWeakIdentityMap<ResolvedClip> resolvedRenderers =
+            new DualWeakIdentityMap<>(ResolvedClip.class, 64, 8192, ResolvedClip::onEvict);
     private final ArrayList<ResolvedClip> touchedClips = new ArrayList<>(64);
     private final Set<Object> noClipThisFrame = Collections.newSetFromMap(new IdentityHashMap<>(64));
     private final Set<Object> heldLeases = Collections.newSetFromMap(new IdentityHashMap<>(64));
@@ -161,7 +159,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
      * slots are nulled at every frame boundary so no strong {@code GEntity} reference survives.</p>
      */
     private static final class ResolvedClip {
-        WeakResolvedRendererMap.ClippingRef clippingRef;
+        DualWeakIdentityMap.SecondaryRef clippingRef;
         boolean remove;
         long lastValidatedFrame;
         boolean touchedThisFrame;
@@ -169,11 +167,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
         int maskCount;
         long digest;
 
-        ResolvedClip(
-                final WeakResolvedRendererMap.ClippingRef clippingRef,
-                final boolean remove,
-                final long frameGeneration) {
-            this.clippingRef = clippingRef;
+        ResolvedClip(final boolean remove, final long frameGeneration) {
             this.remove = remove;
             this.lastValidatedFrame = frameGeneration;
             this.masks = EMPTY_MASKS;
@@ -182,21 +176,13 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
         }
 
         Object clipping() {
-            final WeakResolvedRendererMap.ClippingRef ref = clippingRef;
+            final DualWeakIdentityMap.SecondaryRef ref = clippingRef;
             return ref == null ? null : ref.get();
         }
 
-        boolean isClippingCleared() {
-            final WeakResolvedRendererMap.ClippingRef ref = clippingRef;
-            return ref == null || ref.get() == null;
-        }
-
-        void clearClippingRef() {
-            final WeakResolvedRendererMap.ClippingRef ref = clippingRef;
-            if (ref != null) {
-                ref.clear();
-                clippingRef = null;
-            }
+        void onEvict() {
+            clearMasks();
+            clippingRef = null;
         }
 
         void clearMasks() {
@@ -252,7 +238,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
             getComponents = boundComponents;
             componentsType = binder.optionalClass("components");
         } else {
-            final Method componentsMethod = findComponentsGetter(entityClass);
+            final Method componentsMethod = ClipMaskHostHandles.findComponentsGetter(entityClass);
             getComponents = HostHandles.virtual(componentsMethod, objectUnary);
             componentsType = componentsMethod.getReturnType();
         }
@@ -314,17 +300,6 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
             return bound;
         }
         return HostHandles.virtual(ReflectAccess.publicMethod(owner, fallbackName), shape);
-    }
-
-    private static Method findComponentsGetter(final Class<?> entityClass) throws NoSuchMethodException {
-        for (final Method method : entityClass.getMethods()) {
-            if (method.getName().equals("getComponents")
-                    && method.getParameterCount() == 0
-                    && !method.getReturnType().equals(List.class)) {
-                return method;
-            }
-        }
-        throw new NoSuchMethodException("getComponents returning non-List Components on GEntity");
     }
 
     /**
@@ -617,7 +592,8 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
                     resolvedRenderers.clear();
                 }
             }
-            resolved = resolvedRenderers.put(renderer, clipping, removed, generation);
+            resolved = new ResolvedClip(removed, generation);
+            resolved.clippingRef = resolvedRenderers.put(renderer, clipping, resolved);
             if (removed) return null;
         } else if (resolved.lastValidatedFrame != generation) {
             clipping = resolved.clipping();
@@ -630,7 +606,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
                 }
                 final boolean freshRemoved =
                         (freshClipping == clipping) || (boolean) isRemove.invokeExact(freshClipping);
-                resolvedRenderers.updateClipping(renderer, resolved, freshClipping, freshRemoved, generation);
+                updateResolvedClipping(renderer, resolved, freshClipping, freshRemoved, generation);
                 if (freshRemoved) {
                     resolved.clearMasks();
                     return null;
@@ -651,7 +627,7 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
                     return null;
                 }
                 final boolean freshRemoved = (boolean) isRemove.invokeExact(freshClipping);
-                resolvedRenderers.updateClipping(renderer, resolved, freshClipping, freshRemoved, generation);
+                updateResolvedClipping(renderer, resolved, freshClipping, freshRemoved, generation);
                 if (freshRemoved) {
                     resolved.clearMasks();
                     return null;
@@ -671,6 +647,26 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
             resolved.digest = digestOf(masks);
         }
         return resolved;
+    }
+
+    private void updateResolvedClipping(
+            final Object renderer,
+            final ResolvedClip resolved,
+            final Object clipping,
+            final boolean remove,
+            final long generation) {
+        if (resolved.clipping() == clipping) {
+            resolved.remove = remove;
+            resolved.lastValidatedFrame = generation;
+            return;
+        }
+        DualWeakIdentityMap.SecondaryRef ref = resolvedRenderers.updateSecondary(renderer, resolved, clipping);
+        if (ref == null) {
+            ref = resolvedRenderers.put(renderer, clipping, resolved);
+        }
+        resolved.clippingRef = ref;
+        resolved.remove = remove;
+        resolved.lastValidatedFrame = generation;
     }
 
     private void recordNoClip(final Object renderer) {
@@ -878,283 +874,6 @@ public final class ClipMaskDeduplicationBridge implements AutoCloseable {
 
         private static int hash(final long digest) {
             return (int) (digest ^ (digest >>> 32)) * 0x9E3779B1;
-        }
-    }
-
-    /**
-     * Bounded identity-keyed weak map from host {@code AGRenderer} to {@link ResolvedClip}.
-     *
-     * <p>Lookups use {@link System#identityHashCode(Object)} and {@code ==} so host
-     * {@code equals}/{@code hashCode} are never invoked. Both renderer keys and {@code GClipping}
-     * values are weakly referenced and expunged synchronously on render-thread frame boundaries
-     * and {@code close()} without timers or polling; {@link #size()} is safe for off-thread
-     * diagnostic snapshots.</p>
-     */
-    private static final class WeakResolvedRendererMap {
-        private static final int INITIAL_TABLE_SIZE = 64;
-        private static final int MAX_TABLE_SIZE = 8192;
-
-        private Entry[] table = new Entry[INITIAL_TABLE_SIZE];
-        private final ReferenceQueue<Object> keyQueue = new ReferenceQueue<>();
-        private final ReferenceQueue<Object> clippingQueue = new ReferenceQueue<>();
-        private volatile int size;
-
-        int size() {
-            return size;
-        }
-
-        ResolvedClip get(final Object renderer) {
-            if (renderer == null) return null;
-            final int hash = System.identityHashCode(renderer);
-            final int index = bucketIndex(hash, table.length);
-            Entry prev = null;
-            Entry cur = table[index];
-            while (cur != null) {
-                final Entry next = cur.next;
-                final Object key = cur.get();
-                if (key == null || cur.value == null) {
-                    unlinkNode(index, prev, cur, next);
-                } else if (cur.hash == hash && key == renderer) {
-                    return cur.value;
-                } else {
-                    prev = cur;
-                }
-                cur = next;
-            }
-            return null;
-        }
-
-        ResolvedClip put(
-                final Object renderer, final Object clipping, final boolean remove, final long frameGeneration) {
-            if ((size + 1) * 2 > table.length && table.length < MAX_TABLE_SIZE) {
-                grow();
-            }
-            final int hash = System.identityHashCode(renderer);
-            final int index = bucketIndex(hash, table.length);
-            Entry prev = null;
-            Entry cur = table[index];
-            while (cur != null) {
-                final Entry next = cur.next;
-                final Object key = cur.get();
-                if (key == null || cur.value == null) {
-                    unlinkNode(index, prev, cur, next);
-                } else if (cur.hash == hash && key == renderer) {
-                    cur.value.clearClippingRef();
-                    cur.value.clippingRef = new ClippingRef(clipping, clippingQueue, cur, cur.value);
-                    cur.value.remove = remove;
-                    cur.value.lastValidatedFrame = frameGeneration;
-                    return cur.value;
-                } else {
-                    prev = cur;
-                }
-                cur = next;
-            }
-            final Entry entry = new Entry(renderer, hash, keyQueue, table[index]);
-            final ResolvedClip value = new ResolvedClip(null, remove, frameGeneration);
-            value.clippingRef = new ClippingRef(clipping, clippingQueue, entry, value);
-            entry.value = value;
-            table[index] = entry;
-            size = size + 1;
-            return value;
-        }
-
-        void updateClipping(
-                final Object renderer,
-                final ResolvedClip resolved,
-                final Object clipping,
-                final boolean remove,
-                final long frameGeneration) {
-            if (resolved.clipping() == clipping) {
-                resolved.remove = remove;
-                resolved.lastValidatedFrame = frameGeneration;
-                return;
-            }
-            final int hash = System.identityHashCode(renderer);
-            final int index = bucketIndex(hash, table.length);
-            Entry cur = table[index];
-            while (cur != null) {
-                if (cur.value == resolved && cur.get() == renderer) {
-                    resolved.clearClippingRef();
-                    resolved.clippingRef = new ClippingRef(clipping, clippingQueue, cur, resolved);
-                    resolved.remove = remove;
-                    resolved.lastValidatedFrame = frameGeneration;
-                    return;
-                }
-                cur = cur.next;
-            }
-            put(renderer, clipping, remove, frameGeneration);
-        }
-
-        void remove(final Object renderer) {
-            if (renderer == null) return;
-            final int hash = System.identityHashCode(renderer);
-            final int index = bucketIndex(hash, table.length);
-            Entry prev = null;
-            Entry cur = table[index];
-            while (cur != null) {
-                final Entry next = cur.next;
-                final Object key = cur.get();
-                if (key == null || cur.value == null) {
-                    unlinkNode(index, prev, cur, next);
-                } else if (cur.hash == hash && key == renderer) {
-                    unlinkNode(index, prev, cur, next);
-                    return;
-                } else {
-                    prev = cur;
-                }
-                cur = next;
-            }
-        }
-
-        void expunge() {
-            Reference<?> ref;
-            while ((ref = keyQueue.poll()) != null) {
-                if (ref instanceof Entry entry) {
-                    unlinkEntry(entry);
-                }
-            }
-            while ((ref = clippingQueue.poll()) != null) {
-                if (ref instanceof ClippingRef clippingRef
-                        && clippingRef.entry.value == clippingRef.owner
-                        && clippingRef.owner.clippingRef == clippingRef) {
-                    unlinkEntry(clippingRef.entry);
-                }
-            }
-        }
-
-        void expungeAll() {
-            expunge();
-            if (size == 0) return;
-            for (int index = 0; index < table.length; index++) {
-                Entry prev = null;
-                Entry cur = table[index];
-                while (cur != null) {
-                    final Entry next = cur.next;
-                    if (cur.get() == null || cur.value == null || cur.value.isClippingCleared()) {
-                        unlinkNode(index, prev, cur, next);
-                    } else {
-                        prev = cur;
-                    }
-                    cur = next;
-                }
-            }
-        }
-
-        void clear() {
-            for (int index = 0; index < table.length; index++) {
-                Entry cur = table[index];
-                table[index] = null;
-                while (cur != null) {
-                    final Entry next = cur.next;
-                    if (cur.value != null) {
-                        cur.value.clearMasks();
-                        cur.value.clearClippingRef();
-                    }
-                    cur.value = null;
-                    cur.next = null;
-                    cur.clear();
-                    cur = next;
-                }
-            }
-            size = 0;
-            while (keyQueue.poll() != null) {
-                // Drain stale key references after clearing the table.
-            }
-            while (clippingQueue.poll() != null) {
-                // Drain stale clipping references after clearing the table.
-            }
-        }
-
-        private void grow() {
-            final Entry[] previous = table;
-            final Entry[] nextTable = new Entry[previous.length * 2];
-            int liveCount = 0;
-            for (int index = 0; index < previous.length; index++) {
-                Entry cur = previous[index];
-                previous[index] = null;
-                while (cur != null) {
-                    final Entry next = cur.next;
-                    if (cur.get() == null || cur.value == null || cur.value.isClippingCleared()) {
-                        if (cur.value != null) {
-                            cur.value.clearMasks();
-                            cur.value.clearClippingRef();
-                        }
-                        cur.value = null;
-                        cur.next = null;
-                        cur.clear();
-                    } else {
-                        final int bucket = bucketIndex(cur.hash, nextTable.length);
-                        cur.next = nextTable[bucket];
-                        nextTable[bucket] = cur;
-                        liveCount++;
-                    }
-                    cur = next;
-                }
-            }
-            table = nextTable;
-            size = liveCount;
-        }
-
-        private void unlinkEntry(final Entry target) {
-            final int index = bucketIndex(target.hash, table.length);
-            Entry prev = null;
-            Entry cur = table[index];
-            while (cur != null) {
-                final Entry next = cur.next;
-                if (cur == target) {
-                    unlinkNode(index, prev, cur, next);
-                    return;
-                }
-                prev = cur;
-                cur = next;
-            }
-        }
-
-        private void unlinkNode(final int index, final Entry prev, final Entry cur, final Entry next) {
-            if (prev == null) {
-                table[index] = next;
-            } else {
-                prev.next = next;
-            }
-            if (cur.value != null) {
-                cur.value.clearMasks();
-                cur.value.clearClippingRef();
-            }
-            cur.value = null;
-            cur.next = null;
-            cur.clear();
-            size = size - 1;
-        }
-
-        private static int bucketIndex(final int identityHash, final int tableLength) {
-            return (identityHash ^ (identityHash >>> 16)) & (tableLength - 1);
-        }
-
-        private static final class Entry extends WeakReference<Object> {
-            final int hash;
-            ResolvedClip value;
-            Entry next;
-
-            Entry(final Object key, final int hash, final ReferenceQueue<Object> queue, final Entry next) {
-                super(key, queue);
-                this.hash = hash;
-                this.next = next;
-            }
-        }
-
-        private static final class ClippingRef extends WeakReference<Object> {
-            final Entry entry;
-            final ResolvedClip owner;
-
-            ClippingRef(
-                    final Object clipping,
-                    final ReferenceQueue<Object> queue,
-                    final Entry entry,
-                    final ResolvedClip owner) {
-                super(clipping, queue);
-                this.entry = entry;
-                this.owner = owner;
-            }
         }
     }
 }

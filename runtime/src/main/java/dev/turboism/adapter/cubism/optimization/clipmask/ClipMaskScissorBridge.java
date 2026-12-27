@@ -6,9 +6,6 @@ import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.HostHandleBinder;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodType;
-import java.lang.ref.Reference;
-import java.lang.ref.ReferenceQueue;
-import java.lang.ref.WeakReference;
 import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.IdentityHashMap;
@@ -125,7 +122,8 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
     private final ArrayDeque<ProjectedRect> projectedRectPool = new ArrayDeque<>();
     private final ArrayDeque<float[][]> cameraMatricesPool = new ArrayDeque<>();
 
-    private final WeakDirtyTextureMap dirtyTextures = new WeakDirtyTextureMap();
+    private final DualWeakIdentityMap<DirtyTexture> dirtyTextures =
+            new DualWeakIdentityMap<>(DirtyTexture.class, 256, 256, null);
     private final int[] viewport = new int[4];
     private final int[] clearRect = new int[ClipMaskScissorGeometry.RECT_VALUES];
     private final int[] currentRect = new int[ClipMaskScissorGeometry.RECT_VALUES];
@@ -459,8 +457,8 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
         }
         ClipMaskScissorGeometry.copy(bounds, pending.currentRect);
 
-        final DirtyTexture previous = dirtyTextures.get(texture);
-        final boolean reusable = previous != null && previous.matches(gl, glName, width, height);
+        final DirtyTexture previous = dirtyTextures.getIfSecondaryMatches(texture, gl);
+        final boolean reusable = previous != null && previous.matches(glName, width, height);
         if (reusable) {
             ClipMaskScissorGeometry.union(previous.rect, bounds, clearRect);
         } else {
@@ -813,9 +811,8 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
             dirtyTextures.remove(texture);
             return;
         }
-        final DirtyTexture previous = dirtyTextures.get(texture);
-        if (previous != null
-                && previous.matches(pending.gl, pending.textureGlName, pending.textureWidth, pending.textureHeight)) {
+        final DirtyTexture previous = dirtyTextures.getIfSecondaryMatches(texture, pending.gl);
+        if (previous != null && previous.matches(pending.textureGlName, pending.textureWidth, pending.textureHeight)) {
             ClipMaskScissorGeometry.copy(pending.currentRect, previous.rect);
             return;
         }
@@ -826,10 +823,8 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
         dirtyTextures.put(
                 texture,
                 pending.gl,
-                pending.textureGlName,
-                pending.textureWidth,
-                pending.textureHeight,
-                pending.currentRect);
+                new DirtyTexture(
+                        pending.textureGlName, pending.textureWidth, pending.textureHeight, pending.currentRect));
     }
 
     private void dropDirty(final PendingClear clear) {
@@ -1003,226 +998,13 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
         }
     }
 
-    /**
-     * Identity-keyed weak map from host {@code GRenderTexture} to {@link DirtyTexture}.
-     *
-     * <p>Lookups use {@link System#identityHashCode(Object)} and {@code ==} so host
-     * {@code equals}/{@code hashCode} are never invoked. Stale texture keys and cleared GL
-     * contexts are expunged synchronously on render-thread event boundaries and {@code close()}
-     * without timers or polling; {@link #size()} is safe for off-thread diagnostic snapshots.</p>
-     */
-    private static final class WeakDirtyTextureMap {
-        private static final int TABLE_SIZE = 256;
-        private static final int TABLE_MASK = TABLE_SIZE - 1;
-
-        private final Entry[] table = new Entry[TABLE_SIZE];
-        private final ReferenceQueue<Object> keyQueue = new ReferenceQueue<>();
-        private final ReferenceQueue<Object> glQueue = new ReferenceQueue<>();
-        private volatile int size;
-
-        int size() {
-            return size;
-        }
-
-        DirtyTexture get(final Object texture) {
-            if (texture == null) return null;
-            final int hash = System.identityHashCode(texture);
-            final int index = bucketIndex(hash);
-            Entry prev = null;
-            Entry cur = table[index];
-            while (cur != null) {
-                final Entry next = cur.next;
-                final Object key = cur.get();
-                if (key == null || cur.value == null || cur.value.isGlCleared()) {
-                    unlinkNode(index, prev, cur, next);
-                } else if (cur.hash == hash && key == texture) {
-                    return cur.value;
-                } else {
-                    prev = cur;
-                }
-                cur = next;
-            }
-            return null;
-        }
-
-        void put(
-                final Object texture,
-                final Object gl,
-                final int glTextureName,
-                final int width,
-                final int height,
-                final int[] source) {
-            final int hash = System.identityHashCode(texture);
-            final int index = bucketIndex(hash);
-            Entry prev = null;
-            Entry cur = table[index];
-            while (cur != null) {
-                final Entry next = cur.next;
-                final Object key = cur.get();
-                if (key == null || cur.value == null || cur.value.isGlCleared()) {
-                    unlinkNode(index, prev, cur, next);
-                } else if (cur.hash == hash && key == texture) {
-                    cur.value.glRef.clear();
-                    cur.value = new DirtyTexture(gl, glQueue, cur, glTextureName, width, height, source);
-                    return;
-                } else {
-                    prev = cur;
-                }
-                cur = next;
-            }
-            final Entry entry = new Entry(texture, hash, keyQueue, table[index]);
-            entry.value = new DirtyTexture(gl, glQueue, entry, glTextureName, width, height, source);
-            table[index] = entry;
-            size = size + 1;
-        }
-
-        void remove(final Object texture) {
-            if (texture == null) return;
-            final int hash = System.identityHashCode(texture);
-            final int index = bucketIndex(hash);
-            Entry prev = null;
-            Entry cur = table[index];
-            while (cur != null) {
-                final Entry next = cur.next;
-                final Object key = cur.get();
-                if (key == null || cur.value == null || cur.value.isGlCleared()) {
-                    unlinkNode(index, prev, cur, next);
-                } else if (cur.hash == hash && key == texture) {
-                    unlinkNode(index, prev, cur, next);
-                    return;
-                } else {
-                    prev = cur;
-                }
-                cur = next;
-            }
-        }
-
-        void expunge() {
-            Reference<?> ref;
-            while ((ref = keyQueue.poll()) != null) {
-                if (ref instanceof Entry entry) {
-                    unlinkEntry(entry);
-                }
-            }
-            while ((ref = glQueue.poll()) != null) {
-                if (ref instanceof GlRef glRef && glRef.entry.value == glRef.owner) {
-                    unlinkEntry(glRef.entry);
-                }
-            }
-        }
-
-        void expungeAll() {
-            expunge();
-            if (size == 0) return;
-            for (int index = 0; index < table.length; index++) {
-                Entry prev = null;
-                Entry cur = table[index];
-                while (cur != null) {
-                    final Entry next = cur.next;
-                    if (cur.get() == null || cur.value == null || cur.value.isGlCleared()) {
-                        unlinkNode(index, prev, cur, next);
-                    } else {
-                        prev = cur;
-                    }
-                    cur = next;
-                }
-            }
-        }
-
-        void clear() {
-            for (int index = 0; index < table.length; index++) {
-                Entry cur = table[index];
-                table[index] = null;
-                while (cur != null) {
-                    final Entry next = cur.next;
-                    if (cur.value != null) cur.value.glRef.clear();
-                    cur.value = null;
-                    cur.next = null;
-                    cur.clear();
-                    cur = next;
-                }
-            }
-            size = 0;
-            while (keyQueue.poll() != null) {
-                // Drain stale key references after clearing the table.
-            }
-            while (glQueue.poll() != null) {
-                // Drain stale GL references after clearing the table.
-            }
-        }
-
-        private void unlinkEntry(final Entry target) {
-            final int index = bucketIndex(target.hash);
-            Entry prev = null;
-            Entry cur = table[index];
-            while (cur != null) {
-                final Entry next = cur.next;
-                if (cur == target) {
-                    unlinkNode(index, prev, cur, next);
-                    return;
-                }
-                prev = cur;
-                cur = next;
-            }
-        }
-
-        private void unlinkNode(final int index, final Entry prev, final Entry cur, final Entry next) {
-            if (prev == null) {
-                table[index] = next;
-            } else {
-                prev.next = next;
-            }
-            if (cur.value != null) cur.value.glRef.clear();
-            cur.value = null;
-            cur.next = null;
-            cur.clear();
-            size = size - 1;
-        }
-
-        private static int bucketIndex(final int identityHash) {
-            return (identityHash ^ (identityHash >>> 16)) & TABLE_MASK;
-        }
-
-        private static final class Entry extends WeakReference<Object> {
-            final int hash;
-            DirtyTexture value;
-            Entry next;
-
-            Entry(final Object key, final int hash, final ReferenceQueue<Object> queue, final Entry next) {
-                super(key, queue);
-                this.hash = hash;
-                this.next = next;
-            }
-        }
-
-        private static final class GlRef extends WeakReference<Object> {
-            final Entry entry;
-            final DirtyTexture owner;
-
-            GlRef(final Object gl, final ReferenceQueue<Object> queue, final Entry entry, final DirtyTexture owner) {
-                super(gl, queue);
-                this.entry = entry;
-                this.owner = owner;
-            }
-        }
-    }
-
     private static final class DirtyTexture {
-        final WeakDirtyTextureMap.GlRef glRef;
         final int glTextureName;
         final int width;
         final int height;
         final int[] rect;
 
-        DirtyTexture(
-                final Object gl,
-                final ReferenceQueue<Object> glQueue,
-                final WeakDirtyTextureMap.Entry entry,
-                final int glTextureName,
-                final int width,
-                final int height,
-                final int[] source) {
-            this.glRef = new WeakDirtyTextureMap.GlRef(gl, glQueue, entry, this);
+        DirtyTexture(final int glTextureName, final int width, final int height, final int[] source) {
             this.glTextureName = glTextureName;
             this.width = width;
             this.height = height;
@@ -1230,16 +1012,8 @@ public final class ClipMaskScissorBridge implements AutoCloseable {
             ClipMaskScissorGeometry.copy(source, this.rect);
         }
 
-        boolean isGlCleared() {
-            return glRef.get() == null;
-        }
-
-        boolean matches(final Object gl, final int glTextureName, final int width, final int height) {
-            return gl != null
-                    && this.glRef.get() == gl
-                    && this.glTextureName == glTextureName
-                    && this.width == width
-                    && this.height == height;
+        boolean matches(final int glTextureName, final int width, final int height) {
+            return this.glTextureName == glTextureName && this.width == width && this.height == height;
         }
     }
 

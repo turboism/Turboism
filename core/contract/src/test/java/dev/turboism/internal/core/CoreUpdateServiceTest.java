@@ -151,10 +151,12 @@ class CoreUpdateServiceTest {
         assertTrue(saved[0]);
         assertTrue(service.saveUpdateChannel(CoreUpdateService.CHANNEL_BETA).saved());
         assertEquals(CoreUpdateService.CHANNEL_BETA, service.updateChannel());
+        assertTrue(service.saveUpdateChannel(CoreUpdateService.CHANNEL_NIGHTLY).saved());
+        assertEquals(CoreUpdateService.CHANNEL_NIGHTLY, service.updateChannel());
         assertTrue(service.preferences().automaticChecksEnabled());
         assertEquals(
                 Status.IDLE, service.checkManual().toCompletableFuture().join().status());
-        assertThrows(IllegalArgumentException.class, () -> new Preferences(true, "nightly"));
+        assertThrows(IllegalArgumentException.class, () -> new Preferences(true, "canary"));
         assertThrows(NullPointerException.class, () -> new Preferences(true, (String) null));
     }
 }

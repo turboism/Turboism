@@ -36,6 +36,7 @@ final class OwPreviewDiagnosticsHostProfile {
     private final boolean renderOrderSupported;
 
     private final String previewWidgetClass;
+    private final String previewWidgetInternalName;
     private final String previewCameraManagerGetter;
     private final String previewCameraManagerField;
     private final String previewSetCameraScaleMethod;
@@ -53,11 +54,13 @@ final class OwPreviewDiagnosticsHostProfile {
     private final String previewTranslucentField;
     private final String previewSetFpsMethod;
     private final String previewSetOnCameraScaleChangedMethod;
+    private final String previewSetOnCameraScaleChangedDescriptor;
 
     private final String cameraManagerClass;
     private final String cameraManagerSetScaleMethod;
     private final String cameraManagerGetViewportRectMethod;
     private final String cameraManagerCenterCanvasMethod;
+    private final String cameraManagerRemoveOnCameraScaleChangedMethod;
     private final String rectGetCenterMethod;
 
     private final String colorClass;
@@ -119,6 +122,7 @@ final class OwPreviewDiagnosticsHostProfile {
         this.renderOrderSupported = Boolean.parseBoolean(facts.value("renderOrderSupported"));
 
         this.previewWidgetClass = facts.value("previewWidgetClass");
+        this.previewWidgetInternalName = facts.value("previewWidgetInternalName");
         this.previewCameraManagerGetter = all.get("previewCameraManagerGetter");
         this.previewCameraManagerField = all.get("previewCameraManagerField");
         this.previewSetCameraScaleMethod = all.get("previewSetCameraScaleMethod");
@@ -136,11 +140,14 @@ final class OwPreviewDiagnosticsHostProfile {
         this.previewTranslucentField = all.get("previewTranslucentField");
         this.previewSetFpsMethod = all.get("previewSetFpsMethod");
         this.previewSetOnCameraScaleChangedMethod = all.get("previewSetOnCameraScaleChangedMethod");
+        this.previewSetOnCameraScaleChangedDescriptor = all.get("previewSetOnCameraScaleChangedDescriptor");
 
         this.cameraManagerClass = facts.value("cameraManagerClass");
         this.cameraManagerSetScaleMethod = facts.value("cameraManagerSetScaleMethod");
         this.cameraManagerGetViewportRectMethod = facts.value("cameraManagerGetViewportRectMethod");
         this.cameraManagerCenterCanvasMethod = facts.value("cameraManagerCenterCanvasMethod");
+        this.cameraManagerRemoveOnCameraScaleChangedMethod =
+                facts.value("cameraManagerRemoveOnCameraScaleChangedMethod");
         this.rectGetCenterMethod = facts.value("rectGetCenterMethod");
 
         this.colorClass = facts.value("colorClass");
@@ -265,6 +272,10 @@ final class OwPreviewDiagnosticsHostProfile {
         return previewWidgetClass;
     }
 
+    String previewWidgetInternalName() {
+        return previewWidgetInternalName;
+    }
+
     String previewCameraManagerGetter() {
         return previewCameraManagerGetter;
     }
@@ -333,6 +344,10 @@ final class OwPreviewDiagnosticsHostProfile {
         return previewSetOnCameraScaleChangedMethod;
     }
 
+    String previewSetOnCameraScaleChangedDescriptor() {
+        return previewSetOnCameraScaleChangedDescriptor;
+    }
+
     String cameraManagerClass() {
         return cameraManagerClass;
     }
@@ -347,6 +362,10 @@ final class OwPreviewDiagnosticsHostProfile {
 
     String cameraManagerCenterCanvasMethod() {
         return cameraManagerCenterCanvasMethod;
+    }
+
+    String cameraManagerRemoveOnCameraScaleChangedMethod() {
+        return cameraManagerRemoveOnCameraScaleChangedMethod;
     }
 
     String rectGetCenterMethod() {

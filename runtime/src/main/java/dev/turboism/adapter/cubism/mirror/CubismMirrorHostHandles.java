@@ -24,8 +24,6 @@ final class CubismMirrorHostHandles {
     private static final MethodType REF_0 = MethodType.methodType(Object.class);
     private static final MethodType REF_1 = MethodType.methodType(Object.class, Object.class);
     private static final MethodType REF_2 = MethodType.methodType(Object.class, Object.class, Object.class);
-    private static final MethodType REF_3 =
-            MethodType.methodType(Object.class, Object.class, Object.class, Object.class);
     private static final MethodType VOID_1 = MethodType.methodType(void.class, Object.class);
     private static final MethodType VOID_2 = MethodType.methodType(void.class, Object.class, Object.class);
     private static final MethodType VOID_3 =

@@ -35,7 +35,11 @@ public record TemporaryDeformHostProfile(
         String ctrlMethodName,
         String hitRadiusMethodName,
         boolean hasHandlerTypeMethod,
-        String bezierCacheKeyClassName) {
+        String bezierCacheKeyClassName,
+        String comboBoxInternalName,
+        String comboBoxOnSelectedField,
+        String comboBoxSetOnSelectedMethod,
+        String comboBoxSetOnSelectedDescriptor) {
 
     private static final String TABLE = "temporary-deform";
 
@@ -55,6 +59,10 @@ public record TemporaryDeformHostProfile(
     private static final String HIT_RADIUS = "hitRadiusMethodName";
     private static final String HAS_HANDLER_TYPE = "hasHandlerTypeMethod";
     private static final String BEZIER_CACHE_KEY_INTERNAL_NAME = "bezierCacheKeyInternalName";
+    private static final String COMBO_BOX_INTERNAL_NAME = "comboBoxInternalName";
+    private static final String COMBO_BOX_ON_SELECTED_FIELD = "comboBoxOnSelectedField";
+    private static final String COMBO_BOX_SET_ON_SELECTED_METHOD = "comboBoxSetOnSelectedMethod";
+    private static final String COMBO_BOX_SET_ON_SELECTED_DESCRIPTOR = "comboBoxSetOnSelectedDescriptor";
 
     /** Hover-cursor accessor every reviewed generation declares under this name. */
     private static final String HOVER_CURSOR_METHOD = hostSymbol("hoverCursorMethod");
@@ -80,6 +88,10 @@ public record TemporaryDeformHostProfile(
         Objects.requireNonNull(ctrlMethodName, "ctrlMethodName");
         Objects.requireNonNull(hitRadiusMethodName, "hitRadiusMethodName");
         Objects.requireNonNull(bezierCacheKeyClassName, "bezierCacheKeyClassName");
+        Objects.requireNonNull(comboBoxInternalName, "comboBoxInternalName");
+        Objects.requireNonNull(comboBoxOnSelectedField, "comboBoxOnSelectedField");
+        Objects.requireNonNull(comboBoxSetOnSelectedMethod, "comboBoxSetOnSelectedMethod");
+        Objects.requireNonNull(comboBoxSetOnSelectedDescriptor, "comboBoxSetOnSelectedDescriptor");
     }
 
     /** Returns the verified host profile for an exact Cubism Editor version, if supported. */
@@ -124,9 +136,14 @@ public record TemporaryDeformHostProfile(
                 TargetClassTable.value(TABLE, version, HIT_RADIUS),
                 TargetClassTable.flag(TABLE, version, HAS_HANDLER_TYPE),
                 TargetClassTable.value(TABLE, version, BEZIER_CACHE_KEY_INTERNAL_NAME)
-                        .replace('/', '.'));
+                        .replace('/', '.'),
+                TargetClassTable.value(TABLE, version, COMBO_BOX_INTERNAL_NAME),
+                TargetClassTable.value(TABLE, version, COMBO_BOX_ON_SELECTED_FIELD),
+                TargetClassTable.value(TABLE, version, COMBO_BOX_SET_ON_SELECTED_METHOD),
+                TargetClassTable.value(TABLE, version, COMBO_BOX_SET_ON_SELECTED_DESCRIPTOR));
         final Set<String> declared = profile.targetClassNames();
-        final Set<String> named = Set.of(profile.managerInternalName(), profile.toolDetailInternalName());
+        final Set<String> named =
+                Set.of(profile.managerInternalName(), profile.toolDetailInternalName(), profile.comboBoxInternalName());
         if (!declared.equals(named)) {
             throw new IllegalStateException("temporary-deform table scopes " + declared + " for version " + version
                     + " but the reviewed names are " + named);

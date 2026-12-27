@@ -54,8 +54,12 @@ import dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceS
 import dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.RowHandle;
 import dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.RowIndex;
 import dev.turboism.adapter.cubism.editor.physics.NativePhysicsParameterSurfaceSupport.RowSource;
+import dev.turboism.core.event.PluginEventOwnerKey;
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.reflect.ReflectAccess;
 import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.sdk.event.EventBus;
+import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.surface.HostPanelItem;
 import dev.turboism.sdk.ui.surface.HostPanelSection;
@@ -82,7 +86,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import javax.swing.SwingUtilities;
@@ -99,6 +102,11 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
     private static final String LOOK_AND_FEEL_PROPERTY = "lookAndFeel";
     private static final String LOG_REFRESH_FAILED = "Physics parameter panel surface refresh failed safely";
     private static final String LOG_REMOVE_FAILED = "Physics parameter panel surface removal failed safely";
+    private static final String INTERNAL_OWNER_ID = "turboism.runtime.physics-parameter-panel-surface";
+
+    private record ParameterStateChangedEvent(
+            NativePhysicsParameterPanelSurface source, PhysicsSimulatorParameterState state)
+            implements EventBus.TurboismEvent {}
 
     private final Object parameterPanel;
     private final Object attributeOwner;
@@ -107,9 +115,11 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
     private final ClassLoader loader;
     private final Runnable onClosed;
     private final AtomicBoolean themeRefreshPending = new AtomicBoolean();
-    private final List<Consumer<PhysicsSimulatorParameterState>> stateListeners = new CopyOnWriteArrayList<>();
+    private final Object listenerLock = new Object();
+    private final List<StateListenerBinding> stateListeners = new ArrayList<>();
     private final List<RowHandle> rows = new ArrayList<>();
     private final PanelEventBridge eventBridge;
+    private volatile RuntimeEventBroker eventBroker;
 
     private final PropertyChangeListener lookAndFeelListener = this::handleLookAndFeelChanged;
 
@@ -132,13 +142,15 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
             final Object attributeOwner,
             final Method modelGetter,
             final Object borderPane,
-            final Runnable onClosed) {
+            final Runnable onClosed,
+            final RuntimeEventBroker eventBroker) {
         this.parameterPanel = parameterPanel;
         this.attributeOwner = attributeOwner;
         this.modelGetter = modelGetter;
         this.borderPane = borderPane;
         this.loader = parameterPanel.getClass().getClassLoader();
         this.onClosed = Objects.requireNonNull(onClosed, "onClosed");
+        this.eventBroker = eventBroker != null ? eventBroker : RuntimeEventBroker.synchronousOnly();
         this.eventBridge = new PanelEventBridge(
                 () -> closed, () -> rendering, this::hasActiveConsumer, this::refreshSafely, this::close);
     }
@@ -151,6 +163,20 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
      * @return live surface handle, or {@code null} for non-simulator panels
      */
     public static NativePhysicsParameterPanelSurface tryCreate(final Object parameterPanel, final Runnable onClosed) {
+        return tryCreate(parameterPanel, onClosed, RuntimeEventBroker.synchronousOnly());
+    }
+
+    /**
+     * Wraps a newly constructed native Physics Simulator parameter list panel using the supplied
+     * {@link RuntimeEventBroker} for parameter-state notifications.
+     *
+     * @param parameterPanel native panel instance
+     * @param onClosed callback invoked once when the surface closes
+     * @param eventBroker runtime event broker for parameter-state fanout
+     * @return live surface handle, or {@code null} for non-simulator panels
+     */
+    public static NativePhysicsParameterPanelSurface tryCreate(
+            final Object parameterPanel, final Runnable onClosed, final RuntimeEventBroker eventBroker) {
         if (parameterPanel == null
                 || !PARAMETER_PANEL_CLASS.equals(parameterPanel.getClass().getName())) {
             return null;
@@ -172,13 +198,32 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
             if (borderPane == null) {
                 return null;
             }
-            final NativePhysicsParameterPanelSurface surface =
-                    new NativePhysicsParameterPanelSurface(parameterPanel, owner, modelGetter, borderPane, onClosed);
+            final NativePhysicsParameterPanelSurface surface = new NativePhysicsParameterPanelSurface(
+                    parameterPanel, owner, modelGetter, borderPane, onClosed, eventBroker);
             surface.installListenersOnEdt();
             return surface;
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             return null;
+        }
+    }
+
+    /**
+     * Attaches the live {@link RuntimeEventBroker} for parameter-state fanout, rebinding any
+     * active subscriptions seamlessly.
+     *
+     * @param broker runtime event broker
+     */
+    public void attachEventBroker(final RuntimeEventBroker broker) {
+        Objects.requireNonNull(broker, "broker");
+        synchronized (listenerLock) {
+            if (closed || eventBroker == broker) {
+                return;
+            }
+            eventBroker = broker;
+            for (final StateListenerBinding binding : stateListeners) {
+                binding.rebindLocked(broker);
+            }
         }
     }
 
@@ -240,13 +285,23 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
     @Override
     public Registration subscribePhysicsParameterState(final Consumer<PhysicsSimulatorParameterState> listener) {
         Objects.requireNonNull(listener, "listener");
-        if (closed) {
-            return () -> {};
+        final StateListenerBinding binding = new StateListenerBinding(this, listener);
+        synchronized (listenerLock) {
+            if (closed) {
+                return () -> {};
+            }
+            binding.rebindLocked(eventBroker);
+            stateListeners.add(binding);
         }
-        stateListeners.add(listener);
         listener.accept(latestState);
         requestRefresh();
-        return () -> stateListeners.remove(listener);
+        return () -> {
+            synchronized (listenerLock) {
+                if (stateListeners.remove(binding)) {
+                    binding.closeLocked();
+                }
+            }
+        };
     }
 
     /**
@@ -304,7 +359,12 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
         closed = true;
         themeRefreshPending.set(false);
         detachListenersOnEdt();
-        stateListeners.clear();
+        synchronized (listenerLock) {
+            for (final StateListenerBinding binding : stateListeners) {
+                binding.closeLocked();
+            }
+            stateListeners.clear();
+        }
         rows.clear();
         synchronized (slotLock) {
             activeAttachment = null;
@@ -357,8 +417,10 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
     }
 
     private boolean hasActiveConsumer() {
-        if (!stateListeners.isEmpty()) {
-            return true;
+        synchronized (listenerLock) {
+            if (!stateListeners.isEmpty()) {
+                return true;
+            }
         }
         synchronized (slotLock) {
             return activeAttachment != null;
@@ -443,9 +505,7 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
         final PhysicsSimulatorParameterState nextState = readSimulatorState();
         if (!nextState.equals(latestState)) {
             latestState = nextState;
-            for (final Consumer<PhysicsSimulatorParameterState> listener : stateListeners) {
-                listener.accept(nextState);
-            }
+            eventBroker.publishRuntimeSync(new ParameterStateChangedEvent(this, nextState));
         }
         final String rowGeneration = sourceGenerationSignature(parameterPanel);
         if (!rowGeneration.equals(lastRowGeneration)) {
@@ -662,6 +722,38 @@ public final class NativePhysicsParameterPanelSurface implements HostPanelSurfac
                 case ACCENT_COOL -> cool;
                 case ACCENT_POSITIVE -> positive;
             };
+        }
+    }
+
+    private static final class StateListenerBinding {
+        private final NativePhysicsParameterPanelSurface source;
+        private final Consumer<PhysicsSimulatorParameterState> listener;
+        private Registration registration;
+
+        private StateListenerBinding(
+                final NativePhysicsParameterPanelSurface source,
+                final Consumer<PhysicsSimulatorParameterState> listener) {
+            this.source = source;
+            this.listener = listener;
+        }
+
+        private void rebindLocked(final RuntimeEventBroker broker) {
+            closeLocked();
+            final PluginEventOwnerKey owner = broker.pluginOwner(INTERNAL_OWNER_ID);
+            registration =
+                    broker.subscribeInternal(owner, ParameterStateChangedEvent.class, EventPriority.NORMAL, event -> {
+                        if (event.source() == source) {
+                            listener.accept(event.state());
+                        }
+                    });
+        }
+
+        private void closeLocked() {
+            final Registration current = registration;
+            registration = null;
+            if (current != null) {
+                current.close();
+            }
         }
     }
 

@@ -2,6 +2,7 @@ package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.startup.StartupSuppressionInstaller.AttachmentMode;
 import dev.turboism.adapter.cubism.temporarydeform.NativeTemporaryDeformBridge;
+import dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformComboBoxCallbackBridge;
 import dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformCoordinator;
 import dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformHostProfile;
 import dev.turboism.adapter.cubism.temporarydeform.TemporaryDeformNativeTransformer;
@@ -31,6 +32,7 @@ final class VerifiedTemporaryDeformHookInstaller implements AutoCloseable {
     private final LoadedClassIndex loadedClasses;
 
     private Registration bridgeRegistration;
+    private Registration comboBridgeRegistration;
     private boolean transformerAdded;
     private boolean installed;
 
@@ -68,6 +70,7 @@ final class VerifiedTemporaryDeformHookInstaller implements AutoCloseable {
         final List<Class<?>> alreadyLoaded = findLoadedTargets();
         try {
             bridgeRegistration = NativeTemporaryDeformBridge.install(coordinator);
+            comboBridgeRegistration = TemporaryDeformComboBoxCallbackBridge.install();
             transformer.resetTransformedCount();
             HookInstrumentation.addTargetedTransformer(
                     instrumentation, transformer, true, transformer.targetClassNames());
@@ -119,6 +122,22 @@ final class VerifiedTemporaryDeformHookInstaller implements AutoCloseable {
                 cleanupFailure = new IllegalStateException("temporary deform bytecode restore failed", failure);
             } finally {
                 transformerAdded = false;
+            }
+        }
+        if (comboBridgeRegistration != null) {
+            try {
+                comboBridgeRegistration.close();
+            } catch (Throwable failure) {
+                FatalErrors.rethrowIfFatal(failure);
+                final RuntimeException wrapped =
+                        new IllegalStateException("temporary deform combo callback bridge close failed", failure);
+                if (cleanupFailure == null) {
+                    cleanupFailure = wrapped;
+                } else {
+                    cleanupFailure.addSuppressed(wrapped);
+                }
+            } finally {
+                comboBridgeRegistration = null;
             }
         }
         if (bridgeRegistration != null) {

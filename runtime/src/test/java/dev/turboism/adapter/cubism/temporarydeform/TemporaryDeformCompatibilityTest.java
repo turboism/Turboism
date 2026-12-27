@@ -137,7 +137,7 @@ final class TemporaryDeformCompatibilityTest {
                     expectedKeyClass,
                     ReviewedResourceTable.hostSymbol(version, "bezierCacheKeyClass"),
                     "host-symbols mismatch on " + version);
-            assertEquals(2, profile.targetClassNames().size(), "transformer scope must stay 2 classes on " + version);
+            assertEquals(3, profile.targetClassNames().size(), "transformer scope must stay 3 classes on " + version);
             assertFalse(
                     profile.targetClassNames().contains(expectedKeyClass.replace('.', '/')),
                     "bezier cache key must not enter transformer target scope on " + version);
