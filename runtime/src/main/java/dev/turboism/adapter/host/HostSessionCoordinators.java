@@ -215,6 +215,8 @@ final class HostSessionCoordinators {
             mirrorRelations.attachEventBroker(target);
             physicsEditorCoordinator.attachEventBroker(target);
             temporaryDeformCoordinator.attachEventBroker(target);
+            modelingToolCoordinator.attachEventBroker(target);
+            meshToolCoordinator.attachEventBroker(target);
             editSessionLifecycleEvents.attachEventBroker(target);
             modelObjectLifecycleEvents.attachEventBroker(target);
             authoringTransactionLifecycleEvents.attachEventBroker(target);
@@ -284,6 +286,15 @@ final class HostSessionCoordinators {
             if (previousSelectionBinding != null) {
                 previousRegistrations.add(previousSelectionBinding);
             }
+            staticCacheSubscriptions.add(
+                    dev.turboism.adapter.cubism.editor.ow.NativeOwPreviewBridge.attachEventBroker(target)::close);
+            staticCacheSubscriptions.add(
+                    dev.turboism.adapter.cubism.mesh.NativeMeshToolSessionBridge.attachEventBroker(target)::close);
+            staticCacheSubscriptions.add(dev.turboism.adapter.cubism.guide.RuntimeModelingGuideState.shared()
+                    .attachEventBroker(target));
+            staticCacheSubscriptions.add(dev.turboism.ui.panel.PanelCollapsibleContentCoordinator.shared()
+                    .attachEventBroker(target));
+            staticCacheSubscriptions.add(dev.turboism.ui.panel.ChartDataRegistry.attachEventBroker(target));
         }
         for (Registration previous : previousRegistrations) {
             previous.close();

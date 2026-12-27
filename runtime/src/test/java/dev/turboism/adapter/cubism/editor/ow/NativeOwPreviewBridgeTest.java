@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import dev.turboism.sdk.cubism.owpreview.OwPreviewService;
 import dev.turboism.sdk.cubism.owpreview.OwPreviewService.CameraScaleReadResult;
@@ -15,13 +16,21 @@ import dev.turboism.sdk.cubism.owpreview.OwPreviewService.ColorRgba;
 import dev.turboism.sdk.cubism.owpreview.OwPreviewService.PreviewActionResult;
 import dev.turboism.sdk.cubism.owpreview.OwPreviewService.PreviewCapabilities;
 import dev.turboism.sdk.cubism.owpreview.OwPreviewService.PreviewStateSnapshot;
+import dev.turboism.sdk.plugin.Registration;
 import java.awt.geom.Point2D;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 final class NativeOwPreviewBridgeTest {
+
+    @AfterEach
+    void resetBridgeState() {
+        NativeOwPreviewBridge.resetForTests();
+    }
 
     @Test
     void hostProfileCoversAllTwentyOneReviewedCubismVersionsAndExactBands() {
@@ -204,6 +213,80 @@ final class NativeOwPreviewBridgeTest {
         assertEquals(Boolean.TRUE, v5202.readState().translucent());
     }
 
+    @Test
+    void cameraScaleFanoutUsesSharedProxyIsolatesExceptionsAndSurvivesHostRebind() {
+        final FakeV2PreviewWidget widget = new FakeV2PreviewWidget();
+        final NativeOwWindowController.LiveOwSession session = new NativeOwWindowController.LiveOwSession(
+                new Object(), new Object(), new Object(), widget, null, null);
+        final OwPreviewDiagnosticsHostProfile profile5304 = OwPreviewDiagnosticsHostProfile.requireVersion("5.3.04");
+        final RuntimeEventBroker broker = RuntimeEventBroker.synchronousOnly();
+        final Registration brokerReg = NativeOwPreviewBridge.attachEventBroker(broker);
+        try {
+            final NativeOwPreviewBridge bridge = new NativeOwPreviewBridge(
+                    () -> session, profile5304, getClass().getClassLoader());
+
+            final List<Float> subscriber1Scales = new ArrayList<>();
+            final List<Float> subscriber2Scales = new ArrayList<>();
+            final List<Float> hostScales = new ArrayList<>();
+            final AtomicInteger throwingCalls = new AtomicInteger();
+
+            final CameraScaleSubscription subThrowing = bridge.onCameraScaleChanged(scale -> {
+                throwingCalls.incrementAndGet();
+                throw new RuntimeException("subscriber failure");
+            });
+            final CameraScaleSubscription sub1 = bridge.onCameraScaleChanged(subscriber1Scales::add);
+            final CameraScaleSubscription sub2 = bridge.onCameraScaleChanged(subscriber2Scales::add);
+
+            assertTrue(subThrowing.active());
+            assertTrue(sub1.active());
+            assertTrue(sub2.active());
+            assertEquals(1, widget.setOnCameraScaleChangedCalls, "must install one shared proxy per widget");
+
+            // Host re-invokes setOnCameraScaleChanged; ASM guard must preserve Turboism's proxy and chain host
+            // callback.
+            final kotlin.jvm.functions.Function1<Float, kotlin.Unit> hostCallback = scale -> {
+                hostScales.add(scale);
+                return kotlin.Unit.INSTANCE;
+            };
+            widget.setOnCameraScaleChanged(hostCallback);
+
+            widget.fireCameraScaleChanged(1.75f);
+            assertEquals(1, throwingCalls.get());
+            assertEquals(List.of(1.75f), subscriber1Scales);
+            assertEquals(List.of(1.75f), subscriber2Scales);
+            assertEquals(List.of(1.75f), hostScales);
+
+            // Closing sub1 leaves sub2 active.
+            sub1.close();
+            assertFalse(sub1.active());
+            widget.fireCameraScaleChanged(2.25f);
+            assertEquals(List.of(1.75f), subscriber1Scales);
+            assertEquals(List.of(1.75f, 2.25f), subscriber2Scales);
+            assertEquals(List.of(1.75f, 2.25f), hostScales);
+
+            // Closing the remaining subscribers restores the latest host callback cleanly.
+            subThrowing.close();
+            sub2.close();
+            assertFalse(sub2.active());
+            assertEquals(hostCallback, widget.cameraScaleCallback, "last close must restore host callback");
+
+            widget.fireCameraScaleChanged(3.0f);
+            assertEquals(List.of(1.75f, 2.25f), subscriber2Scales);
+            assertEquals(List.of(1.75f, 2.25f, 3.0f), hostScales);
+
+            // Re-subscribing after close must install a fresh proxy and deliver events cleanly.
+            final List<Float> resubscribedScales = new ArrayList<>();
+            final OwPreviewService.CameraScaleSubscription sub3 = bridge.onCameraScaleChanged(resubscribedScales::add);
+            assertTrue(sub3.active());
+            widget.fireCameraScaleChanged(4.0f);
+            assertEquals(List.of(4.0f), resubscribedScales);
+            sub3.close();
+            assertFalse(sub3.active());
+        } finally {
+            brokerReg.close();
+        }
+    }
+
     public static final class FakeOwMainFrame {
         @SuppressWarnings("unused")
         private final Object previewWidget;
@@ -267,6 +350,8 @@ final class NativeOwPreviewBridgeTest {
         int clearMouseMotionCalls;
         boolean translucent;
         int fps = 60;
+        int setOnCameraScaleChangedCalls;
+        Object cameraScaleCallback;
 
         public float getCameraScale() {
             return cameraScale;
@@ -274,6 +359,21 @@ final class NativeOwPreviewBridgeTest {
 
         public void setCameraScale(final float scale) {
             this.cameraScale = scale;
+        }
+
+        @SuppressWarnings("unchecked")
+        public void setOnCameraScaleChanged(final kotlin.jvm.functions.Function1<Float, kotlin.Unit> callback) {
+            setOnCameraScaleChangedCalls++;
+            this.cameraScaleCallback =
+                    OwPreviewCameraScaleCallbackBridge.interceptSetOnCameraScaleChanged(this, callback);
+        }
+
+        @SuppressWarnings("unchecked")
+        void fireCameraScaleChanged(final float scale) {
+            this.cameraScale = scale;
+            if (cameraScaleCallback instanceof kotlin.jvm.functions.Function1<?, ?> fn) {
+                ((kotlin.jvm.functions.Function1<Float, Object>) fn).invoke(scale);
+            }
         }
 
         public void showFullModel() {
