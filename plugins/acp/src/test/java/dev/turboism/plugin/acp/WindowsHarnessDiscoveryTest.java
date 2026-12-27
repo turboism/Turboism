@@ -3,6 +3,12 @@ package dev.turboism.plugin.acp;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
+import dev.turboism.plugin.acp.protocol.AgentAvailability;
+import dev.turboism.plugin.acp.protocol.AgentCatalog;
+import dev.turboism.plugin.acp.support.AgentLocator;
+import dev.turboism.plugin.acp.support.AgentProfile;
+import dev.turboism.plugin.acp.support.WindowsDeepSeekInstallation;
+import dev.turboism.plugin.acp.support.WindowsUserPath;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;

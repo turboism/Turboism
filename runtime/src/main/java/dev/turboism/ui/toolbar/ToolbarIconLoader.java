@@ -1,6 +1,6 @@
 package dev.turboism.ui.toolbar;
 
-import java.awt.Color;
+import dev.turboism.sdk.ui.window.TurboismThemeTokens;
 import java.awt.Image;
 import java.awt.image.BaseMultiResolutionImage;
 import java.awt.image.BufferedImage;
@@ -99,18 +99,9 @@ public final class ToolbarIconLoader {
         return resourcePath;
     }
 
-    /** Detects a dark Swing theme from the look-and-feel name or panel-background luminance. */
+    /** Detects a dark Swing theme from the look-and-feel name or {@link TurboismThemeTokens#isDark()}. */
     public static boolean isDarkTheme() {
-        if (isDarkLookAndFeel(UIManager.getLookAndFeel())) {
-            return true;
-        }
-        final Color background = UIManager.getColor("Panel.background");
-        if (background != null) {
-            final int luma =
-                    (background.getRed() * 299 + background.getGreen() * 587 + background.getBlue() * 114) / 1000;
-            return luma < 140;
-        }
-        return false;
+        return isDarkLookAndFeel(UIManager.getLookAndFeel()) || TurboismThemeTokens.isDark();
     }
 
     /**

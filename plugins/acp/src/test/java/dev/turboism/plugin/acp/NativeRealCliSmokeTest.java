@@ -1,9 +1,15 @@
 package dev.turboism.plugin.acp;
 
-import static dev.turboism.plugin.acp.NativeAgentTransport.*;
+import static dev.turboism.plugin.acp.protocol.NativeAgentTransport.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.turboism.plugin.acp.protocol.AcpTransport;
+import dev.turboism.plugin.acp.protocol.AgentCatalog;
+import dev.turboism.plugin.acp.protocol.NativeAgentTransport;
+import dev.turboism.plugin.acp.support.AgentLaunchSpec;
+import dev.turboism.plugin.acp.support.AgentLocator;
+import dev.turboism.plugin.acp.support.AgentProtocol;
 import dev.turboism.sdk.json.Json;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
