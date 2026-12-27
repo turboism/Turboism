@@ -1,5 +1,6 @@
 package dev.turboism.script.gateway;
 
+import dev.turboism.adapter.cubism.CubismFacadeImpl;
 import dev.turboism.core.event.EventSubscriptionPermissionCatalog;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.permissions.BoundaryNarrowingPolicy;
@@ -16,7 +17,9 @@ import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.backup.BackupArtifactHandle;
 import dev.turboism.sdk.cubism.backup.EditorAutoBackupService;
 import dev.turboism.sdk.cubism.command.EditorCommandService;
+import dev.turboism.sdk.cubism.deformpath.DeformPathService;
 import dev.turboism.sdk.cubism.export.ExportSettingsContributionService;
+import dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService;
 import dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService;
 import dev.turboism.sdk.cubism.guide.ModelingGuideService;
 import dev.turboism.sdk.cubism.mesh.ArtMeshMirrorService;
@@ -28,6 +31,7 @@ import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry;
 import dev.turboism.sdk.cubism.mirror.ObjectMirrorRelationService;
 import dev.turboism.sdk.cubism.model.ModelObjectService;
 import dev.turboism.sdk.cubism.modeling.ModelingToolRegistry;
+import dev.turboism.sdk.cubism.owproject.OwProjectService;
 import dev.turboism.sdk.cubism.physics.PhysicsEditorService;
 import dev.turboism.sdk.cubism.preview.PreviewFrameService;
 import dev.turboism.sdk.cubism.recentfile.RecentFileService;
@@ -38,6 +42,7 @@ import dev.turboism.sdk.cubism.service.clipmask.CubismClipMaskService;
 import dev.turboism.sdk.cubism.service.query.ModelHierarchyQueryService;
 import dev.turboism.sdk.cubism.service.query.SelectionQueryService;
 import dev.turboism.sdk.cubism.service.read.CubismReadCapabilityService;
+import dev.turboism.sdk.cubism.skinning.SkinningService;
 import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformToolRegistry;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.cubism.warp.WarpAltMirrorParticipation;
@@ -127,6 +132,10 @@ final class GatewayPermissionPolicy {
 
     private static final Set<String> TERMINAL_VERBS = Set.of("close", "cancel", "dispose", "release", "unregister");
     private static final Set<String> OBJECT_ZERO_ARG_READ_METHODS = Set.of("hashCode", "toString");
+    private static final Set<String> EXTERNAL_APP_LINK_READ_METHODS =
+            Set.of("isAvailable", "status", "activeSessions", "getAuth", "listAuthorizedClients");
+    private static final Set<String> DEFORM_PATH_READ_METHODS = Set.of("inspect", "inspectTarget");
+    private static final Set<String> OW_PROJECT_READ_METHODS = Set.of("capabilities", "readState");
 
     private static final Set<Class<?>> TOP_LEVEL_CORE_SERVICES = Set.of(
             PluginContext.class,
@@ -288,6 +297,16 @@ final class GatewayPermissionPolicy {
             HandleCapabilityScope.readOnly(PermissionIds.TURBOISM_CUBISM_BACKUP_OBSERVE);
     private static final HandleCapabilityScope SCOPE_CUBISM_EDIT =
             HandleCapabilityScope.full(PermissionIds.TURBOISM_CUBISM_EDIT);
+    private static final HandleCapabilityScope SCOPE_NETWORK_READ =
+            HandleCapabilityScope.readOnly(PermissionIds.TURBOISM_NETWORK);
+    private static final HandleCapabilityScope SCOPE_NETWORK_PROCESS = HandleCapabilityScope.full(
+            Set.of(PermissionIds.TURBOISM_NETWORK, PermissionIds.TURBOISM_PROCESS), Set.of());
+    private static final HandleCapabilityScope SCOPE_CUBISM_MODEL_WRITE_AND_EDIT = HandleCapabilityScope.full(
+            Set.of(
+                    PermissionIds.TURBOISM_CUBISM_MODEL_READ,
+                    PermissionIds.TURBOISM_CUBISM_MODEL_WRITE,
+                    PermissionIds.TURBOISM_CUBISM_EDIT),
+            Set.of());
     private static final HandleCapabilityScope SCOPE_UI_FILE_CHOOSER_READ =
             HandleCapabilityScope.readOnly(PermissionIds.TURBOISM_UI_FILE_CHOOSER_REQUEST);
     private static final HandleCapabilityScope SCOPE_AUTOMESH_CONTRIBUTE =
@@ -590,6 +609,18 @@ final class GatewayPermissionPolicy {
         if (UiHostCapabilityService.class.isAssignableFrom(concreteClass)) {
             return ExplicitDomain.UI_HOST_CAPABILITY;
         }
+        if (ExternalAppLinkService.class.isAssignableFrom(concreteClass)) {
+            return ExplicitDomain.EXTERNAL_APP_LINK;
+        }
+        if (SkinningService.class.isAssignableFrom(concreteClass)) {
+            return ExplicitDomain.SKINNING;
+        }
+        if (DeformPathService.class.isAssignableFrom(concreteClass)) {
+            return ExplicitDomain.DEFORM_PATH;
+        }
+        if (OwProjectService.class.isAssignableFrom(concreteClass)) {
+            return ExplicitDomain.OW_PROJECT;
+        }
         return ExplicitDomain.NONE;
     }
 
@@ -675,9 +706,15 @@ final class GatewayPermissionPolicy {
         }
 
         // 2. Explicit non-ServiceGateInstaller service domains (PluginContext + PluginServiceDirectory + SDK helpers).
-        if (metadata.cubismFacadeBeforeExplicitDomain() && argCount == 0 && "edit".equals(memberName)) {
-            requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_EDIT);
-            return SCOPE_CUBISM_EDIT;
+        if (metadata.cubismFacadeBeforeExplicitDomain() && argCount == 0) {
+            if ("edit".equals(memberName)) {
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_EDIT);
+                return SCOPE_CUBISM_EDIT;
+            }
+            if ("externalAppLink".equals(memberName)) {
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_NETWORK);
+                return SCOPE_NETWORK_READ;
+            }
         }
         if (metadata.explicitDomain() != ExplicitDomain.NONE) {
             return enforceExplicitDomain(metadata, memberName, argCount, grantedPermissionIds, narrowed);
@@ -996,6 +1033,40 @@ final class GatewayPermissionPolicy {
                 yield SCOPE_CUBISM_MODEL_WRITE;
             }
             case UI_HOST_CAPABILITY -> enforceUiHostCapability(memberName, grantedPermissionIds, narrowed);
+            case EXTERNAL_APP_LINK -> {
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_NETWORK);
+                if (EXTERNAL_APP_LINK_READ_METHODS.contains(memberName) || isObjectReadMethod(memberName, argCount)) {
+                    yield SCOPE_NETWORK_READ;
+                }
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_PROCESS);
+                yield SCOPE_NETWORK_PROCESS;
+            }
+            case SKINNING -> {
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_READ);
+                if ("inspect".equals(memberName) || isObjectReadMethod(memberName, argCount)) {
+                    yield SCOPE_CUBISM_MODEL_READ;
+                }
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_EDIT);
+                yield SCOPE_CUBISM_MODEL_WRITE_AND_EDIT;
+            }
+            case DEFORM_PATH -> {
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_READ);
+                if (DEFORM_PATH_READ_METHODS.contains(memberName) || isObjectReadMethod(memberName, argCount)) {
+                    yield SCOPE_CUBISM_MODEL_READ;
+                }
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_EDIT);
+                yield SCOPE_CUBISM_MODEL_WRITE_AND_EDIT;
+            }
+            case OW_PROJECT -> {
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_READ);
+                if (OW_PROJECT_READ_METHODS.contains(memberName) || isObjectReadMethod(memberName, argCount)) {
+                    yield SCOPE_CUBISM_MODEL_READ;
+                }
+                requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+                yield SCOPE_CUBISM_MODEL_WRITE;
+            }
             case NONE -> null;
         };
     }
@@ -1209,6 +1280,10 @@ final class GatewayPermissionPolicy {
         }
     }
 
+    static void checkOwProjectSaveAsUserFileHandle(final Set<String> grantedPermissionIds) {
+        requirePermission(grantedPermissionIds, PermissionIds.TURBOISM_FILE_WRITE);
+    }
+
     private static void requireAnyPermission(
             final Set<String> grantedPermissionIds,
             final String primaryPermissionId,
@@ -1237,6 +1312,7 @@ final class GatewayPermissionPolicy {
                 filteredPermissions.stream().map(PluginPermission::id).collect(Collectors.toUnmodifiableSet());
         final PermissionChecker narrowedChecker = checkerForPermissionIds(effectivePermissionIds);
         final AtomicReference<NarrowedEventBus> narrowedEventBusRef = new AtomicReference<>();
+        final AtomicReference<NarrowedCubismFacadeEntry> narrowedCubismRef = new AtomicReference<>();
         final BoundaryNarrowingPolicy narrowingPolicy = new BoundaryNarrowingPolicy(
                 filteredPermissions,
                 serviceType -> isServicePermittedInNarrowedSession(serviceType, scriptPermissions),
@@ -1254,7 +1330,8 @@ final class GatewayPermissionPolicy {
                     }
                     final NarrowedEventBus winner = narrowedEventBusRef.get();
                     return winner != null && winner.delegate == delegateEventBus ? winner : wrapped;
-                });
+                },
+                delegateCubism -> narrowCubismFacadeCached(delegateCubism, filteredPermissions, narrowedCubismRef));
         if (delegate instanceof SdkBoundaryNarrowable narrowable) {
             return narrowable.narrow(narrowingPolicy);
         }
@@ -1332,6 +1409,9 @@ final class GatewayPermissionPolicy {
                         if ("eventBus".equals(method.getName())) {
                             return narrowingPolicy.narrowEventBus(delegate.eventBus());
                         }
+                        if ("cubism".equals(method.getName())) {
+                            return narrowingPolicy.narrowCubismFacade(delegate.cubism());
+                        }
                         final Object unavailable = narrowingPolicy.unavailableContextAccessor(method.getName());
                         if (unavailable != null) {
                             return unavailable;
@@ -1376,6 +1456,28 @@ final class GatewayPermissionPolicy {
     static EventBus narrowEventBus(final EventBus delegate, final PermissionChecker narrowedChecker) {
         return new NarrowedEventBus(delegate, narrowedChecker);
     }
+
+    private static CubismFacade narrowCubismFacadeCached(
+            final CubismFacade delegateCubism,
+            final List<PluginPermission> filteredPermissions,
+            final AtomicReference<NarrowedCubismFacadeEntry> cache) {
+        if (!(delegateCubism instanceof CubismFacadeImpl facadeImpl)) {
+            return delegateCubism;
+        }
+        final NarrowedCubismFacadeEntry cached = cache.get();
+        if (cached != null && cached.delegate == delegateCubism) {
+            return cached.narrowed;
+        }
+        final CubismFacadeImpl narrowedFacade = facadeImpl.narrowPermissions(filteredPermissions);
+        final NarrowedCubismFacadeEntry entry = new NarrowedCubismFacadeEntry(delegateCubism, narrowedFacade);
+        if (cache.compareAndSet(cached, entry)) {
+            return narrowedFacade;
+        }
+        final NarrowedCubismFacadeEntry winner = cache.get();
+        return winner != null && winner.delegate == delegateCubism ? winner.narrowed : narrowedFacade;
+    }
+
+    private record NarrowedCubismFacadeEntry(CubismFacade delegate, CubismFacadeImpl narrowed) {}
 
     private static final class NarrowedEventBus implements EventBus {
 
@@ -1782,7 +1884,11 @@ final class GatewayPermissionPolicy {
         TEMPORARY_DEFORM_TOOL,
         EDITOR_COMMAND,
         AUTHORING_TRANSACTION,
-        UI_HOST_CAPABILITY
+        UI_HOST_CAPABILITY,
+        EXTERNAL_APP_LINK,
+        SKINNING,
+        DEFORM_PATH,
+        OW_PROJECT
     }
 
     private record ServiceGateBinding(

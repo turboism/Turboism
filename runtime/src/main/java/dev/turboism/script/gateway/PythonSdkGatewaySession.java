@@ -712,6 +712,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         final String member = dispatcher.memberName(methodId);
         final HandleCapabilityScope callScope =
                 checkReceiverPermissions(receiver, receiverScope, member, args.length, dispatcher.isReadOnly(methodId));
+        enforceOwProjectSaveAsFileWriteIfNeeded(receiver, member, methodId, args);
         final Object effectiveReceiver = receiver instanceof EventBus bus ? effectiveEventBus(bus) : receiver;
         if (effectiveReceiver instanceof EventBus bus) {
             if ("subscribe".equals(member) && args.length >= 2) {
@@ -1116,6 +1117,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 final String member = dispatcher.memberName(methodId);
                 final HandleCapabilityScope callScope = checkReceiverPermissions(
                         receiver, receiverScope, member, arr.length, dispatcher.isReadOnly(methodId));
+                enforceOwProjectSaveAsFileWriteIfNeeded(receiver, member, methodId, arr);
                 final Object effectiveReceiver = receiver instanceof EventBus bus ? effectiveEventBus(bus) : receiver;
                 if (effectiveReceiver instanceof EventBus && "subscribe".equals(member) && arr.length >= 2) {
                     enforceEventBusSubscribeType(arr[0]);
@@ -1130,6 +1132,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 final boolean readOnly = methodId >= 0 && dispatcher.isReadOnly(methodId);
                 final HandleCapabilityScope callScope =
                         checkReceiverPermissions(receiver, receiverScope, member, arr.length, readOnly);
+                enforceOwProjectSaveAsFileWriteIfNeeded(receiver, member, methodId, arr);
                 if (methodId < 0) {
                     if (CLOSE_MEMBER_NAME.equals(member)
                             && arr.length == 0
@@ -1268,6 +1271,11 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         return -1;
     }
 
+    private static final String OW_PROJECT_SAVE_AS_USER_FILE_HANDLE_KEY =
+            "dev.turboism.sdk.cubism.owproject.OwProjectService#saveProjectAs:"
+                    + "(Ldev/turboism/sdk/ui/UserFileHandle;)"
+                    + "Ldev/turboism/sdk/cubism/owproject/OwProjectService$ProjectStateSnapshot;:M";
+
     private volatile Runnable permissionCheckObserver;
 
     void setPermissionCheckObserverForTest(final Runnable observer) {
@@ -1302,6 +1310,34 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         }
         return GatewayPermissionPolicy.checkReceiverPermissions(
                 receiver, capabilityScope, memberName, argCount, readOnly, grantedPermissionIds, narrowed);
+    }
+
+    private void enforceOwProjectSaveAsFileWriteIfNeeded(
+            final Object receiver, final String memberName, final int methodId, final Object[] args) {
+        if (!(receiver instanceof dev.turboism.sdk.cubism.owproject.OwProjectService)
+                || !"saveProjectAs".equals(memberName)
+                || args == null
+                || args.length != 1) {
+            return;
+        }
+        final int userFileHandleMethodId = dispatcher.resolveMethodIdByKey(OW_PROJECT_SAVE_AS_USER_FILE_HANDLE_KEY);
+        if ((methodId >= 0 && methodId == userFileHandleMethodId) || isUserFileHandleWireArg(args[0])) {
+            GatewayPermissionPolicy.checkOwProjectSaveAsUserFileHandle(grantedPermissionIds);
+        }
+    }
+
+    private boolean isUserFileHandleWireArg(final Object wireArg) {
+        if (wireArg instanceof dev.turboism.sdk.ui.UserFileHandle) {
+            return true;
+        }
+        if (wireArg instanceof Map<?, ?> map && map.get("$h") instanceof Number handleNum) {
+            try {
+                return handles.resolve(ownerId, handleNum.longValue()) instanceof dev.turboism.sdk.ui.UserFileHandle;
+            } catch (RuntimeException ignored) {
+                return false;
+            }
+        }
+        return false;
     }
 
     private <T> T withCapabilityScope(final HandleCapabilityScope scope, final Callable<T> action) throws Exception {

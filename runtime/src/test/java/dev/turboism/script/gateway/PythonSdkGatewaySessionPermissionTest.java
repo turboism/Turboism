@@ -2772,6 +2772,443 @@ final class PythonSdkGatewaySessionPermissionTest {
         }
     }
 
+    @Test
+    void networkOnlyPythonPluginCanAccessExternalAppLinkReadsWithoutCubismModelRead() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final List<PluginPermission> hostPermissions = List.of(
+                    perm(PermissionIds.TURBOISM_CUBISM_MODEL_READ),
+                    perm(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                    perm(PermissionIds.TURBOISM_CUBISM_EDIT),
+                    perm(PermissionIds.TURBOISM_NETWORK),
+                    perm(PermissionIds.TURBOISM_PROCESS),
+                    perm(PermissionIds.TURBOISM_FILE_WRITE));
+            final dev.turboism.adapter.cubism.CubismFacadeImpl hostFacade =
+                    GatewayAdapterSurfaceTestFixtures.newCubismFacade(hostPermissions);
+            final PluginContext callerContext = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .cubism(hostFacade)
+                    .permissions(hostPermissions)
+                    .build();
+
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket(OWNER_ID, scope);
+
+            final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(PermissionIds.TURBOISM_NETWORK),
+                    handles,
+                    GeneratedSdkDispatcher.INSTANCE,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+
+            final Map<?, ?> cubismWire = (Map<?, ?>) session.handleOverload(
+                    PluginContext.class.getName(), "cubism", session.rootContextHandleId(), List.of());
+            final long cubismHandle = ((Number) cubismWire.get("$h")).longValue();
+
+            // Calling ctx.cubism().externalAppLink() must succeed with TURBOISM_NETWORK alone
+            // (never rejected with "Missing required permission: turboism.cubism.model.read").
+            final Map<?, ?> extLinkWire = (Map<?, ?>)
+                    session.handleOverload(CubismFacade.class.getName(), "externalAppLink", cubismHandle, List.of());
+            final long extLinkHandle = ((Number) extLinkWire.get("$h")).longValue();
+
+            assertEquals(
+                    Boolean.FALSE,
+                    session.handleOverload(
+                            dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.class.getName(),
+                            "isAvailable",
+                            extLinkHandle,
+                            List.of()));
+            assertNotNull(session.handleOverload(
+                    dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.class.getName(),
+                    "status",
+                    extLinkHandle,
+                    List.of()));
+            assertEquals(
+                    List.of(),
+                    session.handleOverload(
+                            dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.class.getName(),
+                            "activeSessions",
+                            extLinkHandle,
+                            List.of()));
+            assertNotNull(session.handleOverload(
+                    dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.class.getName(),
+                    "getAuth",
+                    extLinkHandle,
+                    List.of("token-1", "")));
+            assertEquals(
+                    List.of(),
+                    session.handleOverload(
+                            dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.class.getName(),
+                            "listAuthorizedClients",
+                            extLinkHandle,
+                            List.of()));
+
+            // Write methods on ExternalAppLinkService require TURBOISM_PROCESS and must fail.
+            final dev.turboism.sdk.cubism.externalapp.ExternalAppLinkConfig linkConfig =
+                    new dev.turboism.sdk.cubism.externalapp.ExternalAppLinkConfig(22033, false);
+            final long configHandle = handles.register(
+                    OWNER_ID, linkConfig, dev.turboism.sdk.cubism.externalapp.ExternalAppLinkConfig.class.getName());
+            final Map<String, Object> configArg = Map.of("$h", configHandle);
+
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(
+                            dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.class.getName(),
+                            "start",
+                            extLinkHandle,
+                            List.of(configArg)));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(
+                            dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.class.getName(),
+                            "stop",
+                            extLinkHandle,
+                            List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(
+                            dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.class.getName(),
+                            "restart",
+                            extLinkHandle,
+                            List.of(configArg)));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(
+                            dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.class.getName(),
+                            "setAuth",
+                            extLinkHandle,
+                            List.of("token-1", "", Boolean.TRUE)));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(
+                            dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.class.getName(),
+                            "revokeAuth",
+                            extLinkHandle,
+                            List.of("token-1", "")));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(
+                            dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.class.getName(),
+                            "saveAuth",
+                            extLinkHandle,
+                            List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(
+                            dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.class.getName(),
+                            "clearOldAuth",
+                            extLinkHandle,
+                            List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(
+                            dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.class.getName(),
+                            "resetAuth",
+                            extLinkHandle,
+                            List.of()));
+
+            // Model access on the same CubismFacade remains denied without TURBOISM_CUBISM_MODEL_READ.
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> session.handleOverload(CubismFacade.class.getName(), "model", cubismHandle, List.of()));
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void networkAndProcessPythonPluginCanInvokeExternalAppLinkWritesWithoutCubismPermissions() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final List<PluginPermission> hostPermissions = List.of(
+                    perm(PermissionIds.TURBOISM_CUBISM_MODEL_READ),
+                    perm(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                    perm(PermissionIds.TURBOISM_NETWORK),
+                    perm(PermissionIds.TURBOISM_PROCESS));
+            final dev.turboism.adapter.cubism.CubismFacadeImpl hostFacade =
+                    GatewayAdapterSurfaceTestFixtures.newCubismFacade(hostPermissions);
+            final PluginContext callerContext = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .cubism(hostFacade)
+                    .permissions(hostPermissions)
+                    .build();
+
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket(OWNER_ID, scope);
+
+            final PythonSdkGatewaySession session = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(PermissionIds.TURBOISM_NETWORK, PermissionIds.TURBOISM_PROCESS),
+                    handles,
+                    GeneratedSdkDispatcher.INSTANCE,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+
+            final Map<?, ?> cubismWire = (Map<?, ?>) session.handleOverload(
+                    PluginContext.class.getName(), "cubism", session.rootContextHandleId(), List.of());
+            final long cubismHandle = ((Number) cubismWire.get("$h")).longValue();
+            final Map<?, ?> extLinkWire = (Map<?, ?>)
+                    session.handleOverload(CubismFacade.class.getName(), "externalAppLink", cubismHandle, List.of());
+            final long extLinkHandle = ((Number) extLinkWire.get("$h")).longValue();
+
+            final dev.turboism.sdk.cubism.externalapp.ExternalAppLinkConfig linkConfig =
+                    new dev.turboism.sdk.cubism.externalapp.ExternalAppLinkConfig(22033, false);
+            final long configHandle = handles.register(
+                    OWNER_ID, linkConfig, dev.turboism.sdk.cubism.externalapp.ExternalAppLinkConfig.class.getName());
+            final Map<String, Object> configArg = Map.of("$h", configHandle);
+
+            assertNotNull(session.handleOverload(
+                    dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.class.getName(),
+                    "start",
+                    extLinkHandle,
+                    List.of(configArg)));
+            assertNotNull(session.handleOverload(
+                    dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.class.getName(),
+                    "stop",
+                    extLinkHandle,
+                    List.of()));
+            assertNotNull(session.handleOverload(
+                    dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.class.getName(),
+                    "restart",
+                    extLinkHandle,
+                    List.of(configArg)));
+            assertNotNull(session.handleOverload(
+                    dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.class.getName(),
+                    "setAuth",
+                    extLinkHandle,
+                    List.of("token-1", "", Boolean.TRUE)));
+            assertNotNull(session.handleOverload(
+                    dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.class.getName(),
+                    "revokeAuth",
+                    extLinkHandle,
+                    List.of("token-1", "")));
+            assertNotNull(session.handleOverload(
+                    dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.class.getName(),
+                    "saveAuth",
+                    extLinkHandle,
+                    List.of()));
+            assertNotNull(session.handleOverload(
+                    dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.class.getName(),
+                    "clearOldAuth",
+                    extLinkHandle,
+                    List.of()));
+            assertNotNull(session.handleOverload(
+                    dev.turboism.sdk.cubism.externalapp.ExternalAppLinkService.class.getName(),
+                    "resetAuth",
+                    extLinkHandle,
+                    List.of()));
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void narrowedSessionEnforcesCubismFacadeGateAndExplicitDomainsForSkinningDeformPathAndOwProject() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        try {
+            final List<PluginPermission> hostPermissions = List.of(
+                    perm(PermissionIds.TURBOISM_CUBISM_MODEL_READ),
+                    perm(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                    perm(PermissionIds.TURBOISM_CUBISM_EDIT),
+                    perm(PermissionIds.TURBOISM_NETWORK),
+                    perm(PermissionIds.TURBOISM_PROCESS),
+                    perm(PermissionIds.TURBOISM_FILE_WRITE));
+            final dev.turboism.adapter.cubism.CubismFacadeImpl hostFacade =
+                    GatewayAdapterSurfaceTestFixtures.newCubismFacade(hostPermissions);
+            final PluginContext callerContext = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .cubism(hostFacade)
+                    .permissions(hostPermissions)
+                    .build();
+
+            final ObjectHandleRegistry handles = new ObjectHandleRegistry();
+            handles.openBucket(OWNER_ID, scope);
+
+            // Narrowed session has only MODEL_READ + MODEL_WRITE (missing CUBISM_EDIT, NETWORK, PROCESS, FILE_WRITE).
+            final PythonSdkGatewaySession narrowedSession = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                    handles,
+                    GeneratedSdkDispatcher.INSTANCE,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+
+            final PluginContext narrowedCtx =
+                    (PluginContext) handles.resolve(OWNER_ID, narrowedSession.rootContextHandleId());
+            // Direct calls through narrowed ctx.cubism() must fail at the narrowed CubismPermissionGate.
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> narrowedCtx.cubism().skinning().apply("mesh-1", List.of("rot-1")));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> narrowedCtx.cubism().deformPaths().remove("mesh-1", Optional.empty()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> narrowedCtx.cubism().externalAppLink().stop());
+
+            final UserFileHandle writeHandle = stubService(UserFileHandle.class);
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> narrowedCtx.cubism().owProject().saveProjectAs(writeHandle));
+
+            // Parent facade remains completely unaffected.
+            assertFalse(hostFacade.externalAppLink().isAvailable());
+
+            // Gateway calls on SkinningService / DeformPathService writes must require TURBOISM_CUBISM_EDIT.
+            final RecordingDispatchTable dispatcher = new RecordingDispatchTable();
+            final PythonSdkGatewaySession gatewaySession = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(PermissionIds.TURBOISM_CUBISM_MODEL_READ, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE),
+                    handles,
+                    dispatcher,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+
+            final long skinningHandle = handles.register(
+                    OWNER_ID,
+                    stubService(dev.turboism.sdk.cubism.skinning.SkinningService.class),
+                    dev.turboism.sdk.cubism.skinning.SkinningService.class.getName());
+            final long deformPathHandle = handles.register(
+                    OWNER_ID,
+                    stubService(dev.turboism.sdk.cubism.deformpath.DeformPathService.class),
+                    dev.turboism.sdk.cubism.deformpath.DeformPathService.class.getName());
+            final long owProjectHandle = handles.register(
+                    OWNER_ID,
+                    stubService(dev.turboism.sdk.cubism.owproject.OwProjectService.class),
+                    dev.turboism.sdk.cubism.owproject.OwProjectService.class.getName());
+            final long userFileHandleId = handles.register(OWNER_ID, writeHandle, UserFileHandle.class.getName());
+            final long pathHandleId = handles.register(OWNER_ID, Path.of("model.model3.json"), Path.class.getName());
+
+            assertEquals(
+                    "ok:inspect",
+                    gatewaySession.handleOverload(
+                            dev.turboism.sdk.cubism.skinning.SkinningService.class.getName(),
+                            "inspect",
+                            skinningHandle,
+                            List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> gatewaySession.handleOverload(
+                            dev.turboism.sdk.cubism.skinning.SkinningService.class.getName(),
+                            "apply",
+                            skinningHandle,
+                            List.of("mesh-1", List.of("rot-1"))));
+
+            assertEquals(
+                    "ok:inspect",
+                    gatewaySession.handleOverload(
+                            dev.turboism.sdk.cubism.deformpath.DeformPathService.class.getName(),
+                            "inspect",
+                            deformPathHandle,
+                            List.of()));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> gatewaySession.handleOverload(
+                            dev.turboism.sdk.cubism.deformpath.DeformPathService.class.getName(),
+                            "remove",
+                            deformPathHandle,
+                            List.of("mesh-1")));
+
+            // OwProjectService.saveProjectAs(UserFileHandle) requires TURBOISM_FILE_WRITE,
+            // while OwProjectService.saveProjectAs(Path) succeeds with MODEL_WRITE alone.
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> gatewaySession.handleOverload(
+                            dev.turboism.sdk.cubism.owproject.OwProjectService.class.getName(),
+                            "saveProjectAs",
+                            owProjectHandle,
+                            List.of(Map.of("$h", userFileHandleId))));
+            assertEquals(
+                    "ok:saveProjectAs",
+                    gatewaySession.handleOverload(
+                            dev.turboism.sdk.cubism.owproject.OwProjectService.class.getName(),
+                            "saveProjectAs",
+                            owProjectHandle,
+                            List.of(Map.of("$h", pathHandleId))));
+
+            // Granting TURBOISM_CUBISM_EDIT and TURBOISM_FILE_WRITE allows all three writes.
+            final PythonSdkGatewaySession editAndFileWriteSession = new PythonSdkGatewaySession(
+                    OWNER_ID,
+                    callerContext,
+                    Set.of(
+                            PermissionIds.TURBOISM_CUBISM_MODEL_READ,
+                            PermissionIds.TURBOISM_CUBISM_MODEL_WRITE,
+                            PermissionIds.TURBOISM_CUBISM_EDIT,
+                            PermissionIds.TURBOISM_FILE_WRITE),
+                    handles,
+                    dispatcher,
+                    null,
+                    (cb, ctx, args) -> {},
+                    Duration.ofSeconds(3));
+            assertEquals(
+                    "ok:apply",
+                    editAndFileWriteSession.handleOverload(
+                            dev.turboism.sdk.cubism.skinning.SkinningService.class.getName(),
+                            "apply",
+                            skinningHandle,
+                            List.of("mesh-1", List.of("rot-1"))));
+            assertEquals(
+                    "ok:remove",
+                    editAndFileWriteSession.handleOverload(
+                            dev.turboism.sdk.cubism.deformpath.DeformPathService.class.getName(),
+                            "remove",
+                            deformPathHandle,
+                            List.of("mesh-1")));
+            assertEquals(
+                    "ok:saveProjectAs",
+                    editAndFileWriteSession.handleOverload(
+                            dev.turboism.sdk.cubism.owproject.OwProjectService.class.getName(),
+                            "saveProjectAs",
+                            owProjectHandle,
+                            List.of(Map.of("$h", userFileHandleId))));
+        } finally {
+            scope.close();
+        }
+    }
+
+    @Test
+    void pythonSessionSubscribingToExternalAppLinkStateChangedEventRequiresNetworkPermission() throws Exception {
+        final DisposableScope scope = new DisposableScope();
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final dev.turboism.core.event.PluginEventBus hostBus = new dev.turboism.core.event.PluginEventBus(
+                    broker, broker.pluginOwner("host.extapp.event"), (perm, op) -> {});
+            final PluginContext hostContext = FakePluginContext.builder()
+                    .disposableScope(scope)
+                    .eventBus(hostBus)
+                    .permissions(
+                            List.of(perm(PermissionIds.TURBOISM_EVENT_SUBSCRIBE), perm(PermissionIds.TURBOISM_NETWORK)))
+                    .build();
+
+            final dev.turboism.sdk.event.EventBus subscribeOnlyBus = GatewayPermissionPolicy.narrowContext(
+                            hostContext, Set.of(PermissionIds.TURBOISM_EVENT_SUBSCRIBE))
+                    .eventBus();
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> subscribeOnlyBus.subscribe(
+                            dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent.class, e -> {}));
+
+            final dev.turboism.sdk.event.EventBus networkBus = GatewayPermissionPolicy.narrowContext(
+                            hostContext, Set.of(PermissionIds.TURBOISM_EVENT_SUBSCRIBE, PermissionIds.TURBOISM_NETWORK))
+                    .eventBus();
+            networkBus.subscribe(dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent.class, e -> {});
+        } finally {
+            scope.close();
+            scheduler.shutdown();
+        }
+    }
+
     private enum EnumWithBody {
         SPECIAL {
             @Override
