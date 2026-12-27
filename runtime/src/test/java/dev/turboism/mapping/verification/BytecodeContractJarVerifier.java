@@ -14,7 +14,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
-import org.objectweb.asm.Opcodes;
 
 /**
  * Static verifier that checks every concrete {@code com/live2d/*} and {@code jp/noids/*} method
@@ -85,7 +84,9 @@ final class BytecodeContractJarVerifier {
             Set<String> unexpectedWildcardMembers,
             Set<String> staleWildcardMembers,
             Set<String> unexpectedWildcardDescriptors,
-            Set<String> staleWildcardDescriptors) {
+            Set<String> staleWildcardDescriptors,
+            Set<String> unexpectedMissingExpectedShapes,
+            Set<String> staleMissingExpectedShapes) {
 
         boolean isSuccess() {
             return unexpectedWildcardOwners.isEmpty()
@@ -93,11 +94,13 @@ final class BytecodeContractJarVerifier {
                     && unexpectedWildcardMembers.isEmpty()
                     && staleWildcardMembers.isEmpty()
                     && unexpectedWildcardDescriptors.isEmpty()
-                    && staleWildcardDescriptors.isEmpty();
+                    && staleWildcardDescriptors.isEmpty()
+                    && unexpectedMissingExpectedShapes.isEmpty()
+                    && staleMissingExpectedShapes.isEmpty();
         }
 
         String formatFailureSummary() {
-            final StringBuilder sb = new StringBuilder("Bytecode contract wildcard coverage ratchet failed:");
+            final StringBuilder sb = new StringBuilder("Bytecode contract coverage ratchet failed:");
             appendDiff(sb, "Unexpected new wildcardOwnerEntries (not in baseline)", unexpectedWildcardOwners);
             appendDiff(sb, "Stale wildcardOwnerEntries (remove fixed entries from baseline)", staleWildcardOwners);
             appendDiff(sb, "Unexpected new wildcardMemberEntries (not in baseline)", unexpectedWildcardMembers);
@@ -107,6 +110,14 @@ final class BytecodeContractJarVerifier {
                     sb,
                     "Stale wildcardDescriptorEntries (remove fixed entries from baseline)",
                     staleWildcardDescriptors);
+            appendDiff(
+                    sb,
+                    "Unexpected new missingExpectedShapeEntries (materialize expectedShape or add to baseline)",
+                    unexpectedMissingExpectedShapes);
+            appendDiff(
+                    sb,
+                    "Stale missingExpectedShapeEntries (remove now-materialized entries from baseline)",
+                    staleMissingExpectedShapes);
             return sb.toString();
         }
 
@@ -351,8 +362,9 @@ final class BytecodeContractJarVerifier {
     }
 
     /**
-     * Checks observed wildcard skip sets strictly against {@code bytecode-contract-coverage-baseline.json}.
-     * Fails both on newly introduced wildcards and on stale baseline entries that have already been fixed.
+     * Checks observed wildcard skip sets and missing expectedShape entries strictly against
+     * {@code bytecode-contract-coverage-baseline.json}. Fails both on newly introduced gaps and
+     * on stale baseline entries that have already been fixed.
      */
     static BaselineCheckResult verifyBaseline(final VerificationResult result, final Path baselinePath)
             throws IOException {
@@ -361,21 +373,25 @@ final class BytecodeContractJarVerifier {
                 result,
                 readStringSet(root, "wildcardOwnerEntries"),
                 readStringSet(root, "wildcardMemberEntries"),
-                readStringSet(root, "wildcardDescriptorEntries"));
+                readStringSet(root, "wildcardDescriptorEntries"),
+                readStringSet(root, "missingExpectedShapeEntries"));
     }
 
     static BaselineCheckResult verifyBaseline(
             final VerificationResult result,
             final Set<String> expectedWildcardOwners,
             final Set<String> expectedWildcardMembers,
-            final Set<String> expectedWildcardDescriptors) {
+            final Set<String> expectedWildcardDescriptors,
+            final Set<String> expectedMissingExpectedShapes) {
         return new BaselineCheckResult(
                 difference(result.wildcardOwnerEntries(), expectedWildcardOwners),
                 difference(expectedWildcardOwners, result.wildcardOwnerEntries()),
                 difference(result.wildcardMemberEntries(), expectedWildcardMembers),
                 difference(expectedWildcardMembers, result.wildcardMemberEntries()),
                 difference(result.wildcardDescriptorEntries(), expectedWildcardDescriptors),
-                difference(expectedWildcardDescriptors, result.wildcardDescriptorEntries()));
+                difference(expectedWildcardDescriptors, result.wildcardDescriptorEntries()),
+                difference(result.missingExpectedShapeEntries(), expectedMissingExpectedShapes),
+                difference(expectedMissingExpectedShapes, result.missingExpectedShapeEntries()));
     }
 
     private static boolean isHostOwner(final String owner) {
@@ -759,25 +775,18 @@ final class BytecodeContractJarVerifier {
             final Set<String> missingExpectedShapeEntries,
             final Map<MissingKey, List<String>> missingByKey)
             throws IOException {
-        if (!resolved.hasExpectedShape()) {
-            if (missingExpectedShapeEntries.contains(entryId)) {
-                return;
-            }
-            final HostTableJarVerifier.ClassMembers members = inventory.readMembers(owner);
-            final Integer access = members != null ? members.methodAccess(methodName, descriptor) : null;
-            if (access != null && (access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {
-                // Abstract or native methods have no concrete bytecode shape.
-                return;
-            }
-            missingExpectedShapeEntries.add(entryId);
-            return;
-        }
         final byte[] classBytes = inventory.readClassBytes(owner);
         if (classBytes == null) {
             return;
         }
         final String methodSig = owner + "." + methodName + descriptor;
         final List<String> observed = ReviewedMethodShape.read(classBytes, owner, methodName, descriptor);
+        if (!resolved.hasExpectedShape()) {
+            if (observed != null) {
+                missingExpectedShapeEntries.add(entryId);
+            }
+            return;
+        }
         if (observed == null) {
             recordMissing(
                     missingByKey,

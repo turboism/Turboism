@@ -93,7 +93,8 @@
         "owner": "com/live2d/graphics3d/type/GVector3",
         "method": "getZ",
         "descriptor": "()F"
-      } ]
+      } ],
+      "expectedShape": [ "access:17", "var:25:0", "call:182:Y29tL2xpdmUyZC9ncmFwaGljczNkL2NvbXBvbmVudC9HVHJhbnNmb3Jt:Z2V0TG9jYWxUb1BhcmVudE1hdHJpeA==:KClMY29tL2xpdmUyZC9ncmFwaGljczNkL3R5cGUvR01hdHJpeDQ0Ow==:false", "var:58:1", "var:25:0", "call:182:Y29tL2xpdmUyZC9ncmFwaGljczNkL2NvbXBvbmVudC9HVHJhbnNmb3Jt:Z2V0RW50aXR5:KClMY29tL2xpdmUyZC9ncmFwaGljczNkL2VudGl0eS9HRW50aXR5Ow==:false", "call:182:Y29tL2xpdmUyZC9ncmFwaGljczNkL2VudGl0eS9HRW50aXR5:Z2V0UGFyZW50RW50aXR5:KClMY29tL2xpdmUyZC9ncmFwaGljczNkL2VudGl0eS9HRW50aXR5Ow==:false", "var:58:2", "var:25:2", "jump:198:21", "var:25:2", "call:182:Y29tL2xpdmUyZC9ncmFwaGljczNkL2VudGl0eS9HRW50aXR5:Z2V0VHJhbnNmb3Jt:KClMY29tL2xpdmUyZC9ncmFwaGljczNkL2NvbXBvbmVudC9HVHJhbnNmb3JtOw==:false", "call:182:Y29tL2xpdmUyZC9ncmFwaGljczNkL2NvbXBvbmVudC9HVHJhbnNmb3Jt:Z2V0TG9jYWxUb1BhcmVudE1hdHJpeA==:KClMY29tL2xpdmUyZC9ncmFwaGljczNkL3R5cGUvR01hdHJpeDQ0Ow==:false", "var:58:3", "var:25:3", "var:25:1", "call:184:Y29tL2xpdmUyZC9ncmFwaGljczNkL3R5cGUvYQ==:YQ==:KExjb20vbGl2ZTJkL2dyYXBoaWNzM2QvdHlwZS9HTWF0cml4NDQ7TGNvbS9saXZlMmQvZ3JhcGhpY3MzZC90eXBlL0dNYXRyaXg0NDspTGNvbS9saXZlMmQvZ3JhcGhpY3MzZC90eXBlL0dNYXRyaXg0NDs=:false", "var:58:1", "var:25:2", "call:182:Y29tL2xpdmUyZC9ncmFwaGljczNkL2VudGl0eS9HRW50aXR5:Z2V0UGFyZW50RW50aXR5:KClMY29tL2xpdmUyZC9ncmFwaGljczNkL2VudGl0eS9HRW50aXR5Ow==:false", "var:58:2", "jump:167:7", "var:25:1", "op:176" ]
     }
   },
   "metadata": {

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import dev.turboism.adapter.cubism.optimization.ReviewedMethodShape;
+import dev.turboism.adapter.cubism.optimization.SyntheticReferenceShapeExtension;
 import dev.turboism.adapter.cubism.optimization.shader.ShaderUniformTransformer;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
@@ -21,6 +22,7 @@ import java.security.cert.Certificate;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -29,6 +31,7 @@ import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
 /** Executes rewritten bytecode, not a simulation of the injected branch. */
+@ExtendWith(SyntheticReferenceShapeExtension.class)
 class UniformLocationCallSiteTransformerTest {
     private static final String OWNER = "com/live2d/graphics3d/shader/GShader";
     private static final String CONTEXT = "com/live2d/graphics3d/a";

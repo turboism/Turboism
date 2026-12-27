@@ -12,7 +12,49 @@
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
-      }
+      },
+      "referencedCallees": [ {
+        "owner": "com/live2d/graphics3d/GCamera",
+        "method": "getTransform",
+        "descriptor": "()Lcom/live2d/graphics3d/component/GTransform;"
+      }, {
+        "owner": "com/live2d/graphics3d/component/GTransform",
+        "method": "getEntity",
+        "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;"
+      }, {
+        "owner": "com/live2d/graphics3d/component/GTransform",
+        "method": "getEulerAngles",
+        "descriptor": "()Lcom/live2d/graphics3d/type/GVector3;"
+      }, {
+        "owner": "com/live2d/graphics3d/component/GTransform",
+        "method": "getPosition",
+        "descriptor": "()Lcom/live2d/graphics3d/type/GVector3;"
+      }, {
+        "owner": "com/live2d/graphics3d/component/GTransform",
+        "method": "getScale",
+        "descriptor": "()Lcom/live2d/graphics3d/type/GVector3;"
+      }, {
+        "owner": "com/live2d/graphics3d/entity/GEntity",
+        "method": "getParentEntity",
+        "descriptor": "()Lcom/live2d/graphics3d/entity/GEntity;"
+      }, {
+        "owner": "com/live2d/graphics3d/entity/GEntity",
+        "method": "getTransform",
+        "descriptor": "()Lcom/live2d/graphics3d/component/GTransform;"
+      }, {
+        "owner": "com/live2d/graphics3d/type/GVector3",
+        "method": "getX",
+        "descriptor": "()F"
+      }, {
+        "owner": "com/live2d/graphics3d/type/GVector3",
+        "method": "getY",
+        "descriptor": "()F"
+      }, {
+        "owner": "com/live2d/graphics3d/type/GVector3",
+        "method": "getZ",
+        "descriptor": "()F"
+      } ],
+      "expectedShape": [ "access:17", "var:25:0", "call:182:Y29tL2xpdmUyZC9ncmFwaGljczNkL0dDYW1lcmE=:Z2V0VHJhbnNmb3Jt:KClMY29tL2xpdmUyZC9ncmFwaGljczNkL2NvbXBvbmVudC9HVHJhbnNmb3JtOw==:false", "op:89", "call:184:a290bGluL2p2bS9pbnRlcm5hbC9JbnRyaW5zaWNz:Y2hlY2tOb3ROdWxs:KExqYXZhL2xhbmcvT2JqZWN0OylW:false", "call:182:Y29tL2xpdmUyZC9ncmFwaGljczNkL2NvbXBvbmVudC9HVHJhbnNmb3Jt:Z2V0TG9jYWxUb1dvcmxkTWF0cml4:KClMY29tL2xpdmUyZC9ncmFwaGljczNkL3R5cGUvR01hdHJpeDQ0Ow==:false", "op:1", "call:182:Y29tL2xpdmUyZC9ncmFwaGljczNkL3R5cGUvR01hdHJpeDQ0:Yg==:KExjb20vbGl2ZTJkL2dyYXBoaWNzM2QvdHlwZS9HTWF0cml4NDQ7KUxjb20vbGl2ZTJkL2dyYXBoaWNzM2QvdHlwZS9HTWF0cml4NDQ7:false", "op:176" ]
     }
   },
   "metadata": {

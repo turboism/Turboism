@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.uploadelision;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.cubism.optimization.SyntheticReferenceShapeExtension;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -15,6 +16,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiPredicate;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
@@ -29,6 +31,7 @@ import org.objectweb.asm.MethodVisitor;
  * can prove only the upload operation is suppressed while binding,
  * {@code glGenBuffers} and flag bookkeeping still run.
  */
+@ExtendWith(SyntheticReferenceShapeExtension.class)
 public class SkippedFrameUploadElisionTransformerTest {
 
     private static final String FLOAT = "com/live2d/graphics3d/mesh/a/b";

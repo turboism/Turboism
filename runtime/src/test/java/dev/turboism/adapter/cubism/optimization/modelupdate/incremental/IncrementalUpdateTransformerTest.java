@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.optimization.modelupdate.incremental;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.cubism.optimization.SyntheticReferenceShapeExtension;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -19,6 +20,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
@@ -28,6 +30,7 @@ import org.objectweb.asm.MethodVisitor;
  * reviewed descriptors and call-site patterns for every supported version. Bytes stand
  * in for the official host shapes; admission still requires the reviewed artifact path.
  */
+@ExtendWith(SyntheticReferenceShapeExtension.class)
 public class IncrementalUpdateTransformerTest {
 
     private static final String N = "com/live2d/cubism/";

@@ -57,6 +57,7 @@ import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassVisitor;
 import org.objectweb.asm.ClassWriter;
@@ -69,6 +70,7 @@ import org.objectweb.asm.Opcodes;
  * Verifies multi-cycle install, execution, close rollback, and reinstall semantics for
  * {@code ConstantDynamic} slot dispatch and {@link DeferredGlErrorCheckTransformer}.
  */
+@ExtendWith(SyntheticReferenceShapeExtension.class)
 final class CondySlotRetransformRollbackTest {
 
     private static final String TEST_SLOT_PROPERTY = "turboism.test.condy-rollback-slot";

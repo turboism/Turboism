@@ -28,6 +28,7 @@ import static org.objectweb.asm.Opcodes.RETURN;
 import static org.objectweb.asm.Opcodes.V17;
 
 import dev.turboism.adapter.cubism.optimization.ExternalMutationVersion;
+import dev.turboism.adapter.cubism.optimization.SyntheticReferenceShapeExtension;
 import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipBridge;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.util.ArrayList;
@@ -41,9 +42,11 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 
+@ExtendWith(SyntheticReferenceShapeExtension.class)
 class IncrementalUpdateBridgeTest {
 
     private static final String N = "com/live2d/cubism/";

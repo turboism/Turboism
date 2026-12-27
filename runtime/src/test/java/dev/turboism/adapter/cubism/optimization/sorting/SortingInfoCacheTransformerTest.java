@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.objectweb.asm.Opcodes.*;
 
+import dev.turboism.adapter.cubism.optimization.SyntheticReferenceShapeExtension;
 import dev.turboism.adapter.cubism.optimization.modelupdate.ModelUpdateSkipBridge;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.lang.reflect.Field;
@@ -19,6 +20,7 @@ import java.security.ProtectionDomain;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 
@@ -28,6 +30,7 @@ import org.objectweb.asm.MethodVisitor;
  * the calls whose elimination is being tested; the reviewed artifact path is the only
  * admission gate the test needs.
  */
+@ExtendWith(SyntheticReferenceShapeExtension.class)
 public class SortingInfoCacheTransformerTest {
 
     private static final String OWNER = SortingInfoCacheTarget.SORTING_OWNER;

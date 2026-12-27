@@ -78,6 +78,7 @@ final class AsmVisitorContractCoverageTest {
             "optimization/geometry/MatrixScratchBridge.java", Set.of("matrix-scratch"),
             "optimization/physics/PhysicsMethodEmitters.java", Set.of("physics-acceleration"),
             "optimization/physicsviewer/PhysicsViewerEmitters.java", Set.of("physics-viewer"),
+            "optimization/renderpass/RenderPassTraversalBridge.java", Set.of("render-pass-traversal"),
             "optimization/scenehandler/SceneHandlerCacheBridge.java", Set.of("scene-handler-cache"),
             "optimization/warpdeform/EditSubtreeCompiledAccessors.java", Set.of("warp-deform-edit-acceleration"));
 

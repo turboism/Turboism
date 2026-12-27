@@ -10,6 +10,7 @@ plugins {
 
 dependencies {
     testImplementation(project(":testing:test-support"))
+    testImplementation(testFixtures(project(":runtime")))
     // The repacked-host admission test asserts the exact reviewed-release predicate
     // directly; production bootstrap code reaches it through :runtime.
     testImplementation(project(":compatibility-policy"))

@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization.image;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.adapter.cubism.optimization.SyntheticReferenceShapeExtension;
 import java.awt.image.BufferedImage;
 import java.net.URLClassLoader;
 import java.nio.file.Files;
@@ -11,8 +12,10 @@ import java.util.Map;
 import java.util.function.BiFunction;
 import javax.tools.ToolProvider;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 
+@ExtendWith(SyntheticReferenceShapeExtension.class)
 class TextureUploadPreparationTransformerTest {
     @TempDir
     Path root;

@@ -546,6 +546,7 @@ val hostTableArtifactTest by
         classpath = sourceSets.test.get().runtimeClasspath
         useJUnitPlatform()
         maxParallelForks = 1
+        maxHeapSize = "2g"
         systemProperty("turboism.cubismRefRoot", refRoot.get())
         inputs.property("cubismRefRoot", refRoot)
         inputs.files(

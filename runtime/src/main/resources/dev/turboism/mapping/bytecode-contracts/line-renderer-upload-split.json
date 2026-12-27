@@ -12,7 +12,8 @@
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
-      }
+      },
+      "expectedShape": [ "access:17", "var:25:0", "field:180:Y29tL2xpdmUyZC9ncmFwaGljczNkL2NvbXBvbmVudC9HTGluZVJlbmRlcmVy:cG9zaXRpb25zQnVmZmVy:TGNvbS9saXZlMmQvZ3JhcGhpY3MzZC9tZXNoL2EvYjs=", "call:182:Y29tL2xpdmUyZC9ncmFwaGljczNkL21lc2gvYS9i:bA==:KClW:false", "var:25:0", "field:180:Y29tL2xpdmUyZC9ncmFwaGljczNkL2NvbXBvbmVudC9HTGluZVJlbmRlcmVy:Y29sb3JzQnVmZmVy:TGNvbS9saXZlMmQvZ3JhcGhpY3MzZC9tZXNoL2EvYjs=", "call:182:Y29tL2xpdmUyZC9ncmFwaGljczNkL21lc2gvYS9i:bA==:KClW:false", "var:25:0", "field:180:Y29tL2xpdmUyZC9ncmFwaGljczNkL2NvbXBvbmVudC9HTGluZVJlbmRlcmVy:aW5kaWNlc0J1ZmZlcg==:TGNvbS9saXZlMmQvZ3JhcGhpY3MzZC9tZXNoL2EvYzs=", "call:182:Y29tL2xpdmUyZC9ncmFwaGljczNkL21lc2gvYS9j:bA==:KClW:false", "op:177" ]
     }
   },
   "metadata": {

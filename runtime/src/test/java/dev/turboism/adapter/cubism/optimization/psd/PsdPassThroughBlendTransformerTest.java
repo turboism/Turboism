@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
+import dev.turboism.adapter.cubism.optimization.SyntheticReferenceShapeExtension;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -26,12 +27,14 @@ import java.util.Map;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Label;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
 
+@ExtendWith(SyntheticReferenceShapeExtension.class)
 class PsdPassThroughBlendTransformerTest {
 
     private static final String AC_BLEND = "com/live2d/graphics/psd/blend/ACBlend";
