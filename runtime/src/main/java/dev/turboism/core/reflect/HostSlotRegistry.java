@@ -58,9 +58,16 @@ public final class HostSlotRegistry {
      * replaced in tests.</p>
      */
     public static void ensureCellResolverPublished() {
-        final Properties properties = System.getProperties();
+        ensureCellResolverPublished(System.getProperties());
+    }
+
+    private static void ensureCellResolverPublished(final Properties properties) {
         if (properties.get(SLOT_CELL_RESOLVER_PROPERTY) != CELL_RESOLVER) {
-            properties.put(SLOT_CELL_RESOLVER_PROPERTY, CELL_RESOLVER);
+            synchronized (properties) {
+                if (properties.get(SLOT_CELL_RESOLVER_PROPERTY) != CELL_RESOLVER) {
+                    properties.put(SLOT_CELL_RESOLVER_PROPERTY, CELL_RESOLVER);
+                }
+            }
         }
     }
 
@@ -69,19 +76,21 @@ public final class HostSlotRegistry {
             throw new IllegalArgumentException("Slot key must be a String");
         }
         validateKey(key);
-        final AtomicReference<Object> cell = cellFor(key);
-        synchronized (cell) {
-            final Object currentProperty = System.getProperties().get(key);
-            if (cell.get() != currentProperty) {
-                cell.set(currentProperty);
+        final Properties properties = System.getProperties();
+        synchronized (properties) {
+            final AtomicReference<Object> cell = cellFor(key);
+            synchronized (cell) {
+                final Object currentProperty = properties.get(key);
+                if (cell.get() != currentProperty) {
+                    cell.set(currentProperty);
+                }
             }
+            return cell;
         }
-        return cell;
     }
 
     private static AtomicReference<Object> cellFor(final String key) {
-        return SLOT_CELLS.computeIfAbsent(
-                key, k -> new AtomicReference<>(System.getProperties().get(k)));
+        return SLOT_CELLS.computeIfAbsent(key, ignored -> new AtomicReference<>());
     }
 
     /**
@@ -141,7 +150,7 @@ public final class HostSlotRegistry {
             if (!closed.compareAndSet(false, true)) {
                 return;
             }
-            removeExpected(key, value);
+            removeExpected(System.getProperties(), key, value);
         }
     }
 
@@ -238,13 +247,16 @@ public final class HostSlotRegistry {
     public static Lease publish(final String key, final Object value) {
         validateKey(key);
         Objects.requireNonNull(value, "value");
-        ensureCellResolverPublished();
-        final AtomicReference<Object> cell = cellFor(key);
+        final Properties properties = System.getProperties();
         final Object previousActive;
-        synchronized (cell) {
-            previousActive = ACTIVE_PUBLISHED.put(key, value);
-            System.getProperties().put(key, value);
-            cell.set(value);
+        synchronized (properties) {
+            ensureCellResolverPublished(properties);
+            final AtomicReference<Object> cell = cellFor(key);
+            synchronized (cell) {
+                previousActive = ACTIVE_PUBLISHED.put(key, value);
+                properties.put(key, value);
+                cell.set(value);
+            }
         }
         if (previousActive != null && previousActive != value) {
             recordConflict(key, previousActive, value);
@@ -263,14 +275,20 @@ public final class HostSlotRegistry {
      * @return the previous value associated with {@code key}, or {@code null}
      */
     public static Object put(final String key, final Object value) {
+        return putSystem(System.getProperties(), key, value);
+    }
+
+    private static Object putSystem(final Properties properties, final String key, final Object value) {
         validateKey(key);
         Objects.requireNonNull(value, "value");
-        ensureCellResolverPublished();
-        final AtomicReference<Object> cell = cellFor(key);
-        synchronized (cell) {
-            final Object previous = System.getProperties().put(key, value);
-            cell.set(value);
-            return previous;
+        synchronized (properties) {
+            ensureCellResolverPublished(properties);
+            final AtomicReference<Object> cell = cellFor(key);
+            synchronized (cell) {
+                final Object previous = properties.put(key, value);
+                cell.set(value);
+                return previous;
+            }
         }
     }
 
@@ -287,7 +305,7 @@ public final class HostSlotRegistry {
     public static Object put(final Properties properties, final String key, final Object value) {
         Objects.requireNonNull(properties, "properties");
         if (isSystemProperties(properties)) {
-            return put(key, value);
+            return putSystem(properties, key, value);
         }
         validateKey(key);
         Objects.requireNonNull(value, "value");
@@ -300,9 +318,24 @@ public final class HostSlotRegistry {
      * @param entries map of non-blank property keys to non-null slot values
      */
     public static void putAll(final Map<String, ?> entries) {
+        putAllSystem(System.getProperties(), entries);
+    }
+
+    private static void putAllSystem(final Properties properties, final Map<String, ?> entries) {
         Objects.requireNonNull(entries, "entries");
-        for (final Map.Entry<String, ?> entry : entries.entrySet()) {
-            put(entry.getKey(), entry.getValue());
+        synchronized (properties) {
+            ensureCellResolverPublished(properties);
+            for (final Map.Entry<String, ?> entry : entries.entrySet()) {
+                final String key = entry.getKey();
+                final Object value = entry.getValue();
+                validateKey(key);
+                Objects.requireNonNull(value, "value");
+                final AtomicReference<Object> cell = cellFor(key);
+                synchronized (cell) {
+                    properties.put(key, value);
+                    cell.set(value);
+                }
+            }
         }
     }
 
@@ -318,7 +351,7 @@ public final class HostSlotRegistry {
         Objects.requireNonNull(properties, "properties");
         Objects.requireNonNull(entries, "entries");
         if (isSystemProperties(properties)) {
-            putAll(entries);
+            putAllSystem(properties, entries);
             return;
         }
         for (final Map.Entry<String, ?> entry : entries.entrySet()) {
@@ -341,7 +374,7 @@ public final class HostSlotRegistry {
     public static Object putIfAbsent(final Properties properties, final String key, final Object value) {
         Objects.requireNonNull(properties, "properties");
         if (isSystemProperties(properties)) {
-            return putIfAbsent(key, value);
+            return putIfAbsentSystem(properties, key, value);
         }
         validateKey(key);
         Objects.requireNonNull(value, "value");
@@ -361,7 +394,11 @@ public final class HostSlotRegistry {
     public static boolean remove(final Properties properties, final String key, final Object expectedValue) {
         Objects.requireNonNull(properties, "properties");
         if (isSystemProperties(properties)) {
-            return remove(key, expectedValue);
+            validateKey(key);
+            if (expectedValue == null) {
+                return false;
+            }
+            return removeExpected(properties, key, expectedValue);
         }
         validateKey(key);
         if (expectedValue == null) {
@@ -381,7 +418,7 @@ public final class HostSlotRegistry {
     public static Object remove(final Properties properties, final String key) {
         Objects.requireNonNull(properties, "properties");
         if (isSystemProperties(properties)) {
-            return remove(key);
+            return removeSystem(properties, key);
         }
         validateKey(key);
         return properties.remove(key);
@@ -401,7 +438,9 @@ public final class HostSlotRegistry {
      */
     public static Object get(final String key) {
         validateKey(key);
-        return System.getProperties().get(key);
+        final Properties properties = System.getProperties();
+        ensureCellResolverPublished(properties);
+        return properties.get(key);
     }
 
     /**
@@ -415,7 +454,9 @@ public final class HostSlotRegistry {
     public static <T> Optional<T> get(final String key, final Class<T> type) {
         validateKey(key);
         Objects.requireNonNull(type, "type");
-        final Object value = System.getProperties().get(key);
+        final Properties properties = System.getProperties();
+        ensureCellResolverPublished(properties);
+        final Object value = properties.get(key);
         return type.isInstance(value) ? Optional.of(type.cast(value)) : Optional.empty();
     }
 
@@ -431,20 +472,20 @@ public final class HostSlotRegistry {
         if (expectedValue == null) {
             return false;
         }
-        return removeExpected(key, expectedValue);
+        return removeExpected(System.getProperties(), key, expectedValue);
     }
 
-    private static boolean removeExpected(final String key, final Object expectedValue) {
-        final AtomicReference<Object> existingCell = SLOT_CELLS.get(key);
-        if (existingCell == null && !System.getProperties().containsKey(key)) {
+    private static boolean removeExpected(final Properties properties, final String key, final Object expectedValue) {
+        synchronized (properties) {
+            ensureCellResolverPublished(properties);
+            final AtomicReference<Object> existingCell = SLOT_CELLS.get(key);
             ACTIVE_PUBLISHED.remove(key, expectedValue);
-            return false;
-        }
-        final AtomicReference<Object> cell = existingCell != null ? existingCell : cellFor(key);
-        synchronized (cell) {
-            ACTIVE_PUBLISHED.remove(key, expectedValue);
-            final boolean removed = System.getProperties().remove(key, expectedValue);
-            cell.compareAndSet(expectedValue, null);
+            final boolean removed = properties.remove(key, expectedValue);
+            if (existingCell != null) {
+                synchronized (existingCell) {
+                    existingCell.compareAndSet(expectedValue, null);
+                }
+            }
             return removed;
         }
     }
@@ -457,16 +498,24 @@ public final class HostSlotRegistry {
      * @return the existing value if already present, or {@code null} when newly inserted
      */
     public static Object putIfAbsent(final String key, final Object value) {
+        return putIfAbsentSystem(System.getProperties(), key, value);
+    }
+
+    private static Object putIfAbsentSystem(final Properties properties, final String key, final Object value) {
         validateKey(key);
         Objects.requireNonNull(value, "value");
-        ensureCellResolverPublished();
-        final AtomicReference<Object> cell = cellFor(key);
-        synchronized (cell) {
-            final Object existing = System.getProperties().putIfAbsent(key, value);
-            if (existing == null) {
-                cell.set(value);
+        synchronized (properties) {
+            ensureCellResolverPublished(properties);
+            final AtomicReference<Object> cell = cellFor(key);
+            synchronized (cell) {
+                final Object existing = properties.putIfAbsent(key, value);
+                if (existing == null) {
+                    cell.set(value);
+                } else if (cell.get() != existing) {
+                    cell.set(existing);
+                }
+                return existing;
             }
-            return existing;
         }
     }
 
@@ -478,7 +527,9 @@ public final class HostSlotRegistry {
      */
     public static boolean containsKey(final String key) {
         validateKey(key);
-        return System.getProperties().containsKey(key);
+        final Properties properties = System.getProperties();
+        ensureCellResolverPublished(properties);
+        return properties.containsKey(key);
     }
 
     /**
@@ -490,7 +541,9 @@ public final class HostSlotRegistry {
      * @return the global backing {@link Properties} instance
      */
     public static Properties backingProperties() {
-        return System.getProperties();
+        final Properties properties = System.getProperties();
+        ensureCellResolverPublished(properties);
+        return properties;
     }
 
     /**
@@ -500,17 +553,21 @@ public final class HostSlotRegistry {
      * @return the previous value, or {@code null} when absent
      */
     public static Object remove(final String key) {
+        return removeSystem(System.getProperties(), key);
+    }
+
+    private static Object removeSystem(final Properties properties, final String key) {
         validateKey(key);
-        final AtomicReference<Object> existingCell = SLOT_CELLS.get(key);
-        if (existingCell == null && !System.getProperties().containsKey(key)) {
+        synchronized (properties) {
+            ensureCellResolverPublished(properties);
+            final AtomicReference<Object> existingCell = SLOT_CELLS.get(key);
             ACTIVE_PUBLISHED.remove(key);
-            return null;
-        }
-        final AtomicReference<Object> cell = existingCell != null ? existingCell : cellFor(key);
-        synchronized (cell) {
-            ACTIVE_PUBLISHED.remove(key);
-            final Object previous = System.getProperties().remove(key);
-            cell.set(null);
+            final Object previous = properties.remove(key);
+            if (existingCell != null) {
+                synchronized (existingCell) {
+                    existingCell.set(null);
+                }
+            }
             return previous;
         }
     }

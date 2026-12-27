@@ -110,34 +110,36 @@ final class SlotBridgeEmitterTest {
     }
 
     @Test
-    void noRuntimeMainSourceMutatesBackingPropertiesDirectlyOutsideHostSlotRegistry() throws IOException {
-        final Path mainRoot = Path.of("src/main/java");
-        assertTrue(Files.isDirectory(mainRoot), "expected main source tree at " + mainRoot.toAbsolutePath());
+    void noMainSourceMutatesBackingPropertiesDirectlyOutsideHostSlotRegistry() throws IOException {
+        final List<Path> mainRoots = List.of(Path.of("src/main/java"), Path.of("../bootstrap/src/main/java"));
         final Pattern directMutation =
                 Pattern.compile("\\b(properties|props|installed|System\\.getProperties\\(\\)|backingProperties\\(\\))"
                         + "\\.(put|putAll|putIfAbsent|remove|setProperty|clear)\\(");
         final List<String> offenders = new ArrayList<>();
-        try (Stream<Path> files = Files.walk(mainRoot)) {
-            files.filter(path -> path.toString().endsWith(".java")).forEach(path -> {
-                final String fileName = path.getFileName().toString();
-                if ("HostSlotRegistry.java".equals(fileName)) {
-                    return;
-                }
-                try {
-                    final String source = Files.readString(path);
-                    if ((source.contains("backingProperties()") || source.contains("System.getProperties()"))
-                            && directMutation.matcher(source).find()) {
-                        offenders.add(mainRoot.relativize(path).toString());
+        for (final Path mainRoot : mainRoots) {
+            assertTrue(Files.isDirectory(mainRoot), "expected main source tree at " + mainRoot.toAbsolutePath());
+            try (Stream<Path> files = Files.walk(mainRoot)) {
+                files.filter(path -> path.toString().endsWith(".java")).forEach(path -> {
+                    final String fileName = path.getFileName().toString();
+                    if ("HostSlotRegistry.java".equals(fileName)) {
+                        return;
                     }
-                } catch (IOException failure) {
-                    throw new RuntimeException(failure);
-                }
-            });
+                    try {
+                        final String source = Files.readString(path);
+                        if ((source.contains("backingProperties()") || source.contains("System.getProperties()"))
+                                && directMutation.matcher(source).find()) {
+                            offenders.add(mainRoot + "/" + mainRoot.relativize(path));
+                        }
+                    } catch (IOException failure) {
+                        throw new RuntimeException(failure);
+                    }
+                });
+            }
         }
         assertTrue(
                 offenders.isEmpty(),
-                () -> "Runtime bridges must mutate slots through HostSlotRegistry to keep AtomicReference cells"
-                        + " synchronized: "
+                () -> "Runtime and bootstrap bridges must mutate slots through HostSlotRegistry to keep"
+                        + " AtomicReference cells synchronized: "
                         + offenders);
     }
 
