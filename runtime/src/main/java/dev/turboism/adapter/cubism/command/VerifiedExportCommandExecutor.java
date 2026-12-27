@@ -116,7 +116,7 @@ final class VerifiedExportCommandExecutor implements VerifiedParameterizedComman
             if (rendered == null) {
                 return new EditorCommandResult(EditorCommandResult.Status.FAILED, request.commandId());
             }
-            export.invoke(Aliases.EXPORT_WRITE_IMAGE, rendered, resolvedFile.toFile(), null);
+            export.invoke(Aliases.EXPORT_WRITE_IMAGE, rendered, resolvedFile.toFile());
             return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
         });
     }

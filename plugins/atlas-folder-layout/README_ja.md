@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.texture-atlas-folders
-version: 0.68.5
+version: 0.68.6
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ interface: swing
 
 | 項目 | 値 |
 |---|---|
-| バージョン | `0.68.5` |
+| バージョン | `0.68.6` |
 | プラグイン ID | `dev.turboism.plugin.texture-atlas-folders` |
 | カテゴリ | `modeling` |
 | タグ | texture-atlas, packing, auto-layout |
@@ -82,6 +82,10 @@ Bitmask Nesting と Dalsoo は画像ローカル座標のメッシュ輪郭を�
 利用可能なアルゴリズムがない場合は、対応するプラグインを有効にしてください。アトラスがない場合は現在のモデルで作成するか開いてください。元に戻す操作で以前の配置を復元できます。
 
 ## 変更履歴
+
+### 0.68.6
+
+- ローカライズされた README を修正し、Cubism 互換性ドキュメントを自動生成の互換性マトリクスと整合させました。
 
 ### 0.1.0
 

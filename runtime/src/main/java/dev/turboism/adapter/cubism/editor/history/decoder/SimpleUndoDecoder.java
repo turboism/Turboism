@@ -22,6 +22,7 @@ final class SimpleUndoDecoder implements NativeHistoryDecoder {
             return BasicDataUndoDecoder.tryDecode(entry, label, target, undo, redo, context)
                     .or(() -> ParameterSnapshotUndoDecoder.tryDecode(entry, label, target, undo, redo, context))
                     .or(() -> MeshEditorUndoDecoder.tryDecode(entry, label, target, undo, redo, context))
+                    .or(() -> DirectControllableSourceUndoDecoder.tryDecode(entry, label, target, undo, redo, context))
                     .or(() -> DomainUndoDecoder.tryDecodeSimpleDomain(entry, label, target, undo, redo, context))
                     .orElseGet(() -> NativeHistoryDecodeResult.unsupported("history.semantic-operation-unmapped"));
         }
