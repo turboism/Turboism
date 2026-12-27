@@ -45,7 +45,8 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
             Aliases.EXTENDED_MODEL_GET_OBJECT,
             Aliases.EXTENDED_CONTROLLABLE_INSTANCE_GET_CURRENT_KEYFORM,
             Aliases.EXTENDED_CONTROLLABLE_INSTANCE_GET_CALCULATED_FORM,
-            Aliases.EXTENDED_FORM_INTERPOLATE);
+            Aliases.EXTENDED_FORM_INTERPOLATE,
+            Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES);
     private static final Set<String> CREATE_YURE_ALIASES = Set.of(
             Aliases.EXTENDED_MODEL_SOURCE_GET_ALL_PARAMETERS,
             Aliases.EXTENDED_PARAMETER_GET_ID,
@@ -121,9 +122,14 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
         }
         support.requireModelingContextSelectors();
         support.requireCanvasEditSelectors();
+        support.requireSimpleUndoSelectors();
         VerifiedCommandSupport.requireResolvable(extended, BLEND_SHAPE_ALIASES.toArray(String[]::new));
         VerifiedCommandSupport.requireResolvable(
-                modelingCommandResolver, Aliases.MODELING_SELECTOR, Aliases.MODELING_SELECTED_OBJECTS);
+                modelingCommandResolver,
+                Aliases.MODELING_SELECTOR,
+                Aliases.MODELING_SELECTED_OBJECTS,
+                Aliases.MODELING_UPDATE_MANAGER,
+                Aliases.MODELING_UPDATE_INSPECTOR);
         final Object app = support.appInstance();
         if (app == null) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
@@ -165,19 +171,22 @@ final class VerifiedWave2ModelingCommandExecutor implements VerifiedParameterize
         if (targets.isEmpty()) {
             return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
         }
-        final int undoPosBefore = support.undoPosition(context.editMode());
-        support.beginCanvasEdit(context, "Blend Shape");
-        try {
-            for (BlendTarget target : targets) {
-                extended.invoke(
-                        Aliases.EXTENDED_FORM_INTERPOLATE, target.currentKeyform(), target.calculatedForm(), 1.0f);
-            }
-            support.endCanvasEditAndMarkDirty(context);
-            return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
-        } catch (RuntimeException | Error failure) {
-            // @containment-exempt: rollback failure merged with fatal original preserved
-            throw support.rollbackOrThrow(context.editMode(), undoPosBefore, failure);
+        final EditorCommandResult result =
+                support.executeCanvasSimpleUndoEdit(context, request.commandId(), "Blend Shape", undoRegistrar -> {
+                    for (BlendTarget target : targets) {
+                        undoRegistrar.admit(target.currentKeyform());
+                        extended.invoke(
+                                Aliases.EXTENDED_FORM_INTERPOLATE,
+                                target.currentKeyform(),
+                                target.calculatedForm(),
+                                1.0f);
+                    }
+                    extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_UPDATE_INSTANCES, context.modelSource());
+                });
+        if (result.status() == EditorCommandResult.Status.EXECUTED) {
+            support.refreshModelingInspector(modelingCommandResolver);
         }
+        return result;
     }
 
     private record BlendTarget(Object currentKeyform, Object calculatedForm) {}

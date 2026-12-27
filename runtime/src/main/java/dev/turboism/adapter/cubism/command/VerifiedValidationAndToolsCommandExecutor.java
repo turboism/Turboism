@@ -261,6 +261,7 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
                 Aliases.EXTENDED_ID_CONVERTER_ENGINE_CONVERT_PART_ID,
                 Aliases.EXTENDED_PART_ID_CTOR);
         final int undoPosBefore = support.undoPosition(context.editMode());
+        // @canvas-edit-custom-restoration: convertIdModel tracks per-item ID restorations explicitly
         support.beginCanvasEdit(context, "Convert Model IDs");
         final List<Runnable> restorations = new ArrayList<>(parameterChanges.size() + partChanges.size());
         try {
@@ -336,8 +337,13 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
                 return new EditorCommandResult(EditorCommandResult.Status.UNSUPPORTED_VERSION, request.commandId());
             }
             support.requireModelingContextSelectors();
+            support.requireCanvasEditSelectors();
+            support.requireSimpleUndoSelectors();
             VerifiedCommandSupport.requireResolvable(extended, SHOW_VIEWER_REORGANIZE_ALIASES.toArray(String[]::new));
             final VerifiedCommandSupport.ModelingContext context = support.openModelingContext();
+            if (support.isCanvasEditing(context.editMode())) {
+                return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
+            }
             final Object viewerSetting =
                     extended.invoke(Aliases.EXTENDED_MODEL_SOURCE_GET_VIEWER_SETTING, context.modelSource());
             if (viewerSetting == null) {
@@ -348,8 +354,11 @@ final class VerifiedValidationAndToolsCommandExecutor implements VerifiedParamet
             if (!(rawParameters instanceof List<?> parameters)) {
                 return new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, request.commandId());
             }
-            extended.invoke(Aliases.EXTENDED_VIEWER_SETTING_REORGANIZE, viewerSetting, parameters);
-            return new EditorCommandResult(EditorCommandResult.Status.EXECUTED, request.commandId());
+            return support.executeCanvasSimpleUndoEdit(
+                    context, request.commandId(), "Reorganize Track Cursor Settings", undoRegistrar -> {
+                        undoRegistrar.admit(viewerSetting);
+                        extended.invoke(Aliases.EXTENDED_VIEWER_SETTING_REORGANIZE, viewerSetting, parameters);
+                    });
         }
         if (extended == null
                 || !extended.authorizesFeature(

@@ -328,7 +328,7 @@
     ],
     "cubism.editor-command.extended.model-source.update-instances": [
       {
-        "versions": "5.1.00-5.3.05",
+        "versions": "5.0.00-5.3.05",
         "template": 1
       }
     ],
