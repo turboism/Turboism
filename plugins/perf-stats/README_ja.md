@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.perf-stats
-version: 0.68.6
+version: 0.68.7
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Cubism の CPU と JVM メモリー（ヒープと非ヒープ）統計をリア
 
 | 詳細 | 値 |
 |---|---|
-| バージョン | `0.68.6` |
+| バージョン | `0.68.7` |
 | プラグイン ID | `dev.turboism.plugin.perf-stats` |
 | カテゴリー | `performance` |
 | タグ | metrics, diagnostics |
@@ -37,7 +37,7 @@ Cubism の CPU と JVM メモリー（ヒープと非ヒープ）統計をリア
 ## 要件と互換性
 
 - **SDK API 範囲:** `[0.68.1,)`。
-- **Cubism:** Cubism が必要です。Turboism は現在、レビュー済みの正確な Editor アーティファクト `5.0.00` から `5.3.04` を受け入れます。本プラグインは、宣言されたサービスと機能が利用できる場合にのみ、各ホスト向け機能を公開します。
+- **Cubism:** Cubism が必要です。Turboism は現在、下記の互換性ブロックに記載されたレビュー済みの正確な Editor アーティファクト を受け入れます。本プラグインは、宣言されたサービスと機能が利用できる場合にのみ、各ホスト向け機能を公開します。
 - **インターフェースモード:** `swing`。
 - **プラグイン依存関係:** 宣言されていません。
 
@@ -105,6 +105,10 @@ Cubism の CPU と JVM メモリー（ヒープと非ヒープ）統計をリア
 | CPU ラベルが消える | ステータス通知の可用性、およびプラグインが無効化または再読み込みされていないかを確認します。 |
 
 ## 変更履歴
+
+### 0.68.7
+
+- ローカライズされた README を修正し、Cubism 互換性ドキュメントを自動生成の互換性マトリクスと整合させました。
 
 ### 0.68.1
 

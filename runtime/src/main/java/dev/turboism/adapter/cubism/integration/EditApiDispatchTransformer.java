@@ -7,6 +7,7 @@ import dev.turboism.adapter.cubism.optimization.TargetedClassFileTransformer;
 import dev.turboism.adapter.cubism.optimization.TransformOutcome;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
+import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.security.ProtectionDomain;
 import java.util.Set;
 import org.objectweb.asm.ClassReader;
@@ -34,6 +35,9 @@ import org.objectweb.asm.Type;
  * returned untransformed.</p>
  */
 public final class EditApiDispatchTransformer implements ModuleClassFileTransformer, TargetedClassFileTransformer {
+
+    private static final BytecodeContractTable.BytecodeContract CONTRACT =
+            BytecodeContractTable.load("edit-api-dispatch");
 
     /** What the transformer concluded, for diagnostics and tests. */
     public enum Outcome {
