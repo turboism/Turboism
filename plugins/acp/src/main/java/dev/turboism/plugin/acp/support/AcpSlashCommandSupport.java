@@ -14,7 +14,12 @@ public final class AcpSlashCommandSupport {
 
     private AcpSlashCommandSupport() {}
 
-    /** Filters, normalizes leading slashes, deduplicates, and bounds a command catalog. */
+    /**
+     * Filters, normalizes leading slashes, deduplicates, and bounds a command catalog.
+     *
+     * @param names raw slash command names
+     * @return normalized command list
+     */
     public static List<String> normalize(final List<String> names) {
         return names.stream()
                 .filter(name -> NAME.matcher(name).matches())
@@ -24,7 +29,13 @@ public final class AcpSlashCommandSupport {
                 .toList();
     }
 
-    /** Returns whether the leading token of {@code text} matches a command in {@code commands}. */
+    /**
+     * Returns whether the leading token of {@code text} matches a command in {@code commands}.
+     *
+     * @param text user input text
+     * @param commands normalized slash commands
+     * @return {@code true} if the leading token matches a known command
+     */
     public static boolean matches(final String text, final List<String> commands) {
         if (!text.startsWith(PREFIX)) return false;
         final var boundary = ARGUMENT.matcher(text);

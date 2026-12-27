@@ -36,6 +36,7 @@ import java.util.function.Supplier;
 public final class McpDomainSupport {
     private static final String TARGETS = "targets";
     private static final String OBJECTS = "objects";
+    /** Maximum number of identifiers accepted in a single MCP batch or query request. */
     public static final int ID_LIMIT = 4096;
     private static final String ART_MESH = "art_mesh";
     private static final String ART_PATH = "art_path";

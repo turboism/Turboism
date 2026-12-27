@@ -12,12 +12,23 @@ public final class WindowsCommandShim {
 
     private WindowsCommandShim() {}
 
-    /** Wraps {@code argv} in a Windows {@code cmd.exe} shim when running on Windows. */
+    /**
+     * Wraps {@code argv} in a Windows {@code cmd.exe} shim when running on Windows.
+     *
+     * @param argv command line arguments
+     * @return wrapped command line on Windows, or {@code argv} unchanged otherwise
+     */
     public static List<String> wrap(final List<String> argv) {
         return wrap(argv, System.getProperty("os.name", ""));
     }
 
-    /** Wraps {@code argv} in a Windows {@code cmd.exe} shim when {@code operatingSystem} is Windows. */
+    /**
+     * Wraps {@code argv} in a Windows {@code cmd.exe} shim when {@code operatingSystem} is Windows.
+     *
+     * @param argv command line arguments
+     * @param operatingSystem operating system name
+     * @return wrapped command line on Windows, or {@code argv} unchanged otherwise
+     */
     public static List<String> wrap(final List<String> argv, final String operatingSystem) {
         if (!tracksWindowsShim(operatingSystem) || argv.isEmpty()) {
             return argv;

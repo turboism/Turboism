@@ -352,7 +352,8 @@ def describe_drift(committed: dict, observed: dict) -> list[str]:
                 messages.append(f"new {plugin} package cycle: " + ", ".join(cycle))
             for cycle in sorted(old_cycles - new_cycles):
                 messages.append(
-                    f"resolved {plugin} package cycle (regenerate the baseline): " + ", ".join(cycle)
+                    f"resolved {plugin} package cycle (regenerate the baseline): "
+                    + ", ".join(cycle)
                 )
     old_runtime = committed.get("runtime", {})
     new_runtime = observed.get("runtime", {})

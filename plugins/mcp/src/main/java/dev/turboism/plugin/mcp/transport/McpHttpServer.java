@@ -251,7 +251,16 @@ public final class McpHttpServer implements AutoCloseable {
             int requestsPerMinute,
             boolean requireAuthForRead,
             int sessionIdleTimeoutMinutes) {
-        /** Validates transport configuration values. */
+        /**
+         * Validates transport configuration values.
+         *
+         * @param logger plugin logger
+         * @param stateDir persistent MCP state directory
+         * @param port loopback TCP port to bind
+         * @param requestsPerMinute per-session rate limit
+         * @param requireAuthForRead whether read requests require bearer authentication
+         * @param sessionIdleTimeoutMinutes idle session timeout in minutes
+         */
         public TransportConfig {
             logger = Objects.requireNonNull(logger, "logger");
             stateDir = Objects.requireNonNull(stateDir, "stateDir")
@@ -283,7 +292,17 @@ public final class McpHttpServer implements AutoCloseable {
             McpEventBroker eventBroker,
             List<Consumer<String>> sessionCleanups,
             List<AutoCloseable> closeables) {
-        /** Validates surface components. */
+        /**
+         * Validates surface components.
+         *
+         * @param protocol JSON-RPC protocol handler
+         * @param tools tool dispatcher port
+         * @param sessions active session registry
+         * @param history recent connection history log
+         * @param eventBroker server-sent event broker
+         * @param sessionCleanups callbacks invoked when a session closes
+         * @param closeables resources closed on server shutdown
+         */
         public Surface {
             protocol = Objects.requireNonNull(protocol, "protocol");
             tools = Objects.requireNonNull(tools, "tools");

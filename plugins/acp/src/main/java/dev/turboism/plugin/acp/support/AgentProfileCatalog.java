@@ -74,17 +74,30 @@ public final class AgentProfileCatalog {
 
     private AgentProfileCatalog() {}
 
-    /** Returns all built-in agent profiles in display priority order. */
+    /**
+     * Returns all built-in agent profiles in display priority order.
+     *
+     * @return immutable list of built-in agent profiles
+     */
     public static List<AgentProfile> profiles() {
         return PROFILES;
     }
 
-    /** Looks up a built-in agent profile by id. */
+    /**
+     * Looks up a built-in agent profile by id.
+     *
+     * @param id profile identifier
+     * @return matching profile, if present
+     */
     public static Optional<AgentProfile> profile(final String id) {
         return PROFILES.stream().filter(profile -> profile.id().equals(id)).findFirst();
     }
 
-    /** Returns the catalog default fallback agent id without performing background probes. */
+    /**
+     * Returns the catalog default fallback agent id without performing background probes.
+     *
+     * @return default agent profile id
+     */
     public static String defaultAgentId() {
         return PROFILES.get(0).id();
     }

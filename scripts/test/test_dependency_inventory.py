@@ -347,9 +347,13 @@ class DependencyInventoryTest(unittest.TestCase):
         )
         self.addCleanup(tree.cleanup)
         # Single-package plugin is omitted from the multi-package plugin inventory.
-        single_pkg = tree.root / "plugins/single/src/main/java/dev/turboism/plugin/single/SinglePlugin.java"
+        single_pkg = (
+            tree.root / "plugins/single/src/main/java/dev/turboism/plugin/single/SinglePlugin.java"
+        )
         single_pkg.parent.mkdir(parents=True, exist_ok=True)
-        single_pkg.write_text("package dev.turboism.plugin.single;\n\nclass SinglePlugin {}\n", encoding="utf-8")
+        single_pkg.write_text(
+            "package dev.turboism.plugin.single;\n\nclass SinglePlugin {}\n", encoding="utf-8"
+        )
 
         # Acyclic multi-package plugin is recorded and passes --check.
         plugin_root = tree.root / "plugins/demo/src/main/java/dev/turboism/plugin/demo"

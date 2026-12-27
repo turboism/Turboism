@@ -17,7 +17,11 @@ public final class McpRenderGeometry {
 
     /** Pixel-space crop rectangle within a full rendered frame. */
     public record Crop(int x, int y, int width, int height) {
-        /** Returns a JSON-ready metadata map describing this crop rectangle. */
+        /**
+         * Returns a JSON-ready metadata map describing this crop rectangle.
+         *
+         * @return map containing x, y, width, and height
+         */
         public Map<String, Object> metadata() {
             return Map.of("x", x, "y", y, "width", width, "height", height);
         }
@@ -29,11 +33,20 @@ public final class McpRenderGeometry {
     /** Supplies the current active model render context. */
     @FunctionalInterface
     public interface RenderContextSource {
-        /** Reads the current render context on the calling thread. */
+        /**
+         * Reads the current render context on the calling thread.
+         *
+         * @return current render context snapshot
+         */
         RenderContext context();
     }
 
-    /** Validates that {@code value} matches the discovered render state {@code actual}. */
+    /**
+     * Validates that {@code value} matches the discovered render state {@code actual}.
+     *
+     * @param value expected render state from client arguments
+     * @param actual currently discovered render state
+     */
     public static void requireExpected(final Object value, final Map<String, Object> actual) {
         if (!(value instanceof Map<?, ?> expected) || !expected.keySet().equals(actual.keySet())) {
             throw new IllegalArgumentException("expectedState must contain the complete discovered render state");

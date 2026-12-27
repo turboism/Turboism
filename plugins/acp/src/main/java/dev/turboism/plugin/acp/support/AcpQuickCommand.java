@@ -27,12 +27,22 @@ public record AcpQuickCommand(String name, String prompt) {
             new AcpQuickCommand("quick.plugin.install", null),
             new AcpQuickCommand("quick.plugin.submit", null));
 
-    /** Returns the display label for this command in the given localization. */
+    /**
+     * Returns the display label for this command in the given localization.
+     *
+     * @param language active plugin localization
+     * @return localized or custom display label
+     */
     public String label(final PluginLocalization language) {
         return prompt == null ? language.text(name) : name;
     }
 
-    /** Returns the expanded prompt body for this command in the given localization. */
+    /**
+     * Returns the expanded prompt body for this command in the given localization.
+     *
+     * @param language active plugin localization
+     * @return localized or custom prompt body
+     */
     public String body(final PluginLocalization language) {
         return prompt == null ? language.text(name + BODY_SUFFIX) : prompt;
     }
@@ -41,12 +51,22 @@ public record AcpQuickCommand(String name, String prompt) {
         return prompt == null ? name : Map.of(NAME_FIELD, name, PROMPT_FIELD, prompt);
     }
 
-    /** Encodes a list of quick commands into its persisted JSON representation. */
+    /**
+     * Encodes a list of quick commands into its persisted JSON representation.
+     *
+     * @param commands quick commands to serialize
+     * @return JSON array representation
+     */
     public static String encode(final List<AcpQuickCommand> commands) {
         return Json.stringify(commands.stream().map(AcpQuickCommand::data).toList());
     }
 
-    /** Decodes a persisted JSON representation back into quick commands, falling back to defaults. */
+    /**
+     * Decodes a persisted JSON representation back into quick commands, falling back to defaults.
+     *
+     * @param value persisted JSON string
+     * @return decoded quick commands, or {@link #DEFAULTS} if blank or malformed
+     */
     public static List<AcpQuickCommand> decode(final String value) {
         if (value == null || value.isBlank()) return DEFAULTS;
         final List<AcpQuickCommand> commands = new ArrayList<>();

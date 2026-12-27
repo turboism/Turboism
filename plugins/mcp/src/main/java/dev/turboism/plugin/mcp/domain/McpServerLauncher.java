@@ -577,7 +577,33 @@ public final class McpServerLauncher {
             MeshEditService meshEdit,
             EventBus eventBus) {
 
-        /** Creates a {@code Dependencies} instance with a no-op event bus. */
+        /**
+         * Creates a {@code Dependencies} instance with a no-op event bus.
+         *
+         * @param logger plugin logger
+         * @param modelObjects model object service
+         * @param hierarchyQuery hierarchy query service
+         * @param selectionQuery selection query service
+         * @param read Cubism read capability service
+         * @param clipMasks clip mask service
+         * @param cubism Cubism facade
+         * @param history Cubism undo history
+         * @param workspace workspace service
+         * @param workspaceLayout workspace layout service
+         * @param diagnostics diagnostic report
+         * @param editorCommands editor command service
+         * @param uiScheduler UI thread scheduler
+         * @param stateDir persistent MCP state directory
+         * @param port loopback TCP port
+         * @param requestsPerMinute per-session request rate limit
+         * @param requireAuthForRead whether read calls require authentication
+         * @param userFiles user file access service
+         * @param sessionIdleTimeoutMinutes idle session timeout in minutes
+         * @param objectMirror object mirror relation service
+         * @param artMeshMirror ArtMesh mirror service
+         * @param autoMeshAlgorithms auto-mesh algorithm registry
+         * @param meshEdit mesh edit service
+         */
         public Dependencies(
                 final PluginLogger logger,
                 final ModelObjectService modelObjects,
@@ -663,7 +689,31 @@ public final class McpServerLauncher {
                     bus);
         }
 
-        /** Creates a {@code Dependencies} instance without auto-mesh or mesh-edit services. */
+        /**
+         * Creates a {@code Dependencies} instance without auto-mesh or mesh-edit services.
+         *
+         * @param logger plugin logger
+         * @param modelObjects model object service
+         * @param hierarchyQuery hierarchy query service
+         * @param selectionQuery selection query service
+         * @param read Cubism read capability service
+         * @param clipMasks clip mask service
+         * @param cubism Cubism facade
+         * @param history Cubism undo history
+         * @param workspace workspace service
+         * @param workspaceLayout workspace layout service
+         * @param diagnostics diagnostic report
+         * @param editorCommands editor command service
+         * @param uiScheduler UI thread scheduler
+         * @param stateDir persistent MCP state directory
+         * @param port loopback TCP port
+         * @param requestsPerMinute per-session request rate limit
+         * @param requireAuthForRead whether read calls require authentication
+         * @param userFiles user file access service
+         * @param sessionIdleTimeoutMinutes idle session timeout in minutes
+         * @param objectMirror object mirror relation service
+         * @param artMeshMirror ArtMesh mirror service
+         */
         public Dependencies(
                 final PluginLogger logger,
                 final ModelObjectService modelObjects,
@@ -712,7 +762,29 @@ public final class McpServerLauncher {
                     MeshEditService.unavailable());
         }
 
-        /** Creates a {@code Dependencies} instance without mirror services. */
+        /**
+         * Creates a {@code Dependencies} instance without mirror services.
+         *
+         * @param logger plugin logger
+         * @param modelObjects model object service
+         * @param hierarchyQuery hierarchy query service
+         * @param selectionQuery selection query service
+         * @param read Cubism read capability service
+         * @param clipMasks clip mask service
+         * @param cubism Cubism facade
+         * @param history Cubism undo history
+         * @param workspace workspace service
+         * @param workspaceLayout workspace layout service
+         * @param diagnostics diagnostic report
+         * @param editorCommands editor command service
+         * @param uiScheduler UI thread scheduler
+         * @param stateDir persistent MCP state directory
+         * @param port loopback TCP port
+         * @param requestsPerMinute per-session request rate limit
+         * @param requireAuthForRead whether read calls require authentication
+         * @param userFiles user file access service
+         * @param sessionIdleTimeoutMinutes idle session timeout in minutes
+         */
         public Dependencies(
                 final PluginLogger logger,
                 final ModelObjectService modelObjects,
@@ -757,7 +829,28 @@ public final class McpServerLauncher {
                     ArtMeshMirrorService.unavailable());
         }
 
-        /** Creates a {@code Dependencies} instance with default session idle timeout. */
+        /**
+         * Creates a {@code Dependencies} instance with default session idle timeout.
+         *
+         * @param logger plugin logger
+         * @param modelObjects model object service
+         * @param hierarchyQuery hierarchy query service
+         * @param selectionQuery selection query service
+         * @param read Cubism read capability service
+         * @param clipMasks clip mask service
+         * @param cubism Cubism facade
+         * @param history Cubism undo history
+         * @param workspace workspace service
+         * @param workspaceLayout workspace layout service
+         * @param diagnostics diagnostic report
+         * @param editorCommands editor command service
+         * @param uiScheduler UI thread scheduler
+         * @param stateDir persistent MCP state directory
+         * @param port loopback TCP port
+         * @param requestsPerMinute per-session request rate limit
+         * @param requireAuthForRead whether read calls require authentication
+         * @param userFiles user file access service
+         */
         public Dependencies(
                 final PluginLogger logger,
                 final ModelObjectService modelObjects,
@@ -799,7 +892,27 @@ public final class McpServerLauncher {
                     McpHttpServer.DEFAULT_SESSION_IDLE_TIMEOUT_MINUTES);
         }
 
-        /** Creates a {@code Dependencies} instance with unavailable user file access. */
+        /**
+         * Creates a {@code Dependencies} instance with unavailable user file access.
+         *
+         * @param logger plugin logger
+         * @param modelObjects model object service
+         * @param hierarchyQuery hierarchy query service
+         * @param selectionQuery selection query service
+         * @param read Cubism read capability service
+         * @param clipMasks clip mask service
+         * @param cubism Cubism facade
+         * @param history Cubism undo history
+         * @param workspace workspace service
+         * @param workspaceLayout workspace layout service
+         * @param diagnostics diagnostic report
+         * @param editorCommands editor command service
+         * @param uiScheduler UI thread scheduler
+         * @param stateDir persistent MCP state directory
+         * @param port loopback TCP port
+         * @param requestsPerMinute per-session request rate limit
+         * @param requireAuthForRead whether read calls require authentication
+         */
         public Dependencies(
                 final PluginLogger logger,
                 final ModelObjectService modelObjects,
@@ -839,7 +952,20 @@ public final class McpServerLauncher {
                     UserFileAccessService.unavailable());
         }
 
-        /** Creates a minimal {@code Dependencies} instance for read-only tests. */
+        /**
+         * Creates a minimal {@code Dependencies} instance for read-only tests.
+         *
+         * @param logger plugin logger
+         * @param modelObjects model object service
+         * @param hierarchyQuery hierarchy query service
+         * @param selectionQuery selection query service
+         * @param read Cubism read capability service
+         * @param clipMasks clip mask service
+         * @param uiScheduler UI thread scheduler
+         * @param stateDir persistent MCP state directory
+         * @param port loopback TCP port
+         * @param requestsPerMinute per-session request rate limit
+         */
         public Dependencies(
                 final PluginLogger logger,
                 final ModelObjectService modelObjects,
@@ -944,7 +1070,34 @@ public final class McpServerLauncher {
             };
         }
 
-        /** Validates all dependency arguments. */
+        /**
+         * Validates all dependency arguments.
+         *
+         * @param logger plugin logger
+         * @param modelObjects model object service
+         * @param hierarchyQuery hierarchy query service
+         * @param selectionQuery selection query service
+         * @param read Cubism read capability service
+         * @param clipMasks clip mask service
+         * @param cubism Cubism facade
+         * @param history Cubism undo history
+         * @param workspace workspace service
+         * @param workspaceLayout workspace layout service
+         * @param diagnostics diagnostic report
+         * @param editorCommands editor command service
+         * @param uiScheduler UI thread scheduler
+         * @param stateDir persistent MCP state directory
+         * @param port loopback TCP port
+         * @param requestsPerMinute per-session request rate limit
+         * @param requireAuthForRead whether read calls require authentication
+         * @param userFiles user file access service
+         * @param sessionIdleTimeoutMinutes idle session timeout in minutes
+         * @param objectMirror object mirror relation service
+         * @param artMeshMirror ArtMesh mirror service
+         * @param autoMeshAlgorithms auto-mesh algorithm registry
+         * @param meshEdit mesh edit service
+         * @param eventBus host event bus
+         */
         public Dependencies {
             logger = Objects.requireNonNull(logger, "logger");
             modelObjects = Objects.requireNonNull(modelObjects, "modelObjects");

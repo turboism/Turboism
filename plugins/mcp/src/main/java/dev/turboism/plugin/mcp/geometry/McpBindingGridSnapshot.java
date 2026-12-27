@@ -28,6 +28,11 @@ public final class McpBindingGridSnapshot {
             if (keys.isEmpty() || new HashSet<>(keys).size() != keys.size()) throw new IllegalArgumentException();
         }
 
+        /**
+         * Serializes this axis to a wire-format map.
+         *
+         * @return map representation of this axis
+         */
         public Map<String, Object> wire() {
             return Map.of(
                     "parameterGuid",
@@ -149,6 +154,12 @@ public final class McpBindingGridSnapshot {
         return new View(source, Map.copyOf(axes), List.copyOf(cells), Map.copyOf(forms), points);
     }
 
+    /**
+     * Extracts the single initial form payload from an unbound snapshot.
+     *
+     * @param value authoring snapshot
+     * @return initial form payload
+     */
     public static Payload initial(Object value) {
         var v = view(value);
         if (!v.axes().isEmpty()
@@ -159,6 +170,14 @@ public final class McpBindingGridSnapshot {
         return v.forms().values().iterator().next();
     }
 
+    /**
+     * Verifies that {@code actual} is a complete Cartesian binding expansion of {@code original} over {@code axes}.
+     *
+     * @param original pre-binding authoring snapshot
+     * @param actual post-binding authoring snapshot
+     * @param axes expected binding axes
+     * @return wire-format cell metadata rows
+     */
     public static List<Map<String, Object>> verify(Object original, Object actual, List<Axis> axes) {
         var before = view(original);
         var after = view(actual);
@@ -211,6 +230,12 @@ public final class McpBindingGridSnapshot {
         if (axes.putIfAbsent(a.guid(), a) != null) throw new IllegalArgumentException();
     }
 
+    /**
+     * Normalizes negative zero to positive zero and rejects non-finite values.
+     *
+     * @param v input float value
+     * @return normalized finite float value
+     */
     public static float zero(float v) {
         if (!Float.isFinite(v)) throw new IllegalArgumentException();
         return v == 0f ? 0f : v;
@@ -219,5 +244,6 @@ public final class McpBindingGridSnapshot {
     /** Cross-package type {@code Budget}. */
     public static final class Budget extends RuntimeException {}
 
+    /** Raised when an actual binding grid does not match the expected Cartesian expansion. */
     public static final class Mismatch extends RuntimeException {}
 }

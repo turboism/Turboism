@@ -52,6 +52,12 @@ public record AcpSession(
         this(sessionId, configOptions, AcpClient.AcpCapabilities.NONE);
     }
 
+    /**
+     * Returns a copy of this session with updated configuration options.
+     *
+     * @param options the updated configuration options
+     * @return the updated session
+     */
     public AcpSession withConfigOptions(final List<AcpConfigOption> options) {
         return new AcpSession(sessionId, options, capabilities, mcpAttachment);
     }
