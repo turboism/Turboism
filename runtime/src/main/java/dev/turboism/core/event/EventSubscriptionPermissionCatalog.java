@@ -269,7 +269,7 @@ public final class EventSubscriptionPermissionCatalog {
         }
         if (subscriptionType.isAssignableFrom(HostTableEvent.class)
                 || subscriptionType.isAssignableFrom(HostPanelSurfaceEvent.class)) {
-            permissions.add(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE);
+            permissions.add(PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE);
         }
         if (subscriptionType.isAssignableFrom(ParameterValueEvent.On.class)
                 || subscriptionType.isAssignableFrom(ParameterValueEvent.After.class)

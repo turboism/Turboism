@@ -11,8 +11,12 @@ import dev.turboism.sdk.event.EventBus;
 record EventDelivery(EventBus.TurboismEvent event, EventSubscription<? extends EventBus.TurboismEvent> subscription) {
 
     void deliver(final PluginEventOwnerKey owner) {
+        deliver(owner, event);
+    }
+
+    void deliver(final PluginEventOwnerKey owner, final EventBus.TurboismEvent deliveredEvent) {
         if (subscription.owner().equals(owner)) {
-            subscription.deliverDispatched(event);
+            subscription.deliverDispatched(deliveredEvent);
         }
     }
 }

@@ -15,20 +15,28 @@ import dev.turboism.sdk.event.EventThreadAffinity;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.ui.surface.HostPanelSection;
 import dev.turboism.sdk.ui.surface.HostPanelSurface;
 import dev.turboism.sdk.ui.surface.HostPanelSurfaceEvent;
+import dev.turboism.sdk.ui.surface.PhysicsSimulatorParameterState;
+import dev.turboism.sdk.ui.surface.SlotPosition;
+import dev.turboism.sdk.ui.table.HeaderCheckState;
 import dev.turboism.sdk.ui.table.HostTableEvent;
+import dev.turboism.sdk.ui.table.HostTableRow;
 import dev.turboism.sdk.ui.table.HostTableSurface;
 import dev.turboism.testkit.RuntimeTestKit;
-import java.lang.reflect.Proxy;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Consumer;
 import javax.swing.SwingUtilities;
 import org.junit.jupiter.api.Test;
 
@@ -67,8 +75,12 @@ class DomainEventBusBridgeTest {
                     allowOnly(PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE));
             final Registration conflictReg = modelObserveBus.subscribe(MirrorConflictEvent.class, ignored -> {});
             final Registration healthReg = modelObserveBus.subscribe(MirrorRelationHealthEvent.class, ignored -> {});
+            final Registration tableReg = modelObserveBus.subscribe(HostTableEvent.class, ignored -> {});
+            final Registration panelReg = modelObserveBus.subscribe(HostPanelSurfaceEvent.class, ignored -> {});
             conflictReg.close();
             healthReg.close();
+            tableReg.close();
+            panelReg.close();
 
             final PluginEventBus viewportBus = new PluginEventBus(
                     broker,
@@ -76,15 +88,6 @@ class DomainEventBusBridgeTest {
                     allowOnly(PermissionIds.TURBOISM_UI_VIEWPORT_READ));
             final Registration focusReg = viewportBus.subscribe(PreviewFocusEvent.class, ignored -> {});
             focusReg.close();
-
-            final PluginEventBus modelWriteBus = new PluginEventBus(
-                    broker,
-                    broker.pluginOwner("dev.example.write"),
-                    allowOnly(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE));
-            final Registration tableReg = modelWriteBus.subscribe(HostTableEvent.class, ignored -> {});
-            final Registration panelReg = modelWriteBus.subscribe(HostPanelSurfaceEvent.class, ignored -> {});
-            tableReg.close();
-            panelReg.close();
         } finally {
             scheduler.shutdown();
         }
@@ -95,8 +98,8 @@ class DomainEventBusBridgeTest {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
         try {
             final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
-            final HostTableSurface tableSurface = stubProxy(HostTableSurface.class);
-            final HostPanelSurface panelSurface = stubProxy(HostPanelSurface.class);
+            final HostTableSurface tableSurface = stubTableSurface("table-retained");
+            final HostPanelSurface panelSurface = stubPanelSurface("panel-retained");
             final HostTableEvent tableEvent = new HostTableEvent(HostTableEvent.Kind.OPENED, tableSurface);
             final HostPanelSurfaceEvent panelEvent =
                     new HostPanelSurfaceEvent(HostPanelSurfaceEvent.Kind.OPENED, panelSurface);
@@ -106,7 +109,7 @@ class DomainEventBusBridgeTest {
 
             final RuntimeEventBroker.Owner lateOwner = broker.admit("dev.example.late-surface");
             final PluginEventBus lateBus =
-                    new PluginEventBus(broker, lateOwner.key(), allowOnly(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE));
+                    new PluginEventBus(broker, lateOwner.key(), allowOnly(PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE));
             final CountDownLatch replayed = new CountDownLatch(2);
             final AtomicInteger tableCount = new AtomicInteger();
             final AtomicReference<HostPanelSurfaceEvent> observedPanel = new AtomicReference<>();
@@ -122,7 +125,8 @@ class DomainEventBusBridgeTest {
 
             assertTrue(replayed.await(1, TimeUnit.SECONDS));
             assertEquals(1, tableCount.get());
-            assertEquals(panelEvent, observedPanel.get());
+            assertEquals(HostPanelSurfaceEvent.Kind.OPENED, observedPanel.get().kind());
+            assertEquals("panel-retained", observedPanel.get().surface().surfaceId());
 
             lateOwner.beginClosing();
             broker.publishRuntimeRetained(new HostTableEvent(HostTableEvent.Kind.CLOSED, tableSurface));
@@ -137,10 +141,10 @@ class DomainEventBusBridgeTest {
         final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
         try {
             final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
-            final HostTableSurface table1 = stubProxy(HostTableSurface.class);
-            final HostTableSurface table2 = stubProxy(HostTableSurface.class);
-            final HostPanelSurface panel1 = stubProxy(HostPanelSurface.class);
-            final HostPanelSurface panel2 = stubProxy(HostPanelSurface.class);
+            final HostTableSurface table1 = stubTableSurface("table-1");
+            final HostTableSurface table2 = stubTableSurface("table-2");
+            final HostPanelSurface panel1 = stubPanelSurface("panel-1");
+            final HostPanelSurface panel2 = stubPanelSurface("panel-2");
             final Object tableKey1 = new Object();
             final Object tableKey2 = new Object();
             final Object panelKey1 = new Object();
@@ -155,8 +159,8 @@ class DomainEventBusBridgeTest {
 
             // Late subscriber receives both open tables and both open panels in publication order on UI thread.
             final RuntimeEventBroker.Owner activeOwner = broker.admit("dev.example.multi-surface-active");
-            final PluginEventBus activeBus =
-                    new PluginEventBus(broker, activeOwner.key(), allowOnly(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE));
+            final PluginEventBus activeBus = new PluginEventBus(
+                    broker, activeOwner.key(), allowOnly(PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE));
             final List<HostTableEvent> activeTables = new CopyOnWriteArrayList<>();
             final List<HostPanelSurfaceEvent> activePanels = new CopyOnWriteArrayList<>();
             final AtomicBoolean deliveredOnEdt = new AtomicBoolean(true);
@@ -186,11 +190,11 @@ class DomainEventBusBridgeTest {
             assertTrue(initialReplayed.await(2, TimeUnit.SECONDS));
             assertTrue(deliveredOnEdt.get(), "UI-affinity surface replay must execute on Swing EDT");
             assertEquals(2, activeTables.size());
-            assertTrue(activeTables.get(0).surface() == table1
-                    && activeTables.get(1).surface() == table2);
+            assertEquals("table-1", activeTables.get(0).surface().tableId());
+            assertEquals("table-2", activeTables.get(1).surface().tableId());
             assertEquals(2, activePanels.size());
-            assertTrue(activePanels.get(0).surface() == panel1
-                    && activePanels.get(1).surface() == panel2);
+            assertEquals("panel-1", activePanels.get(0).surface().surfaceId());
+            assertEquals("panel-2", activePanels.get(1).surface().surfaceId());
 
             // Close table1 and panel1: active subscriber sees live CLOSED; new late subscriber sees only table2/panel2.
             broker.publishRuntimeEvictingRetained(new HostTableEvent(HostTableEvent.Kind.CLOSED, table1), tableKey1);
@@ -198,13 +202,13 @@ class DomainEventBusBridgeTest {
                     new HostPanelSurfaceEvent(HostPanelSurfaceEvent.Kind.CLOSED, panel1), panelKey1);
             assertTrue(closedDelivered.await(2, TimeUnit.SECONDS));
             assertEquals(HostTableEvent.Kind.CLOSED, activeTables.get(2).kind());
-            assertTrue(activeTables.get(2).surface() == table1);
+            assertEquals("table-1", activeTables.get(2).surface().tableId());
             assertEquals(HostPanelSurfaceEvent.Kind.CLOSED, activePanels.get(2).kind());
-            assertTrue(activePanels.get(2).surface() == panel1);
+            assertEquals("panel-1", activePanels.get(2).surface().surfaceId());
 
             final RuntimeEventBroker.Owner lateAfterPartialClose = broker.admit("dev.example.multi-surface-partial");
             final PluginEventBus partialBus = new PluginEventBus(
-                    broker, lateAfterPartialClose.key(), allowOnly(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE));
+                    broker, lateAfterPartialClose.key(), allowOnly(PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE));
             final List<HostTableEvent> partialTables = new CopyOnWriteArrayList<>();
             final List<HostPanelSurfaceEvent> partialPanels = new CopyOnWriteArrayList<>();
             final CountDownLatch partialLatch = new CountDownLatch(2);
@@ -222,10 +226,10 @@ class DomainEventBusBridgeTest {
             broker.awaitPendingDeliveries(Duration.ofSeconds(1));
             assertEquals(1, partialTables.size());
             assertEquals(HostTableEvent.Kind.OPENED, partialTables.get(0).kind());
-            assertTrue(partialTables.get(0).surface() == table2);
+            assertEquals("table-2", partialTables.get(0).surface().tableId());
             assertEquals(1, partialPanels.size());
             assertEquals(HostPanelSurfaceEvent.Kind.OPENED, partialPanels.get(0).kind());
-            assertTrue(partialPanels.get(0).surface() == panel2);
+            assertEquals("panel-2", partialPanels.get(0).surface().surfaceId());
 
             // Close remaining surfaces: a new late subscriber receives zero events.
             broker.publishRuntimeEvictingRetained(new HostTableEvent(HostTableEvent.Kind.CLOSED, table2), tableKey2);
@@ -233,7 +237,7 @@ class DomainEventBusBridgeTest {
                     new HostPanelSurfaceEvent(HostPanelSurfaceEvent.Kind.CLOSED, panel2), panelKey2);
             final RuntimeEventBroker.Owner lateAfterAllClosed = broker.admit("dev.example.multi-surface-empty");
             final PluginEventBus emptyBus = new PluginEventBus(
-                    broker, lateAfterAllClosed.key(), allowOnly(PermissionIds.TURBOISM_CUBISM_MODEL_WRITE));
+                    broker, lateAfterAllClosed.key(), allowOnly(PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE));
             final List<HostTableEvent> emptyTables = new CopyOnWriteArrayList<>();
             final List<HostPanelSurfaceEvent> emptyPanels = new CopyOnWriteArrayList<>();
             emptyBus.subscribe(HostTableEvent.class, emptyTables::add);
@@ -242,6 +246,118 @@ class DomainEventBusBridgeTest {
             broker.awaitPendingDeliveries(Duration.ofSeconds(1));
             assertTrue(emptyTables.isEmpty(), "late subscriber must receive zero table events after all close");
             assertTrue(emptyPanels.isEmpty(), "late subscriber must receive zero panel events after all close");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void observeOnlySurfaceSubscribersMayReadButMutationsRequireModelWrite() throws Exception {
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler();
+        try {
+            final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+            final AtomicInteger tableWrites = new AtomicInteger();
+            final AtomicInteger panelWrites = new AtomicInteger();
+            final HostTableSurface tableSurface = recordingTableSurface("physics-groups", tableWrites);
+            final HostPanelSurface panelSurface = recordingPanelSurface("physics-sim-params", panelWrites);
+
+            final RuntimeEventBroker.Owner observeOwner = broker.admit("dev.example.surface-observe-only");
+            final PluginEventBus observeBus = new PluginEventBus(
+                    broker, observeOwner.key(), allowOnly(PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE));
+            final AtomicReference<HostTableSurface> observeTableRef = new AtomicReference<>();
+            final AtomicReference<HostPanelSurface> observePanelRef = new AtomicReference<>();
+            final CountDownLatch observeLatch = new CountDownLatch(2);
+            observeBus.subscribe(HostTableEvent.class, event -> {
+                observeTableRef.set(event.surface());
+                observeLatch.countDown();
+            });
+            observeBus.subscribe(HostPanelSurfaceEvent.class, event -> {
+                observePanelRef.set(event.surface());
+                observeLatch.countDown();
+            });
+            observeOwner.activate();
+
+            final RuntimeEventBroker.Owner writeOwner = broker.admit("dev.example.surface-observe-and-write");
+            final PluginEventBus writeBus = new PluginEventBus(
+                    broker,
+                    writeOwner.key(),
+                    allowOnly(PermissionIds.TURBOISM_CUBISM_MODEL_OBSERVE, PermissionIds.TURBOISM_CUBISM_MODEL_WRITE));
+            final AtomicReference<HostTableSurface> writeTableRef = new AtomicReference<>();
+            final AtomicReference<HostPanelSurface> writePanelRef = new AtomicReference<>();
+            final CountDownLatch writeLatch = new CountDownLatch(2);
+            writeBus.subscribe(HostTableEvent.class, event -> {
+                writeTableRef.set(event.surface());
+                writeLatch.countDown();
+            });
+            writeBus.subscribe(HostPanelSurfaceEvent.class, event -> {
+                writePanelRef.set(event.surface());
+                writeLatch.countDown();
+            });
+            writeOwner.activate();
+
+            final RuntimeEventBroker.Owner internalOwner = broker.admit("runtime.internal.surface-coordinator");
+            final AtomicReference<HostTableSurface> internalTableRef = new AtomicReference<>();
+            final CountDownLatch internalLatch = new CountDownLatch(1);
+            broker.subscribe(internalOwner.key(), HostTableEvent.class, event -> {
+                internalTableRef.set(event.surface());
+                internalLatch.countDown();
+            });
+            internalOwner.activate();
+
+            broker.publishRuntimeRetained(new HostTableEvent(HostTableEvent.Kind.OPENED, tableSurface));
+            broker.publishRuntimeRetained(new HostPanelSurfaceEvent(HostPanelSurfaceEvent.Kind.OPENED, panelSurface));
+
+            assertTrue(observeLatch.await(2, TimeUnit.SECONDS));
+            assertTrue(writeLatch.await(2, TimeUnit.SECONDS));
+            assertTrue(internalLatch.await(2, TimeUnit.SECONDS));
+
+            // Observe-only subscriber may read surface metadata and subscribe to state updates.
+            final HostTableSurface observedTable = observeTableRef.get();
+            final HostPanelSurface observedPanel = observePanelRef.get();
+            assertEquals("physics-groups", observedTable.tableId());
+            assertEquals("scope-1", observedTable.scopeId());
+            assertEquals(List.of(), observedTable.rows());
+            observedTable.subscribeRowChanges(ignored -> {}).close();
+            assertEquals("physics-sim-params", observedPanel.surfaceId());
+            assertEquals(Optional.empty(), observedPanel.physicsParameterState());
+            observedPanel.subscribePhysicsParameterState(ignored -> {}).close();
+
+            // Observe-only subscriber is blocked from mutating host surfaces.
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> observedTable.applyRowEnabledStates(Map.of("row-1", Boolean.TRUE)));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> observedTable.setColumnHeaderCheckBox(0, HeaderCheckState.SELECTED, () -> {}));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> observedTable.updateColumnHeaderCheckBox(0, HeaderCheckState.UNSELECTED));
+            assertThrows(
+                    CubismPermissionException.class,
+                    () -> observedPanel.attachSectionedContent(SlotPosition.TOP, List.of(), null));
+            assertThrows(
+                    CubismPermissionException.class, () -> observedPanel.updateSectionedContent(() -> {}, List.of()));
+            assertEquals(0, tableWrites.get());
+            assertEquals(0, panelWrites.get());
+
+            // Subscriber holding both observe and write permissions may execute write methods.
+            final HostTableSurface writableTable = writeTableRef.get();
+            final HostPanelSurface writablePanel = writePanelRef.get();
+            writableTable.applyRowEnabledStates(Map.of("row-1", Boolean.TRUE));
+            writableTable
+                    .setColumnHeaderCheckBox(0, HeaderCheckState.SELECTED, () -> {})
+                    .close();
+            writableTable.updateColumnHeaderCheckBox(0, HeaderCheckState.UNSELECTED);
+            final Registration attached = writablePanel.attachSectionedContent(SlotPosition.TOP, List.of(), null);
+            writablePanel.updateSectionedContent(attached, List.of());
+            attached.close();
+            assertEquals(3, tableWrites.get());
+            assertEquals(2, panelWrites.get());
+
+            // Internal runtime subscriptions without permission filtering receive the unwrapped surface.
+            assertTrue(internalTableRef.get() == tableSurface);
+            internalTableRef.get().applyRowEnabledStates(Map.of("row-1", Boolean.FALSE));
+            assertEquals(4, tableWrites.get());
         } finally {
             scheduler.shutdown();
         }
@@ -274,9 +390,87 @@ class DomainEventBusBridgeTest {
         }
     }
 
-    private static <T> T stubProxy(final Class<T> iface) {
-        return iface.cast(
-                Proxy.newProxyInstance(iface.getClassLoader(), new Class<?>[] {iface}, (proxy, method, args) -> null));
+    private static HostTableSurface stubTableSurface(final String tableId) {
+        return recordingTableSurface(tableId, new AtomicInteger());
+    }
+
+    private static HostPanelSurface stubPanelSurface(final String surfaceId) {
+        return recordingPanelSurface(surfaceId, new AtomicInteger());
+    }
+
+    private static HostTableSurface recordingTableSurface(final String tableId, final AtomicInteger writeCount) {
+        return new HostTableSurface() {
+            @Override
+            public String tableId() {
+                return tableId;
+            }
+
+            @Override
+            public String scopeId() {
+                return "scope-1";
+            }
+
+            @Override
+            public List<HostTableRow> rows() {
+                return List.of();
+            }
+
+            @Override
+            public Registration setColumnHeaderCheckBox(
+                    final int columnIndex, final HeaderCheckState state, final Runnable onClick) {
+                writeCount.incrementAndGet();
+                return () -> {};
+            }
+
+            @Override
+            public void updateColumnHeaderCheckBox(final int columnIndex, final HeaderCheckState state) {
+                writeCount.incrementAndGet();
+            }
+
+            @Override
+            public Registration subscribeRowChanges(final Consumer<List<HostTableRow>> listener) {
+                return () -> {};
+            }
+
+            @Override
+            public void applyRowEnabledStates(final Map<String, Boolean> desiredStates) {
+                writeCount.incrementAndGet();
+            }
+        };
+    }
+
+    private static HostPanelSurface recordingPanelSurface(final String surfaceId, final AtomicInteger writeCount) {
+        return new HostPanelSurface() {
+            @Override
+            public String surfaceId() {
+                return surfaceId;
+            }
+
+            @Override
+            public Registration attachSectionedContent(
+                    final SlotPosition position,
+                    final List<HostPanelSection> sections,
+                    final Consumer<String> onSectionHeaderClick) {
+                writeCount.incrementAndGet();
+                return () -> {};
+            }
+
+            @Override
+            public void updateSectionedContent(final Registration handle, final List<HostPanelSection> sections) {
+                writeCount.incrementAndGet();
+            }
+
+            @Override
+            public Optional<PhysicsSimulatorParameterState> physicsParameterState() {
+                return Optional.empty();
+            }
+
+            @Override
+            public Registration subscribePhysicsParameterState(
+                    final Consumer<PhysicsSimulatorParameterState> listener) {
+                return () -> {};
+            }
+        };
     }
 
     private static PermissionChecker denyAllExceptEventSubscribe() {
@@ -288,9 +482,10 @@ class DomainEventBusBridgeTest {
         };
     }
 
-    private static PermissionChecker allowOnly(final String allowedPermission) {
+    private static PermissionChecker allowOnly(final String... allowedPermissions) {
+        final Set<String> allowed = Set.of(allowedPermissions);
         return (permissionId, operation) -> {
-            if (PermissionIds.TURBOISM_EVENT_SUBSCRIBE.equals(permissionId) || allowedPermission.equals(permissionId)) {
+            if (PermissionIds.TURBOISM_EVENT_SUBSCRIBE.equals(permissionId) || allowed.contains(permissionId)) {
                 return;
             }
             throw new CubismPermissionException("missing " + permissionId);
