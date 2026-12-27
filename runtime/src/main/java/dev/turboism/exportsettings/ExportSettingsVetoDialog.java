@@ -1,6 +1,7 @@
 package dev.turboism.exportsettings;
 
 import dev.turboism.sdk.ui.window.TurboismWindowFactory;
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Dialog;
 import java.awt.GraphicsEnvironment;
 import java.util.Locale;
@@ -9,7 +10,6 @@ import java.util.Objects;
 import java.util.ResourceBundle;
 import javax.swing.JDialog;
 import javax.swing.JOptionPane;
-import javax.swing.SwingUtilities;
 
 /**
  * User-visible surface for vetoed or failed export-settings confirmations.
@@ -53,11 +53,7 @@ public final class ExportSettingsVetoDialog {
         }
         final Locale effectiveLocale = locale == null ? Locale.ENGLISH : locale;
         final Runnable show = () -> show(diagnostic, effectiveLocale);
-        if (SwingUtilities.isEventDispatchThread()) {
-            show.run();
-        } else {
-            SwingUtilities.invokeLater(show);
-        }
+        EdtDispatch.post("export settings veto dialog", show);
     }
 
     /** Formats the localized user-facing warning body and compact diagnostic footer. */

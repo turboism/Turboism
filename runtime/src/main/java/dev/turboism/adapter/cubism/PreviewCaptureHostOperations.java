@@ -14,6 +14,7 @@ import dev.turboism.sdk.cubism.screenshot.ScreenshotCaptureRequest;
 import dev.turboism.sdk.cubism.screenshot.ScreenshotCaptureResult;
 import dev.turboism.sdk.cubism.screenshot.ScreenshotCaptureTargetUnavailableException;
 import dev.turboism.sdk.cubism.screenshot.ScreenshotImage;
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dialog;
@@ -171,8 +172,7 @@ public final class PreviewCaptureHostOperations implements ScreenshotCaptureAdap
                 result.completeExceptionally(failure);
             }
         };
-        if (SwingUtilities.isEventDispatchThread()) capture.run();
-        else SwingUtilities.invokeLater(capture);
+        EdtDispatch.post("preview capture", capture);
         return result;
     }
 

@@ -4,6 +4,7 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 import static dev.turboism.plugin.mcp.support.McpWriteResults.envelope;
 
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import dev.turboism.plugin.mcp.support.McpVersionMatrix;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
@@ -134,7 +135,7 @@ public final class McpOwProjectTools {
     }
 
     private Map<String, Object> dispatch(final Map<String, Object> args) {
-        final String action = requiredText(args, ARG_ACTION);
+        final String action = McpToolArgParsers.requiredTrimmedText(args, ARG_ACTION);
         try {
             return switch (action) {
                 case ACTION_CAPABILITIES -> {
@@ -156,7 +157,7 @@ public final class McpOwProjectTools {
                     envelope(statePayload(action, execution.ui(() -> service().saveProject())));
                 case ACTION_SAVE_PROJECT_AS -> envelope(statePayload(action, saveProjectAs(args)));
                 case ACTION_SET_DIRTY -> {
-                    final boolean dirty = requiredBoolean(args, ARG_DIRTY);
+                    final boolean dirty = McpToolArgParsers.requiredBoolean(args, ARG_DIRTY);
                     yield envelope(
                             statePayload(action, execution.ui(() -> service().setDirty(dirty))));
                 }
@@ -168,7 +169,7 @@ public final class McpOwProjectTools {
     }
 
     private ProjectStateSnapshot saveProjectAs(final Map<String, Object> args) {
-        final String grantId = requiredText(args, ARG_GRANT_ID);
+        final String grantId = McpToolArgParsers.requiredTrimmedText(args, ARG_GRANT_ID);
         final String session = McpRequestRegistry.currentSessionId();
         try (McpFileGrantDomain.Lease lease =
                 grants.consumeAllowedExtensions(session, grantId, UserFileMode.WRITE, MODEL3_EXTENSIONS)) {
@@ -185,22 +186,6 @@ public final class McpOwProjectTools {
         out.put("model3JsonName", state.model3JsonName());
         out.put("dirty", state.dirty());
         return out;
-    }
-
-    private static boolean requiredBoolean(final Map<String, Object> args, final String key) {
-        final Object raw = args == null ? null : args.get(key);
-        if (!(raw instanceof Boolean flag)) {
-            throw new IllegalArgumentException(key + " must be a boolean");
-        }
-        return flag;
-    }
-
-    private static String requiredText(final Map<String, Object> args, final String key) {
-        final Object raw = args == null ? null : args.get(key);
-        if (!(raw instanceof String text) || text.isBlank()) {
-            throw new IllegalArgumentException(key + " must be a non-empty string");
-        }
-        return text.trim();
     }
 
     private static Map<String, Object> error(final RuntimeException failure) {

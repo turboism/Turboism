@@ -1,6 +1,7 @@
 package dev.turboism.plugin.mcp.geometry;
 
 import dev.turboism.plugin.mcp.support.McpSchemas;
+import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import dev.turboism.sdk.cubism.model.Point2;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -121,7 +122,7 @@ public final class McpGeometryTransforms {
             scalePy = resolvePivot(s, "pivotY", minY, height, defaultPivotY, relative);
         }
 
-        final double rotateRad = Math.toRadians(optionalDouble(spec, "rotateDeg", 0.0));
+        final double rotateRad = Math.toRadians(McpToolArgParsers.optionalDouble(spec, "rotateDeg", 0.0));
         final double cosR = Math.cos(rotateRad);
         final double sinR = Math.sin(rotateRad);
 
@@ -130,8 +131,8 @@ public final class McpGeometryTransforms {
         double shearPx = defaultPivotX;
         double shearPy = defaultPivotY;
         if (spec.get("shear") instanceof Map<?, ?> sh) {
-            shearKx = optionalDouble(sh, "kx", 0.0);
-            shearKy = optionalDouble(sh, "ky", 0.0);
+            shearKx = McpToolArgParsers.optionalDouble(sh, "kx", 0.0);
+            shearKy = McpToolArgParsers.optionalDouble(sh, "ky", 0.0);
             shearPx = resolvePivot(sh, "pivotX", minX, width, defaultPivotX, relative);
             shearPy = resolvePivot(sh, "pivotY", minY, height, defaultPivotY, relative);
         }
@@ -150,8 +151,8 @@ public final class McpGeometryTransforms {
         double archY = 0.0;
         double bendX = 0.0;
         if (spec.get("bend") instanceof Map<?, ?> b) {
-            archY = optionalDouble(b, "archY", 0.0) * (relative ? height : ONE);
-            bendX = optionalDouble(b, "bendX", 0.0) * (relative ? width : ONE);
+            archY = McpToolArgParsers.optionalDouble(b, "archY", 0.0) * (relative ? height : ONE);
+            bendX = McpToolArgParsers.optionalDouble(b, "bendX", 0.0) * (relative ? width : ONE);
         }
 
         final List<SculptBrush> brushes = parseSculptBrushes(spec.get("sculpt"), width, height, relative);
@@ -439,7 +440,7 @@ public final class McpGeometryTransforms {
     }
 
     private static double parseTaperScale(final Map<?, ?> map, final String key) {
-        final double val = optionalDouble(map, key, ONE);
+        final double val = McpToolArgParsers.optionalDouble(map, key, ONE);
         if (val < MIN_TAPER_SCALE || val > MAX_TAPER_SCALE) {
             throw new IllegalArgumentException(
                     "taper." + key + " is a positive scale multiplier centered at 1.0 (range [" + MIN_TAPER_SCALE + ", "
@@ -466,9 +467,9 @@ public final class McpGeometryTransforms {
             }
             final double u = boundedDouble(item, "u", Double.NaN, MIN_SCULPT_COORD, MAX_SCULPT_COORD, "sculpt.u");
             final double v = boundedDouble(item, "v", Double.NaN, MIN_SCULPT_COORD, MAX_SCULPT_COORD, "sculpt.v");
-            final double sharedR = optionalDouble(item, "radius", Double.NaN);
-            final double rx = optionalDouble(item, "radiusX", sharedR);
-            final double ry = optionalDouble(item, "radiusY", sharedR);
+            final double sharedR = McpToolArgParsers.optionalDouble(item, "radius", Double.NaN);
+            final double rx = McpToolArgParsers.optionalDouble(item, "radiusX", sharedR);
+            final double ry = McpToolArgParsers.optionalDouble(item, "radiusY", sharedR);
             if (!Double.isFinite(rx) || rx <= 0.0 || rx > MAX_SCULPT_RADIUS) {
                 throw new IllegalArgumentException(
                         "sculpt[" + i + "] requires positive radius or radiusX <= " + MAX_SCULPT_RADIUS);
@@ -477,8 +478,8 @@ public final class McpGeometryTransforms {
                 throw new IllegalArgumentException(
                         "sculpt[" + i + "] requires positive radius or radiusY <= " + MAX_SCULPT_RADIUS);
             }
-            final double bdx = optionalDouble(item, "dx", 0.0) * (relative ? width : ONE);
-            final double bdy = optionalDouble(item, "dy", 0.0) * (relative ? height : ONE);
+            final double bdx = McpToolArgParsers.optionalDouble(item, "dx", 0.0) * (relative ? width : ONE);
+            final double bdy = McpToolArgParsers.optionalDouble(item, "dy", 0.0) * (relative ? height : ONE);
             brushes.add(new SculptBrush(u, v, rx, ry, bdx, bdy));
         }
         return brushes;
@@ -589,7 +590,7 @@ public final class McpGeometryTransforms {
             final double min,
             final double max,
             final String label) {
-        final double val = optionalDouble(map, key, fallback);
+        final double val = McpToolArgParsers.optionalDouble(map, key, fallback);
         if (!Double.isFinite(val) || val < min || val > max) {
             throw new IllegalArgumentException(label + " must be in [" + min + ", " + max + "]; got " + val);
         }
@@ -614,7 +615,7 @@ public final class McpGeometryTransforms {
         if (!map.containsKey(key) || map.get(key) == null) {
             return fallback;
         }
-        final double raw = optionalDouble(map, key, fallback);
+        final double raw = McpToolArgParsers.optionalDouble(map, key, fallback);
         return relative ? min + raw * span : raw;
     }
 
@@ -630,16 +631,6 @@ public final class McpGeometryTransforms {
             throw new IllegalArgumentException(
                     container + " must not specify both '" + canonicalKey + "' and '" + aliasKey + "'");
         }
-        return optionalDouble(map, hasCanonical ? canonicalKey : aliasKey, fallback);
-    }
-
-    private static double optionalDouble(final Map<?, ?> map, final String key, final double fallback) {
-        if (!map.containsKey(key) || map.get(key) == null) {
-            return fallback;
-        }
-        if (!(map.get(key) instanceof Number n) || !Double.isFinite(n.doubleValue())) {
-            throw new IllegalArgumentException(key + " must be a finite number");
-        }
-        return n.doubleValue();
+        return McpToolArgParsers.optionalDouble(map, hasCanonical ? canonicalKey : aliasKey, fallback);
     }
 }

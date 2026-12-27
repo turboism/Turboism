@@ -9,6 +9,7 @@ import static dev.turboism.plugin.mcp.support.McpSchemas.*;
 import dev.turboism.plugin.mcp.support.McpDomainSupport;
 import dev.turboism.plugin.mcp.support.McpExpectedState;
 import dev.turboism.plugin.mcp.support.McpOperationEffect;
+import dev.turboism.plugin.mcp.support.McpToolArgParsers;
 import dev.turboism.plugin.mcp.support.McpVersionSupport;
 import dev.turboism.plugin.mcp.support.ReviewedVersions;
 import dev.turboism.plugin.mcp.transport.McpExecutionAffinity;
@@ -123,8 +124,8 @@ public final class McpGlueDomain {
 
     private Map<String, Object> list(final Map<String, Object> arguments) {
         only(arguments, "operation", "offset", "limit", McpListQuery.EXPECTED_STATE);
-        final int offset = optionalInteger(arguments, "offset", 0, 0, Integer.MAX_VALUE);
-        final int limit = optionalInteger(arguments, "limit", DEFAULT_LIMIT, 1, MAX_LIMIT);
+        final int offset = McpToolArgParsers.optionalInt(arguments, "offset", 0, 0, Integer.MAX_VALUE);
+        final int limit = McpToolArgParsers.optionalInt(arguments, "limit", DEFAULT_LIMIT, 1, MAX_LIMIT);
         final Context context = context();
         SUPPORT.verifyReadExpectedState(arguments, context);
         return SUPPORT.success(
@@ -134,13 +135,13 @@ public final class McpGlueDomain {
     private Map<String, Object> get(final Map<String, Object> arguments) {
         only(arguments, "operation", "id");
         final Context context = context();
-        final Glue value = context.glues().find(new GlueId(requiredString(arguments, "id")));
+        final Glue value = context.glues().find(new GlueId(McpToolArgParsers.requiredNonBlankString(arguments, "id")));
         return SUPPORT.success("get", context, glue(value));
     }
 
     private Map<String, Object> write(final Map<String, Object> arguments) {
         final Map<String, Object> checked = copyObject(arguments, "arguments");
-        final String operation = requiredString(checked, "operation");
+        final String operation = McpToolArgParsers.requiredNonBlankString(checked, "operation");
         try {
             return envelope(
                     switch (operation) {
@@ -229,21 +230,28 @@ public final class McpGlueDomain {
 
     private Map<String, Object> setName(final Map<String, Object> arguments) {
         only(arguments, "operation", "id", "name", "expectedState");
-        final String requested = requiredBoundedString(arguments, "name", 1, 1024);
-        return mutate(arguments, "set_name", requiredString(arguments, "id"), value -> value.setName(requested));
+        final String requested = McpToolArgParsers.requiredBoundedString(arguments, "name", 1, 1024);
+        return mutate(
+                arguments,
+                "set_name",
+                McpToolArgParsers.requiredNonBlankString(arguments, "id"),
+                value -> value.setName(requested));
     }
 
     private Map<String, Object> setId(final Map<String, Object> arguments) {
         only(arguments, "operation", "id", "newId", "expectedState");
-        final String newId = requiredBoundedString(arguments, "newId", 1, 256);
+        final String newId = McpToolArgParsers.requiredBoundedString(arguments, "newId", 1, 256);
         return mutate(arguments, "set_id", newId, value -> value.setId(new GlueId(newId)));
     }
 
     private Map<String, Object> setDrawable(final Map<String, Object> arguments, final boolean first) {
         only(arguments, "operation", "id", "drawableId", "expectedState");
-        final String drawableId = requiredBoundedString(arguments, "drawableId", 1, 256);
+        final String drawableId = McpToolArgParsers.requiredBoundedString(arguments, "drawableId", 1, 256);
         return mutate(
-                arguments, first ? "set_drawable_a" : "set_drawable_b", requiredString(arguments, "id"), value -> {
+                arguments,
+                first ? "set_drawable_a" : "set_drawable_b",
+                McpToolArgParsers.requiredNonBlankString(arguments, "id"),
+                value -> {
                     if (first) {
                         value.setDrawableA(new ArtMeshId(drawableId));
                     } else {
@@ -254,9 +262,12 @@ public final class McpGlueDomain {
 
     private Map<String, Object> setIntensity(final Map<String, Object> arguments) {
         only(arguments, "operation", "id", "intensity", "expectedState");
-        final float intensity = requiredFloat(arguments, "intensity", 0.0F, 1.0F);
+        final float intensity = McpToolArgParsers.requiredFloat(arguments, "intensity", 0.0F, 1.0F);
         return mutate(
-                arguments, "set_intensity", requiredString(arguments, "id"), value -> value.setIntensity(intensity));
+                arguments,
+                "set_intensity",
+                McpToolArgParsers.requiredNonBlankString(arguments, "id"),
+                value -> value.setIntensity(intensity));
     }
 
     private Map<String, Object> setVertexBindings(final Map<String, Object> arguments) {
@@ -265,15 +276,15 @@ public final class McpGlueDomain {
         return mutate(
                 arguments,
                 "set_vertex_bindings",
-                requiredString(arguments, "id"),
+                McpToolArgParsers.requiredNonBlankString(arguments, "id"),
                 value -> value.setVertexBindings(bindings));
     }
 
     private Map<String, Object> create(final Map<String, Object> arguments) {
         only(arguments, "operation", "name", "drawableAId", "drawableBId", "vertexBindings", "expectedState");
-        final String name = requiredBoundedString(arguments, "name", 1, 1024);
-        final String drawableAId = requiredBoundedString(arguments, "drawableAId", 1, 256);
-        final String drawableBId = requiredBoundedString(arguments, "drawableBId", 1, 256);
+        final String name = McpToolArgParsers.requiredBoundedString(arguments, "name", 1, 1024);
+        final String drawableAId = McpToolArgParsers.requiredBoundedString(arguments, "drawableAId", 1, 256);
+        final String drawableBId = McpToolArgParsers.requiredBoundedString(arguments, "drawableBId", 1, 256);
         final List<GlueVertexBinding> vertexBindings =
                 arguments.containsKey("vertexBindings") ? requiredVertexBindings(arguments, "vertexBindings") : null;
         final Context beforeContext = context();
@@ -292,7 +303,7 @@ public final class McpGlueDomain {
 
     private Map<String, Object> delete(final Map<String, Object> arguments) {
         only(arguments, "operation", "id", "expectedState");
-        final String id = requiredBoundedString(arguments, "id", 1, 256);
+        final String id = McpToolArgParsers.requiredBoundedString(arguments, "id", 1, 256);
         final Context beforeContext = context();
         SUPPORT.requireExpectedState(arguments.get("expectedState"), beforeContext);
         final Glue existing = beforeContext.glues().find(new GlueId(id));
@@ -320,7 +331,7 @@ public final class McpGlueDomain {
             final java.util.function.Consumer<Glue> mutation) {
         final Context beforeContext = context();
         SUPPORT.requireExpectedState(arguments.get("expectedState"), beforeContext);
-        final String originalId = requiredString(arguments, "id");
+        final String originalId = McpToolArgParsers.requiredNonBlankString(arguments, "id");
         final Glue value = beforeContext.glues().find(new GlueId(originalId));
         final Map<String, Object> before = glue(value);
         try {
@@ -580,41 +591,6 @@ public final class McpGlueDomain {
                 List.of("vertexIndexA", "vertexIndexB", "weightA", "weightB"));
     }
 
-    private static String requiredString(final Map<String, Object> values, final String key) {
-        final Object value = values.get(key);
-        if (!(value instanceof String text) || text.isBlank()) {
-            throw new IllegalArgumentException(key + " must be a non-blank string");
-        }
-        return text;
-    }
-
-    private static String requiredBoundedString(
-            final Map<String, Object> values, final String key, final int minimum, final int maximum) {
-        final String value = requiredString(values, key);
-        if (value.length() < minimum || value.length() > maximum) {
-            throw new IllegalArgumentException(key + " is outside the supported length");
-        }
-        return value;
-    }
-
-    private static int optionalInteger(
-            final Map<String, Object> values,
-            final String key,
-            final int defaultValue,
-            final int minimum,
-            final int maximum) {
-        if (!values.containsKey(key)) return defaultValue;
-        final Object value = values.get(key);
-        if (!(value instanceof Byte || value instanceof Short || value instanceof Integer || value instanceof Long)) {
-            throw new IllegalArgumentException(key + " must be an integer");
-        }
-        final long number = ((Number) value).longValue();
-        if (number < minimum || number > maximum) {
-            throw new IllegalArgumentException(key + " is outside the supported range");
-        }
-        return (int) number;
-    }
-
     private static void only(final Map<String, Object> values, final String... names) {
         final List<String> allowed = List.of(names);
         for (String key : values.keySet()) {
@@ -653,37 +629,12 @@ public final class McpGlueDomain {
             final Map<String, Object> item = copyObject(items.get(index), key + "[" + index + "]");
             only(item, "vertexIndexA", "vertexIndexB", "weightA", "weightB");
             result.add(new GlueVertexBinding(
-                    requiredInteger(item, "vertexIndexA", 0, Integer.MAX_VALUE),
-                    requiredInteger(item, "vertexIndexB", 0, Integer.MAX_VALUE),
-                    requiredFloat(item, "weightA", 0.0F, 1.0F),
-                    requiredFloat(item, "weightB", 0.0F, 1.0F)));
+                    McpToolArgParsers.requiredInt(item, "vertexIndexA", 0, Integer.MAX_VALUE),
+                    McpToolArgParsers.requiredInt(item, "vertexIndexB", 0, Integer.MAX_VALUE),
+                    McpToolArgParsers.requiredFloat(item, "weightA", 0.0F, 1.0F),
+                    McpToolArgParsers.requiredFloat(item, "weightB", 0.0F, 1.0F)));
         }
         return List.copyOf(result);
-    }
-
-    private static int requiredInteger(
-            final Map<String, Object> values, final String key, final int minimum, final int maximum) {
-        if (!values.containsKey(key)) {
-            throw new IllegalArgumentException(key + " is required");
-        }
-        return optionalInteger(values, key, minimum, minimum, maximum);
-    }
-
-    private static float requiredFloat(
-            final Map<String, Object> values, final String key, final float minimum, final float maximum) {
-        final Object value = values.get(key);
-        if (!(value instanceof Number number)) {
-            throw new IllegalArgumentException(key + " must be a number");
-        }
-        final double raw = number.doubleValue();
-        if (!Double.isFinite(raw) || raw < minimum || raw > maximum) {
-            throw new IllegalArgumentException(key + " is outside the supported range");
-        }
-        final float result = number.floatValue();
-        if (!Float.isFinite(result)) {
-            throw new IllegalArgumentException(key + " must be finite");
-        }
-        return result;
     }
 
     private static String errorCode(final RuntimeException failure) {

@@ -4,13 +4,13 @@ import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.CardWindowRequest;
 import dev.turboism.sdk.ui.window.TurboismCardPageView;
 import dev.turboism.sdk.ui.window.TurboismCardWindow;
+import dev.turboism.ui.host.EdtDispatch;
 import java.awt.GraphicsEnvironment;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
-import javax.swing.SwingUtilities;
 
 /**
  * Runtime bridge backing {@link CardWindowRequest} with {@link TurboismCardWindow} on the Swing EDT.
@@ -99,10 +99,6 @@ final class RuntimeCardWindow {
     }
 
     private static void onEdt(final Runnable action) {
-        if (SwingUtilities.isEventDispatchThread()) {
-            action.run();
-        } else {
-            SwingUtilities.invokeLater(action);
-        }
+        EdtDispatch.post("card window action", action);
     }
 }
