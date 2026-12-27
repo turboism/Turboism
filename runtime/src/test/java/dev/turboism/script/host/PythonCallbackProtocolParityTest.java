@@ -1012,25 +1012,26 @@ final class PythonCallbackProtocolParityTest {
 
     private static float publishParamBefore(
             final RuntimeEventBroker broker, final Parameter parameter, final float requestedValue) {
-        return broker.publishRuntimeTransform(
-                ParameterValueEvent.Before.class,
-                requestedValue,
-                candidate -> {
-                    final ParameterValueEvent.Before.Callback callback =
-                            ParameterValueEvent.Before.openCallback(parameter, requestedValue, candidate);
-                    return new RuntimeEventBroker.TransformCallback() {
-                        @Override
-                        public EventBus.TurboismEvent event() {
-                            return callback.event();
-                        }
+        return broker.publishRuntimeCancellableTransform(
+                        ParameterValueEvent.Before.class,
+                        requestedValue,
+                        candidate -> {
+                            final ParameterValueEvent.Before.Callback callback =
+                                    ParameterValueEvent.Before.openCallback(parameter, requestedValue, candidate);
+                            return new RuntimeEventBroker.TransformCallback() {
+                                @Override
+                                public EventBus.TurboismEvent event() {
+                                    return callback.event();
+                                }
 
-                        @Override
-                        public void close() {
-                            callback.close();
-                        }
-                    };
-                },
-                event -> ((ParameterValueEvent.Before) event).value());
+                                @Override
+                                public void close() {
+                                    callback.close();
+                                }
+                            };
+                        },
+                        event -> ((ParameterValueEvent.Before) event).value())
+                .value();
     }
 
     private static RuntimeScheduler testScheduler() {
