@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | 버전 | `0.68.40` |
 | 플러그인 ID | `dev.turboism.plugin.mcp` |
-| 공개 카탈로그 | 136 도구 · 23 리소스 · 2 템플릿 · 11 프롬프트 |
+| 공개 카탈로그 | 207 도구 · 24 리소스 · 2 템플릿 · 11 프롬프트 |
 | Cubism 필요 여부 | 예 |
 | 인터페이스 | `swing` |
 
@@ -276,6 +276,23 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.export.media.execute` | 계획된 씬 미디어 내보내기를 비동기로 실행합니다(`PNG_SEQUENCE`에는 `bundleScoped: true` WRITE 권한 필요; `VIDEO`는 `ffmpeg`를 통해 오프-EDT 인코딩 및 활성 오디오 트랙 믹싱 지원). |
 | `turboism.export.media.result` | 호스트 읽기 없이 유지된 씬 미디어 내보내기 결과를 읽습니다. |
 | `turboism.export.media.cancel` | 쓰기 진입 전에 씬 미디어 내보내기의 협조적 취소를 요청합니다. |
+| `turboism.templates.list` | 호스트 라이브러리의 로컬 및 공식 Cubism 모델 템플릿 목록을 조회합니다(Cubism `5.1.00+`). |
+| `turboism.templates.create` | 활성 모델링 문서를 대화 상자 없이 로컬 Cubism 모델 템플릿으로 저장합니다(Cubism `5.1.00+`). |
+| `turboism.templates.import` | 사용자가 승인한 `.cmo3` 파일 권한을 로컬 모델 템플릿 라이브러리로 가져옵니다(Cubism `5.1.00+`). |
+| `turboism.templates.delete` | `templateId`로 로컬 사용자 모델 템플릿을 삭제합니다(공식 템플릿은 읽기 전용, Cubism `5.1.00+`). |
+| `turboism.templates.preview` | 템플릿의 ArtMesh, 디포머, 파라미터를 검사하고 모델을 변경하지 않고 자동 매핑을 미리 봅니다(Cubism `5.1.00+`). |
+| `turboism.templates.apply` | 단일 네이티브 Undo 그룹으로 Cubism 모델 템플릿을 활성 모델링 문서에 적용합니다(Cubism `5.1.00+`). |
+| `turboism.export.preflight` | 부작용 없이 `moc3`, 텍스처, `motion3`, `exp3`, `pose3`, `userdata3`, `fade`, `cdi3`, `model3`, `physics3` 다단계 내보내기 사전 점검을 실행합니다. |
+| `turboism.external_app.read` | Cubism `5.1.00+` 외부 애플리케이션 WebSocket 서버 상태, 활성 세션 및 승인된 클라이언트 항목을 조회합니다(토큰 마스킹됨). |
+| `turboism.external_app.write` | Cubism `5.1.00+` 외부 애플리케이션 WebSocket 서버를 시작·중지·재시작하고 클라이언트 승인 항목을 관리합니다. |
+| `turboism.ow.hit_areas` | OWViewer에서 네이티브 HitArea 항목을 조회·검사·생성·이름 변경·재바인딩·삭제합니다. |
+| `turboism.ow.motions` | OWViewer에서 `.motion3.json` 모션과 UserData 이벤트를 조회·가져오기(파일 권한)·그룹화·설정·미리보기합니다. |
+| `turboism.ow.user_data` | OWViewer에서 `.userdata3.json` 항목을 조회하거나 권한을 통해 가져오기/언로드합니다. |
+| `turboism.ow.model_settings` | OWViewer에서 모델·파트·텍스처 설정을 읽고 업데이트하며 실시간 물리 스텝을 평가합니다. |
+| `turboism.ow.preview` | OWViewer 카메라 배율, 프레이밍, 중앙 정렬, 배경색, 반투명 모드 및 목표 FPS를 제어합니다. |
+| `turboism.ow.project` | `OWData_Project` 상태를 조회·갱신하고 헤드리스 저장 또는 권한 기반 다른 이름으로 저장을 실행합니다. |
+| `turboism.ow.diagnostics` | OWViewer에서 모델 통계 및 Cubism `5.3.00+` 렌더 순서 스냅샷을 조회합니다. |
+| `turboism.animation.keyframe.batch_write` | 단일 네이티브 Undo 단계에서 애니메이션 키프레임, 커브 및 속성을 일괄 기록합니다. |
 
 첫 번째 쓰기 전에 전체 배치의 입력 스키마를 검증합니다. 뒤쪽 항목의 형식이 잘못된 경우 앞쪽 항목도 실행하지 않고 요청을 거부합니다. 형식이 올바른 배치라도 런타임 작업 실패로 부분 성공할 수 있으며, 완료된 결과는 보존되고 `stopOnError`가 이후 실행을 제어합니다. 개별 네이티브 하위 작업이 원자적이라고 해서 MCP 배치 전체가 하나의 트랜잭션이 되지는 않습니다.
 
@@ -370,6 +387,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | `turboism://environment/diagnostics` | 경로가 가려진 유계 Turboism 시작 진단 문제. |
 | `turboism://environment/runtime-diagnostics` | 최근 유계·정제된 MCP 런타임 결과. |
 | `turboism://host/editor-commands` | 현재 사용 가능한 지원 Editor 명령과 타입화 요청 스키마. |
+| `turboism://external-app/status` | Cubism 5.1.00+ 외부 애플리케이션 WebSocket 서버 실시간 상태, 활성 세션 및 승인된 클라이언트 요약(토큰 마스킹됨). |
 | `turboism://guides/modeling-reference` | 번들 Live2D Cubism 리깅 계층, 명명 규칙, 얼굴/머리/몸 워크플로우, 물리 규칙 및 MCP 실행 가이드(`text/markdown`). |
 | `turboism://guides/advanced-rigging-reference` | 디포머 계획, 반전 마스크, 머리 정밀 보정, 의상 물리, Glue 도우미 및 검증을 다루는 고급 리깅 가이드(`text/markdown`). |
 | `turboism://guides/face-head-refinement-reference` | 아트워크 레이어, 턱선 반전 마스크, 포즈 기반 그림자, 눈·입 정밀 보정 가이드(`text/markdown`). |
@@ -408,7 +426,7 @@ Cubism이 그룹 ID를 할당합니다. 같은 배치 내 후속 작업에서 �
 | 기능 | 사용자 효과 |
 |---|---|
 | `mcp.streamable-http` | 숫자 루프백 인터페이스에서 토큰 보호 MCP Streamable HTTP 서비스를 제공합니다(변경 작업은 Bearer 필수). |
-| `mcp.tools` | 136개의 타입화된 도구 워크플로우를 제공합니다. |
+| `mcp.tools` | 207개의 타입화된 도구 워크플로우를 제공합니다. |
 | `mcp.resources` | 정적 및 템플릿화된 JSON 리소스를 공개합니다. |
 | `mcp.prompts` | 사용자 제어 워크플로우 프롬프트를 공개합니다. |
 | `cubism.workspace.read` | 타입화된 워크스페이스 상태와 도크 레이아웃 스냅샷을 읽습니다. |

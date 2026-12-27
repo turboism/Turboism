@@ -22,7 +22,7 @@ interface: swing
 |---|---|
 | 版本 | `0.68.40` |
 | 插件 ID | `dev.turboism.plugin.mcp` |
-| 公开目录 | 136 个工具 · 23 个资源 · 2 个模板 · 11 个提示词 |
+| 公开目录 | 207 个工具 · 24 个资源 · 2 个模板 · 11 个提示词 |
 | 需要 Cubism | 是 |
 | 接口 | `swing` |
 
@@ -207,6 +207,23 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism.files.inspect_result` | 不等待 I/O，查询保留的文件观察结果。 |
 | `turboism.capabilities.read` | 读取操作效果、版本支持、事务资格和 SDK 覆盖账本。 |
 | `turboism.editor_commands.execute` | 执行可发现的直接 Editor 命令和类型化的非文件 Editor 命令。 |
+| `turboism.templates.list` | 列出宿主库中可用的本地与官方 Cubism 模型模板（需 Cubism `5.1.00+`）。 |
+| `turboism.templates.create` | 无弹窗将当前建模文档保存为本地 Cubism 模型模板（需 Cubism `5.1.00+`）。 |
+| `turboism.templates.import` | 通过用户授权的 `.cmo3` 文件句柄导入到本地模型模板库（需 Cubism `5.1.00+`）。 |
+| `turboism.templates.delete` | 按 `templateId` 删除本地用户模型模板；官方模板只读（需 Cubism `5.1.00+`）。 |
+| `turboism.templates.preview` | 预览模板的 ArtMesh、变形器与参数并计算与当前模型的原生自动配对，不修改模型（需 Cubism `5.1.00+`）。 |
+| `turboism.templates.apply` | 在独立原生 Undo 组中将 Cubism 模型模板应用到当前建模文档（需 Cubism `5.1.00+`）。 |
+| `turboism.export.preflight` | 执行零副作用的多阶段 Cubism 运行时导出预检（覆盖 `moc3`、纹理、`motion3`、`exp3`、`pose3`、`userdata3`、`fade`、`cdi3`、`model3` 与 `physics3`）。 |
+| `turboism.external_app.read` | 读取 Cubism `5.1.00+` 外部应用 WebSocket 服务器状态、活动会话与已授权客户端摘要（令牌脱敏）。 |
+| `turboism.external_app.write` | 启停或重启 Cubism `5.1.00+` 外部应用 WebSocket 服务器并管理客户端授权条目。 |
+| `turboism.ow.hit_areas` | 在 OWViewer 中列出、检查、创建、重命名、重绑与删除原生 HitArea 条目。 |
+| `turboism.ow.motions` | 在 OWViewer 中管理、导入（经文件授权）、分组、配置与预览 `.motion3.json` 动作与 UserData 事件。 |
+| `turboism.ow.user_data` | 在 OWViewer 中列出、经授权导入或卸载 `.userdata3.json` 用户数据。 |
+| `turboism.ow.model_settings` | 在 OWViewer 中读写模型/部件与纹理设置并单步评估实时物理。 |
+| `turboism.ow.preview` | 控制 OWViewer 相机缩放、取景、居中、背景色、半透明模式与目标 FPS。 |
+| `turboism.ow.project` | 查询与更新 `OWData_Project` 状态，并执行无弹窗保存或经授权另存为。 |
+| `turboism.ow.diagnostics` | 从 OWViewer 读取模型统计信息与 Cubism `5.3.00+` 渲染顺序快照。 |
+| `turboism.animation.keyframe.batch_write` | 在单次原生 Undo 中批量写入动画关键帧、曲线类型与属性设置。 |
 
 整个批次会在首次写入前完成输入 Schema 检查。后面的条目存在格式错误时，前面的条目也不会执行。格式正确的批次仍可能因运行时失败而部分成功；已完成结果会保留，`stopOnError` 决定是否继续执行。单个原生子操作的原子性不代表整个 MCP 批次具有事务性。
 
@@ -262,6 +279,7 @@ url = "http://127.0.0.1:43123/mcp"
 | `turboism://environment/diagnostics` | 有界且路径已脱敏的 Turboism 启动诊断问题。 |
 | `turboism://environment/runtime-diagnostics` | 最近的、有界且已净化的 MCP 运行时结果。 |
 | `turboism://host/editor-commands` | 当前可用的受支持 Editor 命令和类型化请求架构。 |
+| `turboism://external-app/status` | Cubism 5.1.00+ 外部应用程序 WebSocket 服务器实时状态、活动会话与已授权客户端摘要（令牌已脱敏）。 |
 | `turboism://guides/modeling-reference` | 内置 Live2D Cubism 建模层级、命名规范、五官/头体绑定、物理模拟与 MCP 执行指南（`text/markdown`）。 |
 | `turboism://guides/advanced-rigging-reference` | 内置 Live2D 进阶绑定指南，涵盖变形器规划、反转蒙版、头部精修、胸部与衣物物理、胶水辅助、面部微动与验证（`text/markdown`）。 |
 | `turboism://guides/face-head-refinement-reference` | 内置面部与头部精修指南，涵盖原画图层栈、下巴线反转蒙版、姿态阴影交接、鼻梁对齐、四角纠偏、闭眼检查、高密度口型网格与眼部件镜像（`text/markdown`）。 |
@@ -302,7 +320,7 @@ url = "http://127.0.0.1:43123/mcp"
 | 能力 | 对用户的作用 |
 |---|---|
 | `mcp.streamable-http` | 在数字回环接口上提供令牌门控的 MCP Streamable HTTP 服务（写操作需 Bearer）。 |
-| `mcp.tools` | 发布 136 个类型化工具工作流。 |
+| `mcp.tools` | 发布 207 个类型化工具工作流。 |
 | `mcp.resources` | 发布静态和模板化 JSON 资源。 |
 | `mcp.prompts` | 发布由用户控制的工作流提示词。 |
 | `cubism.workspace.read` | 读取类型化工作区状态和停靠布局快照。 |
