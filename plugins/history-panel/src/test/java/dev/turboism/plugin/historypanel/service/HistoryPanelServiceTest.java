@@ -4,6 +4,7 @@ import static dev.turboism.plugin.historypanel.service.HistoryPanelTestFixtures.
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.history.HistoryAction;
@@ -125,7 +126,7 @@ class HistoryPanelServiceTest {
         // detail in one label, so long entries wrap inside the viewport.
         final PanelView.Toggle first = toggles.get(0);
         assertEquals("history.entry.toggle.ZW50cnktMA", first.id());
-        assertEquals(HistoryPanelService.moveActionId("entry-0"), first.actionId());
+        assertEquals(HistoryPanelService.MOVE_ACTION_ID, first.actionId());
         assertTrue(first.label().startsWith("Parameter(ParamAngleX)"), first.label());
         assertTrue(
                 first.label().contains("Parameter(ParamAngleX) value changed from -19.8 to -4.199999"), first.label());
@@ -134,7 +135,7 @@ class HistoryPanelServiceTest {
 
         final PanelView.Toggle second = toggles.get(1);
         assertEquals("history.entry.toggle.ZW50cnktMQ", second.id());
-        assertEquals(HistoryPanelService.moveActionId("entry-1"), second.actionId());
+        assertEquals(HistoryPanelService.MOVE_ACTION_ID, second.actionId());
         assertTrue(second.label().startsWith("Parameter(ParamAngleX)"), second.label());
         assertTrue(
                 second.label().contains("Parameter(ParamAngleX) value changed from -4.199999 to 12.599998"),
@@ -582,10 +583,11 @@ class HistoryPanelServiceTest {
 
         assertEquals(6, rows.size());
         for (int index = 0; index < rows.size(); index++) {
+            assertEquals(HistoryPanelService.MOVE_ACTION_ID, rows.get(index).actionId());
             assertEquals(
-                    HistoryPanelService.moveActionId(
+                    HistoryPanelService.toggleControlId(
                             entries.get(index).entryId().orElseThrow().value()),
-                    rows.get(index).actionId());
+                    rows.get(index).id());
         }
         assertEquals(List.of(CubismIcon.ART_MESH, CubismIcon.WARP_DEFORMER), icons(rows.get(0)));
         assertEquals(
@@ -642,7 +644,8 @@ class HistoryPanelServiceTest {
                 .get(0);
 
         assertNotNull(row.inlineLabel());
-        assertEquals(HistoryPanelService.moveActionId("max-name"), row.actionId());
+        assertEquals(HistoryPanelService.MOVE_ACTION_ID, row.actionId());
+        assertEquals(HistoryPanelService.toggleControlId("max-name"), row.id());
         assertEquals("Artmesh icon " + maxName + " Set multiply color (before \u2192 after)", row.label());
         assertEquals(row.label(), row.inlineLabel().fallbackText());
         assertTrue(
@@ -2516,6 +2519,224 @@ class HistoryPanelServiceTest {
         assertEquals("Artmesh icon " + longName + " Set opacity", rows.get(1).label());
     }
 
+    @Test
+    void rendersUnnamedSetWithoutAfterForBeforeOnlyPlainAndEncodedValuesAndBothEmpty() {
+        final HistoryTarget unnamedMesh = new HistoryTarget("ART_MESH", Optional.of("mesh-1"), Optional.empty());
+        final HistoryTarget unnamedDoc = new HistoryTarget("DOCUMENT", Optional.empty(), Optional.empty());
+        final HistoryEditContext objectContext =
+                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of());
+        final HistoryEditContext defaultFormContext =
+                new HistoryEditContext(HistoryEditContext.Kind.DEFAULT_FORM, Optional.empty(), List.of());
+        final HistoryEditContext keyformContext = new HistoryEditContext(
+                HistoryEditContext.Kind.KEYFORM,
+                Optional.of("kf-1"),
+                List.of(new HistoryParameterCoordinate(
+                        new HistoryTarget("PARAMETER", Optional.of("ParamAngleX"), Optional.of("Angle X")), "10")));
+
+        final HistoryEntry beforeOnlyPlain = new HistoryEntry(
+                0,
+                "Before-only plain",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("set-before-plain")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Before-only plain",
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(unnamedMesh),
+                        List.of(new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("opacity"),
+                                Optional.of("0.5"),
+                                Optional.empty(),
+                                keyformContext)),
+                        Optional.empty(),
+                        Optional.of("history.detail.post-state-unavailable")));
+
+        final HistoryEntry beforeOnlyEncoded = new HistoryEntry(
+                0,
+                "Before-only token",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("set-before-token")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Before-only token",
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(unnamedMesh),
+                        List.of(new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("autoYureConfig"),
+                                Optional.of(dev.turboism.sdk.cubism.history.HistoryVocabulary.encodeBoolean(false)),
+                                Optional.empty(),
+                                objectContext)),
+                        Optional.empty(),
+                        Optional.of("history.detail.post-state-unavailable")));
+
+        final HistoryEntry bothEmpty = new HistoryEntry(
+                1,
+                "Both empty",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("set-both-empty")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Both empty",
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(unnamedDoc),
+                        List.of(new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("selection"),
+                                Optional.empty(),
+                                Optional.empty(),
+                                defaultFormContext)),
+                        Optional.empty(),
+                        Optional.of("history.detail.post-state-unavailable")));
+
+        final HistorySnapshot fakeSnapshot = available(1, 2, 2, List.of(beforeOnlyPlain, bothEmpty), true, false);
+        final List<PanelView.Toggle> fakeRows = toggles(render(fakeSnapshot));
+
+        assertEquals(
+                "Artmesh icon Artmesh(mesh-1) at keyform [Angle X=10] opacity changed from 0.5 · 1 affected",
+                fakeRows.get(0).label());
+        assertEquals(
+                "Document default shape selection changed · 1 affected",
+                fakeRows.get(1).label());
+
+        final HistorySnapshot bundleSnapshot = available(1, 2, 2, List.of(beforeOnlyEncoded, bothEmpty), true, false);
+        final List<PanelView.Toggle> bundleRows = toggles(renderWithBundle(bundleSnapshot));
+
+        assertEquals(
+                "Artmesh icon Artmesh(mesh-1) Auto Sway Settings changed from No · 1 affected",
+                bundleRows.get(0).label());
+        assertFalse(
+                bundleRows.get(0).label().contains("@hv:"), bundleRows.get(0).label());
+        assertTrue(
+                bundleRows.get(1).label().contains("selection changed"),
+                bundleRows.get(1).label());
+        assertFalse(
+                bundleRows.get(1).label().contains("Edit (state unavailable)"),
+                bundleRows.get(1).label());
+    }
+
+    @Test
+    void unnamedSetWithoutAfterFallsBackSafelyWhenPropertyOrContextIsMissing() {
+        final HistoryTarget unnamedMesh = new HistoryTarget("ART_MESH", Optional.of("mesh-1"), Optional.empty());
+        final HistoryEditContext objectContext =
+                new HistoryEditContext(HistoryEditContext.Kind.OBJECT, Optional.empty(), List.of());
+        final HistoryEditContext unknownContext =
+                new HistoryEditContext(HistoryEditContext.Kind.UNKNOWN, Optional.empty(), List.of());
+        final HistoryEditContext emptyKeyformContext =
+                new HistoryEditContext(HistoryEditContext.Kind.KEYFORM, Optional.of("kf-empty"), List.of());
+
+        final HistoryEntry missingProperty = new HistoryEntry(
+                0,
+                "Missing property",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("fb-missing-prop")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Missing property",
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(unnamedMesh),
+                        List.of(new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.empty(),
+                                Optional.of("0.5"),
+                                Optional.empty(),
+                                objectContext)),
+                        Optional.empty(),
+                        Optional.of("history.detail.post-state-unavailable")));
+
+        final HistoryEntry unknownProperty = new HistoryEntry(
+                1,
+                "Unknown property",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("fb-unknown-prop")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Unknown property",
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(unnamedMesh),
+                        List.of(new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("unregisteredPropertyName"),
+                                Optional.of("0.5"),
+                                Optional.empty(),
+                                objectContext)),
+                        Optional.empty(),
+                        Optional.of("history.detail.post-state-unavailable")));
+
+        final HistoryEntry unknownContextEntry = new HistoryEntry(
+                2,
+                "Unknown context",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("fb-unknown-ctx")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Unknown context",
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(unnamedMesh),
+                        List.of(new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("opacity"),
+                                Optional.of("0.5"),
+                                Optional.empty(),
+                                unknownContext)),
+                        Optional.empty(),
+                        Optional.of("history.detail.post-state-unavailable")));
+
+        final HistoryEntry emptyKeyformEntry = new HistoryEntry(
+                3,
+                "Empty keyform",
+                true,
+                Optional.empty(),
+                Optional.of(new HistoryEntryId("fb-empty-kf")),
+                Optional.empty(),
+                new HistoryEntryDetail(
+                        "Empty keyform",
+                        HistoryAction.DetailLevel.PARTIAL,
+                        HistoryOrigin.hostUnattributed(),
+                        List.of(unnamedMesh),
+                        List.of(new HistoryChange(
+                                HistoryChange.Operation.SET,
+                                Optional.of(0),
+                                Optional.of("opacity"),
+                                Optional.empty(),
+                                Optional.empty(),
+                                emptyKeyformContext)),
+                        Optional.empty(),
+                        Optional.of("history.detail.post-state-unavailable")));
+
+        final HistorySnapshot snapshot = available(
+                1,
+                4,
+                4,
+                List.of(missingProperty, unknownProperty, unknownContextEntry, emptyKeyformEntry),
+                true,
+                false);
+        final List<PanelView.Toggle> rows = toggles(renderWithBundle(snapshot));
+
+        for (final PanelView.Toggle row : rows) {
+            assertEquals("Artmesh icon Edit (state unavailable) · 1 affected", row.label());
+        }
+    }
+
     private static PanelView renderWithBundle(final HistorySnapshot snapshot) {
         return service(new FakeHistory(snapshot), new RecordingUiHost(), bundleLocalization("messages"))
                 .render(snapshot);
@@ -2547,6 +2768,51 @@ class HistoryPanelServiceTest {
             return row.children().stream().anyMatch(HistoryPanelServiceTest::hasCollapsibleSection);
         }
         return false;
+    }
+
+    @Test
+    void rowPresentationCacheReusesInlineLabelsAcrossCursorMovesAndToggleIdRoundTrips() {
+        final HistoryEntry first = richEntry(
+                0,
+                "cached-0",
+                "ART_MESH",
+                "Face",
+                HistoryChange.Operation.SET,
+                Optional.of("multiplyColor"),
+                HistoryEditContext.Kind.OBJECT);
+        final HistoryEntry second = richEntry(
+                1,
+                "cached-1",
+                "ART_MESH",
+                "Hair",
+                HistoryChange.Operation.SET,
+                Optional.of("multiplyColor"),
+                HistoryEditContext.Kind.OBJECT);
+        final HistorySnapshot atTwo = available(1, 1, 2, List.of(first, second), true, false);
+        final HistorySnapshot atOne = available(1, 2, 1, List.of(first, second), true, true);
+        final FakeHistory history = new FakeHistory(atTwo);
+        final RecordingUiHost uiHost = new RecordingUiHost();
+        final HistoryPanelService svc = service(history, uiHost);
+
+        final List<PanelView.Toggle> firstRender = toggles(svc.render(atTwo));
+        final List<PanelView.Toggle> secondRender = toggles(svc.render(atOne));
+
+        assertSame(
+                firstRender.get(0).inlineLabel(),
+                secondRender.get(0).inlineLabel(),
+                "unchanged entry must reuse cached RowPresentation inline label");
+        assertSame(
+                firstRender.get(1).inlineLabel(),
+                secondRender.get(1).inlineLabel(),
+                "cursor move must reuse cached RowPresentation inline label");
+        assertTrue(firstRender.get(1).selected());
+        assertFalse(secondRender.get(1).selected());
+        assertTrue(secondRender.get(1).grayed());
+        assertEquals(
+                Optional.of("cached-0"),
+                HistoryPanelService.decodeToggleEntryId(firstRender.get(0).id()));
+        assertEquals(Optional.empty(), HistoryPanelService.decodeToggleEntryId("history.entry.toggle.unavailable.0"));
+        assertEquals(Optional.empty(), HistoryPanelService.decodeToggleEntryId("other.id"));
     }
 
     private static List<PanelView.Toggle> toggles(final PanelView view) {

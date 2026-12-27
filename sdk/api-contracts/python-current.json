@@ -2977,6 +2977,11 @@
               "annotation": "str",
               "has_default": true,
               "order": 1
+            },
+            "portable": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4
             }
           },
           "is_dataclass": true,
@@ -8324,6 +8329,51 @@
                 "return_annotation": "EditorCommandResult"
               }
             ],
+            "execute_deformer_validation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "EditorValidateDeformerDialogRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "EditorDeformerValidationResult"
+              }
+            ],
+            "execute_modeling_statistics": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "EditorModelingStatisticsRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "EditorModelingStatisticsResult"
+              }
+            ],
+            "execute_parameter_mapping_validation": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [
+                  {
+                    "annotation": "EditorValidateParameterMappingDialogRequest",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "request"
+                  }
+                ],
+                "return_annotation": "EditorParameterMappingValidationResult"
+              }
+            ],
             "is_available": [
               {
                 "is_async": false,
@@ -8546,6 +8596,34 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "EditorDeformerValidationResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "command_result": {
+              "annotation": "EditorCommandResult",
+              "has_default": true,
+              "order": 0
+            },
+            "report": {
+              "annotation": "_sdk_cubism_model.DeformerValidationReport | None",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "executed": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
               }
             ]
           }
@@ -9571,6 +9649,34 @@
             ]
           }
         },
+        "EditorModelingStatisticsResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "command_result": {
+              "annotation": "EditorCommandResult",
+              "has_default": true,
+              "order": 0
+            },
+            "statistics": {
+              "annotation": "_sdk_cubism_model.ModelStatistics | None",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "executed": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ]
+          }
+        },
         "EditorMorphTargetConstraintEditRequest": {
           "bases": [
             "SdkRecord",
@@ -10022,6 +10128,34 @@
                 "kind": "method",
                 "params": [],
                 "return_annotation": "str"
+              }
+            ]
+          }
+        },
+        "EditorParameterMappingValidationResult": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "command_result": {
+              "annotation": "EditorCommandResult",
+              "has_default": true,
+              "order": 0
+            },
+            "report": {
+              "annotation": "_sdk_cubism_model.ParameterMappingReport | None",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "executed": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
               }
             ]
           }
@@ -11241,6 +11375,7 @@
         "EditorConvertIdModelRequest",
         "EditorCreateSceneFromSoundsRequest",
         "EditorCreateYureRequest",
+        "EditorDeformerValidationResult",
         "EditorDisplayMultiPasteShapeDialogRequest",
         "EditorEditExtensionInterpolationRequest",
         "EditorEditMultiKeyForArtPathRequest",
@@ -11263,6 +11398,7 @@
         "EditorModelTrackTarget",
         "EditorModelingReflectionRequest",
         "EditorModelingStatisticsRequest",
+        "EditorModelingStatisticsResult",
         "EditorMorphTargetConstraintEditRequest",
         "EditorMotionExportOptions",
         "EditorMotionImportOptions",
@@ -11271,6 +11407,7 @@
         "EditorParamControllerDisplaySettingsRequest",
         "EditorParameterBookmarkSettingRequest",
         "EditorParameterGroupSettingRequest",
+        "EditorParameterMappingValidationResult",
         "EditorParameterSettingRequest",
         "EditorParameterizedCommand",
         "EditorParameterizedRequest",
@@ -45533,6 +45670,22 @@
                 "return_annotation": "int"
               }
             ],
+            "validate_deformers": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "DeformerValidationReport"
+              }
+            ],
+            "validate_parameter_mappings": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "ParameterMappingReport"
+              }
+            ],
             "warp_deformers": [
               {
                 "is_async": false,
@@ -46120,6 +46273,11 @@
             "SdkObject"
           ],
           "fields": {
+            "DEFAULT_MAX_HIERARCHY_DEPTH": {
+              "annotation": "Final[int]",
+              "has_default": false,
+              "order": 1
+            },
             "DEFAULT_MAX_VIOLATIONS": {
               "annotation": "Final[int]",
               "has_default": false,
@@ -46199,6 +46357,40 @@
                   }
                 ],
                 "return_annotation": "DeformerContainmentReport"
+              }
+            ],
+            "validate_deformers": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "CubismModel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model"
+                  }
+                ],
+                "return_annotation": "DeformerValidationReport"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "CubismModel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "max_violations_per_deformer"
+                  }
+                ],
+                "return_annotation": "DeformerValidationReport"
               }
             ],
             "validate_warp": [
@@ -46312,6 +46504,64 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "DeformerHierarchyIssue": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "deformer_id": {
+              "annotation": "_sdk_cubism_id.DeformerId",
+              "has_default": true,
+              "order": 1
+            },
+            "detail": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 3
+            },
+            "kind": {
+              "annotation": "DeformerHierarchyIssue.IssueKind",
+              "has_default": true,
+              "order": 0
+            },
+            "related_deformer_id": {
+              "annotation": "_sdk_cubism_id.DeformerId | None",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "DeformerHierarchyIssue.IssueKind": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "EXCESSIVE_DEPTH": {
+              "annotation": "DeformerHierarchyIssue.IssueKind",
+              "has_default": false,
+              "order": 2
+            },
+            "INVALID_WARP_GRID": {
+              "annotation": "DeformerHierarchyIssue.IssueKind",
+              "has_default": false,
+              "order": 3
+            },
+            "MISSING_PARENT": {
+              "annotation": "DeformerHierarchyIssue.IssueKind",
+              "has_default": false,
+              "order": 0
+            },
+            "PARENT_CYCLE": {
+              "annotation": "DeformerHierarchyIssue.IssueKind",
+              "has_default": false,
+              "order": 1
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
         "DeformerRename": {
           "bases": [
             "SdkRecord"
@@ -46353,6 +46603,55 @@
                   }
                 ],
                 "return_annotation": "list[DeformerRename]"
+              }
+            ]
+          }
+        },
+        "DeformerValidationReport": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "checked_deformer_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            },
+            "containment_reports": {
+              "annotation": "list[DeformerContainmentReport]",
+              "has_default": true,
+              "order": 1
+            },
+            "hierarchy_issues": {
+              "annotation": "list[DeformerHierarchyIssue]",
+              "has_default": true,
+              "order": 2
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "is_valid": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "total_issue_count": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ],
+            "total_out_of_bounds_vertex_count": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
               }
             ]
           }
@@ -53431,6 +53730,154 @@
           "is_dataclass": true,
           "methods": {}
         },
+        "ParameterMappingIssue": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "bound_parameter_ids": {
+              "annotation": "list[_sdk_cubism_id.ParameterId]",
+              "has_default": true,
+              "order": 3
+            },
+            "detail": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 4
+            },
+            "kind": {
+              "annotation": "ParameterMappingIssue.IssueKind",
+              "has_default": true,
+              "order": 0
+            },
+            "object_id": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 2
+            },
+            "object_kind": {
+              "annotation": "str",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {}
+        },
+        "ParameterMappingIssue.IssueKind": {
+          "bases": [
+            "SdkEnum"
+          ],
+          "fields": {
+            "DUPLICATE_PARAMETER_BINDING": {
+              "annotation": "ParameterMappingIssue.IssueKind",
+              "has_default": false,
+              "order": 2
+            },
+            "EXCESSIVE_PARAMETER_BINDINGS": {
+              "annotation": "ParameterMappingIssue.IssueKind",
+              "has_default": false,
+              "order": 0
+            },
+            "UNKNOWN_PARAMETER_REFERENCE": {
+              "annotation": "ParameterMappingIssue.IssueKind",
+              "has_default": false,
+              "order": 1
+            }
+          },
+          "is_dataclass": false,
+          "methods": {}
+        },
+        "ParameterMappingReport": {
+          "bases": [
+            "SdkRecord"
+          ],
+          "fields": {
+            "checked_object_count": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 0
+            },
+            "issues": {
+              "annotation": "list[ParameterMappingIssue]",
+              "has_default": true,
+              "order": 2
+            },
+            "max_recommended_parameters": {
+              "annotation": "int",
+              "has_default": true,
+              "order": 1
+            }
+          },
+          "is_dataclass": true,
+          "methods": {
+            "is_valid": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "bool"
+              }
+            ],
+            "issue_count": [
+              {
+                "is_async": false,
+                "kind": "method",
+                "params": [],
+                "return_annotation": "int"
+              }
+            ]
+          }
+        },
+        "ParameterMappingValidator": {
+          "bases": [
+            "SdkObject"
+          ],
+          "fields": {
+            "DEFAULT_MAX_PARAMETERS_PER_OBJECT": {
+              "annotation": "Final[int]",
+              "has_default": false,
+              "order": 0
+            }
+          },
+          "is_dataclass": false,
+          "methods": {
+            "validate_all": [
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "CubismModel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model"
+                  }
+                ],
+                "return_annotation": "ParameterMappingReport"
+              },
+              {
+                "is_async": false,
+                "kind": "staticmethod",
+                "params": [
+                  {
+                    "annotation": "CubismModel",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "model"
+                  },
+                  {
+                    "annotation": "int",
+                    "has_default": false,
+                    "kind": "pos_or_kw",
+                    "name": "max_recommended_parameters"
+                  }
+                ],
+                "return_annotation": "ParameterMappingReport"
+              }
+            ]
+          }
+        },
         "ParameterType": {
           "bases": [
             "SdkEnum"
@@ -58489,7 +58936,9 @@
         "DeformerContainmentViolation",
         "DeformerDeleteAndReflectResult",
         "DeformerEntry",
+        "DeformerHierarchyIssue",
         "DeformerRename",
+        "DeformerValidationReport",
         "Deformers",
         "DetailAvailability",
         "DrawOrderShift",
@@ -58580,6 +59029,9 @@
         "ParameterGroups",
         "ParameterInterpolation",
         "ParameterInterpolationDiagnostics",
+        "ParameterMappingIssue",
+        "ParameterMappingReport",
+        "ParameterMappingValidator",
         "ParameterState",
         "ParameterType",
         "ParameterValue",
@@ -80719,6 +81171,26 @@
               "annotation": "str",
               "has_default": true,
               "order": 0
+            },
+            "sync_expand_state": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 6
+            },
+            "sync_filter": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 5
+            },
+            "sync_scroll_position": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 3
+            },
+            "sync_selection": {
+              "annotation": "bool",
+              "has_default": true,
+              "order": 4
             },
             "toolbar_id": {
               "annotation": "str",

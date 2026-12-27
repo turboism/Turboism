@@ -60,6 +60,8 @@ final class AcpChatControllerTestFixtures {
         volatile AcpClient.McpAttachment lastMcpAttachment;
 
         final java.util.List<String> switchMarkers = new java.util.concurrent.CopyOnWriteArrayList<>();
+        final java.util.List<String> customCommandRequests = new java.util.concurrent.CopyOnWriteArrayList<>();
+        volatile boolean customCommandApproved;
 
         @Override
         public void showHistory(List<ConversationHistory.Message> rows, String agent) {
@@ -222,6 +224,12 @@ final class AcpChatControllerTestFixtures {
         public AcpQuestion.Response requestQuestion(final AcpQuestion.Request request) {
             questionRequests.incrementAndGet();
             return questionResponse;
+        }
+
+        @Override
+        public boolean confirmCustomCommand(final String command) {
+            customCommandRequests.add(command);
+            return customCommandApproved;
         }
 
         void awaitFailure(final String expected) throws InterruptedException {

@@ -4,10 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.math.BigDecimal;
@@ -550,5 +552,80 @@ final class MotionExportAccelerationTest {
                 hostJar.close();
             }
         }
+    }
+
+    @Test
+    void jsonicFallbackCacheAllowsDynamicClassUnloadAndPropagatesLinkageError(@TempDir final Path tempDir)
+            throws Exception {
+        // LinkageError on an incompatible class must propagate and not be cached.
+        assertThrows(LinkageError.class, () -> MotionExportFastSupport.prettyPrintJsonic("{}", Object.class));
+        assertThrows(LinkageError.class, () -> MotionExportFastSupport.prettyPrintJsonic("{}", Object.class));
+
+        final String className = "dev.turboism.test.TransientJsonicFallback";
+        final String internalName = className.replace('.', '/');
+        final ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS | ClassWriter.COMPUTE_FRAMES);
+        cw.visit(Opcodes.V17, Opcodes.ACC_PUBLIC, internalName, null, "java/lang/Object", null);
+
+        cw.visitField(Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC, "prototype", "Ljava/lang/Object;", null, null)
+                .visitEnd();
+
+        final MethodVisitor decode = cw.visitMethod(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                "decode",
+                "(Ljava/lang/String;)Ljava/lang/Object;",
+                null,
+                null);
+        decode.visitCode();
+        decode.visitVarInsn(Opcodes.ALOAD, 0);
+        decode.visitInsn(Opcodes.ARETURN);
+        decode.visitMaxs(1, 1);
+        decode.visitEnd();
+
+        final MethodVisitor encode = cw.visitMethod(
+                Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC,
+                "encode",
+                "(Ljava/lang/Object;Z)Ljava/lang/String;",
+                null,
+                null);
+        encode.visitCode();
+        encode.visitVarInsn(Opcodes.ALOAD, 0);
+        encode.visitMethodInsn(
+                Opcodes.INVOKESTATIC, "java/lang/String", "valueOf", "(Ljava/lang/Object;)Ljava/lang/String;", false);
+        encode.visitInsn(Opcodes.ARETURN);
+        encode.visitMaxs(1, 2);
+        encode.visitEnd();
+
+        cw.visitEnd();
+        final Path classFile = tempDir.resolve(internalName + CLASS_SUFFIX);
+        Files.createDirectories(classFile.getParent());
+        Files.write(classFile, cw.toByteArray());
+
+        WeakReference<ClassLoader> loaderRef;
+        WeakReference<Class<?>> classRef;
+        {
+            URLClassLoader transientLoader =
+                    new URLClassLoader(new URL[] {tempDir.toUri().toURL()}, null);
+            Class<?> transientJsonClass = transientLoader.loadClass(className);
+            loaderRef = new WeakReference<>(transientLoader);
+            classRef = new WeakReference<>(transientJsonClass);
+
+            assertEquals(
+                    "{\"ok\":true}", MotionExportFastSupport.prettyPrintJsonic("{\"ok\":true}", transientJsonClass));
+
+            transientJsonClass = null;
+            transientLoader.close();
+            transientLoader = null;
+        }
+
+        boolean collected = false;
+        for (int attempt = 0; attempt < 40; attempt++) {
+            System.gc();
+            if (classRef.get() == null && loaderRef.get() == null) {
+                collected = true;
+                break;
+            }
+            Thread.sleep(25);
+        }
+        assertTrue(collected, "JSONIC_FALLBACKS must not strongly retain transient classes or classloaders");
     }
 }

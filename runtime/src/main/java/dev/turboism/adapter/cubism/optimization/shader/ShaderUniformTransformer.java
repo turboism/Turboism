@@ -269,7 +269,7 @@ public final class ShaderUniformTransformer implements TargetedClassFileTransfor
                 report("DECLINED_ARTIFACT_HASH");
                 return null;
             }
-            byte[] result = patch(bytes);
+            byte[] result = patch(bytes, loader);
             patched = true;
             markPatched(loader, OWNER);
             NativeShaderUniformBridge.patched(true);
@@ -305,11 +305,15 @@ public final class ShaderUniformTransformer implements TargetedClassFileTransfor
     }
 
     static byte[] patch(byte[] bytes) {
+        return patch(bytes, null);
+    }
+
+    static byte[] patch(byte[] bytes, ClassLoader loader) {
         ClassReader reader = AdapterBytecode.newClassReader(bytes);
         if (!reader.getClassName().equals(OWNER)) throw new IllegalArgumentException("shader owner");
         final int drawMaxLocals = readDrawMaxLocals(reader);
-        // Derive uniform frames identically for both transform() and composedShape() without host classloading.
-        ClassWriter writer = HostClassWriters.newFrameWriter(reader, null);
+        // Resolve supertypes from classfile resources without host classloading (negative-cached when loader is null).
+        ClassWriter writer = HostClassWriters.newFrameWriter(reader, loader);
         int[] count = {0, 0};
         reader.accept(
                 new ClassVisitor(Opcodes.ASM9, writer) {

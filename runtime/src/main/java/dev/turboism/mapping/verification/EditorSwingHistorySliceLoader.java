@@ -98,6 +98,24 @@ public final class EditorSwingHistorySliceLoader {
     /** Verified editor-swing-history constant {@code TABLE_CELL_EDITOR_STOP_CELL_EDITING_ALIAS}. */
     public static final String TABLE_CELL_EDITOR_STOP_CELL_EDITING_ALIAS =
             "cubism.editor-swing-history.table-cell-editor.stop-cell-editing";
+    /** Verified editor-swing-history constant {@code TABLE_CHECKBOX_EDITOR_CLASS_ALIAS}. */
+    public static final String TABLE_CHECKBOX_EDITOR_CLASS_ALIAS =
+            "cubism.editor-swing-history.table-checkbox-editor.class";
+    /** Verified editor-swing-history constant {@code TABLE_CHECKBOX_EDITOR_COMMIT_EDIT_ALIAS}. */
+    public static final String TABLE_CHECKBOX_EDITOR_COMMIT_EDIT_ALIAS =
+            "cubism.editor-swing-history.table-checkbox-editor.commit-edit";
+    /** Verified editor-swing-history constant {@code TABLE_PARAM_DIALOG_BATCH_CHECK_CLASS_ALIAS}. */
+    public static final String TABLE_PARAM_DIALOG_BATCH_CHECK_CLASS_ALIAS =
+            "cubism.editor-swing-history.table-param-dialog-batch-check.class";
+    /** Verified editor-swing-history constant {@code TABLE_PARAM_DIALOG_BATCH_CHECK_INVOKE_ALIAS}. */
+    public static final String TABLE_PARAM_DIALOG_BATCH_CHECK_INVOKE_ALIAS =
+            "cubism.editor-swing-history.table-param-dialog-batch-check.invoke";
+    /** Verified editor-swing-history constant {@code TABLE_PARAM_DIALOG_BATCH_UNCHECK_CLASS_ALIAS}. */
+    public static final String TABLE_PARAM_DIALOG_BATCH_UNCHECK_CLASS_ALIAS =
+            "cubism.editor-swing-history.table-param-dialog-batch-uncheck.class";
+    /** Verified editor-swing-history constant {@code TABLE_PARAM_DIALOG_BATCH_UNCHECK_INVOKE_ALIAS}. */
+    public static final String TABLE_PARAM_DIALOG_BATCH_UNCHECK_INVOKE_ALIAS =
+            "cubism.editor-swing-history.table-param-dialog-batch-uncheck.invoke";
 
     /** Verified editor-swing-history constant {@code BASE_EDIT_CLASS_ALIAS}. */
     public static final String BASE_EDIT_CLASS_ALIAS = "cubism.editor-swing-history.base-edit.class";
@@ -407,7 +425,16 @@ public final class EditorSwingHistorySliceLoader {
             TABLE_UNDO_MANAGER_ALIAS,
             TABLE_PROCESS_KEY_EVENT_ALIAS,
             TABLE_CELL_EDITOR_CLASS_ALIAS,
-            TABLE_CELL_EDITOR_STOP_CELL_EDITING_ALIAS);
+            TABLE_CELL_EDITOR_STOP_CELL_EDITING_ALIAS,
+            TABLE_CHECKBOX_EDITOR_CLASS_ALIAS,
+            TABLE_CHECKBOX_EDITOR_COMMIT_EDIT_ALIAS);
+
+    /** Verified editor-swing-history constant {@code TABLE_PARAM_DIALOG_BATCH_HOOK_ALIASES}. */
+    public static final Set<String> TABLE_PARAM_DIALOG_BATCH_HOOK_ALIASES = Set.of(
+            TABLE_PARAM_DIALOG_BATCH_CHECK_CLASS_ALIAS,
+            TABLE_PARAM_DIALOG_BATCH_CHECK_INVOKE_ALIAS,
+            TABLE_PARAM_DIALOG_BATCH_UNCHECK_CLASS_ALIAS,
+            TABLE_PARAM_DIALOG_BATCH_UNCHECK_INVOKE_ALIAS);
 
     /** Verified editor-swing-history constant {@code MANAGER_INTERFACE_READ_ALIASES}. */
     public static final Set<String> MANAGER_INTERFACE_READ_ALIASES = Set.of(
@@ -447,6 +474,8 @@ public final class EditorSwingHistorySliceLoader {
             TABLE_PROCESS_KEY_EVENT_ALIAS,
             TABLE_CELL_EDITOR_CLASS_ALIAS,
             TABLE_CELL_EDITOR_STOP_CELL_EDITING_ALIAS,
+            TABLE_CHECKBOX_EDITOR_CLASS_ALIAS,
+            TABLE_CHECKBOX_EDITOR_COMMIT_EDIT_ALIAS,
             BASE_EDIT_CLASS_ALIAS,
             COMPOUND_EDIT_CLASS_ALIAS,
             COMPOUND_EDIT_EDITS_FIELD_ALIAS,

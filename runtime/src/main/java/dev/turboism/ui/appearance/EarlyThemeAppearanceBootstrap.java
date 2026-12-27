@@ -214,7 +214,7 @@ public final class EarlyThemeAppearanceBootstrap {
                 && FlatLafClasses.isFlatLaf(lookAndFeel.getClass().getName());
     }
 
-    private Optional<Map<String, String>> loadPersistedThemeColors() {
+    Optional<Map<String, String>> loadPersistedThemeColors() {
         final Optional<String> themeId = readSelectionThemeId();
         if (themeId.isEmpty()) {
             return Optional.empty();
@@ -399,6 +399,13 @@ public final class EarlyThemeAppearanceBootstrap {
     }
 
     private void inject(final Map<String, String> colors) {
+        // Persist the shared runtime properties file off the EDT before entering Swing,
+        // so the EDT callback never performs synchronous filesystem I/O.
+        try {
+            ThemeRuntimeProperties.write(colors);
+        } catch (IOException exception) {
+            throw new IllegalStateException("Early theme injection failed to persist runtime properties", exception);
+        }
         final Runnable onEdt = () -> {
             try {
                 for (Map.Entry<String, String> entry : colors.entrySet()) {
@@ -413,7 +420,7 @@ public final class EarlyThemeAppearanceBootstrap {
                     }
                     UIManager.put(entry.getKey(), value);
                 }
-                registerCustomDefaultsSource(colors);
+                registerCustomDefaultsSource();
                 final Class<?> flatLaf = Class.forName("com.formdev.flatlaf.FlatLaf", false, hostClassLoader);
                 flatLaf.getMethod("updateUI").invoke(null);
             } catch (Exception exception) {
@@ -426,11 +433,10 @@ public final class EarlyThemeAppearanceBootstrap {
         });
     }
 
-    private void registerCustomDefaultsSource(final Map<String, String> colors) throws Exception {
-        // Write the shared runtime properties file so the appearance provider
+    private void registerCustomDefaultsSource() throws Exception {
+        // Register the shared runtime properties file so the appearance provider
         // can delete it (restoreNative) and FlatLaf skips it on the next
         // updateUI, restoring the native look exactly like the legacy agent.
-        ThemeRuntimeProperties.write(colors);
         final Class<?> flatLaf = Class.forName("com.formdev.flatlaf.FlatLaf", false, hostClassLoader);
         flatLaf.getMethod("registerCustomDefaultsSource", java.io.File.class)
                 .invoke(null, ThemeRuntimeProperties.path().toFile());
