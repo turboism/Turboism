@@ -48,13 +48,13 @@ public final class FloatArrayParseBridge implements AutoCloseable {
                 throw new IllegalStateException("float array callback slot occupied");
             }
             try {
-                properties.put(CALLBACK_PROPERTY, callback);
-                properties.put(STATS_PROPERTY, statistics);
+                HostSlotRegistry.put(properties, CALLBACK_PROPERTY, callback);
+                HostSlotRegistry.put(properties, STATS_PROPERTY, statistics);
                 installedProperties = properties;
                 active.set(true);
             } catch (RuntimeException | Error failure) {
-                properties.remove(CALLBACK_PROPERTY, callback);
-                properties.remove(STATS_PROPERTY, statistics);
+                HostSlotRegistry.remove(properties, CALLBACK_PROPERTY, callback);
+                HostSlotRegistry.remove(properties, STATS_PROPERTY, statistics);
                 throw failure;
             }
         }
@@ -95,8 +95,8 @@ public final class FloatArrayParseBridge implements AutoCloseable {
         installedProperties = null;
         if (properties != null)
             synchronized (properties) {
-                properties.remove(CALLBACK_PROPERTY, callback);
-                properties.remove(STATS_PROPERTY, statistics);
+                HostSlotRegistry.remove(properties, CALLBACK_PROPERTY, callback);
+                HostSlotRegistry.remove(properties, STATS_PROPERTY, statistics);
             }
         cache.clear();
     }

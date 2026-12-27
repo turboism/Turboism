@@ -103,7 +103,7 @@ public final class PhysicsAccelerationBridge implements AutoCloseable {
         active.set(true);
         LIVE_BRIDGES.add(this);
         updateOperational();
-        properties.put(ACTIVE_PROPERTY, activeGate);
+        HostSlotRegistry.put(properties, ACTIVE_PROPERTY, activeGate);
         installedProperties = properties;
     }
 
@@ -120,9 +120,9 @@ public final class PhysicsAccelerationBridge implements AutoCloseable {
         try {
             if (properties.get(ACTIVE_PROPERTY) == activeGate) {
                 if (previousActiveSlot == null) {
-                    properties.remove(ACTIVE_PROPERTY);
+                    HostSlotRegistry.remove(properties, ACTIVE_PROPERTY);
                 } else {
-                    properties.put(ACTIVE_PROPERTY, previousActiveSlot);
+                    HostSlotRegistry.put(properties, ACTIVE_PROPERTY, previousActiveSlot);
                 }
             }
         } catch (final Throwable failure) {

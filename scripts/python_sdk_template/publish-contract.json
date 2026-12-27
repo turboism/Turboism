@@ -1,0 +1,39 @@
+{
+  "format": "turboism.plugin.publish-contract",
+  "schemaVersion": 1,
+  "desktopCatalogVerifierRecommendedMaxBytes": 16777216,
+  "desktopCatalogVerifierMaxBytesByChannel": {
+    "stable": {
+      "maxArtifactBytes": 16777216,
+      "runtimeVersion": "<= 0.70.16"
+    },
+    "beta": {
+      "maxArtifactBytes": 33554432,
+      "runtimeVersion": ">= 0.70.19-beta.1"
+    }
+  },
+  "rawChunkedUploadMaxBytes": 134217728,
+  "artifacts": {
+    "java": {
+      "extension": ".jar",
+      "mediaType": "application/java-archive",
+      "descriptorPath": "META-INF/turboism/plugin.json",
+      "maxCompressedBytes": 33554432,
+      "maxUncompressedBytes": 134217728,
+      "maxEntries": 65536,
+      "maxDescriptorBytes": 1048576,
+      "admittedSchemaVersions": [ 3, 4, 5 ]
+    },
+    "python": {
+      "extension": ".zip",
+      "mediaType": "application/zip",
+      "descriptorPath": "plugin.json",
+      "maxCompressedBytes": 33554432,
+      "maxUncompressedBytes": 134217728,
+      "maxEntries": 2048,
+      "maxDescriptorBytes": 65536,
+      "admittedSchemaVersions": [ 2, 3, 4, 5 ],
+      "allowedLanguages": [ "py", "python" ]
+    }
+  }
+}

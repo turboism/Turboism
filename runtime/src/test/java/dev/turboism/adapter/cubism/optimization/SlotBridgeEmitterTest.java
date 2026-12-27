@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.optimization;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.core.reflect.HostSlotRegistry;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -9,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.objectweb.asm.ClassReader;
@@ -47,16 +49,22 @@ final class SlotBridgeEmitterTest {
     }
 
     @Test
-    void java11UsesConstantDynamicAndCachesResolvedSlotWhilePreJava11FallsBack() throws Exception {
+    void java11UsesConstantDynamicAtomicReferenceCellAndMatchesJava8DynamicLifecycle() throws Exception {
         final String key = "test.slot-bridge.emitter.slot";
         final AtomicBoolean first = new AtomicBoolean(true);
         final AtomicBoolean second = new AtomicBoolean(false);
-        System.getProperties().put(key, first);
+        HostSlotRegistry.remove(key);
         try {
             final byte[] v17Bytes = emitSlotReader(Opcodes.V17, "fixture/SlotReaderV17", key);
             assertFalse(
                     containsGetPropertiesInsn(v17Bytes), "Java 17 class must use ConstantDynamic, not getProperties");
             assertTrue(containsCondyForKey(v17Bytes, key), "Java 17 class must contain ConstantDynamic for slot key");
+            assertTrue(
+                    containsAtomicReferenceGetInsn(v17Bytes),
+                    "Java 17 class must read the cached AtomicReference cell via AtomicReference.get()");
+            assertFalse(
+                    new String(v17Bytes, java.nio.charset.StandardCharsets.ISO_8859_1).contains("dev/turboism/"),
+                    "Woven Java 17 class must not reference any dev.turboism.* type");
 
             final byte[] v8Bytes = emitSlotReader(Opcodes.V1_8, "fixture/SlotReaderV8", key);
             assertTrue(containsGetPropertiesInsn(v8Bytes), "Java 8 class must fall back to System.getProperties()");
@@ -65,16 +73,74 @@ final class SlotBridgeEmitterTest {
             final Class<?> v17Type = new ByteLoader().define("fixture.SlotReaderV17", v17Bytes);
             final Class<?> v8Type = new ByteLoader().define("fixture.SlotReaderV8", v8Bytes);
 
-            assertSame(first, v17Type.getMethod("read").invoke(null));
-            assertSame(first, v8Type.getMethod("read").invoke(null));
+            // Delayed publish: reading before publish must NOT cache null permanently.
+            assertNull(v17Type.getMethod("read").invoke(null));
+            assertNull(v8Type.getMethod("read").invoke(null));
 
-            System.getProperties().put(key, second);
-            assertSame(first, v17Type.getMethod("read").invoke(null), "ConstantDynamic caches first resolved slot");
-            assertSame(
-                    second, v8Type.getMethod("read").invoke(null), "Java 8 fallback reads live System.getProperties");
+            try (HostSlotRegistry.Lease lease = HostSlotRegistry.publish(key, first)) {
+                assertSame(first, v17Type.getMethod("read").invoke(null));
+                assertSame(first, v8Type.getMethod("read").invoke(null));
+
+                HostSlotRegistry.put(key, second);
+                assertSame(
+                        second,
+                        v17Type.getMethod("read").invoke(null),
+                        "Java 17 AtomicReference cell must immediately observe HostSlotRegistry updates");
+                assertSame(
+                        second,
+                        v8Type.getMethod("read").invoke(null),
+                        "Java 8 fallback must immediately observe HostSlotRegistry updates");
+
+                // Closing superseded lease must not clear replacement value.
+                lease.close();
+                assertSame(second, v17Type.getMethod("read").invoke(null));
+                assertSame(second, v8Type.getMethod("read").invoke(null));
+            }
+
+            assertTrue(HostSlotRegistry.remove(key, second));
+            assertNull(
+                    v17Type.getMethod("read").invoke(null),
+                    "Java 17 AtomicReference cell must immediately clear on HostSlotRegistry.remove");
+            assertNull(
+                    v8Type.getMethod("read").invoke(null),
+                    "Java 8 fallback must immediately clear on HostSlotRegistry.remove");
         } finally {
-            System.getProperties().remove(key);
+            HostSlotRegistry.remove(key);
         }
+    }
+
+    @Test
+    void noMainSourceMutatesBackingPropertiesDirectlyOutsideHostSlotRegistry() throws IOException {
+        final List<Path> mainRoots = List.of(Path.of("src/main/java"), Path.of("../bootstrap/src/main/java"));
+        final Pattern directMutation =
+                Pattern.compile("\\b(properties|props|installed|System\\.getProperties\\(\\)|backingProperties\\(\\))"
+                        + "\\.(put|putAll|putIfAbsent|remove|setProperty|clear)\\(");
+        final List<String> offenders = new ArrayList<>();
+        for (final Path mainRoot : mainRoots) {
+            assertTrue(Files.isDirectory(mainRoot), "expected main source tree at " + mainRoot.toAbsolutePath());
+            try (Stream<Path> files = Files.walk(mainRoot)) {
+                files.filter(path -> path.toString().endsWith(".java")).forEach(path -> {
+                    final String fileName = path.getFileName().toString();
+                    if ("HostSlotRegistry.java".equals(fileName)) {
+                        return;
+                    }
+                    try {
+                        final String source = Files.readString(path);
+                        if ((source.contains("backingProperties()") || source.contains("System.getProperties()"))
+                                && directMutation.matcher(source).find()) {
+                            offenders.add(mainRoot + "/" + mainRoot.relativize(path));
+                        }
+                    } catch (IOException failure) {
+                        throw new RuntimeException(failure);
+                    }
+                });
+            }
+        }
+        assertTrue(
+                offenders.isEmpty(),
+                () -> "Runtime and bootstrap bridges must mutate slots through HostSlotRegistry to keep"
+                        + " AtomicReference cells synchronized: "
+                        + offenders);
     }
 
     @Test
@@ -194,6 +260,16 @@ final class SlotBridgeEmitterTest {
                 key);
         assertTrue(SlotBridgeEmitter.matchesSlotLdc(condy, key));
         assertFalse(SlotBridgeEmitter.matchesSlotLdc(condy, "other.key"));
+
+        final RecordingMethodVisitor visitor = new RecordingMethodVisitor();
+        SlotBridgeEmitter.emitGetSlot(visitor, Opcodes.V17, key);
+        assertTrue(visitor.sawCondyForKey(key));
+        assertTrue(visitor.sawAtomicReferenceGet);
+        assertTrue(visitor.ldcValues.stream()
+                .filter(ConstantDynamic.class::isInstance)
+                .map(ConstantDynamic.class::cast)
+                .anyMatch(emitted -> "Ljava/util/concurrent/atomic/AtomicReference;".equals(emitted.getDescriptor())
+                        && SlotBridgeEmitter.matchesSlotLdc(emitted, key)));
     }
 
     private static byte[] emitSlotReader(final int classVersion, final String internalName, final String key) {
@@ -303,11 +379,46 @@ final class SlotBridgeEmitterTest {
         return found.get();
     }
 
+    private static boolean containsAtomicReferenceGetInsn(final byte[] bytes) {
+        final AtomicBoolean found = new AtomicBoolean();
+        new ClassReader(bytes)
+                .accept(
+                        new ClassVisitor(Opcodes.ASM9) {
+                            @Override
+                            public MethodVisitor visitMethod(
+                                    final int access,
+                                    final String name,
+                                    final String descriptor,
+                                    final String signature,
+                                    final String[] exceptions) {
+                                return new MethodVisitor(Opcodes.ASM9) {
+                                    @Override
+                                    public void visitMethodInsn(
+                                            final int opcode,
+                                            final String owner,
+                                            final String methodName,
+                                            final String methodDescriptor,
+                                            final boolean isInterface) {
+                                        if (opcode == Opcodes.INVOKEVIRTUAL
+                                                && "java/util/concurrent/atomic/AtomicReference".equals(owner)
+                                                && "get".equals(methodName)
+                                                && "()Ljava/lang/Object;".equals(methodDescriptor)) {
+                                            found.set(true);
+                                        }
+                                    }
+                                };
+                            }
+                        },
+                        0);
+        return found.get();
+    }
+
     private static final class RecordingMethodVisitor extends MethodVisitor {
         private final List<Object> ldcValues = new ArrayList<>();
         private boolean sawAnyCondy;
         private boolean sawGetProperties;
         private boolean sawPropertiesGet;
+        private boolean sawAtomicReferenceGet;
 
         RecordingMethodVisitor() {
             super(Opcodes.ASM9);
@@ -339,6 +450,12 @@ final class SlotBridgeEmitterTest {
                     && "get".equals(name)
                     && "(Ljava/lang/Object;)Ljava/lang/Object;".equals(descriptor)) {
                 sawPropertiesGet = true;
+            }
+            if (opcode == Opcodes.INVOKEVIRTUAL
+                    && "java/util/concurrent/atomic/AtomicReference".equals(owner)
+                    && "get".equals(name)
+                    && "()Ljava/lang/Object;".equals(descriptor)) {
+                sawAtomicReferenceGet = true;
             }
         }
 
