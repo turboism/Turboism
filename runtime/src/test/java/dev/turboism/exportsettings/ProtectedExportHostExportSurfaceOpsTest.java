@@ -127,8 +127,8 @@ class ProtectedExportHostExportSurfaceOpsTest {
                 List.of(new CubismExportTexture(w, h, page0), new CubismExportTexture(w, h, page1)),
                 settings,
                 Optional.empty(),
-                Optional.of("{\"FileReferences\":{\"Moc\":\"demo.moc3\",\"Textures\":[\"demo.2048/texture_00.png\","
-                        + "\"demo.2048/texture_01.png\"]}}"),
+                Optional.of("{\"FileReferences\":{\"Moc\":\"demo.moc3\",\"Textures\":[\"demo.16/texture_00.png\","
+                        + "\"demo.16/texture_01.png\"]}}"),
                 Optional.empty());
 
         final Path stagedMoc = tempDir.resolve("demo.moc3");
@@ -137,8 +137,8 @@ class ProtectedExportHostExportSurfaceOpsTest {
 
         assertTrue(Files.isRegularFile(stagedMoc), ".moc3 must be written immediately during staging");
         assertTrue(Files.isRegularFile(tempDir.resolve("demo.model3.json")), ".model3.json must be written");
-        final Path tex0 = tempDir.resolve("demo.2048/texture_00.png");
-        final Path tex1 = tempDir.resolve("demo.2048/texture_01.png");
+        final Path tex0 = tempDir.resolve("demo.16/texture_00.png");
+        final Path tex1 = tempDir.resolve("demo.16/texture_01.png");
         assertFalse(Files.exists(tex0), "PNG encoding must be deferred until parallel flush");
         assertFalse(Files.exists(tex1), "PNG encoding must be deferred until parallel flush");
         assertEquals(2, bundle.texturePages().size());
@@ -155,6 +155,67 @@ class ProtectedExportHostExportSurfaceOpsTest {
         final BufferedImage img1 = ImageIO.read(tex1.toFile());
         assertArrayEquals(page0, img0.getRGB(0, 0, w, h, null, 0, w));
         assertArrayEquals(page1, img1.getRGB(0, 0, w, h, null, 0, w));
+    }
+
+    @Test
+    void stageInMemoryExportUsesNizimaLayoutAndWritesAllSixCompanionJsons(@TempDir final Path tempDir)
+            throws Exception {
+        final int w = 32;
+        final int h = 16;
+        final int[] page0 = new int[w * h];
+        final byte[] mocBytes = Moc3HardeningAndWatermarkTest.buildMinimalValidMoc3();
+        final CubismMocExportSettings settings = new CubismMocExportSettings(
+                0f,
+                0f,
+                100f,
+                false,
+                false,
+                false,
+                false,
+                false,
+                true,
+                Optional.empty(),
+                true,
+                true,
+                true,
+                true,
+                false,
+                1,
+                false,
+                true,
+                true,
+                Optional.of(dev.turboism.sdk.cubism.model.CubismMocExportType.NIZIMA));
+        final CubismMocExport export = new CubismMocExport(
+                mocBytes,
+                List.of(new CubismExportTexture(w, h, page0)),
+                settings,
+                Optional.of("{\"Version\":3,\"DisplayInfo\":true}"),
+                Optional.of("{\"FileReferences\":{\"Moc\":\"demo.moc3\",\"Textures\":[\"textures/texture_00.png\"]}}"),
+                Optional.of("{\"Version\":3,\"Meta\":{\"PhysicsSettingCount\":1}}"),
+                Optional.of("{\"Version\":3,\"Settings\":[{\"Id\":\"Default\"}]}"),
+                Optional.of("{\"Version\":3,\"Meta\":{\"UserDataCount\":1}}"),
+                Optional.of("{\"ParameterSetting\":[{\"Id\":\"ParamAngleX\",\"Setting\":\"MouseX\",\"Weight\":1.0}]}"));
+
+        final Path stagedMoc = tempDir.resolve("demo.moc3");
+        final ProtectedExportHostExportSurfaceOps.StagedMocBundle bundle =
+                ProtectedExportHostExportSurfaceOps.stageInMemoryExport(export, stagedMoc.toFile());
+
+        final Path tex0 = tempDir.resolve("textures/texture_00.png");
+        assertEquals(1, bundle.texturePages().size());
+        assertEquals(
+                tex0.toAbsolutePath().normalize(), bundle.texturePages().get(0).path());
+        assertTrue(Files.isRegularFile(tempDir.resolve("demo.model3.json")));
+        assertTrue(Files.isRegularFile(tempDir.resolve("demo.physics3.json")));
+        assertTrue(Files.isRegularFile(tempDir.resolve("demo.cdi3.json")));
+        assertTrue(Files.isRegularFile(tempDir.resolve("demo.userdata3.json")));
+        assertTrue(Files.isRegularFile(tempDir.resolve("demo.motionsync3.json")));
+        assertTrue(Files.isRegularFile(tempDir.resolve("demo.ctc3.json")));
+        assertTrue(bundle.stagedPaths()
+                .contains(tempDir.resolve("demo.userdata3.json").toString()));
+        assertTrue(bundle.stagedPaths()
+                .contains(tempDir.resolve("demo.motionsync3.json").toString()));
+        assertTrue(
+                bundle.stagedPaths().contains(tempDir.resolve("demo.ctc3.json").toString()));
     }
 
     private static ProtectedExportHostExportSurfaceOps ops() {

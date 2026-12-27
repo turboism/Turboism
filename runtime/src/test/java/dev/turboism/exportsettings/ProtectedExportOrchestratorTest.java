@@ -1509,7 +1509,7 @@ class ProtectedExportOrchestratorTest {
                 settings,
                 java.util.Optional.empty(),
                 java.util.Optional.of("{\"FileReferences\":{\"Moc\":\"model.moc3\","
-                        + "\"Textures\":[\"model.2048/texture_00.png\",\"model.2048/texture_01.png\"]}}"),
+                        + "\"Textures\":[\"model.256/texture_00.png\",\"model.256/texture_01.png\"]}}"),
                 java.util.Optional.empty());
 
         final java.util.concurrent.atomic.AtomicBoolean pngWrittenDuringEdt =
@@ -1559,8 +1559,8 @@ class ProtectedExportOrchestratorTest {
         assertFalse(pngWrittenDuringEdt.get(), "no PNG may be encoded on EDT during driveExport");
 
         final Path destDir = fixture.realPick.toPath().getParent();
-        final Path outTex0 = destDir.resolve("model.2048/texture_00.png");
-        final Path outTex1 = destDir.resolve("model.2048/texture_01.png");
+        final Path outTex0 = destDir.resolve("model.256/texture_00.png");
+        final Path outTex1 = destDir.resolve("model.256/texture_01.png");
         assertTrue(Files.isRegularFile(outTex0));
         assertTrue(Files.isRegularFile(outTex1));
         assertTrue(ProtectedExportWatermark.extractFromPng(outTex0).detected());

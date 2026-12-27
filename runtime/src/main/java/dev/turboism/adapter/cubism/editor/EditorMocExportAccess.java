@@ -94,8 +94,6 @@ public final class EditorMocExportAccess {
     private static final boolean PRETTY_PRINT_USER_DATA = true;
     private static final String HIT_AREA_TOKEN = "HitArea";
     private static final int MAX_HIT_AREAS = 256;
-    private static final int DEFAULT_TEXTURE_DIR_SIZE = 2048;
-    private static final String DEFAULT_MODEL_BASE_NAME = "model";
 
     private final VerifiedMemberResolver resolver;
     private final EditorModelGuard modelGuard;
@@ -439,39 +437,45 @@ public final class EditorMocExportAccess {
         if (!settings.includeModelJson()) {
             return Optional.empty();
         }
-        final String baseName = sanitizeBaseName(identity);
+        final EditorMocExportBundleLayout layout = EditorMocExportBundleLayout.of(
+                identity,
+                settings,
+                textures,
+                true,
+                physicsJson.isPresent(),
+                displayInfoJson.isPresent(),
+                userDataJson.isPresent(),
+                motionSyncJson.isPresent(),
+                trackCursorJson.isPresent());
         final Object builder = resolver.construct(MODEL_JSON_CREATE);
         resolver.invoke(MODEL_JSON_SET_FORMAT, builder, resolver.readStaticField(MODEL_JSON_FORMAT_V3));
-        resolver.invoke(MODEL_JSON_SET_MOC, builder, baseName + ".moc3");
+        resolver.invoke(MODEL_JSON_SET_MOC, builder, layout.mocFileName());
         final Object rawTextures = resolver.invoke(MODEL_JSON_TEXTURES, builder);
         if (rawTextures instanceof List<?> textureList) {
             // Host texture name list is a verified List<String> from the MOC export model.
             @SuppressWarnings("unchecked")
             final List<String> names = (List<String>) textureList;
-            final CubismMocExportType exportType = settings.exportType().orElse(CubismMocExportType.SDK);
-            final int textureDirSize = textures.isEmpty()
-                    ? DEFAULT_TEXTURE_DIR_SIZE
-                    : textures.get(0).width();
-            for (int i = 0; i < textures.size(); i++) {
-                if (exportType == CubismMocExportType.NIZIMA) {
-                    names.add(String.format(java.util.Locale.ROOT, "textures/texture_%02d.png", i));
-                } else {
-                    names.add(String.format(
-                            java.util.Locale.ROOT, "%s.%d/texture_%02d.png", baseName, textureDirSize, i));
-                }
-            }
+            names.addAll(layout.texturePaths());
         }
-        if (physicsJson.isPresent()) {
-            resolver.invoke(MODEL_JSON_SET_PHYSICS, builder, baseName + ".physics3.json");
+        if (layout.physicsJsonPath().isPresent()) {
+            resolver.invoke(
+                    MODEL_JSON_SET_PHYSICS, builder, layout.physicsJsonPath().orElseThrow());
         }
-        if (displayInfoJson.isPresent()) {
-            resolver.invoke(MODEL_JSON_SET_DISPLAY_INFO, builder, baseName + ".cdi3.json");
+        if (layout.displayInfoJsonPath().isPresent()) {
+            resolver.invoke(
+                    MODEL_JSON_SET_DISPLAY_INFO,
+                    builder,
+                    layout.displayInfoJsonPath().orElseThrow());
         }
-        if (userDataJson.isPresent()) {
-            resolver.invoke(MODEL_JSON_SET_USER_DATA, builder, baseName + ".userdata3.json");
+        if (layout.userDataJsonPath().isPresent()) {
+            resolver.invoke(
+                    MODEL_JSON_SET_USER_DATA, builder, layout.userDataJsonPath().orElseThrow());
         }
-        if (motionSyncJson.isPresent() && resolver.hasAlias(MODEL_JSON_SET_MOTION_SYNC)) {
-            resolver.invoke(MODEL_JSON_SET_MOTION_SYNC, builder, baseName + ".motionsync3.json");
+        if (layout.motionSyncJsonPath().isPresent() && resolver.hasAlias(MODEL_JSON_SET_MOTION_SYNC)) {
+            resolver.invoke(
+                    MODEL_JSON_SET_MOTION_SYNC,
+                    builder,
+                    layout.motionSyncJsonPath().orElseThrow());
         }
         if (resolver.hasAlias(MODEL_JSON_SET_EFFECT_GROUPS)
                 && resolver.hasAlias(MODEL_INFO)
@@ -489,17 +493,17 @@ public final class EditorMocExportAccess {
             throw new IllegalStateException("Official exporter returned no model JSON.");
         }
         String json = formatted;
-        if (trackCursorJson.isPresent() || !hitAreas.isEmpty()) {
+        if (layout.trackCursorJsonPath().isPresent() || !hitAreas.isEmpty()) {
             final Map<String, ?> parsed = Json.parseObject(json);
             final Map<String, Object> enriched = new LinkedHashMap<>();
             parsed.forEach(enriched::put);
-            if (trackCursorJson.isPresent()) {
+            if (layout.trackCursorJsonPath().isPresent()) {
                 final Map<String, Object> fileRefs = new LinkedHashMap<>();
                 final Object existingFileRefs = enriched.get("FileReferences");
                 if (existingFileRefs instanceof Map<?, ?> refMap) {
                     refMap.forEach((k, v) -> fileRefs.put(String.valueOf(k), v));
                 }
-                fileRefs.put("TrackCursorInfo", baseName + ".ctc3.json");
+                fileRefs.put("TrackCursorInfo", layout.trackCursorJsonPath().orElseThrow());
                 enriched.put("FileReferences", fileRefs);
             }
             if (!hitAreas.isEmpty()) {
@@ -511,14 +515,6 @@ public final class EditorMocExportAccess {
             throw new IllegalStateException("Official exporter returned oversized model JSON.");
         }
         return Optional.of(json);
-    }
-
-    private static String sanitizeBaseName(final String identity) {
-        if (identity == null || identity.isBlank()) {
-            return DEFAULT_MODEL_BASE_NAME;
-        }
-        final String cleaned = identity.replaceAll("[^A-Za-z0-9._-]", "_");
-        return cleaned.isBlank() ? DEFAULT_MODEL_BASE_NAME : cleaned;
     }
 
     private CubismMocExport exportOnEdt(

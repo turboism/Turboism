@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
+import dev.turboism.adapter.cubism.editor.EditorMocExportBundleLayout;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
@@ -228,7 +229,6 @@ final class VerifiedEditorFileCommandOperations {
     private static final String CSV_MODEL_IDS_LABEL = "Turboism CSV Import Model IDs";
     private static final String CSV_PARAM_IDS_OP = "cubism.file.csv-import-model-ids-parameter";
     private static final String CSV_PARAM_IDS_LABEL = "Turboism CSV Import Parameter IDs";
-    private static final String DEFAULT_BUNDLE_BASE_NAME = "model";
     private static final String DEFAULT_TEMPLATE_BASE_NAME = "template";
     private static final String TEMPLATE_THUMBNAIL_FILE = "thumbnail.png";
 
@@ -835,28 +835,24 @@ final class VerifiedEditorFileCommandOperations {
                                 includePhysicsJson);
         final EditorMocExportAccess access = new EditorMocExportAccess(editorModelResolver);
         final CubismMocExport export = access.exportMoc(baseName, source, currentModel, settings);
+        final EditorMocExportBundleLayout layout = EditorMocExportBundleLayout.fromExport(baseName, export);
         final Map<Path, byte[]> outputs = new LinkedHashMap<>();
         outputs.put(command.file(), export.moc3());
         final List<CubismExportTexture> textures = export.textures();
-        final Path textureDir = bundleRoot.resolve(baseName + ".2048");
+        final List<String> texturePaths = layout.texturePaths();
         try {
             final byte[][] encodedTextures = encodeTexturesPng(textures);
             for (int i = 0; i < textures.size(); i++) {
-                final Path textureFile = textureDir.resolve(String.format(Locale.ROOT, "texture_%02d.png", i));
+                final Path textureFile = EditorMocExportBundleLayout.resolve(bundleRoot, texturePaths.get(i));
                 outputs.put(textureFile, encodedTextures[i]);
             }
         } catch (IOException failure) {
             return failed(command);
         }
-        export.modelJson()
-                .ifPresent(json -> outputs.put(
-                        bundleRoot.resolve(baseName + ".model3.json"), json.getBytes(StandardCharsets.UTF_8)));
-        export.physicsJson()
-                .ifPresent(json -> outputs.put(
-                        bundleRoot.resolve(baseName + ".physics3.json"), json.getBytes(StandardCharsets.UTF_8)));
-        export.displayInfoJson()
-                .ifPresent(json -> outputs.put(
-                        bundleRoot.resolve(baseName + ".cdi3.json"), json.getBytes(StandardCharsets.UTF_8)));
+        layout.companionJsonFiles(export)
+                .forEach((relativePath, json) -> outputs.put(
+                        EditorMocExportBundleLayout.resolve(bundleRoot, relativePath),
+                        json.getBytes(StandardCharsets.UTF_8)));
         for (Path outputPath : outputs.keySet()) {
             if (!EditorFileUsePointGuard.admitBundleWrite(bundleRoot, outputPath, command.overwritePolicy())
                     .allowed()) {
@@ -2494,19 +2490,7 @@ final class VerifiedEditorFileCommandOperations {
     }
 
     private static String deriveBundleBaseName(final Path targetFile) {
-        final Path fileName = targetFile.getFileName();
-        if (fileName == null) {
-            return DEFAULT_BUNDLE_BASE_NAME;
-        }
-        String name = fileName.toString();
-        if (name.toLowerCase(Locale.ROOT).endsWith(".moc3")) {
-            name = name.substring(0, name.length() - ".moc3".length());
-        }
-        final String cleaned = name.replaceAll("[^A-Za-z0-9._-]", "_");
-        if (cleaned.isBlank() || ".".equals(cleaned) || "..".equals(cleaned)) {
-            return DEFAULT_BUNDLE_BASE_NAME;
-        }
-        return cleaned;
+        return EditorMocExportBundleLayout.deriveBaseNameFromMocPath(targetFile);
     }
 
     static byte[][] encodeTexturesPng(final List<CubismExportTexture> textures) throws IOException {
