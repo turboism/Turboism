@@ -152,6 +152,10 @@ final class HostTableJarVerifier {
             return fields.containsKey(name);
         }
 
+        boolean hasMethodNamed(final String name) {
+            return methods.containsKey(name);
+        }
+
         boolean hasField(final String name, final String expectedDescriptor) {
             if (expectedDescriptor == null || expectedDescriptor.isBlank()) {
                 return false;
@@ -2464,7 +2468,10 @@ final class HostTableJarVerifier {
                             && req.descriptor() != null
                             && req.descriptor().startsWith("("));
             if (isField) {
-                if (!members.hasField(req.name(), req.descriptor())) {
+                final boolean present = req.descriptor() != null
+                        ? members.hasField(req.name(), req.descriptor())
+                        : members.hasFieldNamed(req.name());
+                if (!present) {
                     recordMissing(
                             missingByKey,
                             tableName,
@@ -2477,7 +2484,10 @@ final class HostTableJarVerifier {
                             version);
                 }
             } else if (isMethod) {
-                if (!members.hasMethod(req.name(), req.descriptor())) {
+                final boolean present = req.descriptor() != null
+                        ? members.hasMethod(req.name(), req.descriptor())
+                        : members.hasMethodNamed(req.name());
+                if (!present) {
                     recordMissing(
                             missingByKey,
                             tableName,
