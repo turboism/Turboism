@@ -2,8 +2,6 @@ package dev.turboism.sdk.cubism.model;
 
 import dev.turboism.sdk.CubismEditor;
 import dev.turboism.sdk.cubism.id.ParameterId;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 
@@ -52,50 +50,37 @@ public record GlueAuthoringSnapshot(
      */
     public GlueAuthoringSnapshot {
         Objects.requireNonNull(glueId, "glueId");
-        sourceGuid = identity(sourceGuid);
-        drawableAGuid = identity(drawableAGuid);
-        drawableBGuid = identity(drawableBGuid);
+        sourceGuid = AuthoringSnapshotValidation.requireIdentity(sourceGuid, AuthoringSnapshotValidation.Messages.GLUE);
+        drawableAGuid =
+                AuthoringSnapshotValidation.requireIdentity(drawableAGuid, AuthoringSnapshotValidation.Messages.GLUE);
+        drawableBGuid =
+                AuthoringSnapshotValidation.requireIdentity(drawableBGuid, AuthoringSnapshotValidation.Messages.GLUE);
         bindVertexUids = List.copyOf(Objects.requireNonNull(bindVertexUids, "bindVertexUids"));
         weights = List.copyOf(Objects.requireNonNull(weights, "weights"));
         if ((bindVertexUids.size() & 1) != 0 || weights.size() != bindVertexUids.size()) {
             throw new IllegalArgumentException("Glue vertex bindings and weights must have matching even lengths");
         }
-        weights.forEach(GlueAuthoringSnapshot::finite);
+        weights.forEach(
+                value -> AuthoringSnapshotValidation.requireFinite(value, AuthoringSnapshotValidation.Messages.GLUE));
         axes = List.copyOf(Objects.requireNonNull(axes, "axes"));
         cells = List.copyOf(Objects.requireNonNull(cells, "cells"));
         forms = List.copyOf(Objects.requireNonNull(forms, "forms"));
         if (forms.size() > MAX_FORMS) {
             throw new IllegalArgumentException("Glue stored form budget exceeded");
         }
-        final var dimensions = new HashMap<String, Axis>();
-        for (final Axis axis : axes) {
-            if (dimensions.putIfAbsent(axis.parameterGuid(), axis) != null) {
-                throw new IllegalArgumentException("duplicate Glue axis GUID");
-            }
-        }
-        final var guids = new HashSet<String>();
-        for (final Form form : forms) {
-            if (!guids.add(form.formGuid())) {
-                throw new IllegalArgumentException("duplicate Glue form");
-            }
-        }
-        for (final Cell cell : cells) {
-            if (!guids.contains(cell.formGuid())) {
-                throw new IllegalArgumentException("missing Glue form");
-            }
-            final var seen = new HashSet<String>();
-            for (final Coordinate coordinate : cell.coordinates()) {
-                final Axis axis = dimensions.get(coordinate.parameterGuid());
-                if (axis == null
-                        || !seen.add(coordinate.parameterGuid())
-                        || !axis.keys().contains(coordinate.value())) {
-                    throw new IllegalArgumentException("invalid Glue cell coordinate");
-                }
-            }
-            if (seen.size() != axes.size()) {
-                throw new IllegalArgumentException("incomplete Glue cell");
-            }
-        }
+        AuthoringSnapshotValidation.validateGrid(
+                axes,
+                Axis::parameterGuid,
+                Axis::keys,
+                forms,
+                Form::formGuid,
+                null,
+                cells,
+                Cell::formGuid,
+                Cell::coordinates,
+                Coordinate::parameterGuid,
+                Coordinate::value,
+                AuthoringSnapshotValidation.Messages.GLUE);
     }
 
     /**
@@ -126,16 +111,14 @@ public record GlueAuthoringSnapshot(
          * @param keys declared key values along this axis
          */
         public Axis {
-            parameterGuid = identity(parameterGuid);
-            Objects.requireNonNull(parameterId, "parameterId");
-            finite(minimum);
-            finite(defaultValue);
-            finite(maximum);
-            if (minimum > defaultValue || defaultValue > maximum) {
-                throw new IllegalArgumentException("invalid Glue axis range");
-            }
-            keys = List.copyOf(Objects.requireNonNull(keys, "keys"));
-            keys.forEach(GlueAuthoringSnapshot::finite);
+            keys = AuthoringSnapshotValidation.validateAxis(
+                    parameterGuid,
+                    parameterId,
+                    minimum,
+                    defaultValue,
+                    maximum,
+                    keys,
+                    AuthoringSnapshotValidation.Messages.GLUE);
         }
     }
 
@@ -153,8 +136,9 @@ public record GlueAuthoringSnapshot(
          * @param value declared parameter key value
          */
         public Coordinate {
-            parameterGuid = identity(parameterGuid);
-            finite(value);
+            parameterGuid = AuthoringSnapshotValidation.requireIdentity(
+                    parameterGuid, AuthoringSnapshotValidation.Messages.GLUE);
+            AuthoringSnapshotValidation.requireFinite(value, AuthoringSnapshotValidation.Messages.GLUE);
         }
     }
 
@@ -172,7 +156,7 @@ public record GlueAuthoringSnapshot(
          * @param coordinates complete parameter coordinates for this row
          */
         public Cell {
-            formGuid = identity(formGuid);
+            formGuid = AuthoringSnapshotValidation.requireIdentity(formGuid, AuthoringSnapshotValidation.Messages.GLUE);
             coordinates = List.copyOf(Objects.requireNonNull(coordinates, "coordinates"));
         }
     }
@@ -191,21 +175,8 @@ public record GlueAuthoringSnapshot(
          * @param intensity stored intensity in model space {@code [0, 1]}
          */
         public Form {
-            formGuid = identity(formGuid);
-            finite(intensity);
-        }
-    }
-
-    private static String identity(final String value) {
-        if (Objects.requireNonNull(value, "identity").isBlank()) {
-            throw new IllegalArgumentException("blank Glue identity");
-        }
-        return value;
-    }
-
-    private static void finite(final float value) {
-        if (!Float.isFinite(value)) {
-            throw new IllegalArgumentException("nonfinite Glue value");
+            formGuid = AuthoringSnapshotValidation.requireIdentity(formGuid, AuthoringSnapshotValidation.Messages.GLUE);
+            AuthoringSnapshotValidation.requireFinite(intensity, AuthoringSnapshotValidation.Messages.GLUE);
         }
     }
 }

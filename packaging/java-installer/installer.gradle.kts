@@ -109,6 +109,7 @@ val installerTemplateFiles =
         "packaging/windows-installer/bootstrap-receipt.ps1",
         "packaging/windows-installer/launch-cubism-turboism.bat",
         "packaging/windows-installer/launch-cubism-turboism.ps1",
+        "packaging/windows-installer/open-turboism-protocol.ps1",
         "packaging/windows-installer/configure_turboism.ps1",
         "packaging/windows-installer/cubism-launch-common.ps1",
         "packaging/windows-installer/install-jar-payload.ps1",
@@ -270,6 +271,7 @@ val stageInstallerPayload by tasks.registering {
             from("packaging/windows-installer/bootstrap-receipt.ps1")
             from("packaging/windows-installer/launch-cubism-turboism.bat")
             from("packaging/windows-installer/launch-cubism-turboism.ps1")
+            from("packaging/windows-installer/open-turboism-protocol.ps1")
             from("packaging/windows-installer/configure_turboism.ps1")
             from("packaging/windows-installer/cubism-launch-common.ps1")
             from("packaging/windows-installer/install-jar-payload.ps1")

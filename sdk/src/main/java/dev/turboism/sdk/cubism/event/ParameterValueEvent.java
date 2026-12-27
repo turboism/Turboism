@@ -23,6 +23,7 @@ public sealed interface ParameterValueEvent extends TurboismEvent
      * <p>Subscribers may replace {@link #value() the current candidate}. The
      * Runtime validates and checkpoints each subscriber's change.</p>
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT)
     final class Before implements ParameterValueEvent, CancellableEvent {
 
         private final Parameter parameter;
@@ -175,6 +176,7 @@ public sealed interface ParameterValueEvent extends TurboismEvent
      * @param oldValue the old value
      * @param newValue the new value
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record On(Parameter parameter, float oldValue, float newValue) implements ParameterValueEvent {
 
         /**
@@ -195,6 +197,7 @@ public sealed interface ParameterValueEvent extends TurboismEvent
      * @param parameter the parameter
      * @param finalValue the final value
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record After(Parameter parameter, float finalValue) implements ParameterValueEvent {
 
         /**

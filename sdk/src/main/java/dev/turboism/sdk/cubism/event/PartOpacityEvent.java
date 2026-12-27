@@ -16,6 +16,7 @@ public sealed interface PartOpacityEvent extends TurboismEvent
     Part part();
 
     /** Synchronous state published before the host opacity write. */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT)
     final class Before implements PartOpacityEvent, CancellableEvent {
         private final Part part;
         private final float requestedOpacity;
@@ -167,6 +168,7 @@ public sealed interface PartOpacityEvent extends TurboismEvent
      * @param oldOpacity the old opacity
      * @param newOpacity the new opacity
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record On(Part part, float oldOpacity, float newOpacity) implements PartOpacityEvent {
         /**
          * Creates a new {@code On} instance.
@@ -186,6 +188,7 @@ public sealed interface PartOpacityEvent extends TurboismEvent
      * @param part the part
      * @param finalOpacity the final opacity
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record After(Part part, float finalOpacity) implements PartOpacityEvent {
         /**
          * Creates a new {@code After} instance.

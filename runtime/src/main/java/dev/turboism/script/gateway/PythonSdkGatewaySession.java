@@ -9,8 +9,19 @@ import dev.turboism.sdk.config.ConfigRegistrationException;
 import dev.turboism.sdk.config.ConfigSchemaValidationException;
 import dev.turboism.sdk.cubism.CubismEditorApiUnavailableException;
 import dev.turboism.sdk.cubism.CubismServiceException;
+import dev.turboism.sdk.cubism.core.OwnedMoc;
+import dev.turboism.sdk.cubism.core.OwnedModel;
 import dev.turboism.sdk.cubism.edit.EditCancelledException;
+import dev.turboism.sdk.cubism.filechooser.FileChooserHistoryService;
+import dev.turboism.sdk.cubism.mesh.MeshCanvasSession;
+import dev.turboism.sdk.cubism.mesh.MeshToolRegistry;
+import dev.turboism.sdk.cubism.mesh.automesh.AutoMeshAlgorithmRegistry;
+import dev.turboism.sdk.cubism.model.CubismModel;
 import dev.turboism.sdk.cubism.model.ModelObjectOperationException;
+import dev.turboism.sdk.cubism.modeling.ModelingToolRegistry;
+import dev.turboism.sdk.cubism.owpreview.OwPreviewService;
+import dev.turboism.sdk.cubism.preview.PreviewFrameSource;
+import dev.turboism.sdk.cubism.temporarydeform.TemporaryDeformToolRegistry;
 import dev.turboism.sdk.cubism.textureatlas.TextureAtlasPackingException;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionOptions;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionResult;
@@ -21,10 +32,14 @@ import dev.turboism.sdk.event.PluginCustomEvent;
 import dev.turboism.sdk.permission.CubismPermissionException;
 import dev.turboism.sdk.permission.PermissionIds;
 import dev.turboism.sdk.permission.PluginPermission;
+import dev.turboism.sdk.plugin.DisposableScope;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.plugin.PluginDescriptor;
 import dev.turboism.sdk.plugin.PluginServiceUnavailableException;
 import dev.turboism.sdk.plugin.Registration;
+import dev.turboism.sdk.ui.HostViewPanelHandle;
+import dev.turboism.sdk.ui.UserFileHandle;
+import dev.turboism.sdk.ui.window.TurboismProgressDialog;
 import dev.turboism.ui.host.EdtDispatch;
 import dev.turboism.ui.host.EdtDispatchException;
 import java.io.ByteArrayInputStream;
@@ -132,6 +147,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     private static final int PATH_TOKEN_BYTES = 24;
     private static final SecureRandom PATH_TOKEN_RANDOM = new SecureRandom();
     private static final String CLOSE_MEMBER_NAME = "close";
+    private static final String UNREGISTER_MEMBER_NAME = "unregister";
     private static final String CUBISM_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.cubism.";
     private static final String UI_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.ui.";
     private static final String MENU_SDK_PACKAGE_PREFIX = "dev.turboism.sdk.menu.";
@@ -161,6 +177,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     private final ThreadLocal<HandleCapabilityScope> activeCapabilityScope = new ThreadLocal<>();
     private final AtomicInteger activeEdtCallbacks = new AtomicInteger(0);
     private final CopyOnWriteArrayList<SyncCallbackTurn> activeSyncTurns = new CopyOnWriteArrayList<>();
+    private final AtomicBoolean sessionClosed = new AtomicBoolean(false);
     private final SessionRegistrationTracker trackedRegistrations = new SessionRegistrationTracker();
     private final Map<Long, ManagedStream> openStreams = new ConcurrentHashMap<>();
     private final Map<Long, StreamCloseReason> closedStreams = new ConcurrentHashMap<>();
@@ -550,6 +567,12 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
      * {@link ObjectHandleRegistry} owner bucket is released.</p>
      */
     public void close() {
+        sessionClosed.set(true);
+        final IllegalStateException closeAbort =
+                new IllegalStateException("Gateway session closed during synchronous callback for owner: " + ownerId);
+        for (SyncCallbackTurn turn : activeSyncTurns) {
+            turn.abort(closeAbort);
+        }
         closeTrackedRegistrations(trackedRegistrations.drainAll());
         synchronized (pathTokensLock) {
             pathTokensClosed = true;
@@ -585,30 +608,69 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         return trackedRegistrations.size();
     }
 
-    private void closeTrackedRegistrations(final List<Registration> drained) {
-        for (Registration registration : drained) {
-            closeRegistrationDeterministically(registration);
+    private void closeTrackedRegistrations(final List<AutoCloseable> drained) {
+        for (AutoCloseable handle : drained) {
+            closeTrackedHandleDeterministically(handle);
         }
     }
 
-    private void closeRegistrationDeterministically(final Registration registration) {
-        if (registration == null) {
+    private void closeTrackedHandleDeterministically(final AutoCloseable handle) {
+        if (handle == null) {
             return;
         }
-        if (requiresUiThreadForClose(registration) && !SwingUtilities.isEventDispatchThread()) {
+        if (requiresUiThreadForClose(handle) && !SwingUtilities.isEventDispatchThread()) {
             EdtDispatch.runEventually(
-                    "python sdk gateway registration close", uiTimeout, () -> closeRegistrationQuietly(registration));
+                    "python sdk gateway handle close", uiTimeout, () -> closeTrackedHandleQuietly(handle));
             return;
         }
-        closeRegistrationQuietly(registration);
+        closeTrackedHandleQuietly(handle);
     }
 
-    private static void closeRegistrationQuietly(final Registration registration) {
+    private static void closeTrackedHandleQuietly(final AutoCloseable handle) {
         try {
-            registration.close();
+            handle.close();
         } catch (Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
             // Best-effort deterministic cleanup: one failed handle never blocks the rest.
+        }
+    }
+
+    private static boolean isSessionOwnedCloseable(final Object value) {
+        if (!(value instanceof AutoCloseable)) {
+            return false;
+        }
+        // Explicitly exclude shared host/plugin containers and registries so plugin disable or
+        // session teardown can never close shared infrastructure.
+        if (value instanceof DisposableScope
+                || value instanceof MeshToolRegistry
+                || value instanceof ModelingToolRegistry
+                || value instanceof AutoMeshAlgorithmRegistry
+                || value instanceof TemporaryDeformToolRegistry) {
+            return false;
+        }
+        return value instanceof Registration
+                || value instanceof OwPreviewService.CameraScaleSubscription
+                || value instanceof FileChooserHistoryService.Registration
+                || value instanceof OwnedModel
+                || value instanceof OwnedMoc
+                || value instanceof PreviewFrameSource
+                || value instanceof MeshCanvasSession
+                || value instanceof HostViewPanelHandle
+                || value instanceof CubismModel.ReadScope
+                || value instanceof UserFileHandle
+                || value instanceof TurboismProgressDialog;
+    }
+
+    private static boolean isExplicitCloseMember(final Object receiver, final String member) {
+        if (CLOSE_MEMBER_NAME.equals(member)) {
+            return true;
+        }
+        return UNREGISTER_MEMBER_NAME.equals(member) && receiver instanceof FileChooserHistoryService.Registration;
+    }
+
+    private void untrackIfExplicitClose(final Object receiver, final String member) {
+        if (receiver instanceof AutoCloseable closeable && isExplicitCloseMember(receiver, member)) {
+            trackedRegistrations.untrack(closeable);
         }
     }
 
@@ -753,11 +815,9 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         } else {
             raw = call.call();
         }
-        if (CLOSE_MEMBER_NAME.equals(member) && receiver instanceof Registration registration) {
-            // Explicit guest-side close: stop tracking a released handle so long-lived sessions do not
-            // accumulate references to closed registrations.
-            trackedRegistrations.untrack(registration);
-        }
+        // Explicit guest-side close/unregister: stop tracking a released handle so long-lived
+        // sessions do not accumulate references to closed handles.
+        untrackIfExplicitClose(receiver, member);
         return withCapabilityScope(callScope, () -> toWire(raw));
     }
 
@@ -1029,10 +1089,25 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             } else {
                 closed = closeCall.call();
             }
-            if (receiver instanceof Registration registration) {
-                trackedRegistrations.untrack(registration);
-            }
+            trackedRegistrations.untrack(closeable);
             return closed;
+        }
+        if (UNREGISTER_MEMBER_NAME.equals(memberName)
+                && args.length == 0
+                && receiver instanceof FileChooserHistoryService.Registration registration) {
+            final Callable<Object> unregisterCall = () -> {
+                registration.unregister();
+                return null;
+            };
+            final Object result;
+            if (requiresUiThreadForClose(receiver) && !Boolean.TRUE.equals(activeUiTurn.get())) {
+                rejectIfEdtCallbackActive(memberName);
+                result = runOnUiThread(receiver, unregisterCall);
+            } else {
+                result = unregisterCall.call();
+            }
+            trackedRegistrations.untrack(registration);
+            return result;
         }
         throw new IllegalArgumentException(
                 "No matching SDK overload for " + ownerBinaryName + "#" + memberName + "/" + args.length);
@@ -1042,7 +1117,21 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         if (receiver == null) {
             return false;
         }
-        if (receiver instanceof dev.turboism.sdk.cubism.CubismFacade
+        // Pure native or thread-safe non-UI handles: close directly on the cleanup thread to avoid
+        // unnecessary EDT dispatch or blocking.
+        if (receiver instanceof OwnedModel
+                || receiver instanceof OwnedMoc
+                || receiver instanceof CubismModel.ReadScope
+                || receiver instanceof PreviewFrameSource
+                || receiver instanceof FileChooserHistoryService.Registration
+                || receiver instanceof UserFileHandle) {
+            return false;
+        }
+        if (receiver instanceof HostViewPanelHandle
+                || receiver instanceof MeshCanvasSession
+                || receiver instanceof OwPreviewService.CameraScaleSubscription
+                || receiver instanceof TurboismProgressDialog
+                || receiver instanceof dev.turboism.sdk.cubism.CubismFacade
                 || receiver instanceof dev.turboism.sdk.menu.MenuRegistry) {
             return true;
         }
@@ -1122,6 +1211,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 }
                 results.add(withCapabilityScope(
                         callScope, () -> dispatcher.invoke(methodId, effectiveReceiver, arr, this)));
+                untrackIfExplicitClose(receiver, member);
                 resultScopes.add(callScope);
             } else if ("ov".equals(kind)) {
                 final String owner = String.valueOf(op.get("o"));
@@ -1138,6 +1228,18 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                             closeable.close();
                             return null;
                         }));
+                        trackedRegistrations.untrack(closeable);
+                        resultScopes.add(callScope);
+                        continue;
+                    }
+                    if (UNREGISTER_MEMBER_NAME.equals(member)
+                            && arr.length == 0
+                            && receiver instanceof FileChooserHistoryService.Registration registration) {
+                        results.add(withCapabilityScope(callScope, () -> {
+                            registration.unregister();
+                            return null;
+                        }));
+                        trackedRegistrations.untrack(registration);
                         resultScopes.add(callScope);
                         continue;
                     }
@@ -1149,6 +1251,7 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 }
                 results.add(withCapabilityScope(
                         callScope, () -> dispatcher.invoke(methodId, effectiveReceiver, arr, this)));
+                untrackIfExplicitClose(receiver, member);
                 resultScopes.add(callScope);
             } else {
                 throw new IllegalArgumentException("Unknown transaction batch kind: " + kind);
@@ -2113,21 +2216,21 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         final String sdkType = typeMeta.primarySdkTypeName();
         final HandleCapabilityScope propagatedScope =
                 typeMeta.canReceivePropagatedScope() ? activeCapabilityScope.get() : null;
-        final Registration registration = javaValue instanceof Registration reg ? reg : null;
+        final AutoCloseable trackedCloseable = isSessionOwnedCloseable(javaValue) ? (AutoCloseable) javaValue : null;
         boolean tracked = false;
-        if (registration != null) {
-            tracked = trackedRegistrations.track(registration);
+        if (trackedCloseable != null) {
+            tracked = trackedRegistrations.track(trackedCloseable);
             if (!tracked) {
-                // Close immediately when the session has already drained to prevent orphaned registrations.
-                closeRegistrationDeterministically(registration);
+                // Close immediately when the session has already drained to prevent orphaned handles.
+                closeTrackedHandleDeterministically(trackedCloseable);
             }
         }
         final long handleId;
         try {
             handleId = handles.register(ownerId, javaValue, sdkType, propagatedScope);
         } catch (RuntimeException failure) {
-            if (tracked && trackedRegistrations.untrack(registration)) {
-                closeRegistrationDeterministically(registration);
+            if (tracked && trackedRegistrations.untrack(trackedCloseable)) {
+                closeTrackedHandleDeterministically(trackedCloseable);
             }
             throw failure;
         }
@@ -2532,11 +2635,15 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
 
     /**
      * Dispatches a kernel-registered {@code @subscribe_event} callback to Python using the same
-     * {@link RuntimeEventContractCatalog#isSynchronousEventType(Class)} routing contract as proxy
-     * callbacks: mutable transform {@code Before} events and {@link dev.turboism.sdk.event.CancellableEvent}
-     * subtypes run synchronously so mutations, cancellations, and failures propagate through
-     * {@code RuntimeEventBroker}, while all read-only observation and asynchronous events are sent
-     * as one-way asynchronous callbacks with slow-delivery telemetry metadata.
+     * {@link RuntimeEventContractCatalog#isPythonSynchronousEventType(Class)} 3-tier routing contract
+     * as proxy callbacks:
+     * <ul>
+     *   <li>{@code SYNCHRONOUS_INTERCEPT} ({@link dev.turboism.sdk.event.CancellableEvent}) and
+     *       {@code SYNCHRONOUS_LIFECYCLE_BARRIER} (editor exit and project-file lifecycle phases)
+     *       run synchronously with bounded timeouts and shutdown/unload deadlock protection.</li>
+     *   <li>{@code SYNCHRONOUS_OBSERVATION} and {@code ASYNC} events are sent as one-way
+     *       asynchronous callbacks with slow-delivery telemetry metadata.</li>
+     * </ul>
      *
      * @param callbackId Python-registered callback identifier for the subscriber
      * @param canonicalSignature canonical diagnostic signature of the subscriber
@@ -2706,6 +2813,10 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
             final String methodName,
             final Object[] rawArgs,
             final List<Object> encodedArgs) {
+        if (sessionClosed.get()) {
+            throw new IllegalStateException(
+                    "Gateway session is closed for owner: " + ownerId + " (" + callbackLabel + ")");
+        }
         final boolean onEdt = SwingUtilities.isEventDispatchThread();
         if (onEdt && activeEdtCallbacks.get() > 0) {
             throw new IllegalStateException(
@@ -2724,11 +2835,16 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         }
         CompletableFuture<Object> asyncFuture = null;
         try {
+            if (sessionClosed.get()) {
+                throw new IllegalStateException(
+                        "Gateway session is closed for owner: " + ownerId + " (" + callbackLabel + ")");
+            }
             final InlineRpcAcceptor inlineRpcAcceptor = (rpcTask, onTurnClosed) ->
                     turn.offerInlineRpc(rpcTask, onTurnClosed, this::runInlineRpcWithCleanThreadState);
             asyncFuture = callbackSender.startSyncCallback(
                     callbackId, methodName, rootContextHandleId, encodedArgs, effectiveTimeout, inlineRpcAcceptor);
             if (asyncFuture != null) {
+                turn.attachCallbackFuture(asyncFuture);
                 return turn.awaitWithPump(asyncFuture, effectiveTimeout, callbackId);
             }
             turn.pumping = false;
@@ -2773,14 +2889,14 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
     private static boolean isSynchronousVoidInvocation(final Method method, final Object[] methodArgs) {
         if (method != null) {
             for (Class<?> paramType : method.getParameterTypes()) {
-                if (RuntimeEventContractCatalog.isSynchronousEventType(paramType)) {
+                if (RuntimeEventContractCatalog.isPythonSynchronousEventType(paramType)) {
                     return true;
                 }
             }
         }
         if (methodArgs != null) {
             for (Object arg : methodArgs) {
-                if (arg != null && RuntimeEventContractCatalog.isSynchronousEventType(arg.getClass())) {
+                if (arg != null && RuntimeEventContractCatalog.isPythonSynchronousEventType(arg.getClass())) {
                     return true;
                 }
             }
@@ -2921,6 +3037,8 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
         private final Object pumpLifecycleLock = new Object();
         private final AtomicBoolean closed = new AtomicBoolean(false);
         private volatile boolean pumping;
+        private volatile CompletableFuture<Object> attachedFuture;
+        private volatile Throwable abortCause;
 
         private SyncCallbackTurn(
                 final Thread ownerThread,
@@ -3018,6 +3136,25 @@ public final class PythonSdkGatewaySession implements SdkValueBridge {
                 Thread.currentThread().interrupt();
                 throw new IllegalStateException("Interrupted awaiting Python callback " + callbackId, interrupted);
             }
+        }
+
+        private void attachCallbackFuture(final CompletableFuture<Object> future) {
+            attachedFuture = future;
+            final Throwable cause = abortCause;
+            if (cause != null) {
+                future.completeExceptionally(cause);
+                pumpQueue.offer(WAKEUP_SENTINEL);
+            }
+        }
+
+        private void abort(final Throwable cause) {
+            abortCause = cause;
+            final CompletableFuture<Object> future = attachedFuture;
+            if (future != null) {
+                future.completeExceptionally(cause);
+            }
+            close();
+            pumpQueue.offer(WAKEUP_SENTINEL);
         }
 
         private void close() {

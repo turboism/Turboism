@@ -13,6 +13,7 @@ import java.util.Objects;
  * @param snapshot the snapshot
  * @param coalescedSamples the coalesced samples
  */
+@TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
 public record PerformanceSampleEvent(PerformanceSnapshot snapshot, long coalescedSamples) implements TurboismEvent {
 
     /**

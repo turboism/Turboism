@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.cubism-tab-filter
-version: 0.68.4
+version: 0.68.5
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Adds keyword filter boxes to Cubism's Parameter, Deformer, Scene, and Log palett
 
 | Detail | Value |
 |---|---|
-| Version | `0.68.4` |
+| Version | `0.68.5` |
 | Plugin ID | `dev.turboism.plugin.cubism-tab-filter` |
 | Category | `workflow` |
 | Tags | tab-filter, workspace |
@@ -37,7 +37,7 @@ Adds keyword filter boxes to Cubism's Parameter, Deformer, Scene, and Log palett
 ## Requirements and compatibility
 
 - **SDK API range:** `[0.67.0,)`.
-- **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts `5.0.00` through `5.3.04`; this plugin exposes each host-facing feature only when its declared services and capabilities are available.
+- **Cubism:** Requires Cubism. Turboism currently admits exact reviewed Editor artifacts listed in the compatibility block below; this plugin exposes each host-facing feature only when its declared services and capabilities are available.
 - **Interface mode:** `none`.
 - **Plugin dependencies:** None declared.
 
@@ -97,6 +97,10 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 | Rows do not change | Clear and re-enter the keyword, then inspect the log for palette-filter attachment warnings. |
 
 ## Changelog
+
+### 0.68.5
+
+- Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
 
 ### 0.68.4
 

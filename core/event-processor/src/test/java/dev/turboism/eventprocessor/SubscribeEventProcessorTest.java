@@ -225,6 +225,92 @@ class SubscribeEventProcessorTest {
                         .contains("subscriber owner must be a public concrete class")));
     }
 
+    @Test
+    void rejectsUiThreadAffinityForSynchronousInterceptEventAtCompileTime() throws Exception {
+        final Compilation result = compile("""
+            package fixture;
+            import dev.turboism.sdk.cubism.event.ParameterValueEvent;
+            import dev.turboism.sdk.event.EventThreadAffinity;
+            import dev.turboism.sdk.event.SubscribeEvent;
+            public final class Subscriber {
+                @SubscribeEvent(thread = EventThreadAffinity.UI)
+                public void onBefore(ParameterValueEvent.Before event) { }
+            }
+            """);
+
+        assertFalse(result.succeeded());
+        assertTrue(result.diagnostics().getDiagnostics().stream()
+                .anyMatch(diagnostic ->
+                        diagnostic.getMessage(java.util.Locale.ROOT).contains("EventThreadAffinity.UI")));
+    }
+
+    @Test
+    void rejectsUiThreadAffinityForSynchronousObservationAndLifecycleBarrierEventsAtCompileTime() throws Exception {
+        final Compilation result = compile("""
+            package fixture;
+            import dev.turboism.sdk.cubism.event.EditorExitEvent;
+            import dev.turboism.sdk.cubism.event.HistoryLifecycleEvent;
+            import dev.turboism.sdk.event.EventThreadAffinity;
+            import dev.turboism.sdk.event.SubscribeEvent;
+            public final class Subscriber {
+                @SubscribeEvent(thread = EventThreadAffinity.UI)
+                public void onExitAfter(EditorExitEvent.After event) { }
+                @SubscribeEvent(thread = EventThreadAffinity.UI)
+                public void onHistoryBefore(HistoryLifecycleEvent.Before event) { }
+            }
+            """);
+
+        assertFalse(result.succeeded());
+        final long uiErrors = result.diagnostics().getDiagnostics().stream()
+                .filter(diagnostic ->
+                        diagnostic.getMessage(java.util.Locale.ROOT).contains("EventThreadAffinity.UI"))
+                .count();
+        assertEquals(2, uiErrors);
+    }
+
+    @Test
+    void rejectsUiThreadAffinityForSupertypeAndSealedFamilyRootsWithSynchronousSubtypes() throws Exception {
+        final Compilation result = compile("""
+            package fixture;
+            import dev.turboism.sdk.cubism.event.ParameterValueEvent;
+            import dev.turboism.sdk.event.CancellableEvent;
+            import dev.turboism.sdk.event.EventThreadAffinity;
+            import dev.turboism.sdk.event.SubscribeEvent;
+            import dev.turboism.sdk.event.TurboismEvent;
+            public final class Subscriber {
+                @SubscribeEvent(thread = EventThreadAffinity.UI)
+                public void onRoot(TurboismEvent event) { }
+                @SubscribeEvent(thread = EventThreadAffinity.UI)
+                public void onCancellable(CancellableEvent event) { }
+                @SubscribeEvent(thread = EventThreadAffinity.UI)
+                public void onFamily(ParameterValueEvent event) { }
+            }
+            """);
+
+        assertFalse(result.succeeded());
+        final long uiErrors = result.diagnostics().getDiagnostics().stream()
+                .filter(diagnostic ->
+                        diagnostic.getMessage(java.util.Locale.ROOT).contains("EventThreadAffinity.UI"))
+                .count();
+        assertEquals(3, uiErrors);
+    }
+
+    @Test
+    void allowsUiThreadAffinityForAsynchronousSdkEvent() throws Exception {
+        final Compilation result = compile("""
+            package fixture;
+            import dev.turboism.sdk.cubism.event.ParameterValueEvent;
+            import dev.turboism.sdk.event.EventThreadAffinity;
+            import dev.turboism.sdk.event.SubscribeEvent;
+            public final class Subscriber {
+                @SubscribeEvent(thread = EventThreadAffinity.UI)
+                public void onAfter(ParameterValueEvent.After event) { }
+            }
+            """);
+
+        assertTrue(result.succeeded());
+    }
+
     private static Compilation compile(final String source) throws Exception {
         return compile(Map.of("fixture/Subscriber.java", source));
     }
