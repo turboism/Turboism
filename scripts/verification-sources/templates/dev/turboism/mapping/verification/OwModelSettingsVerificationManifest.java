@@ -199,7 +199,13 @@ public final class OwModelSettingsVerificationManifest {
             "ow.model-settings.project.class",
             "ow.model-settings.setting.class",
             "ow.model-settings.v1.physics.class",
-            "ow.model-settings.v1.physics.get-file-path");
+            "ow.model-settings.v1.physics.controller.class",
+            "ow.model-settings.v1.physics.controller.init",
+            "ow.model-settings.v1.physics.controller.step",
+            "ow.model-settings.v1.physics.copyable.copy",
+            "ow.model-settings.v1.physics.get-file-path",
+            "ow.model-settings.v1.physics.solver.class",
+            "ow.model-settings.v1.preview-widget.physics-controller");
 
     /** Required selector aliases for Cubism 5.0.03–5.1.03 (Gen v1, with texture settings widget). */
     public static final Set<String> REQUIRED_ALIASES_V5_0_LATE = Set.of(
@@ -210,7 +216,13 @@ public final class OwModelSettingsVerificationManifest {
             "ow.model-settings.setting.class",
             "ow.model-settings.texture-widget.class",
             "ow.model-settings.v1.physics.class",
-            "ow.model-settings.v1.physics.get-file-path");
+            "ow.model-settings.v1.physics.controller.class",
+            "ow.model-settings.v1.physics.controller.init",
+            "ow.model-settings.v1.physics.controller.step",
+            "ow.model-settings.v1.physics.copyable.copy",
+            "ow.model-settings.v1.physics.get-file-path",
+            "ow.model-settings.v1.physics.solver.class",
+            "ow.model-settings.v1.preview-widget.physics-controller");
 
     /** Required selector aliases for Cubism 5.2.00–5.3.05 (Gen v2). */
     public static final Set<String> REQUIRED_ALIASES_V5_2 = Set.of(
