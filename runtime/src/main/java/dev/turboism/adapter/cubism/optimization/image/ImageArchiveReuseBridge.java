@@ -91,13 +91,13 @@ public final class ImageArchiveReuseBridge implements AutoCloseable {
                 throw new IllegalStateException("image archive callback slot is occupied");
             }
             try {
-                properties.put(CALLBACK_PROPERTY, callback);
-                properties.put(STATS_PROPERTY, counters);
+                HostSlotRegistry.put(properties, CALLBACK_PROPERTY, callback);
+                HostSlotRegistry.put(properties, STATS_PROPERTY, counters);
                 installedProperties = properties;
                 active.set(true);
             } catch (RuntimeException | Error failure) {
-                properties.remove(CALLBACK_PROPERTY, callback);
-                properties.remove(STATS_PROPERTY, counters);
+                HostSlotRegistry.remove(properties, CALLBACK_PROPERTY, callback);
+                HostSlotRegistry.remove(properties, STATS_PROPERTY, counters);
                 throw failure;
             }
         }
@@ -172,8 +172,8 @@ public final class ImageArchiveReuseBridge implements AutoCloseable {
         installedProperties = null;
         if (properties != null)
             synchronized (properties) {
-                properties.remove(CALLBACK_PROPERTY, callback);
-                properties.remove(STATS_PROPERTY, counters);
+                HostSlotRegistry.remove(properties, CALLBACK_PROPERTY, callback);
+                HostSlotRegistry.remove(properties, STATS_PROPERTY, counters);
             }
         cache.clear();
     }

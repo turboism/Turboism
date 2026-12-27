@@ -170,12 +170,6 @@
         "template": 1
       }
     ],
-    "cubism.editor-command.file.media.export-frame-png": [
-      {
-        "versions": "5.0.00-5.3.05",
-        "template": 1
-      }
-    ],
     "cubism.editor-command.file.media.export-gif": [
       {
         "versions": "5.0.00-5.3.05",
@@ -194,7 +188,25 @@
         "template": 1
       }
     ],
+    "cubism.editor-command.file.media.image-unpremultiply.apply": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.media.image-unpremultiply.instance": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
     "cubism.editor-command.file.media.linked-track.resource-ref": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.media.progress-monitor.default": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -207,6 +219,12 @@
       }
     ],
     "cubism.editor-command.file.media.render-ctx-dispose": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.media.render-ctx-render-frame": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1
@@ -303,6 +321,18 @@
       }
     ],
     "cubism.editor-command.file.media.track.visible-in-hierarchy": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.media.writable-image.buffered-image": [
+      {
+        "versions": "5.0.00-5.3.05",
+        "template": 1
+      }
+    ],
+    "cubism.editor-command.file.media.writable-image.write-image": [
       {
         "versions": "5.0.00-5.3.05",
         "template": 1

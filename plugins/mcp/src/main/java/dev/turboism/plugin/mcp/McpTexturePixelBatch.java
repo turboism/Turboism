@@ -41,6 +41,22 @@ final class McpTexturePixelBatch {
         this.textures = resolveTextures(model);
     }
 
+    /** Paired texture-input observation and deduplicated raster read for one Drawable. */
+    record TextureSample(Optional<ArtMeshTextureInput> textureInput, Optional<TexturePixels> pixels) {}
+
+    /**
+     * Observes the texture input and returns the deduplicated texture raster for {@code drawable}.
+     *
+     * @param drawable target drawable on the active model
+     * @return paired texture input observation and optional texture pixels
+     */
+    TextureSample sampleOf(final Drawable drawable) {
+        Objects.requireNonNull(drawable, "drawable");
+        final Optional<ArtMeshTextureInput> textureInput = observeTextureInput(drawable);
+        final Optional<TexturePixels> pixels = pixelsOf(textureInput, drawable::texturePixels);
+        return new TextureSample(textureInput, pixels);
+    }
+
     /**
      * Returns the texture raster for {@code drawable}, reading {@link Drawable#texturePixels()} at
      * most once per shared authored resource within this batch.

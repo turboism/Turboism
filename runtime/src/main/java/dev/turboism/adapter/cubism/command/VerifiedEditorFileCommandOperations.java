@@ -5,9 +5,11 @@ import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorMocExportSelectorContract;
+import dev.turboism.runtime.exec.RuntimeThreads;
 import dev.turboism.sdk.cubism.command.EditorAnimatedGifExportOptions;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
 import dev.turboism.sdk.cubism.command.EditorEmbeddedModelExportOptions;
@@ -23,10 +25,9 @@ import dev.turboism.sdk.cubism.model.CubismExportTexture;
 import dev.turboism.sdk.cubism.model.CubismMocExport;
 import dev.turboism.sdk.cubism.model.CubismMocExportSettings;
 import dev.turboism.ui.host.EdtDispatch;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.io.InterruptedIOException;
 import java.io.Reader;
 import java.io.UncheckedIOException;
 import java.lang.reflect.Proxy;
@@ -43,8 +44,16 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicReferenceArray;
 import java.util.function.Consumer;
-import javax.imageio.ImageIO;
 
 /**
  * Headless runtime operations for the typed {@link dev.turboism.sdk.cubism.command.EditorFileCommand}
@@ -52,6 +61,22 @@ import javax.imageio.ImageIO;
  * validates active document state, and resolves verified native selectors before mutating or writing.
  */
 final class VerifiedEditorFileCommandOperations {
+
+    private static final String TEXTURE_ENCODE_WORKER_PREFIX =
+            RuntimeThreads.THREAD_NAME_PREFIX + "-embedded-export-png";
+    private static final int MAX_TEXTURE_ENCODE_WORKERS = 8;
+    private static final int TEXTURE_ENCODE_QUEUE_CAPACITY = 256;
+    private static final int TEXTURE_ENCODE_WORKER_COUNT = Math.max(
+            1, Math.min(MAX_TEXTURE_ENCODE_WORKERS, Runtime.getRuntime().availableProcessors()));
+    private static final ExecutorService TEXTURE_ENCODE_LANE = RuntimeThreads.fixedLane(
+            TEXTURE_ENCODE_WORKER_COUNT,
+            TEXTURE_ENCODE_QUEUE_CAPACITY,
+            RuntimeThreads.daemonThreads(TEXTURE_ENCODE_WORKER_PREFIX));
+
+    @FunctionalInterface
+    interface TexturePngEncoder {
+        byte[] encode(CubismExportTexture texture, boolean allowParallelStrips) throws IOException;
+    }
 
     static final String MODEL_ALL_OBJECTS = "cubism.editor-command.file.model.all-objects";
     static final String MODEL_ALL_PARTS = "cubism.editor-command.file.model.all-parts";
@@ -124,7 +149,15 @@ final class VerifiedEditorFileCommandOperations {
     static final String MEDIA_FRAME_TIME_SET = "cubism.editor-command.file.media.frame-time-set";
     static final String MEDIA_RENDER_CTX_CREATE = "cubism.editor-command.file.media.render-ctx-create";
     static final String MEDIA_RENDER_CTX_DISPOSE = "cubism.editor-command.file.media.render-ctx-dispose";
-    static final String MEDIA_EXPORT_FRAME_PNG = "cubism.editor-command.file.media.export-frame-png";
+    static final String MEDIA_RENDER_CTX_RENDER_FRAME = "cubism.editor-command.file.media.render-ctx-render-frame";
+    static final String MEDIA_WRITABLE_IMAGE_BUFFERED_IMAGE =
+            "cubism.editor-command.file.media.writable-image.buffered-image";
+    static final String MEDIA_IMAGE_UNPREMULTIPLY_INSTANCE =
+            "cubism.editor-command.file.media.image-unpremultiply.instance";
+    static final String MEDIA_IMAGE_UNPREMULTIPLY_APPLY = "cubism.editor-command.file.media.image-unpremultiply.apply";
+    static final String MEDIA_WRITABLE_IMAGE_WRITE_IMAGE =
+            "cubism.editor-command.file.media.writable-image.write-image";
+    static final String MEDIA_PROGRESS_MONITOR_DEFAULT = "cubism.editor-command.file.media.progress-monitor.default";
     static final String MEDIA_EXPORT_GIF = "cubism.editor-command.file.media.export-gif";
     static final String MEDIA_SOUND_TRACK = "cubism.editor-command.file.media.sound-track";
     static final String MEDIA_SOUND_TRACK_DEFAULT_VOLUME =
@@ -665,9 +698,10 @@ final class VerifiedEditorFileCommandOperations {
         final List<CubismExportTexture> textures = export.textures();
         final Path textureDir = bundleRoot.resolve(baseName + ".2048");
         try {
+            final byte[][] encodedTextures = encodeTexturesPng(textures);
             for (int i = 0; i < textures.size(); i++) {
                 final Path textureFile = textureDir.resolve(String.format(Locale.ROOT, "texture_%02d.png", i));
-                outputs.put(textureFile, encodeTexturePng(textures.get(i)));
+                outputs.put(textureFile, encodedTextures[i]);
             }
         } catch (IOException failure) {
             return failed(command);
@@ -1311,16 +1345,23 @@ final class VerifiedEditorFileCommandOperations {
                 || !hasAll(
                         SCENE_MOVIE_INFO,
                         MOVIE_INFO_DURATION,
-                        MEDIA_APP_CTRL_INSTANCE,
                         MEDIA_SCENE_WIDTH,
                         MEDIA_SCENE_HEIGHT,
                         MEDIA_FRAME_TIME_CREATE,
                         MEDIA_FRAME_TIME_SET,
                         MEDIA_RENDER_CTX_CREATE,
                         MEDIA_RENDER_CTX_DISPOSE,
-                        MEDIA_EXPORT_FRAME_PNG)) {
+                        MEDIA_RENDER_CTX_RENDER_FRAME,
+                        MEDIA_WRITABLE_IMAGE_BUFFERED_IMAGE,
+                        MEDIA_IMAGE_UNPREMULTIPLY_INSTANCE,
+                        MEDIA_IMAGE_UNPREMULTIPLY_APPLY,
+                        MEDIA_WRITABLE_IMAGE_WRITE_IMAGE)) {
             return unavailable(command);
         }
+        final MediaExportContractCatalog.MediaExportProfile mediaProfile = MediaExportContractCatalog.instance()
+                .forVersion(resolver.admittedCubismVersion())
+                .orElse(null);
+        if (mediaProfile == null) return unavailable(command);
         final Object sceneDoc = activeSceneDocument();
         if (sceneDoc == null) return invalidState(command);
         final SceneExportBounds bounds = resolveSceneExportBounds(
@@ -1339,10 +1380,14 @@ final class VerifiedEditorFileCommandOperations {
                             ? "frame"
                             : target.getFileName().toString());
         }
-        final Object appCtrlImpl = resolver.readStaticField(MEDIA_APP_CTRL_INSTANCE);
-        if (appCtrlImpl == null) return unavailable(command);
-        final Object renderCtx =
-                createRenderContext(sceneDoc, bounds.width(), bounds.height(), options.transparentBackground());
+        final Object imageUnpremultiply = resolver.readStaticField(MEDIA_IMAGE_UNPREMULTIPLY_INSTANCE);
+        if (imageUnpremultiply == null) return unavailable(command);
+        final Object renderCtx = createRenderContext(
+                sceneDoc,
+                bounds.width(),
+                bounds.height(),
+                options.transparentBackground(),
+                mediaProfile.renderContext());
         if (renderCtx == null) return failed(command);
         try {
             final Object frameTime = resolver.construct(MEDIA_FRAME_TIME_CREATE, bounds.startFrame());
@@ -1351,15 +1396,7 @@ final class VerifiedEditorFileCommandOperations {
             for (int frame = bounds.startFrame(); frame <= bounds.endFrame(); frame++) {
                 resolver.invoke(MEDIA_FRAME_TIME_SET, frameTime, frame);
                 final Path frameFile = outputDir.resolve(String.format(Locale.ROOT, format, baseName, frame));
-                resolver.invoke(
-                        MEDIA_EXPORT_FRAME_PNG,
-                        appCtrlImpl,
-                        renderCtx,
-                        frameTime,
-                        frameFile.toFile(),
-                        null,
-                        options.transparentBackground(),
-                        Boolean.FALSE);
+                renderAndWriteFramePng(renderCtx, frameTime, imageUnpremultiply, frameFile);
                 if (firstFrame == null) {
                     firstFrame = frameFile;
                 }
@@ -1403,69 +1440,66 @@ final class VerifiedEditorFileCommandOperations {
                         MEDIA_SCENE_HEIGHT,
                         MEDIA_CANVAS_CREATE,
                         MEDIA_ARRAY_LIST_CREATE,
+                        MEDIA_PROGRESS_MONITOR_DEFAULT,
                         MEDIA_EXPORT_GIF)) {
             return unavailable(command);
         }
+        final MediaExportContractCatalog.MediaExportProfile mediaProfile = MediaExportContractCatalog.instance()
+                .forVersion(resolver.admittedCubismVersion())
+                .orElse(null);
+        if (mediaProfile == null) return unavailable(command);
         final Object sceneDoc = activeSceneDocument();
         if (sceneDoc == null) return invalidState(command);
         final SceneExportBounds bounds = resolveSceneExportBounds(
                 sceneDoc, options.width(), options.height(), options.fps(), options.startFrame(), options.endFrame());
-        if (bounds == null) return invalidState(command);
+        if (bounds == null
+                || bounds.width() <= 0
+                || bounds.height() <= 0
+                || bounds.startFrame() < 0
+                || bounds.endFrame() < bounds.startFrame()) {
+            return invalidState(command);
+        }
+        final Path outputPath = command.file().toAbsolutePath().normalize();
+        final Path outputFileName = outputPath.getFileName();
+        if (outputFileName == null || !outputFileName.toString().endsWith(".gif") || Files.isDirectory(outputPath)) {
+            return failed(command);
+        }
+        final Path parentDir = outputPath.getParent();
+        if (parentDir == null || !Files.isDirectory(parentDir) || !Files.isWritable(parentDir)) {
+            return failed(command);
+        }
         final Object appCtrlImpl = resolver.readStaticField(MEDIA_APP_CTRL_INSTANCE);
         if (appCtrlImpl == null) return unavailable(command);
         try {
+            final Object progressMonitor = resolver.invokeStatic(MEDIA_PROGRESS_MONITOR_DEFAULT);
+            if (progressMonitor == null) {
+                return failed(command);
+            }
             final Object canvas = resolver.construct(MEDIA_CANVAS_CREATE, bounds.width(), bounds.height());
             final Object list1 = resolver.construct(MEDIA_ARRAY_LIST_CREATE);
             final Object list2 = resolver.construct(MEDIA_ARRAY_LIST_CREATE);
-            final boolean hasExtraGifBool =
-                    resolver.verifiedSelector(MEDIA_EXPORT_GIF).descriptor().contains("IZIZZZZD");
-            final Object rawResult;
-            if (hasExtraGifBool) {
-                rawResult = resolver.invokeStatic(
-                        MEDIA_EXPORT_GIF,
-                        appCtrlImpl,
-                        sceneDoc,
-                        bounds.width(),
-                        bounds.height(),
-                        canvas,
-                        bounds.startFrame(),
-                        bounds.endFrame(),
-                        (int) Math.max(1L, Math.round(bounds.fps())),
-                        command.file().toFile(),
-                        options.loop() ? 0 : 1,
-                        options.transparentBackground(),
-                        options.quality(),
-                        Boolean.FALSE,
-                        Boolean.FALSE,
-                        Boolean.FALSE,
-                        Boolean.FALSE,
-                        bounds.fps(),
-                        null,
-                        list1,
-                        list2);
-            } else {
-                rawResult = resolver.invokeStatic(
-                        MEDIA_EXPORT_GIF,
-                        appCtrlImpl,
-                        sceneDoc,
-                        bounds.width(),
-                        bounds.height(),
-                        canvas,
-                        bounds.startFrame(),
-                        bounds.endFrame(),
-                        (int) Math.max(1L, Math.round(bounds.fps())),
-                        command.file().toFile(),
-                        options.loop() ? 0 : 1,
-                        options.transparentBackground(),
-                        options.quality(),
-                        Boolean.FALSE,
-                        Boolean.FALSE,
-                        Boolean.FALSE,
-                        bounds.fps(),
-                        null,
-                        list1,
-                        list2);
+            final MediaExportContractCatalog.GifExportContract gifContract = mediaProfile.gifExport();
+            final Object[] gifArgs = new Object[gifContract.parameterCount()];
+            gifArgs[gifContract.appCtrlArgIndex()] = appCtrlImpl;
+            gifArgs[gifContract.sceneDocArgIndex()] = sceneDoc;
+            gifArgs[gifContract.startFrameArgIndex()] = bounds.startFrame();
+            gifArgs[gifContract.endFrameArgIndex()] = bounds.endFrame();
+            gifArgs[gifContract.canvasArgIndex()] = canvas;
+            gifArgs[gifContract.widthArgIndex()] = bounds.width();
+            gifArgs[gifContract.heightArgIndex()] = bounds.height();
+            gifArgs[gifContract.roundedFpsArgIndex()] = (int) Math.max(1L, Math.round(bounds.fps()));
+            gifArgs[gifContract.outputFileArgIndex()] = outputPath.toFile();
+            gifArgs[gifContract.loopCountArgIndex()] = options.loop() ? 0 : 1;
+            gifArgs[gifContract.qualityArgIndex()] = options.quality();
+            for (final int falseFlagIndex : gifContract.falseFlagArgIndices()) {
+                gifArgs[falseFlagIndex] = Boolean.FALSE;
             }
+            gifArgs[gifContract.transparentBackgroundArgIndex()] = options.transparentBackground();
+            gifArgs[gifContract.fpsArgIndex()] = bounds.fps();
+            gifArgs[gifContract.progressMonitorArgIndex()] = progressMonitor;
+            gifArgs[gifContract.firstListArgIndex()] = list1;
+            gifArgs[gifContract.secondListArgIndex()] = list2;
+            final Object rawResult = resolver.invokeStatic(MEDIA_EXPORT_GIF, gifArgs);
             return Boolean.TRUE.equals(rawResult) ? executed(command) : failed(command);
         } catch (RuntimeException failure) {
             return failed(command);
@@ -1528,16 +1562,23 @@ final class VerifiedEditorFileCommandOperations {
                         SCENE_MOVIE_INFO,
                         MOVIE_INFO_FPS,
                         MOVIE_INFO_DURATION,
-                        MEDIA_APP_CTRL_INSTANCE,
                         MEDIA_SCENE_WIDTH,
                         MEDIA_SCENE_HEIGHT,
                         MEDIA_FRAME_TIME_CREATE,
                         MEDIA_FRAME_TIME_SET,
                         MEDIA_RENDER_CTX_CREATE,
                         MEDIA_RENDER_CTX_DISPOSE,
-                        MEDIA_EXPORT_FRAME_PNG)) {
+                        MEDIA_RENDER_CTX_RENDER_FRAME,
+                        MEDIA_WRITABLE_IMAGE_BUFFERED_IMAGE,
+                        MEDIA_IMAGE_UNPREMULTIPLY_INSTANCE,
+                        MEDIA_IMAGE_UNPREMULTIPLY_APPLY,
+                        MEDIA_WRITABLE_IMAGE_WRITE_IMAGE)) {
             return VideoRenderStaging.immediate(unavailable(command));
         }
+        final MediaExportContractCatalog.MediaExportProfile mediaProfile = MediaExportContractCatalog.instance()
+                .forVersion(resolver.admittedCubismVersion())
+                .orElse(null);
+        if (mediaProfile == null) return VideoRenderStaging.immediate(unavailable(command));
         if (options.includeAudio() && !hasAllAudioExportAliases()) {
             return VideoRenderStaging.immediate(unavailable(command));
         }
@@ -1546,8 +1587,8 @@ final class VerifiedEditorFileCommandOperations {
         final SceneExportBounds bounds = resolveSceneExportBounds(
                 sceneDoc, options.width(), options.height(), options.fps(), options.startFrame(), options.endFrame());
         if (bounds == null) return VideoRenderStaging.immediate(invalidState(command));
-        final Object appCtrlImpl = resolver.readStaticField(MEDIA_APP_CTRL_INSTANCE);
-        if (appCtrlImpl == null) return VideoRenderStaging.immediate(unavailable(command));
+        final Object imageUnpremultiply = resolver.readStaticField(MEDIA_IMAGE_UNPREMULTIPLY_INSTANCE);
+        if (imageUnpremultiply == null) return VideoRenderStaging.immediate(unavailable(command));
         final List<VideoAudioTrackSnapshot> audioTracks;
         if (options.includeAudio()) {
             try {
@@ -1566,22 +1607,19 @@ final class VerifiedEditorFileCommandOperations {
         boolean staged = false;
         try {
             tempDir = Files.createTempDirectory("turboism-video-export-");
-            renderCtx = createRenderContext(sceneDoc, bounds.width(), bounds.height(), options.transparentBackground());
+            renderCtx = createRenderContext(
+                    sceneDoc,
+                    bounds.width(),
+                    bounds.height(),
+                    options.transparentBackground(),
+                    mediaProfile.renderContext());
             if (renderCtx == null) return VideoRenderStaging.immediate(failed(command));
             final Object frameTime = resolver.construct(MEDIA_FRAME_TIME_CREATE, bounds.startFrame());
             int frameIndex = 0;
             for (int frame = bounds.startFrame(); frame <= bounds.endFrame(); frame++) {
                 resolver.invoke(MEDIA_FRAME_TIME_SET, frameTime, frame);
                 final Path frameFile = tempDir.resolve(String.format(Locale.ROOT, "frame_%06d.png", frameIndex++));
-                resolver.invoke(
-                        MEDIA_EXPORT_FRAME_PNG,
-                        appCtrlImpl,
-                        renderCtx,
-                        frameTime,
-                        frameFile.toFile(),
-                        null,
-                        options.transparentBackground(),
-                        Boolean.FALSE);
+                renderAndWriteFramePng(renderCtx, frameTime, imageUnpremultiply, frameFile);
             }
             staged = true;
             return new VideoRenderStaging(
@@ -1794,14 +1832,30 @@ final class VerifiedEditorFileCommandOperations {
     }
 
     private Object createRenderContext(
-            final Object sceneDoc, final int width, final int height, final boolean transparent) {
-        final boolean hasExtraRenderFlag =
-                resolver.verifiedSelector(MEDIA_RENDER_CTX_CREATE).descriptor().endsWith("ZZZ)V");
-        if (hasExtraRenderFlag) {
+            final Object sceneDoc,
+            final int width,
+            final int height,
+            final boolean transparent,
+            final MediaExportContractCatalog.RenderContextContract renderContextContract) {
+        if (renderContextContract.hasExtraBooleanArg()) {
             return resolver.construct(
                     MEDIA_RENDER_CTX_CREATE, sceneDoc, width, height, transparent, Boolean.FALSE, Boolean.FALSE);
         }
         return resolver.construct(MEDIA_RENDER_CTX_CREATE, sceneDoc, width, height, transparent, Boolean.FALSE);
+    }
+
+    private void renderAndWriteFramePng(
+            final Object renderCtx, final Object frameTime, final Object imageUnpremultiply, final Path frameFile) {
+        final Object writableImage = resolver.invoke(MEDIA_RENDER_CTX_RENDER_FRAME, renderCtx, frameTime);
+        if (writableImage == null) {
+            throw new IllegalStateException("Rendered frame image is null");
+        }
+        final Object bufferedImage = resolver.invoke(MEDIA_WRITABLE_IMAGE_BUFFERED_IMAGE, writableImage);
+        if (bufferedImage == null) {
+            throw new IllegalStateException("Rendered frame BufferedImage is null");
+        }
+        resolver.invoke(MEDIA_IMAGE_UNPREMULTIPLY_APPLY, imageUnpremultiply, bufferedImage);
+        resolver.invoke(MEDIA_WRITABLE_IMAGE_WRITE_IMAGE, writableImage, frameFile.toFile());
     }
 
     private SceneExportBounds resolveSceneExportBounds(
@@ -2275,14 +2329,140 @@ final class VerifiedEditorFileCommandOperations {
         return cleaned;
     }
 
-    private static byte[] encodeTexturePng(final CubismExportTexture texture) throws IOException {
-        final BufferedImage image = new BufferedImage(texture.width(), texture.height(), BufferedImage.TYPE_INT_ARGB);
-        image.setRGB(0, 0, texture.width(), texture.height(), texture.argb(), 0, texture.width());
-        final ByteArrayOutputStream out = new ByteArrayOutputStream();
-        if (!ImageIO.write(image, "png", out)) {
-            throw new IOException("PNG encoder is unavailable");
+    static byte[][] encodeTexturesPng(final List<CubismExportTexture> textures) throws IOException {
+        return encodeTexturesPng(textures, CubismExportTexture::encodePng);
+    }
+
+    static byte[][] encodeTexturesPng(final List<CubismExportTexture> textures, final TexturePngEncoder encoder)
+            throws IOException {
+        Objects.requireNonNull(textures, "textures");
+        Objects.requireNonNull(encoder, "encoder");
+        final int pageCount = textures.size();
+        final byte[][] encoded = new byte[pageCount][];
+        if (pageCount == 0) {
+            return encoded;
         }
-        return out.toByteArray();
+        if (pageCount == 1 || TEXTURE_ENCODE_WORKER_COUNT == 1) {
+            for (int i = 0; i < pageCount; i++) {
+                encoded[i] = encoder.encode(textures.get(i), true);
+            }
+            return encoded;
+        }
+
+        // Disable nested strip fan-out when multiple pages already run concurrently on the shared lane.
+        final List<CompletableFuture<byte[]>> futures = new ArrayList<>(pageCount);
+        final AtomicReferenceArray<Future<?>> submittedTasks = new AtomicReferenceArray<>(pageCount);
+        final AtomicBoolean batchFailed = new AtomicBoolean(false);
+        final AtomicReference<Throwable> firstFailure = new AtomicReference<>();
+        for (int i = 0; i < pageCount; i++) {
+            futures.add(new CompletableFuture<>());
+        }
+
+        for (int i = 0; i < pageCount; i++) {
+            if (Thread.currentThread().isInterrupted()) {
+                batchFailed.set(true);
+                cancelTextureEncodeBatch(futures, submittedTasks);
+                throw new InterruptedIOException("PNG texture encoding interrupted");
+            }
+            if (batchFailed.get()) {
+                futures.get(i).cancel(true);
+                continue;
+            }
+            final CubismExportTexture texture = textures.get(i);
+            final CompletableFuture<byte[]> completion = futures.get(i);
+            final Runnable task = () -> {
+                if (batchFailed.get() || Thread.currentThread().isInterrupted()) {
+                    completion.cancel(true);
+                    Thread.interrupted();
+                    return;
+                }
+                try {
+                    completion.complete(encoder.encode(texture, false));
+                } catch (final Throwable failure) {
+                    // @containment-exempt: cancel sibling tasks and unblock awaiting future before rethrowing fatal
+                    if (firstFailure.compareAndSet(null, failure)) {
+                        batchFailed.set(true);
+                        cancelTextureEncodeBatch(futures, submittedTasks);
+                    }
+                    completion.completeExceptionally(failure);
+                    FatalErrors.rethrowIfFatal(failure);
+                } finally {
+                    // Clear any batch-cancellation interrupt before returning this daemon thread to the shared pool.
+                    Thread.interrupted();
+                }
+            };
+            try {
+                final Future<?> submitted = TEXTURE_ENCODE_LANE.submit(task);
+                submittedTasks.set(i, submitted);
+                if (batchFailed.get()) {
+                    submitted.cancel(true);
+                    cancelTextureEncodeBatch(futures, submittedTasks);
+                }
+            } catch (final RejectedExecutionException saturated) {
+                try {
+                    completion.complete(encoder.encode(texture, false));
+                } catch (final Throwable failure) {
+                    // @containment-exempt: cancel sibling tasks and complete batch future before rethrowing fatal
+                    if (firstFailure.compareAndSet(null, failure)) {
+                        batchFailed.set(true);
+                        cancelTextureEncodeBatch(futures, submittedTasks);
+                    }
+                    completion.completeExceptionally(failure);
+                    FatalErrors.rethrowIfFatal(failure);
+                }
+            }
+        }
+
+        for (int i = 0; i < pageCount; i++) {
+            try {
+                encoded[i] = futures.get(i).get();
+            } catch (InterruptedException interrupted) {
+                batchFailed.set(true);
+                cancelTextureEncodeBatch(futures, submittedTasks);
+                Thread.currentThread().interrupt();
+                final InterruptedIOException io = new InterruptedIOException("PNG texture encoding interrupted");
+                io.initCause(interrupted);
+                throw io;
+            } catch (ExecutionException wrapped) {
+                batchFailed.set(true);
+                cancelTextureEncodeBatch(futures, submittedTasks);
+                final Throwable root = firstFailure.get();
+                throw unwrapTextureEncodeFailure(root != null ? root : wrapped.getCause());
+            } catch (CancellationException cancelled) {
+                batchFailed.set(true);
+                cancelTextureEncodeBatch(futures, submittedTasks);
+                final Throwable root = firstFailure.get();
+                throw unwrapTextureEncodeFailure(root != null ? root : cancelled);
+            }
+        }
+        return encoded;
+    }
+
+    private static void cancelTextureEncodeBatch(
+            final List<CompletableFuture<byte[]>> futures, final AtomicReferenceArray<Future<?>> submittedTasks) {
+        for (CompletableFuture<byte[]> future : futures) {
+            future.cancel(true);
+        }
+        for (int i = 0; i < submittedTasks.length(); i++) {
+            final Future<?> submitted = submittedTasks.get(i);
+            if (submitted != null) {
+                submitted.cancel(true);
+            }
+        }
+    }
+
+    private static IOException unwrapTextureEncodeFailure(final Throwable cause) {
+        if (cause == null) {
+            return new IOException("PNG texture encoding failed");
+        }
+        FatalErrors.rethrowIfFatal(cause);
+        if (cause instanceof IOException io) {
+            return io;
+        }
+        if (cause instanceof RuntimeException runtime) {
+            throw runtime;
+        }
+        return new IOException("PNG texture encoding failed: " + cause.getMessage(), cause);
     }
 
     private record ObjectRenameChange(Object target, String beforeName, String afterName) {}

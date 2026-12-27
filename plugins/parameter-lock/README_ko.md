@@ -81,8 +81,9 @@ Cubism 매개변수 값의 의도치 않은 수정을 방지하고, 세션 간 �
 |---|---|---|
 | `turboism.ui.appearance.modify` | `application` | 매개변수 및 매개변수 그룹 팔레트 행 전치 액션을 재정의하여 네이티브 잠금 아이콘을 표시합니다. |
 | `turboism.cubism.model.read` | `application` | 활성 모델 매개변수 ID 및 네이티브 모델 GUID를 읽어 잠금을 수행합니다. |
-| `turboism.cubism.model.observe` | `application` | 잠금의 지속성을 관리하기 위해 모델 열기/생성/닫기 라이프사이클 콜백을 수신합니다. |
+| `turboism.cubism.model.observe` | `application` | 잠금의 지속성을 관리하기 위해 모델 열기/생성/닫기 라이프사이클 이벤트를 관찰합니다. |
 | `turboism.cubism.model.intercept` | `application` | 잠긴 매개변수의 수정을 방지하기 위해 호스트에 전달되기 전에 매개변수 값 쓰기를 가로챕니다. |
+| `turboism.event.subscribe` | `application` | 매개변수 값 가로채기 및 모델 파일 라이프사이클 이벤트를 구독합니다. |
 | `turboism.file.read` | `application` | 플러그인 저장소에서 지속된 매개변수 잠금 상태를 읽습니다. |
 | `turboism.file.write` | `application` | 플러그인 저장소에 매개변수 잠금 상태를 유지합니다. |
 

@@ -7,8 +7,14 @@ import dev.turboism.sdk.cubism.CubismFacade;
 import dev.turboism.sdk.cubism.CubismRuntimeSnapshot;
 import dev.turboism.sdk.cubism.DocumentSnapshot;
 import dev.turboism.sdk.cubism.ModelSnapshot;
+import dev.turboism.sdk.cubism.ProjectContentKind;
+import dev.turboism.sdk.cubism.ProjectContentSnapshot;
+import dev.turboism.sdk.cubism.ProjectFileOperation;
+import dev.turboism.sdk.cubism.ProjectFileOperationType;
 import dev.turboism.sdk.cubism.ProjectSnapshot;
 import dev.turboism.sdk.cubism.SelectionSnapshot;
+import dev.turboism.sdk.cubism.event.ParameterValueEvent;
+import dev.turboism.sdk.cubism.event.ProjectFileLifecycleEvent;
 import dev.turboism.sdk.cubism.id.ModelId;
 import dev.turboism.sdk.cubism.id.ParameterGroupId;
 import dev.turboism.sdk.cubism.id.ParameterId;
@@ -56,6 +62,7 @@ import dev.turboism.sdk.ui.resource.UiResourceService;
 import dev.turboism.sdk.ui.toolbar.PaletteToolbarRegistry;
 import dev.turboism.sdk.ui.toolbar.PaletteToolbarRegistry.PaletteToolbarContribution;
 import dev.turboism.test.concurrent.Await;
+import dev.turboism.test.event.RecordingEventBus;
 import dev.turboism.test.plugin.FakePluginContext;
 import dev.turboism.test.plugin.NoopPluginLogger;
 import dev.turboism.test.storage.InMemoryPluginStorage;
@@ -114,6 +121,7 @@ class ParameterLockPluginTest {
                 "turboism.cubism.model.read",
                 "turboism.cubism.model.observe",
                 "turboism.cubism.model.intercept",
+                "turboism.event.subscribe",
                 "turboism.file.read",
                 "turboism.file.write");
         for (final String perm : requiredPermissions) {
@@ -131,23 +139,23 @@ class ParameterLockPluginTest {
         final FakeParameter param = modelA.findParam("PARAM_ANGLE_X");
         param.setValue(10.0f);
 
-        // Before locking, beforeSetParameterValue passes through the new value
-        assertEquals(20.0f, plugin.beforeSetParameterValue(param, 20.0f));
+        // Before locking, ParameterValueEvent.Before passes through the new value
+        assertEquals(20.0f, dispatchBeforeSet(context, param, 20.0f));
 
         // Lock the parameter
         plugin.lockState().setLocked(modelA.id().value(), "PARAM_ANGLE_X", true);
         assertTrue(plugin.isParameterLocked(modelA.id().value(), "PARAM_ANGLE_X"));
 
-        // When locked, beforeSetParameterValue returns the existing value (10.0f), suppressing mutation
-        assertEquals(10.0f, plugin.beforeSetParameterValue(param, 20.0f));
-        assertEquals(10.0f, plugin.beforeSetParameterValue(param, -5.0f));
+        // When locked, ParameterValueEvent.Before replaces with the existing value (10.0f), suppressing mutation
+        assertEquals(10.0f, dispatchBeforeSet(context, param, 20.0f));
+        assertEquals(10.0f, dispatchBeforeSet(context, param, -5.0f));
 
         // Unlock the parameter
         plugin.lockState().setLocked(modelA.id().value(), "PARAM_ANGLE_X", false);
         assertFalse(plugin.isParameterLocked(modelA.id().value(), "PARAM_ANGLE_X"));
 
-        // When unlocked, beforeSetParameterValue passes through the new value again
-        assertEquals(25.0f, plugin.beforeSetParameterValue(param, 25.0f));
+        // When unlocked, ParameterValueEvent.Before passes through the new value again
+        assertEquals(25.0f, dispatchBeforeSet(context, param, 25.0f));
     }
 
     @Test
@@ -162,14 +170,14 @@ class ParameterLockPluginTest {
 
         // Model A is active: mutation blocked
         context.activeModel = modelA;
-        assertEquals(5.0f, plugin.beforeSetParameterValue(paramA, 15.0f));
+        assertEquals(5.0f, dispatchBeforeSet(context, paramA, 15.0f));
 
         // Switch to Model B: PARAM_ANGLE_X on Model B is NOT locked, mutation allowed!
         context.activeModel = modelB;
-        plugin.onModelOpened(null);
+        publishModelFileEvent(context, ProjectFileOperationType.OPEN);
         Await.condition(() -> plugin.lockState().hasLoaded(modelB.id().value())
                 && modelB.findParam("PARAM_BODY_ANGLE_Z").paletteEntry.currentAction != null);
-        assertEquals(75.0f, plugin.beforeSetParameterValue(paramB, 75.0f));
+        assertEquals(75.0f, dispatchBeforeSet(context, paramB, 75.0f));
 
         // Verify Model A lock did not leak to Model B
         assertFalse(plugin.isParameterLocked(modelB.id().value(), "PARAM_ANGLE_X"));
@@ -187,13 +195,13 @@ class ParameterLockPluginTest {
         plugin.storage().save(data).toCompletableFuture().get(5, TimeUnit.SECONDS);
 
         // Mutation blocked while enabled
-        assertEquals(12.0f, plugin.beforeSetParameterValue(param, 99.0f));
+        assertEquals(12.0f, dispatchBeforeSet(context, param, 99.0f));
 
         // Disable plugin
         plugin.disable();
 
         // While disabled, enforcement is cleared, mutation is allowed
-        assertEquals(99.0f, plugin.beforeSetParameterValue(param, 99.0f));
+        assertEquals(99.0f, dispatchBeforeSet(context, param, 99.0f));
 
         // Verify file in storage is preserved!
         final StoragePath storagePath =
@@ -208,7 +216,7 @@ class ParameterLockPluginTest {
                 && plugin.isParameterLocked(modelA.id().value(), "PARAM_ANGLE_X"));
 
         // Active lock restored from storage, mutation blocked again!
-        assertEquals(12.0f, plugin.beforeSetParameterValue(param, 88.0f));
+        assertEquals(12.0f, dispatchBeforeSet(context, param, 88.0f));
     }
 
     @Test
@@ -236,7 +244,7 @@ class ParameterLockPluginTest {
 
             final FakeParameter paramX = modelA.findParam("PARAM_ANGLE_X");
             paramX.setValue(0.0f);
-            assertEquals(0.0f, plugin2.beforeSetParameterValue(paramX, 1.0f));
+            assertEquals(0.0f, dispatchBeforeSet(context, paramX, 1.0f));
         } finally {
             plugin2.shutdown();
         }
@@ -290,13 +298,13 @@ class ParameterLockPluginTest {
 
         context.activeModel = modelC;
         // While load is still in flight, unlocked parameters must NOT be frozen.
-        assertEquals(9.99f, plugin.beforeSetParameterValue(paramC, 9.99f));
+        assertEquals(9.99f, dispatchBeforeSet(context, paramC, 9.99f));
 
         // Once the preload finishes, persisted locked parameters are enforced.
         gate.complete(null);
         awaitCondition(() -> plugin.lockState().hasLoaded("guid-model-c"));
-        assertEquals(1.25f, plugin.beforeSetParameterValue(paramLocked, 4.5f));
-        assertEquals(9.99f, plugin.beforeSetParameterValue(paramC, 9.99f));
+        assertEquals(1.25f, dispatchBeforeSet(context, paramLocked, 4.5f));
+        assertEquals(9.99f, dispatchBeforeSet(context, paramC, 9.99f));
     }
 
     @Test
@@ -314,12 +322,12 @@ class ParameterLockPluginTest {
                         .toMap()));
 
         context.activeModel = modelD;
-        plugin.onModelOpened(null);
+        publishModelFileEvent(context, ProjectFileOperationType.OPEN);
 
-        // Bounded preload runs before onModelOpened returns (off-EDT), so locked parameter is already protected.
+        // Bounded preload runs before model-open handling returns (off-EDT), so locked parameter is already protected.
         assertTrue(plugin.lockState().hasLoaded("guid-model-d"));
-        assertEquals(2.0f, plugin.beforeSetParameterValue(locked, 8.0f));
-        assertEquals(8.0f, plugin.beforeSetParameterValue(free, 8.0f));
+        assertEquals(2.0f, dispatchBeforeSet(context, locked, 8.0f));
+        assertEquals(8.0f, dispatchBeforeSet(context, free, 8.0f));
         assertEquals(
                 "row.action.unlock_parameter",
                 ((FakePaletteEntry) locked.ui().parameterPaletteEntry().orElseThrow()).currentAction.tooltip());
@@ -370,7 +378,7 @@ class ParameterLockPluginTest {
         // Open v1 and lock PARAM_X.
         context.activeModel = model;
         context.activeDocumentSnapshot = docA;
-        plugin.onModelOpened(null);
+        publishModelFileEvent(context, ProjectFileOperationType.OPEN);
         awaitCondition(() -> plugin.lockState().hasLoaded(scopeA));
         plugin.handleParameterClick(model, "PARAM_X");
         assertTrue(plugin.isParameterLocked(scopeA, "PARAM_X"));
@@ -407,7 +415,7 @@ class ParameterLockPluginTest {
         plugin.lockState().setLocked(guid, "PARAM_A", true);
 
         // Trigger load
-        plugin.onModelOpened(null);
+        publishModelFileEvent(context, ProjectFileOperationType.OPEN);
         Await.condition(() -> plugin.lockState().hasLoaded(guid) && plugin.isParameterLocked(guid, "PARAM_B"));
 
         // Now trigger save
@@ -659,7 +667,7 @@ class ParameterLockPluginTest {
 
         // Switch to this model and reload
         context.activeModel = persistModel;
-        plugin.onModelOpened(null);
+        publishModelFileEvent(context, ProjectFileOperationType.OPEN);
 
         final FakeParameter p1 = persistModel.findParam("PARAM_P1");
         final FakeParameter p2 = persistModel.findParam("PARAM_P2");
@@ -967,7 +975,7 @@ class ParameterLockPluginTest {
             failingPlugin.enable();
             awaitCondition(() -> failingPlugin.lockState().hasLoaded(guid));
 
-            assertEquals(5.0f, failingPlugin.beforeSetParameterValue(paramX, 5.0f));
+            assertEquals(5.0f, dispatchBeforeSet(failingContext, paramX, 5.0f));
         } finally {
             failingPlugin.shutdown();
         }
@@ -984,17 +992,31 @@ class ParameterLockPluginTest {
         plugin.lockState().setLocked(modelA.id().value(), "PARAM_ANGLE_X", true);
 
         context.activeModel = modelA;
-        assertEquals(5.0f, plugin.beforeSetParameterValue(paramA, 15.0f));
+        assertEquals(5.0f, dispatchBeforeSet(context, paramA, 15.0f));
 
-        // Switch active tab to modelB without firing onModelOpened or checkActivationOnce.
+        // Switch active tab to modelB without firing model open event or checkActivationOnce.
         context.activeModel = modelB;
-        assertEquals(75.0f, plugin.beforeSetParameterValue(paramB, 75.0f));
+        assertEquals(75.0f, dispatchBeforeSet(context, paramB, 75.0f));
         assertEquals(modelB.id().value(), plugin.lockState().activeModel());
 
         // Switch back to modelA without polling: modelA lock remains enforced immediately.
         context.activeModel = modelA;
-        assertEquals(5.0f, plugin.beforeSetParameterValue(paramA, 25.0f));
+        assertEquals(5.0f, dispatchBeforeSet(context, paramA, 25.0f));
         assertEquals(modelA.id().value(), plugin.lockState().activeModel());
+    }
+
+    private static float dispatchBeforeSet(
+            final FakePluginContext ctx, final Parameter param, final float requestedValue) {
+        final ParameterValueEvent.Before event = new ParameterValueEvent.Before(param, requestedValue, requestedValue);
+        ctx.eventBus.publish(event);
+        return event.value();
+    }
+
+    private static void publishModelFileEvent(final FakePluginContext ctx, final ProjectFileOperationType operation) {
+        ctx.eventBus.publish(new ProjectFileLifecycleEvent.On(
+                new ProjectFileOperation(
+                        ProjectContentKind.MODEL, operation, Optional.of("model-1"), "Model", Optional.empty()),
+                new ProjectContentSnapshot("model-1", "Model", ProjectContentKind.MODEL, Optional.empty(), List.of())));
     }
 
     private static void awaitCondition(final java.util.function.BooleanSupplier condition) {
@@ -1008,6 +1030,7 @@ class ParameterLockPluginTest {
         final FakeContextMenuRegistry contextMenuRegistry = new FakeContextMenuRegistry();
         final FakePaletteToolbarRegistry paletteToolbarRegistry = new FakePaletteToolbarRegistry();
         final FakeUiResourceService uiResourceService = new FakeUiResourceService();
+        final RecordingEventBus eventBus = new RecordingEventBus();
         final DisposableScope disposableScope = new DisposableScope();
         final PluginLocalization localization =
                 dev.turboism.test.plugin.FakePluginContext.passThroughLocalization(Locale.ROOT);
@@ -1065,7 +1088,7 @@ class ParameterLockPluginTest {
 
         @Override
         public EventBus eventBus() {
-            return null;
+            return eventBus;
         }
 
         @Override

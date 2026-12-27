@@ -92,8 +92,9 @@ Cubism パラメータ値の誤編集を防ぎ、セッション間での永続�
 |---|---|---|
 | `turboism.ui.appearance.modify` | `application` | パラメータおよびパラメータグループのパレット行前置アクションをオーバーライドしてネイティブロックアイコンを表示します。 |
 | `turboism.cubism.model.read` | `application` | アクティブなモデルパラメータ ID とネイティブモデル GUID を読み取ります。 |
-| `turboism.cubism.model.observe` | `application` | ロックの永続化を管理するためモデルのオープン/作成/クローズライフサイクルコールバックを受信します。 |
+| `turboism.cubism.model.observe` | `application` | ロックの永続化を管理するためモデルのオープン/作成/クローズライフサイクルイベントを監視します。 |
 | `turboism.cubism.model.intercept` | `application` | ロックされたパラメータの変更を防ぐため、ホストに届く前にパラメータ値の書き込みをインターセプトします。 |
+| `turboism.event.subscribe` | `application` | パラメータ値のインターセプトおよびモデルファイルライフサイクルイベントを購読します。 |
 | `turboism.file.read` | `application` | プラグインストレージから保存されたパラメータロック状態を読み取ります。 |
 | `turboism.file.write` | `application` | プラグインストレージにパラメータロック状態を永続化します。 |
 
