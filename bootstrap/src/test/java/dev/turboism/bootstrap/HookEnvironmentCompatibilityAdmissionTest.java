@@ -9,6 +9,8 @@ import dev.turboism.adapter.cubism.optimization.memory.MemoryLeakMitigationTarge
 import dev.turboism.adapter.cubism.optimization.sorting.SortingInfoCacheTarget;
 import dev.turboism.adapter.cubism.optimization.warpdeform.WarpDeformEditTarget;
 import dev.turboism.automesh.host.AutoMeshHostProfile;
+import dev.turboism.bootstrap.contributor.EditApiDispatchHookContributor;
+import dev.turboism.bootstrap.contributor.NativeEditBeginHookContributor;
 import dev.turboism.exportsettings.ExportSettingsHostProfile;
 import dev.turboism.exportsettings.ProtectedExportChooserProfile;
 import dev.turboism.mapping.verification.CompatibilityResolution;

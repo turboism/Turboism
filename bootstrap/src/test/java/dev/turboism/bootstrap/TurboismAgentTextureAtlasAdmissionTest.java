@@ -3,6 +3,7 @@ package dev.turboism.bootstrap;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import dev.turboism.bootstrap.contributor.TextureAtlasDataModelHookContributor;
 import dev.turboism.mapping.verification.ReviewedHostArtifacts;
 import org.junit.jupiter.api.Test;
 

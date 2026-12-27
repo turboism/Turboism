@@ -5,7 +5,7 @@ import static org.objectweb.asm.Opcodes.*;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.adapter.cubism.optimization.DownscaleFastOp;
 import dev.turboism.adapter.cubism.optimization.EdgeCleanFastOp;
-import dev.turboism.adapter.cubism.optimization.OptimizationHostNames;
+import dev.turboism.adapter.cubism.optimization.OptimizationPersistenceHostNames;
 import dev.turboism.adapter.cubism.optimization.SingleTargetPatchTracker;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import org.objectweb.asm.ClassReader;
@@ -20,23 +20,23 @@ import org.objectweb.asm.Type;
  */
 final class EdgeAndDownscalePatcher {
 
-    static final String EDGE_EXTEND_TARGET = OptimizationHostNames.EDGE_EXTEND_TARGET;
-    static final String EDGE_CLEAN_TARGET = OptimizationHostNames.EDGE_CLEAN_TARGET;
-    static final String EDGE_CLEAN_UTIL_C = OptimizationHostNames.EDGE_CLEAN_UTIL_C;
-    static final String EDGE_CLEAN_UTIL_D = OptimizationHostNames.EDGE_CLEAN_UTIL_D;
+    static final String EDGE_EXTEND_TARGET = OptimizationPersistenceHostNames.EDGE_EXTEND_TARGET;
+    static final String EDGE_CLEAN_TARGET = OptimizationPersistenceHostNames.EDGE_CLEAN_TARGET;
+    static final String EDGE_CLEAN_UTIL_C = OptimizationPersistenceHostNames.EDGE_CLEAN_UTIL_C;
+    static final String EDGE_CLEAN_UTIL_D = OptimizationPersistenceHostNames.EDGE_CLEAN_UTIL_D;
     static final String UTIL_PACKAGE_PREFIX = "com/live2d/util/";
 
-    private static final String EXTEND_PUBLIC_METHOD = OptimizationHostNames.EXTEND_PUBLIC_METHOD;
+    private static final String EXTEND_PUBLIC_METHOD = OptimizationPersistenceHostNames.EXTEND_PUBLIC_METHOD;
     private static final String EXTEND_PUBLIC_DESC =
             "(Ljava/awt/image/BufferedImage;ILkotlin/jvm/functions/Function2;)V";
-    private static final String EXTEND_IMPL_METHOD = OptimizationHostNames.EXTEND_IMPL_METHOD;
+    private static final String EXTEND_IMPL_METHOD = OptimizationPersistenceHostNames.EXTEND_IMPL_METHOD;
     private static final String EXTEND_IMPL_DESC = "(Ljava/awt/image/BufferedImage;ILkotlin/jvm/functions/Function2;)V";
 
-    private static final String CLEAN_METHOD = OptimizationHostNames.CLEAN_METHOD;
+    private static final String CLEAN_METHOD = OptimizationPersistenceHostNames.CLEAN_METHOD;
     private static final String CLEAN_DESC = "(Ljava/awt/image/BufferedImage;IZ)Ljava/awt/image/BufferedImage;";
     private static final String UTIL_CLEAN_DESC = "(Ljava/awt/image/BufferedImage;)Ljava/awt/image/BufferedImage;";
 
-    private static final String DOWNSCALE_METHOD = OptimizationHostNames.DOWNSCALE_METHOD;
+    private static final String DOWNSCALE_METHOD = OptimizationPersistenceHostNames.DOWNSCALE_METHOD;
     private static final String DOWNSCALE_DESC = "(I[III[IIII)V";
 
     private static final String EXTEND_HELPER = Type.getInternalName(EdgeExtendFastOp.class);
@@ -92,7 +92,7 @@ final class EdgeAndDownscalePatcher {
     static boolean isDownscaleCandidate(final String internalName) {
         return internalName != null
                 && internalName.length()
-                        == OptimizationHostNames.isDownscaleCandidateHostClassDefault()
+                        == OptimizationPersistenceHostNames.isDownscaleCandidateHostClassDefault()
                                 .length()
                 && internalName.startsWith("com/live2d/util/")
                 && internalName.endsWith("/g");
@@ -409,7 +409,7 @@ final class EdgeAndDownscalePatcher {
                         final boolean itf) {
                     if (opcode == INVOKESTATIC
                             && EDGE_CLEAN_TARGET.equals(owner)
-                            && OptimizationHostNames.EDGE_AND_DOWNSCALE_METHOD_B.equals(mName)
+                            && OptimizationPersistenceHostNames.EDGE_AND_DOWNSCALE_METHOD_B.equals(mName)
                             && "(Ljava/awt/image/BufferedImage;IZ)Ljava/awt/image/BufferedImage;".equals(mDesc)) {
                         callsSpiralHelper = true;
                     }
@@ -450,7 +450,7 @@ final class EdgeAndDownscalePatcher {
                         final String mDesc,
                         final boolean itf) {
                     if (opcode == INVOKESTATIC
-                            && OptimizationHostNames.EDGE_AND_DOWNSCALE_HOST_CLASS.equals(owner)
+                            && OptimizationPersistenceHostNames.EDGE_AND_DOWNSCALE_HOST_CLASS.equals(owner)
                             && CLEAN_METHOD.equals(mName)
                             && CLEAN_DESC.equals(mDesc)) {
                         callsEdgeCleanDelegate = true;
