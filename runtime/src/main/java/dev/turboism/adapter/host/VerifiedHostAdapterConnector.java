@@ -1263,7 +1263,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                                     : assignments -> {
                                         if (!modelAccess.isAvailable()) {
                                             throw new UnsupportedOperationException(
-                                                    "No verified active Cubism model is available for auto-create deformers.");
+                                                    "No verified active Cubism Core model is available.");
                                         }
                                         return modelAccess.active().deformers().autoCreate(assignments);
                                     };
@@ -1273,7 +1273,7 @@ final class VerifiedHostAdapterConnector implements HostAdapterConnector {
                                     : binding -> {
                                         if (!modelAccess.isAvailable()) {
                                             throw new UnsupportedOperationException(
-                                                    "No verified active Cubism model is available for Auto Sway.");
+                                                    "No verified active Cubism Core model is available.");
                                         }
                                         modelAccess.active().autoYure().applyBinding(binding);
                                     };
