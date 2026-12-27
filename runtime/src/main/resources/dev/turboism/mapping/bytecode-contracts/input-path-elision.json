@@ -5,10 +5,19 @@
   "status": "VERIFIED",
   "cubismVersion": "5.3.02",
   "methods": {
-    "default": {
+    "requestFocus": {
       "owner": "com/live2d/ui/CWidget",
-      "method": "*",
-      "descriptor": "*",
+      "method": "requestFocus",
+      "descriptor": "()V",
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "setCursor": {
+      "owner": "com/live2d/ui/CWidget",
+      "method": "setCursor",
+      "descriptor": "(Lcom/live2d/type/CCursor;)V",
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0

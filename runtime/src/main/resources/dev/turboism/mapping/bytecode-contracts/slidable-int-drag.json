@@ -24,6 +24,18 @@
         "owner": "com/live2d/ui/control/a/a/b",
         "method": "a",
         "descriptor": "(FZZ)V"
+      }, {
+        "owner": "com/live2d/ui/control/a/a/b",
+        "method": "t",
+        "descriptor": "()I"
+      }, {
+        "owner": "com/live2d/ui/control/a/a/b",
+        "method": "c",
+        "descriptor": "(I)V"
+      }, {
+        "owner": "com/live2d/ui/control/a/a/b",
+        "method": "o",
+        "descriptor": "()Ljavax/swing/JLabel;"
       } ],
       "overrides": {
         "5.0.00..5.0.04": {

@@ -1,9 +1,9 @@
 package dev.turboism.adapter.cubism.bytecode.ui;
 
 import dev.turboism.adapter.bytecode.AdapterBytecode;
+import dev.turboism.adapter.cubism.optimization.TargetClassTable;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.internal.Requirements;
-import dev.turboism.mapping.profile.CubismPaletteHostProfile;
 import dev.turboism.mapping.verification.BytecodeContractTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
@@ -19,6 +19,14 @@ public final class ParameterPointContextMenuNativeMethodTransformer implements C
 
     private static final String CONTRACT_ID = "parameter-point-context-menu";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
+    private static final String TABLE = "parameter-point-context-menu";
+    private static final String OWNER_BASELINE = TargetClassTable.uniqueValue(TABLE, "owner5303To5305");
+    private static final String OWNER_5000_TO_5203 = TargetClassTable.uniqueValue(TABLE, "owner5000To5203");
+    private static final String OWNER_5300_TO_5302 = TargetClassTable.uniqueValue(TABLE, "owner5300To5302");
+    private static final String PRIMARY_MENU_GETTER = TargetClassTable.baselineValue(TABLE, "primaryMenuGetter");
+    private static final String SECONDARY_MENU_GETTER = TargetClassTable.baselineValue(TABLE, "secondaryMenuGetter");
+    private static final String PARAMETER_MENU_DESCRIPTOR =
+            TargetClassTable.baselineValue("palette-host", "parameterMenuDescriptor");
 
     private final String owner;
     private final String method;
@@ -48,6 +56,9 @@ public final class ParameterPointContextMenuNativeMethodTransformer implements C
             final ProtectionDomain protectionDomain,
             final byte[] bytes) {
         if (!owner.equals(className) || bytes == null) return null;
+        if (!matchesEmittedSelectors()) {
+            return null;
+        }
         if (actualLoader != loader) {
             dev.turboism.runtime.log.RuntimeDiagnostics.warn(
                     "context-menu",
@@ -94,12 +105,7 @@ public final class ParameterPointContextMenuNativeMethodTransformer implements C
                             @Override
                             public void visitInsn(final int opcode) {
                                 if (opcode == Opcodes.RETURN) {
-                                    super.visitMethodInsn(
-                                            Opcodes.INVOKESTATIC,
-                                            owner,
-                                            menuGetter,
-                                            CubismPaletteHostProfile.PARAMETER_MENU_DESCRIPTOR,
-                                            false);
+                                    emitMenuGetterCall(mv);
                                     super.visitInsn(Opcodes.ACONST_NULL);
                                     super.visitVarInsn(Opcodes.ALOAD, 1);
                                     super.visitMethodInsn(
@@ -123,5 +129,65 @@ public final class ParameterPointContextMenuNativeMethodTransformer implements C
         dev.turboism.runtime.log.RuntimeDiagnostics.warn(
                 "context-menu", "Parameter-point menu binding found " + matches[0] + " matches in " + className);
         return null;
+    }
+
+    private boolean matchesEmittedSelectors() {
+        final boolean validOwner =
+                OWNER_5000_TO_5203.equals(owner) || OWNER_5300_TO_5302.equals(owner) || OWNER_BASELINE.equals(owner);
+        final boolean validMenuGetter =
+                PRIMARY_MENU_GETTER.equals(menuGetter) || SECONDARY_MENU_GETTER.equals(menuGetter);
+        return validOwner && validMenuGetter;
+    }
+
+    private void emitMenuGetterCall(final MethodVisitor out) {
+        if (OWNER_5000_TO_5203.equals(owner)) {
+            if (SECONDARY_MENU_GETTER.equals(menuGetter)) {
+                out.visitMethodInsn(
+                        Opcodes.INVOKESTATIC,
+                        OWNER_5000_TO_5203,
+                        SECONDARY_MENU_GETTER,
+                        PARAMETER_MENU_DESCRIPTOR,
+                        false);
+            } else if (PRIMARY_MENU_GETTER.equals(menuGetter)) {
+                out.visitMethodInsn(
+                        Opcodes.INVOKESTATIC,
+                        OWNER_5000_TO_5203,
+                        PRIMARY_MENU_GETTER,
+                        PARAMETER_MENU_DESCRIPTOR,
+                        false);
+            } else {
+                throw new IllegalStateException("Unsupported menuGetter: " + menuGetter);
+            }
+        } else if (OWNER_5300_TO_5302.equals(owner)) {
+            if (SECONDARY_MENU_GETTER.equals(menuGetter)) {
+                out.visitMethodInsn(
+                        Opcodes.INVOKESTATIC,
+                        OWNER_5300_TO_5302,
+                        SECONDARY_MENU_GETTER,
+                        PARAMETER_MENU_DESCRIPTOR,
+                        false);
+            } else if (PRIMARY_MENU_GETTER.equals(menuGetter)) {
+                out.visitMethodInsn(
+                        Opcodes.INVOKESTATIC,
+                        OWNER_5300_TO_5302,
+                        PRIMARY_MENU_GETTER,
+                        PARAMETER_MENU_DESCRIPTOR,
+                        false);
+            } else {
+                throw new IllegalStateException("Unsupported menuGetter: " + menuGetter);
+            }
+        } else if (OWNER_BASELINE.equals(owner)) {
+            if (SECONDARY_MENU_GETTER.equals(menuGetter)) {
+                out.visitMethodInsn(
+                        Opcodes.INVOKESTATIC, OWNER_BASELINE, SECONDARY_MENU_GETTER, PARAMETER_MENU_DESCRIPTOR, false);
+            } else if (PRIMARY_MENU_GETTER.equals(menuGetter)) {
+                out.visitMethodInsn(
+                        Opcodes.INVOKESTATIC, OWNER_BASELINE, PRIMARY_MENU_GETTER, PARAMETER_MENU_DESCRIPTOR, false);
+            } else {
+                throw new IllegalStateException("Unsupported menuGetter: " + menuGetter);
+            }
+        } else {
+            throw new IllegalStateException("Unsupported owner: " + owner);
+        }
     }
 }

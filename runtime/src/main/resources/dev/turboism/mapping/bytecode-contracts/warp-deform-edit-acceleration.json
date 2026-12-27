@@ -235,8 +235,8 @@
     },
     "coreUpdate": {
       "owner": "@cubism.view.updater",
-      "method": "*",
-      "descriptor": "*",
+      "method": "a",
+      "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Ljava/util/List;Lcom/live2d/cubism/doc/model/az;Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/view/context/bM;)V",
       "hostSlots": {
         "this": 0,
         "arg1": 1,
@@ -248,17 +248,32 @@
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
+      },
+      "overrides": {
+        "5.0.00..5.0.06": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Ljava/util/List;Lcom/live2d/cubism/doc/model/au;Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/view/context/bA;)V"
+        },
+        "5.1.00..5.1.03": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Ljava/util/List;Lcom/live2d/cubism/doc/model/ay;Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/view/context/bD;)V"
+        },
+        "5.2.00..5.2.02": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Ljava/util/List;Lcom/live2d/cubism/doc/model/ay;Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/view/context/bI;)V"
+        },
+        "5.2.03": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Ljava/util/List;Lcom/live2d/cubism/doc/model/ay;Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/view/context/bL;)V"
+        },
+        "5.3.00..5.3.02": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Ljava/util/List;Lcom/live2d/cubism/doc/model/ax;Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/view/context/bK;)V"
+        },
+        "5.3.03": {
+          "descriptor": "(Lcom/live2d/cubism/doc/model/CModel;Ljava/util/List;Lcom/live2d/cubism/doc/model/ax;Lcom/live2d/cubism/view/context/CEViewContext;Lcom/live2d/cubism/view/context/bL;)V"
+        }
       }
     },
     "overlayHelper": {
       "owner": "@targetTable:warp-deform-edit-acceleration#overlayOwner",
       "method": "a",
       "descriptor": "@targetTable:warp-deform-edit-acceleration#overlayMethodDescriptor",
-      "overrides": {
-        "5.0.00..5.0.06": {
-          "method": "*"
-        }
-      },
       "hostSlots": {
         "arg1": 1,
         "arg2": 2,
@@ -270,7 +285,8 @@
       "scratchSlots": {
         "budget": 0,
         "safetyMargin": 0
-      }
+      },
+      "supportedSince": "5.1.00"
     },
     "get01ExQuad": {
       "owner": "com/live2d/cubism/doc/model/deformer/warp/bezier/CBezierGrid",
@@ -282,6 +298,21 @@
         "v": 2,
         "arg3": 3,
         "arg4": 4
+      },
+      "scratchSlots": {
+        "budget": 0,
+        "safetyMargin": 0
+      }
+    },
+    "overlayHelperLegacy": {
+      "owner": "@targetTable:warp-deform-edit-acceleration#overlayOwner",
+      "method": "E",
+      "descriptor": "@targetTable:warp-deform-edit-acceleration#overlayMethodDescriptor",
+      "supportedRange": "5.0.00..5.0.06",
+      "overrides": {
+        "5.0.06": {
+          "method": "F"
+        }
       },
       "scratchSlots": {
         "budget": 0,

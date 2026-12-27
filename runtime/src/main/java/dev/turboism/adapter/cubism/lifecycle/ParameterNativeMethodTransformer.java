@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.lifecycle;
 import dev.turboism.adapter.bytecode.AdapterBytecode;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.BytecodeContractTable;
+import dev.turboism.mapping.verification.ReviewedResourceTable;
 import java.lang.instrument.ClassFileTransformer;
 import java.security.ProtectionDomain;
 import org.objectweb.asm.Label;
@@ -15,6 +16,18 @@ public final class ParameterNativeMethodTransformer implements ClassFileTransfor
     private static final String CONTRACT_ID = "parameter-value";
     private static final BytecodeContractTable.BytecodeContract CONTRACT = BytecodeContractTable.load(CONTRACT_ID);
     private static final String BRIDGE = "dev/turboism/adapter/cubism/lifecycle/NativeParameterLifecycleBridge";
+    private static final String PALETTE_HOST_TABLE = "palette-host";
+    private static final String SOURCE_OWNER =
+            ReviewedResourceTable.baselineValue(PALETTE_HOST_TABLE, "parameterSourceOwner");
+    private static final String SOURCE_ID_METHOD =
+            ReviewedResourceTable.baselineValue(PALETTE_HOST_TABLE, "parameterSourceIdMethod");
+    private static final String SOURCE_ID_DESCRIPTOR =
+            ReviewedResourceTable.baselineValue(PALETTE_HOST_TABLE, "parameterSourceIdDescriptor");
+    private static final String ID_OWNER = ReviewedResourceTable.baselineValue(PALETTE_HOST_TABLE, "coreIdOwner");
+    private static final String ID_VALUE_METHOD =
+            ReviewedResourceTable.baselineValue(PALETTE_HOST_TABLE, "coreIdValueMethod");
+    private static final String ID_VALUE_DESCRIPTOR =
+            ReviewedResourceTable.baselineValue(PALETTE_HOST_TABLE, "coreIdValueDescriptor");
 
     private final String ownerInternalName;
     private final String methodName;
@@ -34,12 +47,12 @@ public final class ParameterNativeMethodTransformer implements ClassFileTransfor
                 methodName,
                 descriptor,
                 null,
-                "com/live2d/cubism/doc/model/param/CParameterSource",
-                "getId",
-                "()Lcom/live2d/cubism/doc/model/id/CParameterId;",
-                "com/live2d/core/id/Id",
-                "getIdString",
-                "()Ljava/lang/String;");
+                SOURCE_OWNER,
+                SOURCE_ID_METHOD,
+                SOURCE_ID_DESCRIPTOR,
+                ID_OWNER,
+                ID_VALUE_METHOD,
+                ID_VALUE_DESCRIPTOR);
     }
 
     public ParameterNativeMethodTransformer(
@@ -52,12 +65,12 @@ public final class ParameterNativeMethodTransformer implements ClassFileTransfor
                 methodName,
                 descriptor,
                 expectedClassLoader,
-                "com/live2d/cubism/doc/model/param/CParameterSource",
-                "getId",
-                "()Lcom/live2d/cubism/doc/model/id/CParameterId;",
-                "com/live2d/core/id/Id",
-                "getIdString",
-                "()Ljava/lang/String;");
+                SOURCE_OWNER,
+                SOURCE_ID_METHOD,
+                SOURCE_ID_DESCRIPTOR,
+                ID_OWNER,
+                ID_VALUE_METHOD,
+                ID_VALUE_DESCRIPTOR);
     }
 
     public ParameterNativeMethodTransformer(
@@ -95,6 +108,14 @@ public final class ParameterNativeMethodTransformer implements ClassFileTransfor
                 ownerInternalName, className, expectedClassLoader, loader, classfileBuffer)) {
             return null;
         }
+        if (!SOURCE_OWNER.equals(sourceOwner)
+                || !SOURCE_ID_METHOD.equals(sourceIdMethod)
+                || !SOURCE_ID_DESCRIPTOR.equals(sourceIdDescriptor)
+                || !ID_OWNER.equals(idOwner)
+                || !ID_VALUE_METHOD.equals(idValueMethod)
+                || !ID_VALUE_DESCRIPTOR.equals(idValueDescriptor)) {
+            return null;
+        }
         final boolean[] transformed = {false};
         return AdapterBytecode.rewriteMethod(
                 classfileBuffer,
@@ -118,8 +139,8 @@ public final class ParameterNativeMethodTransformer implements ClassFileTransfor
             public void visitCode() {
                 super.visitCode();
                 visitVarInsn(Opcodes.ALOAD, 1);
-                visitMethodInsn(Opcodes.INVOKEVIRTUAL, sourceOwner, sourceIdMethod, sourceIdDescriptor, false);
-                visitMethodInsn(Opcodes.INVOKEVIRTUAL, idOwner, idValueMethod, idValueDescriptor, false);
+                visitMethodInsn(Opcodes.INVOKEVIRTUAL, SOURCE_OWNER, SOURCE_ID_METHOD, SOURCE_ID_DESCRIPTOR, false);
+                visitMethodInsn(Opcodes.INVOKEVIRTUAL, ID_OWNER, ID_VALUE_METHOD, ID_VALUE_DESCRIPTOR, false);
                 visitVarInsn(Opcodes.FLOAD, 2);
                 visitMethodInsn(Opcodes.INVOKESTATIC, BRIDGE, "beforeNative", "(Ljava/lang/String;F)F", false);
                 visitVarInsn(Opcodes.FSTORE, 2);

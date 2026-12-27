@@ -86,25 +86,34 @@ public final class TextureAtlasAutoLayoutDialogTransformer implements TargetedCl
                         public void visitInsn(final int opcode) {
                             if (opcode == Opcodes.RETURN && (passArgument || !injected)) {
                                 injected = true;
-                                final String callbackType =
-                                        passArgument ? "java/util/function/BiConsumer" : "java/util/function/Consumer";
                                 SlotBridgeEmitter.emitGetSlot(mv, classVersion, ingressKey);
                                 visitInsn(Opcodes.DUP);
-                                visitTypeInsn(Opcodes.INSTANCEOF, callbackType);
                                 final Label skip = new Label();
                                 final Label after = new Label();
-                                visitJumpInsn(Opcodes.IFEQ, skip);
-                                visitTypeInsn(Opcodes.CHECKCAST, callbackType);
-                                visitVarInsn(Opcodes.ALOAD, 0);
-                                if (passArgument) visitVarInsn(Opcodes.ALOAD, 1);
-                                visitMethodInsn(
-                                        Opcodes.INVOKEINTERFACE,
-                                        callbackType,
-                                        "accept",
-                                        passArgument
-                                                ? "(Ljava/lang/Object;Ljava/lang/Object;)V"
-                                                : "(Ljava/lang/Object;)V",
-                                        true);
+                                if (passArgument) {
+                                    visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/BiConsumer");
+                                    visitJumpInsn(Opcodes.IFEQ, skip);
+                                    visitTypeInsn(Opcodes.CHECKCAST, "java/util/function/BiConsumer");
+                                    visitVarInsn(Opcodes.ALOAD, 0);
+                                    visitVarInsn(Opcodes.ALOAD, 1);
+                                    visitMethodInsn(
+                                            Opcodes.INVOKEINTERFACE,
+                                            "java/util/function/BiConsumer",
+                                            "accept",
+                                            "(Ljava/lang/Object;Ljava/lang/Object;)V",
+                                            true);
+                                } else {
+                                    visitTypeInsn(Opcodes.INSTANCEOF, "java/util/function/Consumer");
+                                    visitJumpInsn(Opcodes.IFEQ, skip);
+                                    visitTypeInsn(Opcodes.CHECKCAST, "java/util/function/Consumer");
+                                    visitVarInsn(Opcodes.ALOAD, 0);
+                                    visitMethodInsn(
+                                            Opcodes.INVOKEINTERFACE,
+                                            "java/util/function/Consumer",
+                                            "accept",
+                                            "(Ljava/lang/Object;)V",
+                                            true);
+                                }
                                 visitJumpInsn(Opcodes.GOTO, after);
                                 visitLabel(skip);
                                 visitInsn(Opcodes.POP);
