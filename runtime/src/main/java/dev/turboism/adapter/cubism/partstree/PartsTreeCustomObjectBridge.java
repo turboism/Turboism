@@ -96,11 +96,11 @@ public final class PartsTreeCustomObjectBridge implements AutoCloseable {
                     throw new IllegalStateException(SLOT_OCCUPIED_MESSAGE + key);
                 }
             }
-            properties.put(AFTER_BUILD_TREE_SLOT, afterBuildTreeSlot);
-            properties.put(AFTER_ATTACH_TABLE_SLOT, afterAttachTableSlot);
-            properties.put(IS_SYNTHETIC_NODE_SLOT, isSyntheticNodeSlot);
-            properties.put(BEFORE_INSPECTOR_UPDATE_SLOT, beforeInspectorUpdateSlot);
-            properties.put(AFTER_RENDER_CELL_SLOT, afterRenderCellSlot);
+            HostSlotRegistry.put(properties, AFTER_BUILD_TREE_SLOT, afterBuildTreeSlot);
+            HostSlotRegistry.put(properties, AFTER_ATTACH_TABLE_SLOT, afterAttachTableSlot);
+            HostSlotRegistry.put(properties, IS_SYNTHETIC_NODE_SLOT, isSyntheticNodeSlot);
+            HostSlotRegistry.put(properties, BEFORE_INSPECTOR_UPDATE_SLOT, beforeInspectorUpdateSlot);
+            HostSlotRegistry.put(properties, AFTER_RENDER_CELL_SLOT, afterRenderCellSlot);
             installedProperties = properties;
         }
         uiBridgeHandle = NativePartsTreeCustomObjectBridge.install(coordinator);
@@ -183,11 +183,11 @@ public final class PartsTreeCustomObjectBridge implements AutoCloseable {
         installedProperties = null;
         if (properties != null) {
             synchronized (properties) {
-                properties.remove(AFTER_BUILD_TREE_SLOT, afterBuildTreeSlot);
-                properties.remove(AFTER_ATTACH_TABLE_SLOT, afterAttachTableSlot);
-                properties.remove(IS_SYNTHETIC_NODE_SLOT, isSyntheticNodeSlot);
-                properties.remove(BEFORE_INSPECTOR_UPDATE_SLOT, beforeInspectorUpdateSlot);
-                properties.remove(AFTER_RENDER_CELL_SLOT, afterRenderCellSlot);
+                HostSlotRegistry.remove(properties, AFTER_BUILD_TREE_SLOT, afterBuildTreeSlot);
+                HostSlotRegistry.remove(properties, AFTER_ATTACH_TABLE_SLOT, afterAttachTableSlot);
+                HostSlotRegistry.remove(properties, IS_SYNTHETIC_NODE_SLOT, isSyntheticNodeSlot);
+                HostSlotRegistry.remove(properties, BEFORE_INSPECTOR_UPDATE_SLOT, beforeInspectorUpdateSlot);
+                HostSlotRegistry.remove(properties, AFTER_RENDER_CELL_SLOT, afterRenderCellSlot);
             }
         }
     }

@@ -163,8 +163,8 @@ public final class PhysicsViewerBridge implements AutoCloseable {
         active.set(true);
         LIVE_BRIDGES.add(this);
         updateOperational();
-        properties.put(ACTIVE_PROPERTY, activeGate);
-        properties.put(GL_FPS_CAP_PROPERTY, capSupplier);
+        HostSlotRegistry.put(properties, ACTIVE_PROPERTY, activeGate);
+        HostSlotRegistry.put(properties, GL_FPS_CAP_PROPERTY, capSupplier);
         publishedCapSlot = capSupplier;
         installedProperties = properties;
     }
@@ -197,9 +197,9 @@ public final class PhysicsViewerBridge implements AutoCloseable {
 
     private static void restore(final Properties properties, final String key, final Object previous) {
         if (previous == null) {
-            properties.remove(key);
+            HostSlotRegistry.remove(properties, key);
         } else {
-            properties.put(key, previous);
+            HostSlotRegistry.put(properties, key, previous);
         }
     }
 
@@ -210,7 +210,7 @@ public final class PhysicsViewerBridge implements AutoCloseable {
             return;
         }
         try {
-            properties.put(GL_FPS_CAP_PROPERTY, capSupplier);
+            HostSlotRegistry.put(properties, GL_FPS_CAP_PROPERTY, capSupplier);
         } catch (final Throwable failure) {
             FatalErrors.rethrowIfFatal(failure);
         }

@@ -55,11 +55,11 @@ final class MirrorSyncBridge implements AutoCloseable {
                 }
             }
             try {
-                properties.put(AFTER_BEGIN_EDIT_PROPERTY, afterBeginEdit);
-                properties.put(BEFORE_UPDATE_PROPERTY, beforeUpdate);
-                properties.put(BEFORE_END_EDIT_PROPERTY, beforeEndEdit);
-                properties.put(AFTER_END_EDIT_PROPERTY, afterEndEdit);
-                properties.put(UNDO_REDO_SCOPE_PROPERTY, undoRedoScope);
+                HostSlotRegistry.put(properties, AFTER_BEGIN_EDIT_PROPERTY, afterBeginEdit);
+                HostSlotRegistry.put(properties, BEFORE_UPDATE_PROPERTY, beforeUpdate);
+                HostSlotRegistry.put(properties, BEFORE_END_EDIT_PROPERTY, beforeEndEdit);
+                HostSlotRegistry.put(properties, AFTER_END_EDIT_PROPERTY, afterEndEdit);
+                HostSlotRegistry.put(properties, UNDO_REDO_SCOPE_PROPERTY, undoRedoScope);
                 installedProperties = properties;
                 active.set(true);
             } catch (final RuntimeException | Error failure) {
@@ -138,10 +138,10 @@ final class MirrorSyncBridge implements AutoCloseable {
     }
 
     private void removeSlots(final Properties properties) {
-        properties.remove(AFTER_BEGIN_EDIT_PROPERTY, afterBeginEdit);
-        properties.remove(BEFORE_UPDATE_PROPERTY, beforeUpdate);
-        properties.remove(BEFORE_END_EDIT_PROPERTY, beforeEndEdit);
-        properties.remove(AFTER_END_EDIT_PROPERTY, afterEndEdit);
-        properties.remove(UNDO_REDO_SCOPE_PROPERTY, undoRedoScope);
+        HostSlotRegistry.remove(properties, AFTER_BEGIN_EDIT_PROPERTY, afterBeginEdit);
+        HostSlotRegistry.remove(properties, BEFORE_UPDATE_PROPERTY, beforeUpdate);
+        HostSlotRegistry.remove(properties, BEFORE_END_EDIT_PROPERTY, beforeEndEdit);
+        HostSlotRegistry.remove(properties, AFTER_END_EDIT_PROPERTY, afterEndEdit);
+        HostSlotRegistry.remove(properties, UNDO_REDO_SCOPE_PROPERTY, undoRedoScope);
     }
 }

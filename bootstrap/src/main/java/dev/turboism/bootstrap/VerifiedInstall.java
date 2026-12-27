@@ -2,6 +2,7 @@ package dev.turboism.bootstrap;
 
 import dev.turboism.adapter.cubism.optimization.BatchRetransform;
 import dev.turboism.config.RuntimeStartupConfig;
+import dev.turboism.core.reflect.HostSlotRegistry;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.ArtifactJarSession;
 import java.lang.instrument.ClassFileTransformer;
@@ -326,6 +327,7 @@ final class VerifiedInstall<T> implements AutoCloseable {
                 .filter(Objects::nonNull)
                 .toList());
         HookInstallCostProbe.recordStep("invalidateMs", System.nanoTime() - invalidateStartedAt);
+        HostSlotRegistry.ensureCellResolverPublished();
         bridge.install();
         final Map<ClassFileTransformer, Set<String>> targetNamesByTransformer = new IdentityHashMap<>();
         final Set<ClassFileTransformer> wildcardTransformers = Collections.newSetFromMap(new IdentityHashMap<>());
