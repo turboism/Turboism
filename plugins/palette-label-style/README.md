@@ -81,7 +81,8 @@ This official plugin is bundled with Turboism and is available through **Plugin 
 | `turboism.cubism.model.write` | `application` | Write native deformer label colors for the Deformer tab background menu. |
 | `turboism.cubism.model.read` | `application` | Resolve selected palette objects and replay persisted colors on model open. |
 | `turboism.cubism.project.read` | `application` | Resolve the active project id for per-project label color persistence. |
-| `turboism.cubism.model.observe` | `application` | Receive model open/create lifecycle callbacks that replay persisted label colors; undeclared, the lifecycle registry filters them out. |
+| `turboism.cubism.model.observe` | `application` | Observe model open/create lifecycle events to replay persisted label colors. |
+| `turboism.event.subscribe` | `application` | Subscribe to model file lifecycle events to replay persisted label colors on model open and create. |
 | `turboism.file.read` | `application` | Read persisted per-project label colors for replay. |
 | `turboism.file.write` | `application` | Persist per-project label text/background colors after each apply or clear. |
 
@@ -119,6 +120,7 @@ Plugin lifecycle and failure records can appear in Turboism's session log and Cu
 
 ### 0.68.6
 
+- Migrate model open/create lifecycle hooks to typed `EventBus` subscriptions (`ProjectFileLifecycleEvent.On`).
 - Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
 
 ### 0.68.5
