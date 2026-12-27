@@ -564,6 +564,16 @@ public interface ProtectedExportHostOperations {
     }
 
     /**
+     * Extracts the bound copy's model source programmatically while binding {@code FileReferences.Moc}
+     * to {@code mocFileName}.
+     */
+    default CubismMocExport exportMocInMemoryProgrammatically(
+            final Object modelSource, final Object modelInstance, final String modelStem, final String mocFileName)
+            throws IOException {
+        return exportMocInMemoryProgrammatically(modelSource, modelInstance, modelStem);
+    }
+
+    /**
      * Exports the bound copy's model source programmatically through {@code EditorMocExportAccess}
      * into {@code stagedMocFile}'s parent directory, writing {@code .moc3}, texture PNGs,
      * {@code .model3.json}, and optional {@code .physics3.json}/{@code .pose3.json}/{@code .cdi3.json}

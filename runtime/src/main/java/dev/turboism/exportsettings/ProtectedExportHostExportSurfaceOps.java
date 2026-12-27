@@ -146,6 +146,16 @@ final class ProtectedExportHostExportSurfaceOps {
     CubismMocExport exportMocInMemoryProgrammatically(
             final Object modelSource, final Object modelInstance, final String modelStem, final boolean includePhysics)
             throws IOException {
+        return exportMocInMemoryProgrammatically(modelSource, modelInstance, modelStem, null, includePhysics);
+    }
+
+    CubismMocExport exportMocInMemoryProgrammatically(
+            final Object modelSource,
+            final Object modelInstance,
+            final String modelStem,
+            final String mocFileName,
+            final boolean includePhysics)
+            throws IOException {
         if (mocExportAccess == null) {
             throw new IllegalStateException("Programmatic MOC export access is not configured.");
         }
@@ -154,7 +164,7 @@ final class ProtectedExportHostExportSurfaceOps {
         Objects.requireNonNull(modelStem, "modelStem");
         final CubismMocExportSettings settings = new CubismMocExportSettings(
                 0f, 0f, 100f, false, false, false, false, false, false, Optional.empty(), true, includePhysics);
-        return mocExportAccess.exportMoc(modelStem, modelSource, modelInstance, settings);
+        return mocExportAccess.exportMoc(modelStem, mocFileName, modelSource, modelInstance, settings);
     }
 
     /**
@@ -173,7 +183,8 @@ final class ProtectedExportHostExportSurfaceOps {
         }
         Files.createDirectories(stagingDir);
         final String stem = modelStemFromMocFile(stagedMocFile);
-        final EditorMocExportBundleLayout layout = EditorMocExportBundleLayout.fromExport(stem, export);
+        final EditorMocExportBundleLayout layout =
+                EditorMocExportBundleLayout.fromExport(stem, stagedMocFile.getName(), export);
         final List<String> written = new ArrayList<>();
         Files.write(mocPath, export.moc3());
         written.add(mocPath.toString());
@@ -200,8 +211,7 @@ final class ProtectedExportHostExportSurfaceOps {
     }
 
     static String modelStemFromMocFile(final File stagedMocFile) {
-        final String fileName = stagedMocFile.getName();
-        return fileName.endsWith(".moc3") ? fileName.substring(0, fileName.length() - 5) : fileName;
+        return EditorMocExportBundleLayout.deriveBaseNameFromMocPath(stagedMocFile.toPath());
     }
 
     List<String> exportMocBundleProgrammatically(
@@ -212,8 +222,8 @@ final class ProtectedExportHostExportSurfaceOps {
             throws IOException {
         Objects.requireNonNull(stagedMocFile, "stagedMocFile");
         final String stem = modelStemFromMocFile(stagedMocFile);
-        final CubismMocExport export =
-                exportMocInMemoryProgrammatically(modelSource, modelInstance, stem, includePhysics);
+        final CubismMocExport export = exportMocInMemoryProgrammatically(
+                modelSource, modelInstance, stem, stagedMocFile.getName(), includePhysics);
         final StagedMocBundle staged = stageInMemoryExport(export, stagedMocFile);
         ProtectedExportTextureEncoder.writeDirtyPages(staged.texturePages());
         return staged.stagedPaths();

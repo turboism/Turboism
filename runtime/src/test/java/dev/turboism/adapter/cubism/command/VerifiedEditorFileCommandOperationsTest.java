@@ -1074,6 +1074,68 @@ class VerifiedEditorFileCommandOperationsTest {
         assertFalse(Files.exists(outsideNizima.resolve("texture_00.png")));
     }
 
+    @Test
+    void exportsEmbeddedModelWithSpacedUnicodeUppercaseAndSuffixlessTargetFilenames() throws Exception {
+        FakeHost host = new FakeHost();
+        host.modelSource.exportImages = List.of(new FakeHost.FakeImage(1024, 1));
+        VerifiedTypedEditorCommandOperations ops = host.ops("5.3.05");
+        var settings = new dev.turboism.sdk.cubism.model.CubismMocExportSettings(
+                0f,
+                0f,
+                100f,
+                false,
+                false,
+                false,
+                false,
+                true,
+                true,
+                Optional.empty(),
+                true,
+                true,
+                true,
+                true,
+                false,
+                1,
+                false,
+                true,
+                true,
+                Optional.of(dev.turboism.sdk.cubism.model.CubismMocExportType.SDK));
+
+        Map<String, String> cases = new java.util.LinkedHashMap<>();
+        cases.put("My Model.moc3", "My_Model");
+        cases.put("avatar.MOC3", "avatar");
+        cases.put("foo", "foo");
+        cases.put("模型.moc3", "__");
+
+        int index = 0;
+        for (Map.Entry<String, String> entry : cases.entrySet()) {
+            String targetLeaf = entry.getKey();
+            String expectedBaseName = entry.getValue();
+            Path dir = Files.createDirectory(tempDir.resolve("non-canonical-" + (index++)));
+            Path mocFile;
+            try {
+                mocFile = dir.resolve(targetLeaf);
+            } catch (java.nio.file.InvalidPathException e) {
+                Assumptions.assumeTrue(
+                        !targetLeaf.equals("模型.moc3"),
+                        "Filesystem locale does not support Unicode filenames: " + e.getMessage());
+                throw e;
+            }
+            var cmd = resolvedBundle(
+                    EditorFileCommand.EXPORT_EMBEDDED_MODEL,
+                    mocFile,
+                    EditorOverwritePolicy.REPLACE_EXISTING,
+                    Optional.of(new dev.turboism.sdk.cubism.command.EditorEmbeddedModelExportOptions(settings)));
+            assertEquals(EditorCommandResult.Status.EXECUTED, ops.execute(cmd).status(), "target=" + targetLeaf);
+
+            Path modelJsonPath = dir.resolve(expectedBaseName + ".model3.json");
+            Map<String, ?> fileRefs = assertModelJsonReferencesExist(dir, modelJsonPath);
+            assertEquals(targetLeaf, fileRefs.get("Moc"), "FileReferences.Moc must match actual disk leaf filename");
+            assertTrue(Files.isRegularFile(dir.resolve(targetLeaf)), "target .moc3 file must exist on disk");
+            assertEquals(List.of(expectedBaseName + ".1024/texture_00.png"), fileRefs.get("Textures"));
+        }
+    }
+
     private static Map<String, ?> assertModelJsonReferencesExist(final Path bundleRoot, final Path modelJsonPath)
             throws Exception {
         assertTrue(Files.isRegularFile(modelJsonPath), "missing .model3.json: " + modelJsonPath);

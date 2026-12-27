@@ -1,6 +1,7 @@
 package dev.turboism.adapter.cubism.editor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.sdk.cubism.model.CubismExportTexture;
@@ -106,6 +107,64 @@ class EditorMocExportBundleLayoutTest {
         assertEquals(
                 Path.of("/tmp/bundle/avatar.1024/texture_00.png"),
                 EditorMocExportBundleLayout.resolve(Path.of("/tmp/bundle"), "avatar.1024/texture_00.png"));
+    }
+
+    @Test
+    void bindsExplicitMocFileNameAndRejectsInvalidLeafNames() {
+        final CubismMocExportSettings sdkSettings = settings(Optional.of(CubismMocExportType.SDK));
+        final List<CubismExportTexture> textures = List.of(new CubismExportTexture(512, 1, new int[512]));
+
+        final Map<String, String> cases = new java.util.LinkedHashMap<>();
+        cases.put("My Model.moc3", "My_Model");
+        cases.put("模型.moc3", "__");
+        cases.put("avatar.MOC3", "avatar");
+        cases.put("foo", "foo");
+
+        for (Map.Entry<String, String> entry : cases.entrySet()) {
+            final String targetLeaf = entry.getKey();
+            final String expectedStem = entry.getValue();
+            final EditorMocExportBundleLayout layout = EditorMocExportBundleLayout.of(
+                    expectedStem, targetLeaf, sdkSettings, textures, true, false, false, false, false, false);
+            assertEquals(targetLeaf, layout.mocFileName());
+            assertEquals(expectedStem, layout.baseName());
+            assertEquals(Optional.of(expectedStem + ".model3.json"), layout.modelJsonPath());
+            assertEquals(List.of(expectedStem + ".512/texture_00.png"), layout.texturePaths());
+            try {
+                assertEquals(expectedStem, EditorMocExportBundleLayout.deriveBaseNameFromMocPath(Path.of(targetLeaf)));
+            } catch (java.nio.file.InvalidPathException ignoredInPosixLocale) {
+                // Non-UTF-8 POSIX locales cannot encode CJK filenames in Path; String sanitization still ran above.
+            }
+        }
+
+        for (String invalidLeaf : List.of("", "   ", ".", "..", "sub/model.moc3", "sub\\model.moc3", "bad\0.moc3")) {
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> EditorMocExportBundleLayout.of(
+                            "hero", invalidLeaf, sdkSettings, textures, true, false, false, false, false, false),
+                    "must reject invalid mocFileName: " + invalidLeaf);
+        }
+    }
+
+    @Test
+    void resolveFailsClosedOnTraversalEmptyDotAndBackslashSegments() {
+        final Path bundleRoot = Path.of("/tmp/bundle");
+        for (String invalidPath : List.of(
+                "",
+                ".",
+                "..",
+                "../escape.moc3",
+                "a/../b.moc3",
+                "a/./b.moc3",
+                "a//b.png",
+                "/abs/path.png",
+                "a/b/",
+                "a\\b.png",
+                "a\0b.png")) {
+            assertThrows(
+                    IllegalArgumentException.class,
+                    () -> EditorMocExportBundleLayout.resolve(bundleRoot, invalidPath),
+                    "must reject relativePath: " + invalidPath);
+        }
     }
 
     private static CubismMocExportSettings settings(final Optional<CubismMocExportType> exportType) {

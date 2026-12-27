@@ -324,7 +324,7 @@ public final class ProtectedExportStaging {
         boolean verifiedTextureWatermark = false;
         for (Path path : staged) {
             final String name = path.getFileName().toString();
-            if (name.endsWith(".moc3")) {
+            if (name.toLowerCase(java.util.Locale.ROOT).endsWith(".moc3")) {
                 sawMoc = true;
                 final MocFailure failure = validateMoc(
                         path,

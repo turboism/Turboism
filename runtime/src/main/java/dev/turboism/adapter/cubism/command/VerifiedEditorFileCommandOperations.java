@@ -1491,6 +1491,9 @@ final class VerifiedEditorFileCommandOperations {
                 hasAllIn(editorModelResolver, EditorMocExportSelectorContract.MODEL_JSON_ALIASES);
         final boolean includePhysicsJson =
                 hasAllIn(editorModelResolver, EditorMocExportSelectorContract.PHYSICS_JSON_ALIASES);
+        final Path fileName = command.file().getFileName();
+        if (fileName == null) return rejected(command);
+        final String mocFileName = fileName.toString();
         final String baseName = deriveBundleBaseName(command.file());
         final CubismMocExportSettings settings =
                 command.options().orElse(null) instanceof EditorEmbeddedModelExportOptions embeddedOptions
@@ -1509,8 +1512,9 @@ final class VerifiedEditorFileCommandOperations {
                                 includeModelJson,
                                 includePhysicsJson);
         final EditorMocExportAccess access = new EditorMocExportAccess(editorModelResolver);
-        final CubismMocExport export = access.exportMoc(baseName, source, currentModel, settings);
-        final EditorMocExportBundleLayout layout = EditorMocExportBundleLayout.fromExport(baseName, export);
+        final CubismMocExport export = access.exportMoc(baseName, mocFileName, source, currentModel, settings);
+        final EditorMocExportBundleLayout layout =
+                EditorMocExportBundleLayout.fromExport(baseName, mocFileName, export);
         final Map<Path, byte[]> outputs = new LinkedHashMap<>();
         outputs.put(command.file(), export.moc3());
         final List<CubismExportTexture> textures = export.textures();

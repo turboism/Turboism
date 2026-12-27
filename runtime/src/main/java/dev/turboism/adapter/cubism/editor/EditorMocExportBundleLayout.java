@@ -36,8 +36,18 @@ public final class EditorMocExportBundleLayout {
     private static final String MOTION_SYNC_JSON_SUFFIX = ".motionsync3.json";
     private static final String TRACK_CURSOR_JSON_SUFFIX = ".ctc3.json";
     private static final String NIZIMA_TEXTURE_DIR = "textures";
+    private static final String TEXTURE_PATH_FORMAT = "%s/texture_%02d.png";
+    private static final String INVALID_BASE_NAME_CHARS_REGEX = "[^A-Za-z0-9._-]";
+    private static final String SANITIZED_CHAR_REPLACEMENT = "_";
+    private static final String CURRENT_DIR_SEGMENT = ".";
+    private static final String PARENT_DIR_SEGMENT = "..";
+    private static final String TEXTURE_DIR_SEPARATOR = ".";
+    private static final String PATH_SEPARATOR = "/";
+    private static final String BACKSLASH = "\\";
+    private static final char NUL_CHAR = '\0';
 
     private final String baseName;
+    private final String mocFileName;
     private final String textureDirectoryName;
     private final List<String> texturePaths;
     private final Optional<String> modelJsonPath;
@@ -49,6 +59,7 @@ public final class EditorMocExportBundleLayout {
 
     private EditorMocExportBundleLayout(
             final String baseName,
+            final String mocFileName,
             final String textureDirectoryName,
             final List<String> texturePaths,
             final Optional<String> modelJsonPath,
@@ -58,6 +69,7 @@ public final class EditorMocExportBundleLayout {
             final Optional<String> motionSyncJsonPath,
             final Optional<String> trackCursorJsonPath) {
         this.baseName = baseName;
+        this.mocFileName = mocFileName;
         this.textureDirectoryName = textureDirectoryName;
         this.texturePaths = texturePaths;
         this.modelJsonPath = modelJsonPath;
@@ -76,9 +88,24 @@ public final class EditorMocExportBundleLayout {
      * @return canonical bundle layout matching the export's settings, textures, and present sidecars
      */
     public static EditorMocExportBundleLayout fromExport(final String rawBaseName, final CubismMocExport export) {
+        return fromExport(rawBaseName, null, export);
+    }
+
+    /**
+     * Computes the canonical bundle layout from an explicit export result and target MOC leaf filename.
+     *
+     * @param rawBaseName unsanitized logical model identity or file stem
+     * @param mocFileName optional exact target leaf filename (e.g. {@code My Model.moc3}); when {@code null},
+     *     defaults to {@code <sanitizedBaseName>.moc3}
+     * @param export owned MOC export result
+     * @return canonical bundle layout matching the export's settings, textures, and present sidecars
+     */
+    public static EditorMocExportBundleLayout fromExport(
+            final String rawBaseName, final String mocFileName, final CubismMocExport export) {
         Objects.requireNonNull(export, "export");
         return of(
                 rawBaseName,
+                mocFileName,
                 export.settings(),
                 export.textures(),
                 export.modelJson().isPresent(),
@@ -113,20 +140,64 @@ public final class EditorMocExportBundleLayout {
             final boolean hasUserDataJson,
             final boolean hasMotionSyncJson,
             final boolean hasTrackCursorJson) {
+        return of(
+                rawBaseName,
+                null,
+                settings,
+                textures,
+                hasModelJson,
+                hasPhysicsJson,
+                hasDisplayInfoJson,
+                hasUserDataJson,
+                hasMotionSyncJson,
+                hasTrackCursorJson);
+    }
+
+    /**
+     * Computes the canonical bundle layout from explicit settings, textures, sidecar presence flags,
+     * and an optional exact target MOC leaf filename.
+     *
+     * @param rawBaseName unsanitized logical model identity or file stem
+     * @param rawMocFileName optional exact target leaf filename; when {@code null}, defaults to
+     *     {@code <sanitizedBaseName>.moc3}
+     * @param settings export settings controlling {@link CubismMocExportType}
+     * @param textures exported texture pages in MOC texture-index order
+     * @param hasModelJson whether {@code .model3.json} is present
+     * @param hasPhysicsJson whether {@code .physics3.json} is present
+     * @param hasDisplayInfoJson whether {@code .cdi3.json} is present
+     * @param hasUserDataJson whether {@code .userdata3.json} is present
+     * @param hasMotionSyncJson whether {@code .motionsync3.json} is present
+     * @param hasTrackCursorJson whether {@code .ctc3.json} is present
+     * @return canonical bundle layout
+     */
+    public static EditorMocExportBundleLayout of(
+            final String rawBaseName,
+            final String rawMocFileName,
+            final CubismMocExportSettings settings,
+            final List<CubismExportTexture> textures,
+            final boolean hasModelJson,
+            final boolean hasPhysicsJson,
+            final boolean hasDisplayInfoJson,
+            final boolean hasUserDataJson,
+            final boolean hasMotionSyncJson,
+            final boolean hasTrackCursorJson) {
         Objects.requireNonNull(settings, "settings");
         Objects.requireNonNull(textures, "textures");
         final String baseName = sanitizeBaseName(rawBaseName);
+        final String mocFileName = resolveMocFileName(rawMocFileName, baseName);
         final CubismMocExportType exportType = settings.exportType().orElse(CubismMocExportType.SDK);
         final int textureDirSize =
                 textures.isEmpty() ? DEFAULT_TEXTURE_DIR_SIZE : textures.get(0).width();
-        final String textureDirName =
-                exportType == CubismMocExportType.NIZIMA ? NIZIMA_TEXTURE_DIR : baseName + "." + textureDirSize;
+        final String textureDirName = exportType == CubismMocExportType.NIZIMA
+                ? NIZIMA_TEXTURE_DIR
+                : baseName + TEXTURE_DIR_SEPARATOR + textureDirSize;
         final List<String> texturePaths = new ArrayList<>(textures.size());
         for (int i = 0; i < textures.size(); i++) {
-            texturePaths.add(String.format(Locale.ROOT, "%s/texture_%02d.png", textureDirName, i));
+            texturePaths.add(String.format(Locale.ROOT, TEXTURE_PATH_FORMAT, textureDirName, i));
         }
         return new EditorMocExportBundleLayout(
                 baseName,
+                mocFileName,
                 textureDirName,
                 List.copyOf(texturePaths),
                 hasModelJson ? Optional.of(baseName + MODEL_JSON_SUFFIX) : Optional.empty(),
@@ -147,8 +218,8 @@ public final class EditorMocExportBundleLayout {
         if (rawBaseName == null || rawBaseName.isBlank()) {
             return DEFAULT_BASE_NAME;
         }
-        final String cleaned = rawBaseName.replaceAll("[^A-Za-z0-9._-]", "_");
-        if (cleaned.isBlank() || ".".equals(cleaned) || "..".equals(cleaned)) {
+        final String cleaned = rawBaseName.replaceAll(INVALID_BASE_NAME_CHARS_REGEX, SANITIZED_CHAR_REPLACEMENT);
+        if (cleaned.isBlank() || CURRENT_DIR_SEGMENT.equals(cleaned) || PARENT_DIR_SEGMENT.equals(cleaned)) {
             return DEFAULT_BASE_NAME;
         }
         return cleaned;
@@ -174,22 +245,57 @@ public final class EditorMocExportBundleLayout {
     }
 
     /**
-     * Resolves a canonical forward-slash relative bundle path against {@code bundleRoot}.
+     * Resolves a canonical forward-slash relative bundle path against {@code bundleRoot},
+     * failing closed on empty, {@code .}, {@code ..}, backslash, NUL, or root-escaping paths.
      *
      * @param bundleRoot target bundle root directory
      * @param relativePath canonical relative path produced by this layout
-     * @return resolved path under {@code bundleRoot}
+     * @return normalized resolved path strictly inside {@code bundleRoot}
+     * @throws IllegalArgumentException if {@code relativePath} is empty, malformed, or escapes {@code bundleRoot}
      */
     public static Path resolve(final Path bundleRoot, final String relativePath) {
         Objects.requireNonNull(bundleRoot, "bundleRoot");
         Objects.requireNonNull(relativePath, "relativePath");
-        Path resolved = bundleRoot;
-        for (String segment : relativePath.split("/")) {
-            if (!segment.isEmpty()) {
-                resolved = resolved.resolve(segment);
-            }
+        if (relativePath.isEmpty() || relativePath.contains(BACKSLASH) || relativePath.indexOf(NUL_CHAR) >= 0) {
+            throw new IllegalArgumentException("Invalid relative bundle path: " + relativePath);
         }
-        return resolved;
+        final Path normalizedRoot = bundleRoot.normalize();
+        Path resolved = normalizedRoot;
+        final String[] segments = relativePath.split(PATH_SEPARATOR, -1);
+        for (String segment : segments) {
+            if (segment.isEmpty()
+                    || CURRENT_DIR_SEGMENT.equals(segment)
+                    || PARENT_DIR_SEGMENT.equals(segment)
+                    || segment.contains(BACKSLASH)) {
+                throw new IllegalArgumentException("Invalid segment in relative bundle path: " + relativePath);
+            }
+            resolved = resolved.resolve(segment);
+        }
+        final Path normalizedResolved = resolved.normalize();
+        final Path absoluteRoot = normalizedRoot.toAbsolutePath().normalize();
+        final Path absoluteResolved = normalizedResolved.toAbsolutePath().normalize();
+        if (!normalizedResolved.startsWith(normalizedRoot)
+                || normalizedResolved.equals(normalizedRoot)
+                || !absoluteResolved.startsWith(absoluteRoot)
+                || absoluteResolved.equals(absoluteRoot)) {
+            throw new IllegalArgumentException("Relative bundle path escapes bundle root: " + relativePath);
+        }
+        return normalizedResolved;
+    }
+
+    private static String resolveMocFileName(final String rawMocFileName, final String baseName) {
+        if (rawMocFileName == null) {
+            return baseName + MOC_SUFFIX;
+        }
+        if (rawMocFileName.isBlank()
+                || rawMocFileName.contains(PATH_SEPARATOR)
+                || rawMocFileName.contains(BACKSLASH)
+                || rawMocFileName.indexOf(NUL_CHAR) >= 0
+                || CURRENT_DIR_SEGMENT.equals(rawMocFileName)
+                || PARENT_DIR_SEGMENT.equals(rawMocFileName)) {
+            throw new IllegalArgumentException("Invalid MOC leaf filename: " + rawMocFileName);
+        }
+        return rawMocFileName;
     }
 
     /**
@@ -202,12 +308,12 @@ public final class EditorMocExportBundleLayout {
     }
 
     /**
-     * Returns the canonical {@code .moc3} filename.
+     * Returns the {@code .moc3} leaf filename referenced by {@code FileReferences.Moc}.
      *
-     * @return {@code <baseName>.moc3}
+     * @return bound target leaf filename, or {@code <baseName>.moc3} when no explicit target leaf was supplied
      */
     public String mocFileName() {
-        return baseName + MOC_SUFFIX;
+        return mocFileName;
     }
 
     /**

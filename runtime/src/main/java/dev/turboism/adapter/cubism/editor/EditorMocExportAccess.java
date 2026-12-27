@@ -120,6 +120,27 @@ public final class EditorMocExportAccess {
      */
     public CubismMocExport exportMoc(
             final String identity, final Object source, final Object model, final CubismMocExportSettings settings) {
+        return exportMoc(identity, null, source, model, settings);
+    }
+
+    /**
+     * Runs Cubism Editor's official MOC3 exporter on the EDT and returns an owned, bounded bundle,
+     * binding {@code FileReferences.Moc} to {@code mocFileName} when non-null.
+     *
+     * @param identity logical model identity used for model currency verification and sidecar naming
+     * @param mocFileName optional exact target {@code .moc3} leaf filename for {@code FileReferences.Moc};
+     *     when {@code null}, defaults to {@code <sanitizedIdentity>.moc3}
+     * @param source host {@code CModelSource} instance
+     * @param model host {@code CModel} instance
+     * @param settings target format, export toggles, and companion JSON inclusion flags
+     * @return owned MOC3 binary, texture images, and requested companion JSON payloads
+     */
+    public CubismMocExport exportMoc(
+            final String identity,
+            final String mocFileName,
+            final Object source,
+            final Object model,
+            final CubismMocExportSettings settings) {
         Objects.requireNonNull(settings, "settings");
         if (EditorMocExportSelectorContract.SUPPORTED_CUBISM_VERSIONS.stream().noneMatch(resolver::isExactCubismVersion)
                 || !resolver.authorizesFeature(
@@ -195,7 +216,8 @@ public final class EditorMocExportAccess {
                     "Official HitAreas export is unavailable on Cubism " + resolver.cubismVersion() + ".");
         }
         return EditorHostThread.dispatch(
-                "Cubism official MOC export", () -> exportOnEdt(identity, source, model, settings, formatAlias));
+                "Cubism official MOC export",
+                () -> exportOnEdt(identity, mocFileName, source, model, settings, formatAlias));
     }
 
     private CubismMocFormat resolveFormat(final CubismMocExportSettings settings) {
@@ -425,6 +447,7 @@ public final class EditorMocExportAccess {
 
     private Optional<String> modelJson(
             final String identity,
+            final String mocFileName,
             final Object source,
             final List<CubismExportTexture> textures,
             final CubismMocExportSettings settings,
@@ -439,6 +462,7 @@ public final class EditorMocExportAccess {
         }
         final EditorMocExportBundleLayout layout = EditorMocExportBundleLayout.of(
                 identity,
+                mocFileName,
                 settings,
                 textures,
                 true,
@@ -519,6 +543,7 @@ public final class EditorMocExportAccess {
 
     private CubismMocExport exportOnEdt(
             final String identity,
+            final String mocFileName,
             final Object source,
             final Object model,
             final CubismMocExportSettings settings,
@@ -582,7 +607,7 @@ public final class EditorMocExportAccess {
             // exporter clones the source before preparing MOC data and texture resources.
             final Object result = resolver.invoke("cubism.editor-model.official-export.export", exporter, source, null);
             if (result == null) throw new IllegalStateException("Official exporter returned no result.");
-            return copy(identity, source, result, settings);
+            return copy(identity, mocFileName, source, result, settings);
         } catch (RuntimeException | Error failure) {
             primary = failure;
             throw failure;
@@ -608,7 +633,11 @@ public final class EditorMocExportAccess {
     }
 
     private CubismMocExport copy(
-            final String identity, final Object source, final Object result, final CubismMocExportSettings settings) {
+            final String identity,
+            final String mocFileName,
+            final Object source,
+            final Object result,
+            final CubismMocExportSettings settings) {
         final Object rawBytes = resolver.invoke("cubism.editor-model.official-export.moc-bytes", result);
         if (!(rawBytes instanceof List<?> bytes)) {
             throw new IllegalStateException("Official exporter returned a non-list MOC byte container: "
@@ -692,6 +721,7 @@ public final class EditorMocExportAccess {
         final List<Map<String, String>> hitAreas = hitAreas(source, settings);
         final Optional<String> modelJson = modelJson(
                 identity,
+                mocFileName,
                 source,
                 textures,
                 settings,
