@@ -479,6 +479,14 @@ final class VerifiedTypedEditorCommandOperations {
                 "cubism.editor-command.extended.model-source.get-all-parameters";
         static final String EXTENDED_VIEWER_SETTING_REORGANIZE =
                 "cubism.editor-command.extended.viewer-setting.reorganize";
+        static final String EXTENDED_VIEWER_SETTING_GET_TRACK_CURSOR_SETTINGS =
+                "cubism.editor-command.extended.viewer-setting.get-track-cursor-settings";
+        static final String EXTENDED_TRACK_CURSOR_SETTING_GET_GUID =
+                "cubism.editor-command.extended.track-cursor-setting.get-guid";
+        static final String EXTENDED_TRACK_CURSOR_SETTING_GET_VALUE =
+                "cubism.editor-command.extended.track-cursor-setting.get-value";
+        static final String EXTENDED_TRACK_CURSOR_SETTING_GET_WEIGHT =
+                "cubism.editor-command.extended.track-cursor-setting.get-weight";
         static final String EXTENDED_APP_SETTING_INSTANCE = "cubism.editor-command.extended.app-setting.instance";
         static final String EXTENDED_APP_SETTING_ANIMATION = "cubism.editor-command.extended.app-setting.animation";
         static final String EXTENDED_ANIMATION_PARAMETER_BOOKMARK =
@@ -577,6 +585,10 @@ final class VerifiedTypedEditorCommandOperations {
         static final String EXTENDED_CONTROLLABLE_INSTANCE_GET_CALCULATED_FORM =
                 "cubism.editor-command.extended.controllable-instance.get-calculated-form";
         static final String EXTENDED_FORM_INTERPOLATE = "cubism.editor-command.extended.form.interpolate";
+        static final String EXTENDED_FORM_GET_ALL_POINT_REF = "cubism.editor-command.extended.form.get-all-point-ref";
+        static final String EXTENDED_POINT_REF_GET_POS = "cubism.editor-command.extended.point-ref.get-pos";
+        static final String EXTENDED_VECTOR2_GET_X = "cubism.editor-command.extended.vector2.get-x";
+        static final String EXTENDED_VECTOR2_GET_Y = "cubism.editor-command.extended.vector2.get-y";
 
         private Aliases() {}
     }

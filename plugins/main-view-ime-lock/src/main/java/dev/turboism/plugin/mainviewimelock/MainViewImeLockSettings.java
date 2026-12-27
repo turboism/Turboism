@@ -1,11 +1,11 @@
 package dev.turboism.plugin.mainviewimelock;
 
+import dev.turboism.plugin.settingsbinding.SettingsContributionSupport;
 import dev.turboism.sdk.config.PluginConfigException;
 import dev.turboism.sdk.i18n.PluginLocalization;
 import dev.turboism.sdk.plugin.PluginContext;
 import dev.turboism.sdk.ui.UiHostCapabilityService;
 import dev.turboism.sdk.ui.settings.SettingsBinding;
-import dev.turboism.sdk.ui.settings.SettingsContribution;
 import dev.turboism.sdk.ui.settings.SettingsControl;
 import dev.turboism.sdk.ui.settings.SettingsTab;
 import java.util.List;
@@ -48,28 +48,20 @@ final class MainViewImeLockSettings {
         context.disposableScope().register(context.config().writeScope(CONFIG_FILE));
         final UiHostCapabilityService ui = context.services().require(UiHostCapabilityService.class);
         final SettingsTab tab = new SettingsTab(SETTINGS_TAB_ID, localization.text(KEY_SETTINGS_TITLE));
+        final SettingsContributionSupport support = new SettingsContributionSupport(tab, SETTINGS_TAB_ID + ".");
         context.disposableScope()
-                .register(ui.contributeSettings(new SettingsContribution(
+                .register(ui.contributeSettings(support.toggle(
                         ENABLED_CONTROL_ID,
-                        tab,
-                        new SettingsControl.Toggle(
-                                ENABLED_CONTROL_ID,
-                                localization.text(KEY_SETTINGS_ENABLED),
-                                SettingsBinding.of(this::isEnabled, this::saveEnabled)))));
+                        localization.text(KEY_SETTINGS_ENABLED),
+                        SettingsBinding.of(this::isEnabled, this::saveEnabled))));
         context.disposableScope()
-                .register(ui.contributeSettings(new SettingsContribution(
+                .register(ui.contributeSettings(support.choice(
                         SCOPE_CONTROL_ID,
-                        tab,
-                        new SettingsControl.Choice(
-                                SCOPE_CONTROL_ID,
-                                localization.text(KEY_SETTINGS_SCOPE),
-                                scopeOptions(localization),
-                                SettingsBinding.of(this::scopeConfigValue, this::saveScope)))));
+                        localization.text(KEY_SETTINGS_SCOPE),
+                        scopeOptions(localization),
+                        SettingsBinding.of(this::scopeConfigValue, this::saveScope))));
         context.disposableScope()
-                .register(ui.contributeSettings(new SettingsContribution(
-                        NOTE_CONTROL_ID,
-                        tab,
-                        new SettingsControl.Note(NOTE_CONTROL_ID, localization.text(KEY_SETTINGS_NOTE)))));
+                .register(ui.contributeSettings(support.note(NOTE_CONTROL_ID, localization.text(KEY_SETTINGS_NOTE))));
     }
 
     /** Reads the persisted toggle state, defaulting to enabled when absent or malformed. */
