@@ -1,9 +1,9 @@
 package dev.turboism.adapter.cubism.command;
 
-import dev.turboism.adapter.cubism.editor.EditorAnimationModelReplacementService;
 import dev.turboism.adapter.cubism.editor.EditorMocExportAccess;
 import dev.turboism.adapter.cubism.editor.EditorMocExportBundleLayout;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
+import dev.turboism.adapter.cubism.editor.timeline.EditorAnimationModelReplacementService;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAmbientTransactionRejection;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;

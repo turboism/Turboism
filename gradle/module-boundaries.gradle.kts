@@ -362,7 +362,14 @@ private val runtimeCubismSubPackageAllowedTargets: Map<String, Set<String>> =
         "bytecode/ow" to setOf("editor/ow", "optimization"),
         "bytecode/ui" to setOf("optimization"),
         "command" to
-            setOf("editor", "editor/transaction", "lifecycle", "optimization/interpolation"),
+            setOf(
+                "editor",
+                "editor/texture",
+                "editor/timeline",
+                "editor/transaction",
+                "lifecycle",
+                "optimization/interpolation",
+            ),
         "core" to emptySet(),
         "deformer" to setOf("optimization"),
         "edit" to setOf("editor/history", "editor/transaction"),
@@ -370,20 +377,36 @@ private val runtimeCubismSubPackageAllowedTargets: Map<String, Set<String>> =
             setOf(
                 "core",
                 "edit",
+                "editor/artmesh",
+                "editor/artpath",
+                "editor/bridge",
                 "editor/deformer",
                 "editor/history",
-                "editor/history/decoder",
                 "editor/host",
                 "editor/model",
+                "editor/object",
                 "editor/ow",
+                "editor/parameter",
+                "editor/part",
                 "editor/physics",
+                "editor/texture",
+                "editor/timeline",
                 "editor/transaction",
+                "editor/warp",
                 "lifecycle",
                 "mesh",
                 "model",
                 "optimization",
-                "textureatlas",
                 "warp",
+            ),
+        "editor/artmesh" to setOf("editor/host", "editor/object", "editor/transaction"),
+        "editor/artpath" to setOf("editor/host", "editor/object", "editor/transaction"),
+        "editor/bridge" to
+            setOf(
+                "editor/host",
+                "editor/physics",
+                "editor/transaction",
+                "optimization/baking",
                 "warpalt",
             ),
         "editor/deformer" to setOf("editor/transaction"),
@@ -392,6 +415,17 @@ private val runtimeCubismSubPackageAllowedTargets: Map<String, Set<String>> =
         "editor/history/decoder" to emptySet(),
         "editor/host" to emptySet(),
         "editor/model" to setOf("editor/transaction"),
+        "editor/object" to
+            setOf(
+                "core",
+                "editor/bridge",
+                "editor/history",
+                "editor/history/decoder",
+                "editor/host",
+                "editor/transaction",
+                "mesh",
+                "optimization",
+            ),
         "editor/ow" to
             setOf(
                 "editor/host",
@@ -399,8 +433,30 @@ private val runtimeCubismSubPackageAllowedTargets: Map<String, Set<String>> =
                 "editor/transaction",
                 "optimization/baking",
             ),
+        "editor/parameter" to setOf("editor/host", "editor/object", "editor/transaction"),
+        "editor/part" to setOf("editor/host", "editor/object", "editor/transaction"),
         "editor/physics" to setOf("editor/host", "editor/transaction", "optimization/baking"),
+        "editor/texture" to
+            setOf(
+                "editor/history",
+                "editor/host",
+                "editor/object",
+                "editor/transaction",
+                "optimization/modelopen",
+                "textureatlas",
+            ),
+        "editor/timeline" to
+            setOf("editor/host", "editor/ow", "editor/transaction", "optimization/baking"),
         "editor/transaction" to setOf("editor/host"),
+        "editor/warp" to
+            setOf(
+                "editor/bridge",
+                "editor/host",
+                "editor/object",
+                "editor/transaction",
+                "optimization/modelinstances",
+                "warp",
+            ),
         "externalapp" to emptySet(),
         "filechooser" to setOf("optimization"),
         "guide" to setOf("optimization"),
@@ -588,6 +644,7 @@ private fun checkModuleBoundaries(project: Project) {
     checkRuntimeRuntimeSubPackageClassification(project, state)
     checkRuntimeOptimizationSubPackageClassification(project, state)
     checkRuntimeCubismSubPackageClassification(project, state)
+    checkEditorRootPackageRatchet(project, state)
     checkBootstrapSubPackageBoundaries(project, state)
     checkRuntimeSubPackageWaivers(project, state)
     checkOpaqueUserFileRuntime(project, state)
@@ -1213,6 +1270,39 @@ private fun checkRuntimeCubismSubPackageClassification(root: Project, state: Bou
                     "classify it in gradle/module-boundaries.gradle.kts"
             )
         }
+}
+
+private val maxEditorRootFiles = 25
+private val maxEditorRootFileLines = 1000
+
+private fun checkEditorRootPackageRatchet(root: Project, state: BoundaryState) {
+    val editorRoot = root.file("runtime/src/main/java/dev/turboism/adapter/cubism/editor")
+    if (!editorRoot.isDirectory) return
+    val directJavaFiles =
+        editorRoot
+            .listFiles()
+            ?.filter { it.isFile && it.extension == "java" }
+            ?.sortedBy { it.name }
+            .orEmpty()
+    if (directJavaFiles.size > maxEditorRootFiles) {
+        state.reject(
+            "Editor root package file-count ratchet exceeded: " +
+                "runtime/src/main/java/dev/turboism/adapter/cubism/editor contains " +
+                "${directJavaFiles.size} direct .java files (limit: $maxEditorRootFiles); " +
+                "place new domain adapters in a classified editor/<domain> sub-package"
+        )
+    }
+    directJavaFiles.forEach { file ->
+        val lineCount = file.readLines().size
+        if (lineCount > maxEditorRootFileLines) {
+            state.reject(
+                "Editor root package line-count ratchet exceeded: " +
+                    "runtime/src/main/java/dev/turboism/adapter/cubism/editor/${file.name} has " +
+                    "$lineCount lines (limit: $maxEditorRootFileLines); " +
+                    "decompose collaborators instead of growing root coordination facades"
+            )
+        }
+    }
 }
 
 private val bootstrapClassifiedSubPackages = setOf("carrier", "contributor", "startup")

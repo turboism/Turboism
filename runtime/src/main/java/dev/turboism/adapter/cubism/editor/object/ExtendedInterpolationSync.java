@@ -1,0 +1,238 @@
+package dev.turboism.adapter.cubism.editor.object;
+
+import dev.turboism.adapter.cubism.optimization.OptimizationDeformHostNames;
+import dev.turboism.core.reflect.ReflectAccess;
+import dev.turboism.core.runtime.work.FatalErrors;
+import dev.turboism.mapping.verification.VerifiedMemberResolver;
+import java.lang.reflect.Method;
+import java.util.List;
+
+/**
+ * Preserves and rebuilds Cubism {@code CExtendedInterpolationExtension} state across
+ * parameter-binding batch transfers and morph-target transfers.
+ */
+public final class ExtendedInterpolationSync {
+
+    private static final String EXTENSION_CLASS_NAME =
+            "com.live2d.cubism.doc.model.interpolator.extendedInterpolation.CExtendedInterpolationExtension";
+    private static final String EXTENSIONS_ALIAS = "cubism.editor-model.parameter-controllable-source.extensions";
+    private static final String EXTENSION_CLASS_ALIAS = "cubism.editor-model.extended-interpolation.class";
+    private static final String GET_EXTENSIONS_METHOD = "getExtensions";
+    private static final String GET_MORPH_TARGET_SET_METHOD = "getExtendedKeyformMorphTargetSet";
+    private static final String CHANGE_SETTING_METHOD = "changeSetting";
+    private static final String SETUP_FORM_STRUCTURE_METHOD = "setupFormStructure";
+    private static final String UPDATE_INTERPOLATED_FORMS_METHOD = "updateInterpolatedForms";
+    private static final String GET_HANDLER_METHOD = "getHandler";
+    private static final String RECORD_UNDO_METHOD =
+            OptimizationDeformHostNames.EXTENDED_INTERPOLATION_HANDLER_RECORD_UNDO;
+
+    private static final String SETUP_FORMS_ALIAS = "cubism.editor-model.extended-interpolation.setup-forms";
+    private static final String UPDATE_FORMS_ALIAS = "cubism.editor-model.extended-interpolation.update-forms";
+    private static final String SIMPLE_UNDO_CREATE_ALIAS = "cubism.editor-model.simple-undo.create";
+    private static final String UNDO_ADD_ALIAS = "cubism.editor-model.undo.add";
+    private static final java.util.Set<String> VERIFIED_REBUILD_ALIASES =
+            java.util.Set.of(SETUP_FORMS_ALIAS, UPDATE_FORMS_ALIAS);
+    private static final java.util.Set<String> VERIFIED_UNDO_ALIASES =
+            java.util.Set.of(SIMPLE_UNDO_CREATE_ALIAS, UNDO_ADD_ALIAS);
+
+    private ExtendedInterpolationSync() {}
+
+    /**
+     * Rebuilds the extended-interpolation form structure and interpolated forms for one
+     * controllable source after its parameter bindings or key values change.
+     */
+    public static void rebuild(final Object controllableSource) {
+        rebuild(null, controllableSource);
+    }
+
+    /**
+     * Returns whether {@code controllableSource} carries a supported
+     * {@code CExtendedInterpolationExtension} that can participate in Undo and cache rebuilds.
+     */
+    public static boolean isSupported(final VerifiedMemberResolver resolver, final Object controllableSource) {
+        return findExtension(resolver, controllableSource) != null;
+    }
+
+    /**
+     * Rebuilds the extended-interpolation form structure and interpolated forms for one
+     * controllable source, consulting verified selectors when available.
+     */
+    public static void rebuild(final VerifiedMemberResolver resolver, final Object controllableSource) {
+        final Object extension = findExtension(resolver, controllableSource);
+        if (extension == null) {
+            return;
+        }
+        if (resolver != null
+                && resolver.authorizesFeature(
+                        dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract
+                                .ADAPTER_SLICE_ID,
+                        dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract
+                                .CAPABILITY_ID,
+                        VERIFIED_REBUILD_ALIASES)) {
+            resolver.invoke(SETUP_FORMS_ALIAS, extension, Boolean.FALSE, Boolean.FALSE);
+            resolver.invoke(UPDATE_FORMS_ALIAS, extension, Boolean.TRUE);
+            return;
+        }
+        rebuildExtension(extension);
+    }
+
+    /**
+     * Records an extended-interpolation Undo entry into {@code groupUndo} when the target
+     * carries {@code CExtendedInterpolationExtension}.
+     */
+    public static void recordUndo(
+            final VerifiedMemberResolver resolver,
+            final Object controllableSource,
+            final Object groupUndo,
+            final String label) {
+        final Object extension = findExtension(resolver, controllableSource);
+        if (extension == null || groupUndo == null) {
+            return;
+        }
+        if (resolver != null
+                && resolver.authorizesFeature(
+                        dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract
+                                .ADAPTER_SLICE_ID,
+                        dev.turboism.mapping.verification.selector.EditorParameterInterpolationSelectorContract
+                                .CAPABILITY_ID,
+                        VERIFIED_UNDO_ALIASES)) {
+            final Object extUndo = resolver.construct(SIMPLE_UNDO_CREATE_ALIAS, label, extension, null);
+            resolver.invoke(UNDO_ADD_ALIAS, groupUndo, extUndo, Boolean.TRUE);
+            return;
+        }
+        recordExtensionUndo(extension, groupUndo, label);
+    }
+
+    /**
+     * Transfers a Morph Target extended-interpolation setting from {@code sourceGuid} to
+     * {@code targetGuid}, optionally recording its Undo entry into {@code groupUndo}, and
+     * rebuilds the extension's form structure.
+     */
+    public static void transferMorphSetting(
+            final Object controllableSource,
+            final Object sourceGuid,
+            final Object targetGuid,
+            final Object groupUndo,
+            final String label) {
+        if (sourceGuid == null || targetGuid == null || sourceGuid.equals(targetGuid)) {
+            rebuild(controllableSource);
+            return;
+        }
+        final Object extension = findExtension(controllableSource);
+        if (extension == null) {
+            return;
+        }
+        recordExtensionUndo(extension, groupUndo, label);
+        try {
+            final Method getMorphSet = ReflectAccess.publicMethod(extension.getClass(), GET_MORPH_TARGET_SET_METHOD);
+            final Object morphSet = getMorphSet.invoke(extension);
+            if (morphSet != null) {
+                final Method changeSetting = findTwoArgMethod(morphSet.getClass(), CHANGE_SETTING_METHOD);
+                if (changeSetting != null) {
+                    changeSetting.invoke(morphSet, sourceGuid, targetGuid);
+                }
+            }
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+        rebuildExtension(extension);
+    }
+
+    private static void rebuildExtension(final Object extension) {
+        try {
+            final Method setup = ReflectAccess.publicMethod(
+                    extension.getClass(), SETUP_FORM_STRUCTURE_METHOD, boolean.class, boolean.class);
+            setup.invoke(extension, Boolean.FALSE, Boolean.FALSE);
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+        try {
+            final Method update =
+                    ReflectAccess.publicMethod(extension.getClass(), UPDATE_INTERPOLATED_FORMS_METHOD, boolean.class);
+            update.invoke(extension, Boolean.TRUE);
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+
+    private static void recordExtensionUndo(final Object extension, final Object groupUndo, final String label) {
+        if (groupUndo == null) {
+            return;
+        }
+        try {
+            final Method getHandler = ReflectAccess.publicMethod(extension.getClass(), GET_HANDLER_METHOD);
+            final Object handler = getHandler.invoke(extension);
+            if (handler == null) {
+                return;
+            }
+            for (final Method method : handler.getClass().getMethods()) {
+                if (!RECORD_UNDO_METHOD.equals(method.getName()) || method.getParameterCount() != 3) {
+                    continue;
+                }
+                final Class<?>[] params = method.getParameterTypes();
+                if (params[0].isInstance(groupUndo) && params[1] == String.class && params[2] == boolean.class) {
+                    method.invoke(handler, groupUndo, label, Boolean.FALSE);
+                    return;
+                }
+            }
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+        }
+    }
+
+    private static Object findExtension(final VerifiedMemberResolver resolver, final Object controllableSource) {
+        final Object direct = findExtension(controllableSource);
+        if (direct != null || resolver == null || controllableSource == null) {
+            return direct;
+        }
+        try {
+            final Object result = resolver.invoke(EXTENSIONS_ALIAS, controllableSource);
+            if (!(result instanceof List<?> extensions)) {
+                return null;
+            }
+            for (final Object ext : extensions) {
+                if (ext != null
+                        && (EXTENSION_CLASS_NAME.equals(ext.getClass().getName())
+                                || resolver.isInstance(EXTENSION_CLASS_ALIAS, ext))) {
+                    return ext;
+                }
+            }
+            return null;
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return null;
+        }
+    }
+
+    private static Object findExtension(final Object controllableSource) {
+        if (controllableSource == null) {
+            return null;
+        }
+        try {
+            final Method getExtensions =
+                    ReflectAccess.publicMethod(controllableSource.getClass(), GET_EXTENSIONS_METHOD);
+            final Object result = getExtensions.invoke(controllableSource);
+            if (!(result instanceof List<?> extensions)) {
+                return null;
+            }
+            for (final Object ext : extensions) {
+                if (ext != null && EXTENSION_CLASS_NAME.equals(ext.getClass().getName())) {
+                    return ext;
+                }
+            }
+            return null;
+        } catch (final Throwable failure) {
+            FatalErrors.rethrowIfFatal(failure);
+            return null;
+        }
+    }
+
+    private static Method findTwoArgMethod(final Class<?> type, final String name) {
+        for (final Method method : type.getMethods()) {
+            if (name.equals(method.getName()) && method.getParameterCount() == 2) {
+                return method;
+            }
+        }
+        return null;
+    }
+}

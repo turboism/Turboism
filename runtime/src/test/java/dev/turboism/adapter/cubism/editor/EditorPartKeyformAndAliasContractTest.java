@@ -8,10 +8,11 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import dev.turboism.adapter.cubism.editor.EditorKeyformSelectionSupport.AxisView;
-import dev.turboism.adapter.cubism.editor.EditorKeyformSelectionSupport.CellView;
-import dev.turboism.adapter.cubism.editor.EditorKeyformSelectionSupport.CoordinateView;
-import dev.turboism.adapter.cubism.editor.EditorKeyformSelectionSupport.Selection;
+import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport;
+import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.AxisView;
+import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.CellView;
+import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.CoordinateView;
+import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.Selection;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorPartOpacityReadSelectorContract;

@@ -7,6 +7,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.object.CoordinatorAuthoringWriter;
+import dev.turboism.adapter.cubism.editor.object.EditorGlueAuthoringReadAccess;
+import dev.turboism.adapter.cubism.editor.object.EditorGlueVertexBindingCodec;
+import dev.turboism.adapter.cubism.editor.parameter.EditorParameterBindingAccess;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.mapping.verification.StaticSelector;

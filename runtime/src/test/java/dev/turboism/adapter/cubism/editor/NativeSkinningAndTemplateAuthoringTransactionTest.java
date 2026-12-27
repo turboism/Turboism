@@ -11,6 +11,7 @@ import dev.turboism.adapter.cubism.editor.deformer.NonInteractiveSkinningCore;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateResolver;
+import dev.turboism.adapter.cubism.editor.object.CoordinatorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAmbientTransactionRejection;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;

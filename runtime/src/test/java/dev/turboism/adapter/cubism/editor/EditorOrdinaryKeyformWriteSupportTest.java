@@ -2,6 +2,8 @@ package dev.turboism.adapter.cubism.editor;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore;
+import dev.turboism.adapter.cubism.editor.object.EditorOrdinaryKeyformWriteSupport;
 import dev.turboism.mapping.verification.*;
 import dev.turboism.mapping.verification.selector.*;
 import dev.turboism.sdk.cubism.model.OrdinaryKeyformWriteSupport.Check;

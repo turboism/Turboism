@@ -10,9 +10,10 @@ import dev.turboism.adapter.cubism.editor.EditorArtMeshAuthoringReadAccessTest.B
 import dev.turboism.adapter.cubism.editor.EditorArtMeshAuthoringReadAccessTest.NativeColor;
 import dev.turboism.adapter.cubism.editor.EditorArtMeshAuthoringReadAccessTest.Source;
 import dev.turboism.adapter.cubism.editor.EditorArtMeshAuthoringReadAccessTest.StoredForm;
-import dev.turboism.adapter.cubism.editor.EditorAuthoringGridReader.EmptyGridRowsPolicy;
-import dev.turboism.adapter.cubism.editor.EditorAuthoringGridReader.Messages;
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.object.EditorAuthoringGridReader;
+import dev.turboism.adapter.cubism.editor.object.EditorAuthoringGridReader.EmptyGridRowsPolicy;
+import dev.turboism.adapter.cubism.editor.object.EditorAuthoringGridReader.Messages;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;

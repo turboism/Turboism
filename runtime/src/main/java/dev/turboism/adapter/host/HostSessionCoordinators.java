@@ -125,8 +125,9 @@ final class HostSessionCoordinators {
             new dev.turboism.adapter.cubism.editor.model.ModelTemplateLifecycleEvents();
     private final dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents meshEditLifecycleEvents =
             new dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents();
-    private final dev.turboism.adapter.cubism.editor.PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents =
-            new dev.turboism.adapter.cubism.editor.PsdTextureReplaceLifecycleEvents();
+    private final dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents
+            psdTextureReplaceLifecycleEvents =
+                    new dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents();
     private final RuntimeEditorUiHostLifecycle editorUiLifecycle = new RuntimeEditorUiHostLifecycle();
     private final EditorUiContributionAuthority editorUiContributions =
             new EditorUiContributionAuthority(editorUiLifecycle);
@@ -330,7 +331,7 @@ final class HostSessionCoordinators {
         return meshEditLifecycleEvents;
     }
 
-    dev.turboism.adapter.cubism.editor.PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents() {
+    dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents() {
         return psdTextureReplaceLifecycleEvents;
     }
 

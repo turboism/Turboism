@@ -4,8 +4,14 @@ import static dev.turboism.adapter.cubism.editor.EditorArtMeshAuthoringReadAcces
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.object.CoordinatorAuthoringWriter;
+import dev.turboism.adapter.cubism.editor.object.EditorArtMeshAuthoringReadAccess;
+import dev.turboism.adapter.cubism.editor.object.EditorRotationAuthoringReadAccess;
+import dev.turboism.adapter.cubism.editor.object.EditorWarpAuthoringReadAccess;
+import dev.turboism.adapter.cubism.editor.parameter.EditorParameterBindingAccess;
 import dev.turboism.adapter.cubism.editor.transaction.*;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAmbientTransactionRejection;
+import dev.turboism.adapter.cubism.editor.warp.EditorRotationKeyformAccessTest;
 import dev.turboism.mapping.verification.*;
 import dev.turboism.mapping.verification.selector.*;
 import dev.turboism.sdk.cubism.history.*;

@@ -4,6 +4,9 @@ import static dev.turboism.adapter.cubism.editor.EditorArtMeshAuthoringReadAcces
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.object.EditorArtMeshKeyformAccess;
+import dev.turboism.adapter.cubism.editor.object.EditorCurrentGuard;
+import dev.turboism.adapter.cubism.editor.parameter.EditorMorphTargetAccess;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
 import dev.turboism.adapter.cubism.editor.transaction.EditorUndoContribution;
@@ -1357,7 +1360,7 @@ class EditorArtMeshKeyformTransactionTest {
         }
 
         EditorObjectReadAccess access(final VerifiedMemberResolver r, final EditorAuthoringTransactionCoordinator c) {
-            final EditorObjectReadAccess.CurrentGuard guard = (id, value) -> {
+            final EditorCurrentGuard guard = (id, value) -> {
                 edt();
                 if (!"model".equals(id) || value != model) throw new IllegalStateException("stale model");
             };

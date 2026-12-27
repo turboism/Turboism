@@ -3,6 +3,7 @@ package dev.turboism.adapter.cubism.editor;
 import static org.junit.jupiter.api.Assertions.*;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
+import dev.turboism.adapter.cubism.editor.object.EditorArtMeshAuthoringReadAccess;
 import dev.turboism.mapping.verification.StaticSelector;
 import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
@@ -22,7 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-class EditorArtMeshAuthoringReadAccessTest {
+public class EditorArtMeshAuthoringReadAccessTest {
     private static final String M = "cubism.editor-model.";
     private static final String H = "cubism.editor-history.semantic.";
     private static final ArtMeshId ID = new ArtMeshId("mesh");
@@ -132,7 +133,7 @@ class EditorArtMeshAuthoringReadAccessTest {
         }
     }
 
-    static VerifiedMemberResolver opacityResolver() {
+    public static VerifiedMemberResolver opacityResolver() {
         var selectors = new ArrayList<>(selectors());
         selectors.add(method(M + "drawable-form.opacity", StoredForm.class, "opacity"));
         return TestVerifiedResolvers.create(
@@ -248,7 +249,7 @@ class EditorArtMeshAuthoringReadAccessTest {
                 Source.class.getClassLoader());
     }
 
-    static List<StaticSelector> selectors() {
+    public static List<StaticSelector> selectors() {
         return List.of(
                 method(M + "guid.value", Guid.class, "value"),
                 method(M + "form-guid.value", Guid.class, "value"),
@@ -282,7 +283,7 @@ class EditorArtMeshAuthoringReadAccessTest {
                 method(M + "morph-target.parameter-guid", Target.class, "parameterGuid"));
     }
 
-    static StaticSelector method(
+    public static StaticSelector method(
             final String alias, final Class<?> owner, final String name, final Class<?>... arguments) {
         try {
             final var method = owner.getMethod(name, arguments);
@@ -313,7 +314,7 @@ class EditorArtMeshAuthoringReadAccessTest {
     }
 
     public static final class Parameter {
-        float defaultValue;
+        public float defaultValue;
 
         public float minimum() {
             edt();
@@ -332,11 +333,11 @@ class EditorArtMeshAuthoringReadAccessTest {
     }
 
     public static class Binding {
-        final Guid guid;
-        final Parameter parameter = new Parameter();
-        final List<Float> keys = new ArrayList<>(List.of(-1F, 0F, 1F));
+        public final Guid guid;
+        public final Parameter parameter = new Parameter();
+        public final List<Float> keys = new ArrayList<>(List.of(-1F, 0F, 1F));
 
-        Binding(final String guid) {
+        public Binding(final String guid) {
             this.guid = new Guid(guid);
         }
 
@@ -362,10 +363,10 @@ class EditorArtMeshAuthoringReadAccessTest {
     }
 
     public static final class Coordinate {
-        Binding binding;
-        float value;
+        public Binding binding;
+        public float value;
 
-        Coordinate(final Binding binding, final float value) {
+        public Coordinate(final Binding binding, final float value) {
             this.binding = binding;
             this.value = value;
         }
@@ -402,8 +403,8 @@ class EditorArtMeshAuthoringReadAccessTest {
     }
 
     public static class Grid {
-        final List<Binding> bindings = new ArrayList<>(List.of(new Binding("x"), new Binding("y")));
-        final Map<String, List<Row>> rows = new HashMap<>();
+        public final List<Binding> bindings = new ArrayList<>(List.of(new Binding("x"), new Binding("y")));
+        public final Map<String, List<Row>> rows = new HashMap<>();
 
         public List<Binding> bindings() {
             edt();
@@ -417,13 +418,13 @@ class EditorArtMeshAuthoringReadAccessTest {
     }
 
     public static final class NativeColor {
-        float red;
-        float green;
-        float blue;
-        float alpha;
-        Runnable afterMutate;
+        public float red;
+        public float green;
+        public float blue;
+        public float alpha;
+        public Runnable afterMutate;
 
-        NativeColor(final float red, final float green, final float blue, final float alpha) {
+        public NativeColor(final float red, final float green, final float blue, final float alpha) {
             this.red = red;
             this.green = green;
             this.blue = blue;
@@ -480,11 +481,11 @@ class EditorArtMeshAuthoringReadAccessTest {
             if (action != null) action.run();
         }
 
-        float[] rgba() {
+        public float[] rgba() {
             return new float[] {red, green, blue, alpha};
         }
 
-        void restore(final float[] rgba) {
+        public void restore(final float[] rgba) {
             red = rgba[0];
             green = rgba[1];
             blue = rgba[2];
@@ -493,16 +494,16 @@ class EditorArtMeshAuthoringReadAccessTest {
     }
 
     public static final class StoredForm {
-        Guid guid;
-        float[] positions;
-        int order;
-        float storedOpacity = 1;
-        NativeColor storedMultiplyColor = new NativeColor(1, 1, 1, 1);
-        NativeColor storedScreenColor = new NativeColor(0, 0, 0, 1);
-        Runnable afterSetPositions;
-        Runnable afterSetOpacity;
+        public Guid guid;
+        public float[] positions;
+        public int order;
+        public float storedOpacity = 1;
+        public NativeColor storedMultiplyColor = new NativeColor(1, 1, 1, 1);
+        public NativeColor storedScreenColor = new NativeColor(0, 0, 0, 1);
+        public Runnable afterSetPositions;
+        public Runnable afterSetOpacity;
 
-        StoredForm(final String guid, final int value) {
+        public StoredForm(final String guid, final int value) {
             this.guid = new Guid(guid);
             positions = EditorArtMeshAuthoringReadAccessTest.positions(value);
             order = 200 + value;
@@ -561,10 +562,10 @@ class EditorArtMeshAuthoringReadAccessTest {
     }
 
     public static final class Target {
-        final Guid formGuid;
-        Float value;
+        public final Guid formGuid;
+        public Float value;
 
-        Target(final Guid formGuid, final Float value) {
+        public Target(final Guid formGuid, final Float value) {
             this.formGuid = formGuid;
             this.value = value;
         }
@@ -586,7 +587,7 @@ class EditorArtMeshAuthoringReadAccessTest {
     }
 
     public static final class Targets {
-        final List<Target> targets = new ArrayList<>();
+        public final List<Target> targets = new ArrayList<>();
 
         public List<Target> targets() {
             edt();
@@ -595,13 +596,13 @@ class EditorArtMeshAuthoringReadAccessTest {
     }
 
     public static class Source {
-        float[] positions = EditorArtMeshAuthoringReadAccessTest.positions(100);
-        final int[] indices = {0, 1, 2, 0, 2, 3};
-        final Grid grid = new Grid();
-        final List<StoredForm> forms = new ArrayList<>();
-        final Targets targets = new Targets();
+        public float[] positions = EditorArtMeshAuthoringReadAccessTest.positions(100);
+        public final int[] indices = {0, 1, 2, 0, 2, 3};
+        public final Grid grid = new Grid();
+        public final List<StoredForm> forms = new ArrayList<>();
+        public final Targets targets = new Targets();
 
-        Source() {
+        public Source() {
             for (int i = 0; i < 9; i++) {
                 final String guid = "f" + (i == 8 ? 0 : i);
                 if (i != 8) forms.add(new StoredForm(guid, i));
