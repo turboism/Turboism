@@ -8,12 +8,14 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Typed lifecycle states of one staged PSD texture replacement operation.
+ * Typed lifecycle states of one PSD texture replacement operation, covering both staged PSD
+ * replacement and PSD re-import raw-image replacement.
  *
  * <p>The family mixes one synchronous veto scope with three observation states.
  * {@link BeforeVeto} is delivered synchronously on the calling thread inside a callback scope
- * before {@code EditorTexturePsdCoordinator} begins the three-phase staged PSD replacement flow,
- * so a subscriber holding {@code turboism.cubism.psd-replace.intercept} may call
+ * before {@code EditorTexturePsdCoordinator} begins staged PSD replacement or
+ * {@code EditorRawImagePsdReimportAccess} stages and applies a PSD re-import replacement, so a
+ * subscriber holding {@code turboism.cubism.psd-replace.intercept} may call
  * {@link BeforeVeto#cancel(String)} to reject the replacement. {@link Before} is published
  * synchronously once admitted, while {@link On} and {@link After} are asynchronous observations.
  * Only {@code BeforeVeto} can veto.</p>
@@ -56,7 +58,9 @@ public sealed interface PsdTextureReplaceLifecycleEvent extends TurboismEvent
     /** The PSD texture replacement operation identity. */
     enum Operation {
         /** Replacing a model raw image with a staged PSD document. */
-        REPLACE_WITH_STAGED_PSD
+        REPLACE_WITH_STAGED_PSD,
+        /** Replacing one or more model raw images via PSD re-import. */
+        REIMPORT_PSD_REPLACE_RAW_IMAGES
     }
 
     /**

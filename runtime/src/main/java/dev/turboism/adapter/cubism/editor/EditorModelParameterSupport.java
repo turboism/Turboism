@@ -527,6 +527,54 @@ abstract class EditorModelParameterSupport extends EditorModelAccessSupport {
      *
      * @return the selected object ids in host order; empty when unavailable or nothing selected
      */
+    public List<String> selectedObjectIds() {
+        if (!resolver.authorizesFeature(
+                dev.turboism.mapping.verification.selector.EditorEditSelectionSelectorContract.ADAPTER_SLICE_ID,
+                dev.turboism.mapping.verification.selector.EditorEditSelectionSelectorContract
+                        .GET_SELECTED_OBJECTS_CAPABILITY_ID,
+                dev.turboism.mapping.verification.selector.EditorEditSelectionSelectorContract
+                        .GET_SELECTED_OBJECTS_REQUIRED_ALIASES)) {
+            return List.of();
+        }
+        try {
+            final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+            final Object document =
+                    app == null ? null : resolver.invoke("cubism.editor-model.app-controller.current-document", app);
+            if (!resolver.isInstance("cubism.editor-model.modeling-document.class", document)) {
+                return List.of();
+            }
+            final Object source = resolver.invoke("cubism.editor-model.modeling-document.model-source", document);
+            final Object updateManager = resolver.invoke("cubism.editor-model.app-controller.update-manager", app);
+            if (source == null || updateManager == null) {
+                return List.of();
+            }
+            final Object raw = resolver.invoke("cubism.editor-model.update-manager.selection-guid-list", updateManager);
+            final java.util.Map<String, String> idByGuid = new java.util.HashMap<>();
+            for (final Object object :
+                    iterable(resolver.invoke("cubism.editor-model.model-source.all-objects", source))) {
+                final String guid = nullableText(resolver.invoke(
+                        "cubism.editor-model.guid.value",
+                        resolver.invoke("cubism.editor-model.parameter-controllable-source.guid", object)));
+                final String id = nullableText(resolver.invoke(
+                        "cubism.editor-model.id.value",
+                        resolver.invoke("cubism.editor-model.parameter-controllable-source.id", object)));
+                if (guid != null && id != null) {
+                    idByGuid.put(guid, id);
+                }
+            }
+            final java.util.ArrayList<String> ids = new java.util.ArrayList<>();
+            for (final Object guid : iterable(raw)) {
+                final String id = idByGuid.get(nullableText(resolver.invoke("cubism.editor-model.guid.value", guid)));
+                if (id != null) {
+                    ids.add(id);
+                }
+            }
+            return List.copyOf(ids);
+        } catch (RuntimeException failure) {
+            return List.of();
+        }
+    }
+
     static Iterable<?> iterable(final Object value) {
         return value instanceof Iterable<?> iterable ? iterable : List.of();
     }

@@ -90,6 +90,87 @@ class EditorObjectHierarchyEditAccessTest {
     }
 
     @Test
+    void publishesLifecycleEventsForDeformersAutoCreateAndDrawableAutoGenerateMesh() {
+        final Fixture fixture = new Fixture();
+        Host.install(fixture);
+        final dev.turboism.core.runtime.RuntimeScheduler scheduler = dev.turboism.testkit.RuntimeTestKit.scheduler();
+        try {
+            final dev.turboism.core.event.RuntimeEventBroker broker =
+                    new dev.turboism.core.event.RuntimeEventBroker(scheduler);
+            final dev.turboism.core.event.RuntimeEventBroker.Owner owner = broker.admit("test.hierarchy.lifecycle");
+            owner.activate();
+            final dev.turboism.core.event.PluginEventBus bus =
+                    new dev.turboism.core.event.PluginEventBus(broker, owner.key(), PermissionChecker.allowAll());
+            final var modelRecorded = new java.util.concurrent.CopyOnWriteArrayList<Object>();
+            final var meshRecorded = new java.util.concurrent.CopyOnWriteArrayList<Object>();
+
+            bus.subscribe(dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.BeforeVeto.class, e -> {
+                modelRecorded.add(e);
+                e.cancel("model-veto-" + e.operation());
+            });
+            bus.subscribe(dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent.BeforeVeto.class, e -> {
+                meshRecorded.add(e);
+                e.cancel("mesh-veto-" + e.operation());
+            });
+
+            final var modelEvents = new dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents();
+            modelEvents.attachEventBroker(broker);
+            final var meshEvents = new dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents();
+            meshEvents.attachEventBroker(broker);
+
+            final var access = new EditorBackedCubismModelAccess(resolver("5.3.02"), "session-a");
+            access.bindModelObjectLifecycleEvents(modelEvents);
+            access.bindMeshEditLifecycleEvents(meshEvents);
+            final var model = access.active();
+
+            final var firstDrawable = model.drawables().all().get(0);
+            final var firstMeshId = new ArtMeshId(firstDrawable.id().value());
+
+            // 1. Deformers.autoCreate publishes ModelObjectLifecycleEvent.CREATE BeforeVeto with accurate deformer
+            // kinds.
+            assertThrows(
+                    dev.turboism.sdk.cubism.model.ModelObjectOperationException.class,
+                    () -> model.deformers()
+                            .autoCreate(java.util.Map.of(
+                                    firstMeshId, dev.turboism.sdk.cubism.model.AutoDeformerSlot.FACE)));
+            assertThrows(
+                    dev.turboism.sdk.cubism.model.ModelObjectOperationException.class,
+                    () -> model.deformers()
+                            .autoCreate(java.util.Map.of(
+                                    firstMeshId, dev.turboism.sdk.cubism.model.AutoDeformerSlot.UPPER_BODY_Z)));
+            assertEquals(2, modelRecorded.size());
+            final var faceVeto =
+                    (dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.BeforeVeto) modelRecorded.get(0);
+            assertEquals(
+                    dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.Operation.CREATE, faceVeto.operation());
+            assertEquals(ModelObjectKind.WARP_DEFORMER, faceVeto.kind());
+            final var upperBodyZVeto =
+                    (dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.BeforeVeto) modelRecorded.get(1);
+            assertEquals(
+                    dev.turboism.sdk.cubism.event.ModelObjectLifecycleEvent.Operation.CREATE,
+                    upperBodyZVeto.operation());
+            assertEquals(ModelObjectKind.ROTATION_DEFORMER, upperBodyZVeto.kind());
+            assertEquals(0, fixture.editMode.edits.size(), "vetoed autoCreate must not open host edits");
+
+            // 2. Direct Drawable.autoGenerateMesh overloads publish GENERATE_MESH BeforeVeto and honor veto.
+            assertThrows(IllegalStateException.class, () -> firstDrawable.autoGenerateMesh("Standard"));
+            assertThrows(
+                    IllegalStateException.class,
+                    () -> firstDrawable.autoGenerateMesh(
+                            new dev.turboism.sdk.cubism.model.NativeAutoMeshOptions(30, 30, 10, 5, 2, 1.0f, 3, 128)));
+            assertEquals(2, meshRecorded.size());
+            assertTrue(meshRecorded.stream()
+                    .allMatch(e -> e instanceof dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent.BeforeVeto veto
+                            && veto.operation()
+                                    == dev.turboism.sdk.cubism.event.MeshEditLifecycleEvent.Operation.GENERATE_MESH
+                            && veto.requestedCount() == 1));
+            assertEquals(0, fixture.editMode.edits.size(), "vetoed autoGenerateMesh must not open host edits");
+        } finally {
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
     void rejects5302DefaultPartWhenRootIsMissingBeforeAnyWrite() {
         final Fixture fixture = new Fixture();
         fixture.source.rootPart = null;

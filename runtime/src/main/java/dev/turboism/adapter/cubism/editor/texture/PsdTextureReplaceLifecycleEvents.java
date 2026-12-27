@@ -6,16 +6,66 @@ import dev.turboism.sdk.cubism.event.PsdTextureReplaceLifecycleEvent;
 import dev.turboism.sdk.cubism.id.RawImageId;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
- * Publishes {@link PsdTextureReplaceLifecycleEvent} states for {@link EditorTexturePsdCoordinator}.
+ * Publishes {@link PsdTextureReplaceLifecycleEvent} states for {@link EditorTexturePsdCoordinator}
+ * and PSD re-import write boundaries.
  *
  * <p>When no broker is attached, publication is a no-op so unit-level tests stay usable without a
  * session event bus. Publication failures are contained.</p>
  */
 public final class PsdTextureReplaceLifecycleEvents {
 
+    private static final ThreadLocal<Integer> ACTIVE_DEPTH = ThreadLocal.withInitial(() -> 0);
+
     private volatile RuntimeEventBroker eventBroker;
+
+    /**
+     * Returns whether the current thread is already inside an outer PSD-replace lifecycle scope.
+     *
+     * @return {@code true} when an outer lifecycle publication scope is active on this thread
+     */
+    public boolean isActiveOnCurrentThread() {
+        return ACTIVE_DEPTH.get() > 0;
+    }
+
+    /**
+     * Runs {@code action} inside an active lifecycle scope on the current thread so nested write
+     * boundaries do not double-publish {@link PsdTextureReplaceLifecycleEvent} phases.
+     *
+     * @param action the work to execute
+     * @param <T> the return type
+     * @return the value returned by {@code action}
+     */
+    public <T> T runWithinActiveScope(final Supplier<T> action) {
+        Objects.requireNonNull(action, "action");
+        final int previous = ACTIVE_DEPTH.get();
+        ACTIVE_DEPTH.set(previous + 1);
+        try {
+            return action.get();
+        } finally {
+            if (previous == 0) {
+                ACTIVE_DEPTH.remove();
+            } else {
+                ACTIVE_DEPTH.set(previous);
+            }
+        }
+    }
+
+    /**
+     * Runs {@code action} inside an active lifecycle scope on the current thread so nested write
+     * boundaries do not double-publish {@link PsdTextureReplaceLifecycleEvent} phases.
+     *
+     * @param action the work to execute
+     */
+    public void runWithinActiveScope(final Runnable action) {
+        Objects.requireNonNull(action, "action");
+        runWithinActiveScope(() -> {
+            action.run();
+            return null;
+        });
+    }
 
     /**
      * Attaches the session broker used for runtime-owned PSD-replace observations and vetoes.

@@ -193,7 +193,7 @@ final class ProjectedTrack implements AnimationTrack {
             core.requireWriteAuthorization();
             core.requireCurrent();
             requireTextTrack();
-            final Object textLayer = core.resolver.invoke("cubism.editor-model.track-text.text-layer", trackSource);
+            final Object textLayer = core.handles().trackTextTextLayer().invoke(trackSource);
             if (textLayer == null) {
                 throw new IllegalStateException("Text track has no TextLayer: " + guid);
             }
@@ -204,7 +204,7 @@ final class ProjectedTrack implements AnimationTrack {
                     "Turboism: Set Track Text Style",
                     () -> {
                         applyTextStyleToLayer(core, textLayer, style);
-                        core.resolver.invoke("cubism.editor-model.track-source.set-dirty", trackSource);
+                        core.handles().trackSourceSetDirty().invoke(trackSource);
                     },
                     () -> matchesTextStyle(core, textLayer, style));
             return null;
@@ -214,11 +214,11 @@ final class ProjectedTrack implements AnimationTrack {
     @Override
     public Optional<AnimationFormAnimation> formAnimation() {
         if (kind != AnimationTrackKind.LIVE2D_MODEL
-                || !core.resolver.isInstance("cubism.editor-model.track-model.class", trackSource)) {
+                || !core.handles().trackModelClass().isInstance(trackSource)) {
             return Optional.empty();
         }
         final Object formAnimationSet =
-                core.resolver.invoke("cubism.editor-model.track-model.form-animation-set", trackSource);
+                core.handles().trackModelFormAnimationSet().invoke(trackSource);
         if (formAnimationSet == null) {
             return Optional.empty();
         }
@@ -250,7 +250,7 @@ final class ProjectedTrack implements AnimationTrack {
                 () -> {
                     final HashMap<Integer, String> updated = copyUserData();
                     updated.put(frame, value);
-                    core.resolver.invoke("cubism.editor-model.track-source.set-user-data", trackSource, updated);
+                    core.handles().trackSourceSetUserData().invoke(trackSource, updated);
                 },
                 () -> value.equals(copyUserData().get(frame)));
     }
@@ -262,7 +262,7 @@ final class ProjectedTrack implements AnimationTrack {
                 () -> {
                     final HashMap<Integer, String> updated = copyUserData();
                     updated.remove(frame);
-                    core.resolver.invoke("cubism.editor-model.track-source.set-user-data", trackSource, updated);
+                    core.handles().trackSourceSetUserData().invoke(trackSource, updated);
                 },
                 () -> !copyUserData().containsKey(frame));
     }
@@ -274,17 +274,17 @@ final class ProjectedTrack implements AnimationTrack {
         }
         editTrack(
                 "Turboism: Rename Track",
-                () -> core.resolver.invoke("cubism.editor-model.track-source.set-name", trackSource, newName),
-                () -> newName.equals(core.resolver.invoke("cubism.editor-model.track-source.name", trackSource)));
+                () -> core.handles().trackSourceSetName().invoke(trackSource, newName),
+                () -> newName.equals(core.handles().trackSourceName().invoke(trackSource)));
     }
 
     @Override
     public void setStartFrame(final int newStartFrame) {
         editTrack(
                 "Turboism: Set Track Start Frame",
-                () -> core.resolver.invoke("cubism.editor-model.track-source.set-start", trackSource, newStartFrame),
+                () -> core.handles().trackSourceSetStart().invoke(trackSource, newStartFrame),
                 () -> core.intValue(
-                                core.resolver.invoke("cubism.editor-model.track-source.start", trackSource),
+                                core.handles().trackSourceStart().invoke(trackSource),
                                 "Editor animation track start frame")
                         == newStartFrame);
     }
@@ -296,10 +296,9 @@ final class ProjectedTrack implements AnimationTrack {
         }
         editTrack(
                 "Turboism: Set Track Duration",
-                () -> core.resolver.invoke(
-                        "cubism.editor-model.track-source.set-duration", trackSource, newDurationFrames),
+                () -> core.handles().trackSourceSetDuration().invoke(trackSource, newDurationFrames),
                 () -> core.intValue(
-                                core.resolver.invoke("cubism.editor-model.track-source.duration", trackSource),
+                                core.handles().trackSourceDuration().invoke(trackSource),
                                 "Editor animation track duration")
                         == newDurationFrames);
     }
@@ -308,9 +307,9 @@ final class ProjectedTrack implements AnimationTrack {
     public void setVisible(final boolean newVisible) {
         editTrack(
                 "Turboism: Set Track Visibility",
-                () -> core.resolver.invoke("cubism.editor-model.track-source.set-visible", trackSource, newVisible),
+                () -> core.handles().trackSourceSetVisible().invoke(trackSource, newVisible),
                 () -> core.flag(
-                                core.resolver.invoke("cubism.editor-model.track-source.visible", trackSource),
+                                core.handles().trackSourceVisible().invoke(trackSource),
                                 "Editor animation track visibility")
                         == newVisible);
     }
@@ -319,9 +318,9 @@ final class ProjectedTrack implements AnimationTrack {
     public void setEditable(final boolean newEditable) {
         editTrack(
                 "Turboism: Set Track Editability",
-                () -> core.resolver.invoke("cubism.editor-model.track-source.set-editable", trackSource, newEditable),
+                () -> core.handles().trackSourceSetEditable().invoke(trackSource, newEditable),
                 () -> core.flag(
-                                core.resolver.invoke("cubism.editor-model.track-source.editable", trackSource),
+                                core.handles().trackSourceEditable().invoke(trackSource),
                                 "Editor animation track editability")
                         == newEditable);
     }
@@ -330,10 +329,8 @@ final class ProjectedTrack implements AnimationTrack {
     public void setMuted(final boolean newMuted) {
         editTrack(
                 "Turboism: Set Track Mute",
-                () -> core.resolver.invoke("cubism.editor-model.track-source.set-mute", trackSource, newMuted),
-                () -> core.flag(
-                                core.resolver.invoke("cubism.editor-model.track-source.mute", trackSource),
-                                "Editor animation track mute")
+                () -> core.handles().trackSourceSetMute().invoke(trackSource, newMuted),
+                () -> core.flag(core.handles().trackSourceMute().invoke(trackSource), "Editor animation track mute")
                         == newMuted);
     }
 
@@ -341,10 +338,8 @@ final class ProjectedTrack implements AnimationTrack {
     public void setRepeat(final boolean newRepeat) {
         editTrack(
                 "Turboism: Set Track Repeat",
-                () -> core.resolver.invoke("cubism.editor-model.track-source.set-repeat", trackSource, newRepeat),
-                () -> core.flag(
-                                core.resolver.invoke("cubism.editor-model.track-source.repeat", trackSource),
-                                "Editor animation track repeat")
+                () -> core.handles().trackSourceSetRepeat().invoke(trackSource, newRepeat),
+                () -> core.flag(core.handles().trackSourceRepeat().invoke(trackSource), "Editor animation track repeat")
                         == newRepeat);
     }
 
@@ -353,8 +348,7 @@ final class ProjectedTrack implements AnimationTrack {
         return EditorHostThread.dispatch("Cubism animation track read", () -> {
             core.requireCurrent();
             return core.flag(
-                    core.resolver.invoke("cubism.editor-model.track-source.solo-switch", trackSource),
-                    "Editor animation track solo switch");
+                    core.handles().trackSourceSoloSwitch().invoke(trackSource), "Editor animation track solo switch");
         });
     }
 
@@ -362,9 +356,9 @@ final class ProjectedTrack implements AnimationTrack {
     public void setSoloSwitch(final boolean soloSwitch) {
         editTrack(
                 "Turboism: Set Track Solo Switch",
-                () -> core.resolver.invoke("cubism.editor-model.track-source.set-solo-switch", trackSource, soloSwitch),
+                () -> core.handles().trackSourceSetSoloSwitch().invoke(trackSource, soloSwitch),
                 () -> core.flag(
-                                core.resolver.invoke("cubism.editor-model.track-source.solo-switch", trackSource),
+                                core.handles().trackSourceSoloSwitch().invoke(trackSource),
                                 "Editor animation track solo switch")
                         == soloSwitch);
     }
@@ -374,7 +368,7 @@ final class ProjectedTrack implements AnimationTrack {
         return EditorHostThread.dispatch("Cubism animation track read", () -> {
             core.requireCurrent();
             return core.flag(
-                    core.resolver.invoke("cubism.editor-model.track-source.solo-or-visible", trackSource),
+                    core.handles().trackSourceSoloOrVisible().invoke(trackSource),
                     "Editor animation track solo or visible");
         });
     }
@@ -384,7 +378,7 @@ final class ProjectedTrack implements AnimationTrack {
         return EditorHostThread.dispatch("Cubism animation track read", () -> {
             core.requireCurrent();
             return core.intValue(
-                    core.resolver.invoke("cubism.editor-model.track-source.internal-offset", trackSource),
+                    core.handles().trackSourceInternalOffset().invoke(trackSource),
                     "Editor animation track internal offset");
         });
     }
@@ -393,10 +387,9 @@ final class ProjectedTrack implements AnimationTrack {
     public void setInternalOffset(final int internalOffset) {
         editTrack(
                 "Turboism: Set Track Internal Offset",
-                () -> core.resolver.invoke(
-                        "cubism.editor-model.track-source.set-internal-offset", trackSource, internalOffset),
+                () -> core.handles().trackSourceSetInternalOffset().invoke(trackSource, internalOffset),
                 () -> core.intValue(
-                                core.resolver.invoke("cubism.editor-model.track-source.internal-offset", trackSource),
+                                core.handles().trackSourceInternalOffset().invoke(trackSource),
                                 "Editor animation track internal offset")
                         == internalOffset);
     }
@@ -406,8 +399,7 @@ final class ProjectedTrack implements AnimationTrack {
         return EditorHostThread.dispatch("Cubism animation track read", () -> {
             core.requireCurrent();
             return core.point2Value(
-                    core.resolver.invoke("cubism.editor-model.track-source.origin-point", trackSource),
-                    "Editor animation track origin point");
+                    core.handles().trackSourceOriginPoint().invoke(trackSource), "Editor animation track origin point");
         });
     }
 
@@ -419,24 +411,16 @@ final class ProjectedTrack implements AnimationTrack {
             core.requireCurrent();
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
             final Point2 previous = core.point2Value(
-                    core.resolver.invoke("cubism.editor-model.track-source.origin-point", trackSource),
-                    "Editor animation track origin point");
+                    core.handles().trackSourceOriginPoint().invoke(trackSource), "Editor animation track origin point");
             core.writeWithLambdaUndo(
                     sceneDocument,
                     trackSource,
                     "Turboism: Set Track Origin Point",
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.track-source.set-origin-point", trackSource, core.vector2(previous)),
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.track-source.set-origin-point",
-                            trackSource,
-                            core.vector2(originPoint)),
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.track-source.set-origin-point",
-                            trackSource,
-                            core.vector2(originPoint)),
+                    () -> core.handles().trackSourceSetOriginPoint().invoke(trackSource, core.vector2(previous)),
+                    () -> core.handles().trackSourceSetOriginPoint().invoke(trackSource, core.vector2(originPoint)),
+                    () -> core.handles().trackSourceSetOriginPoint().invoke(trackSource, core.vector2(originPoint)),
                     () -> originPoint.equals(core.point2Value(
-                            core.resolver.invoke("cubism.editor-model.track-source.origin-point", trackSource),
+                            core.handles().trackSourceOriginPoint().invoke(trackSource),
                             "Editor animation track origin point")));
             return null;
         });
@@ -462,7 +446,7 @@ final class ProjectedTrack implements AnimationTrack {
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
             final Object created = createTrack(core, sceneSource, childKind, childName, false);
             final int insertIndex = core.list(
-                            core.resolver.invoke("cubism.editor-model.track-group.children", trackSource),
+                            core.handles().trackGroupChildren().invoke(trackSource),
                             "Editor animation group track children")
                     .size();
             core.write(
@@ -471,12 +455,7 @@ final class ProjectedTrack implements AnimationTrack {
                     childKind == AnimationTrackKind.GROUP
                             ? "Turboism: Add Child Group Track"
                             : "Turboism: Add Child Animation Track",
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.track-group.add-child",
-                            trackSource,
-                            created,
-                            insertIndex,
-                            Boolean.TRUE),
+                    () -> core.handles().trackGroupAddChild().invoke(trackSource, created, insertIndex, Boolean.TRUE),
                     () -> containsTrack(core, trackSource, created)
                             && verifyTrackDefaultInvariants(core, created, childKind));
             return projector.track(created, sceneSource, fileContent, 1);
@@ -503,7 +482,7 @@ final class ProjectedTrack implements AnimationTrack {
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
             final Object created = createTrack(core, sceneSource, childKind, childName, true);
             final int insertIndex = core.list(
-                            core.resolver.invoke("cubism.editor-model.track-group.children", trackSource),
+                            core.handles().trackGroupChildren().invoke(trackSource),
                             "Editor animation group track children")
                     .size();
             core.write(
@@ -512,12 +491,7 @@ final class ProjectedTrack implements AnimationTrack {
                     "Turboism: Add Bound Child Animation Track",
                     () -> {
                         applyTrackAssetBinding(core, sceneSource, created, childKind, binding, resolvedFile, true);
-                        core.resolver.invoke(
-                                "cubism.editor-model.track-group.add-child",
-                                trackSource,
-                                created,
-                                insertIndex,
-                                Boolean.TRUE);
+                        core.handles().trackGroupAddChild().invoke(trackSource, created, insertIndex, Boolean.TRUE);
                     },
                     () -> containsTrack(core, trackSource, created)
                             && verifyTrackAssetBinding(core, created, childKind, binding));
@@ -582,8 +556,7 @@ final class ProjectedTrack implements AnimationTrack {
                     sceneDocument,
                     trackSource,
                     "Turboism: Remove Child Track",
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.track-group.remove-child", trackSource, child, Boolean.TRUE),
+                    () -> core.handles().trackGroupRemoveChild().invoke(trackSource, child, Boolean.TRUE),
                     () -> !containsTrack(core, trackSource, child));
             return null;
         });
@@ -670,21 +643,14 @@ final class ProjectedTrack implements AnimationTrack {
                     "Turboism: Set Track Parameter Keyframes",
                     () -> {
                         if (durationFrames.isPresent()) {
-                            core.resolver.invoke(
-                                    "cubism.editor-model.track-source.set-duration",
-                                    trackSource,
-                                    durationFrames.getAsInt());
+                            core.handles().trackSourceSetDuration().invoke(trackSource, durationFrames.getAsInt());
                         }
                         for (final Map.Entry<ProjectedAttribute, Map<Integer, Double>> entry : matched) {
                             final Object nativeAttr = AnimationBakingBridge.resolveCurveBuilder(
                                     trackSource, entry.getKey(), entry.getKey()::nativeAttribute);
                             for (final Map.Entry<Integer, Double> kf :
                                     entry.getValue().entrySet()) {
-                                core.resolver.invoke(
-                                        "cubism.editor-model.attr.set-value-auto",
-                                        nativeAttr,
-                                        kf.getKey(),
-                                        kf.getValue());
+                                core.handles().attrSetValueAuto().invoke(nativeAttr, kf.getKey(), kf.getValue());
                                 written[0]++;
                             }
                         }
@@ -692,8 +658,9 @@ final class ProjectedTrack implements AnimationTrack {
                     () -> {
                         if (durationFrames.isPresent()
                                 && core.intValue(
-                                                core.resolver.invoke(
-                                                        "cubism.editor-model.track-source.duration", trackSource),
+                                                core.handles()
+                                                        .trackSourceDuration()
+                                                        .invoke(trackSource),
                                                 "Editor animation track duration")
                                         != durationFrames.getAsInt()) {
                             return false;
@@ -726,7 +693,7 @@ final class ProjectedTrack implements AnimationTrack {
     }
 
     private HashMap<Integer, String> copyUserData() {
-        final Object raw = core.resolver.invoke("cubism.editor-model.track-source.user-data", trackSource);
+        final Object raw = core.handles().trackSourceUserData().invoke(trackSource);
         final HashMap<Integer, String> copy = new HashMap<>();
         if (raw instanceof Map<?, ?> existing) {
             for (Map.Entry<?, ?> entry : existing.entrySet()) {
@@ -740,7 +707,7 @@ final class ProjectedTrack implements AnimationTrack {
 
     private void requireGroupTrack() {
         if (kind != AnimationTrackKind.GROUP
-                || !core.resolver.isInstance("cubism.editor-model.track-group.class", trackSource)) {
+                || !core.handles().trackGroupClass().isInstance(trackSource)) {
             throw new IllegalStateException("Track is not a group track: " + guid);
         }
     }

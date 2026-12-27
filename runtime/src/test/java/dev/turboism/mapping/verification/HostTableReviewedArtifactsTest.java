@@ -129,7 +129,12 @@ final class HostTableReviewedArtifactsTest {
             final Path bytecodeContractsDir = resourcesRoot.resolve("mapping/bytecode-contracts");
             final Path baselinePath =
                     projectRoot.resolve("scripts/verification-sources/bytecode-contract-coverage-baseline.json");
+            final Path expectedShapeBaselinePath =
+                    projectRoot.resolve("scripts/verification-sources/bytecode-contract-expected-shape-baseline.json");
             assertTrue(Files.isRegularFile(baselinePath), "Missing coverage baseline manifest: " + baselinePath);
+            assertTrue(
+                    Files.isRegularFile(expectedShapeBaselinePath),
+                    "Missing expectedShape coverage baseline manifest: " + expectedShapeBaselinePath);
 
             final List<Path> bytecodeContracts;
             try (Stream<Path> stream = Files.list(bytecodeContractsDir)) {
@@ -153,6 +158,10 @@ final class HostTableReviewedArtifactsTest {
             final BytecodeContractJarVerifier.BaselineCheckResult baselineResult =
                     BytecodeContractJarVerifier.verifyBaseline(contractResult, baselinePath);
             assertTrue(baselineResult.isSuccess(), baselineResult.formatFailureSummary());
+
+            final BytecodeContractJarVerifier.ExpectedShapeBaselineCheckResult expectedShapeBaselineResult =
+                    BytecodeContractJarVerifier.verifyExpectedShapeBaseline(contractResult, expectedShapeBaselinePath);
+            assertTrue(expectedShapeBaselineResult.isSuccess(), expectedShapeBaselineResult.formatFailureSummary());
         } finally {
             closeAll(inventoriesByVersion);
         }

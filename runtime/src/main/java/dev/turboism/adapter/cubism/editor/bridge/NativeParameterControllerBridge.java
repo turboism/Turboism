@@ -1,9 +1,6 @@
 package dev.turboism.adapter.cubism.editor.bridge;
 
 import static dev.turboism.adapter.cubism.editor.bridge.ParameterControllerAliases.*;
-import static dev.turboism.adapter.cubism.editor.bridge.ParameterControllerHostSupport.*;
-import static dev.turboism.adapter.cubism.editor.bridge.ParameterControllerReadSupport.markerSignatures;
-import static dev.turboism.adapter.cubism.editor.bridge.ParameterControllerReadSupport.verifyImportApplied;
 
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.host.EditorModelGuard;
@@ -29,7 +26,7 @@ import java.util.Optional;
 import java.util.Set;
 
 /** Native Parameter Controller authoring and query bridge. */
-public final class NativeParameterControllerBridge {
+public final class NativeParameterControllerBridge extends ParameterControllerReadSupport implements AutoCloseable {
 
     private static final String UPSERT_OPERATION_ID = "cubism.model.parameter-controller.upsert";
     private static final String UPSERT_ACTION_NAME = "Turboism: Upsert Parameter Controller";
@@ -53,7 +50,19 @@ public final class NativeParameterControllerBridge {
     private static final String REMOVE_POINT_OPERATION_ID = "cubism.model.parameter-controller.remove-point";
     private static final String REMOVE_POINT_ACTION_NAME = "Turboism: Remove Parameter Controller Point";
 
-    private NativeParameterControllerBridge() {}
+    /**
+     * Creates a new native parameter controller bridge bound to the given resolver.
+     *
+     * @param resolver verified member resolver
+     */
+    public NativeParameterControllerBridge(final VerifiedMemberResolver resolver) {
+        super(resolver);
+    }
+
+    @Override
+    NativeParameterControllerCallSites handles() {
+        return super.handles();
+    }
 
     /**
      * Checks whether the given native animation track supports Parameter Controllers.
@@ -63,7 +72,19 @@ public final class NativeParameterControllerBridge {
      * @return {@code true} if the track is a Parameter Controller supported track
      */
     public static boolean isParamCtrlSupportedTrack(final VerifiedMemberResolver resolver, final Object track) {
-        return ParameterControllerReadSupport.isParamCtrlSupportedTrack(resolver, track);
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            return bridge.isParamCtrlSupportedTrack(track);
+        }
+    }
+
+    /**
+     * Checks whether the given native animation track supports Parameter Controllers.
+     *
+     * @param track native track object
+     * @return {@code true} if the track is a Parameter Controller supported track
+     */
+    public boolean isParamCtrlSupportedTrack(final Object track) {
+        return super.readIsParamCtrlSupportedTrack(resolver, track);
     }
 
     /**
@@ -75,7 +96,19 @@ public final class NativeParameterControllerBridge {
      */
     public static List<ParameterControllerMarker> listControllers(
             final VerifiedMemberResolver resolver, final Object modelSource) {
-        return ParameterControllerReadSupport.listControllers(resolver, modelSource);
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            return bridge.listControllers(modelSource);
+        }
+    }
+
+    /**
+     * Performs list controllers on the active editor adapter.
+     *
+     * @param modelSource model source
+     * @return list controllers result
+     */
+    public List<ParameterControllerMarker> listControllers(final Object modelSource) {
+        return super.readListControllers(resolver, modelSource);
     }
 
     /**
@@ -87,7 +120,19 @@ public final class NativeParameterControllerBridge {
      */
     public static List<ParameterControllerMarker> listControllersForTrack(
             final VerifiedMemberResolver resolver, final Object track) {
-        return ParameterControllerReadSupport.listControllersForTrack(resolver, track);
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            return bridge.listControllersForTrack(track);
+        }
+    }
+
+    /**
+     * Lists Parameter Controller markers for a specific animation track.
+     *
+     * @param track native animation track
+     * @return immutable list of Parameter Controller markers
+     */
+    public List<ParameterControllerMarker> listControllersForTrack(final Object track) {
+        return super.readListControllersForTrack(resolver, track);
     }
 
     /**
@@ -99,7 +144,19 @@ public final class NativeParameterControllerBridge {
      */
     public static List<ParameterControllerPoint> listPoints(
             final VerifiedMemberResolver resolver, final Object modelSource) {
-        return ParameterControllerReadSupport.listPoints(resolver, modelSource);
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            return bridge.listPoints(modelSource);
+        }
+    }
+
+    /**
+     * Performs list points on the active editor adapter.
+     *
+     * @param modelSource model source
+     * @return list points result
+     */
+    public List<ParameterControllerPoint> listPoints(final Object modelSource) {
+        return super.readListPoints(resolver, modelSource);
     }
 
     /**
@@ -111,7 +168,19 @@ public final class NativeParameterControllerBridge {
      */
     public static List<ParameterControllerPoint> listPointsForTrack(
             final VerifiedMemberResolver resolver, final Object track) {
-        return ParameterControllerReadSupport.listPointsForTrack(resolver, track);
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            return bridge.listPointsForTrack(track);
+        }
+    }
+
+    /**
+     * Lists Parameter Controller points for a specific animation track.
+     *
+     * @param track native animation track
+     * @return immutable list of Parameter Controller points
+     */
+    public List<ParameterControllerPoint> listPointsForTrack(final Object track) {
+        return super.readListPointsForTrack(resolver, track);
     }
 
     /**
@@ -134,7 +203,30 @@ public final class NativeParameterControllerBridge {
             final String identity,
             final Object modelSource,
             final Object model) {
-        return ParameterControllerReadSupport.previewBake(
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            return bridge.previewBake(modelGuard, authoringCoordinator, authoringRuntime, identity, modelSource, model);
+        }
+    }
+
+    /**
+     * Performs preview bake on the active editor adapter.
+     *
+     * @param modelGuard model guard
+     * @param authoringCoordinator authoring coordinator
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @return preview bake result
+     */
+    public ParameterControllers.PreviewBakeResult previewBake(
+            final EditorModelGuard modelGuard,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model) {
+        return super.readPreviewBake(
                 resolver, modelGuard, authoringCoordinator, authoringRuntime, identity, modelSource, model);
     }
 
@@ -158,7 +250,31 @@ public final class NativeParameterControllerBridge {
             final String identity,
             final Object scene,
             final Object model) {
-        return ParameterControllerReadSupport.previewBakeForScene(
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            return bridge.previewBakeForScene(
+                    modelGuard, authoringCoordinator, authoringRuntime, identity, scene, model);
+        }
+    }
+
+    /**
+     * Runs Parameter Controllers preview bake for a specific animation scene.
+     *
+     * @param modelGuard model guard
+     * @param authoringCoordinator authoring coordinator
+     * @param authoringRuntime authoring runtime
+     * @param identity document identity
+     * @param scene native scene object
+     * @param model native model object
+     * @return preview bake result
+     */
+    public ParameterControllers.PreviewBakeResult previewBakeForScene(
+            final EditorModelGuard modelGuard,
+            final EditorAuthoringTransactionCoordinator authoringCoordinator,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object scene,
+            final Object model) {
+        return super.readPreviewBakeForScene(
                 resolver, modelGuard, authoringCoordinator, authoringRuntime, identity, scene, model);
     }
 
@@ -176,6 +292,29 @@ public final class NativeParameterControllerBridge {
      */
     public static String upsertPoint(
             final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ParameterControllers.PointSpec spec) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            return bridge.upsertPoint(modelGuard, authoringRuntime, identity, modelSource, model, spec);
+        }
+    }
+
+    /**
+     * Performs upsert point on the active editor adapter.
+     *
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param spec spec
+     * @return upsert point result
+     */
+    public String upsertPoint(
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
             final String identity,
@@ -214,6 +353,29 @@ public final class NativeParameterControllerBridge {
             final Object track,
             final Object model,
             final ParameterControllers.PointSpec spec) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            return bridge.upsertPointForTrack(modelGuard, authoringRuntime, identity, track, model, spec);
+        }
+    }
+
+    /**
+     * Creates or updates a Parameter Controller point on a specific animation track.
+     *
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity document identity
+     * @param track native animation track
+     * @param model native model object
+     * @param spec point specification
+     * @return GUID of the created or updated point
+     */
+    public String upsertPointForTrack(
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object track,
+            final Object model,
+            final ParameterControllers.PointSpec spec) {
         Objects.requireNonNull(track, "track");
         Objects.requireNonNull(spec, "spec");
         if (authoringRuntime == null) {
@@ -226,7 +388,7 @@ public final class NativeParameterControllerBridge {
         });
     }
 
-    private static String upsertPointOnEdt(
+    private String upsertPointOnEdt(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
@@ -261,11 +423,12 @@ public final class NativeParameterControllerBridge {
                                 admitUndoIfPresent(
                                         resolver,
                                         edit,
-                                        resolver.invoke(ALIAS_PC_GROUP_SET_ADD_POINT, groupSet, point),
+                                        handles().paramCtrlGroupSetAddPoint().invoke(groupSet, point),
                                         transactionLabel);
                             }
-                            resultGuid[0] = guidValue(resolver, resolver.invoke(ALIAS_PC_POINT_GUID, point));
-                            resolver.invoke(ALIAS_PC_GROUP_SET_SET_DIRTY, groupSet);
+                            resultGuid[0] = guidValue(
+                                    resolver, handles().paramCtrlPointGuid().invoke(point));
+                            handles().paramCtrlGroupSetSetDirty().invoke(groupSet);
                         })
                         .mutate(() -> {})
                         .verifyApplied(() ->
@@ -291,6 +454,30 @@ public final class NativeParameterControllerBridge {
      */
     public static void movePoint(
             final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String pointGuid,
+            final ParameterControllers.PointPosition position) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            bridge.movePoint(modelGuard, authoringRuntime, identity, modelSource, model, pointGuid, position);
+        }
+    }
+
+    /**
+     * Performs move point on the active editor adapter.
+     *
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param pointGuid point guid
+     * @param position position
+     */
+    public void movePoint(
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
             final String identity,
@@ -328,6 +515,30 @@ public final class NativeParameterControllerBridge {
             final Object model,
             final String pointGuid,
             final ParameterControllers.PointPosition position) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            bridge.movePointForTrack(modelGuard, authoringRuntime, identity, track, model, pointGuid, position);
+        }
+    }
+
+    /**
+     * Moves an existing Parameter Controller point on a specific animation track.
+     *
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity document identity
+     * @param track native animation track
+     * @param model native model object
+     * @param pointGuid point GUID
+     * @param position target point position
+     */
+    public void movePointForTrack(
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object track,
+            final Object model,
+            final String pointGuid,
+            final ParameterControllers.PointPosition position) {
         Objects.requireNonNull(track, "track");
         validateMovePointArgs(pointGuid, position, authoringRuntime);
         EditorHostThread.dispatch(MOVE_POINT_WRITE_LABEL, () -> {
@@ -337,7 +548,7 @@ public final class NativeParameterControllerBridge {
         });
     }
 
-    private static void validateMovePointArgs(
+    private void validateMovePointArgs(
             final String pointGuid,
             final ParameterControllers.PointPosition position,
             final PhysicsAuthoringRuntime authoringRuntime) {
@@ -352,7 +563,7 @@ public final class NativeParameterControllerBridge {
         }
     }
 
-    private static void movePointOnEdt(
+    private void movePointOnEdt(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
@@ -366,8 +577,9 @@ public final class NativeParameterControllerBridge {
         if (existing == null) {
             throw new NoSuchElementException("Parameter controller point not found: " + pointGuid);
         }
-        final boolean isArtMesh = resolver.isInstance(ALIAS_ART_MESH_POINT_CLASS, existing);
-        final boolean isInstantDrag = !isArtMesh && resolver.isInstance(ALIAS_INSTANT_DRAG_POINT_CLASS, existing);
+        final boolean isArtMesh = handles().artMeshParamCtrlPointClass().isInstance(existing);
+        final boolean isInstantDrag =
+                !isArtMesh && handles().instantDragEditPointClass().isInstance(existing);
         if (!isArtMesh && !isInstantDrag) {
             throw new UnsupportedOperationException(
                     "Cannot move unsupported Parameter Controller point subtype: " + pointGuid);
@@ -393,38 +605,45 @@ public final class NativeParameterControllerBridge {
                                 if (position.drawableId() != null) {
                                     final Object drawableIdObj =
                                             resolver.construct(ALIAS_DRAWABLE_ID_CREATE, position.drawableId());
-                                    resolver.invoke(ALIAS_ART_MESH_POINT_SET_OWNER_ID, existing, drawableIdObj);
+                                    handles()
+                                            .artMeshParamCtrlPointSetOwnerArtMeshId()
+                                            .invoke(existing, drawableIdObj);
                                 }
                                 if (position.triangle() != null) {
                                     final Object triObj = createHostTriangle(resolver, position.triangle());
-                                    resolver.invoke(ALIAS_ART_MESH_POINT_SET_TRIANGLE, existing, triObj);
+                                    handles().artMeshParamCtrlPointSetTriangle().invoke(existing, triObj);
                                 }
                                 if (position.canvasPosition() != null) {
-                                    final Object recovery =
-                                            resolver.invoke(ALIAS_ART_MESH_POINT_RECOVERY_POINT, existing);
+                                    final Object recovery = handles()
+                                            .artMeshParamCtrlPointRecoveryPoint()
+                                            .invoke(existing);
                                     if (recovery != null) {
-                                        resolver.invoke(
-                                                ALIAS_VECTOR2_SET,
-                                                recovery,
-                                                Float.valueOf(position.canvasPosition()
-                                                        .x()),
-                                                Float.valueOf(position.canvasPosition()
-                                                        .y()));
+                                        handles()
+                                                .vector2Set()
+                                                .invoke(
+                                                        recovery,
+                                                        Float.valueOf(position.canvasPosition()
+                                                                .x()),
+                                                        Float.valueOf(position.canvasPosition()
+                                                                .y()));
                                     }
                                 }
                             } else {
-                                final Object canvasPos = resolver.invoke(ALIAS_INSTANT_DRAG_POINT_CANVAS_POS, existing);
+                                final Object canvasPos = handles()
+                                        .instantDragEditPointCanvasPos()
+                                        .invoke(existing);
                                 if (canvasPos != null) {
-                                    resolver.invoke(
-                                            ALIAS_VECTOR2_SET,
-                                            canvasPos,
-                                            Float.valueOf(
-                                                    position.canvasPosition().x()),
-                                            Float.valueOf(
-                                                    position.canvasPosition().y()));
+                                    handles()
+                                            .vector2Set()
+                                            .invoke(
+                                                    canvasPos,
+                                                    Float.valueOf(position.canvasPosition()
+                                                            .x()),
+                                                    Float.valueOf(position.canvasPosition()
+                                                            .y()));
                                 }
                             }
-                            resolver.invoke(ALIAS_PC_GROUP_SET_SET_DIRTY, groupSet);
+                            handles().paramCtrlGroupSetSetDirty().invoke(groupSet);
                         })
                         .mutate(() -> {})
                         .verifyApplied(() -> verifyPointMoved(resolver, groupSet, pointGuid, position))
@@ -447,6 +666,28 @@ public final class NativeParameterControllerBridge {
      */
     public static void removePoint(
             final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String pointGuid) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            bridge.removePoint(modelGuard, authoringRuntime, identity, modelSource, model, pointGuid);
+        }
+    }
+
+    /**
+     * Performs remove point on the active editor adapter.
+     *
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param pointGuid point guid
+     */
+    public void removePoint(
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
             final String identity,
@@ -481,6 +722,28 @@ public final class NativeParameterControllerBridge {
             final Object track,
             final Object model,
             final String pointGuid) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            bridge.removePointForTrack(modelGuard, authoringRuntime, identity, track, model, pointGuid);
+        }
+    }
+
+    /**
+     * Removes an unreferenced Parameter Controller point from a specific animation track.
+     *
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity document identity
+     * @param track native animation track
+     * @param model native model object
+     * @param pointGuid point GUID to remove
+     */
+    public void removePointForTrack(
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object track,
+            final Object model,
+            final String pointGuid) {
         Objects.requireNonNull(track, "track");
         validateRemovePointArgs(pointGuid, authoringRuntime);
         EditorHostThread.dispatch(REMOVE_POINT_WRITE_LABEL, () -> {
@@ -490,8 +753,7 @@ public final class NativeParameterControllerBridge {
         });
     }
 
-    private static void validateRemovePointArgs(
-            final String pointGuid, final PhysicsAuthoringRuntime authoringRuntime) {
+    private void validateRemovePointArgs(final String pointGuid, final PhysicsAuthoringRuntime authoringRuntime) {
         Objects.requireNonNull(pointGuid, "pointGuid");
         if (pointGuid.isBlank()) {
             throw new IllegalArgumentException("pointGuid must not be blank.");
@@ -502,7 +764,7 @@ public final class NativeParameterControllerBridge {
         }
     }
 
-    private static void removePointOnEdt(
+    private void removePointOnEdt(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
@@ -533,9 +795,9 @@ public final class NativeParameterControllerBridge {
                             admitUndoIfPresent(
                                     resolver,
                                     edit,
-                                    resolver.invoke(ALIAS_PC_GROUP_SET_REMOVE_POINT, groupSet, existing),
+                                    handles().paramCtrlGroupSetRemovePoint().invoke(groupSet, existing),
                                     transactionLabel);
-                            resolver.invoke(ALIAS_PC_GROUP_SET_SET_DIRTY, groupSet);
+                            handles().paramCtrlGroupSetSetDirty().invoke(groupSet);
                         })
                         .mutate(() -> {})
                         .verifyApplied(() -> findPointByGuid(resolver, groupSet, pointGuid) == null)
@@ -553,6 +815,18 @@ public final class NativeParameterControllerBridge {
      * @return export json result
      */
     public static String exportJson(final VerifiedMemberResolver resolver, final Object modelSource) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            return bridge.exportJson(modelSource);
+        }
+    }
+
+    /**
+     * Performs export json on the active editor adapter.
+     *
+     * @param modelSource model source
+     * @return export json result
+     */
+    public String exportJson(final Object modelSource) {
         final Object track = requireModelTrack(resolver, modelSource);
         return exportJsonForTrack(resolver, track);
     }
@@ -565,7 +839,19 @@ public final class NativeParameterControllerBridge {
      * @return serialized JSON string
      */
     public static String exportJsonForTrack(final VerifiedMemberResolver resolver, final Object track) {
-        return ParameterControllerReadSupport.exportJsonForTrack(resolver, track);
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            return bridge.exportJsonForTrack(track);
+        }
+    }
+
+    /**
+     * Exports Parameter Controllers JSON for a specific animation track.
+     *
+     * @param track native animation track
+     * @return serialized JSON string
+     */
+    public String exportJsonForTrack(final Object track) {
+        return super.readExportJsonForTrack(resolver, track);
     }
 
     /**
@@ -581,6 +867,28 @@ public final class NativeParameterControllerBridge {
      */
     public static void upsertController(
             final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final ParameterControllers.ControllerSpec spec) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            bridge.upsertController(modelGuard, authoringRuntime, identity, modelSource, model, spec);
+        }
+    }
+
+    /**
+     * Performs upsert controller on the active editor adapter.
+     *
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param spec spec
+     */
+    public void upsertController(
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
             final String identity,
@@ -618,6 +926,30 @@ public final class NativeParameterControllerBridge {
             final Object track,
             final Object model,
             final ParameterControllers.ControllerSpec spec) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            bridge.upsertControllerForTrack(modelGuard, authoringRuntime, identity, scene, track, model, spec);
+        }
+    }
+
+    /**
+     * Creates or updates a Parameter Controller marker on a specific animation track.
+     *
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity document identity
+     * @param scene native scene object
+     * @param track native animation track
+     * @param model native model object
+     * @param spec controller specification
+     */
+    public void upsertControllerForTrack(
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object scene,
+            final Object track,
+            final Object model,
+            final ParameterControllers.ControllerSpec spec) {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(track, "track");
         validateUpsertControllerArgs(resolver, authoringRuntime, spec);
@@ -628,7 +960,7 @@ public final class NativeParameterControllerBridge {
         });
     }
 
-    private static void validateUpsertControllerArgs(
+    private void validateUpsertControllerArgs(
             final VerifiedMemberResolver resolver,
             final PhysicsAuthoringRuntime authoringRuntime,
             final ParameterControllers.ControllerSpec spec) {
@@ -643,7 +975,7 @@ public final class NativeParameterControllerBridge {
         }
     }
 
-    private static void upsertControllerOnEdt(
+    private void upsertControllerOnEdt(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
@@ -714,7 +1046,9 @@ public final class NativeParameterControllerBridge {
                                         admitUndoIfPresent(
                                                 resolver,
                                                 edit,
-                                                resolver.invoke(ALIAS_PC_GROUP_SET_ADD_POINT, groupSet, createdPt),
+                                                handles()
+                                                        .paramCtrlGroupSetAddPoint()
+                                                        .invoke(groupSet, createdPt),
                                                 transactionLabel);
                                         boundPoints.add(createdPt);
                                     }
@@ -729,7 +1063,8 @@ public final class NativeParameterControllerBridge {
                                 }
                             } else {
                                 if (!boundPoints.isEmpty()) {
-                                    final Object trackGuid = resolver.invoke(ALIAS_TRACK_SOURCE_GUID, track);
+                                    final Object trackGuid =
+                                            handles().trackSourceGuid().invoke(track);
                                     marker = spec.kind() == ParameterControllerKind.DIRECTION
                                             ? resolver.construct(
                                                     ALIAS_PC_LINE_CREATE_WITH_POINTS,
@@ -750,16 +1085,16 @@ public final class NativeParameterControllerBridge {
                                 addMarkerAndAttrs(resolver, edit, track, groupSet, marker, transactionLabel);
                             }
                             activeMarker[0] = marker;
-                            resultGuid[0] = guidValue(resolver, resolver.invoke(ALIAS_PC_MARKER_GUID, marker));
+                            resultGuid[0] = guidValue(
+                                    resolver, handles().paramCtrlMarkerGuid().invoke(marker));
 
-                            resolver.invoke(ALIAS_PC_MARKER_SET_NAME, marker, spec.name());
+                            handles().paramCtrlMarkerSetName().invoke(marker, spec.name());
                             admitUndoIfPresent(
                                     resolver,
                                     edit,
-                                    resolver.invoke(
-                                            ALIAS_PC_MARKER_SET_STAND_ALONE,
-                                            marker,
-                                            Boolean.valueOf(spec.standAlone())),
+                                    handles()
+                                            .paramCtrlMarkerSetStandAlone()
+                                            .invoke(marker, Boolean.valueOf(spec.standAlone())),
                                     transactionLabel);
 
                             reconcileControlParameters(
@@ -770,7 +1105,7 @@ public final class NativeParameterControllerBridge {
                             admitUndoIfPresent(
                                     resolver,
                                     edit,
-                                    resolver.invoke(ALIAS_PC_MARKER_SET_ASSESSOR, marker, assessor),
+                                    handles().paramCtrlMarkerSetTargetAssessor().invoke(marker, assessor),
                                     transactionLabel);
 
                             if (spec.pointColor() != null) {
@@ -784,7 +1119,7 @@ public final class NativeParameterControllerBridge {
                                         transactionLabel);
                             }
                             if (spec.selectLock() != null) {
-                                resolver.invoke(ALIAS_PC_MARKER_SET_SELECT_LOCK, marker, spec.selectLock());
+                                handles().paramCtrlMarkerSetSelectLock().invoke(marker, spec.selectLock());
                             }
 
                             if (spec.targetTracking() != null && resultGuid[0] != null) {
@@ -797,7 +1132,7 @@ public final class NativeParameterControllerBridge {
                                         transactionLabel);
                             }
                             if (!boundPoints.isEmpty()) {
-                                resolver.invoke(ALIAS_PC_GROUP_SET_SET_DIRTY, groupSet);
+                                handles().paramCtrlGroupSetSetDirty().invoke(groupSet);
                             }
                             refreshCalcOrderAndAdmitUndo(resolver, edit, scene, transactionLabel);
                         })
@@ -823,6 +1158,28 @@ public final class NativeParameterControllerBridge {
      */
     public static void removeController(
             final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String markerId) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            bridge.removeController(modelGuard, authoringRuntime, identity, modelSource, model, markerId);
+        }
+    }
+
+    /**
+     * Performs remove controller on the active editor adapter.
+     *
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param markerId marker id
+     */
+    public void removeController(
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
             final String identity,
@@ -860,6 +1217,30 @@ public final class NativeParameterControllerBridge {
             final Object track,
             final Object model,
             final String markerId) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            bridge.removeControllerForTrack(modelGuard, authoringRuntime, identity, scene, track, model, markerId);
+        }
+    }
+
+    /**
+     * Removes a Parameter Controller marker from a specific animation track.
+     *
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity document identity
+     * @param scene native scene object
+     * @param track native animation track
+     * @param model native model object
+     * @param markerId marker GUID to remove
+     */
+    public void removeControllerForTrack(
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object scene,
+            final Object track,
+            final Object model,
+            final String markerId) {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(track, "track");
         validateRemoveControllerArgs(markerId, authoringRuntime);
@@ -870,8 +1251,7 @@ public final class NativeParameterControllerBridge {
         });
     }
 
-    private static void validateRemoveControllerArgs(
-            final String markerId, final PhysicsAuthoringRuntime authoringRuntime) {
+    private void validateRemoveControllerArgs(final String markerId, final PhysicsAuthoringRuntime authoringRuntime) {
         Objects.requireNonNull(markerId, "markerId");
         if (markerId.isBlank()) {
             throw new IllegalArgumentException("markerId must not be blank.");
@@ -882,7 +1262,7 @@ public final class NativeParameterControllerBridge {
         }
     }
 
-    private static void removeControllerOnEdt(
+    private void removeControllerOnEdt(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
@@ -933,6 +1313,28 @@ public final class NativeParameterControllerBridge {
             final Object modelSource,
             final Object model,
             final String json) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            bridge.importJson(modelGuard, authoringRuntime, identity, modelSource, model, json);
+        }
+    }
+
+    /**
+     * Performs import json on the active editor adapter.
+     *
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param json json
+     */
+    public void importJson(
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String json) {
         validateImportJsonArgs(json, authoringRuntime);
         EditorHostThread.dispatch(IMPORT_WRITE_LABEL, () -> {
             modelGuard.requireCurrent(identity, model);
@@ -961,6 +1363,28 @@ public final class NativeParameterControllerBridge {
             final Object track,
             final Object model,
             final String json) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            bridge.importJsonForTrack(modelGuard, authoringRuntime, identity, track, model, json);
+        }
+    }
+
+    /**
+     * Imports Parameter Controllers JSON into a specific animation track.
+     *
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity document identity
+     * @param track native animation track
+     * @param model native model object
+     * @param json serialized JSON payload
+     */
+    public void importJsonForTrack(
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object track,
+            final Object model,
+            final String json) {
         Objects.requireNonNull(track, "track");
         validateImportJsonArgs(json, authoringRuntime);
         EditorHostThread.dispatch(IMPORT_WRITE_LABEL, () -> {
@@ -970,7 +1394,7 @@ public final class NativeParameterControllerBridge {
         });
     }
 
-    private static void validateImportJsonArgs(final String json, final PhysicsAuthoringRuntime authoringRuntime) {
+    private void validateImportJsonArgs(final String json, final PhysicsAuthoringRuntime authoringRuntime) {
         Objects.requireNonNull(json, "json");
         if (json.isBlank()) {
             throw new IllegalArgumentException("Parameter controller JSON must not be blank.");
@@ -981,7 +1405,7 @@ public final class NativeParameterControllerBridge {
         }
     }
 
-    private static void importJsonOnEdt(
+    private void importJsonOnEdt(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
@@ -990,7 +1414,7 @@ public final class NativeParameterControllerBridge {
             final Object model,
             final String json) {
         final Object groupSet = requireGroupSet(resolver, track);
-        final Object companion = resolver.readStaticField(ALIAS_PC_JSON_COMPANION);
+        final Object companion = handles().paramCtrlJsonSerializerCompanion().readStatic();
         if (companion == null) {
             throw new IllegalStateException("Editor parameter controller JSON importer companion is unavailable.");
         }
@@ -1031,6 +1455,32 @@ public final class NativeParameterControllerBridge {
      */
     public static String convertToLineController(
             final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String startControllerGuid,
+            final String endControllerGuid) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            return bridge.convertToLineController(
+                    modelGuard, authoringRuntime, identity, modelSource, model, startControllerGuid, endControllerGuid);
+        }
+    }
+
+    /**
+     * Performs convert to line controller on the active editor adapter.
+     *
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param startControllerGuid start controller guid
+     * @param endControllerGuid end controller guid
+     * @return convert to line controller result
+     */
+    public String convertToLineController(
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
             final String identity,
@@ -1079,6 +1529,41 @@ public final class NativeParameterControllerBridge {
             final Object model,
             final String startControllerGuid,
             final String endControllerGuid) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            return bridge.convertToLineControllerForTrack(
+                    modelGuard,
+                    authoringRuntime,
+                    identity,
+                    scene,
+                    track,
+                    model,
+                    startControllerGuid,
+                    endControllerGuid);
+        }
+    }
+
+    /**
+     * Converts two single-point controllers on a specific animation track into a line controller.
+     *
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity document identity
+     * @param scene native scene object
+     * @param track native animation track
+     * @param model native model object
+     * @param startControllerGuid start controller GUID
+     * @param endControllerGuid end controller GUID
+     * @return GUID of the created line controller
+     */
+    public String convertToLineControllerForTrack(
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object scene,
+            final Object track,
+            final Object model,
+            final String startControllerGuid,
+            final String endControllerGuid) {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(track, "track");
         validateConvertToLineArgs(startControllerGuid, endControllerGuid, authoringRuntime);
@@ -1097,7 +1582,7 @@ public final class NativeParameterControllerBridge {
         });
     }
 
-    private static void validateConvertToLineArgs(
+    private void validateConvertToLineArgs(
             final String startControllerGuid,
             final String endControllerGuid,
             final PhysicsAuthoringRuntime authoringRuntime) {
@@ -1116,7 +1601,7 @@ public final class NativeParameterControllerBridge {
         }
     }
 
-    private static String convertToLineControllerOnEdt(
+    private String convertToLineControllerOnEdt(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
@@ -1135,24 +1620,26 @@ public final class NativeParameterControllerBridge {
         if (endMarker == null) {
             throw new NoSuchElementException("End parameter controller marker not found: " + endControllerGuid);
         }
-        if (!resolver.isInstance(ALIAS_PC_SINGLE_CLASS, startMarker)
-                || !resolver.isInstance(ALIAS_PC_SINGLE_CLASS, endMarker)) {
+        if (!handles().paramCtrlSingleMarkerClass().isInstance(startMarker)
+                || !handles().paramCtrlSingleMarkerClass().isInstance(endMarker)) {
             throw new IllegalArgumentException(
                     "Converting to a line controller requires two SINGLE_POINT controllers.");
         }
-        final Object trackGuid = resolver.invoke(ALIAS_PC_MARKER_TRACK_GUID, startMarker);
-        final Object startPointGuid = resolver.invoke(ALIAS_PC_SINGLE_POINT_GUID, startMarker);
-        final Object endPointGuid = resolver.invoke(ALIAS_PC_SINGLE_POINT_GUID, endMarker);
-        final Object startPoint =
-                startPointGuid == null ? null : resolver.invoke(ALIAS_PC_GROUP_SET_POINT, groupSet, startPointGuid);
+        final Object trackGuid = handles().paramCtrlMarkerTrackGuid().invoke(startMarker);
+        final Object startPointGuid = handles().paramCtrlSingleMarkerPointGuid().invoke(startMarker);
+        final Object endPointGuid = handles().paramCtrlSingleMarkerPointGuid().invoke(endMarker);
+        final Object startPoint = startPointGuid == null
+                ? null
+                : handles().paramCtrlGroupSetPoint().invoke(groupSet, startPointGuid);
         final Object endPoint =
-                endPointGuid == null ? null : resolver.invoke(ALIAS_PC_GROUP_SET_POINT, groupSet, endPointGuid);
+                endPointGuid == null ? null : handles().paramCtrlGroupSetPoint().invoke(groupSet, endPointGuid);
         if (startPoint == null || endPoint == null) {
             throw new IllegalStateException(
                     "Unable to resolve native start/end controller points for line conversion.");
         }
-        final String name = stringOrEmpty(resolver.invoke(ALIAS_PC_MARKER_NAME, startMarker));
-        final boolean standAlone = Boolean.TRUE.equals(resolver.invoke(ALIAS_PC_MARKER_STAND_ALONE, startMarker));
+        final String name = stringOrEmpty(handles().paramCtrlMarkerName().invoke(startMarker));
+        final boolean standAlone =
+                Boolean.TRUE.equals(handles().paramCtrlMarkerStandAlone().invoke(startMarker));
         final Set<ParameterId> mergedParams = new LinkedHashSet<>(readControlParamIds(resolver, startMarker));
         mergedParams.addAll(readControlParamIds(resolver, endMarker));
         final List<ParameterId> desiredParams = List.copyOf(mergedParams);
@@ -1174,12 +1661,14 @@ public final class NativeParameterControllerBridge {
                             admitUndoIfPresent(
                                     resolver,
                                     edit,
-                                    resolver.invoke(
-                                            ALIAS_PC_MARKER_SET_STAND_ALONE, lineMarker, Boolean.valueOf(standAlone)),
+                                    handles()
+                                            .paramCtrlMarkerSetStandAlone()
+                                            .invoke(lineMarker, Boolean.valueOf(standAlone)),
                                     transactionLabel);
                             reconcileControlParameters(resolver, edit, lineMarker, desiredParams, transactionLabel);
                             refreshCalcOrderAndAdmitUndo(resolver, edit, scene, transactionLabel);
-                            createdGuid[0] = guidValue(resolver, resolver.invoke(ALIAS_PC_MARKER_GUID, lineMarker));
+                            createdGuid[0] = guidValue(
+                                    resolver, handles().paramCtrlMarkerGuid().invoke(lineMarker));
                         })
                         .mutate(() -> {})
                         .verifyApplied(() -> createdGuid[0] != null
@@ -1207,6 +1696,30 @@ public final class NativeParameterControllerBridge {
      */
     public static List<String> splitLineController(
             final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String lineControllerGuid) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            return bridge.splitLineController(
+                    modelGuard, authoringRuntime, identity, modelSource, model, lineControllerGuid);
+        }
+    }
+
+    /**
+     * Performs split line controller on the active editor adapter.
+     *
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param lineControllerGuid line controller guid
+     * @return split line controller result
+     */
+    public List<String> splitLineController(
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
             final String identity,
@@ -1251,6 +1764,32 @@ public final class NativeParameterControllerBridge {
             final Object track,
             final Object model,
             final String lineControllerGuid) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            return bridge.splitLineControllerForTrack(
+                    modelGuard, authoringRuntime, identity, scene, track, model, lineControllerGuid);
+        }
+    }
+
+    /**
+     * Splits a line controller on a specific animation track into two single-point controllers.
+     *
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity document identity
+     * @param scene native scene object
+     * @param track native animation track
+     * @param model native model object
+     * @param lineControllerGuid line controller GUID
+     * @return two-element list of created single-point controller GUIDs
+     */
+    public List<String> splitLineControllerForTrack(
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object scene,
+            final Object track,
+            final Object model,
+            final String lineControllerGuid) {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(track, "track");
         validateLineControllerGuidArgs(lineControllerGuid, authoringRuntime);
@@ -1261,7 +1800,7 @@ public final class NativeParameterControllerBridge {
         });
     }
 
-    private static void validateLineControllerGuidArgs(
+    private void validateLineControllerGuidArgs(
             final String lineControllerGuid, final PhysicsAuthoringRuntime authoringRuntime) {
         Objects.requireNonNull(lineControllerGuid, "lineControllerGuid");
         if (lineControllerGuid.isBlank()) {
@@ -1273,7 +1812,7 @@ public final class NativeParameterControllerBridge {
         }
     }
 
-    private static List<String> splitLineControllerOnEdt(
+    private List<String> splitLineControllerOnEdt(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
@@ -1287,22 +1826,25 @@ public final class NativeParameterControllerBridge {
         if (lineMarker == null) {
             throw new NoSuchElementException("Line parameter controller marker not found: " + lineControllerGuid);
         }
-        if (!resolver.isInstance(ALIAS_PC_LINE_CLASS, lineMarker)) {
+        if (!handles().paramCtrlLineMarkerClass().isInstance(lineMarker)) {
             throw new IllegalArgumentException(
                     "Splitting requires a DIRECTION (line) parameter controller: " + lineControllerGuid);
         }
-        final Object trackGuid = resolver.invoke(ALIAS_PC_MARKER_TRACK_GUID, lineMarker);
-        final Object startPointGuid = resolver.invoke(ALIAS_PC_LINE_START_POINT_GUID, lineMarker);
-        final Object endPointGuid = resolver.invoke(ALIAS_PC_LINE_END_POINT_GUID, lineMarker);
-        final Object startPoint =
-                startPointGuid == null ? null : resolver.invoke(ALIAS_PC_GROUP_SET_POINT, groupSet, startPointGuid);
+        final Object trackGuid = handles().paramCtrlMarkerTrackGuid().invoke(lineMarker);
+        final Object startPointGuid =
+                handles().paramCtrlLineMarkerStartPointGuid().invoke(lineMarker);
+        final Object endPointGuid = handles().paramCtrlLineMarkerEndPointGuid().invoke(lineMarker);
+        final Object startPoint = startPointGuid == null
+                ? null
+                : handles().paramCtrlGroupSetPoint().invoke(groupSet, startPointGuid);
         final Object endPoint =
-                endPointGuid == null ? null : resolver.invoke(ALIAS_PC_GROUP_SET_POINT, groupSet, endPointGuid);
+                endPointGuid == null ? null : handles().paramCtrlGroupSetPoint().invoke(groupSet, endPointGuid);
         if (startPoint == null || endPoint == null) {
             throw new IllegalStateException("Unable to resolve native start/end points for line controller split.");
         }
-        final String baseName = stringOrEmpty(resolver.invoke(ALIAS_PC_MARKER_NAME, lineMarker));
-        final boolean standAlone = Boolean.TRUE.equals(resolver.invoke(ALIAS_PC_MARKER_STAND_ALONE, lineMarker));
+        final String baseName = stringOrEmpty(handles().paramCtrlMarkerName().invoke(lineMarker));
+        final boolean standAlone =
+                Boolean.TRUE.equals(handles().paramCtrlMarkerStandAlone().invoke(lineMarker));
         final List<ParameterId> controlParams = readControlParamIds(resolver, lineMarker);
 
         final String[] createdGuids = new String[2];
@@ -1323,13 +1865,16 @@ public final class NativeParameterControllerBridge {
                             admitUndoIfPresent(
                                     resolver,
                                     edit,
-                                    resolver.invoke(
-                                            ALIAS_PC_MARKER_SET_STAND_ALONE, startSingle, Boolean.valueOf(standAlone)),
+                                    handles()
+                                            .paramCtrlMarkerSetStandAlone()
+                                            .invoke(startSingle, Boolean.valueOf(standAlone)),
                                     transactionLabel);
                             reconcileControlParameters(resolver, edit, startSingle, controlParams, transactionLabel);
                             refreshCalcOrderAndAdmitUndo(resolver, edit, scene, transactionLabel);
-                            createdGuids[0] = guidValue(resolver, resolver.invoke(ALIAS_PC_MARKER_GUID, startSingle));
-                            createdGuids[1] = guidValue(resolver, resolver.invoke(ALIAS_PC_MARKER_GUID, endSingle));
+                            createdGuids[0] = guidValue(
+                                    resolver, handles().paramCtrlMarkerGuid().invoke(startSingle));
+                            createdGuids[1] = guidValue(
+                                    resolver, handles().paramCtrlMarkerGuid().invoke(endSingle));
                         })
                         .mutate(() -> {})
                         .verifyApplied(() -> createdGuids[0] != null
@@ -1358,6 +1903,30 @@ public final class NativeParameterControllerBridge {
      */
     public static String reverseLineControllerDirection(
             final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final String lineControllerGuid) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            return bridge.reverseLineControllerDirection(
+                    modelGuard, authoringRuntime, identity, modelSource, model, lineControllerGuid);
+        }
+    }
+
+    /**
+     * Performs reverse line controller direction on the active editor adapter.
+     *
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param lineControllerGuid line controller guid
+     * @return reverse line controller direction result
+     */
+    public String reverseLineControllerDirection(
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
             final String identity,
@@ -1402,6 +1971,32 @@ public final class NativeParameterControllerBridge {
             final Object track,
             final Object model,
             final String lineControllerGuid) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            return bridge.reverseLineControllerDirectionForTrack(
+                    modelGuard, authoringRuntime, identity, scene, track, model, lineControllerGuid);
+        }
+    }
+
+    /**
+     * Reverses a line controller's direction on a specific animation track.
+     *
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity document identity
+     * @param scene native scene object
+     * @param track native animation track
+     * @param model native model object
+     * @param lineControllerGuid line controller GUID
+     * @return GUID of the replacement reversed line controller
+     */
+    public String reverseLineControllerDirectionForTrack(
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object scene,
+            final Object track,
+            final Object model,
+            final String lineControllerGuid) {
         Objects.requireNonNull(scene, "scene");
         Objects.requireNonNull(track, "track");
         validateLineControllerGuidArgs(lineControllerGuid, authoringRuntime);
@@ -1412,7 +2007,7 @@ public final class NativeParameterControllerBridge {
         });
     }
 
-    private static String reverseLineControllerDirectionOnEdt(
+    private String reverseLineControllerDirectionOnEdt(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
@@ -1426,30 +2021,35 @@ public final class NativeParameterControllerBridge {
         if (lineMarker == null) {
             throw new NoSuchElementException("Line parameter controller marker not found: " + lineControllerGuid);
         }
-        if (!resolver.isInstance(ALIAS_PC_LINE_CLASS, lineMarker)) {
+        if (!handles().paramCtrlLineMarkerClass().isInstance(lineMarker)) {
             throw new IllegalArgumentException(
                     "Reversing direction requires a DIRECTION (line) parameter controller: " + lineControllerGuid);
         }
-        final Object trackGuid = resolver.invoke(ALIAS_PC_MARKER_TRACK_GUID, lineMarker);
-        final Object startPointGuid = resolver.invoke(ALIAS_PC_LINE_START_POINT_GUID, lineMarker);
-        final Object endPointGuid = resolver.invoke(ALIAS_PC_LINE_END_POINT_GUID, lineMarker);
-        final Object startPoint =
-                startPointGuid == null ? null : resolver.invoke(ALIAS_PC_GROUP_SET_POINT, groupSet, startPointGuid);
+        final Object trackGuid = handles().paramCtrlMarkerTrackGuid().invoke(lineMarker);
+        final Object startPointGuid =
+                handles().paramCtrlLineMarkerStartPointGuid().invoke(lineMarker);
+        final Object endPointGuid = handles().paramCtrlLineMarkerEndPointGuid().invoke(lineMarker);
+        final Object startPoint = startPointGuid == null
+                ? null
+                : handles().paramCtrlGroupSetPoint().invoke(groupSet, startPointGuid);
         final Object endPoint =
-                endPointGuid == null ? null : resolver.invoke(ALIAS_PC_GROUP_SET_POINT, groupSet, endPointGuid);
+                endPointGuid == null ? null : handles().paramCtrlGroupSetPoint().invoke(groupSet, endPointGuid);
         if (startPoint == null || endPoint == null) {
             throw new IllegalStateException("Unable to resolve native start/end points for line direction reversal.");
         }
-        final String name = stringOrEmpty(resolver.invoke(ALIAS_PC_MARKER_NAME, lineMarker));
-        final boolean standAlone = Boolean.TRUE.equals(resolver.invoke(ALIAS_PC_MARKER_STAND_ALONE, lineMarker));
+        final String name = stringOrEmpty(handles().paramCtrlMarkerName().invoke(lineMarker));
+        final boolean standAlone =
+                Boolean.TRUE.equals(handles().paramCtrlMarkerStandAlone().invoke(lineMarker));
         final List<ParameterId> controlParams = readControlParamIds(resolver, lineMarker);
         final Optional<Color> pointColor = readPointColor(resolver, lineMarker);
         final boolean canSelectLock = supportsSelectLock(resolver);
         final Boolean selectLock = canSelectLock
-                ? Boolean.valueOf(Boolean.TRUE.equals(resolver.invoke(ALIAS_PC_MARKER_SELECT_LOCK, lineMarker)))
+                ? Boolean.valueOf(Boolean.TRUE.equals(
+                        handles().paramCtrlMarkerSelectLock().invoke(lineMarker)))
                 : null;
         final Map<String, Double> weights = readGroupWeights(resolver, track);
-        final Object existingAssessor = resolver.invoke(ALIAS_PC_MARKER_ASSESSOR, lineMarker);
+        final Object existingAssessor =
+                handles().paramCtrlMarkerTargetAssessor().invoke(lineMarker);
         final ParameterControllerTargetTracking existingTracking =
                 readTargetTracking(resolver, existingAssessor, resolveMarkerWeight(weights, lineControllerGuid));
         final Object targetMarker = existingTracking == null
@@ -1476,8 +2076,9 @@ public final class NativeParameterControllerBridge {
                             admitUndoIfPresent(
                                     resolver,
                                     edit,
-                                    resolver.invoke(
-                                            ALIAS_PC_MARKER_SET_STAND_ALONE, reversed, Boolean.valueOf(standAlone)),
+                                    handles()
+                                            .paramCtrlMarkerSetStandAlone()
+                                            .invoke(reversed, Boolean.valueOf(standAlone)),
                                     transactionLabel);
                             reconcileControlParameters(resolver, edit, reversed, controlParams, transactionLabel);
                             if (pointColor.isPresent()) {
@@ -1491,16 +2092,19 @@ public final class NativeParameterControllerBridge {
                                         transactionLabel);
                             }
                             if (selectLock != null) {
-                                resolver.invoke(ALIAS_PC_MARKER_SET_SELECT_LOCK, reversed, selectLock);
+                                handles().paramCtrlMarkerSetSelectLock().invoke(reversed, selectLock);
                             }
-                            final String newGuid = guidValue(resolver, resolver.invoke(ALIAS_PC_MARKER_GUID, reversed));
+                            final String newGuid = guidValue(
+                                    resolver, handles().paramCtrlMarkerGuid().invoke(reversed));
                             if (targetMarker != null && existingTracking != null) {
                                 final Object assessor =
                                         buildTargetAssessor(resolver, reversed, targetMarker, existingTracking);
                                 admitUndoIfPresent(
                                         resolver,
                                         edit,
-                                        resolver.invoke(ALIAS_PC_MARKER_SET_ASSESSOR, reversed, assessor),
+                                        handles()
+                                                .paramCtrlMarkerSetTargetAssessor()
+                                                .invoke(reversed, assessor),
                                         transactionLabel);
                                 if (newGuid != null) {
                                     applyWeightAttribute(
@@ -1535,7 +2139,19 @@ public final class NativeParameterControllerBridge {
      */
     public static List<ParameterControllers.CalculationOrderEntry> calculationOrder(
             final VerifiedMemberResolver resolver, final Object modelSource) {
-        return ParameterControllerReadSupport.calculationOrder(resolver, modelSource);
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            return bridge.calculationOrder(modelSource);
+        }
+    }
+
+    /**
+     * Performs calculation order on the active editor adapter.
+     *
+     * @param modelSource model source
+     * @return calculation order result
+     */
+    public List<ParameterControllers.CalculationOrderEntry> calculationOrder(final Object modelSource) {
+        return super.readCalculationOrder(resolver, modelSource);
     }
 
     /**
@@ -1547,7 +2163,19 @@ public final class NativeParameterControllerBridge {
      */
     public static List<ParameterControllers.CalculationOrderEntry> calculationOrderForScene(
             final VerifiedMemberResolver resolver, final Object scene) {
-        return ParameterControllerReadSupport.calculationOrderForScene(resolver, scene);
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            return bridge.calculationOrderForScene(scene);
+        }
+    }
+
+    /**
+     * Lists the Parameter Controller calculation order entries for a specific animation scene.
+     *
+     * @param scene native scene object
+     * @return immutable list of calculation order entries
+     */
+    public List<ParameterControllers.CalculationOrderEntry> calculationOrderForScene(final Object scene) {
+        return super.readCalculationOrderForScene(resolver, scene);
     }
 
     /**
@@ -1563,6 +2191,28 @@ public final class NativeParameterControllerBridge {
      */
     public static void setCalculationOrder(
             final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object modelSource,
+            final Object model,
+            final List<ParameterControllers.CalculationOrderUpdate> order) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            bridge.setCalculationOrder(modelGuard, authoringRuntime, identity, modelSource, model, order);
+        }
+    }
+
+    /**
+     * Performs set calculation order on the active editor adapter.
+     *
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity identity
+     * @param modelSource model source
+     * @param model model
+     * @param order order
+     */
+    public void setCalculationOrder(
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
             final String identity,
@@ -1597,6 +2247,28 @@ public final class NativeParameterControllerBridge {
             final Object scene,
             final Object model,
             final List<ParameterControllers.CalculationOrderUpdate> order) {
+        try (NativeParameterControllerBridge bridge = new NativeParameterControllerBridge(resolver)) {
+            bridge.setCalculationOrderForScene(modelGuard, authoringRuntime, identity, scene, model, order);
+        }
+    }
+
+    /**
+     * Updates the Parameter Controller calculation order for a specific animation scene.
+     *
+     * @param modelGuard model guard
+     * @param authoringRuntime authoring runtime
+     * @param identity document identity
+     * @param scene native scene object
+     * @param model native model object
+     * @param order requested calculation order updates
+     */
+    public void setCalculationOrderForScene(
+            final EditorModelGuard modelGuard,
+            final PhysicsAuthoringRuntime authoringRuntime,
+            final String identity,
+            final Object scene,
+            final Object model,
+            final List<ParameterControllers.CalculationOrderUpdate> order) {
         Objects.requireNonNull(scene, "scene");
         validateSetCalculationOrderArgs(order, authoringRuntime);
         EditorHostThread.dispatch(CALC_ORDER_WRITE_LABEL, () -> {
@@ -1606,7 +2278,7 @@ public final class NativeParameterControllerBridge {
         });
     }
 
-    private static void validateSetCalculationOrderArgs(
+    private void validateSetCalculationOrderArgs(
             final List<ParameterControllers.CalculationOrderUpdate> order,
             final PhysicsAuthoringRuntime authoringRuntime) {
         Objects.requireNonNull(order, "order");
@@ -1624,7 +2296,7 @@ public final class NativeParameterControllerBridge {
         }
     }
 
-    private static void setCalculationOrderOnEdt(
+    private void setCalculationOrderOnEdt(
             final VerifiedMemberResolver resolver,
             final EditorModelGuard modelGuard,
             final PhysicsAuthoringRuntime authoringRuntime,
@@ -1632,12 +2304,11 @@ public final class NativeParameterControllerBridge {
             final Object scene,
             final Object model,
             final List<ParameterControllers.CalculationOrderUpdate> order) {
-        final Object calcOrderSet = resolver.invoke(ALIAS_SCENE_CALC_ORDER_SET, scene);
+        final Object calcOrderSet = handles().sceneSourceParamCtrlCalcOrderSet().invoke(scene);
         if (calcOrderSet == null) {
             throw new IllegalStateException("Editor ParamCtrlCalculationOrderSet is unavailable on the scene.");
         }
-        final ParameterControllerReadSupport.PreparedCalculationOrder prepared =
-                ParameterControllerReadSupport.prepareCalculationOrder(resolver, scene, calcOrderSet, order);
+        final PreparedCalculationOrder prepared = super.prepareCalculationOrder(resolver, scene, calcOrderSet, order);
 
         final String subjectId = identity + ":parameter-controller:calculation-order";
         authoringRuntime
@@ -1646,20 +2317,21 @@ public final class NativeParameterControllerBridge {
                         .subject(subjectId)
                         .refusalLabel(CALC_ORDER_REFUSAL_LABEL)
                         .admit((edit, transactionLabel) -> {
-                            final Object undo = resolver.invoke(ALIAS_CALC_ORDER_UNDO, calcOrderSet);
+                            final Object undo =
+                                    handles().paramCtrlCalcOrderSetUndo().invoke(calcOrderSet);
                             admitUndoIfPresent(resolver, edit, undo, transactionLabel);
                             for (final ParameterControllers.CalculationOrderUpdate update : order) {
                                 final Object info = prepared.byHeadGuid().get(update.headControllerGuid());
-                                resolver.invoke(
-                                        ALIAS_CALC_GROUP_INFO_SET_ENABLED, info, Boolean.valueOf(update.enabled()));
+                                handles()
+                                        .paramCtrlCalcGroupInfoSetEnabled()
+                                        .invoke(info, Boolean.valueOf(update.enabled()));
                             }
                             final Object nativeList =
                                     resolver.construct(ALIAS_C_ARRAY_LIST_CREATE, prepared.reordered());
-                            resolver.invoke(ALIAS_CALC_ORDER_SET_LIST, calcOrderSet, nativeList);
+                            handles().paramCtrlCalcOrderSetSetList().invoke(calcOrderSet, nativeList);
                         })
                         .mutate(() -> {})
-                        .verifyApplied(() -> ParameterControllerReadSupport.verifyCalculationOrderApplied(
-                                resolver, scene, calcOrderSet, order))
+                        .verifyApplied(() -> super.verifyCalculationOrderApplied(resolver, scene, calcOrderSet, order))
                         .refresh(PhysicsAuthoringRuntime.PHYSICS_REFRESH_REQUIREMENTS)
                         .afterCommit(() -> authoringRuntime.notifyCommitted(subjectId, CALC_ORDER_ACTION_NAME))
                         .build());

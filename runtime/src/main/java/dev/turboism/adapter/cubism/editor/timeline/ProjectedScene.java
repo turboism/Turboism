@@ -154,9 +154,9 @@ final class ProjectedScene implements AnimationScene {
                 return List.of();
             }
             if (core.parameterControllerTimelineAuthorized()
-                    && core.resolver.isInstance("cubism.editor-model.param-ctrl-track-provider.class", sceneSource)) {
+                    && core.handles().paramCtrlTrackProviderClass().isInstance(sceneSource)) {
                 final Object rawTracks =
-                        core.resolver.invoke("cubism.editor-model.param-ctrl-track-provider.all-tracks", sceneSource);
+                        core.handles().paramCtrlTrackProviderAllTracks().invoke(sceneSource);
                 if (rawTracks instanceof List<?> providedTracks) {
                     final List<AnimationTrack> result = new ArrayList<>(providedTracks.size());
                     for (final Object nativeTrack : providedTracks) {
@@ -245,8 +245,8 @@ final class ProjectedScene implements AnimationScene {
                 sceneDocument,
                 sceneSource,
                 "Turboism: Rename Animation Scene",
-                () -> core.resolver.invoke("cubism.editor-model.scene-source.set-scene-name", sceneSource, newName),
-                () -> newName.equals(core.resolver.invoke("cubism.editor-model.scene-source.scene-name", sceneSource)));
+                () -> core.handles().sceneSourceSetSceneName().invoke(sceneSource, newName),
+                () -> newName.equals(core.handles().sceneSourceSceneName().invoke(sceneSource)));
     }
 
     @Override
@@ -254,8 +254,7 @@ final class ProjectedScene implements AnimationScene {
         core.requirePlaybackAuthorization();
         core.requireCurrent();
         final Object time = currentTime(firstSceneInstance());
-        return core.intValue(
-                core.resolver.invoke("cubism.editor-model.scene-time.frame", time), "Editor animation scene time");
+        return core.intValue(core.handles().sceneTimeFrame().invoke(time), "Editor animation scene time");
     }
 
     @Override
@@ -271,7 +270,7 @@ final class ProjectedScene implements AnimationScene {
         core.requireCurrent();
         final List<?> instances = sceneInstances();
         for (Object instance : instances) {
-            core.resolver.invoke("cubism.editor-model.scene-time.set-frame", currentTime(instance), frame);
+            core.handles().sceneTimeSetFrame().invoke(currentTime(instance), frame);
         }
         repaint(core.sceneDocument(fileContent, sceneSource));
     }
@@ -281,9 +280,8 @@ final class ProjectedScene implements AnimationScene {
         core.requireSceneEditAuthorization();
         core.requireCurrent();
         final Object currentDoc =
-                core.resolver.invoke("cubism.editor-model.animation-file-content.current-scene-doc", fileContent);
-        return currentDoc != null
-                && core.resolver.invoke("cubism.editor-model.scene-document.scene-source", currentDoc) == sceneSource;
+                core.handles().animationFileContentCurrentSceneDoc().invoke(fileContent);
+        return currentDoc != null && core.handles().sceneDocumentSceneSource().invoke(currentDoc) == sceneSource;
     }
 
     @Override
@@ -298,10 +296,9 @@ final class ProjectedScene implements AnimationScene {
         core.requireSceneEditAuthorization();
         core.requireCurrent();
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
-        core.resolver.invoke(
-                "cubism.editor-model.animation-file-content.set-current-scene-doc", fileContent, sceneDocument);
-        final Object animation = core.resolver.invoke("cubism.editor-model.scene-document.animation", sceneDocument);
-        core.resolver.invoke("cubism.editor-model.animation.set-current-scene", animation, sceneSource);
+        core.handles().animationFileContentSetCurrentSceneDoc().invoke(fileContent, sceneDocument);
+        final Object animation = core.handles().sceneDocumentAnimation().invoke(sceneDocument);
+        core.handles().animationSetCurrentScene().invoke(animation, sceneSource);
         repaint(sceneDocument);
     }
 
@@ -309,7 +306,7 @@ final class ProjectedScene implements AnimationScene {
     public AnimationCurveType defaultCurveType() {
         core.requireSceneEditAuthorization();
         core.requireCurrent();
-        return core.curveType(core.resolver.invoke("cubism.editor-model.scene-source.default-curve-type", sceneSource));
+        return core.curveType(core.handles().sceneSourceDefaultCurveType().invoke(sceneSource));
     }
 
     @Override
@@ -330,10 +327,8 @@ final class ProjectedScene implements AnimationScene {
                 sceneDocument,
                 sceneSource,
                 "Turboism: Set Default Curve Type",
-                () -> core.resolver.invoke(
-                        "cubism.editor-model.scene-source.set-default-curve-type", sceneSource, curveConstant),
-                () -> core.resolver.invoke("cubism.editor-model.scene-source.default-curve-type", sceneSource)
-                        == curveConstant);
+                () -> core.handles().sceneSourceSetDefaultCurveType().invoke(sceneSource, curveConstant),
+                () -> core.handles().sceneSourceDefaultCurveType().invoke(sceneSource) == curveConstant);
     }
 
     @Override
@@ -342,7 +337,7 @@ final class ProjectedScene implements AnimationScene {
             core.requireSceneEditAuthorization();
             core.requireCurrent();
             return core.curveType(
-                    core.resolver.invoke("cubism.editor-model.scene-source.default-part-curve-type", sceneSource));
+                    core.handles().sceneSourceDefaultPartCurveType().invoke(sceneSource));
         });
     }
 
@@ -351,11 +346,10 @@ final class ProjectedScene implements AnimationScene {
         Objects.requireNonNull(curveType, "curveType");
         editSceneBasicData(
                 "Turboism: Set Default Part Curve Type",
-                () -> core.resolver.invoke(
-                        "cubism.editor-model.scene-source.set-default-part-curve-type",
-                        sceneSource,
-                        core.curveTypeConstant(curveType)),
-                () -> core.resolver.invoke("cubism.editor-model.scene-source.default-part-curve-type", sceneSource)
+                () -> core.handles()
+                        .sceneSourceSetDefaultPartCurveType()
+                        .invoke(sceneSource, core.curveTypeConstant(curveType)),
+                () -> core.handles().sceneSourceDefaultPartCurveType().invoke(sceneSource)
                         == core.curveTypeConstant(curveType));
     }
 
@@ -365,8 +359,7 @@ final class ProjectedScene implements AnimationScene {
             core.requireSceneEditAuthorization();
             core.requireCurrent();
             return core.flag(
-                    core.resolver.invoke("cubism.editor-model.scene-source.lock-marker", sceneSource),
-                    "Editor animation scene marker lock");
+                    core.handles().sceneSourceLockMarker().invoke(sceneSource), "Editor animation scene marker lock");
         });
     }
 
@@ -374,9 +367,9 @@ final class ProjectedScene implements AnimationScene {
     public void setLockMarker(final boolean lockMarker) {
         editSceneBasicData(
                 "Turboism: Set Scene Marker Lock",
-                () -> core.resolver.invoke("cubism.editor-model.scene-source.set-lock-marker", sceneSource, lockMarker),
+                () -> core.handles().sceneSourceSetLockMarker().invoke(sceneSource, lockMarker),
                 () -> core.flag(
-                                core.resolver.invoke("cubism.editor-model.scene-source.lock-marker", sceneSource),
+                                core.handles().sceneSourceLockMarker().invoke(sceneSource),
                                 "Editor animation scene marker lock")
                         == lockMarker);
     }
@@ -387,8 +380,7 @@ final class ProjectedScene implements AnimationScene {
             core.requireSceneEditAuthorization();
             core.requireCurrent();
             return core.flag(
-                    core.resolver.invoke("cubism.editor-model.scene-source.freeze-mode", sceneSource),
-                    "Editor animation scene freeze mode");
+                    core.handles().sceneSourceFreezeMode().invoke(sceneSource), "Editor animation scene freeze mode");
         });
     }
 
@@ -399,20 +391,16 @@ final class ProjectedScene implements AnimationScene {
             core.requireCurrent();
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
             final boolean previous = core.flag(
-                    core.resolver.invoke("cubism.editor-model.scene-source.freeze-mode", sceneSource),
-                    "Editor animation scene freeze mode");
+                    core.handles().sceneSourceFreezeMode().invoke(sceneSource), "Editor animation scene freeze mode");
             core.writeWithLambdaUndo(
                     sceneDocument,
                     sceneSource,
                     "Turboism: Set Scene Freeze Mode",
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.scene-source.set-freeze-mode", sceneSource, previous),
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.scene-source.set-freeze-mode", sceneSource, freezeMode),
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.scene-source.set-freeze-mode", sceneSource, freezeMode),
+                    () -> core.handles().sceneSourceSetFreezeMode().invoke(sceneSource, previous),
+                    () -> core.handles().sceneSourceSetFreezeMode().invoke(sceneSource, freezeMode),
+                    () -> core.handles().sceneSourceSetFreezeMode().invoke(sceneSource, freezeMode),
                     () -> core.flag(
-                                    core.resolver.invoke("cubism.editor-model.scene-source.freeze-mode", sceneSource),
+                                    core.handles().sceneSourceFreezeMode().invoke(sceneSource),
                                     "Editor animation scene freeze mode")
                             == freezeMode);
             return null;
@@ -425,7 +413,7 @@ final class ProjectedScene implements AnimationScene {
             core.requireSceneEditAuthorization();
             core.requireCurrent();
             return core.intValue(
-                    core.resolver.invoke("cubism.editor-model.scene-source.freeze-pos", sceneSource),
+                    core.handles().sceneSourceFreezePos().invoke(sceneSource),
                     "Editor animation scene freeze position");
         });
     }
@@ -437,20 +425,17 @@ final class ProjectedScene implements AnimationScene {
             core.requireCurrent();
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
             final int previous = core.intValue(
-                    core.resolver.invoke("cubism.editor-model.scene-source.freeze-pos", sceneSource),
+                    core.handles().sceneSourceFreezePos().invoke(sceneSource),
                     "Editor animation scene freeze position");
             core.writeWithLambdaUndo(
                     sceneDocument,
                     sceneSource,
                     "Turboism: Set Scene Freeze Position",
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.scene-source.set-freeze-pos", sceneSource, previous),
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.scene-source.set-freeze-pos", sceneSource, freezePos),
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.scene-source.set-freeze-pos", sceneSource, freezePos),
+                    () -> core.handles().sceneSourceSetFreezePos().invoke(sceneSource, previous),
+                    () -> core.handles().sceneSourceSetFreezePos().invoke(sceneSource, freezePos),
+                    () -> core.handles().sceneSourceSetFreezePos().invoke(sceneSource, freezePos),
                     () -> core.intValue(
-                                    core.resolver.invoke("cubism.editor-model.scene-source.freeze-pos", sceneSource),
+                                    core.handles().sceneSourceFreezePos().invoke(sceneSource),
                                     "Editor animation scene freeze position")
                             == freezePos);
             return null;
@@ -463,8 +448,7 @@ final class ProjectedScene implements AnimationScene {
             core.requireSceneEditAuthorization();
             core.requireCurrent();
             return core.flag(
-                    core.resolver.invoke("cubism.editor-model.scene-source.fix-aspect", sceneSource),
-                    "Editor animation scene fix aspect");
+                    core.handles().sceneSourceFixAspect().invoke(sceneSource), "Editor animation scene fix aspect");
         });
     }
 
@@ -472,9 +456,9 @@ final class ProjectedScene implements AnimationScene {
     public void setFixAspect(final boolean fixAspect) {
         editSceneBasicData(
                 "Turboism: Set Scene Fix Aspect",
-                () -> core.resolver.invoke("cubism.editor-model.scene-source.set-fix-aspect", sceneSource, fixAspect),
+                () -> core.handles().sceneSourceSetFixAspect().invoke(sceneSource, fixAspect),
                 () -> core.flag(
-                                core.resolver.invoke("cubism.editor-model.scene-source.fix-aspect", sceneSource),
+                                core.handles().sceneSourceFixAspect().invoke(sceneSource),
                                 "Editor animation scene fix aspect")
                         == fixAspect);
     }
@@ -485,7 +469,7 @@ final class ProjectedScene implements AnimationScene {
             core.requireSceneEditAuthorization();
             core.requireCurrent();
             return core.flag(
-                    core.resolver.invoke("cubism.editor-model.scene-source.export-motion-file", sceneSource),
+                    core.handles().sceneSourceExportMotionFile().invoke(sceneSource),
                     "Editor animation scene export motion file");
         });
     }
@@ -494,11 +478,9 @@ final class ProjectedScene implements AnimationScene {
     public void setExportMotionFile(final boolean exportMotionFile) {
         editSceneBasicData(
                 "Turboism: Set Scene Export Motion File",
-                () -> core.resolver.invoke(
-                        "cubism.editor-model.scene-source.set-export-motion-file", sceneSource, exportMotionFile),
+                () -> core.handles().sceneSourceSetExportMotionFile().invoke(sceneSource, exportMotionFile),
                 () -> core.flag(
-                                core.resolver.invoke(
-                                        "cubism.editor-model.scene-source.export-motion-file", sceneSource),
+                                core.handles().sceneSourceExportMotionFile().invoke(sceneSource),
                                 "Editor animation scene export motion file")
                         == exportMotionFile);
     }
@@ -509,7 +491,7 @@ final class ProjectedScene implements AnimationScene {
             core.requireLoopMotionEditAssistAuthorization();
             core.requireCurrent();
             return core.flag(
-                    core.resolver.invoke("cubism.editor-model.scene-source.loop-motion-edit-assist", sceneSource),
+                    core.handles().sceneSourceLoopMotionEditAssist().invoke(sceneSource),
                     "Editor animation scene loop motion edit assist");
         });
     }
@@ -524,13 +506,11 @@ final class ProjectedScene implements AnimationScene {
                     sceneDocument,
                     sceneSource,
                     "Turboism: Set Scene Loop Motion Edit Assist",
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.scene-source.set-loop-motion-edit-assist",
-                            sceneSource,
-                            loopMotionEditAssist),
+                    () -> core.handles().sceneSourceSetLoopMotionEditAssist().invoke(sceneSource, loopMotionEditAssist),
                     () -> core.flag(
-                                    core.resolver.invoke(
-                                            "cubism.editor-model.scene-source.loop-motion-edit-assist", sceneSource),
+                                    core.handles()
+                                            .sceneSourceLoopMotionEditAssist()
+                                            .invoke(sceneSource),
                                     "Editor animation scene loop motion edit assist")
                             == loopMotionEditAssist);
             return null;
@@ -541,10 +521,9 @@ final class ProjectedScene implements AnimationScene {
     public void setStartFrame(final int newStartFrame) {
         editSceneBasicData(
                 "Turboism: Set Scene Start Frame",
-                () -> core.resolver.invoke(
-                        "cubism.editor-model.movie-info.set-start-frame", movieInfo(), newStartFrame),
+                () -> core.handles().movieInfoSetStartFrame().invoke(movieInfo(), newStartFrame),
                 () -> core.intValue(
-                                core.resolver.invoke("cubism.editor-model.movie-info.start-frame", movieInfo()),
+                                core.handles().movieInfoStartFrame().invoke(movieInfo()),
                                 "Editor animation scene start frame")
                         == newStartFrame);
     }
@@ -556,10 +535,9 @@ final class ProjectedScene implements AnimationScene {
         }
         editSceneBasicData(
                 "Turboism: Set Scene Duration",
-                () -> core.resolver.invoke(
-                        "cubism.editor-model.movie-info.set-duration", movieInfo(), newDurationFrames),
+                () -> core.handles().movieInfoSetDuration().invoke(movieInfo(), newDurationFrames),
                 () -> core.intValue(
-                                core.resolver.invoke("cubism.editor-model.movie-info.duration", movieInfo()),
+                                core.handles().movieInfoDuration().invoke(movieInfo()),
                                 "Editor animation scene duration")
                         == newDurationFrames);
     }
@@ -571,10 +549,10 @@ final class ProjectedScene implements AnimationScene {
         }
         editSceneBasicData(
                 "Turboism: Set Scene FPS",
-                () -> core.resolver.invoke("cubism.editor-model.movie-info.set-fps", movieInfo(), newFps),
+                () -> core.handles().movieInfoSetFps().invoke(movieInfo(), newFps),
                 () -> Double.compare(
                                 core.doubleValue(
-                                        core.resolver.invoke("cubism.editor-model.movie-info.fps", movieInfo()),
+                                        core.handles().movieInfoFps().invoke(movieInfo()),
                                         "Editor animation scene fps"),
                                 newFps)
                         == 0);
@@ -587,10 +565,8 @@ final class ProjectedScene implements AnimationScene {
         }
         editSceneBasicData(
                 "Turboism: Set Scene Width",
-                () -> core.resolver.invoke("cubism.editor-model.movie-info.set-width", movieInfo(), newWidth),
-                () -> core.intValue(
-                                core.resolver.invoke("cubism.editor-model.movie-info.width", movieInfo()),
-                                "Editor animation scene width")
+                () -> core.handles().movieInfoSetWidth().invoke(movieInfo(), newWidth),
+                () -> core.intValue(core.handles().movieInfoWidth().invoke(movieInfo()), "Editor animation scene width")
                         == newWidth);
     }
 
@@ -601,10 +577,9 @@ final class ProjectedScene implements AnimationScene {
         }
         editSceneBasicData(
                 "Turboism: Set Scene Height",
-                () -> core.resolver.invoke("cubism.editor-model.movie-info.set-height", movieInfo(), newHeight),
+                () -> core.handles().movieInfoSetHeight().invoke(movieInfo(), newHeight),
                 () -> core.intValue(
-                                core.resolver.invoke("cubism.editor-model.movie-info.height", movieInfo()),
-                                "Editor animation scene height")
+                                core.handles().movieInfoHeight().invoke(movieInfo()), "Editor animation scene height")
                         == newHeight);
     }
 
@@ -612,10 +587,9 @@ final class ProjectedScene implements AnimationScene {
     public void setLoopMotion(final boolean newLoopMotion) {
         editSceneBasicData(
                 "Turboism: Set Scene Loop Motion",
-                () -> core.resolver.invoke(
-                        "cubism.editor-model.movie-info.set-loop-motion", movieInfo(), newLoopMotion),
+                () -> core.handles().movieInfoSetLoopMotion().invoke(movieInfo(), newLoopMotion),
                 () -> core.flag(
-                                core.resolver.invoke("cubism.editor-model.movie-info.loop-motion", movieInfo()),
+                                core.handles().movieInfoLoopMotion().invoke(movieInfo()),
                                 "Editor animation scene loop motion")
                         == newLoopMotion);
     }
@@ -629,18 +603,21 @@ final class ProjectedScene implements AnimationScene {
                 "Turboism: Set Scene Workspace Range",
                 () -> {
                     final Object info = movieInfo();
-                    core.resolver.invoke("cubism.editor-model.movie-info.set-workspace-start", info, newStartFrame);
-                    core.resolver.invoke("cubism.editor-model.movie-info.set-workspace-end", info, newEndFrame);
+                    core.handles().movieInfoSetWorkspaceStart().invoke(info, newStartFrame);
+                    core.handles().movieInfoSetWorkspaceEnd().invoke(info, newEndFrame);
                 },
                 () -> {
                     final Object info = movieInfo();
                     return core.intValue(
-                                            core.resolver.invoke(
-                                                    "cubism.editor-model.movie-info.workspace-start", info),
+                                            core.handles()
+                                                    .movieInfoWorkspaceStart()
+                                                    .invoke(info),
                                             "Editor animation scene workspace start")
                                     == newStartFrame
                             && core.intValue(
-                                            core.resolver.invoke("cubism.editor-model.movie-info.workspace-end", info),
+                                            core.handles()
+                                                    .movieInfoWorkspaceEnd()
+                                                    .invoke(info),
                                             "Editor animation scene workspace end")
                                     == newEndFrame;
                 });
@@ -651,11 +628,10 @@ final class ProjectedScene implements AnimationScene {
         final String normalized = (newTag == null || newTag.isBlank()) ? "" : newTag;
         editSceneBasicData(
                 "Turboism: Set Scene Tag",
-                () -> core.resolver.invoke("cubism.editor-model.scene-source.set-tag", sceneSource, normalized),
+                () -> core.handles().sceneSourceSetTag().invoke(sceneSource, normalized),
                 () -> Objects.equals(
                         normalized,
-                        Objects.toString(
-                                core.resolver.invoke("cubism.editor-model.scene-source.tag", sceneSource), "")));
+                        Objects.toString(core.handles().sceneSourceTag().invoke(sceneSource), "")));
     }
 
     @Override
@@ -668,7 +644,7 @@ final class ProjectedScene implements AnimationScene {
                 () -> {
                     final HashMap<Integer, String> updated = copyMarkers();
                     updated.put(frame, label);
-                    core.resolver.invoke("cubism.editor-model.scene-source.set-marker", sceneSource, updated);
+                    core.handles().sceneSourceSetMarker().invoke(sceneSource, updated);
                 },
                 () -> label.equals(copyMarkers().get(frame)));
     }
@@ -680,7 +656,7 @@ final class ProjectedScene implements AnimationScene {
                 () -> {
                     final HashMap<Integer, String> updated = copyMarkers();
                     updated.remove(frame);
-                    core.resolver.invoke("cubism.editor-model.scene-source.set-marker", sceneSource, updated);
+                    core.handles().sceneSourceSetMarker().invoke(sceneSource, updated);
                 },
                 () -> !copyMarkers().containsKey(frame));
     }
@@ -705,15 +681,14 @@ final class ProjectedScene implements AnimationScene {
             final Object rootTrack = rootTrack();
             final Object created = createTrack(core, sceneSource, kind, trackName, false);
             final int insertIndex = core.list(
-                            core.resolver.invoke("cubism.editor-model.track-group.children", rootTrack),
+                            core.handles().trackGroupChildren().invoke(rootTrack),
                             "Editor animation root track children")
                     .size();
             core.write(
                     sceneDocument,
                     rootTrack,
                     kind == AnimationTrackKind.GROUP ? "Turboism: Add Group Track" : "Turboism: Add Animation Track",
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.track-group.add-child", rootTrack, created, insertIndex, Boolean.TRUE),
+                    () -> core.handles().trackGroupAddChild().invoke(rootTrack, created, insertIndex, Boolean.TRUE),
                     () -> containsTrack(core, rootTrack, created) && verifyTrackDefaultInvariants(core, created, kind));
             return projector.track(created, sceneSource, fileContent, 1);
         });
@@ -739,7 +714,7 @@ final class ProjectedScene implements AnimationScene {
             final Object rootTrack = rootTrack();
             final Object created = createTrack(core, sceneSource, kind, trackName, true);
             final int insertIndex = core.list(
-                            core.resolver.invoke("cubism.editor-model.track-group.children", rootTrack),
+                            core.handles().trackGroupChildren().invoke(rootTrack),
                             "Editor animation root track children")
                     .size();
             core.write(
@@ -748,12 +723,7 @@ final class ProjectedScene implements AnimationScene {
                     "Turboism: Add Bound Animation Track",
                     () -> {
                         applyTrackAssetBinding(core, sceneSource, created, kind, binding, resolvedFile, true);
-                        core.resolver.invoke(
-                                "cubism.editor-model.track-group.add-child",
-                                rootTrack,
-                                created,
-                                insertIndex,
-                                Boolean.TRUE);
+                        core.handles().trackGroupAddChild().invoke(rootTrack, created, insertIndex, Boolean.TRUE);
                     },
                     () -> containsTrack(core, rootTrack, created)
                             && verifyTrackAssetBinding(core, created, kind, binding));
@@ -775,7 +745,7 @@ final class ProjectedScene implements AnimationScene {
             if (target == null) {
                 throw new IllegalArgumentException("Animation track not found: " + trackGuid);
             }
-            final Object parent = core.resolver.invoke("cubism.editor-model.track-source.parent", target);
+            final Object parent = core.handles().trackSourceParent().invoke(target);
             final Object ownerGroup = parent != null ? parent : rootTrack;
             core.requireInstance(
                     "cubism.editor-model.track-group.class", ownerGroup, "Editor animation parent track is invalid.");
@@ -783,8 +753,7 @@ final class ProjectedScene implements AnimationScene {
                     sceneDocument,
                     ownerGroup,
                     "Turboism: Remove Track",
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.track-group.remove-child", ownerGroup, target, Boolean.TRUE),
+                    () -> core.handles().trackGroupRemoveChild().invoke(ownerGroup, target, Boolean.TRUE),
                     () -> !containsTrack(core, ownerGroup, target));
             return null;
         });
@@ -819,20 +788,20 @@ final class ProjectedScene implements AnimationScene {
     }
 
     private Object movieInfo() {
-        final Object info = core.resolver.invoke("cubism.editor-model.scene-source.movie-info", sceneSource);
+        final Object info = core.handles().sceneSourceMovieInfo().invoke(sceneSource);
         core.requireInstance(
                 "cubism.editor-model.movie-info.class", info, "Editor animation scene movie info is invalid.");
         return info;
     }
 
     Object rootTrack() {
-        final Object root = core.resolver.invoke("cubism.editor-model.scene-source.root-track", sceneSource);
+        final Object root = core.handles().sceneSourceRootTrack().invoke(sceneSource);
         core.requireInstance("cubism.editor-model.track-group.class", root, "Editor animation root track is invalid.");
         return root;
     }
 
     private HashMap<Integer, String> copyMarkers() {
-        final Object raw = core.resolver.invoke("cubism.editor-model.scene-source.marker", sceneSource);
+        final Object raw = core.handles().sceneSourceMarker().invoke(sceneSource);
         final HashMap<Integer, String> copy = new HashMap<>();
         if (raw instanceof Map<?, ?> existing) {
             for (Map.Entry<?, ?> entry : existing.entrySet()) {
@@ -846,8 +815,7 @@ final class ProjectedScene implements AnimationScene {
 
     private List<?> sceneInstances() {
         final List<?> instances = core.list(
-                core.resolver.invoke("cubism.editor-model.scene-source.scene-instances", sceneSource),
-                "Editor animation scene instances");
+                core.handles().sceneSourceSceneInstances().invoke(sceneSource), "Editor animation scene instances");
         if (instances.isEmpty()) {
             throw new IllegalStateException("Editor animation scene has no live instance.");
         }
@@ -865,7 +833,7 @@ final class ProjectedScene implements AnimationScene {
     }
 
     private Object currentTime(final Object instance) {
-        final Object time = core.resolver.invoke("cubism.editor-model.scene-instance.current-time", instance);
+        final Object time = core.handles().sceneInstanceCurrentTime().invoke(instance);
         if (time == null) {
             throw core.unavailable("Editor animation scene time is invalid.");
         }
@@ -874,10 +842,9 @@ final class ProjectedScene implements AnimationScene {
 
     /** Repaints the canvas through the document's complete pack. */
     void repaint(final Object sceneDocument) {
-        core.resolver.invoke(
-                "cubism.editor-model.complete-pack.repaint-canvas",
-                core.resolver.invoke("cubism.editor-model.scene-document.complete-pack", sceneDocument),
-                Boolean.TRUE);
+        core.handles()
+                .completePackRepaintCanvas()
+                .invoke(core.handles().sceneDocumentCompletePack().invoke(sceneDocument), Boolean.TRUE);
     }
 
     @Override

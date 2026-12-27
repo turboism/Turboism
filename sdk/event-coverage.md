@@ -63,8 +63,11 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   requires `turboism.cubism.temporary-deform.intercept`.
 - `sdk.cubism.event.ModelObjectLifecycleEvent` — programmatic model-object
   `CREATE`, `DELETE`, `DELETE_AND_REFLECT_TO_CHILDREN`, `RENAME`, and
-  `REPARENT` operations via `ModelObjectService`; the observation phases require
-  `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
+  `REPARENT` operations across both `ModelObjectService` and direct
+  `CubismModel` write boundaries (`Drawables`, `Parts`, `Deformers`, `Glues`,
+  `ArtPaths`, `Aliases`, and their individual object handles, with thread-local
+  re-entrancy guards preventing double publication); the observation phases
+  require `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
   requires `turboism.cubism.model-object.intercept`.
 - `sdk.cubism.event.AuthoringTransactionLifecycleEvent` — root authoring
   transaction `EXECUTE` and `DRY_RUN` lifecycles (`COMMITTED`, `NO_CHANGE`,
@@ -85,11 +88,14 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
   requires `turboism.cubism.model-template.intercept`.
 - `sdk.cubism.event.MeshEditLifecycleEvent` — direct mesh-edit mutations
-  (`ADD_POINTS`, `DELETE_POINTS`, `MOVE_POINTS`, `ADD_EDGES`, `DELETE_EDGES`);
-  the observation phases require `turboism.cubism.model.observe` and the
-  synchronous `BeforeVeto` state requires `turboism.cubism.mesh-edit.intercept`.
+  (`ADD_POINTS`, `DELETE_POINTS`, `MOVE_POINTS`, `ADD_EDGES`, `DELETE_EDGES`)
+  plus direct `Drawable` and modeling mesh-command mutations
+  (`RESIZE_WITH_SCALE`, `FIT_CONTOUR`, `AUTO_CONNECT`, `RESET_MESH`,
+  `GENERATE_MESH`); the observation phases require `turboism.cubism.model.observe`
+  and the synchronous `BeforeVeto` state requires `turboism.cubism.mesh-edit.intercept`.
 - `sdk.cubism.event.PsdTextureReplaceLifecycleEvent` — staged PSD raw-image
-  replacement (`REPLACE_WITH_STAGED_PSD`); the observation phases require
+  replacement (`REPLACE_WITH_STAGED_PSD`) and direct PSD re-import raw-image
+  replacement (`REIMPORT_PSD_REPLACE_RAW_IMAGES`); the observation phases require
   `turboism.cubism.model.observe` and the synchronous `BeforeVeto` state
   requires `turboism.cubism.psd-replace.intercept`.
 - `sdk.cubism.event.AnimationResourceLifecycleEvent` — animation model
@@ -126,9 +132,11 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
   active-project transitions; requires `turboism.cubism.project.read`.
 - `sdk.cubism.worktime.ProjectWorkTimeChangedEvent` — active-project work-time
   transitions; requires `turboism.cubism.project.read`.
-- `sdk.cubism.mirror.MirrorConflictEvent` and
-  `sdk.cubism.mirror.MirrorRelationHealthEvent` — mirror relation conflict and
-  health observations; requires `turboism.cubism.model.observe`.
+- `sdk.cubism.mirror.MirrorConflictEvent`,
+  `sdk.cubism.mirror.MirrorRelationHealthEvent`, and
+  `sdk.cubism.mirror.MirrorParametersAutoMappedEvent` — mirror relation
+  conflict, health, and auto-mapped parameter observations; requires
+  `turboism.cubism.model.observe`.
 - `sdk.cubism.preview.PreviewFocusEvent` — retained preview viewport focus
   changes; requires `turboism.ui.viewport.read`.
 - `sdk.cubism.backup.BackupCompletedEvent` — backup completion.
@@ -162,7 +170,7 @@ them (`RuntimeEventContractCatalog` rejects plugin publication):
 
 Every concrete SDK `TurboismEvent` declares its authoritative delivery mode via
 `@TurboismEvent.Delivery(TurboismEvent.DeliveryMode)` (64 synchronous types and
-98 asynchronous types). `EventThreadAffinity.UI` is strictly rejected — at
+99 asynchronous types). `EventThreadAffinity.UI` is strictly rejected — at
 compile time and across all runtime subscription entrypoints — for every
 synchronous event and for any supertype or sealed family root containing
 synchronous subtypes.
@@ -222,7 +230,7 @@ synchronous subtypes.
   delivered one-way asynchronously with slow-delivery telemetry for Python
   subscribers to avoid blocking the host UI. Subscribers cannot veto or mutate
   the operation through them.
-- **Asynchronous observations (`ASYNC`, 98 types)**:
+- **Asynchronous observations (`ASYNC`, 99 types)**:
   All remaining `On`, `After`, `Failed`, and single-point fact/telemetry events are
   queued through the per-owner asynchronous mailbox. Java plugins support both
   `EventThreadAffinity.ASYNC` and `EventThreadAffinity.UI`, whereas
@@ -250,7 +258,7 @@ synchronous subtypes.
   unregistration, deactivation, and host unbind/switch are never vetoable);
   `ModelObjectLifecycleEvent.BeforeVeto` covers `CREATE`, `DELETE`,
   `DELETE_AND_REFLECT_TO_CHILDREN`, `RENAME`, and `REPARENT` via
-  `ModelObjectService`; `AuthoringTransactionLifecycleEvent.BeforeVeto` covers
+  `ModelObjectService` and direct `CubismModel` write boundaries; `AuthoringTransactionLifecycleEvent.BeforeVeto` covers
   root `EXECUTE` and `DRY_RUN` admission before acquiring `editScopeGate`
   (rollback and recovery are never vetoable);
   `PhysicsSettingsLifecycleEvent.BeforeVeto` covers full physics-settings
@@ -258,8 +266,11 @@ synchronous subtypes.
   physics bake start (cleanup and failure recovery are never vetoable);
   `ModelTemplateLifecycleEvent.BeforeVeto` covers `CREATE`, `IMPORT`, `DELETE`,
   `APPLY`, and `APPLY_FILE`; `MeshEditLifecycleEvent.BeforeVeto` covers `ADD_POINTS`,
-  `DELETE_POINTS`, `MOVE_POINTS`, `ADD_EDGES`, and `DELETE_EDGES`;
-  `PsdTextureReplaceLifecycleEvent.BeforeVeto` covers `REPLACE_WITH_STAGED_PSD`;
+  `DELETE_POINTS`, `MOVE_POINTS`, `ADD_EDGES`, `DELETE_EDGES`,
+  `RESIZE_WITH_SCALE`, `FIT_CONTOUR`, `AUTO_CONNECT`, `RESET_MESH`, and
+  `GENERATE_MESH`;
+  `PsdTextureReplaceLifecycleEvent.BeforeVeto` covers `REPLACE_WITH_STAGED_PSD`
+  and `REIMPORT_PSD_REPLACE_RAW_IMAGES`;
   `AnimationResourceLifecycleEvent.BeforeVeto` covers `REPLACE_MODEL`,
   `REPLACE_MODEL_RESOURCE`, `RENAME_RESOURCE`, `RELINK_RESOURCE`,
   `CREATE_GROUP`, `RENAME_GROUP`, `MOVE_ENTRY`, and `REMOVE_GROUP`; and

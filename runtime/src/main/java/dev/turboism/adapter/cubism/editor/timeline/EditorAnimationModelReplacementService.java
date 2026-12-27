@@ -28,7 +28,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * reloads via {@code reload(d)}, and symmetrically refreshing the project, canvas, optional 5.2+
  * view contexts, and modified state on execute, Undo, and Redo.</p>
  */
-public final class EditorAnimationModelReplacementService {
+public final class EditorAnimationModelReplacementService implements AutoCloseable {
 
     static final String ANIMATION_RESOURCE_MANAGER = "cubism.editor-model.animation.resource-manager";
     static final String RESOURCE_MANAGER_CLASS = "cubism.editor-model.resource-manager.class";
@@ -107,16 +107,25 @@ public final class EditorAnimationModelReplacementService {
     private final EditorTimelineAccessCore core;
     private final VerifiedMemberResolver resolver;
     private final AnimationResourceLifecycleEvents lifecycleEvents;
+    private final boolean ownsCore;
 
     EditorAnimationModelReplacementService(final EditorTimelineAccessCore core) {
-        this(core, null);
+        this(core, null, false);
     }
 
     EditorAnimationModelReplacementService(
             final EditorTimelineAccessCore core, final AnimationResourceLifecycleEvents lifecycleEvents) {
+        this(core, lifecycleEvents, false);
+    }
+
+    private EditorAnimationModelReplacementService(
+            final EditorTimelineAccessCore core,
+            final AnimationResourceLifecycleEvents lifecycleEvents,
+            final boolean ownsCore) {
         this.core = Objects.requireNonNull(core, "core");
         this.resolver = core.resolver;
         this.lifecycleEvents = lifecycleEvents;
+        this.ownsCore = ownsCore;
     }
 
     /**
@@ -168,7 +177,20 @@ public final class EditorAnimationModelReplacementService {
                         STANDALONE_IDENTITY,
                         STANDALONE_SUBJECT,
                         authoringCoordinator),
-                lifecycleEvents);
+                lifecycleEvents,
+                true);
+    }
+
+    /**
+     * Releases any prebound timeline handles owned by a standalone replacement service instance.
+     * Instances sharing an externally owned {@link EditorTimelineAccessCore} leave the shared core
+     * open for its owner to close.
+     */
+    @Override
+    public void close() {
+        if (ownsCore) {
+            core.close();
+        }
     }
 
     /**

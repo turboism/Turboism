@@ -8,6 +8,6 @@
  * depends downward only on lower-level infrastructure and native bridge packages
  * ({@code editor.bridge}, {@code editor.history}, {@code editor.history.decoder},
  * {@code editor.host}, {@code editor.transaction}, {@code core}, {@code mesh},
- * {@code optimization}) and never depends upward on peer domain sub-packages.</p>
+ * {@code model}, {@code optimization}) and never depends upward on peer domain sub-packages.</p>
  */
 package dev.turboism.adapter.cubism.editor.object;

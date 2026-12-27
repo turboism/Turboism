@@ -169,11 +169,8 @@ final class ProjectedAttribute implements AnimationAttribute {
                     sceneDocument,
                     attribute,
                     "Turboism: Set Animation Attribute Active",
-                    attributeMutation(
-                            () -> core.resolver.invoke("cubism.editor-model.attr.set-active", attribute, active)),
-                    () -> core.flag(
-                                    core.resolver.invoke("cubism.editor-model.attr.active", attribute),
-                                    "Editor animation attribute active")
+                    attributeMutation(() -> core.handles().attrSetActive().invoke(attribute, active)),
+                    () -> core.flag(core.handles().attrActive().invoke(attribute), "Editor animation attribute active")
                             == active);
             return null;
         });
@@ -193,10 +190,9 @@ final class ProjectedAttribute implements AnimationAttribute {
                     sceneDocument,
                     attribute,
                     "Turboism: Set Animation Attribute Editable",
-                    attributeMutation(() ->
-                            core.resolver.invoke("cubism.editor-model.attr.set-freeze-mode", attribute, !editable)),
+                    attributeMutation(() -> core.handles().attrSetFreezeMode().invoke(attribute, !editable)),
                     () -> core.flag(
-                                    core.resolver.invoke("cubism.editor-model.attr.editable", attribute),
+                                    core.handles().attrEditable().invoke(attribute),
                                     "Editor animation attribute editable")
                             == editable);
             return null;
@@ -226,8 +222,7 @@ final class ProjectedAttribute implements AnimationAttribute {
                 sceneDocument,
                 attribute,
                 "Turboism: Set Animation Keyframe",
-                attributeMutation(
-                        () -> core.resolver.invoke("cubism.editor-model.attr.set-value-auto", attribute, frame, value)),
+                attributeMutation(() -> core.handles().attrSetValueAuto().invoke(attribute, frame, value)),
                 () -> matchesScalarKeyframe(frame, value));
     }
 
@@ -258,8 +253,7 @@ final class ProjectedAttribute implements AnimationAttribute {
                 "Turboism: Set Animation Keyframes",
                 attributeMutation(() -> {
                     for (final Map.Entry<Integer, Double> entry : keyframesByFrame.entrySet()) {
-                        core.resolver.invoke(
-                                "cubism.editor-model.attr.set-value-auto", attribute, entry.getKey(), entry.getValue());
+                        core.handles().attrSetValueAuto().invoke(attribute, entry.getKey(), entry.getValue());
                     }
                 }),
                 () -> {
@@ -359,8 +353,7 @@ final class ProjectedAttribute implements AnimationAttribute {
                 sceneDocument,
                 attribute,
                 "Turboism: Set Animation Keyframe",
-                attributeMutation(() ->
-                        core.resolver.invoke("cubism.editor-model.attr-pt.set-value-auto", attribute, frame, x, y)),
+                attributeMutation(() -> core.handles().attrPtSetValueAuto().invoke(attribute, frame, x, y)),
                 () -> matchesPointKeyframe(frame, x, y));
     }
 
@@ -382,8 +375,7 @@ final class ProjectedAttribute implements AnimationAttribute {
                 sceneDocument,
                 attribute,
                 "Turboism: Remove Animation Keyframe",
-                attributeMutation(
-                        () -> core.resolver.invoke("cubism.editor-model.attr.remove-value-auto", attribute, frame)),
+                attributeMutation(() -> core.handles().attrRemoveValueAuto().invoke(attribute, frame)),
                 () -> !core.keyframeFrames(attribute).contains(frame));
     }
 
@@ -495,8 +487,7 @@ final class ProjectedAttribute implements AnimationAttribute {
                 "Turboism: Apply Animation Curve Type",
                 attributeMutation(() -> {
                     for (int frame : targets) {
-                        core.resolver.invoke(
-                                "cubism.editor-model.mutable-sequence.set-curve-type", sequence, frame, curveConstant);
+                        core.handles().mutableSequenceSetCurveType().invoke(sequence, frame, curveConstant);
                     }
                 }),
                 () -> {
@@ -532,8 +523,7 @@ final class ProjectedAttribute implements AnimationAttribute {
         if (sequence == null) {
             throw new IllegalStateException("Editor animation attribute sequence is not mutable.");
         }
-        final Object existingPoint =
-                core.resolver.invoke("cubism.editor-model.mutable-sequence.point", sequence, frame);
+        final Object existingPoint = core.handles().mutableSequencePoint().invoke(sequence, frame);
         if (existingPoint == null) {
             throw new IllegalArgumentException("No keyframe exists at frame " + frame);
         }
@@ -545,8 +535,7 @@ final class ProjectedAttribute implements AnimationAttribute {
                 attribute,
                 "Turboism: Set Animation Bezier Handles",
                 attributeMutation(() -> {
-                    final Object point =
-                            core.resolver.invoke("cubism.editor-model.mutable-sequence.point", sequence, frame);
+                    final Object point = core.handles().mutableSequencePoint().invoke(sequence, frame);
                     if (point == null) {
                         throw new IllegalStateException(
                                 "Keyframe disappeared before bezier handle write at frame " + frame);
@@ -557,15 +546,15 @@ final class ProjectedAttribute implements AnimationAttribute {
                             "Editor animation bezier point is invalid.");
                     if (inHandle != null) {
                         restoreHandle(
-                                core.resolver.invoke("cubism.editor-model.bezier-point.prev", point),
+                                core.handles().bezierPointPrev().invoke(point),
                                 new HandleData(inHandle.frame(), inHandle.value(), inHandle.corner()));
                     }
                     if (outHandle != null) {
                         restoreHandle(
-                                core.resolver.invoke("cubism.editor-model.bezier-point.next", point),
+                                core.handles().bezierPointNext().invoke(point),
                                 new HandleData(outHandle.frame(), outHandle.value(), outHandle.corner()));
                     }
-                    core.resolver.invoke("cubism.editor-model.mutable-sequence.force-update", sequence);
+                    core.handles().mutableSequenceForceUpdate().invoke(sequence);
                 }),
                 () -> matchesBezierHandles(sequence, frame, inHandle, outHandle));
     }
@@ -614,22 +603,22 @@ final class ProjectedAttribute implements AnimationAttribute {
         requireWritableAttribute();
         final Object sceneInstance = firstSceneInstance();
         final Object parameterSet = modelParameterSet(sceneInstance);
-        final Object rootTrack = core.resolver.invoke("cubism.editor-model.scene-instance.root-track", sceneInstance);
+        final Object rootTrack = core.handles().sceneInstanceRootTrack().invoke(sceneInstance);
         final Object time = currentTime(sceneInstance);
         final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
         final Object viewContext = viewContext(sceneDocument);
         final Object flags = core.resolver.construct("cubism.editor-model.eval-flags.create", Boolean.FALSE);
-        final int originalFrame = core.intValue(
-                core.resolver.invoke("cubism.editor-model.scene-time.frame", time), "Editor animation scene time");
+        final int originalFrame =
+                core.intValue(core.handles().sceneTimeFrame().invoke(time), "Editor animation scene time");
         final List<BakedSample> samples = new ArrayList<>();
         try {
             for (long frame = fromFrame; frame <= toFrame; frame += stepFrames) {
-                core.resolver.invoke("cubism.editor-model.scene-time.set-frame", time, (int) frame);
-                core.resolver.invoke("cubism.editor-model.track-instance.update", rootTrack, viewContext, time, flags);
+                core.handles().sceneTimeSetFrame().invoke(time, (int) frame);
+                core.handles().trackInstanceUpdate().invoke(rootTrack, viewContext, time, flags);
                 samples.add(new BakedSample((int) frame, evaluatedParameterValue(parameterSet)));
             }
         } finally {
-            core.resolver.invoke("cubism.editor-model.scene-time.set-frame", time, originalFrame);
+            core.handles().sceneTimeSetFrame().invoke(time, originalFrame);
         }
         final Object curveConstant = core.curveTypeConstant(curveType);
         core.write(

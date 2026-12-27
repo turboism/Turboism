@@ -2,6 +2,7 @@ package dev.turboism.adapter.cubism.command;
 
 import dev.turboism.adapter.cubism.editor.model.NativeModelTemplateBridge;
 import dev.turboism.adapter.cubism.editor.texture.EditorRawImagePsdReimportAccess;
+import dev.turboism.adapter.cubism.editor.texture.PsdTextureReplaceLifecycleEvents;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.command.EditorCommandResult;
@@ -664,10 +665,14 @@ final class VerifiedTypedEditorCommandOperations {
     private final String appInstanceAlias;
     private final VerifiedCommandSupport support;
     private final VerifiedValidationAndToolsCommandExecutor validationAndToolsExecutor;
+    private final VerifiedModelingMeshCommandExecutor modelingMeshExecutor;
     private final Map<EditorParameterizedCommand, VerifiedParameterizedCommandExecutor> parameterizedExecutors;
     private final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter authoringWriter;
     private final java.util.function.Consumer<File> templateApplier;
     private final java.util.function.Consumer<NativeModelTemplateBridge.ExportTarget> templateExporter;
+    private volatile PsdTextureReplaceLifecycleEvents psdTextureReplaceLifecycleEvents =
+            new PsdTextureReplaceLifecycleEvents();
+    private volatile java.util.function.Supplier<String> psdModelIdentitySupplier;
     private final Supplier<dev.turboism.adapter.cubism.editor.timeline.AnimationResourceLifecycleEvents>
             animationResourceLifecycleEventsSupplier;
 
@@ -916,12 +921,13 @@ final class VerifiedTypedEditorCommandOperations {
                 extendedCommandResolver,
                 activeModelSupplier,
                 headlessChecker == null ? GraphicsEnvironment::isHeadless : headlessChecker);
+        this.modelingMeshExecutor = new VerifiedModelingMeshCommandExecutor(support, modelingCommandResolver);
         this.parameterizedExecutors = registerExecutors(List.of(
                 new VerifiedExternalAppCommandExecutor(support, externalAppResolver),
                 new VerifiedGridSettingsCommandExecutor(support),
                 new VerifiedParamControllerDisplaySettingsCommandExecutor(support),
                 new VerifiedModelingCommandExecutor(support, editorModelResolver, modelingCommandResolver),
-                new VerifiedModelingMeshCommandExecutor(support, modelingCommandResolver),
+                modelingMeshExecutor,
                 new VerifiedModelingKeyformCommandExecutor(support, modelingCommandResolver, autoDeformerCreator),
                 new VerifiedAnimationCommandExecutor(support, animationCommandResolver),
                 new VerifiedAnimationEffectCommandExecutor(support, animationCommandResolver),
@@ -930,6 +936,39 @@ final class VerifiedTypedEditorCommandOperations {
                         support, extendedCommandResolver, modelingCommandResolver, autoYureApplier),
                 new VerifiedParameterSettingsCommandExecutor(support, extendedCommandResolver, modelingCommandResolver),
                 validationAndToolsExecutor));
+    }
+
+    /**
+     * Binds the session-owned {@link PsdTextureReplaceLifecycleEvents} publisher for PSD re-import.
+     *
+     * @param events the session PSD texture replace lifecycle publisher
+     */
+    void bindPsdTextureReplaceLifecycleEvents(final PsdTextureReplaceLifecycleEvents events) {
+        bindPsdTextureReplaceLifecycleEvents(events, null);
+    }
+
+    /**
+     * Binds the session-owned {@link PsdTextureReplaceLifecycleEvents} publisher and optional
+     * canonical model-identity supplier for PSD re-import.
+     *
+     * @param events the session PSD texture replace lifecycle publisher
+     * @param modelIdentitySupplier optional supplier returning the canonical {@code EditorModelGeneration} identity
+     */
+    void bindPsdTextureReplaceLifecycleEvents(
+            final PsdTextureReplaceLifecycleEvents events,
+            final java.util.function.Supplier<String> modelIdentitySupplier) {
+        this.psdTextureReplaceLifecycleEvents = Objects.requireNonNull(events, "events");
+        this.psdModelIdentitySupplier = modelIdentitySupplier;
+    }
+
+    /**
+     * Binds the session-owned {@link VerifiedEditorCommandAdapter.MeshEditCommandLifecycle}
+     * interceptor for parameterized mesh commands.
+     *
+     * @param lifecycle the session mesh-edit command lifecycle interceptor
+     */
+    void bindMeshEditCommandLifecycle(final VerifiedEditorCommandAdapter.MeshEditCommandLifecycle lifecycle) {
+        this.modelingMeshExecutor.bindMeshEditCommandLifecycle(Objects.requireNonNull(lifecycle, "lifecycle"));
     }
 
     private static Map<EditorParameterizedCommand, VerifiedParameterizedCommandExecutor> registerExecutors(
@@ -1148,17 +1187,35 @@ final class VerifiedTypedEditorCommandOperations {
                 return ReimportContext.failed(
                         new EditorCommandResult(EditorCommandResult.Status.INVALID_STATE, command.commandId()));
             }
-            return ReimportContext.ready(app, document, modelSource);
+            return ReimportContext.ready(app, document, modelSource, resolveCanonicalPsdModelIdentity());
         });
         if (context.failure() != null) {
             return context.failure();
         }
         return switch (options.mode()) {
             case REPLACE_RAW_IMAGES ->
-                reimportPsdReplace(command, options, context.app(), context.document(), context.modelSource());
+                reimportPsdReplace(
+                        command,
+                        options,
+                        context.app(),
+                        context.document(),
+                        context.modelSource(),
+                        context.modelIdentity());
             case ADD_AS_NEW_LAYERED_IMAGE ->
                 reimportPsdAddLayeredImage(command, context.app(), context.document(), context.modelSource());
         };
+    }
+
+    private String resolveCanonicalPsdModelIdentity() {
+        final java.util.function.Supplier<String> supplier = this.psdModelIdentitySupplier;
+        if (supplier == null) {
+            return null;
+        }
+        try {
+            return supplier.get();
+        } catch (final RuntimeException unavailable) {
+            return null;
+        }
     }
 
     private EditorCommandResult reimportPsdReplace(
@@ -1166,7 +1223,8 @@ final class VerifiedTypedEditorCommandOperations {
             final EditorPsdReimportOptions options,
             final Object app,
             final Object document,
-            final Object modelSource) {
+            final Object modelSource,
+            final String modelIdentity) {
         if (editorModelResolver == null) {
             return new EditorCommandResult(EditorCommandResult.Status.UNAVAILABLE, command.commandId());
         }
@@ -1177,7 +1235,9 @@ final class VerifiedTypedEditorCommandOperations {
                 modelSource,
                 options.targetRawImageIds(),
                 command.file(),
-                command.commandId());
+                command.commandId(),
+                modelIdentity,
+                psdTextureReplaceLifecycleEvents);
         if (result.executed()) {
             EdtDispatch.call("Cubism PSD re-import palette refresh", () -> {
                 PsdModelImporter.refreshEditorPalettes(app);
@@ -1515,13 +1575,15 @@ final class VerifiedTypedEditorCommandOperations {
         return null;
     }
 
-    private record ReimportContext(EditorCommandResult failure, Object app, Object document, Object modelSource) {
+    private record ReimportContext(
+            EditorCommandResult failure, Object app, Object document, Object modelSource, String modelIdentity) {
         private static ReimportContext failed(final EditorCommandResult failure) {
-            return new ReimportContext(failure, null, null, null);
+            return new ReimportContext(failure, null, null, null, null);
         }
 
-        private static ReimportContext ready(final Object app, final Object document, final Object modelSource) {
-            return new ReimportContext(null, app, document, modelSource);
+        private static ReimportContext ready(
+                final Object app, final Object document, final Object modelSource, final String modelIdentity) {
+            return new ReimportContext(null, app, document, modelSource, modelIdentity);
         }
     }
 

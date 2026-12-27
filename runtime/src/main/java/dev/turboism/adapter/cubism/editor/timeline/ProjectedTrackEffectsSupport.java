@@ -91,7 +91,7 @@ final class ProjectedTrackEffectsSupport {
             if (!isMotionExportableTrack()) {
                 return Optional.empty();
             }
-            final Object effect = core.resolver.invoke("cubism.editor-model.track-model.eye-blink", trackSource);
+            final Object effect = core.handles().trackModelEyeBlink().invoke(trackSource);
             if (effect == null) {
                 return Optional.empty();
             }
@@ -104,19 +104,16 @@ final class ProjectedTrackEffectsSupport {
     }
 
     private AnimationEyeBlinkEffect readEyeBlinkEffectOnEdt(final Object effect) {
-        final boolean active = core.flag(
-                core.resolver.invoke("cubism.editor-model.effect.active", effect),
-                "Editor animation EyeBlink active flag");
-        final Object rawName = core.resolver.invoke("cubism.editor-model.effect-eye-blink.name", effect);
+        final boolean active =
+                core.flag(core.handles().effectActive().invoke(effect), "Editor animation EyeBlink active flag");
+        final Object rawName = core.handles().effectEyeBlinkName().invoke(effect);
         final String effectName = rawName instanceof String s ? s : "";
         final List<ParameterId> paramIds = decodeEffectParameterIds(
-                core.resolver.invoke("cubism.editor-model.effect-eye-blink.param-attr-ids", effect));
-        final boolean invert = core.flag(
-                core.resolver.readField("cubism.editor-model.effect-eye-blink.invert", effect),
-                "Editor animation EyeBlink invert flag");
+                core.handles().effectEyeBlinkParamAttrIds().invoke(effect));
+        final boolean invert =
+                core.flag(core.handles().effectEyeBlinkInvert().read(effect), "Editor animation EyeBlink invert flag");
         final boolean relative = core.flag(
-                core.resolver.readField("cubism.editor-model.effect-eye-blink.relative", effect),
-                "Editor animation EyeBlink relative flag");
+                core.handles().effectEyeBlinkRelative().read(effect), "Editor animation EyeBlink relative flag");
         return new AnimationEyeBlinkEffect(active, effectName, paramIds, invert, relative);
     }
 
@@ -126,7 +123,7 @@ final class ProjectedTrackEffectsSupport {
             core.requireWriteAuthorization();
             core.requireCurrent();
             requireMotionExportableTrack();
-            final Object nativeEffect = core.resolver.invoke("cubism.editor-model.track-model.eye-blink", trackSource);
+            final Object nativeEffect = core.handles().trackModelEyeBlink().invoke(trackSource);
             if (nativeEffect == null) {
                 throw new IllegalStateException("Motion-exportable track has no EyeBlink effect: " + guid);
             }
@@ -141,15 +138,11 @@ final class ProjectedTrackEffectsSupport {
                     nativeEffect,
                     "Turboism: Set EyeBlink Effect",
                     () -> {
-                        core.resolver.invoke("cubism.editor-model.effect.set-active", nativeEffect, effect.active());
-                        core.resolver.invoke(
-                                "cubism.editor-model.effect-eye-blink.set-name", nativeEffect, effect.name());
-                        core.resolver.invoke(
-                                "cubism.editor-model.effect-eye-blink.set-param-attr-ids", nativeEffect, attrIdList);
-                        core.resolver.writeField(
-                                "cubism.editor-model.effect-eye-blink.invert", nativeEffect, effect.invert());
-                        core.resolver.writeField(
-                                "cubism.editor-model.effect-eye-blink.relative", nativeEffect, effect.relative());
+                        core.handles().effectSetActive().invoke(nativeEffect, effect.active());
+                        core.handles().effectEyeBlinkSetName().invoke(nativeEffect, effect.name());
+                        core.handles().effectEyeBlinkSetParamAttrIds().invoke(nativeEffect, attrIdList);
+                        core.handles().effectEyeBlinkInvert().write(nativeEffect, effect.invert());
+                        core.handles().effectEyeBlinkRelative().write(nativeEffect, effect.relative());
                     },
                     () -> effect.equals(readEyeBlinkEffectOnEdt(nativeEffect)));
             return null;
@@ -162,7 +155,7 @@ final class ProjectedTrackEffectsSupport {
             if (!isMotionExportableTrack()) {
                 return Optional.empty();
             }
-            final Object effect = core.resolver.invoke("cubism.editor-model.track-model.lip-sync", trackSource);
+            final Object effect = core.handles().trackModelLipSync().invoke(trackSource);
             if (effect == null) {
                 return Optional.empty();
             }
@@ -173,21 +166,17 @@ final class ProjectedTrackEffectsSupport {
     }
 
     private AnimationLipSyncEffect readLipSyncEffectOnEdt(final Object effect) {
-        final boolean active = core.flag(
-                core.resolver.invoke("cubism.editor-model.effect.active", effect),
-                "Editor animation LipSync active flag");
-        final Object rawName = core.resolver.invoke("cubism.editor-model.effect-lip-sync.name", effect);
+        final boolean active =
+                core.flag(core.handles().effectActive().invoke(effect), "Editor animation LipSync active flag");
+        final Object rawName = core.handles().effectLipSyncName().invoke(effect);
         final String effectName = rawName instanceof String s ? s : "";
         final List<ParameterId> paramIds = decodeEffectParameterIds(
-                core.resolver.invoke("cubism.editor-model.effect-lip-sync.param-attr-ids", effect));
-        final boolean invert = core.flag(
-                core.resolver.invoke("cubism.editor-model.effect-lip-sync.invert", effect),
-                "Editor animation LipSync invert flag");
+                core.handles().effectLipSyncParamAttrIds().invoke(effect));
+        final boolean invert =
+                core.flag(core.handles().effectLipSyncInvert().invoke(effect), "Editor animation LipSync invert flag");
         final boolean relative = core.flag(
-                core.resolver.invoke("cubism.editor-model.effect-lip-sync.relative", effect),
-                "Editor animation LipSync relative flag");
-        final Object rawSyncGuid =
-                core.resolver.readField("cubism.editor-model.effect-lip-sync.sync-track-guid", effect);
+                core.handles().effectLipSyncRelative().invoke(effect), "Editor animation LipSync relative flag");
+        final Object rawSyncGuid = core.handles().effectLipSyncSyncTrackGuid().read(effect);
         final Optional<String> syncGuid = rawSyncGuid == null
                 ? Optional.empty()
                 : Optional.of(core.guidValue(rawSyncGuid, "Editor animation LipSync sync track guid"));
@@ -213,7 +202,7 @@ final class ProjectedTrackEffectsSupport {
             core.requireWriteAuthorization();
             core.requireCurrent();
             requireMotionExportableTrack();
-            final Object nativeEffect = core.resolver.invoke("cubism.editor-model.track-model.lip-sync", trackSource);
+            final Object nativeEffect = core.handles().trackModelLipSync().invoke(trackSource);
             if (nativeEffect == null) {
                 throw new IllegalStateException("Motion-exportable track has no LipSync effect: " + guid);
             }
@@ -231,17 +220,12 @@ final class ProjectedTrackEffectsSupport {
                     nativeEffect,
                     "Turboism: Set LipSync Effect",
                     () -> {
-                        core.resolver.invoke("cubism.editor-model.effect.set-active", nativeEffect, effect.active());
-                        core.resolver.invoke(
-                                "cubism.editor-model.effect-lip-sync.set-name", nativeEffect, effect.name());
-                        core.resolver.invoke(
-                                "cubism.editor-model.effect-lip-sync.set-param-attr-ids", nativeEffect, attrIdList);
-                        core.resolver.invoke(
-                                "cubism.editor-model.effect-lip-sync.set-invert", nativeEffect, effect.invert());
-                        core.resolver.invoke(
-                                "cubism.editor-model.effect-lip-sync.set-relative", nativeEffect, effect.relative());
-                        core.resolver.writeField(
-                                "cubism.editor-model.effect-lip-sync.sync-track-guid", nativeEffect, nativeSyncGuid);
+                        core.handles().effectSetActive().invoke(nativeEffect, effect.active());
+                        core.handles().effectLipSyncSetName().invoke(nativeEffect, effect.name());
+                        core.handles().effectLipSyncSetParamAttrIds().invoke(nativeEffect, attrIdList);
+                        core.handles().effectLipSyncSetInvert().invoke(nativeEffect, effect.invert());
+                        core.handles().effectLipSyncSetRelative().invoke(nativeEffect, effect.relative());
+                        core.handles().effectLipSyncSyncTrackGuid().write(nativeEffect, nativeSyncGuid);
                     },
                     () -> effect.equals(readLipSyncEffectOnEdt(nativeEffect)));
             return null;
@@ -254,7 +238,7 @@ final class ProjectedTrackEffectsSupport {
             if (!isLive2dModelTrack()) {
                 return Optional.empty();
             }
-            final Object effect = core.resolver.invoke("cubism.editor-model.track-model.form-edit", trackSource);
+            final Object effect = core.handles().trackModelFormEdit().invoke(trackSource);
             if (effect == null) {
                 return Optional.empty();
             }
@@ -268,13 +252,13 @@ final class ProjectedTrackEffectsSupport {
 
     private AnimationFormEditEffect readFormEditEffectOnEdt(final Object effect) {
         final boolean applyEditResult = core.flag(
-                core.resolver.invoke("cubism.editor-model.effect-form-edit.apply-edit-result", effect),
+                core.handles().effectFormEditApplyEditResult().invoke(effect),
                 "Editor animation FormEdit applyEditResult flag");
         final boolean localFormAnimation = core.flag(
-                core.resolver.invoke("cubism.editor-model.effect-form-edit.local-form-animation", effect),
+                core.handles().effectFormEditLocalFormAnimation().invoke(effect),
                 "Editor animation FormEdit localFormAnimation flag");
         final boolean flattenView = core.flag(
-                core.resolver.invoke("cubism.editor-model.effect-form-edit.flatten-view", effect),
+                core.handles().effectFormEditFlattenView().invoke(effect),
                 "Editor animation FormEdit flattenView flag");
         return new AnimationFormEditEffect(applyEditResult, localFormAnimation, flattenView);
     }
@@ -285,7 +269,7 @@ final class ProjectedTrackEffectsSupport {
             core.requireWriteAuthorization();
             core.requireCurrent();
             requireLive2dModelTrack();
-            final Object nativeEffect = core.resolver.invoke("cubism.editor-model.track-model.form-edit", trackSource);
+            final Object nativeEffect = core.handles().trackModelFormEdit().invoke(trackSource);
             if (nativeEffect == null) {
                 throw new IllegalStateException("Live2D model track has no FormEdit effect: " + guid);
             }
@@ -299,18 +283,13 @@ final class ProjectedTrackEffectsSupport {
                     nativeEffect,
                     "Turboism: Set FormEdit Effect",
                     () -> {
-                        core.resolver.invoke(
-                                "cubism.editor-model.effect-form-edit.set-apply-edit-result",
-                                nativeEffect,
-                                effect.applyEditResult());
-                        core.resolver.invoke(
-                                "cubism.editor-model.effect-form-edit.set-local-form-animation",
-                                nativeEffect,
-                                effect.localFormAnimation());
-                        core.resolver.invoke(
-                                "cubism.editor-model.effect-form-edit.set-flatten-view",
-                                nativeEffect,
-                                effect.flattenView());
+                        core.handles()
+                                .effectFormEditSetApplyEditResult()
+                                .invoke(nativeEffect, effect.applyEditResult());
+                        core.handles()
+                                .effectFormEditSetLocalFormAnimation()
+                                .invoke(nativeEffect, effect.localFormAnimation());
+                        core.handles().effectFormEditSetFlattenView().invoke(nativeEffect, effect.flattenView());
                         AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
                     },
                     () -> effect.equals(readFormEditEffectOnEdt(nativeEffect)));
@@ -320,12 +299,12 @@ final class ProjectedTrackEffectsSupport {
 
     private boolean isLive2dModelTrack() {
         return kind == AnimationTrackKind.LIVE2D_MODEL
-                && core.resolver.isInstance("cubism.editor-model.track-model.class", trackSource);
+                && core.handles().trackModelClass().isInstance(trackSource);
     }
 
     private boolean isMotionExportableTrack() {
         return (kind == AnimationTrackKind.LIVE2D_MODEL || kind == AnimationTrackKind.MOC3)
-                && core.resolver.isInstance("cubism.editor-model.track-motion-exportable.class", trackSource);
+                && core.handles().trackMotionExportableClass().isInstance(trackSource);
     }
 
     Optional<AnimationSceneTrackSettings> sceneTrackSettings() {
@@ -348,11 +327,11 @@ final class ProjectedTrackEffectsSupport {
                     sceneDocument,
                     trackSource,
                     "Turboism: Set Scene Track Work Area Reference",
-                    () -> core.resolver.invoke(
-                            "cubism.editor-model.track-scene.set-work-area-referenced", trackSource, referenced),
+                    () -> core.handles().trackSceneSetWorkAreaReferenced().invoke(trackSource, referenced),
                     () -> core.flag(
-                                    core.resolver.invoke(
-                                            "cubism.editor-model.track-scene.work-area-referenced", trackSource),
+                                    core.handles()
+                                            .trackSceneWorkAreaReferenced()
+                                            .invoke(trackSource),
                                     "Editor animation scene track work-area reference flag")
                             == referenced);
             return null;
@@ -371,17 +350,13 @@ final class ProjectedTrackEffectsSupport {
                     "Turboism: Set Scene Track Time Remapping",
                     () -> {
                         if (enabled) {
-                            core.resolver.invoke(
-                                    "cubism.editor-model.track-scene.add-time-remap-effect",
-                                    trackSource,
-                                    Boolean.FALSE);
+                            core.handles().trackSceneAddTimeRemapEffect().invoke(trackSource, Boolean.FALSE);
                         } else {
-                            core.resolver.invoke(
-                                    "cubism.editor-model.track-scene.remove-time-remap-effect", trackSource);
+                            core.handles().trackSceneRemoveTimeRemapEffect().invoke(trackSource);
                         }
                     },
                     () -> core.flag(
-                                    core.resolver.invoke("cubism.editor-model.track-scene.time-remapped", trackSource),
+                                    core.handles().trackSceneTimeRemapped().invoke(trackSource),
                                     "Editor animation scene track time remapping flag")
                             == enabled);
             return null;
@@ -389,15 +364,14 @@ final class ProjectedTrackEffectsSupport {
     }
 
     void requireTextTrack() {
-        if (kind != AnimationTrackKind.TEXT
-                || !core.resolver.isInstance("cubism.editor-model.track-text.class", trackSource)) {
+        if (kind != AnimationTrackKind.TEXT || !core.handles().trackTextClass().isInstance(trackSource)) {
             throw new IllegalStateException("Track is not a text track: " + guid);
         }
     }
 
     private void requireSceneTrack() {
         if (kind != AnimationTrackKind.SCENE
-                || !core.resolver.isInstance("cubism.editor-model.track-scene.class", trackSource)) {
+                || !core.handles().trackSceneClass().isInstance(trackSource)) {
             throw new IllegalStateException("Track is not a nested scene track: " + guid);
         }
     }
@@ -425,8 +399,7 @@ final class ProjectedTrackEffectsSupport {
                 continue;
             }
             final String raw = core.text(
-                    core.resolver.invoke("cubism.editor-model.id.value", attrId),
-                    "Editor animation effect parameter attribute id");
+                    core.handles().idValue().invoke(attrId), "Editor animation effect parameter attribute id");
             final String paramId = raw.startsWith("live2dParam_") ? raw.substring("live2dParam_".length()) : raw;
             if (!paramId.isBlank()) {
                 result.add(new ParameterId(paramId));

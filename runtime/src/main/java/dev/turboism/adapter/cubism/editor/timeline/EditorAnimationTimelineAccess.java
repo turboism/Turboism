@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalDouble;
+import java.util.function.Supplier;
 
 /**
  * Verified projection of animation scene timelines: track trees, effect
@@ -46,7 +47,7 @@ import java.util.OptionalDouble;
  * {@link EditorTimelineProjections}; the host plumbing those projections write through lives in
  * {@link EditorTimelineAccessCore}.</p>
  */
-public final class EditorAnimationTimelineAccess {
+public final class EditorAnimationTimelineAccess implements AutoCloseable {
 
     private static final int MAX_TRACK_DEPTH = 64;
     private static final String PARAMETER_ATTRIBUTE_PREFIX = "live2dParam_";
@@ -88,7 +89,18 @@ public final class EditorAnimationTimelineAccess {
             final Object model,
             final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
                     authoringCoordinator) {
-        this(resolver, modelGuard, identity, model, authoringCoordinator, null, null);
+        this(resolver, modelGuard, identity, model, authoringCoordinator, null, null, null);
+    }
+
+    EditorAnimationTimelineAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final String identity,
+            final Object model,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
+                    authoringCoordinator,
+            final Supplier<EditorTimelineCallSites> sharedHandles) {
+        this(resolver, modelGuard, identity, model, authoringCoordinator, null, null, sharedHandles);
     }
 
     /**
@@ -109,7 +121,7 @@ public final class EditorAnimationTimelineAccess {
             final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
                     authoringCoordinator,
             final dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime physicsAuthoringRuntime) {
-        this(resolver, modelGuard, identity, model, authoringCoordinator, physicsAuthoringRuntime, null);
+        this(resolver, modelGuard, identity, model, authoringCoordinator, physicsAuthoringRuntime, null, null);
     }
 
     /**
@@ -132,10 +144,49 @@ public final class EditorAnimationTimelineAccess {
                     authoringCoordinator,
             final dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime physicsAuthoringRuntime,
             final AnimationResourceLifecycleEvents animationResourceLifecycleEvents) {
+        this(
+                resolver,
+                modelGuard,
+                identity,
+                model,
+                authoringCoordinator,
+                physicsAuthoringRuntime,
+                animationResourceLifecycleEvents,
+                null);
+    }
+
+    /**
+     * Creates a new editor animation timeline access instance with resource lifecycle event hooks
+     * and shared prebound timeline handles.
+     *
+     * @param resolver resolver
+     * @param modelGuard model guard
+     * @param identity identity
+     * @param model model
+     * @param authoringCoordinator authoring coordinator
+     * @param physicsAuthoringRuntime physics authoring runtime
+     * @param animationResourceLifecycleEvents animation resource lifecycle events
+     * @param sharedHandles supplier of shared prebound timeline call sites, or {@code null}
+     */
+    public EditorAnimationTimelineAccess(
+            final VerifiedMemberResolver resolver,
+            final EditorModelGuard modelGuard,
+            final String identity,
+            final Object model,
+            final dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator
+                    authoringCoordinator,
+            final dev.turboism.adapter.cubism.editor.physics.PhysicsAuthoringRuntime physicsAuthoringRuntime,
+            final AnimationResourceLifecycleEvents animationResourceLifecycleEvents,
+            final Supplier<EditorTimelineCallSites> sharedHandles) {
         this.resolver = Objects.requireNonNull(resolver, "resolver");
         this.core = new EditorTimelineAccessCore(
-                resolver, modelGuard, identity, model, authoringCoordinator, physicsAuthoringRuntime);
+                resolver, modelGuard, identity, model, authoringCoordinator, physicsAuthoringRuntime, sharedHandles);
         this.resourceAccess = new EditorAnimationResourceAccess(this.core, animationResourceLifecycleEvents);
+    }
+
+    @Override
+    public void close() {
+        core.close();
     }
 
     /**

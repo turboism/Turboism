@@ -9,6 +9,7 @@ import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.S
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorAliasSelectorContract;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
@@ -57,6 +58,15 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport {
         this.modelGuard = null;
         this.bindingReads = null;
         this.authoringWriter = null;
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for direct model-object structural writes.
+     *
+     * @param events model-object lifecycle event publisher
+     */
+    public void bindModelObjectLifecycleEvents(final ModelObjectLifecycleEvents events) {
+        this.modelObjectLifecycleEvents = events;
     }
 
     /**
@@ -658,87 +668,111 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport {
             }
             final Optional<PartId> checkedParent = Objects.requireNonNull(parentPartId, "parentPartId");
             final ModelObjectReference checkedRef = Objects.requireNonNull(referenceObject, "referenceObject");
-            return EditorHostThread.dispatch("Cubism Alias create", () -> {
-                requireWriteAuthorized();
-                modelGuard.requireCurrent(identity, model);
-                final Object targetGuid = resolveReferenceTargetGuid(source, checkedRef);
-                final Object parentPartSource = resolveParentPartSource(source, checkedParent);
-                final String newIdText = nextAliasId(source);
-                final Object[] createdHolder = new Object[1];
-                final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
-                authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, "Turboism: Create Alias")
-                        .subject(identity + ":alias:create:" + newIdText)
-                        .refusalLabel("Aliases.create")
-                        .admit((edit, label) -> {
-                            final Object aliasSet = invoke("cubism.editor-model.model-source.alias-source-set", source);
-                            final Object created = resolver.construct("cubism.editor-model.alias-source.create");
-                            createdHolder[0] = created;
-                            final Object handler = invoke("cubism.editor-model.alias-source.handler", created);
-                            final Object aliasUndo = resolver.invoke(
-                                    "cubism.editor-model.alias-handler.create-undo-for-all-edit", handler, label);
-                            EditorAuthoringWrite.requireUndoAccepted(
-                                    resolver.invoke("cubism.editor-model.undo.add", edit, aliasUndo, Boolean.TRUE),
-                                    "Alias create");
-                            final Object listener = resolver.createFunctionalProxy(
-                                    "cubism.editor-model.undo-listener.class", ignored -> {
-                                        resolver.invoke("cubism.editor-model.model-source.update-instances", source);
-                                        refreshPaletteAndCanvas(app);
-                                        return null;
-                                    });
-                            resolver.invoke("cubism.editor-model.undo.add-listener", aliasUndo, listener);
-                        })
-                        .mutate(() -> {
-                            final Object created = createdHolder[0];
-                            final Object hostId = resolver.construct("cubism.editor-model.alias-id.create", newIdText);
-                            resolver.invoke("cubism.editor-model.alias-source.set-id", created, hostId);
-                            resolver.invoke(
-                                    "cubism.editor-model.parameter-controllable-source.set-local-name",
-                                    created,
-                                    checkedName);
-                            resolver.invoke(
-                                    "cubism.editor-model.alias-source.set-reference-object-guid", created, targetGuid);
-                            final Object aliasSet = invoke("cubism.editor-model.model-source.alias-source-set", source);
-                            resolver.invoke("cubism.editor-model.alias-source-set.add", aliasSet, created);
-                            resolver.invoke("cubism.editor-model.alias-source-set.update-map", aliasSet);
-                            if (parentPartSource != null) {
-                                resolver.invoke(
-                                        "cubism.editor-model.part-source.add-child",
-                                        parentPartSource,
-                                        created,
-                                        Integer.valueOf(-1));
-                            }
-                            if (Boolean.TRUE.equals(
-                                    resolver.invoke("cubism.editor-model.alias-source.circulated", created))) {
-                                throw new IllegalArgumentException(
-                                        "Alias reference creates a circular dependency: " + checkedRef);
-                            }
-                            verifyModel(source);
-                        })
-                        .verifyApplied(
-                                () -> bindings(source, model).stream().anyMatch(b -> b.source() == createdHolder[0]))
-                        .compensate(() -> {
-                            final Object created = createdHolder[0];
-                            if (created == null) {
-                                return;
-                            }
-                            if (parentPartSource != null) {
-                                resolver.invoke(
-                                        "cubism.editor-model.part-source.remove-child", parentPartSource, created);
-                            }
-                            final Object aliasSet = invoke("cubism.editor-model.model-source.alias-source-set", source);
-                            resolver.invoke("cubism.editor-model.alias-source-set.remove", aliasSet, created);
-                            resolver.invoke("cubism.editor-model.alias-source-set.update-map", aliasSet);
-                            resolver.invoke("cubism.editor-model.model-source.update-instances", source);
-                        })
-                        .restored(() -> bindings(source, model).stream().noneMatch(b -> b.source() == createdHolder[0]))
-                        .refresh(EnumSet.of(
-                                EditorRefreshRequirement.MODEL_INSTANCES,
-                                EditorRefreshRequirement.PART_PALETTE,
-                                EditorRefreshRequirement.CANVAS,
-                                EditorRefreshRequirement.MARK_DIRTY))
-                        .build());
-                return new EditorAlias(identity, source, model, new AliasId(newIdText), createdHolder[0]);
-            });
+            final Optional<ModelObjectReference> parentRef =
+                    checkedParent.map(partId -> new ModelObjectReference(ModelObjectKind.PART, partId.value()));
+            return EditorModelObjectLifecycleSupport.runCreate(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.ALIAS,
+                    parentRef,
+                    EditorModelObjectLifecycleSupport.nonBlankName(checkedName),
+                    () -> EditorHostThread.dispatch("Cubism Alias create", () -> {
+                        requireWriteAuthorized();
+                        modelGuard.requireCurrent(identity, model);
+                        final Object targetGuid = resolveReferenceTargetGuid(source, checkedRef);
+                        final Object parentPartSource = resolveParentPartSource(source, checkedParent);
+                        final String newIdText = nextAliasId(source);
+                        final Object[] createdHolder = new Object[1];
+                        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+                        authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, "Turboism: Create Alias")
+                                .subject(identity + ":alias:create:" + newIdText)
+                                .refusalLabel("Aliases.create")
+                                .admit((edit, label) -> {
+                                    final Object aliasSet =
+                                            invoke("cubism.editor-model.model-source.alias-source-set", source);
+                                    final Object created =
+                                            resolver.construct("cubism.editor-model.alias-source.create");
+                                    createdHolder[0] = created;
+                                    final Object handler = invoke("cubism.editor-model.alias-source.handler", created);
+                                    final Object aliasUndo = resolver.invoke(
+                                            "cubism.editor-model.alias-handler.create-undo-for-all-edit",
+                                            handler,
+                                            label);
+                                    EditorAuthoringWrite.requireUndoAccepted(
+                                            resolver.invoke(
+                                                    "cubism.editor-model.undo.add", edit, aliasUndo, Boolean.TRUE),
+                                            "Alias create");
+                                    final Object listener = resolver.createFunctionalProxy(
+                                            "cubism.editor-model.undo-listener.class", ignored -> {
+                                                resolver.invoke(
+                                                        "cubism.editor-model.model-source.update-instances", source);
+                                                refreshPaletteAndCanvas(app);
+                                                return null;
+                                            });
+                                    resolver.invoke("cubism.editor-model.undo.add-listener", aliasUndo, listener);
+                                })
+                                .mutate(() -> {
+                                    final Object created = createdHolder[0];
+                                    final Object hostId =
+                                            resolver.construct("cubism.editor-model.alias-id.create", newIdText);
+                                    resolver.invoke("cubism.editor-model.alias-source.set-id", created, hostId);
+                                    resolver.invoke(
+                                            "cubism.editor-model.parameter-controllable-source.set-local-name",
+                                            created,
+                                            checkedName);
+                                    resolver.invoke(
+                                            "cubism.editor-model.alias-source.set-reference-object-guid",
+                                            created,
+                                            targetGuid);
+                                    final Object aliasSet =
+                                            invoke("cubism.editor-model.model-source.alias-source-set", source);
+                                    resolver.invoke("cubism.editor-model.alias-source-set.add", aliasSet, created);
+                                    resolver.invoke("cubism.editor-model.alias-source-set.update-map", aliasSet);
+                                    if (parentPartSource != null) {
+                                        resolver.invoke(
+                                                "cubism.editor-model.part-source.add-child",
+                                                parentPartSource,
+                                                created,
+                                                Integer.valueOf(-1));
+                                    }
+                                    if (Boolean.TRUE.equals(
+                                            resolver.invoke("cubism.editor-model.alias-source.circulated", created))) {
+                                        throw new IllegalArgumentException(
+                                                "Alias reference creates a circular dependency: " + checkedRef);
+                                    }
+                                    verifyModel(source);
+                                })
+                                .verifyApplied(() ->
+                                        bindings(source, model).stream().anyMatch(b -> b.source() == createdHolder[0]))
+                                .compensate(() -> {
+                                    final Object created = createdHolder[0];
+                                    if (created == null) {
+                                        return;
+                                    }
+                                    if (parentPartSource != null) {
+                                        resolver.invoke(
+                                                "cubism.editor-model.part-source.remove-child",
+                                                parentPartSource,
+                                                created);
+                                    }
+                                    final Object aliasSet =
+                                            invoke("cubism.editor-model.model-source.alias-source-set", source);
+                                    resolver.invoke("cubism.editor-model.alias-source-set.remove", aliasSet, created);
+                                    resolver.invoke("cubism.editor-model.alias-source-set.update-map", aliasSet);
+                                    resolver.invoke("cubism.editor-model.model-source.update-instances", source);
+                                })
+                                .restored(() ->
+                                        bindings(source, model).stream().noneMatch(b -> b.source() == createdHolder[0]))
+                                .refresh(EnumSet.of(
+                                        EditorRefreshRequirement.MODEL_INSTANCES,
+                                        EditorRefreshRequirement.PART_PALETTE,
+                                        EditorRefreshRequirement.CANVAS,
+                                        EditorRefreshRequirement.MARK_DIRTY))
+                                .build());
+                        return new EditorAlias(identity, source, model, new AliasId(newIdText), createdHolder[0]);
+                    }),
+                    created -> new ModelObjectReference(
+                            ModelObjectKind.ALIAS, created.id().value()),
+                    ignored -> checkedName);
         }
 
         @Override
@@ -750,67 +784,83 @@ public final class EditorAliasAccess extends EditorAliasProjectionSupport {
         @Override
         public void remove(final AliasId id) {
             Objects.requireNonNull(id, "id");
-            EditorHostThread.dispatch("Cubism Alias remove", () -> {
-                requireWriteAuthorized();
-                modelGuard.requireCurrent(identity, model);
-                final AliasBinding target = bindings(source, model).stream()
-                        .filter(b -> b.id().equals(id))
-                        .findFirst()
-                        .orElseThrow(() -> new NoSuchElementException("Cubism Alias is absent: " + id.value()));
-                final Object parentPart = findParentPartSource(source, target.source());
-                final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
-                authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, "Turboism: Delete Alias")
-                        .subject(identity + ":alias:remove:" + id.value())
-                        .refusalLabel("Aliases.remove")
-                        .admit((edit, label) -> {
-                            final Object handler = invoke("cubism.editor-model.alias-source.handler", target.source());
-                            final Object aliasUndo = resolver.invoke(
-                                    "cubism.editor-model.alias-handler.create-undo-for-all-edit", handler, label);
-                            EditorAuthoringWrite.requireUndoAccepted(
-                                    resolver.invoke("cubism.editor-model.undo.add", edit, aliasUndo, Boolean.TRUE),
-                                    "Alias remove");
-                            final Object listener = resolver.createFunctionalProxy(
-                                    "cubism.editor-model.undo-listener.class", ignored -> {
-                                        resolver.invoke("cubism.editor-model.model-source.update-instances", source);
-                                        refreshPaletteAndCanvas(app);
-                                        return null;
-                                    });
-                            resolver.invoke("cubism.editor-model.undo.add-listener", aliasUndo, listener);
-                        })
-                        .mutate(() -> {
-                            if (parentPart != null) {
-                                resolver.invoke(
-                                        "cubism.editor-model.part-source.remove-child", parentPart, target.source());
-                            }
-                            final Object aliasSet = invoke("cubism.editor-model.model-source.alias-source-set", source);
-                            resolver.invoke("cubism.editor-model.alias-source-set.remove", aliasSet, target.source());
-                            resolver.invoke("cubism.editor-model.alias-source-set.update-map", aliasSet);
-                            verifyModel(source);
-                        })
-                        .verifyApplied(
-                                () -> bindings(source, model).stream().noneMatch(b -> b.source() == target.source()))
-                        .compensate(() -> {
-                            final Object aliasSet = invoke("cubism.editor-model.model-source.alias-source-set", source);
-                            resolver.invoke("cubism.editor-model.alias-source-set.add", aliasSet, target.source());
-                            resolver.invoke("cubism.editor-model.alias-source-set.update-map", aliasSet);
-                            if (parentPart != null) {
-                                resolver.invoke(
-                                        "cubism.editor-model.part-source.add-child",
-                                        parentPart,
-                                        target.source(),
-                                        Integer.valueOf(-1));
-                            }
-                            resolver.invoke("cubism.editor-model.model-source.update-instances", source);
-                        })
-                        .restored(() -> bindings(source, model).stream().anyMatch(b -> b.source() == target.source()))
-                        .refresh(EnumSet.of(
-                                EditorRefreshRequirement.MODEL_INSTANCES,
-                                EditorRefreshRequirement.PART_PALETTE,
-                                EditorRefreshRequirement.CANVAS,
-                                EditorRefreshRequirement.MARK_DIRTY))
-                        .build());
-                return null;
-            });
+            EditorModelObjectLifecycleSupport.runDelete(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.ALIAS,
+                    new ModelObjectReference(ModelObjectKind.ALIAS, id.value()),
+                    () -> EditorHostThread.dispatch("Cubism Alias remove", () -> {
+                        requireWriteAuthorized();
+                        modelGuard.requireCurrent(identity, model);
+                        final AliasBinding target = bindings(source, model).stream()
+                                .filter(b -> b.id().equals(id))
+                                .findFirst()
+                                .orElseThrow(() -> new NoSuchElementException("Cubism Alias is absent: " + id.value()));
+                        final Object parentPart = findParentPartSource(source, target.source());
+                        final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
+                        authoringWriter.apply(EditorAuthoringWrite.of(OPERATION_ID, "Turboism: Delete Alias")
+                                .subject(identity + ":alias:remove:" + id.value())
+                                .refusalLabel("Aliases.remove")
+                                .admit((edit, label) -> {
+                                    final Object handler =
+                                            invoke("cubism.editor-model.alias-source.handler", target.source());
+                                    final Object aliasUndo = resolver.invoke(
+                                            "cubism.editor-model.alias-handler.create-undo-for-all-edit",
+                                            handler,
+                                            label);
+                                    EditorAuthoringWrite.requireUndoAccepted(
+                                            resolver.invoke(
+                                                    "cubism.editor-model.undo.add", edit, aliasUndo, Boolean.TRUE),
+                                            "Alias remove");
+                                    final Object listener = resolver.createFunctionalProxy(
+                                            "cubism.editor-model.undo-listener.class", ignored -> {
+                                                resolver.invoke(
+                                                        "cubism.editor-model.model-source.update-instances", source);
+                                                refreshPaletteAndCanvas(app);
+                                                return null;
+                                            });
+                                    resolver.invoke("cubism.editor-model.undo.add-listener", aliasUndo, listener);
+                                })
+                                .mutate(() -> {
+                                    if (parentPart != null) {
+                                        resolver.invoke(
+                                                "cubism.editor-model.part-source.remove-child",
+                                                parentPart,
+                                                target.source());
+                                    }
+                                    final Object aliasSet =
+                                            invoke("cubism.editor-model.model-source.alias-source-set", source);
+                                    resolver.invoke(
+                                            "cubism.editor-model.alias-source-set.remove", aliasSet, target.source());
+                                    resolver.invoke("cubism.editor-model.alias-source-set.update-map", aliasSet);
+                                    verifyModel(source);
+                                })
+                                .verifyApplied(() ->
+                                        bindings(source, model).stream().noneMatch(b -> b.source() == target.source()))
+                                .compensate(() -> {
+                                    final Object aliasSet =
+                                            invoke("cubism.editor-model.model-source.alias-source-set", source);
+                                    resolver.invoke(
+                                            "cubism.editor-model.alias-source-set.add", aliasSet, target.source());
+                                    resolver.invoke("cubism.editor-model.alias-source-set.update-map", aliasSet);
+                                    if (parentPart != null) {
+                                        resolver.invoke(
+                                                "cubism.editor-model.part-source.add-child",
+                                                parentPart,
+                                                target.source(),
+                                                Integer.valueOf(-1));
+                                    }
+                                    resolver.invoke("cubism.editor-model.model-source.update-instances", source);
+                                })
+                                .restored(() ->
+                                        bindings(source, model).stream().anyMatch(b -> b.source() == target.source()))
+                                .refresh(EnumSet.of(
+                                        EditorRefreshRequirement.MODEL_INSTANCES,
+                                        EditorRefreshRequirement.PART_PALETTE,
+                                        EditorRefreshRequirement.CANVAS,
+                                        EditorRefreshRequirement.MARK_DIRTY))
+                                .build());
+                        return null;
+                    }));
         }
 
         @Override

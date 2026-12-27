@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.A
 import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.CellView;
 import dev.turboism.adapter.cubism.editor.object.EditorKeyformSelectionSupport.Selection;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
+import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
 import dev.turboism.sdk.cubism.model.Alias;
@@ -58,12 +59,20 @@ abstract class EditorAliasProjectionSupport {
 
     EditorAuthoringWriter authoringWriter;
 
-    final class EditorAlias implements Alias, EditorNativeObjectRef {
+    volatile ModelObjectLifecycleEvents modelObjectLifecycleEvents;
+
+    final class EditorAlias
+            implements Alias, EditorNativeObjectRef, EditorModelObjectLifecycleSupport.EditorLifecycleHandle {
         private final String identity;
         private final Object source;
         private final Object model;
         private final AliasId id;
         private final Object expectedSource;
+
+        @Override
+        public ModelObjectReference rawLifecycleReference() {
+            return new ModelObjectReference(ModelObjectKind.ALIAS, id.value());
+        }
 
         EditorAlias(
                 final String identity,
@@ -141,27 +150,34 @@ abstract class EditorAliasProjectionSupport {
             if (checked.isBlank()) {
                 throw new IllegalArgumentException("Alias name must not be blank");
             }
-            EditorHostThread.dispatch("Cubism Alias name write", () -> {
-                requireWriteAuthorized();
-                final AliasBinding cur = current();
-                if (checked.equals(name())) {
-                    return null;
-                }
-                final String prev = name();
-                writeAlias(
-                        source,
-                        cur,
-                        "Turboism: Set Alias Name",
-                        () -> resolver.invoke(
-                                "cubism.editor-model.parameter-controllable-source.set-local-name",
-                                cur.source(),
-                                checked),
-                        () -> checked.equals(name()),
-                        () -> resolver.invoke(
-                                "cubism.editor-model.parameter-controllable-source.set-local-name", cur.source(), prev),
-                        () -> prev.equals(name()));
-                return null;
-            });
+            EditorModelObjectLifecycleSupport.runRename(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.ALIAS,
+                    new ModelObjectReference(ModelObjectKind.ALIAS, id.value()),
+                    checked,
+                    () -> EditorHostThread.dispatch("Cubism Alias name write", () -> {
+                        requireWriteAuthorized();
+                        final AliasBinding cur = current();
+                        if (checked.equals(name())) {
+                            return null;
+                        }
+                        final String prev = name();
+                        writeAlias(
+                                source,
+                                cur,
+                                "Turboism: Set Alias Name",
+                                () -> resolver.invoke(
+                                        "cubism.editor-model.parameter-controllable-source.set-local-name",
+                                        cur.source(),
+                                        checked),
+                                () -> checked.equals(name()),
+                                () -> resolver.invoke(
+                                        "cubism.editor-model.parameter-controllable-source.set-local-name",
+                                        cur.source(),
+                                        prev),
+                                () -> prev.equals(name()));
+                        return null;
+                    }));
         }
 
         @Override
@@ -212,49 +228,58 @@ abstract class EditorAliasProjectionSupport {
 
         @Override
         public void setParent(final Part parent, final int index) {
-            EditorHostThread.dispatch("Cubism Alias reparent", () -> {
-                requireWriteAuthorized();
-                final AliasBinding cur = current();
-                final Object newParent =
-                        parent == null ? null : EditorNativeSources.nativeSourceOf(parent, "Part parent");
-                final Object oldParent = findParentPartSource(source, cur.source());
-                if (oldParent == newParent) {
-                    return null;
-                }
-                writeAlias(
-                        source,
-                        cur,
-                        "Turboism: Reparent Alias",
-                        () -> {
-                            if (oldParent != null) {
-                                resolver.invoke(
-                                        "cubism.editor-model.part-source.remove-child", oldParent, cur.source());
-                            }
-                            if (newParent != null) {
-                                resolver.invoke(
-                                        "cubism.editor-model.part-source.add-child",
-                                        newParent,
-                                        cur.source(),
-                                        Integer.valueOf(index));
-                            }
-                        },
-                        () -> findParentPartSource(source, cur.source()) == newParent,
-                        () -> {
-                            if (newParent != null) {
-                                resolver.invoke(
-                                        "cubism.editor-model.part-source.remove-child", newParent, cur.source());
-                            }
-                            if (oldParent != null) {
-                                resolver.invoke(
-                                        "cubism.editor-model.part-source.add-child",
-                                        oldParent,
-                                        cur.source(),
-                                        Integer.valueOf(-1));
-                            }
-                        },
-                        () -> findParentPartSource(source, cur.source()) == oldParent);
-                return null;
-            });
+            EditorModelObjectLifecycleSupport.runReparent(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.ALIAS,
+                    new ModelObjectReference(ModelObjectKind.ALIAS, id.value()),
+                    EditorModelObjectLifecycleSupport.parentRef(parent),
+                    () -> EditorHostThread.dispatch("Cubism Alias reparent", () -> {
+                        requireWriteAuthorized();
+                        final AliasBinding cur = current();
+                        final Object newParent =
+                                parent == null ? null : EditorNativeSources.nativeSourceOf(parent, "Part parent");
+                        final Object oldParent = findParentPartSource(source, cur.source());
+                        if (oldParent == newParent) {
+                            return null;
+                        }
+                        writeAlias(
+                                source,
+                                cur,
+                                "Turboism: Reparent Alias",
+                                () -> {
+                                    if (oldParent != null) {
+                                        resolver.invoke(
+                                                "cubism.editor-model.part-source.remove-child",
+                                                oldParent,
+                                                cur.source());
+                                    }
+                                    if (newParent != null) {
+                                        resolver.invoke(
+                                                "cubism.editor-model.part-source.add-child",
+                                                newParent,
+                                                cur.source(),
+                                                Integer.valueOf(index));
+                                    }
+                                },
+                                () -> findParentPartSource(source, cur.source()) == newParent,
+                                () -> {
+                                    if (newParent != null) {
+                                        resolver.invoke(
+                                                "cubism.editor-model.part-source.remove-child",
+                                                newParent,
+                                                cur.source());
+                                    }
+                                    if (oldParent != null) {
+                                        resolver.invoke(
+                                                "cubism.editor-model.part-source.add-child",
+                                                oldParent,
+                                                cur.source(),
+                                                Integer.valueOf(-1));
+                                    }
+                                },
+                                () -> findParentPartSource(source, cur.source()) == oldParent);
+                        return null;
+                    }));
         }
 
         @Override

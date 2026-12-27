@@ -2170,11 +2170,10 @@ final class VerifiedEditorFileCommandOperations {
                         : EditorModelTrackTarget.first();
         final Object modelTrack = resolveLive2DModelTrack(target);
         if (modelTrack == null) return invalidState(command);
-        try {
-            new EditorAnimationModelReplacementService(
-                            editorModelResolver, authoringCoordinator(), animationResourceLifecycleEventsSupplier.get())
-                    .replaceModelOnTrack(
-                            sceneDoc, animation, modelTrack, command.file().toFile());
+        try (EditorAnimationModelReplacementService service = new EditorAnimationModelReplacementService(
+                editorModelResolver, authoringCoordinator(), animationResourceLifecycleEventsSupplier.get())) {
+            service.replaceModelOnTrack(
+                    sceneDoc, animation, modelTrack, command.file().toFile());
             return executed(command);
         } catch (AnimationResourceVetoedException vetoed) {
             return rejected(command);
@@ -2219,10 +2218,9 @@ final class VerifiedEditorFileCommandOperations {
         if (modelTrack == null) return invalidState(command);
         final Object ref = resolver.invoke(TRACK_RESOURCE_REF, modelTrack);
         if (ref == null || !resolver.isInstance(RESOURCE_FILE_BASE, ref)) return invalidState(command);
-        try {
-            new EditorAnimationModelReplacementService(
-                            editorModelResolver, authoringCoordinator(), animationResourceLifecycleEventsSupplier.get())
-                    .relinkResource(sceneDoc, animation, ref, command.file().toFile(), true);
+        try (EditorAnimationModelReplacementService service = new EditorAnimationModelReplacementService(
+                editorModelResolver, authoringCoordinator(), animationResourceLifecycleEventsSupplier.get())) {
+            service.relinkResource(sceneDoc, animation, ref, command.file().toFile(), true);
             return executed(command);
         } catch (AnimationResourceVetoedException vetoed) {
             return rejected(command);

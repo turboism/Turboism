@@ -22,7 +22,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 /** Exact-version Editor read projection for ArtMesh, Deformer, and Glue object state. */
-public final class EditorObjectReadCore extends EditorObjectReadProjectionSupport {
+public final class EditorObjectReadCore extends EditorObjectReadProjectionSupport implements AutoCloseable {
 
     /**
      * Creates a new editor object read core instance.
@@ -76,13 +76,24 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
         this.lazyPublish = lazyPublish;
     }
 
+    /** Releases any prebound native call-site handles held by this read core. */
+    @Override
+    public synchronized void close() {
+        closed = true;
+        final EditorObjectReadCallSites current = callSites;
+        callSites = null;
+        if (current != null) {
+            current.close();
+        }
+    }
+
     @Override
     public Color readColor(Object hostColor) {
         return new Color(
-                number(resolver.invoke(ALIAS_RED, hostColor), RED),
-                number(resolver.invoke(ALIAS_GREEN, hostColor), GREEN),
-                number(resolver.invoke(ALIAS_BLUE, hostColor), BLUE),
-                number(resolver.invoke(ALIAS_ALPHA, hostColor), ALPHA));
+                number(handles().floatColorRed().invoke(hostColor), RED),
+                number(handles().floatColorGreen().invoke(hostColor), GREEN),
+                number(handles().floatColorBlue().invoke(hostColor), BLUE),
+                number(handles().floatColorAlpha().invoke(hostColor), ALPHA));
     }
 
     /**
@@ -211,39 +222,41 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
     }
 
     Optional<TexturePixels> readTexturePixels(final Object source, boolean thumbnail) {
-        final Object extension = resolver.invoke(ART_MESH_TEXTURE_INPUT_EXTENSION_ALIAS, source);
+        final Object extension = handles().artMeshSourceTextureInputExtension().invoke(source);
         if (extension == null) {
             diagnose("the ArtMesh carries no texture-input extension");
             return Optional.empty();
         }
-        final Object input = resolver.invoke(CURRENT_TEXTURE_INPUT_ALIAS, extension);
+        final Object input =
+                handles().textureInputExtensionCurrentTextureInputData().invoke(extension);
         if (input == null) {
             diagnose("the texture-input extension carries no current input");
             return Optional.empty();
         }
         // The host declares the default parameter on the Kotlin companion object, so it is an instance call.
-        final Object parameter = resolver.invoke(
-                CACHED_IMAGE_PARAM_DEFAULT_ALIAS, resolver.readStaticField(CACHED_IMAGE_PARAM_COMPANION_ALIAS));
-        final Object cached = resolver.invoke(TEXTURE_INPUT_CACHED_IMAGE_ALIAS, input, parameter);
+        final Object parameter = handles()
+                .cachedImageParamDefault()
+                .invoke(handles().cachedImageParamCompanion().readStatic());
+        final Object cached = handles().textureInputCachedImage().invoke(input, parameter);
         if (cached == null) {
             diagnose("the texture input exposes no cached image");
             return Optional.empty();
         }
-        final Object size = resolver.invoke(CACHED_IMAGE_SIZE_ALIAS, cached);
-        final int rawWidth = integer(resolver.invoke(C_SIZE_WIDTH_ALIAS, size), "texture raw width");
-        final int rawHeight = integer(resolver.invoke(C_SIZE_HEIGHT_ALIAS, size), "texture raw height");
-        final Object resource = resolver.invoke(CACHED_IMAGE_RESOURCE_ALIAS, cached);
+        final Object size = handles().cachedImageSize().invoke(cached);
+        final int rawWidth = integer(handles().csizeWidth().invoke(size), "texture raw width");
+        final int rawHeight = integer(handles().csizeHeight().invoke(size), "texture raw height");
+        final Object resource = handles().cachedImageResource().invoke(cached);
         if (resource == null) {
             diagnose("the cached image holds no image resource");
             return Optional.empty();
         }
-        final Object image = resolver.invoke(IMAGE_RESOURCE_IMAGE_ALIAS, resource);
+        final Object image = handles().imageResourceImage().invoke(resource);
         if (image == null) {
             diagnose("the image resource holds no writable image");
             return Optional.empty();
         }
-        final int width = integer(resolver.invoke(WRITABLE_IMAGE_WIDTH_ALIAS, image), "texture pixel width");
-        final int height = integer(resolver.invoke(WRITABLE_IMAGE_HEIGHT_ALIAS, image), "texture pixel height");
+        final int width = integer(handles().writableImageWidth().invoke(image), "texture pixel width");
+        final int height = integer(handles().writableImageHeight().invoke(image), "texture pixel height");
         if (!withinPixelBudget(width, height)) {
             diagnose("the texture raster exceeds the pixel budget: " + width + "x" + height);
             return Optional.empty();
@@ -254,11 +267,11 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
             return Optional.empty();
         }
         if (thumbnail) {
-            var uvs = floats(resolver.invoke(UV_SOURCE, source), UV_LABEL);
-            var buffer = resolver.invoke(WRITABLE_IMAGE_INT_BUFFER_ALIAS, image);
+            var uvs = floats(handles().artMeshSourceUvs().invoke(source), UV_LABEL);
+            var buffer = handles().writableImageIntBuffer().invoke(image);
             if (buffer instanceof int[] pixels && pixels.length >= width * height)
                 return TextureThumbnail.sample(width, height, uvs, uvToPixel, (x, y) -> pixels[y * width + x]);
-            if (resolver.invoke(WRITABLE_IMAGE_BUFFERED_ALIAS, image) instanceof java.awt.image.BufferedImage surface)
+            if (handles().writableImageJbuffered().invoke(image) instanceof java.awt.image.BufferedImage surface)
                 return TextureThumbnail.sample(width, height, uvs, uvToPixel, surface::getRGB);
             return Optional.empty();
         }
@@ -290,20 +303,28 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
         if (resource == null) {
             return Optional.empty();
         }
-        final Object image = resolver.invoke(IMAGE_RESOURCE_IMAGE_ALIAS, resource);
-        if (image == null) {
-            return Optional.empty();
+        try (dev.turboism.mapping.verification.VerifiedCallSiteBundle bundle =
+                new dev.turboism.mapping.verification.VerifiedCallSiteBundle(resolver)) {
+            final Object image = bundle.bind(IMAGE_RESOURCE_IMAGE_ALIAS).invoke(resource);
+            if (image == null) {
+                return Optional.empty();
+            }
+            final int width = integer(bundle.bind(WRITABLE_IMAGE_WIDTH_ALIAS).invoke(image), "texture pixel width");
+            final int height = integer(bundle.bind(WRITABLE_IMAGE_HEIGHT_ALIAS).invoke(image), "texture pixel height");
+            if (!withinPixelBudget(width, height)) {
+                return Optional.empty();
+            }
+            final int[] argb = readArgbRaster(
+                    bundle.bind(WRITABLE_IMAGE_INT_BUFFER_ALIAS),
+                    bundle.bind(WRITABLE_IMAGE_BUFFERED_ALIAS),
+                    image,
+                    width,
+                    height);
+            if (argb == null) {
+                return Optional.empty();
+            }
+            return Optional.of(new TexturePixels(width, height, argb));
         }
-        final int width = integer(resolver.invoke(WRITABLE_IMAGE_WIDTH_ALIAS, image), "texture pixel width");
-        final int height = integer(resolver.invoke(WRITABLE_IMAGE_HEIGHT_ALIAS, image), "texture pixel height");
-        if (!withinPixelBudget(width, height)) {
-            return Optional.empty();
-        }
-        final int[] argb = readArgbRaster(resolver, image, width, height);
-        if (argb == null) {
-            return Optional.empty();
-        }
-        return Optional.of(new TexturePixels(width, height, argb));
     }
 
     /**
@@ -313,8 +334,12 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
      * @return default cached image param result
      */
     public static Object defaultCachedImageParam(final VerifiedMemberResolver resolver) {
-        return resolver.invoke(
-                CACHED_IMAGE_PARAM_DEFAULT_ALIAS, resolver.readStaticField(CACHED_IMAGE_PARAM_COMPANION_ALIAS));
+        try (dev.turboism.mapping.verification.VerifiedCallSiteBundle bundle =
+                new dev.turboism.mapping.verification.VerifiedCallSiteBundle(resolver)) {
+            final Object companion =
+                    bundle.bindStaticField(CACHED_IMAGE_PARAM_COMPANION_ALIAS).readStatic();
+            return bundle.bind(CACHED_IMAGE_PARAM_DEFAULT_ALIAS).invoke(companion);
+        }
     }
 
     /**
@@ -325,7 +350,13 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
      * @return cached image resource result
      */
     public static Object cachedImageResource(final VerifiedMemberResolver resolver, final Object cached) {
-        return cached == null ? null : resolver.invoke(CACHED_IMAGE_RESOURCE_ALIAS, cached);
+        if (cached == null) {
+            return null;
+        }
+        try (dev.turboism.mapping.verification.VerifiedMethodCallSite site =
+                resolver.bind(CACHED_IMAGE_RESOURCE_ALIAS)) {
+            return site.invoke(cached);
+        }
     }
 
     /**
@@ -333,16 +364,21 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
      * image is the fallback for cached images that only expose a buffered surface.
      */
     int[] argbRaster(final Object image, final int width, final int height) {
-        return readArgbRaster(resolver, image, width, height);
+        final EditorObjectReadCallSites h = handles();
+        return readArgbRaster(h.writableImageIntBuffer(), h.writableImageJbuffered(), image, width, height);
     }
 
     static int[] readArgbRaster(
-            final VerifiedMemberResolver resolver, final Object image, final int width, final int height) {
-        final Object buffer = resolver.invoke(WRITABLE_IMAGE_INT_BUFFER_ALIAS, image);
+            final dev.turboism.mapping.verification.VerifiedMethodCallSite intBufferSite,
+            final dev.turboism.mapping.verification.VerifiedMethodCallSite jbufferedSite,
+            final Object image,
+            final int width,
+            final int height) {
+        final Object buffer = intBufferSite.invoke(image);
         if (buffer instanceof int[] raster && (long) raster.length >= (long) width * height) {
             return java.util.Arrays.copyOf(raster, width * height);
         }
-        final Object buffered = resolver.invoke(WRITABLE_IMAGE_BUFFERED_ALIAS, image);
+        final Object buffered = jbufferedSite.invoke(image);
         if (buffered instanceof java.awt.image.BufferedImage awt
                 && awt.getWidth() >= width
                 && awt.getHeight() >= height) {
@@ -359,9 +395,9 @@ public final class EditorObjectReadCore extends EditorObjectReadProjectionSuppor
      */
     double[] uvToPixelAffine(final Object cached, final int rawWidth, final int rawHeight) {
         try {
-            final Object affine = resolver.invoke(CACHED_IMAGE_RAW_TO_CACHED_ALIAS, cached);
+            final Object affine = handles().cachedImageRaw01ToCached01().invoke(cached);
             if (affine == null) return null;
-            final Object matrix = resolver.invoke(C_AFFINE_MATRIX_ALIAS, affine);
+            final Object matrix = handles().caffineMatrix().invoke(affine);
             if (!(matrix instanceof float[] values) || values.length < AFFINE_COMPONENT_COUNT) return null;
             final double m00 = values[0];
             final double m01 = values[1];

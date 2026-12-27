@@ -96,13 +96,35 @@ abstract class EditorObjectReadSnapshotSupport {
 
     final ThreadLocal<ExplicitScope> explicitScope = new ThreadLocal<>();
 
+    volatile EditorObjectReadCallSites callSites;
+
+    volatile boolean closed;
+
     /** Maximum pixels for a single native texture or atlas raster (16384 x 16384). */
     public static final long MAX_TEXTURE_PIXELS = 16384L * 16384L;
 
+    EditorObjectReadCallSites handles() {
+        EditorObjectReadCallSites current = callSites;
+        if (current != null) {
+            return current;
+        }
+        synchronized (this) {
+            if (closed) {
+                throw new IllegalStateException("EditorObjectReadCore is closed.");
+            }
+            current = callSites;
+            if (current == null) {
+                current = EditorObjectReadCallSites.bind(resolver);
+                callSites = current;
+            }
+            return current;
+        }
+    }
+
     /** Thread-confined read-snapshot scope handle closed with try-with-resources. */
     PartId partId(final Object partSource) {
-        final Object id = resolver.invoke("cubism.editor-model.part-source.id", partSource);
-        return new PartId(text(resolver.invoke("cubism.editor-model.part-id.value", id), "Editor Part ID"));
+        final Object id = handles().partSourceId().invoke(partSource);
+        return new PartId(text(handles().partIdValue().invoke(id), "Editor Part ID"));
     }
 
     public int parentDeformerIndex(
@@ -115,8 +137,7 @@ abstract class EditorObjectReadSnapshotSupport {
     }
 
     public Object targetDeformerSource(final Object objectSource) {
-        return resolver.invoke(
-                "cubism.editor-model.parameter-controllable-source.target-deformer-source", objectSource);
+        return handles().parameterControllableSourceTargetDeformerSource().invoke(objectSource);
     }
 
     DeformerRef deformerRef(final String identity, final Object modelSource, final Object model, final Object source) {
@@ -136,9 +157,8 @@ abstract class EditorObjectReadSnapshotSupport {
     public List<ArtMeshId> maskIds(
             final String identity, final Object modelSource, final Object model, final Object artMeshSource) {
         currentGuard.requireCurrent(identity, model);
-        final List<?> masks = iterable(
-                resolver.invoke("cubism.editor-model.art-mesh-source.clip-guid-list", artMeshSource),
-                "Editor ArtMesh clipping masks");
+        final List<?> masks =
+                iterable(handles().artMeshSourceClipGuidList().invoke(artMeshSource), "Editor ArtMesh clipping masks");
         if (masks.isEmpty()) {
             return List.of();
         }
@@ -161,7 +181,7 @@ abstract class EditorObjectReadSnapshotSupport {
         final List<ObjectRef> meshes = artMeshes(identity, modelSource, model);
         final HashMap<String, ArtMeshId> idsByGuid = new HashMap<>(meshes.size());
         for (ObjectRef mesh : meshes) {
-            final String guid = guidValue(resolver.invoke("cubism.editor-model.art-mesh-source.guid", mesh.source()));
+            final String guid = guidValue(handles().artMeshSourceGuid().invoke(mesh.source()));
             if (idsByGuid.put(guid, new ArtMeshId(mesh.id())) != null) {
                 throw unavailable("Editor ArtMesh GUIDs are not unique.");
             }
@@ -173,25 +193,21 @@ abstract class EditorObjectReadSnapshotSupport {
     }
 
     public String guidValue(final Object guid) {
-        return text(resolver.invoke("cubism.editor-model.guid.value", guid), "Editor GUID");
+        return text(handles().guidValue().invoke(guid), "Editor GUID");
     }
 
     public List<Integer> parameterIndices(final Object model, final List<ParameterId> ids) {
-        final Object parameterSet = resolver.invoke("cubism.editor-model.model.parameter-set", model);
-        final List<?> parameters = list(
-                resolver.invoke("cubism.editor-model.parameter-set.parameters", parameterSet),
-                "Editor parameter collection");
+        final Object parameterSet = handles().modelParameterSet().invoke(model);
+        final List<?> parameters =
+                list(handles().parameterSetParameters().invoke(parameterSet), "Editor parameter collection");
         final java.util.HashMap<String, Integer> indices = new java.util.HashMap<>();
         for (int index = 0; index < parameters.size(); index++) {
             final Object parameter = parameters.get(index);
-            if (!resolver.isInstance("cubism.editor-model.parameter.class", parameter)) {
+            if (!handles().parameterClass().isInstance(parameter)) {
                 throw unavailable("Editor parameter collection contains an invalid value.");
             }
-            final String id = text(
-                    resolver.invoke(
-                            "cubism.editor-model.id.value",
-                            resolver.invoke("cubism.editor-model.parameter.id", parameter)),
-                    "Editor parameter ID");
+            final String id =
+                    text(handles().idValue().invoke(handles().parameterId().invoke(parameter)), "Editor parameter ID");
             if (indices.put(id, index) != null) {
                 throw unavailable("Editor parameter identifiers are not unique.");
             }
@@ -261,7 +277,7 @@ abstract class EditorObjectReadSnapshotSupport {
             final Object model,
             final GlueRef glue,
             final String alias) {
-        final Object target = resolver.invoke(alias, glue.source());
+        final Object target = handles().glueTargetSite(alias).invoke(glue.source());
         if (target == null) throw unavailable("Editor Glue target ArtMesh is unavailable.");
         final ReadSnapshotState scope = activeReadSnapshot(identity, modelSource, model);
         if (scope != null) {
@@ -277,8 +293,8 @@ abstract class EditorObjectReadSnapshotSupport {
     }
 
     public String objectId(final Object source) {
-        final Object id = resolver.invoke("cubism.editor-model.parameter-controllable-source.id", source);
-        return text(resolver.invoke("cubism.editor-model.id.value", id), "Editor object ID");
+        final Object id = handles().parameterControllableSourceId().invoke(source);
+        return text(handles().idValue().invoke(id), "Editor object ID");
     }
 
     public String objectName(final Object source, final String id) {
@@ -286,35 +302,40 @@ abstract class EditorObjectReadSnapshotSupport {
     }
 
     public Optional<String> localObjectName(final Object source) {
-        final Object value = resolver.invoke("cubism.editor-model.parameter-controllable-source.local-name", source);
+        final Object value = handles().parameterControllableSourceLocalName().invoke(source);
         if (value == null) return Optional.empty();
         if (!(value instanceof String name)) throw unavailable("Editor object name is invalid.");
         return name.isBlank() ? Optional.empty() : Optional.of(name);
     }
 
     public boolean sourceFlag(final String alias, final Object source, final String label) {
-        return flag(resolver.invoke(alias, source), label);
+        return flag(handles().sourceFlagSite(alias).invoke(source), label);
+    }
+
+    boolean sourceFlag(
+            final dev.turboism.mapping.verification.VerifiedMethodCallSite site,
+            final Object source,
+            final String label) {
+        return flag(site.invoke(source), label);
     }
 
     public Object artMeshForm(final Object instance) {
-        final Object form = resolver.invoke("cubism.editor-model.art-mesh.current-keyform", instance);
+        final Object form = handles().artMeshCurrentKeyform().invoke(instance);
         if (form == null) throw unavailable("Editor ArtMesh current keyform is unavailable.");
         return form;
     }
 
     public Object deformerForm(final Object instance) {
-        final Object form = resolver.invoke("cubism.editor-model.deformer.current-keyform", instance);
+        final Object form = handles().deformerCurrentKeyform().invoke(instance);
         if (form == null) throw unavailable("Editor Deformer current keyform is unavailable.");
         return form;
     }
 
     public ArtMeshGeometry geometry(final Object source, final Object instance) {
-        final float[] positions = floats(
-                resolver.invoke("cubism.editor-model.art-mesh-form.positions", artMeshForm(instance)),
-                "Editor ArtMesh positions");
-        final float[] uvs = floats(resolver.invoke(UV_SOURCE, source), UV_LABEL);
-        final int[] indices =
-                ints(resolver.invoke("cubism.editor-model.art-mesh-source.indices", source), "Editor ArtMesh indices");
+        final float[] positions =
+                floats(handles().artMeshFormPositions().invoke(artMeshForm(instance)), "Editor ArtMesh positions");
+        final float[] uvs = floats(handles().artMeshSourceUvs().invoke(source), UV_LABEL);
+        final int[] indices = ints(handles().artMeshSourceIndices().invoke(source), "Editor ArtMesh indices");
         final List<Point2> positionPoints = points(positions, "ArtMesh positions");
         final List<Point2> uvPoints = points(uvs, "ArtMesh UVs");
         if (positionPoints.size() != uvPoints.size()) {
@@ -325,28 +346,24 @@ abstract class EditorObjectReadSnapshotSupport {
     }
 
     public WarpGrid warpGrid(final Object source, final Object instance) {
-        final int rows =
-                integer(resolver.invoke("cubism.editor-model.warp-source.row", source), "Editor Warp row count");
-        final int columns =
-                integer(resolver.invoke("cubism.editor-model.warp-source.col", source), "Editor Warp column count");
-        final boolean quad = flag(
-                resolver.invoke("cubism.editor-model.warp-source.quad-transform", source),
-                "Editor Warp quad-transform flag");
-        final float[] positions = floats(
-                resolver.invoke("cubism.editor-model.warp-form.positions", deformerForm(instance)),
-                "Editor Warp control points");
+        final int rows = integer(handles().warpSourceRow().invoke(source), "Editor Warp row count");
+        final int columns = integer(handles().warpSourceCol().invoke(source), "Editor Warp column count");
+        final boolean quad =
+                flag(handles().warpSourceQuadTransform().invoke(source), "Editor Warp quad-transform flag");
+        final float[] positions =
+                floats(handles().warpFormPositions().invoke(deformerForm(instance)), "Editor Warp control points");
         return new WarpGrid(rows, columns, quad, points(positions, "Warp control points"));
     }
 
     public RotationDeformerForm rotationForm(final Object instance) {
         final Object form = deformerForm(instance);
         return new RotationDeformerForm(
-                number(resolver.invoke("cubism.editor-model.rotation-form.angle", form), "Rotation angle"),
-                number(resolver.invoke("cubism.editor-model.rotation-form.origin-x", form), "Rotation origin X"),
-                number(resolver.invoke("cubism.editor-model.rotation-form.origin-y", form), "Rotation origin Y"),
-                number(resolver.invoke("cubism.editor-model.rotation-form.scale", form), "Rotation scale"),
-                flag(resolver.invoke("cubism.editor-model.rotation-form.reflect-x", form), "Rotation reflection X"),
-                flag(resolver.invoke("cubism.editor-model.rotation-form.reflect-y", form), "Rotation reflection Y"));
+                number(handles().rotationFormAngle().invoke(form), "Rotation angle"),
+                number(handles().rotationFormOriginX().invoke(form), "Rotation origin X"),
+                number(handles().rotationFormOriginY().invoke(form), "Rotation origin Y"),
+                number(handles().rotationFormScale().invoke(form), "Rotation scale"),
+                flag(handles().rotationFormReflectX().invoke(form), "Rotation reflection X"),
+                flag(handles().rotationFormReflectY().invoke(form), "Rotation reflection Y"));
     }
 
     public static float[] flattenArray(final List<Point2> points) {
@@ -365,9 +382,8 @@ abstract class EditorObjectReadSnapshotSupport {
     public Object deformerSourceById(
             final String identity, final Object modelSource, final Object model, final DeformerId id) {
         currentGuard.requireCurrent(identity, model);
-        final List<?> sources = list(
-                resolver.invoke("cubism.editor-model.model-source.all-deformers", modelSource),
-                "Editor Deformer source collection");
+        final List<?> sources =
+                list(handles().modelSourceAllDeformers().invoke(modelSource), "Editor Deformer source collection");
         for (Object source : sources) {
             if (id.value().equals(objectId(source))) {
                 return source;
@@ -378,9 +394,7 @@ abstract class EditorObjectReadSnapshotSupport {
 
     public void requireCurrentPartSource(final Object modelSource, final Object partSource) {
         if (partSource == null) return;
-        final List<?> parts = list(
-                resolver.invoke("cubism.editor-model.model-source.parts", modelSource),
-                "Editor Part source collection");
+        final List<?> parts = list(handles().modelSourceParts().invoke(modelSource), "Editor Part source collection");
         for (Object candidate : parts) {
             if (candidate == partSource) return;
         }

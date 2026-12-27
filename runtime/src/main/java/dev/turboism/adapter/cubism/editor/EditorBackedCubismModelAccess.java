@@ -40,7 +40,6 @@ import dev.turboism.adapter.cubism.warp.RuntimeWarpMirrorProvider;
 import dev.turboism.adapter.cubism.warp.WarpMirrorRuntimeService;
 import dev.turboism.internal.Requirements;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
-import dev.turboism.mapping.verification.selector.EditorEditSelectionSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorHistoryReadSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterDefinitionWriteSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorParameterValueWriteSelectorContract;
@@ -67,7 +66,6 @@ import dev.turboism.sdk.cubism.transaction.AuthoringTransactionService;
 import dev.turboism.sdk.cubism.transaction.AuthoringTransactionWork;
 import dev.turboism.sdk.ui.appearance.NativeLabelColor;
 import dev.turboism.sdk.ui.appearance.NativeLabelColorState;
-import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
@@ -84,9 +82,37 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
                 RuntimeSkinningProvider,
                 RuntimeModelTemplateProvider,
                 RuntimeDeformPathProvider,
-                dev.turboism.adapter.cubism.BorrowedModelRelease {
+                dev.turboism.adapter.cubism.BorrowedModelRelease,
+                AutoCloseable {
     public EditorBackedCubismModelAccess(final VerifiedMemberResolver resolver, final String sessionIdentity) {
         this(resolver, sessionIdentity, null);
+    }
+
+    @Override
+    public void close() {
+        RuntimeException first = null;
+        for (final AutoCloseable resource :
+                new AutoCloseable[] {objectReadAccess, hierarchyEditAccess, documentReadAccess}) {
+            try {
+                resource.close();
+            } catch (RuntimeException failure) {
+                if (first == null) {
+                    first = failure;
+                } else {
+                    first.addSuppressed(failure);
+                }
+            } catch (Exception failure) {
+                final RuntimeException wrapped = new IllegalStateException("Editor model access close failed", failure);
+                if (first == null) {
+                    first = wrapped;
+                } else {
+                    first.addSuppressed(wrapped);
+                }
+            }
+        }
+        if (first != null) {
+            throw first;
+        }
     }
 
     public EditorBackedCubismModelAccess(
@@ -269,6 +295,16 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
     }
 
     /**
+     * Returns the canonical active model identity minted by {@link EditorModelGeneration},
+     * matching {@code ModelTextures#sessionIdentity()} for cross-operation subscriber correlation.
+     *
+     * @return the canonical active model identity
+     */
+    public String currentModelIdentity() {
+        return modelGeneration.mint().identity();
+    }
+
+    /**
      * Binds the session lifecycle event publisher for PSD texture replacement operations.
      *
      * @param events the lifecycle event publisher owned by the host session
@@ -277,6 +313,28 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
         this.textureAccess.bindPsdTextureReplaceLifecycleEvents(events);
     }
 
+    /**
+     * Binds the session lifecycle event publisher for direct model-object structural writes.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindModelObjectLifecycleEvents(
+            final dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents events) {
+        final dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents checked =
+                Objects.requireNonNull(events, "events");
+        this.objectReadAccess.bindModelObjectLifecycleEvents(checked);
+        this.partOpacityAccess.bindModelObjectLifecycleEvents(checked);
+        this.aliasAccess.bindModelObjectLifecycleEvents(checked);
+    }
+
+    /**
+     * Binds the session lifecycle event publisher for direct drawable mesh-edit operations.
+     *
+     * @param events the lifecycle event publisher owned by the host session
+     */
+    public void bindMeshEditLifecycleEvents(final dev.turboism.adapter.cubism.mesh.MeshEditLifecycleEvents events) {
+        this.objectReadAccess.bindMeshEditLifecycleEvents(Objects.requireNonNull(events, "events"));
+    }
     /** Returns the authoring runtime shared with host-scoped physics simulator mutations. */
     public PhysicsAuthoringRuntime physicsAuthoringRuntime() {
         return physicsAuthoringRuntime;
@@ -910,56 +968,5 @@ public final class EditorBackedCubismModelAccess extends EditorModelParameterSup
     @Override
     public void setNativeLabelColor(final NativeLabelColorTarget target, final NativeLabelColor color) {
         nativeControlAppearanceAccess.setNativeLabelColor(target, color);
-    }
-
-    /**
-     * Performs selected object ids on the active editor adapter.
-     *
-     * @return selected object ids result
-     */
-    public List<String> selectedObjectIds() {
-        if (!resolver.authorizesFeature(
-                EditorEditSelectionSelectorContract.ADAPTER_SLICE_ID,
-                EditorEditSelectionSelectorContract.GET_SELECTED_OBJECTS_CAPABILITY_ID,
-                EditorEditSelectionSelectorContract.GET_SELECTED_OBJECTS_REQUIRED_ALIASES)) {
-            return List.of();
-        }
-        try {
-            final Object app = resolver.invokeStatic("cubism.editor-model.app-controller.instance");
-            final Object document =
-                    app == null ? null : resolver.invoke("cubism.editor-model.app-controller.current-document", app);
-            if (!resolver.isInstance("cubism.editor-model.modeling-document.class", document)) {
-                return List.of();
-            }
-            final Object source = resolver.invoke("cubism.editor-model.modeling-document.model-source", document);
-            final Object updateManager = resolver.invoke("cubism.editor-model.app-controller.update-manager", app);
-            if (source == null || updateManager == null) {
-                return List.of();
-            }
-            final Object raw = resolver.invoke("cubism.editor-model.update-manager.selection-guid-list", updateManager);
-            final java.util.Map<String, String> idByGuid = new java.util.HashMap<>();
-            for (final Object object :
-                    iterable(resolver.invoke("cubism.editor-model.model-source.all-objects", source))) {
-                final String guid = nullableText(resolver.invoke(
-                        "cubism.editor-model.guid.value",
-                        resolver.invoke("cubism.editor-model.parameter-controllable-source.guid", object)));
-                final String id = nullableText(resolver.invoke(
-                        "cubism.editor-model.id.value",
-                        resolver.invoke("cubism.editor-model.parameter-controllable-source.id", object)));
-                if (guid != null && id != null) {
-                    idByGuid.put(guid, id);
-                }
-            }
-            final ArrayList<String> ids = new ArrayList<>();
-            for (final Object guid : iterable(raw)) {
-                final String id = idByGuid.get(nullableText(resolver.invoke("cubism.editor-model.guid.value", guid)));
-                if (id != null) {
-                    ids.add(id);
-                }
-            }
-            return List.copyOf(ids);
-        } catch (RuntimeException failure) {
-            return List.of();
-        }
     }
 }

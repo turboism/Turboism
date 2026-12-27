@@ -8,6 +8,7 @@ import static dev.turboism.adapter.cubism.editor.object.EditorObjectReadCore.una
 import dev.turboism.adapter.cubism.editor.host.EditorHostThread;
 import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringTransactionCoordinator;
+import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorHistoryReadSelectorContract;
 import dev.turboism.sdk.cubism.id.ArtMeshId;
@@ -65,6 +66,16 @@ public final class EditorArtPathReadViews {
     private final EditorArtPathPointBindingAccess pointBindings;
     private final EditorAuthoringTransactionCoordinator authoringCoordinator;
     private final Supplier<EditorAuthoringTransactionCoordinator.Binding> authoringBinding;
+    private volatile ModelObjectLifecycleEvents modelObjectLifecycleEvents = new ModelObjectLifecycleEvents();
+
+    /**
+     * Binds the session lifecycle event publisher for direct model-object structural writes.
+     *
+     * @param events model-object lifecycle event publisher
+     */
+    public void bindModelObjectLifecycleEvents(final ModelObjectLifecycleEvents events) {
+        this.modelObjectLifecycleEvents = Objects.requireNonNull(events, "events");
+    }
 
     /**
      * Creates a new editor art path read views instance.
@@ -116,7 +127,8 @@ public final class EditorArtPathReadViews {
         return new EditorArtPaths(identity, source, model);
     }
 
-    private final class EditorArtPath implements ArtPath, EditorNativeObjectRef {
+    private final class EditorArtPath
+            implements ArtPath, EditorNativeObjectRef, EditorModelObjectLifecycleSupport.EditorLifecycleHandle {
         final String identity;
         final Object modelSource;
         final Object model;
@@ -127,6 +139,11 @@ public final class EditorArtPathReadViews {
             this.modelSource = modelSource;
             this.model = model;
             this.ref = ref;
+        }
+
+        @Override
+        public ModelObjectReference rawLifecycleReference() {
+            return new ModelObjectReference(ModelObjectKind.ART_PATH, ref.id());
         }
 
         @Override
@@ -302,7 +319,12 @@ public final class EditorArtPathReadViews {
         @Override
         public void setName(final String name) {
             final ArtPathRef value = current();
-            inspector.setArtPathName(identity, modelSource, model, value, name);
+            EditorModelObjectLifecycleSupport.runRename(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.ART_PATH,
+                    new ModelObjectReference(ModelObjectKind.ART_PATH, value.id()),
+                    name,
+                    () -> inspector.setArtPathName(identity, modelSource, model, value, name));
         }
 
         @Override
@@ -407,9 +429,16 @@ public final class EditorArtPathReadViews {
             final Object parentSource = EditorNativeSources.nativeSourceOf(parent, "Part parent");
             core.requireCurrentPartSource(modelSource, parentSource);
             requireHierarchyEditAccess();
-            hierarchyEditAccess.setParent(
-                    identity, modelSource, model, value.source(), parentSource, false, index, "ArtPath");
-            current();
+            EditorModelObjectLifecycleSupport.runReparent(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.ART_PATH,
+                    new ModelObjectReference(ModelObjectKind.ART_PATH, value.id()),
+                    EditorModelObjectLifecycleSupport.parentRef(parent),
+                    () -> {
+                        hierarchyEditAccess.setParent(
+                                identity, modelSource, model, value.source(), parentSource, false, index, "ArtPath");
+                        current();
+                    });
         }
 
         @Override
@@ -418,9 +447,16 @@ public final class EditorArtPathReadViews {
             final Object parentSource = EditorNativeSources.nativeSourceOf(parent, "Deformer parent");
             core.requireCurrentDeformerSource(identity, modelSource, model, parentSource);
             requireHierarchyEditAccess();
-            hierarchyEditAccess.setParent(
-                    identity, modelSource, model, value.source(), parentSource, true, index, "ArtPath");
-            current();
+            EditorModelObjectLifecycleSupport.runReparent(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.ART_PATH,
+                    new ModelObjectReference(ModelObjectKind.ART_PATH, value.id()),
+                    EditorModelObjectLifecycleSupport.parentRef(parent),
+                    () -> {
+                        hierarchyEditAccess.setParent(
+                                identity, modelSource, model, value.source(), parentSource, true, index, "ArtPath");
+                        current();
+                    });
         }
 
         @Override
@@ -565,78 +601,100 @@ public final class EditorArtPathReadViews {
             Objects.requireNonNull(name, "name");
             Objects.requireNonNull(parent, "parent");
             Objects.requireNonNull(geometry, "geometry");
-            return EditorHostThread.dispatch("Cubism ArtPath creation", () -> {
-                requireHierarchyEditAccess();
-                final Object parentSource;
-                final boolean parentIsDeformer;
-                if (parent.isEmpty()) {
-                    parentSource = null;
-                    parentIsDeformer = false;
-                } else {
-                    final ModelObjectReference parentRef = parent.orElseThrow();
-                    if (parentRef.kind() == ModelObjectKind.PART) {
-                        final List<?> parts = EditorObjectReadCore.list(
-                                resolver.invoke("cubism.editor-model.model-source.parts", source),
-                                "Editor Part collection");
-                        Object foundPart = null;
-                        for (Object part : parts) {
-                            if (parentRef.id().equals(core.objectId(part))) {
-                                foundPart = part;
-                                break;
+            return EditorModelObjectLifecycleSupport.runCreate(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.ART_PATH,
+                    parent,
+                    EditorModelObjectLifecycleSupport.nonBlankName(name),
+                    () -> EditorHostThread.dispatch("Cubism ArtPath creation", () -> {
+                        requireHierarchyEditAccess();
+                        final Object parentSource;
+                        final boolean parentIsDeformer;
+                        if (parent.isEmpty()) {
+                            parentSource = null;
+                            parentIsDeformer = false;
+                        } else {
+                            final ModelObjectReference parentRef = parent.orElseThrow();
+                            if (parentRef.kind() == ModelObjectKind.PART) {
+                                final List<?> parts = EditorObjectReadCore.list(
+                                        resolver.invoke("cubism.editor-model.model-source.parts", source),
+                                        "Editor Part collection");
+                                Object foundPart = null;
+                                for (Object part : parts) {
+                                    if (parentRef.id().equals(core.objectId(part))) {
+                                        foundPart = part;
+                                        break;
+                                    }
+                                }
+                                if (foundPart == null) {
+                                    throw new NoSuchElementException("Cubism Part is absent: " + parentRef.id());
+                                }
+                                parentSource = foundPart;
+                                parentIsDeformer = false;
+                            } else if (parentRef.kind() == ModelObjectKind.WARP_DEFORMER
+                                    || parentRef.kind() == ModelObjectKind.ROTATION_DEFORMER) {
+                                parentSource = core.deformerRefs(identity, source, model).stream()
+                                        .filter(def -> def.id().equals(parentRef.id()))
+                                        .map(EditorObjectReadCore.DeformerRef::source)
+                                        .findFirst()
+                                        .orElseThrow(() -> new NoSuchElementException(
+                                                "Cubism Deformer is absent: " + parentRef.id()));
+                                parentIsDeformer = true;
+                            } else {
+                                throw new IllegalArgumentException(parentRef.kind() + " cannot be used as a parent");
                             }
                         }
-                        if (foundPart == null) {
-                            throw new NoSuchElementException("Cubism Part is absent: " + parentRef.id());
-                        }
-                        parentSource = foundPart;
-                        parentIsDeformer = false;
-                    } else if (parentRef.kind() == ModelObjectKind.WARP_DEFORMER
-                            || parentRef.kind() == ModelObjectKind.ROTATION_DEFORMER) {
-                        parentSource = core.deformerRefs(identity, source, model).stream()
-                                .filter(def -> def.id().equals(parentRef.id()))
-                                .map(EditorObjectReadCore.DeformerRef::source)
-                                .findFirst()
-                                .orElseThrow(() ->
-                                        new NoSuchElementException("Cubism Deformer is absent: " + parentRef.id()));
-                        parentIsDeformer = true;
-                    } else {
-                        throw new IllegalArgumentException(parentRef.kind() + " cannot be used as a parent");
-                    }
-                }
-                final EditorObjectHierarchyEditAccess.CreatedSource created = hierarchyEditAccess.createArtPathSource(
-                        identity, source, model, name, parentSource, parentIsDeformer, -1, geometry);
-                return find(new ArtPathId(created.id()));
-            });
+                        final EditorObjectHierarchyEditAccess.CreatedSource created =
+                                hierarchyEditAccess.createArtPathSource(
+                                        identity, source, model, name, parentSource, parentIsDeformer, -1, geometry);
+                        return find(new ArtPathId(created.id()));
+                    }),
+                    created -> new ModelObjectReference(
+                            ModelObjectKind.ART_PATH, created.id().value()),
+                    ArtPath::name);
         }
 
         @Override
         public void remove(final ArtPath artPath) {
             Objects.requireNonNull(artPath, "artPath");
-            EditorHostThread.dispatch("Cubism ArtPath deletion", () -> {
-                final Object nodeSource = EditorNativeSources.nativeSourceOf(artPath, "ArtPath");
-                final boolean present =
-                        core.artPathRefs(identity, source, model).stream().anyMatch(ref -> ref.source() == nodeSource);
-                if (!present) {
-                    throw unavailable("Cubism ArtPath reference is stale for the active Editor model generation.");
-                }
-                requireHierarchyEditAccess();
-                hierarchyEditAccess.remove(identity, source, model, nodeSource, "ArtPath");
-                return null;
-            });
+            EditorModelObjectLifecycleSupport.runDelete(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.ART_PATH,
+                    EditorModelObjectLifecycleSupport.objectRef(
+                            artPath,
+                            ModelObjectKind.ART_PATH,
+                            () -> artPath.id().value()),
+                    () -> EditorHostThread.dispatch("Cubism ArtPath deletion", () -> {
+                        final Object nodeSource = EditorNativeSources.nativeSourceOf(artPath, "ArtPath");
+                        final boolean present = core.artPathRefs(identity, source, model).stream()
+                                .anyMatch(ref -> ref.source() == nodeSource);
+                        if (!present) {
+                            throw unavailable(
+                                    "Cubism ArtPath reference is stale for the active Editor model generation.");
+                        }
+                        requireHierarchyEditAccess();
+                        hierarchyEditAccess.remove(identity, source, model, nodeSource, "ArtPath");
+                        return null;
+                    }));
         }
 
         @Override
         public void remove(final ArtPathId id) {
             Objects.requireNonNull(id, "id");
-            EditorHostThread.dispatch("Cubism ArtPath deletion", () -> {
-                final ArtPathRef target = core.artPathRefs(identity, source, model).stream()
-                        .filter(ref -> ref.id().equals(id.value()))
-                        .findFirst()
-                        .orElseThrow(() -> new NoSuchElementException("Cubism ArtPath is absent: " + id.value()));
-                requireHierarchyEditAccess();
-                hierarchyEditAccess.remove(identity, source, model, target.source(), "ArtPath");
-                return null;
-            });
+            EditorModelObjectLifecycleSupport.runDelete(
+                    modelObjectLifecycleEvents,
+                    ModelObjectKind.ART_PATH,
+                    new ModelObjectReference(ModelObjectKind.ART_PATH, id.value()),
+                    () -> EditorHostThread.dispatch("Cubism ArtPath deletion", () -> {
+                        final ArtPathRef target = core.artPathRefs(identity, source, model).stream()
+                                .filter(ref -> ref.id().equals(id.value()))
+                                .findFirst()
+                                .orElseThrow(
+                                        () -> new NoSuchElementException("Cubism ArtPath is absent: " + id.value()));
+                        requireHierarchyEditAccess();
+                        hierarchyEditAccess.remove(identity, source, model, target.source(), "ArtPath");
+                        return null;
+                    }));
         }
 
         @Override

@@ -52,7 +52,7 @@ final class ProjectedTrackParameterControllers {
                 return Optional.empty();
             }
             final Object effect =
-                    core.resolver.invoke("cubism.editor-model.param-ctrl-track-source.group-effect", track.trackSource);
+                    core.handles().paramCtrlTrackSourceGroupEffect().invoke(track.trackSource);
             if (effect == null) {
                 return Optional.empty();
             }
@@ -61,36 +61,32 @@ final class ProjectedTrackParameterControllers {
                     effect,
                     "Editor animation Parameter Controller groups effect is invalid.");
             final boolean active = core.flag(
-                    core.resolver.invoke("cubism.editor-model.effect.active", effect),
+                    core.handles().effectActive().invoke(effect),
                     "Editor animation Parameter Controller groups active flag");
-            final Object rawName = core.resolver.invoke("cubism.editor-model.param-ctrl-group-effect.name", effect);
+            final Object rawName = core.handles().paramCtrlGroupEffectName().invoke(effect);
             final String effectName = rawName instanceof String s ? s : "";
-            final Object rawEffectId = core.resolver.invoke("cubism.editor-model.effect.id", effect);
+            final Object rawEffectId = core.handles().effectId().invoke(effect);
             final String effectId = rawEffectId == null
                     ? "ParamCtrlGroups"
-                    : core.text(
-                            core.resolver.invoke("cubism.editor-model.id.value", rawEffectId),
-                            "Editor animation effect id");
+                    : core.text(core.handles().idValue().invoke(rawEffectId), "Editor animation effect id");
             final Object rawBlendPrefix =
-                    core.resolver.readStaticField("cubism.editor-model.param-ctrl-group-effect.blend-attr-id-prefix");
+                    core.handles().paramCtrlGroupEffectBlendAttrIdPrefix().readStatic();
             final String blendAttrPrefix =
                     rawBlendPrefix instanceof String s && !s.isEmpty() ? s : DEFAULT_PARAM_CTRL_GROUP_BLEND_ATTR_PREFIX;
 
             final Map<String, Object> domainGroupsByHeadGuid = new LinkedHashMap<>();
             final Object groupSet =
-                    core.resolver.invoke("cubism.editor-model.param-ctrl-track-source.group-set", track.trackSource);
-            if (groupSet != null
-                    && core.resolver.isInstance("cubism.editor-model.param-ctrl-group-set.class", groupSet)) {
+                    core.handles().paramCtrlTrackSourceGroupSet().invoke(track.trackSource);
+            if (groupSet != null && core.handles().paramCtrlGroupSetClass().isInstance(groupSet)) {
                 final Object rawDomainGroups =
-                        core.resolver.invoke("cubism.editor-model.param-ctrl-group-set.groups", groupSet);
+                        core.handles().paramCtrlGroupSetGroups().invoke(groupSet);
                 if (rawDomainGroups instanceof List<?> domainGroups) {
                     for (final Object domainGroup : domainGroups) {
                         if (domainGroup == null) {
                             continue;
                         }
                         final String headGuid = guidOrNull(
-                                core,
-                                core.resolver.invoke("cubism.editor-model.param-ctrl-group.head-guid", domainGroup));
+                                core, core.handles().paramCtrlGroupHeadGuid().invoke(domainGroup));
                         if (headGuid != null) {
                             domainGroupsByHeadGuid.put(headGuid, domainGroup);
                         }
@@ -101,26 +97,25 @@ final class ProjectedTrackParameterControllers {
             final boolean canReadBlendAttr = core.parameterControllerGroupBlendAuthorized();
             final List<AnimationParamCtrlGroupsEffect.Group> groups = new ArrayList<>();
             final Object rawMvGroups =
-                    core.resolver.invoke("cubism.editor-model.param-ctrl-group-effect.group-list", effect);
+                    core.handles().paramCtrlGroupEffectGroupList().invoke(effect);
             if (rawMvGroups instanceof List<?> mvGroups) {
                 for (final Object mvGroup : mvGroups) {
                     if (mvGroup == null
-                            || !core.resolver.isInstance("cubism.editor-model.mv-param-ctrl-group.class", mvGroup)) {
+                            || !core.handles().mvParamCtrlGroupClass().isInstance(mvGroup)) {
                         continue;
                     }
                     final String headGuid = guidOrNull(
-                            core,
-                            core.resolver.readField("cubism.editor-model.mv-param-ctrl-group.head-guid", mvGroup));
+                            core, core.handles().mvParamCtrlGroupHeadGuid().read(mvGroup));
                     if (headGuid == null) {
                         continue;
                     }
                     final boolean expanded = Boolean.TRUE.equals(
-                            core.resolver.readField("cubism.editor-model.mv-param-ctrl-group.expanded", mvGroup));
+                            core.handles().mvParamCtrlGroupExpanded().read(mvGroup));
                     final Object domainGroup = domainGroupsByHeadGuid.get(headGuid);
                     final List<String> controllerGuids = new ArrayList<>();
                     if (domainGroup != null) {
                         final Object rawMarkers =
-                                core.resolver.invoke("cubism.editor-model.param-ctrl-group.markers", domainGroup);
+                                core.handles().paramCtrlGroupMarkers().invoke(domainGroup);
                         if (rawMarkers instanceof List<?> markers) {
                             for (final Object marker : markers) {
                                 if (marker == null) {
@@ -128,7 +123,7 @@ final class ProjectedTrackParameterControllers {
                                 }
                                 final String markerGuid = guidOrNull(
                                         core,
-                                        core.resolver.invoke("cubism.editor-model.param-ctrl-marker.guid", marker));
+                                        core.handles().paramCtrlMarkerGuid().invoke(marker));
                                 if (markerGuid != null) {
                                     controllerGuids.add(markerGuid);
                                 }
@@ -140,8 +135,9 @@ final class ProjectedTrackParameterControllers {
                     }
                     final Optional<AnimationAttribute> blendAttribute;
                     if (canReadBlendAttr && domainGroup != null) {
-                        final Object nativeBlendAttr = core.resolver.invoke(
-                                "cubism.editor-model.param-ctrl-group-effect.find-blend-attr", effect, domainGroup);
+                        final Object nativeBlendAttr = core.handles()
+                                .paramCtrlGroupEffectFindBlendAttr()
+                                .invoke(effect, domainGroup);
                         blendAttribute = nativeBlendAttr == null
                                 ? Optional.empty()
                                 : Optional.of(EditorAnimationTimelineAccess.projectAttribute(
@@ -163,15 +159,13 @@ final class ProjectedTrackParameterControllers {
             }
 
             final List<AnimationAttribute> markerAttributes = new ArrayList<>();
-            final Object rawAttrs = core.resolver.invoke("cubism.editor-model.effect.attrs", effect);
+            final Object rawAttrs = core.handles().effectAttrs().invoke(effect);
             for (final Object attr : asAttributeList(rawAttrs)) {
                 if (attr == null) {
                     continue;
                 }
                 final String attrId = core.text(
-                        core.resolver.invoke(
-                                "cubism.editor-model.id.value",
-                                core.resolver.invoke("cubism.editor-model.attr.id", attr)),
+                        core.handles().idValue().invoke(core.handles().attrId().invoke(attr)),
                         "Editor animation attribute id");
                 if (attrId.startsWith(blendAttrPrefix)) {
                     continue;
@@ -195,7 +189,7 @@ final class ProjectedTrackParameterControllers {
         if (rawGuid == null) {
             return null;
         }
-        final Object raw = core.resolver.invoke("cubism.editor-model.guid.value", rawGuid);
+        final Object raw = core.handles().guidValue().invoke(rawGuid);
         return raw instanceof String s && !s.isBlank() ? s : null;
     }
 

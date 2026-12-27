@@ -54,8 +54,7 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
 
     private void collectScopeTracks(final AnimationFormScope scope, final List<AnimationFormObjectTrack> output) {
         final boolean isLocal = scope == AnimationFormScope.LOCAL;
-        final Object rawMap =
-                core.resolver.invoke("cubism.editor-model.form-animation-set.form-map", formAnimationSet, isLocal);
+        final Object rawMap = core.handles().formAnimationSetFormMap().invoke(formAnimationSet, isLocal);
         if (!(rawMap instanceof Map<?, ?> map)) {
             return;
         }
@@ -63,25 +62,24 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             if (keyForms == null) {
                 continue;
             }
-            final Object rawObjectGuid = core.resolver.invoke("cubism.editor-model.form-key-forms.guid", keyForms);
+            final Object rawObjectGuid = core.handles().formKeyFormsGuid().invoke(keyForms);
             final String objectGuid = core.guidValue(rawObjectGuid, "Form animation object guid");
-            final Object rawName = core.resolver.invoke("cubism.editor-model.form-key-forms.name", keyForms);
+            final Object rawName = core.handles().formKeyFormsName().invoke(keyForms);
             final String objectName = rawName instanceof String text ? text : "";
             final Optional<String> parentDeformerGuid = readParentDeformerGuid(keyForms);
             final Optional<Boolean> topologyMatched = readTopologyMatched(rawObjectGuid, isLocal);
-            final List<?> frameEntries = core.list(
-                    core.resolver.invoke("cubism.editor-model.form-key-forms.keyframes", keyForms),
-                    "Form animation keyframes");
+            final List<?> frameEntries =
+                    core.list(core.handles().formKeyFormsKeyframes().invoke(keyForms), "Form animation keyframes");
             final List<AnimationFormKeyframe> keyframes = new ArrayList<>(frameEntries.size());
             for (Object entry : frameEntries) {
                 if (entry == null) {
                     continue;
                 }
-                final int frame = core.intValue(
-                        core.resolver.invoke("cubism.editor-model.form-frame.pos", entry),
-                        "Form animation keyframe pos");
-                final Object targetForm = core.resolver.invoke("cubism.editor-model.form-frame.target-form", entry);
-                final Object originalForm = core.resolver.invoke("cubism.editor-model.form-frame.original-form", entry);
+                final int frame =
+                        core.intValue(core.handles().formFramePos().invoke(entry), "Form animation keyframe pos");
+                final Object targetForm = core.handles().formFrameTargetForm().invoke(entry);
+                final Object originalForm =
+                        core.handles().formFrameOriginalForm().invoke(entry);
                 keyframes.add(projectKeyframe(frame, targetForm, originalForm));
             }
             keyframes.sort(Comparator.comparingInt(AnimationFormKeyframe::frame));
@@ -92,7 +90,7 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
 
     private Optional<String> readParentDeformerGuid(final Object keyForms) {
         final Object rawParentGuid =
-                core.resolver.invoke("cubism.editor-model.form-key-forms.parent-deformer-guid", keyForms);
+                core.handles().formKeyFormsParentDeformerGuid().invoke(keyForms);
         if (rawParentGuid == null) {
             return Optional.empty();
         }
@@ -104,8 +102,8 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
         if (paramGuid == null) {
             return Optional.empty();
         }
-        final Object rawResult = core.resolver.invoke(
-                "cubism.editor-model.form-animation-set.is-same-topology", formAnimationSet, paramGuid, isLocal);
+        final Object rawResult =
+                core.handles().formAnimationSetIsSameTopology().invoke(formAnimationSet, paramGuid, isLocal);
         return rawResult instanceof Boolean matched ? Optional.of(matched) : Optional.empty();
     }
 
@@ -113,17 +111,14 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
         if (targetForm == null) {
             return List.of();
         }
-        final List<?> pointRefs = core.list(
-                core.resolver.invoke("cubism.editor-model.form.all-point-ref", targetForm),
-                "Form animation point references");
+        final List<?> pointRefs =
+                core.list(core.handles().formAllPointRef().invoke(targetForm), "Form animation point references");
         final List<AnimationFormPoint> points = new ArrayList<>(pointRefs.size());
         for (Object pointRef : pointRefs) {
-            final Object pos = core.resolver.invoke("cubism.editor-model.point-ref.pos", pointRef);
+            final Object pos = core.handles().pointRefPos().invoke(pointRef);
             core.requireInstance("cubism.editor-model.vector2.class", pos, "Form animation point position is invalid.");
-            final float x = core.floatValue(
-                    core.resolver.invoke("cubism.editor-model.vector2.x", pos), "Form animation point X");
-            final float y = core.floatValue(
-                    core.resolver.invoke("cubism.editor-model.vector2.y", pos), "Form animation point Y");
+            final float x = core.floatValue(core.handles().vector2X().invoke(pos), "Form animation point X");
+            final float y = core.floatValue(core.handles().vector2Y().invoke(pos), "Form animation point Y");
             points.add(new AnimationFormPoint(x, y));
         }
         return List.copyOf(points);
@@ -145,33 +140,32 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             core.write(
                     sceneDocument,
                     "Turboism: Create Form Animation Keyframe",
-                    () -> core.resolver.invoke("cubism.editor-model.form-animation-set.prepare-undo", formAnimationSet),
+                    () -> core.handles().formAnimationSetPrepareUndo().invoke(formAnimationSet),
                     () -> {
-                        final Object form = core.resolver.invoke(
-                                "cubism.editor-model.form-animation-set.create-keyframe",
-                                formAnimationSet,
-                                paramGuid,
-                                frame,
-                                copyPreviousForm,
-                                isLocal,
-                                Boolean.TRUE,
-                                Boolean.FALSE);
+                        final Object form = core.handles()
+                                .formAnimationSetCreateKeyframe()
+                                .invoke(
+                                        formAnimationSet,
+                                        paramGuid,
+                                        frame,
+                                        copyPreviousForm,
+                                        isLocal,
+                                        Boolean.TRUE,
+                                        Boolean.FALSE);
                         if (form == null) {
                             throw new IllegalStateException(
                                     "Cubism did not create a Form Animation keyframe for object: " + objectGuid);
                         }
                         createdForm[0] = form;
-                        core.resolver.invoke(
-                                "cubism.editor-model.form-animation-set.update-track-instance",
-                                formAnimationSet,
-                                frame,
-                                Boolean.TRUE);
+                        core.handles()
+                                .formAnimationSetUpdateTrackInstance()
+                                .invoke(formAnimationSet, frame, Boolean.TRUE);
                         AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
                     },
                     () -> hasFormKeyframe(objectGuid, scope, frame));
             final Object entry = findKeyframeEntry(objectGuid, scope, frame);
-            final Object targetForm = core.resolver.invoke("cubism.editor-model.form-frame.target-form", entry);
-            final Object originalForm = core.resolver.invoke("cubism.editor-model.form-frame.original-form", entry);
+            final Object targetForm = core.handles().formFrameTargetForm().invoke(entry);
+            final Object originalForm = core.handles().formFrameOriginalForm().invoke(entry);
             return projectKeyframe(frame, targetForm != null ? targetForm : createdForm[0], originalForm);
         });
     }
@@ -206,17 +200,16 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             core.requireCurrent();
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
             final Object targetForm = findTargetForm(objectGuid, scope, frame);
-            final boolean isDrawable = core.resolver.isInstance("cubism.editor-model.drawable-form.class", targetForm);
-            final boolean isDeformer = core.resolver.isInstance("cubism.editor-model.deformer-form.class", targetForm);
-            final boolean isRotation = core.resolver.isInstance("cubism.editor-model.rotation-form.class", targetForm);
-            final boolean isArtPath = core.resolver.isInstance("cubism.editor-model.art-path-form.class", targetForm);
+            final boolean isDrawable = core.handles().drawableFormClass().isInstance(targetForm);
+            final boolean isDeformer = core.handles().deformerFormClass().isInstance(targetForm);
+            final boolean isRotation = core.handles().rotationFormClass().isInstance(targetForm);
+            final boolean isArtPath = core.handles().artPathFormClass().isInstance(targetForm);
             validatePatchCompatibility(patch, isDrawable, isDeformer, isRotation, isArtPath);
 
             final List<?> pointRefs;
             if (patch.points().isPresent()) {
                 pointRefs = core.list(
-                        core.resolver.invoke("cubism.editor-model.form.all-point-ref", targetForm),
-                        "Form animation point references");
+                        core.handles().formAllPointRef().invoke(targetForm), "Form animation point references");
                 final List<AnimationFormPoint> expectedPoints = patch.points().orElseThrow();
                 if (pointRefs.size() != expectedPoints.size()) {
                     throw new IllegalArgumentException("Expected " + pointRefs.size() + " points for keyframe at frame "
@@ -229,7 +222,7 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             final List<?> nativeArtPathPoints;
             if (patch.artPathPoints().isPresent()) {
                 nativeArtPathPoints = core.list(
-                        core.resolver.invoke("cubism.editor-model.art-path-form.positions", targetForm),
+                        core.handles().artPathFormPositions().invoke(targetForm),
                         "Form animation ArtPath control points");
                 final List<ArtPathPoint> expectedArtPathPoints =
                         patch.artPathPoints().orElseThrow();
@@ -250,7 +243,7 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             core.write(
                     sceneDocument,
                     "Turboism: Update Form Animation Keyframe",
-                    () -> core.resolver.invoke("cubism.editor-model.form-animation-set.prepare-undo", formAnimationSet),
+                    () -> core.handles().formAnimationSetPrepareUndo().invoke(formAnimationSet),
                     () -> {
                         if (patch.points().isPresent()) {
                             final List<AnimationFormPoint> targetPoints =
@@ -259,38 +252,35 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
                                 final AnimationFormPoint pt = targetPoints.get(i);
                                 final Object vector = core.resolver.construct(
                                         "cubism.editor-model.vector2.create", (float) pt.x(), (float) pt.y());
-                                core.resolver.invoke(
-                                        "cubism.editor-model.point-ref.move-to-local", pointRefs.get(i), vector, 1.0f);
+                                core.handles().pointRefMoveToLocal().invoke(pointRefs.get(i), vector, 1.0f);
                             }
                         }
                         if (patch.drawOrder().isPresent()) {
-                            core.resolver.invoke(
-                                    "cubism.editor-model.drawable-form.set-draw-order",
-                                    targetForm,
-                                    patch.drawOrder().orElseThrow());
+                            core.handles()
+                                    .drawableFormSetDrawOrder()
+                                    .invoke(targetForm, patch.drawOrder().orElseThrow());
                         }
                         if (patch.opacity().isPresent()) {
-                            final String opacitySetter = isDrawable
-                                    ? "cubism.editor-model.drawable-form.set-opacity"
-                                    : "cubism.editor-model.deformer-form.set-opacity";
-                            core.resolver.invoke(
-                                    opacitySetter, targetForm, patch.opacity().orElseThrow());
+                            (isDrawable
+                                            ? core.handles().drawableFormSetOpacity()
+                                            : core.handles().deformerFormSetOpacity())
+                                    .invoke(targetForm, patch.opacity().orElseThrow());
                         }
                         if (patch.multiplyColor().isPresent()) {
-                            final String multiplyGetter = isDrawable
-                                    ? "cubism.editor-model.drawable-form.multiply-color"
-                                    : "cubism.editor-model.deformer-form.multiply-color";
                             writeFloatColor(
-                                    core.resolver.invoke(multiplyGetter, targetForm),
+                                    (isDrawable
+                                                    ? core.handles().drawableFormMultiplyColor()
+                                                    : core.handles().deformerFormMultiplyColor())
+                                            .invoke(targetForm),
                                     patch.multiplyColor().orElseThrow(),
                                     "multiplyColor");
                         }
                         if (patch.screenColor().isPresent()) {
-                            final String screenGetter = isDrawable
-                                    ? "cubism.editor-model.drawable-form.screen-color"
-                                    : "cubism.editor-model.deformer-form.screen-color";
                             writeFloatColor(
-                                    core.resolver.invoke(screenGetter, targetForm),
+                                    (isDrawable
+                                                    ? core.handles().drawableFormScreenColor()
+                                                    : core.handles().deformerFormScreenColor())
+                                            .invoke(targetForm),
                                     patch.screenColor().orElseThrow(),
                                     "screenColor");
                         }
@@ -301,12 +291,10 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
                             writeArtPathPoints(
                                     nativeArtPathPoints, patch.artPathPoints().orElseThrow());
                         }
-                        core.resolver.invoke("cubism.editor-model.form.set-updated", targetForm);
-                        core.resolver.invoke(
-                                "cubism.editor-model.form-animation-set.update-track-instance",
-                                formAnimationSet,
-                                frame,
-                                Boolean.TRUE);
+                        core.handles().formSetUpdated().invoke(targetForm);
+                        core.handles()
+                                .formAnimationSetUpdateTrackInstance()
+                                .invoke(formAnimationSet, frame, Boolean.TRUE);
                         AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
                     },
                     () -> matchesFormPatch(targetForm, patch));
@@ -328,19 +316,14 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             core.write(
                     sceneDocument,
                     "Turboism: Remove Form Animation Keyframe",
-                    () -> core.resolver.invoke("cubism.editor-model.form-animation-set.prepare-undo", formAnimationSet),
+                    () -> core.handles().formAnimationSetPrepareUndo().invoke(formAnimationSet),
                     () -> {
-                        core.resolver.invoke(
-                                "cubism.editor-model.form-animation-set.remove-keyframe",
-                                formAnimationSet,
-                                paramGuid,
-                                frame,
-                                isLocal);
-                        core.resolver.invoke(
-                                "cubism.editor-model.form-animation-set.update-track-instance",
-                                formAnimationSet,
-                                frame,
-                                Boolean.TRUE);
+                        core.handles()
+                                .formAnimationSetRemoveKeyframe()
+                                .invoke(formAnimationSet, paramGuid, frame, isLocal);
+                        core.handles()
+                                .formAnimationSetUpdateTrackInstance()
+                                .invoke(formAnimationSet, frame, Boolean.TRUE);
                         AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
                     },
                     () -> !hasFormKeyframe(objectGuid, scope, frame));
@@ -357,7 +340,7 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             core.requireCurrent();
             final Object sceneDocument = core.sceneDocument(fileContent, sceneSource);
             final Object entry = findKeyframeEntry(objectGuid, scope, frame);
-            final Object originalForm = core.resolver.invoke("cubism.editor-model.form-frame.original-form", entry);
+            final Object originalForm = core.handles().formFrameOriginalForm().invoke(entry);
             final Optional<AnimationFormState> expectedOriginal = readFormState(originalForm);
             final Object paramGuid =
                     core.resolver.construct("cubism.editor-model.param-controllable-guid.create", uuid);
@@ -365,19 +348,14 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             core.write(
                     sceneDocument,
                     "Turboism: Reset Form Animation Keyframe",
-                    () -> core.resolver.invoke("cubism.editor-model.form-animation-set.prepare-undo", formAnimationSet),
+                    () -> core.handles().formAnimationSetPrepareUndo().invoke(formAnimationSet),
                     () -> {
-                        core.resolver.invoke(
-                                "cubism.editor-model.form-animation-set.reset-keyframe",
-                                formAnimationSet,
-                                paramGuid,
-                                frame,
-                                isLocal);
-                        core.resolver.invoke(
-                                "cubism.editor-model.form-animation-set.update-track-instance",
-                                formAnimationSet,
-                                frame,
-                                Boolean.TRUE);
+                        core.handles()
+                                .formAnimationSetResetKeyframe()
+                                .invoke(formAnimationSet, paramGuid, frame, isLocal);
+                        core.handles()
+                                .formAnimationSetUpdateTrackInstance()
+                                .invoke(formAnimationSet, frame, Boolean.TRUE);
                         AnimationBakingBridge.invalidateForFormAnimationMutation(trackSource);
                     },
                     () -> {
@@ -407,7 +385,7 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             if (keyForms == null) {
                 return Optional.empty();
             }
-            final Object attr = core.resolver.invoke("cubism.editor-model.form-key-forms.time-remapping", keyForms);
+            final Object attr = core.handles().formKeyFormsTimeRemapping().invoke(keyForms);
             if (attr == null) {
                 return Optional.empty();
             }
@@ -443,7 +421,7 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
                 return Optional.empty();
             }
             final Object interpolated =
-                    core.resolver.invoke("cubism.editor-model.form-key-forms.interpolated-form", keyForms, frame, null);
+                    core.handles().formKeyFormsInterpolatedForm().invoke(keyForms, frame, null);
             if (interpolated == null) {
                 return Optional.empty();
             }
@@ -465,7 +443,7 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
                 return Optional.empty();
             }
             final Object interpolated =
-                    core.resolver.invoke("cubism.editor-model.form-key-forms.interpolated-form", keyForms, frame, null);
+                    core.handles().formKeyFormsInterpolatedForm().invoke(keyForms, frame, null);
             return readFormState(interpolated);
         });
     }
@@ -475,15 +453,14 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             return Optional.empty();
         }
         final List<AnimationFormPoint> points = readFormPoints(form);
-        final boolean isDrawable = core.resolver.isInstance("cubism.editor-model.drawable-form.class", form);
-        final boolean isDeformer = core.resolver.isInstance("cubism.editor-model.deformer-form.class", form);
-        final boolean isRotation = core.resolver.isInstance("cubism.editor-model.rotation-form.class", form);
-        final boolean isArtPath = core.resolver.isInstance("cubism.editor-model.art-path-form.class", form);
+        final boolean isDrawable = core.handles().drawableFormClass().isInstance(form);
+        final boolean isDeformer = core.handles().deformerFormClass().isInstance(form);
+        final boolean isRotation = core.handles().rotationFormClass().isInstance(form);
+        final boolean isArtPath = core.handles().artPathFormClass().isInstance(form);
 
         final Optional<Integer> drawOrder = isDrawable
-                ? Optional.of(core.intValue(
-                        core.resolver.invoke("cubism.editor-model.drawable-form.draw-order", form),
-                        "Form animation drawOrder"))
+                ? Optional.of(
+                        core.intValue(core.handles().drawableFormDrawOrder().invoke(form), "Form animation drawOrder"))
                 : Optional.empty();
 
         final Optional<Float> opacity;
@@ -491,20 +468,18 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
         final Optional<Color> screenColor;
         if (isDrawable) {
             opacity = Optional.of(clampUnitIfNear(core.floatValue(
-                    core.resolver.invoke("cubism.editor-model.drawable-form.opacity", form),
-                    "Form animation drawable opacity")));
+                    core.handles().drawableFormOpacity().invoke(form), "Form animation drawable opacity")));
             multiplyColor = readOptionalFloatColor(
-                    core.resolver.invoke("cubism.editor-model.drawable-form.multiply-color", form));
+                    core.handles().drawableFormMultiplyColor().invoke(form));
             screenColor = readOptionalFloatColor(
-                    core.resolver.invoke("cubism.editor-model.drawable-form.screen-color", form));
+                    core.handles().drawableFormScreenColor().invoke(form));
         } else if (isDeformer) {
             opacity = Optional.of(clampUnitIfNear(core.floatValue(
-                    core.resolver.invoke("cubism.editor-model.deformer-form.opacity", form),
-                    "Form animation deformer opacity")));
+                    core.handles().deformerFormOpacity().invoke(form), "Form animation deformer opacity")));
             multiplyColor = readOptionalFloatColor(
-                    core.resolver.invoke("cubism.editor-model.deformer-form.multiply-color", form));
+                    core.handles().deformerFormMultiplyColor().invoke(form));
             screenColor = readOptionalFloatColor(
-                    core.resolver.invoke("cubism.editor-model.deformer-form.screen-color", form));
+                    core.handles().deformerFormScreenColor().invoke(form));
         } else {
             opacity = Optional.empty();
             multiplyColor = Optional.empty();
@@ -528,49 +503,43 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
     }
 
     private Color readFloatColor(final Object nativeColor) {
-        final float red = clampUnitIfNear(core.floatValue(
-                core.resolver.invoke("cubism.editor-model.float-color.red", nativeColor), "Form animation color red"));
-        final float green = clampUnitIfNear(core.floatValue(
-                core.resolver.invoke("cubism.editor-model.float-color.green", nativeColor),
-                "Form animation color green"));
-        final float blue = clampUnitIfNear(core.floatValue(
-                core.resolver.invoke("cubism.editor-model.float-color.blue", nativeColor),
-                "Form animation color blue"));
-        final float alpha = clampUnitIfNear(core.floatValue(
-                core.resolver.invoke("cubism.editor-model.float-color.alpha", nativeColor),
-                "Form animation color alpha"));
+        final float red = clampUnitIfNear(
+                core.floatValue(core.handles().floatColorRed().invoke(nativeColor), "Form animation color red"));
+        final float green = clampUnitIfNear(
+                core.floatValue(core.handles().floatColorGreen().invoke(nativeColor), "Form animation color green"));
+        final float blue = clampUnitIfNear(
+                core.floatValue(core.handles().floatColorBlue().invoke(nativeColor), "Form animation color blue"));
+        final float alpha = clampUnitIfNear(
+                core.floatValue(core.handles().floatColorAlpha().invoke(nativeColor), "Form animation color alpha"));
         return new Color(red, green, blue, alpha);
     }
 
     private RotationDeformerForm readRotationForm(final Object form) {
-        final float angle = core.floatValue(
-                core.resolver.invoke("cubism.editor-model.rotation-form.angle", form), "Form animation rotation angle");
-        final float originX = core.floatValue(
-                core.resolver.invoke("cubism.editor-model.rotation-form.origin-x", form),
-                "Form animation rotation originX");
-        final float originY = core.floatValue(
-                core.resolver.invoke("cubism.editor-model.rotation-form.origin-y", form),
-                "Form animation rotation originY");
-        final float scale = core.floatValue(
-                core.resolver.invoke("cubism.editor-model.rotation-form.scale", form), "Form animation rotation scale");
+        final float angle =
+                core.floatValue(core.handles().rotationFormAngle().invoke(form), "Form animation rotation angle");
+        final float originX =
+                core.floatValue(core.handles().rotationFormOriginX().invoke(form), "Form animation rotation originX");
+        final float originY =
+                core.floatValue(core.handles().rotationFormOriginY().invoke(form), "Form animation rotation originY");
+        final float scale =
+                core.floatValue(core.handles().rotationFormScale().invoke(form), "Form animation rotation scale");
         final boolean reflectedX =
-                Boolean.TRUE.equals(core.resolver.invoke("cubism.editor-model.rotation-form.reflect-x", form));
+                Boolean.TRUE.equals(core.handles().rotationFormReflectX().invoke(form));
         final boolean reflectedY =
-                Boolean.TRUE.equals(core.resolver.invoke("cubism.editor-model.rotation-form.reflect-y", form));
+                Boolean.TRUE.equals(core.handles().rotationFormReflectY().invoke(form));
         return new RotationDeformerForm(angle, originX, originY, scale, reflectedX, reflectedY);
     }
 
     private List<ArtPathPoint> readArtPathPoints(final Object form) {
-        final List<?> nativePoints = core.list(
-                core.resolver.invoke("cubism.editor-model.art-path-form.positions", form),
-                "Form animation ArtPath control points");
+        final List<?> nativePoints =
+                core.list(core.handles().artPathFormPositions().invoke(form), "Form animation ArtPath control points");
         final List<ArtPathPoint> result = new ArrayList<>(nativePoints.size());
         for (Object nativePoint : nativePoints) {
             core.requireInstance(
                     "cubism.editor-model.art-path-point.class",
                     nativePoint,
                     "Form animation ArtPath control point type is invalid.");
-            final Object rawPointId = core.resolver.invoke("cubism.editor-model.art-path-point.id", nativePoint);
+            final Object rawPointId = core.handles().artPathPointId().invoke(nativePoint);
             final Optional<String> pointId;
             if (rawPointId == null) {
                 pointId = Optional.empty();
@@ -582,25 +551,21 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
                         .trim();
                 pointId = extracted.isEmpty() ? Optional.empty() : Optional.of(extracted);
             }
-            final Object curvePos =
-                    core.resolver.invoke("cubism.editor-model.art-path-point.curve-position", nativePoint);
-            final Object vec = core.resolver.invoke("cubism.editor-model.spline-curve-point.point", curvePos);
-            final float x = core.floatValue(
-                    core.resolver.invoke("cubism.editor-model.vector.x", vec), "Form animation ArtPath point x");
-            final float y = core.floatValue(
-                    core.resolver.invoke("cubism.editor-model.vector.y", vec), "Form animation ArtPath point y");
+            final Object curvePos = core.handles().artPathPointCurvePosition().invoke(nativePoint);
+            final Object vec = core.handles().splineCurvePointPoint().invoke(curvePos);
+            final float x = core.floatValue(core.handles().vectorX().invoke(vec), "Form animation ArtPath point x");
+            final float y = core.floatValue(core.handles().vectorY().invoke(vec), "Form animation ArtPath point y");
             final float width = Math.max(
                     0.0f,
                     core.floatValue(
-                            core.resolver.invoke("cubism.editor-model.art-path-point.width", nativePoint),
+                            core.handles().artPathPointWidth().invoke(nativePoint),
                             "Form animation ArtPath point width"));
             final float opacity = clampUnitIfNear(core.floatValue(
-                    core.resolver.invoke("cubism.editor-model.art-path-point.opacity", nativePoint),
-                    "Form animation ArtPath point opacity"));
-            final Object nativeColor = core.resolver.invoke("cubism.editor-model.art-path-point.color", nativePoint);
+                    core.handles().artPathPointOpacity().invoke(nativePoint), "Form animation ArtPath point opacity"));
+            final Object nativeColor = core.handles().artPathPointColor().invoke(nativePoint);
             final Color color = readFloatColor(nativeColor);
             final boolean corner =
-                    Boolean.TRUE.equals(core.resolver.invoke("cubism.editor-model.art-path-point.corner", nativePoint));
+                    Boolean.TRUE.equals(core.handles().artPathPointCorner().invoke(nativePoint));
             result.add(new ArtPathPoint(pointId, new Point2(x, y), width, opacity, color, corner));
         }
         return List.copyOf(result);
@@ -610,37 +575,36 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
         if (nativeColor == null) {
             throw new IllegalStateException("Cubism form " + label + " instance is null.");
         }
-        core.resolver.invoke("cubism.editor-model.float-color.set-red", nativeColor, color.red());
-        core.resolver.invoke("cubism.editor-model.float-color.set-green", nativeColor, color.green());
-        core.resolver.invoke("cubism.editor-model.float-color.set-blue", nativeColor, color.blue());
-        core.resolver.invoke("cubism.editor-model.float-color.set-alpha", nativeColor, color.alpha());
+        core.handles().floatColorSetRed().invoke(nativeColor, color.red());
+        core.handles().floatColorSetGreen().invoke(nativeColor, color.green());
+        core.handles().floatColorSetBlue().invoke(nativeColor, color.blue());
+        core.handles().floatColorSetAlpha().invoke(nativeColor, color.alpha());
     }
 
     private void writeRotationForm(final Object targetForm, final RotationDeformerForm rotation) {
-        core.resolver.invoke("cubism.editor-model.rotation-form.set-angle", targetForm, rotation.angle());
-        core.resolver.invoke("cubism.editor-model.rotation-form.set-origin-x", targetForm, rotation.originX());
-        core.resolver.invoke("cubism.editor-model.rotation-form.set-origin-y", targetForm, rotation.originY());
-        core.resolver.invoke("cubism.editor-model.rotation-form.set-scale", targetForm, rotation.scale());
-        core.resolver.invoke("cubism.editor-model.rotation-form.set-reflect-x", targetForm, rotation.reflectedX());
-        core.resolver.invoke("cubism.editor-model.rotation-form.set-reflect-y", targetForm, rotation.reflectedY());
+        core.handles().rotationFormSetAngle().invoke(targetForm, rotation.angle());
+        core.handles().rotationFormSetOriginX().invoke(targetForm, rotation.originX());
+        core.handles().rotationFormSetOriginY().invoke(targetForm, rotation.originY());
+        core.handles().rotationFormSetScale().invoke(targetForm, rotation.scale());
+        core.handles().rotationFormSetReflectX().invoke(targetForm, rotation.reflectedX());
+        core.handles().rotationFormSetReflectY().invoke(targetForm, rotation.reflectedY());
     }
 
     private void writeArtPathPoints(final List<?> nativePoints, final List<ArtPathPoint> artPathPoints) {
         for (int i = 0; i < artPathPoints.size(); i++) {
             final Object nativePoint = nativePoints.get(i);
             final ArtPathPoint point = artPathPoints.get(i);
-            final Object curvePos =
-                    core.resolver.invoke("cubism.editor-model.art-path-point.curve-position", nativePoint);
+            final Object curvePos = core.handles().artPathPointCurvePosition().invoke(nativePoint);
             final Object vec = core.resolver.construct(
                     "cubism.editor-model.vector.create",
                     point.position().x(),
                     point.position().y());
-            core.resolver.invoke("cubism.editor-model.spline-curve-point.set-point", curvePos, vec);
-            core.resolver.invoke("cubism.editor-model.art-path-point.set-width", nativePoint, point.width());
-            core.resolver.invoke("cubism.editor-model.art-path-point.set-opacity", nativePoint, point.opacity());
-            final Object nativeColor = core.resolver.invoke("cubism.editor-model.art-path-point.color", nativePoint);
+            core.handles().splineCurvePointSetPoint().invoke(curvePos, vec);
+            core.handles().artPathPointSetWidth().invoke(nativePoint, point.width());
+            core.handles().artPathPointSetOpacity().invoke(nativePoint, point.opacity());
+            final Object nativeColor = core.handles().artPathPointColor().invoke(nativePoint);
             writeFloatColor(nativeColor, point.color(), "artPathPoint.color");
-            core.resolver.invoke("cubism.editor-model.art-path-point.set-corner", nativePoint, point.corner());
+            core.handles().artPathPointSetCorner().invoke(nativePoint, point.corner());
         }
     }
 
@@ -863,8 +827,7 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
 
     private Object findKeyForms(final String objectGuid, final AnimationFormScope scope) {
         final boolean isLocal = scope == AnimationFormScope.LOCAL;
-        final Object rawMap =
-                core.resolver.invoke("cubism.editor-model.form-animation-set.form-map", formAnimationSet, isLocal);
+        final Object rawMap = core.handles().formAnimationSetFormMap().invoke(formAnimationSet, isLocal);
         if (!(rawMap instanceof Map<?, ?> map)) {
             return null;
         }
@@ -872,9 +835,8 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             if (keyForms == null) {
                 continue;
             }
-            final String candidateGuid = core.guidValue(
-                    core.resolver.invoke("cubism.editor-model.form-key-forms.guid", keyForms),
-                    "Form animation object guid");
+            final String candidateGuid =
+                    core.guidValue(core.handles().formKeyFormsGuid().invoke(keyForms), "Form animation object guid");
             if (objectGuid.equals(candidateGuid)) {
                 return keyForms;
             }
@@ -885,15 +847,13 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
     private Object findKeyframeEntry(final String objectGuid, final AnimationFormScope scope, final int frame) {
         final Object keyForms = findKeyForms(objectGuid, scope);
         if (keyForms != null) {
-            for (Object entry : core.list(
-                    core.resolver.invoke("cubism.editor-model.form-key-forms.keyframes", keyForms),
-                    "Form animation keyframes")) {
+            for (Object entry :
+                    core.list(core.handles().formKeyFormsKeyframes().invoke(keyForms), "Form animation keyframes")) {
                 if (entry == null) {
                     continue;
                 }
-                final int entryFrame = core.intValue(
-                        core.resolver.invoke("cubism.editor-model.form-frame.pos", entry),
-                        "Form animation keyframe pos");
+                final int entryFrame =
+                        core.intValue(core.handles().formFramePos().invoke(entry), "Form animation keyframe pos");
                 if (entryFrame == frame) {
                     return entry;
                 }
@@ -905,8 +865,7 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
 
     private boolean hasFormKeyframe(final String objectGuid, final AnimationFormScope scope, final int frame) {
         final boolean isLocal = scope == AnimationFormScope.LOCAL;
-        final Object rawMap =
-                core.resolver.invoke("cubism.editor-model.form-animation-set.form-map", formAnimationSet, isLocal);
+        final Object rawMap = core.handles().formAnimationSetFormMap().invoke(formAnimationSet, isLocal);
         if (!(rawMap instanceof Map<?, ?> map)) {
             return false;
         }
@@ -914,23 +873,20 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             if (keyForms == null) {
                 continue;
             }
-            final String candidateGuid = core.guidValue(
-                    core.resolver.invoke("cubism.editor-model.form-key-forms.guid", keyForms),
-                    "Form animation object guid");
+            final String candidateGuid =
+                    core.guidValue(core.handles().formKeyFormsGuid().invoke(keyForms), "Form animation object guid");
             if (!objectGuid.equals(candidateGuid)) {
                 continue;
             }
-            for (Object entry : core.list(
-                    core.resolver.invoke("cubism.editor-model.form-key-forms.keyframes", keyForms),
-                    "Form animation keyframes")) {
+            for (Object entry :
+                    core.list(core.handles().formKeyFormsKeyframes().invoke(keyForms), "Form animation keyframes")) {
                 if (entry == null) {
                     continue;
                 }
-                final int entryFrame = core.intValue(
-                        core.resolver.invoke("cubism.editor-model.form-frame.pos", entry),
-                        "Form animation keyframe pos");
+                final int entryFrame =
+                        core.intValue(core.handles().formFramePos().invoke(entry), "Form animation keyframe pos");
                 if (entryFrame == frame) {
-                    return core.resolver.invoke("cubism.editor-model.form-frame.target-form", entry) != null;
+                    return core.handles().formFrameTargetForm().invoke(entry) != null;
                 }
             }
         }
@@ -939,8 +895,7 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
 
     private Object findTargetForm(final String objectGuid, final AnimationFormScope scope, final int frame) {
         final boolean isLocal = scope == AnimationFormScope.LOCAL;
-        final Object rawMap =
-                core.resolver.invoke("cubism.editor-model.form-animation-set.form-map", formAnimationSet, isLocal);
+        final Object rawMap = core.handles().formAnimationSetFormMap().invoke(formAnimationSet, isLocal);
         if (!(rawMap instanceof Map<?, ?> map)) {
             throw new IllegalArgumentException(
                     "Form animation keyframe not found for object " + objectGuid + " at frame " + frame);
@@ -949,23 +904,21 @@ final class ProjectedFormAnimation implements AnimationFormAnimation {
             if (keyForms == null) {
                 continue;
             }
-            final String candidateGuid = core.guidValue(
-                    core.resolver.invoke("cubism.editor-model.form-key-forms.guid", keyForms),
-                    "Form animation object guid");
+            final String candidateGuid =
+                    core.guidValue(core.handles().formKeyFormsGuid().invoke(keyForms), "Form animation object guid");
             if (!objectGuid.equals(candidateGuid)) {
                 continue;
             }
-            for (Object entry : core.list(
-                    core.resolver.invoke("cubism.editor-model.form-key-forms.keyframes", keyForms),
-                    "Form animation keyframes")) {
+            for (Object entry :
+                    core.list(core.handles().formKeyFormsKeyframes().invoke(keyForms), "Form animation keyframes")) {
                 if (entry == null) {
                     continue;
                 }
-                final int entryFrame = core.intValue(
-                        core.resolver.invoke("cubism.editor-model.form-frame.pos", entry),
-                        "Form animation keyframe pos");
+                final int entryFrame =
+                        core.intValue(core.handles().formFramePos().invoke(entry), "Form animation keyframe pos");
                 if (entryFrame == frame) {
-                    final Object targetForm = core.resolver.invoke("cubism.editor-model.form-frame.target-form", entry);
+                    final Object targetForm =
+                            core.handles().formFrameTargetForm().invoke(entry);
                     if (targetForm == null) {
                         throw core.unavailable("Form animation target form is unavailable.");
                     }

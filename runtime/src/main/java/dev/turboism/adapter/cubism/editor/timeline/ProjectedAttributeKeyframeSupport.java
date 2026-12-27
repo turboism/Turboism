@@ -55,10 +55,9 @@ final class ProjectedAttributeKeyframeSupport {
 
     Object firstSceneInstance() {
         final List<?> instances = core.list(
-                core.resolver.invoke("cubism.editor-model.scene-source.scene-instances", sceneSource),
-                "Editor animation scene instances");
+                core.handles().sceneSourceSceneInstances().invoke(sceneSource), "Editor animation scene instances");
         for (Object instance : instances) {
-            if (core.resolver.isInstance("cubism.editor-model.scene-instance.class", instance)) {
+            if (core.handles().sceneInstanceClass().isInstance(instance)) {
                 return instance;
             }
         }
@@ -66,7 +65,7 @@ final class ProjectedAttributeKeyframeSupport {
     }
 
     Object currentTime(final Object instance) {
-        final Object time = core.resolver.invoke("cubism.editor-model.scene-instance.current-time", instance);
+        final Object time = core.handles().sceneInstanceCurrentTime().invoke(instance);
         if (time == null) {
             throw core.unavailable("Editor animation scene time is invalid.");
         }
@@ -83,18 +82,17 @@ final class ProjectedAttributeKeyframeSupport {
             throw new IllegalStateException("Editor animation attribute " + id + " carries no model parameter.");
         }
         for (Object trackInstance : core.list(
-                core.resolver.invoke("cubism.editor-model.scene-instance.all-tracks", sceneInstance),
-                "Editor animation track instances")) {
-            if (!core.resolver.isInstance("cubism.editor-model.track-model-instance.class", trackInstance)) {
+                core.handles().sceneInstanceAllTracks().invoke(sceneInstance), "Editor animation track instances")) {
+            if (!core.handles().trackModelInstanceClass().isInstance(trackInstance)) {
                 continue;
             }
-            if (core.resolver.invoke("cubism.editor-model.track-instance.source", trackInstance) == trackSource) {
+            if (core.handles().trackInstanceSource().invoke(trackInstance) == trackSource) {
                 final Object modelInstance =
-                        core.resolver.invoke("cubism.editor-model.track-model-instance.model-instance", trackInstance);
+                        core.handles().trackModelInstanceModelInstance().invoke(trackInstance);
                 if (modelInstance == null) {
                     throw new IllegalStateException("Editor animation track has no live model instance.");
                 }
-                return core.resolver.invoke("cubism.editor-model.model.parameter-set", modelInstance);
+                return core.handles().modelParameterSet().invoke(modelInstance);
             }
         }
         throw new IllegalStateException("Editor animation track has no live model instance.");
@@ -104,15 +102,13 @@ final class ProjectedAttributeKeyframeSupport {
     double evaluatedParameterValue(final Object parameterSet) {
         final String wanted = parameterId.orElseThrow().value();
         for (Object parameter : core.list(
-                core.resolver.invoke("cubism.editor-model.parameter-set.parameters", parameterSet),
+                core.handles().parameterSetParameters().invoke(parameterSet),
                 "Editor animation evaluated parameters")) {
-            final Object parameterIdValue = core.resolver.invoke("cubism.editor-model.parameter.id", parameter);
-            if (wanted.equals(core.text(
-                    core.resolver.invoke("cubism.editor-model.id.value", parameterIdValue),
-                    "Editor animation parameter id"))) {
+            final Object parameterIdValue = core.handles().parameterId().invoke(parameter);
+            if (wanted.equals(
+                    core.text(core.handles().idValue().invoke(parameterIdValue), "Editor animation parameter id"))) {
                 return core.doubleValue(
-                        core.resolver.invoke("cubism.editor-model.parameter.value", parameter),
-                        "Editor animation parameter value");
+                        core.handles().parameterValue().invoke(parameter), "Editor animation parameter value");
             }
         }
         throw new IllegalStateException("Editor animation parameter " + wanted + " is not evaluated.");
@@ -120,7 +116,7 @@ final class ProjectedAttributeKeyframeSupport {
 
     Object viewContext(final Object sceneDocument) {
         final List<?> contexts = core.list(
-                core.resolver.invoke("cubism.editor-model.scene-document.view-contexts", sceneDocument),
+                core.handles().sceneDocumentViewContexts().invoke(sceneDocument),
                 "Editor animation scene view contexts");
         if (contexts.isEmpty()) {
             throw new IllegalStateException("Editor animation scene has no open view context.");
@@ -153,7 +149,7 @@ final class ProjectedAttributeKeyframeSupport {
                 label,
                 attributeMutation(() -> {
                     for (KeyData key : source) {
-                        core.resolver.invoke("cubism.editor-model.attr.remove-value-auto", attribute, key.frame());
+                        core.handles().attrRemoveValueAuto().invoke(attribute, key.frame());
                     }
                     insertKeys(mapped);
                 }),
@@ -186,8 +182,7 @@ final class ProjectedAttributeKeyframeSupport {
     }
 
     boolean matchesCurveType(final Object sequence, final int frame, final Object expectedCurveConstant) {
-        return core.resolver.invoke("cubism.editor-model.mutable-sequence.curve-type", sequence, frame)
-                == expectedCurveConstant;
+        return core.handles().mutableSequenceCurveType().invoke(sequence, frame) == expectedCurveConstant;
     }
 
     boolean matchesKeyFrames(final List<KeyData> expectedKeys, final boolean exactReplace) {
@@ -214,20 +209,20 @@ final class ProjectedAttributeKeyframeSupport {
             final int frame,
             final AnimationBezierHandle inHandle,
             final AnimationBezierHandle outHandle) {
-        final Object point = core.resolver.invoke("cubism.editor-model.mutable-sequence.point", sequence, frame);
+        final Object point = core.handles().mutableSequencePoint().invoke(sequence, frame);
         if (point == null) {
             return false;
         }
         if (inHandle != null) {
             final HandleData actualIn =
-                    handleData(core, core.resolver.invoke("cubism.editor-model.bezier-point.prev", point));
+                    handleData(core, core.handles().bezierPointPrev().invoke(point));
             if (!matchesHandle(actualIn, inHandle)) {
                 return false;
             }
         }
         if (outHandle != null) {
             final HandleData actualOut =
-                    handleData(core, core.resolver.invoke("cubism.editor-model.bezier-point.next", point));
+                    handleData(core, core.handles().bezierPointNext().invoke(point));
             if (!matchesHandle(actualOut, outHandle)) {
                 return false;
             }
@@ -245,7 +240,7 @@ final class ProjectedAttributeKeyframeSupport {
     void replaceKeys(final List<KeyData> keys, final boolean replace) {
         if (replace) {
             for (int frame : core.keyframeFrames(attribute)) {
-                core.resolver.invoke("cubism.editor-model.attr.remove-value-auto", attribute, frame);
+                core.handles().attrRemoveValueAuto().invoke(attribute, frame);
             }
         }
         insertKeys(keys);
@@ -259,7 +254,7 @@ final class ProjectedAttributeKeyframeSupport {
         }
         if (handles) {
             restoreHandles(keys);
-            core.resolver.invoke("cubism.editor-model.mutable-sequence.force-update", core.mutableSequence(attribute));
+            core.handles().mutableSequenceForceUpdate().invoke(core.mutableSequence(attribute));
         }
     }
 
@@ -270,19 +265,12 @@ final class ProjectedAttributeKeyframeSupport {
                     core.setFloatKeyframeWithCurveType(
                             attribute, key.frame(), key.value(), core.curveTypeConstant(key.curveType()));
                 } else {
-                    core.resolver.invoke(
-                            "cubism.editor-model.attr.set-value-auto", attribute, key.frame(), key.value());
+                    core.handles().attrSetValueAuto().invoke(attribute, key.frame(), key.value());
                 }
             }
-            case INTEGER ->
-                core.resolver.invoke("cubism.editor-model.attr-i.set-value-auto", attribute, key.frame(), key.value());
+            case INTEGER -> core.handles().attrISetValueAuto().invoke(attribute, key.frame(), key.value());
             case POINT ->
-                core.resolver.invoke(
-                        "cubism.editor-model.attr-pt.set-value-auto",
-                        attribute,
-                        key.frame(),
-                        key.pointX(),
-                        key.pointY());
+                core.handles().attrPtSetValueAuto().invoke(attribute, key.frame(), key.pointX(), key.pointY());
             default ->
                 throw new IllegalStateException("Editor animation attribute kind " + kind + " does not carry keys.");
         }
@@ -298,15 +286,14 @@ final class ProjectedAttributeKeyframeSupport {
             if (!key.hasHandles()) {
                 continue;
             }
-            final Object point =
-                    core.resolver.invoke("cubism.editor-model.mutable-sequence.point", sequence, key.frame());
+            final Object point = core.handles().mutableSequencePoint().invoke(sequence, key.frame());
             if (point == null) {
                 continue;
             }
             core.requireInstance(
                     "cubism.editor-model.bezier-point.class", point, "Editor animation bezier point is invalid.");
-            restoreHandle(core.resolver.invoke("cubism.editor-model.bezier-point.prev", point), key.inHandle());
-            restoreHandle(core.resolver.invoke("cubism.editor-model.bezier-point.next", point), key.outHandle());
+            restoreHandle(core.handles().bezierPointPrev().invoke(point), key.inHandle());
+            restoreHandle(core.handles().bezierPointNext().invoke(point), key.outHandle());
         }
     }
 
@@ -318,9 +305,9 @@ final class ProjectedAttributeKeyframeSupport {
                 "cubism.editor-model.bezier-ctrl-point.class",
                 controlPoint,
                 "Editor animation bezier control point is invalid.");
-        core.resolver.invoke("cubism.editor-model.bezier-ctrl-point.set-pos", controlPoint, handle.frame());
-        core.resolver.invoke("cubism.editor-model.bezier-ctrl-point.set-value", controlPoint, handle.value());
-        core.resolver.invoke("cubism.editor-model.bezier-ctrl-point.set-corner", controlPoint, handle.corner());
+        core.handles().bezierCtrlPointSetPos().invoke(controlPoint, handle.frame());
+        core.handles().bezierCtrlPointSetValue().invoke(controlPoint, handle.value());
+        core.handles().bezierCtrlPointSetCorner().invoke(controlPoint, handle.corner());
     }
 
     /** Snapshots this attribute's live keys for move/copy transforms. */
@@ -341,10 +328,9 @@ final class ProjectedAttributeKeyframeSupport {
             final HandleData inHandle;
             final HandleData outHandle;
             if (sequence != null) {
-                curveType = core.curveType(
-                        core.resolver.invoke("cubism.editor-model.mutable-sequence.curve-type", sequence, frame));
-                final Object bezier =
-                        core.resolver.invoke("cubism.editor-model.mutable-sequence.point", sequence, frame);
+                curveType =
+                        core.curveType(core.handles().mutableSequenceCurveType().invoke(sequence, frame));
+                final Object bezier = core.handles().mutableSequencePoint().invoke(sequence, frame);
                 if (bezier == null) {
                     inHandle = null;
                     outHandle = null;
@@ -353,8 +339,9 @@ final class ProjectedAttributeKeyframeSupport {
                             "cubism.editor-model.bezier-point.class",
                             bezier,
                             "Editor animation bezier point is invalid.");
-                    inHandle = handleData(core, core.resolver.invoke("cubism.editor-model.bezier-point.prev", bezier));
-                    outHandle = handleData(core, core.resolver.invoke("cubism.editor-model.bezier-point.next", bezier));
+                    inHandle = handleData(core, core.handles().bezierPointPrev().invoke(bezier));
+                    outHandle =
+                            handleData(core, core.handles().bezierPointNext().invoke(bezier));
                 }
             } else {
                 curveType = null;
@@ -449,7 +436,7 @@ final class ProjectedAttributeKeyframeSupport {
     }
 
     private OptionalInt readFadeOptionOnEdt(final String key) {
-        final Object raw = core.resolver.invoke("cubism.editor-model.attr.get-option-param", attribute, key);
+        final Object raw = core.handles().attrGetOptionParam().invoke(attribute, key);
         if (raw == null) {
             return OptionalInt.empty();
         }
@@ -460,15 +447,17 @@ final class ProjectedAttributeKeyframeSupport {
     }
 
     private String fadeOptionKey(final String keyFieldAlias) {
-        return core.text(core.resolver.readStaticField(keyFieldAlias), "Editor animation attribute fade option key");
+        return core.text(
+                core.handles().fadeOptionKeyHandle(keyFieldAlias).readStatic(),
+                "Editor animation attribute fade option key");
     }
 
     private void writeFadeOptionOnEdt(final String key, final OptionalInt millis) {
         if (millis.isPresent()) {
-            core.resolver.invoke("cubism.editor-model.attr.set-option-param", attribute, key, millis.getAsInt());
+            core.handles().attrSetOptionParam().invoke(attribute, key, millis.getAsInt());
             return;
         }
-        final Object optionMap = core.resolver.readField("cubism.editor-model.attr.option-param", attribute);
+        final Object optionMap = core.handles().attrOptionParam().read(attribute);
         if (optionMap instanceof Map<?, ?> map) {
             map.remove(key);
         }
@@ -484,7 +473,7 @@ final class ProjectedAttributeKeyframeSupport {
         core.requireWriteAuthorization();
         core.requireCurrent();
         core.requireInstance("cubism.editor-model.attr.class", attribute, "Editor animation attribute is invalid.");
-        final Object attrTrack = core.resolver.invoke("cubism.editor-model.attr.track", attribute);
+        final Object attrTrack = core.handles().attrTrack().invoke(attribute);
         if (invalidateFormAnimationOnMutation) {
             if (attrTrack != null && attrTrack != trackSource) {
                 throw new IllegalStateException("Editor animation attribute reference is stale for the active scene.");
@@ -492,14 +481,12 @@ final class ProjectedAttributeKeyframeSupport {
         } else if (attrTrack != trackSource) {
             throw new IllegalStateException("Editor animation attribute reference is stale for the active scene.");
         }
-        if (!core.flag(
-                core.resolver.invoke("cubism.editor-model.attr.editable", attribute),
-                "Editor animation attribute editability")) {
+        if (!core.flag(core.handles().attrEditable().invoke(attribute), "Editor animation attribute editability")) {
             throw new IllegalStateException("Editor animation attribute is not editable.");
         }
         if (kind == AnimationAttributeKind.FLOAT
                 && core.flag(
-                        core.resolver.invoke("cubism.editor-model.attr-f.read-only", attribute),
+                        core.handles().attrFReadOnly().invoke(attribute),
                         "Editor animation attribute read-only flag")) {
             throw new IllegalStateException("Editor animation attribute is read-only.");
         }

@@ -401,7 +401,7 @@ private val runtimeCubismSubPackageAllowedTargets: Map<String, Set<String>> =
                 "warp",
             ),
         "editor/artmesh" to setOf("editor/host", "editor/object", "editor/transaction"),
-        "editor/artpath" to setOf("editor/host", "editor/object", "editor/transaction"),
+        "editor/artpath" to setOf("editor/host", "editor/object", "editor/transaction", "model"),
         "editor/bridge" to
             setOf(
                 "editor/host",
@@ -425,6 +425,7 @@ private val runtimeCubismSubPackageAllowedTargets: Map<String, Set<String>> =
                 "editor/host",
                 "editor/transaction",
                 "mesh",
+                "model",
                 "optimization",
             ),
         "editor/ow" to
@@ -435,7 +436,7 @@ private val runtimeCubismSubPackageAllowedTargets: Map<String, Set<String>> =
                 "optimization/baking",
             ),
         "editor/parameter" to setOf("editor/host", "editor/object", "editor/transaction"),
-        "editor/part" to setOf("editor/host", "editor/object", "editor/transaction"),
+        "editor/part" to setOf("editor/host", "editor/object", "editor/transaction", "model"),
         "editor/physics" to setOf("editor/host", "editor/transaction", "optimization/baking"),
         "editor/texture" to
             setOf(
@@ -462,6 +463,7 @@ private val runtimeCubismSubPackageAllowedTargets: Map<String, Set<String>> =
                 "editor/host",
                 "editor/object",
                 "editor/transaction",
+                "model",
                 "optimization/modelinstances",
                 "warp",
             ),

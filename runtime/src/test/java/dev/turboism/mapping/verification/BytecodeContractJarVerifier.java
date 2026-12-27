@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import org.objectweb.asm.Opcodes;
 
 /**
  * Static verifier that checks every concrete {@code com/live2d/*} and {@code jp/noids/*} method
@@ -45,6 +46,7 @@ final class BytecodeContractJarVerifier {
             Set<String> wildcardOwnerEntries,
             Set<String> wildcardMemberEntries,
             Set<String> wildcardDescriptorEntries,
+            Set<String> missingExpectedShapeEntries,
             List<MissingEntry> missingEntries) {
 
         boolean isSuccess() {
@@ -124,6 +126,26 @@ final class BytecodeContractJarVerifier {
         }
     }
 
+    /** Bidirectional ratchet result for {@code bytecode-contract-expected-shape-baseline.json}. */
+    record ExpectedShapeBaselineCheckResult(
+            Set<String> unexpectedMissingExpectedShape, Set<String> staleBaselineEntries) {
+
+        boolean isSuccess() {
+            return unexpectedMissingExpectedShape.isEmpty() && staleBaselineEntries.isEmpty();
+        }
+
+        String formatFailureSummary() {
+            final StringBuilder sb = new StringBuilder("Bytecode contract expectedShape coverage ratchet failed:");
+            BaselineCheckResult.appendDiff(
+                    sb,
+                    "Unexpected new concrete methods omitting expectedShape (not in baseline)",
+                    unexpectedMissingExpectedShape);
+            BaselineCheckResult.appendDiff(
+                    sb, "Stale missingExpectedShapeEntries (remove fixed entries from baseline)", staleBaselineEntries);
+            return sb.toString();
+        }
+    }
+
     /**
      * Verifies all concrete {@code com/live2d/*} and {@code jp/noids/*} method contracts in
      * {@code contractPaths} against {@code inventoriesByVersion}.
@@ -145,6 +167,7 @@ final class BytecodeContractJarVerifier {
         final Set<String> wildcardOwnerEntries = new TreeSet<>();
         final Set<String> wildcardMemberEntries = new TreeSet<>();
         final Set<String> wildcardDescriptorEntries = new TreeSet<>();
+        final Set<String> missingExpectedShapeEntries = new TreeSet<>();
         int contractsChecked = 0;
         int concreteChecks = 0;
         int wildcardOwnerSkipped = 0;
@@ -266,7 +289,9 @@ final class BytecodeContractJarVerifier {
                                     resolved,
                                     fileName,
                                     methodKey,
+                                    entryId,
                                     version,
+                                    missingExpectedShapeEntries,
                                     missingByKey);
                         }
                     } else if (!hasAnyMethodWithDescriptor(members, descriptor)) {
@@ -303,7 +328,26 @@ final class BytecodeContractJarVerifier {
                 Collections.unmodifiableSet(wildcardOwnerEntries),
                 Collections.unmodifiableSet(wildcardMemberEntries),
                 Collections.unmodifiableSet(wildcardDescriptorEntries),
+                Collections.unmodifiableSet(missingExpectedShapeEntries),
                 List.copyOf(missingEntries));
+    }
+
+    /**
+     * Checks observed concrete methods omitting {@code expectedShape} strictly against
+     * {@code bytecode-contract-expected-shape-baseline.json}. Fails both on newly introduced
+     * methods missing {@code expectedShape} and on stale baseline entries that have been fixed.
+     */
+    static ExpectedShapeBaselineCheckResult verifyExpectedShapeBaseline(
+            final VerificationResult result, final Path baselinePath) throws IOException {
+        final JsonNode root = MAPPER.readTree(baselinePath.toFile());
+        return verifyExpectedShapeBaseline(result, readStringSet(root, "missingExpectedShapeEntries"));
+    }
+
+    static ExpectedShapeBaselineCheckResult verifyExpectedShapeBaseline(
+            final VerificationResult result, final Set<String> expectedMissingEntries) {
+        return new ExpectedShapeBaselineCheckResult(
+                difference(result.missingExpectedShapeEntries(), expectedMissingEntries),
+                difference(expectedMissingEntries, result.missingExpectedShapeEntries()));
     }
 
     /**
@@ -710,10 +754,22 @@ final class BytecodeContractJarVerifier {
             final BytecodeContractTable.MethodContract resolved,
             final String fileName,
             final String methodKey,
+            final String entryId,
             final String version,
+            final Set<String> missingExpectedShapeEntries,
             final Map<MissingKey, List<String>> missingByKey)
             throws IOException {
         if (!resolved.hasExpectedShape()) {
+            if (missingExpectedShapeEntries.contains(entryId)) {
+                return;
+            }
+            final HostTableJarVerifier.ClassMembers members = inventory.readMembers(owner);
+            final Integer access = members != null ? members.methodAccess(methodName, descriptor) : null;
+            if (access != null && (access & (Opcodes.ACC_ABSTRACT | Opcodes.ACC_NATIVE)) != 0) {
+                // Abstract or native methods have no concrete bytecode shape.
+                return;
+            }
+            missingExpectedShapeEntries.add(entryId);
             return;
         }
         final byte[] classBytes = inventory.readClassBytes(owner);

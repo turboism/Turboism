@@ -6,6 +6,7 @@ import dev.turboism.adapter.cubism.editor.object.*;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWrite;
 import dev.turboism.adapter.cubism.editor.transaction.EditorAuthoringWriter;
 import dev.turboism.adapter.cubism.editor.transaction.EditorRefreshRequirement;
+import dev.turboism.adapter.cubism.model.ModelObjectLifecycleEvents;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.mapping.verification.selector.EditorEditPartObjectSelectorContract;
 import dev.turboism.mapping.verification.selector.EditorPartInspectorSelectorContract;
@@ -25,6 +26,15 @@ public final class EditorPartOpacityAccess extends EditorPartOpacityReadSupport 
     static final String BASIC_SETTING_OPERATION_ID = "cubism.part.basic-setting-write";
     static final String INSPECTOR_OPERATION_ID = "cubism.part.inspector-write";
     static final String OPACITY_OPERATION_ID = "cubism.part.set-opacity";
+
+    /**
+     * Binds the session lifecycle event publisher for direct model-object structural writes.
+     *
+     * @param events model-object lifecycle event publisher
+     */
+    public void bindModelObjectLifecycleEvents(final ModelObjectLifecycleEvents events) {
+        this.modelObjectLifecycleEvents = events;
+    }
 
     /**
      * Creates a new editor part opacity access instance.
