@@ -177,6 +177,7 @@ final class KernelPluginServicesFactory implements AutoCloseable {
         hostAccess.mirrorRelations().attachEventBroker(eventBroker);
         hostAccess.physicsEditorCoordinator().attachEventBroker(eventBroker);
         hostAccess.previewSurfaces().attachEventBroker(eventBroker);
+        mcpConnections.attachEventBroker(eventBroker);
         this.performanceProbe = new RuntimePerformanceProbeService(
                 "runtime.performance", dev.turboism.permissions.PermissionChecker.allowAll(), Clock.systemUTC());
         eventBroker

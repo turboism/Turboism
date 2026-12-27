@@ -1,7 +1,7 @@
 ---
 turboismReadmeSchema: 1
 pluginId: dev.turboism.plugin.physics-editor-group-batch
-version: 0.1.1
+version: 0.1.2
 kind: feature
 status: preview
 delivery: store-candidate
@@ -20,7 +20,7 @@ Adds a tri-state select-all checkbox to the Cubism Physics Settings group list h
 
 | Detail | Value |
 |---|---|
-| Version | `0.1.1` |
+| Version | `0.1.2` |
 | Plugin ID | `dev.turboism.plugin.physics-editor-group-batch` |
 | Category | `modeling` |
 | Tags | physics, editing |
@@ -105,6 +105,10 @@ No telemetry is sent by this plugin. Plugin lifecycle and failure records can ap
 | Header shows a dash | The indeterminate mark means some groups are enabled and others are disabled. Click once to enable all groups. |
 
 ## Changelog
+
+### 0.1.2
+
+- Repair localized READMEs and align Cubism compatibility documentation with the generated compatibility matrix.
 
 ### 0.1.1
 

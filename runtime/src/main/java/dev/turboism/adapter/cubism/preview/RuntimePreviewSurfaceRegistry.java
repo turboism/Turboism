@@ -1,5 +1,6 @@
 package dev.turboism.adapter.cubism.preview;
 
+import dev.turboism.core.event.PluginEventOwnerKey;
 import dev.turboism.core.event.RuntimeEventBroker;
 import dev.turboism.core.runtime.work.FatalErrors;
 import dev.turboism.runtime.exec.RuntimeThreads;
@@ -8,6 +9,7 @@ import dev.turboism.sdk.cubism.preview.PreviewFocusEvent;
 import dev.turboism.sdk.cubism.preview.PreviewFrame;
 import dev.turboism.sdk.cubism.preview.PreviewFrameSource;
 import dev.turboism.sdk.cubism.preview.PreviewFrameSourceClosedException;
+import dev.turboism.sdk.event.EventPriority;
 import dev.turboism.sdk.plugin.Registration;
 import dev.turboism.sdk.ui.PanelView;
 import dev.turboism.ui.host.EdtDispatch;
@@ -28,11 +30,11 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import javax.imageio.ImageIO;
 import javax.swing.JComponent;
@@ -56,9 +58,13 @@ import javax.swing.SwingUtilities;
  */
 public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
 
+    private static final String INTERNAL_OWNER_ID = "turboism.runtime.preview-surface-registry";
+
+    private record FocusListenerBinding(long id, Consumer<PreviewFocusEvent> listener, Registration registration) {}
+
     private final Object lock = new Object();
     private final List<Entry> entries = new ArrayList<>();
-    private final CopyOnWriteArrayList<Runnable> focusListeners = new CopyOnWriteArrayList<>();
+    private final List<FocusListenerBinding> focusListenerBindings = new ArrayList<>();
     private final ExecutorService readback =
             RuntimeThreads.serialLane(RuntimeThreads.daemonThreadsWithFixedName("turboism-preview-readback"));
     private final Predicate<JComponent> focusProbe;
@@ -71,7 +77,10 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
     private WeakReference<JComponent> lastFocused = new WeakReference<>(null);
 
     private volatile String lastNotifiedSurfaceId;
-    private volatile RuntimeEventBroker eventBroker;
+    private volatile RuntimeEventBroker eventBroker = RuntimeEventBroker.synchronousOnly();
+    private PluginEventOwnerKey internalOwner = eventBroker.pluginOwner(INTERNAL_OWNER_ID);
+    private boolean customBrokerAttached;
+    private long nextFocusListenerId;
     private boolean closed;
 
     /** Creates a registry whose focus probe is the host window's focus state. */
@@ -95,14 +104,29 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
      */
     public void attachEventBroker(final RuntimeEventBroker broker) {
         final RuntimeEventBroker value = Objects.requireNonNull(broker, "broker");
+        final List<Registration> previousRegistrations = new ArrayList<>();
         synchronized (lock) {
-            if (eventBroker != null && eventBroker != value) {
+            if (customBrokerAttached && eventBroker != value) {
                 throw new IllegalStateException("Preview surface registry already belongs to another broker.");
             }
+            if (customBrokerAttached && eventBroker == value) {
+                return;
+            }
             eventBroker = value;
+            internalOwner = value.pluginOwner(INTERNAL_OWNER_ID);
+            customBrokerAttached = true;
             if (closed) {
                 return;
             }
+            final List<FocusListenerBinding> existing = List.copyOf(focusListenerBindings);
+            focusListenerBindings.clear();
+            for (FocusListenerBinding binding : existing) {
+                previousRegistrations.add(binding.registration());
+                focusListenerBindings.add(bindFocusListenerLocked(binding.id(), binding.listener()));
+            }
+        }
+        for (Registration previous : previousRegistrations) {
+            previous.close();
         }
         EdtDispatch.runEventually("preview focus event seed", () -> {
             if (isClosed()) {
@@ -137,18 +161,44 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
     }
 
     /**
-     * Subscribes to focus and displayability transitions of registered preview surfaces.
+     * Subscribes to {@link PreviewFocusEvent} notifications published through the attached
+     * {@link RuntimeEventBroker}.
      *
-     * @param listener callback invoked when the resolved focused surface changes, never {@code null}
-     * @return registration removing the listener when closed
+     * @param listener callback invoked when a focus event is published, never {@code null}
+     * @return registration removing the subscription when closed
      */
-    public Registration addFocusListener(final Runnable listener) {
-        Objects.requireNonNull(listener, "listener");
-        if (isClosed()) {
-            return () -> {};
+    Registration subscribeFocusEvents(final Consumer<PreviewFocusEvent> listener) {
+        final Consumer<PreviewFocusEvent> target = Objects.requireNonNull(listener, "listener");
+        final long id;
+        synchronized (lock) {
+            if (closed) {
+                return () -> {};
+            }
+            id = ++nextFocusListenerId;
+            focusListenerBindings.add(bindFocusListenerLocked(id, target));
         }
-        focusListeners.add(listener);
-        return () -> focusListeners.remove(listener);
+        return () -> removeFocusListener(id);
+    }
+
+    private FocusListenerBinding bindFocusListenerLocked(final long id, final Consumer<PreviewFocusEvent> listener) {
+        final Registration registration =
+                eventBroker.subscribeInternal(internalOwner, PreviewFocusEvent.class, EventPriority.NORMAL, listener);
+        return new FocusListenerBinding(id, listener, registration);
+    }
+
+    private void removeFocusListener(final long id) {
+        Registration toClose = null;
+        synchronized (lock) {
+            for (int i = 0; i < focusListenerBindings.size(); i++) {
+                if (focusListenerBindings.get(i).id() == id) {
+                    toClose = focusListenerBindings.remove(i).registration();
+                    break;
+                }
+            }
+        }
+        if (toClose != null) {
+            toClose.close();
+        }
     }
 
     /**
@@ -237,6 +287,7 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
     @Override
     public void close() {
         final List<Surface> stale = new ArrayList<>();
+        final List<Registration> focusRegistrations = new ArrayList<>();
         synchronized (lock) {
             if (closed) return;
             closed = true;
@@ -245,6 +296,10 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
                 if (surface != null) stale.add(surface);
             }
             entries.clear();
+            for (FocusListenerBinding binding : focusListenerBindings) {
+                focusRegistrations.add(binding.registration());
+            }
+            focusListenerBindings.clear();
         }
         EdtDispatch.runEventually("preview surfaces detach", () -> stale.forEach(this::detachOnEdt));
         final boolean hadFocused = lastNotifiedSurfaceId != null;
@@ -252,8 +307,7 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
         if (hadFocused) {
             publishFocusEvent(Optional.empty());
         }
-        notifyFocusListeners();
-        focusListeners.clear();
+        focusRegistrations.forEach(Registration::close);
         readback.shutdownNow();
     }
 
@@ -379,7 +433,6 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
         }
         lastNotifiedSurfaceId = nextId;
         publishFocusEvent(focused);
-        notifyFocusListeners();
     }
 
     private void publishFocusEvent(final Optional<Surface> focused) {
@@ -446,18 +499,6 @@ public final class RuntimePreviewSurfaceRegistry implements AutoCloseable {
         @Override
         public void close() {
             // Shared registry-scoped handle: lifecycle is owned by the registry itself.
-        }
-    }
-
-    private void notifyFocusListeners() {
-        for (final Runnable listener : focusListeners) {
-            try {
-                listener.run();
-            } catch (Throwable failure) {
-                FatalErrors.rethrowIfFatal(failure);
-                dev.turboism.runtime.log.RuntimeDiagnostics.error(
-                        "preview-capture", "Preview focus listener failed", failure);
-            }
         }
     }
 

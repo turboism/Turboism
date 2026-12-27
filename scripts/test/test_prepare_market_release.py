@@ -2082,7 +2082,10 @@ class WorkflowStaticTest(unittest.TestCase):
         self.assertNotIn("contents: write", text)
         self.assertIn("python3 scripts/check_remote_hygiene.py --all", text)
         self.assertIn("TURBOISM_WORKTREE_ID: market-publish", text)
-        self.assertIn("validatePluginMeta verifyFirstPartyPluginMetadata", text)
+        self.assertIn(
+            "validatePluginMeta verifyFirstPartyPluginMetadata checkOfficialPluginReadmes",
+            text,
+        )
         self.assertIn("Stage all eligible plugin candidates", text)
         self.assertIn("turboism-release.py build", text)
         self.assertIn("build/release-orchestrator/candidate.json", text)

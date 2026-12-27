@@ -171,6 +171,7 @@ public final class HostSession implements RuntimeHostAdapterAccess, AutoCloseabl
                 .modelingToolCoordinator(sessionCoordinators.modelingToolCoordinator())
                 .projectFileLifecycle(sessionCoordinators.projectFileLifecycle())
                 .meshToolbarProviderFactory(checkedMeshToolbarFactory)
+                .paletteFilterHost(sessionCoordinators.paletteSurfaceCoordinator())
                 .build();
     }
 

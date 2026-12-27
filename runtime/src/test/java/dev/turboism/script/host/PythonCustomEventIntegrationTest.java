@@ -25,12 +25,15 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -43,6 +46,10 @@ final class PythonCustomEventIntegrationTest {
     private static final String JAVA_CONSUMER = "dev.example.java-consumer";
     private static final String TOPIC_ALERT = "demo.alert";
     private static final String TOPIC_METRICS = "demo.metrics";
+    private static final String TOPIC_PING = "demo.ping";
+    private static final List<String> ALL_RESERVED_WIRE_TAGS = List.of(
+            "$h", "$t", "$e", "$r", "$cls", "$cb", "$cbm", "$shm", "$arr", "$err", "$map", "$tx_ref", "$fut", "$stream",
+            "$p");
     private static final String ENVELOPE_TYPE = PluginCustomEvent.class.getName();
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-08-23T00:00:00Z"), ZoneOffset.UTC);
 
@@ -401,6 +408,283 @@ final class PythonCustomEventIntegrationTest {
             host.shutdownPlugin(consumerSession);
         } finally {
             consumerScope.close();
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void reservedWireTagKeysRoundTripJavaToPythonAndBackToJava() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for E2E verification");
+
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 2, 16);
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+
+        final PluginDescriptor javaProviderDesc = descriptor(
+                JAVA_PROVIDER,
+                "1.0.0",
+                List.of(),
+                List.of(new CorePluginDescriptor.CoreEventExport(TOPIC_METRICS, "1.0.0", ENVELOPE_TYPE)),
+                List.of());
+        final PluginDescriptor pyRelayDesc = descriptor(
+                PY_PROVIDER,
+                "1.0.0",
+                List.of(new CorePluginDescriptor.CoreDependencyRef(
+                        JAVA_PROVIDER, "required", "[1.0.0,2.0.0)", "after", Optional.empty())),
+                List.of(new CorePluginDescriptor.CoreEventExport(TOPIC_ALERT, "1.0.0", ENVELOPE_TYPE)),
+                List.of(new CorePluginDescriptor.CoreEventImport(
+                        JAVA_PROVIDER, TOPIC_METRICS, "[1.0.0,2.0.0)", ENVELOPE_TYPE, true)));
+        final PluginDescriptor javaConsumerDesc = descriptor(
+                JAVA_CONSUMER,
+                "1.0.0",
+                List.of(new CorePluginDescriptor.CoreDependencyRef(
+                        PY_PROVIDER, "required", "[1.0.0,2.0.0)", "after", Optional.empty())),
+                List.of(),
+                List.of(new CorePluginDescriptor.CoreEventImport(
+                        PY_PROVIDER, TOPIC_ALERT, "[1.0.0,2.0.0)", ENVELOPE_TYPE, true)));
+
+        broker.preflight(javaProviderDesc);
+        broker.preflight(pyRelayDesc);
+        broker.preflight(javaConsumerDesc);
+
+        final RuntimeEventBroker.Owner javaProviderOwner = broker.admit(javaProviderDesc);
+        final RuntimeEventBroker.Owner pyRelayOwner = broker.admit(pyRelayDesc);
+        final RuntimeEventBroker.Owner javaConsumerOwner = broker.admit(javaConsumerDesc);
+
+        final List<PluginPermission> eventPerms = List.of(
+                permission(PermissionIds.TURBOISM_EVENT_PUBLISH), permission(PermissionIds.TURBOISM_EVENT_SUBSCRIBE));
+        final Set<String> permIds =
+                Set.of(PermissionIds.TURBOISM_EVENT_PUBLISH, PermissionIds.TURBOISM_EVENT_SUBSCRIBE);
+
+        final PluginEventBus javaProviderBus =
+                new PluginEventBus(broker, javaProviderOwner.key(), PermissionChecker.from(eventPerms));
+        final PluginEventBus pyRelayBus =
+                new PluginEventBus(broker, pyRelayOwner.key(), PermissionChecker.from(eventPerms));
+        final PluginEventBus javaConsumerBus =
+                new PluginEventBus(broker, javaConsumerOwner.key(), PermissionChecker.from(eventPerms));
+
+        final CountDownLatch relayedLatch = new CountDownLatch(1);
+        final AtomicReference<PluginCustomEvent> relayedEvent = new AtomicReference<>();
+        javaConsumerBus.subscribeCustom(PY_PROVIDER, TOPIC_ALERT, EventPriority.NORMAL, event -> {
+            relayedEvent.set(event);
+            relayedLatch.countDown();
+        });
+
+        final Path pyRelayDir = Files.createDirectories(home.resolve("plugins/py-relay"));
+        final Path pyRelayEntry = pyRelayDir.resolve("main.py");
+        Files.writeString(pyRelayEntry, """
+                from turboism import EventPriority
+
+                class RelayPlugin:
+                    def init(self, ctx):
+                        self.ctx = ctx
+                        self.reg = None
+
+                    def enable(self):
+                        def on_metrics(event):
+                            self.ctx.event_bus().publish_custom("demo.alert", event.payload)
+
+                        self.reg = self.ctx.event_bus().subscribe_custom(
+                            "dev.example.java-provider",
+                            "demo.metrics",
+                            EventPriority.NORMAL,
+                            on_metrics,
+                        )
+
+                    def disable(self):
+                        if self.reg is not None:
+                            self.reg.close()
+                            self.reg = None
+
+                PLUGIN = RelayPlugin()
+                """);
+
+        final Map<String, Object> expectedNested = new LinkedHashMap<>();
+        final Map<String, Object> expectedPayload = new LinkedHashMap<>();
+        for (int i = 0; i < ALL_RESERVED_WIRE_TAGS.size(); i++) {
+            final String tag = ALL_RESERVED_WIRE_TAGS.get(i);
+            expectedPayload.put(tag, "top-" + i);
+            expectedNested.put(tag, "nested-" + i);
+        }
+        expectedPayload.put("nested", expectedNested);
+
+        final DisposableScope relayScope = new DisposableScope();
+        final PluginContext pyRelayCtx = FakePluginContext.builder()
+                .descriptor(pyRelayDesc)
+                .disposableScope(relayScope)
+                .eventBus(pyRelayBus)
+                .permissions(eventPerms)
+                .build();
+
+        try (PythonHostManager host = new PythonHostManager(config, msg -> {}, scheduler)) {
+            final PythonHostManager.PluginSession relaySession = host.initPlugin(
+                    PY_PROVIDER, pyRelayEntry, "PLUGIN", permIds, pyRelayCtx, relayScope, null, null, pyRelayDesc);
+
+            javaProviderOwner.activate();
+            pyRelayOwner.activate();
+            javaConsumerOwner.activate();
+
+            host.enablePlugin(relaySession);
+            javaProviderBus.publishCustom(TOPIC_METRICS, expectedPayload);
+
+            assertTrue(relayedLatch.await(10, TimeUnit.SECONDS), "Java consumer did not receive relayed event");
+            final PluginCustomEvent received = relayedEvent.get();
+            assertEquals(PY_PROVIDER, received.providerId());
+            assertEquals(TOPIC_ALERT, received.eventId());
+            assertEquals(expectedPayload, received.payload());
+
+            host.disablePlugin(relaySession);
+            host.shutdownPlugin(relaySession);
+        } finally {
+            relayScope.close();
+            scheduler.shutdown();
+        }
+    }
+
+    @Test
+    void pythonPublishCustomRejectsNonPureDataTypesAndAcceptsNullOrOmittedPayload() throws Exception {
+        final PythonHostConfiguration config = PythonHostConfiguration.resolve(home);
+        assertTrue(config.enabled(), "Python 3.10+ interpreter is required for E2E verification");
+
+        final RuntimeScheduler scheduler = RuntimeTestKit.scheduler(CLOCK, 2, 16);
+        final RuntimeEventBroker broker = new RuntimeEventBroker(scheduler);
+
+        final PluginDescriptor pyProviderDesc = descriptor(
+                PY_PROVIDER,
+                "1.0.0",
+                List.of(),
+                List.of(
+                        new CorePluginDescriptor.CoreEventExport(TOPIC_ALERT, "1.0.0", ENVELOPE_TYPE),
+                        new CorePluginDescriptor.CoreEventExport(TOPIC_PING, "1.0.0", ENVELOPE_TYPE)),
+                List.of());
+        final PluginDescriptor javaConsumerDesc = descriptor(
+                JAVA_CONSUMER,
+                "1.0.0",
+                List.of(new CorePluginDescriptor.CoreDependencyRef(
+                        PY_PROVIDER, "required", "[1.0.0,2.0.0)", "after", Optional.empty())),
+                List.of(),
+                List.of(
+                        new CorePluginDescriptor.CoreEventImport(
+                                PY_PROVIDER, TOPIC_ALERT, "[1.0.0,2.0.0)", ENVELOPE_TYPE, true),
+                        new CorePluginDescriptor.CoreEventImport(
+                                PY_PROVIDER, TOPIC_PING, "[1.0.0,2.0.0)", ENVELOPE_TYPE, true)));
+
+        broker.preflight(pyProviderDesc);
+        broker.preflight(javaConsumerDesc);
+
+        final RuntimeEventBroker.Owner pyProviderOwner = broker.admit(pyProviderDesc);
+        final RuntimeEventBroker.Owner javaConsumerOwner = broker.admit(javaConsumerDesc);
+
+        final List<PluginPermission> eventPerms = List.of(
+                permission(PermissionIds.TURBOISM_EVENT_PUBLISH), permission(PermissionIds.TURBOISM_EVENT_SUBSCRIBE));
+        final Set<String> permIds =
+                Set.of(PermissionIds.TURBOISM_EVENT_PUBLISH, PermissionIds.TURBOISM_EVENT_SUBSCRIBE);
+
+        final PluginEventBus pyProviderBus =
+                new PluginEventBus(broker, pyProviderOwner.key(), PermissionChecker.from(eventPerms));
+        final PluginEventBus javaConsumerBus =
+                new PluginEventBus(broker, javaConsumerOwner.key(), PermissionChecker.from(eventPerms));
+
+        final AtomicInteger alertDeliveries = new AtomicInteger();
+        javaConsumerBus.subscribeCustom(
+                PY_PROVIDER, TOPIC_ALERT, EventPriority.NORMAL, event -> alertDeliveries.incrementAndGet());
+
+        final CountDownLatch pingLatch = new CountDownLatch(2);
+        final List<PluginCustomEvent> pingEvents = new CopyOnWriteArrayList<>();
+        javaConsumerBus.subscribeCustom(PY_PROVIDER, TOPIC_PING, EventPriority.NORMAL, event -> {
+            pingEvents.add(event);
+            pingLatch.countDown();
+        });
+
+        final Path pyProviderDir = Files.createDirectories(home.resolve("plugins/py-strict-provider"));
+        final Path pyProviderDataDir = Files.createDirectories(home.resolve("data/py-strict-provider"));
+        final Path pyProviderEntry = pyProviderDir.resolve("main.py");
+        Files.writeString(pyProviderEntry, """
+                from pathlib import Path
+                from turboism._runtime import BridgeConnection, _HostPathStr
+                from turboism.event import PluginCustomEvent
+
+                class StrictProviderPlugin:
+                    def init(self, ctx):
+                        self.ctx = ctx
+
+                    def enable(self):
+                        bus = self.ctx.event_bus()
+                        active_host_path = self.ctx.paths().data_dir()
+                        closed_conn = BridgeConnection.__new__(BridgeConnection)
+                        closed_conn._closed = True
+                        closed_host_path = _HostPathStr("/tmp/closed", closed_conn, "tok-closed")
+
+                        bad_payloads = [
+                            {"path": Path("/tmp/a")},
+                            {"active_host_path": active_host_path},
+                            {"closed_host_path": closed_host_path},
+                            {"set_val": {1, 2}},
+                            {"tuple_val": (1, 2)},
+                            {"handle": self.ctx},
+                        ]
+                        for bad in bad_payloads:
+                            try:
+                                bus.publish_custom("demo.alert", bad)
+                                raise AssertionError(f"publish_custom unexpectedly accepted {bad!r}")
+                            except TypeError:
+                                pass
+                            try:
+                                PluginCustomEvent.sanitize_payload(bad)
+                                raise AssertionError(f"sanitize_payload unexpectedly accepted {bad!r}")
+                            except TypeError:
+                                pass
+
+                        assert PluginCustomEvent.sanitize_payload() == {}
+                        assert PluginCustomEvent.sanitize_payload(None) == {}
+                        assert PluginCustomEvent.sanitize_payload({"$h": "ok", "nested": {"$map": "v"}}) == {
+                            "$h": "ok",
+                            "nested": {"$map": "v"},
+                        }
+
+                        # Omitted payload and explicit None must both route as empty maps.
+                        bus.publish_custom("demo.ping")
+                        bus.publish_custom("demo.ping", None)
+
+                PLUGIN = StrictProviderPlugin()
+                """);
+
+        final DisposableScope providerScope = new DisposableScope();
+        final PluginContext pyProviderCtx = FakePluginContext.builder()
+                .descriptor(pyProviderDesc)
+                .disposableScope(providerScope)
+                .eventBus(pyProviderBus)
+                .paths(FakePluginPaths.of(pyProviderDataDir))
+                .permissions(eventPerms)
+                .build();
+
+        try (PythonHostManager host = new PythonHostManager(config, msg -> {}, scheduler)) {
+            final PythonHostManager.PluginSession providerSession = host.initPlugin(
+                    PY_PROVIDER,
+                    pyProviderEntry,
+                    "PLUGIN",
+                    permIds,
+                    pyProviderCtx,
+                    providerScope,
+                    null,
+                    null,
+                    pyProviderDesc);
+
+            pyProviderOwner.activate();
+            javaConsumerOwner.activate();
+
+            host.enablePlugin(providerSession);
+
+            assertTrue(pingLatch.await(10, TimeUnit.SECONDS), "Java consumer did not receive both ping events");
+            assertEquals(2, pingEvents.size());
+            assertEquals(Map.of(), pingEvents.get(0).payload());
+            assertEquals(Map.of(), pingEvents.get(1).payload());
+            assertEquals(0, alertDeliveries.get(), "Rejected non-pure-data payloads must never be routed");
+
+            host.disablePlugin(providerSession);
+            host.shutdownPlugin(providerSession);
+        } finally {
+            providerScope.close();
             scheduler.shutdown();
         }
     }
