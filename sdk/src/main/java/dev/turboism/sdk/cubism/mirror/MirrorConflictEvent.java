@@ -14,6 +14,7 @@ import java.util.Objects;
  * @param message diagnostic explanation of the blocked edit
  */
 @CubismEditor
+@TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
 public record MirrorConflictEvent(
         String relationId, String modelGuid, String leftName, String rightName, String message)
         implements TurboismEvent {

@@ -91,7 +91,6 @@
 | `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent#Before()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent#Descriptor()` | method | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent#On()` | method | 5.1.00–5.3.05 |
-| `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.BeforeVeto` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.BeforeVeto.Callback` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.event.ExternalAppLinkLifecycleEvent.Operation` | type | 5.1.00–5.3.05 |
 | `dev.turboism.sdk.cubism.event.ExternalAppLinkStateChangedEvent#ExternalAppLinkStateChangedEvent()` | method | 5.1.00–5.3.05 |

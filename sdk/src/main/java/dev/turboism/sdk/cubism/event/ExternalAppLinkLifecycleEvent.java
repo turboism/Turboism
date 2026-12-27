@@ -150,6 +150,7 @@ public sealed interface ExternalAppLinkLifecycleEvent extends TurboismEvent
      * the callback scope to block the write operation before host execution.
      */
     @CubismEditor(from = "5.1.00")
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT)
     final class BeforeVeto implements ExternalAppLinkLifecycleEvent, CancellableEvent {
 
         private final Descriptor descriptor;
@@ -282,6 +283,7 @@ public sealed interface ExternalAppLinkLifecycleEvent extends TurboismEvent
      * @param beforeStatus status snapshot captured before the operation
      */
     @CubismEditor(from = "5.1.00")
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_OBSERVATION)
     record Before(Descriptor descriptor, ExternalAppLinkStatus beforeStatus) implements ExternalAppLinkLifecycleEvent {
 
         /**
@@ -303,6 +305,7 @@ public sealed interface ExternalAppLinkLifecycleEvent extends TurboismEvent
      * @param status status snapshot captured once the host mutation applied
      */
     @CubismEditor(from = "5.1.00")
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record On(Descriptor descriptor, ExternalAppLinkStatus status) implements ExternalAppLinkLifecycleEvent {
 
         /**
@@ -325,6 +328,7 @@ public sealed interface ExternalAppLinkLifecycleEvent extends TurboismEvent
      * @param result settled operation result (never contains plaintext tokens)
      */
     @CubismEditor(from = "5.1.00")
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.ASYNC)
     record After(Descriptor descriptor, ExternalAppLinkStatus beforeStatus, ExternalAppOperationResult result)
             implements ExternalAppLinkLifecycleEvent {
 

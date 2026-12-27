@@ -99,7 +99,7 @@ if parameter is not None:
 
 - Use `authoring_transaction(...)` for grouped writes that need one host transaction boundary (read-through, deferred-commit; nested blocks are rejected).
 - Keep callbacks short. Use supported immutable snapshots and shared-memory arrays for bulk numerical data.
-- Declare every SDK permission that your code uses. The runtime validates against the `PermissionIds` catalog (currently `55` canonical permissions, including `BeforeVeto` intercept permissions) and rejects undeclared calls.
+- Declare every SDK permission that your code uses. The runtime validates against the `PermissionIds` catalog (currently `61` canonical permissions, including `BeforeVeto` intercept permissions) and rejects undeclared calls.
 
 ### 2.4 Async futures (`SdkFuture`) and host streams (`SdkInputStream`)
 
@@ -165,14 +165,14 @@ Use only supported schema fields; `PluginDescriptorParser` validates strictly ag
 | `"permissions": ["turboism.action.register"]` | `"permissions": [{ "id": "turboism.action.register", "scope": "application", "reason": "..." }]` |
 | `"dependencies": [{ "id": "...", "versionRange": "...", "optional": true }]` | `"dependencies": [{ "id": "...", "version": "...", "type": "optional", "ordering": "after" }]` |
 
-- Use canonical permission IDs only. The runtime validates each ID against the public `PermissionIds` catalog (`55` permissions).
+- Use canonical permission IDs only. The runtime validates each ID against the public `PermissionIds` catalog (`61` permissions).
 - Put `id` values in `dependencies` in the standard dotted plugin-ID form.
 - Set `lifecycle.hotReload: true` (or legacy `hotReload: true` in schema `2`) only when repeated `init`/`enable`/`disable`/`shutdown` cycles release every registration.
 - Keep the manifest at or below `64 KiB`.
 
-#### Root `cubism-versions.json` sidecar and `plugin_cli.py`
+#### Root `cubism-versions.json` sidecar and `turboism-plugin` CLI
 
-When a Python plugin has `requiresCubism: true` (the default when `environment` is omitted or `null`), include a UTF-8 JSON sidecar file named `cubism-versions.json` at the plugin root (next to `plugin.json`). Both `PythonPluginZipInstaller` and Plugin Directory preflight validate this sidecar against `CubismVersionSidecar` rules:
+When a Python plugin has `requiresCubism: true` (the default when `environment` is omitted or `null`), include a UTF-8 JSON sidecar file named `cubism-versions.json` at the plugin root (next to `plugin.json`). Both `PythonPluginZipInstaller` and Plugin Directory preflight validate this sidecar against `CubismVersionSidecar` rules; omitting it when `requiresCubism` is `true` triggers the `zip.cubismVersions` preflight error:
 
 ```json
 {
@@ -185,10 +185,10 @@ When a Python plugin has `requiresCubism: true` (the default when `environment` 
 
 - `format` must be `"turboism.plugin-cubism-versions/v1"` and `plugin` must match `plugin.json`'s `id`.
 - `supportedVersions` is a required non-empty list of exact Cubism Editor versions (up to `256` entries); `fullFeatureVersions` is optional and must be a subset of `supportedVersions`. Keep `cubism-versions.json` at or below `64 KiB`.
-- Use `scripts/python_sdk_template/plugin_cli.py` to scaffold, validate, and package Python plugins locally:
-  - `python3 plugin_cli.py init --id dev.example.angle-tools --cubism-versions 5.2.00,5.3.05 --full-feature-versions 5.3.05` generates `plugin.json` and the root `cubism-versions.json` sidecar.
-  - `python3 plugin_cli.py validate <dir-or-zip>` runs offline preflight checks on `plugin.json`, `cubism-versions.json`, entrypoints, and ZIP safety rules before upload.
-  - `python3 plugin_cli.py package <dir>` validates first and builds a deterministic `.zip` archive with a `.sha256` checksum sidecar.
+- Use the official zero-dependency `turboism-plugin` CLI shipped with `turboism-sdk` (also runnable in-repo via `python3 scripts/python_sdk_template/plugin_cli.py`) to scaffold, validate, and package Python plugins locally:
+  - `turboism-plugin init --id dev.example.angle-tools --cubism-versions 5.2.00,5.3.05 --full-feature-versions 5.3.05` generates `plugin.json` (default `schemaVersion: 3`) and the root `cubism-versions.json` sidecar.
+  - `turboism-plugin validate <dir-or-zip>` runs offline preflight checks on `plugin.json`, `cubism-versions.json`, entrypoints, and ZIP safety rules before upload.
+  - `turboism-plugin package <dir>` validates first and builds a deterministic `.zip` archive with a `.sha256` checksum sidecar.
 
 ### 3.2 Entrypoints and hooks
 
@@ -322,7 +322,7 @@ class AngleToolsPlugin:
 
 - **Cross-plugin `PluginCustomEvent`**: Plugins using `schemaVersion` `4` or `5` can exchange pure-data envelopes across Java and Python plugins without sharing JVM bytecode by declaring `eventExports` on the publisher and `eventImports` on the subscriber. Decorate handlers with `@subscribe_event(PluginCustomEvent, provider_id=..., event_id=..., failure_boundary=...)` and register them with `register_event_subscribers(ctx, self)` (closing returned registrations or enrolling them in `ctx.disposable_scope()`).
 - **Payload bounds**: `PluginCustomEvent` payloads must contain only pure data (`None`, booleans, numbers, strings, `bytes`, lists, and string-keyed dicts) within strict runtime limits: maximum nesting depth `16`, maximum `256` total entries, and maximum `256 KiB` estimated payload size.
-- **Cancellable `BeforeVeto` interception**: Synchronous `BeforeVeto` events (`ProjectFileLifecycleEvent.BeforeVeto`, `EditorExitEvent.BeforeVeto`, `BackupLifecycleEvent.BeforeVeto`, and `ActionInvocationEvent.BeforeVeto`) allow plugins to veto operations via `event.cancel(reason)`. Subscribing to a `BeforeVeto` event requires the corresponding intercept permission from the `55`-entry `PermissionIds` catalog (`turboism.cubism.project.intercept`, `turboism.cubism.editor.intercept`, `turboism.cubism.backup.intercept`, or `turboism.action.invocation.intercept`; model-mutation `Before` events require `turboism.cubism.model.intercept`).
+- **Cancellable `BeforeVeto` interception**: Synchronous `BeforeVeto` events (`ProjectFileLifecycleEvent.BeforeVeto`, `EditorExitEvent.BeforeVeto`, `HistoryLifecycleEvent.BeforeVeto`, `EditorClipboardLifecycleEvent.BeforeVeto`, `TextureAtlasLifecycleEvent.BeforeVeto`, `BackupLifecycleEvent.BeforeVeto`, `ExportLifecycleEvent.BeforeVeto`, `ExternalAppLinkLifecycleEvent.BeforeVeto`, and `ActionInvocationEvent.BeforeVeto`) allow plugins to veto operations via `event.cancel(reason)`. Subscribing to a `BeforeVeto` event requires the corresponding intercept permission from the `61`-entry `PermissionIds` catalog (`turboism.cubism.project.intercept`, `turboism.cubism.editor.intercept`, `turboism.cubism.history.intercept`, `turboism.cubism.clipboard.intercept`, `turboism.cubism.texture-atlas.intercept`, `turboism.cubism.backup.intercept`, `turboism.cubism.export.intercept`, `turboism.cubism.external-app-link.intercept`, or `turboism.action.invocation.intercept`; model-mutation `Before` events require `turboism.cubism.model.intercept`).
 
 ### 3.5 Worker isolation and `PythonWorkerSandbox` boundaries
 
@@ -338,14 +338,14 @@ class AngleToolsPlugin:
 Include `plugin.json`, `cubism-versions.json` (required by Plugin Directory preflight whenever `requiresCubism` is `true`), the entry file, helper modules, and optional `README.md`.
 
 ```bash
-# Recommended: validate and build a deterministic ZIP with plugin_cli.py
-python3 plugin_cli.py validate ./my-python-plugin
-python3 plugin_cli.py package ./my-python-plugin
+# Recommended: validate and build a deterministic ZIP with the official turboism-plugin CLI (shipped with turboism-sdk)
+turboism-plugin validate ./my-python-plugin
+turboism-plugin package ./my-python-plugin
 
-# Linux or macOS (manual ZIP)
+# Linux or macOS (manual ZIP fallback)
 zip -r angle-tools.zip my-python-plugin
 
-# Windows PowerShell (manual ZIP)
+# Windows PowerShell (manual ZIP fallback)
 Compress-Archive -Path .\my-python-plugin -DestinationPath .\angle-tools.zip
 ```
 

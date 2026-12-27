@@ -41,7 +41,6 @@ import dev.turboism.sdk.ui.surface.HostPanelSurfaceEvent;
 import dev.turboism.sdk.ui.table.HostTableEvent;
 import dev.turboism.testkit.RuntimeTestKit;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -369,7 +368,8 @@ class EventFamilyPermissionContractTest {
     }
 
     @Test
-    void externalAppLinkEventsRequireNetworkOrInterceptPermissionsAndBlockUnauthorizedSubscribersAndForgery() {
+    void externalAppLinkEventsRequireNetworkOrInterceptPermissionsAndBlockUnauthorizedSubscribersAndForgery()
+            throws Exception {
         assertEquals(Set.of(PermissionIds.NETWORK), requiredPermissions(ExternalAppLinkStateChangedEvent.class));
         assertEquals(Set.of(PermissionIds.NETWORK), requiredPermissions(ExternalAppLinkLifecycleEvent.class));
         assertEquals(Set.of(PermissionIds.NETWORK), requiredPermissions(ExternalAppLinkLifecycleEvent.Before.class));
@@ -401,7 +401,7 @@ class EventFamilyPermissionContractTest {
                     CubismPermissionException.class,
                     () -> noNetworkBus.subscribe(ExternalAppLinkLifecycleEvent.BeforeVeto.class, ignored -> {}));
 
-            final List<TurboismEvent> noNetworkRootReceived = new ArrayList<>();
+            final List<TurboismEvent> noNetworkRootReceived = new java.util.concurrent.CopyOnWriteArrayList<>();
             noNetworkBus.subscribe(TurboismEvent.class, noNetworkRootReceived::add);
 
             final RuntimeEventBroker.Owner networkOnlyOwner = broker.admit("dev.example.network-only");
@@ -414,11 +414,16 @@ class EventFamilyPermissionContractTest {
                         }
                         throw new CubismPermissionException("missing " + permissionId);
                     });
-            final List<TurboismEvent> networkOnlyReceived = new ArrayList<>();
-            networkOnlyBus.subscribe(ExternalAppLinkStateChangedEvent.class, networkOnlyReceived::add);
-            networkOnlyBus.subscribe(ExternalAppLinkLifecycleEvent.Before.class, networkOnlyReceived::add);
-            networkOnlyBus.subscribe(ExternalAppLinkLifecycleEvent.On.class, networkOnlyReceived::add);
-            networkOnlyBus.subscribe(ExternalAppLinkLifecycleEvent.After.class, networkOnlyReceived::add);
+            final List<TurboismEvent> networkOnlyReceived = new java.util.concurrent.CopyOnWriteArrayList<>();
+            final java.util.concurrent.CountDownLatch receivedLatch = new java.util.concurrent.CountDownLatch(4);
+            final java.util.function.Consumer<TurboismEvent> recordReceived = event -> {
+                networkOnlyReceived.add(event);
+                receivedLatch.countDown();
+            };
+            networkOnlyBus.subscribe(ExternalAppLinkStateChangedEvent.class, recordReceived::accept);
+            networkOnlyBus.subscribe(ExternalAppLinkLifecycleEvent.Before.class, recordReceived::accept);
+            networkOnlyBus.subscribe(ExternalAppLinkLifecycleEvent.On.class, recordReceived::accept);
+            networkOnlyBus.subscribe(ExternalAppLinkLifecycleEvent.After.class, recordReceived::accept);
             assertThrows(
                     CubismPermissionException.class,
                     () -> networkOnlyBus.subscribe(ExternalAppLinkLifecycleEvent.BeforeVeto.class, ignored -> {}));
@@ -436,11 +441,14 @@ class EventFamilyPermissionContractTest {
                     snapshot,
                     new ExternalAppOperationResult(ExternalAppOperationResult.Status.OK, "saved", snapshot));
 
-            broker.publishRuntimeSync(stateChanged);
+            broker.publishRuntime(stateChanged);
             broker.publishRuntimeSync(before);
-            broker.publishRuntimeSync(on);
-            broker.publishRuntimeSync(after);
+            broker.publishRuntime(on);
+            broker.publishRuntime(after);
 
+            assertTrue(
+                    receivedLatch.await(5, java.util.concurrent.TimeUnit.SECONDS),
+                    "Timed out waiting for authorized TURBOISM_NETWORK subscriber to receive all 4 events");
             assertTrue(
                     noNetworkRootReceived.isEmpty(),
                     "Root TurboismEvent subscriber without TURBOISM_NETWORK must not receive external-app events");

@@ -12,6 +12,7 @@ import dev.turboism.mapping.verification.TestVerifiedResolvers;
 import dev.turboism.mapping.verification.VerifiedMemberResolver;
 import dev.turboism.sdk.cubism.event.CubismOperation;
 import dev.turboism.sdk.cubism.history.HistoryChange;
+import dev.turboism.sdk.cubism.history.HistoryVocabulary;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -48,8 +49,16 @@ class BasicDataUndoDecoderExtendedFieldsTest {
         assertChange(props, "targetDeformer", "def-1", "def-2");
         assertChange(props, "lockedInHierarchy", "false", "true");
         assertTrue(props.containsKey("labelColor"));
-        assertTrue(props.get("labelColor").before().orElseThrow().contains("type=BLUE"));
-        assertTrue(props.get("labelColor").after().orElseThrow().contains("type=RED"));
+        final var labelBefore = HistoryVocabulary.standard()
+                .parseValueToken(props.get("labelColor").before().orElseThrow())
+                .orElseThrow();
+        final var labelAfter = HistoryVocabulary.standard()
+                .parseValueToken(props.get("labelColor").after().orElseThrow())
+                .orElseThrow();
+        assertEquals("SUMMARY_LIST", labelBefore.entry().name());
+        assertTrue(labelBefore.arguments().contains(HistoryVocabulary.encodeValueToken("LABEL_COLOR_TYPE", "BLUE")));
+        assertEquals("SUMMARY_LIST", labelAfter.entry().name());
+        assertTrue(labelAfter.arguments().contains(HistoryVocabulary.encodeValueToken("LABEL_COLOR_TYPE", "RED")));
 
         // 5.0.00 resolver (without 5.0.05+ lockedInHierarchy or 5.3.00+ fields) still decodes universal fields
         final NativeHistoryDecodeResult v50 = decode(buildResolver(false, false), entry);
@@ -188,10 +197,10 @@ class BasicDataUndoDecoderExtendedFieldsTest {
         final Map<String, HistoryChange> gp = byProp(glueRes);
         assertChange(gp, "drawableA", "MeshA1", "MeshA2");
         assertChange(gp, "drawableB", "MeshB1", "MeshB2");
-        assertTrue(gp.get("bindVertexUids").before().orElseThrow().startsWith("count=2;"));
-        assertTrue(gp.get("bindVertexUids").after().orElseThrow().startsWith("count=3;"));
-        assertTrue(gp.get("weights").before().orElseThrow().startsWith("count=2;"));
-        assertTrue(gp.get("weights").after().orElseThrow().startsWith("count=3;"));
+        assertTrue(gp.get("bindVertexUids").before().orElseThrow().startsWith("@hv:ARRAY_SUMMARY(2,"));
+        assertTrue(gp.get("bindVertexUids").after().orElseThrow().startsWith("@hv:ARRAY_SUMMARY(3,"));
+        assertTrue(gp.get("weights").before().orElseThrow().startsWith("@hv:ARRAY_SUMMARY(2,"));
+        assertTrue(gp.get("weights").after().orElseThrow().startsWith("@hv:ARRAY_SUMMARY(3,"));
         assertChange(gp, "editing", "false", "true");
         assertChange(gp, "tabPosOnCanvas", "0.0,0.0", "12.5,-4.0");
 
@@ -251,10 +260,27 @@ class BasicDataUndoDecoderExtendedFieldsTest {
                 decode(buildResolver(true, true), new SimpleEntry(scene, sceneUndo, null));
         assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, sceneRes.outcome());
         final Map<String, HistoryChange> sp = byProp(sceneRes);
-        assertTrue(sp.get("canvas").after().orElseThrow().contains("width=1920;height=1080"));
-        assertTrue(sp.get("marker").after().orElseThrow().contains("count=2"));
-        assertTrue(sp.get("onionSkinMarker").after().orElseThrow().contains(",+25;hash="));
-        assertTrue(sp.get("movieInfo").after().orElseThrow().contains("fps=60.0"));
+        final var canvasAfter = HistoryVocabulary.standard()
+                .parseValueToken(sp.get("canvas").after().orElseThrow())
+                .orElseThrow();
+        assertTrue(canvasAfter.arguments().contains(HistoryVocabulary.encodeValueToken("IMAGE_SIZE", "1920", "1080")));
+        final var markerAfter = HistoryVocabulary.standard()
+                .parseValueToken(sp.get("marker").after().orElseThrow())
+                .orElseThrow();
+        assertTrue(markerAfter.arguments().contains(HistoryVocabulary.encodeValueToken("ENTRY_COUNT", "2")));
+        final var onionAfter = HistoryVocabulary.standard()
+                .parseValueToken(sp.get("onionSkinMarker").after().orElseThrow())
+                .orElseThrow();
+        assertTrue(onionAfter
+                .arguments()
+                .contains(HistoryVocabulary.encodeValueToken(
+                        "ITEM_COUNT", Integer.toString(NativeHistoryDecodeContext.MAX_NODES + 25))));
+        assertTrue(onionAfter.arguments().stream().anyMatch(arg -> arg.contains(",+")));
+        assertTrue(onionAfter.arguments().stream().anyMatch(arg -> arg.startsWith("@hv:VALUE_HASH(")));
+        final var movieAfter = HistoryVocabulary.standard()
+                .parseValueToken(sp.get("movieInfo").after().orElseThrow())
+                .orElseThrow();
+        assertTrue(movieAfter.arguments().contains(HistoryVocabulary.encodeValueToken("DOMAIN_FPS", "60.0")));
         assertChange(sp, "loopMotionEditAssist", "false", "true");
 
         // SoundTrack (implements ICMvSoundTrack) -> userData + startFrame
@@ -291,11 +317,26 @@ class BasicDataUndoDecoderExtendedFieldsTest {
         assertEquals(NativeHistoryDecodeResult.Outcome.DECODED, brushRes.outcome());
         final Map<String, HistoryChange> bp = byProp(brushRes);
         assertChange(bp, "id", "BrushOld", "BrushNew");
-        assertTrue(bp.get("textureUvData").after().orElseThrow().contains("in=0.1;"));
-        assertChange(bp, "fixWidthData", "up=1.0;down=1.0", "up=2.0;down=3.0");
-        assertTrue(bp.get("spriteData").after().orElseThrow().contains("density=1.5;mag=2.0"));
+        final var uvAfter = HistoryVocabulary.standard()
+                .parseValueToken(bp.get("textureUvData").after().orElseThrow())
+                .orElseThrow();
+        assertTrue(uvAfter.arguments()
+                .contains(HistoryVocabulary.encodeValueToken("TEXTURE_UV_RANGE", "0.1", "0.2", "0.8", "0.9")));
         assertChange(
-                bp, "textureInput", "state=DISABLED;color=NORMAL;inputs=1", "state=ENABLED;color=MULTIPLY;inputs=2");
+                bp,
+                "fixWidthData",
+                HistoryVocabulary.encodeValueToken("FIX_WIDTH_RANGE", "1.0", "1.0"),
+                HistoryVocabulary.encodeValueToken("FIX_WIDTH_RANGE", "2.0", "3.0"));
+        final var spriteAfter = HistoryVocabulary.standard()
+                .parseValueToken(bp.get("spriteData").after().orElseThrow())
+                .orElseThrow();
+        assertTrue(spriteAfter.arguments().contains(HistoryVocabulary.encodeValueToken("SPRITE_DENSITY", "1.5")));
+        assertTrue(spriteAfter.arguments().contains(HistoryVocabulary.encodeValueToken("SPRITE_MAGNIFICATION", "2.0")));
+        assertChange(
+                bp,
+                "textureInput",
+                HistoryVocabulary.encodeValueToken("TEXTURE_INPUT_SUMMARY", "DISABLED", "NORMAL", "1"),
+                HistoryVocabulary.encodeValueToken("TEXTURE_INPUT_SUMMARY", "ENABLED", "MULTIPLY", "2"));
     }
 
     private static NativeHistoryDecodeResult decode(final VerifiedMemberResolver resolver, final SimpleEntry entry) {

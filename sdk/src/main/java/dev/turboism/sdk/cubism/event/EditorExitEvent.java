@@ -25,6 +25,7 @@ public sealed interface EditorExitEvent extends TurboismEvent
      *
      * @param editor the editor
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_LIFECYCLE_BARRIER)
     record Before(EditorLifecycleSnapshot editor) implements EditorExitEvent {
         /**
          * Creates a new {@code Before} instance.
@@ -40,6 +41,7 @@ public sealed interface EditorExitEvent extends TurboismEvent
      * Synchronous pre-exit veto state. Subscribers granted editor-intercept permission may call
      * {@link #cancel(String)} within the callback scope to block editor exit.
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_INTERCEPT)
     final class BeforeVeto implements EditorExitEvent, CancellableEvent {
 
         private final EditorLifecycleSnapshot editor;
@@ -153,6 +155,7 @@ public sealed interface EditorExitEvent extends TurboismEvent
      *
      * @param editor the editor
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_LIFECYCLE_BARRIER)
     record On(EditorLifecycleSnapshot editor) implements EditorExitEvent {
         /**
          * Creates a new {@code On} instance.
@@ -169,6 +172,7 @@ public sealed interface EditorExitEvent extends TurboismEvent
      *
      * @param result the result
      */
+    @TurboismEvent.Delivery(TurboismEvent.DeliveryMode.SYNCHRONOUS_LIFECYCLE_BARRIER)
     record After(EditorExitResult result) implements EditorExitEvent {
         /**
          * Creates a new {@code After} instance.
