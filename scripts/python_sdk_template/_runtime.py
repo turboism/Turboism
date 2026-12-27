@@ -37,7 +37,7 @@ import traceback
 import types
 import warnings
 import weakref
-from collections.abc import Callable, Generator, Iterator
+from collections.abc import Callable, Generator, Iterable, Iterator
 from dataclasses import fields, is_dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, ClassVar, Generic, TypeVar
@@ -2818,28 +2818,35 @@ def register_event_subscribers(ctx: Any, target: Any) -> list[Any]:
             priority = entry["priority"]
             thread_affinity = entry["thread_affinity"]
             custom_topic = entry["custom_topic"]
-            if custom_topic is not None:
+            if _is_handle_proxy(bus):
+                descriptor_payload: dict[str, Any] = {
+                    "priority": priority,
+                    "threadAffinity": thread_affinity,
+                    "listener": member,
+                    "signature": entry["signature"],
+                    "noFailureInterception": bool(entry["no_failure_interception"]),
+                }
+                if entry["failure_boundary"] is not None:
+                    descriptor_payload["failureBoundary"] = entry["failure_boundary"]
+                if custom_topic is not None:
+                    descriptor_payload["providerId"] = custom_topic[0]
+                    descriptor_payload["eventId"] = custom_topic[1]
+                else:
+                    descriptor_payload["eventType"] = event_type_name
+                reg = _invoke_overload(
+                    "dev.turboism.sdk.event.EventBus",
+                    "subscribeDescriptor",
+                    bus._handle_id,
+                    (descriptor_payload,),
+                )
+            elif custom_topic is not None:
                 provider_id, event_id = custom_topic
-                if _is_handle_proxy(bus):
-                    reg = _invoke_overload(
-                        "dev.turboism.sdk.event.EventBus",
-                        "subscribeCustom",
-                        bus._handle_id,
-                        (provider_id, event_id, priority, thread_affinity, member),
-                    )
-                elif thread_affinity.name != "ASYNC":
+                if thread_affinity.name != "ASYNC":
                     reg = bus.subscribe_custom(
                         provider_id, event_id, priority, thread_affinity, member
                     )
                 else:
                     reg = bus.subscribe_custom(provider_id, event_id, priority, member)
-            elif _is_handle_proxy(bus):
-                reg = _invoke_overload(
-                    "dev.turboism.sdk.event.EventBus",
-                    "subscribe",
-                    bus._handle_id,
-                    (_WireClassRef(event_type_name), priority, thread_affinity, member),
-                )
             elif thread_affinity.name != "ASYNC":
                 reg = bus.subscribe(
                     _WireClassRef(event_type_name), priority, thread_affinity, member
@@ -2900,6 +2907,8 @@ class BridgeConnection:
         self._release_lock = threading.Lock()
         self._callbacks: dict[int, Any] = {}
         self._owner_callbacks: dict[str, set[int]] = {}
+        self._owner_phase_callbacks: dict[tuple[str, str], set[int]] = {}
+        self._callback_owners: dict[int, tuple[str, str | None]] = {}
         self._slow_routes: set[int] = set()
         self._next_cb_id = 1
         self._cb_lock = threading.Lock()
@@ -2941,18 +2950,79 @@ class BridgeConnection:
             del self._released_handles[:256]
             return batch
 
-    def register_callback(self, fn: Any, owner_id: str | None = None) -> int:
+    def register_callback(
+        self, fn: Any, owner_id: str | None = None, phase: str | None = None
+    ) -> int:
         """Register a Python callable as a host-invokable callback and return its numeric ID."""
         resolved_owner = (
             owner_id if owner_id is not None else getattr(_THREAD_STATE, "owner_id", None)
         )
+        raw_phase = phase if phase is not None else getattr(_THREAD_STATE, "callback_phase", None)
+        resolved_phase = raw_phase if isinstance(raw_phase, str) and raw_phase else None
         with self._cb_lock:
             cid = self._next_cb_id
             self._next_cb_id += 1
             self._callbacks[cid] = fn
             if isinstance(resolved_owner, str) and resolved_owner:
                 self._owner_callbacks.setdefault(resolved_owner, set()).add(cid)
+                self._callback_owners[cid] = (resolved_owner, resolved_phase)
+                if resolved_phase is not None:
+                    self._owner_phase_callbacks.setdefault(
+                        (resolved_owner, resolved_phase), set()
+                    ).add(cid)
             return cid
+
+    def _release_callback_unlocked(self, cid: int) -> bool:
+        removed = self._callbacks.pop(cid, None) is not None
+        owner_meta = self._callback_owners.pop(cid, None)
+        if owner_meta is not None:
+            owner_id, phase = owner_meta
+            owner_set = self._owner_callbacks.get(owner_id)
+            if owner_set is not None:
+                owner_set.discard(cid)
+                if not owner_set:
+                    self._owner_callbacks.pop(owner_id, None)
+            if phase is not None:
+                phase_key = (owner_id, phase)
+                phase_set = self._owner_phase_callbacks.get(phase_key)
+                if phase_set is not None:
+                    phase_set.discard(cid)
+                    if not phase_set:
+                        self._owner_phase_callbacks.pop(phase_key, None)
+        return removed
+
+    def release_callback(self, callback_id: int) -> bool:
+        """Idempotently unregister a single callback ID and prune its owner/phase index entries."""
+        with self._cb_lock:
+            return self._release_callback_unlocked(int(callback_id))
+
+    def release_callbacks(self, callback_ids: Iterable[int]) -> int:
+        """Idempotently unregister multiple callback IDs and return the number removed."""
+        removed = 0
+        with self._cb_lock:
+            for raw_id in callback_ids:
+                if isinstance(raw_id, int) and not isinstance(raw_id, bool):
+                    if self._release_callback_unlocked(raw_id):
+                        removed += 1
+        return removed
+
+    def release_owner_phase_callbacks(self, owner_id: str | None, phase: str | None) -> int:
+        """Unregister all callbacks owned by ``(owner_id, phase)`` and return the number removed."""
+        if not owner_id or not phase:
+            return 0
+        with self._cb_lock:
+            cids = self._owner_phase_callbacks.pop((owner_id, phase), None)
+            if not cids:
+                return 0
+            owner_set = self._owner_callbacks.get(owner_id)
+            for cid in cids:
+                self._callbacks.pop(cid, None)
+                self._callback_owners.pop(cid, None)
+                if owner_set is not None:
+                    owner_set.discard(cid)
+            if owner_set is not None and not owner_set:
+                self._owner_callbacks.pop(owner_id, None)
+            return len(cids)
 
     def release_owner_callbacks(self, owner_id: str | None) -> int:
         """Unregister all callbacks owned by ``owner_id`` and return the number removed."""
@@ -2960,10 +3030,14 @@ class BridgeConnection:
             return 0
         with self._cb_lock:
             cids = self._owner_callbacks.pop(owner_id, None)
+            phase_keys = [key for key in self._owner_phase_callbacks if key[0] == owner_id]
+            for key in phase_keys:
+                self._owner_phase_callbacks.pop(key, None)
             if not cids:
                 return 0
             for cid in cids:
                 self._callbacks.pop(cid, None)
+                self._callback_owners.pop(cid, None)
             return len(cids)
 
     def _register_callback_object(self, val: Any) -> dict[str, int]:
@@ -3419,6 +3493,8 @@ class BridgeConnection:
                     threading.Thread(
                         target=self._handle_callback_frame, args=(frame,), daemon=True
                     ).start()
+                elif ftype == "CB_RELEASE":
+                    self._handle_callback_release_frame(frame)
                 elif ftype == "FUT_DONE":
                     self._handle_future_done_frame(frame)
                 elif ftype == "PING":
@@ -3446,6 +3522,14 @@ class BridgeConnection:
             }
             for fut in pending_futs:
                 fut._complete_err(close_err)
+
+    def _handle_callback_release_frame(self, frame: dict[str, Any]) -> None:
+        raw_cbs = frame.get("cbs")
+        if isinstance(raw_cbs, list):
+            self.release_callbacks(raw_cbs)
+        raw_cb = frame.get("cb")
+        if isinstance(raw_cb, int) and not isinstance(raw_cb, bool):
+            self.release_callback(raw_cb)
 
     def _handle_callback_frame(self, frame: dict[str, Any]) -> None:
         cb_id = int(frame["cb"])
@@ -3897,25 +3981,42 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
             finally:
                 with active_exec_lock:
                     active_exec_threads.pop(exec_id, None)
+                conn.release_owner_callbacks(owner_id or None)
                 _THREAD_STATE.exec_id = None
                 _THREAD_STATE.owner_id = None
+                _THREAD_STATE.callback_phase = None
+                _THREAD_STATE.context = None
                 _THREAD_STATE.stdout_buf = None
                 _THREAD_STATE.stderr_buf = None
 
-        plugins: dict[str, tuple[Any, Any, str | None, str, str, bool, str, bool]] = {}
-        plugin_event_regs: dict[str, list[Any]] = {}
+        plugins: dict[str, dict[str, Any]] = {}
         plugins_lock = threading.Lock()
         plugin_gen = [0]
 
-        def close_plugin_event_regs(plugin_key: str) -> None:
-            """Close all active event subscriptions registered for the given plugin key."""
-            with plugins_lock:
-                regs = plugin_event_regs.pop(plugin_key, None)
-            if not regs:
-                return
-            for reg in reversed(regs):
-                with contextlib.suppress(Exception):
-                    reg.close()
+        def sync_plugin_hooks(
+            target: Any,
+            owner_id: str | None,
+            existing_hooks: dict[str, tuple[Any, int]] | None,
+        ) -> tuple[dict[str, tuple[Any, int]], dict[str, int]]:
+            """Synchronize declared plugin hooks, reusing unchanged callbacks and releasing stale ones."""
+            declared_hooks = _discover_declared_hooks(target)
+            previous = existing_hooks or {}
+            updated_hooks: dict[str, tuple[Any, int]] = {}
+            hook_ids: dict[str, int] = {}
+            for java_name, (_old_fn, old_cid) in previous.items():
+                if java_name not in declared_hooks:
+                    conn.release_callback(old_cid)
+            for java_name, hook_fn in declared_hooks.items():
+                prev = previous.get(java_name)
+                if prev is not None and prev[0] == hook_fn:
+                    cid = prev[1]
+                else:
+                    if prev is not None:
+                        conn.release_callback(prev[1])
+                    cid = conn.register_callback(hook_fn, owner_id=owner_id, phase="init")
+                updated_hooks[java_name] = (hook_fn, cid)
+                hook_ids[java_name] = cid
+            return updated_hooks, hook_ids
 
         def cleanup_plugin_runtime_state(
             owner_id: str | None,
@@ -3999,6 +4100,7 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     )
                     _THREAD_STATE.context = ctx_obj
                     _THREAD_STATE.owner_id = owner_id
+                    _THREAD_STATE.callback_phase = "init"
                     plugin_dir = str(entry_path.parent)
                     vendor_dir_raw = str(frame.get("vendorDir") or "").strip()
                     sdk_root = str(Path(__file__).resolve().parent.parent)
@@ -4026,31 +4128,33 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                         sys.modules[mod_name] = mod
                         spec.loader.exec_module(mod)
                         target = resolve_plugin_target(mod, entry_symbol)
+                        plugin_entry: dict[str, Any] = {
+                            "target": target,
+                            "ctx_obj": ctx_obj,
+                            "owner_id": owner_id,
+                            "mod_name": mod_name,
+                            "plugin_dir": plugin_dir,
+                            "added_sys_path": added_sys_path,
+                            "vendor_dir": vendor_dir_raw,
+                            "added_vendor_path": added_vendor_path,
+                            "hook_callbacks": {},
+                        }
                         with plugins_lock:
-                            plugins[plugin_key] = (
-                                target,
-                                ctx_obj,
-                                owner_id,
-                                mod_name,
-                                plugin_dir,
-                                added_sys_path,
-                                vendor_dir_raw,
-                                added_vendor_path,
-                            )
+                            plugins[plugin_key] = plugin_entry
                         if ftype == "PL_INIT":
                             init_fn = getattr(target, "init", None)
                             if callable(init_fn):
                                 init_fn(ctx_obj)
-                        declared_hooks = _discover_declared_hooks(target)
-                        hook_ids = {
-                            java_name: conn.register_callback(hook_fn, owner_id=owner_id)
-                            for java_name, hook_fn in declared_hooks.items()
-                        }
+                        hook_callbacks, hook_ids = sync_plugin_hooks(target, owner_id, None)
+                        with plugins_lock:
+                            plugin_entry["hook_callbacks"] = hook_callbacks
                         discovered_subs = _discover_subscribed_event_descriptors(target)
                         serialized_subs: list[dict[str, Any]] = []
                         subscribed_type_set: set[str] = set()
                         for sub in discovered_subs:
-                            cb_id = conn.register_callback(sub["member"], owner_id=owner_id)
+                            cb_id = conn.register_callback(
+                                sub["member"], owner_id=owner_id, phase="init"
+                            )
                             subscribed_type_set.add(sub["event_type"])
                             sub_payload: dict[str, Any] = {
                                 "eventType": sub["event_type"],
@@ -4070,7 +4174,6 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                     except BaseException:
                         with plugins_lock:
                             plugins.pop(plugin_key, None)
-                        close_plugin_event_regs(plugin_key)
                         cleanup_plugin_runtime_state(
                             owner_id,
                             mod_name,
@@ -4095,26 +4198,20 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                         entry = plugins.get(plugin_key)
                     if entry is None:
                         raise RuntimeError(f"Python plugin is not loaded: {plugin_key}")
-                    (
-                        target,
-                        ctx_obj,
-                        owner_id,
-                        _mod_name,
-                        _plugin_dir,
-                        _added_sys_path,
-                        _vendor_dir,
-                        _added_vendor,
-                    ) = entry
+                    target = entry["target"]
+                    ctx_obj = entry["ctx_obj"]
+                    owner_id = entry["owner_id"]
                     _THREAD_STATE.context = ctx_obj
                     _THREAD_STATE.owner_id = owner_id
+                    _THREAD_STATE.callback_phase = "init"
                     init_fn = getattr(target, "init", None)
                     if callable(init_fn):
                         init_fn(ctx_obj)
-                    declared_hooks = _discover_declared_hooks(target)
-                    hook_ids = {
-                        java_name: conn.register_callback(hook_fn, owner_id=owner_id)
-                        for java_name, hook_fn in declared_hooks.items()
-                    }
+                    with plugins_lock:
+                        existing_hooks = dict(entry.get("hook_callbacks") or {})
+                    hook_callbacks, hook_ids = sync_plugin_hooks(target, owner_id, existing_hooks)
+                    with plugins_lock:
+                        entry["hook_callbacks"] = hook_callbacks
                     conn.send_frame(
                         {
                             "t": "PL_RES",
@@ -4128,60 +4225,52 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                         entry = plugins.get(plugin_key)
                     if entry is None:
                         raise RuntimeError(f"Python plugin is not initialized: {plugin_key}")
-                    (
-                        target,
-                        ctx_obj,
-                        owner_id,
-                        _mod_name,
-                        _plugin_dir,
-                        _added_sys_path,
-                        _vendor_dir,
-                        _added_vendor,
-                    ) = entry
+                    target = entry["target"]
+                    ctx_obj = entry["ctx_obj"]
+                    owner_id = entry["owner_id"]
                     _THREAD_STATE.context = ctx_obj
                     _THREAD_STATE.owner_id = owner_id
+                    _THREAD_STATE.callback_phase = "enable"
                     enable_fn = getattr(target, "enable", None)
-                    if callable(enable_fn):
-                        enable_fn()
+                    try:
+                        if callable(enable_fn):
+                            enable_fn()
+                    except BaseException:
+                        conn.release_owner_phase_callbacks(owner_id, "enable")
+                        raise
                     conn.send_frame({"t": "PL_RES", "id": req_id, "ok": True})
                 elif ftype == "PL_DISABLE":
                     with plugins_lock:
                         entry = plugins.get(plugin_key)
                     if entry is not None:
-                        (
-                            target,
-                            ctx_obj,
-                            owner_id,
-                            _mod_name,
-                            _plugin_dir,
-                            _added_sys_path,
-                            _vendor_dir,
-                            _added_vendor,
-                        ) = entry
+                        target = entry["target"]
+                        ctx_obj = entry["ctx_obj"]
+                        owner_id = entry["owner_id"]
                         _THREAD_STATE.context = ctx_obj
                         _THREAD_STATE.owner_id = owner_id
-                        close_plugin_event_regs(plugin_key)
-                        disable_fn = getattr(target, "disable", None)
-                        if callable(disable_fn):
-                            disable_fn()
+                        _THREAD_STATE.callback_phase = "enable"
+                        try:
+                            disable_fn = getattr(target, "disable", None)
+                            if callable(disable_fn):
+                                disable_fn()
+                        finally:
+                            conn.release_owner_phase_callbacks(owner_id, "enable")
                     conn.send_frame({"t": "PL_RES", "id": req_id, "ok": True})
                 elif ftype == "PL_SHUTDOWN":
                     with plugins_lock:
                         entry = plugins.pop(plugin_key, None)
                     if entry is not None:
-                        (
-                            target,
-                            ctx_obj,
-                            owner_id,
-                            mod_name,
-                            plugin_dir,
-                            added_sys_path,
-                            vendor_dir,
-                            added_vendor_path,
-                        ) = entry
+                        target = entry["target"]
+                        ctx_obj = entry["ctx_obj"]
+                        owner_id = entry["owner_id"]
+                        mod_name = entry["mod_name"]
+                        plugin_dir = entry["plugin_dir"]
+                        added_sys_path = entry["added_sys_path"]
+                        vendor_dir = entry["vendor_dir"]
+                        added_vendor_path = entry["added_vendor_path"]
                         _THREAD_STATE.context = ctx_obj
                         _THREAD_STATE.owner_id = owner_id
-                        close_plugin_event_regs(plugin_key)
+                        _THREAD_STATE.callback_phase = None
                         try:
                             shutdown_fn = getattr(target, "shutdown", None)
                             if callable(shutdown_fn):
@@ -4219,6 +4308,7 @@ def run_worker_main(endpoint: str, auth_token: str) -> int:
                 )
             finally:
                 _THREAD_STATE.owner_id = None
+                _THREAD_STATE.callback_phase = None
 
         conn.dispatch_loop(execute_run, execute_plugin_lifecycle, cancel_run, handle_hello_ack)
     finally:

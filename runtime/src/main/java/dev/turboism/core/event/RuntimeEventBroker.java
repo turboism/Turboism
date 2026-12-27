@@ -675,6 +675,21 @@ public final class RuntimeEventBroker {
         return registerAnnotated(owner, descriptors, List.of());
     }
 
+    /**
+     * Registers a single validated subscriber descriptor for an exact plugin generation without
+     * replacing any existing entrypoint failure advice bound to {@code owner}.
+     */
+    Registration registerDescriptor(final PluginEventOwnerKey owner, final EventSubscriberDescriptor descriptor) {
+        final PluginEventOwnerKey key = generations.requireSubscribable(owner);
+        final EventSubscriberDescriptor target = Objects.requireNonNull(descriptor, "descriptor");
+        if (target.isCustomEvent()) {
+            publicRoutes.requireCustomSubscription(key, target.customProviderId(), target.customEventId());
+        } else {
+            publicRoutes.requireSubscription(key, target.eventType());
+        }
+        return subscribeDescriptor(key, target, new EventSubscriberInvoker());
+    }
+
     /** Registers subscribers and their entrypoint failure advice for one plugin generation. */
     public List<Registration> registerAnnotated(
             final PluginEventOwnerKey owner,
