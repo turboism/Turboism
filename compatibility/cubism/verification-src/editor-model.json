@@ -961,6 +961,7 @@
         "cubism.editor-model.parameter-combined.write",
         "cubism.editor-model.parameter-controller.read",
         "cubism.editor-model.parameter-controller.write",
+        "cubism.editor-model.parameter-controller.timeline",
         "cubism.editor-model.parameter-definition.write",
         "cubism.editor-model.parameter-groups.read",
         "cubism.editor-model.parameter-structure.write",
@@ -1113,6 +1114,8 @@
         "cubism.editor-model.parameter-combined.write",
         "cubism.editor-model.parameter-controller.read",
         "cubism.editor-model.parameter-controller.write",
+        "cubism.editor-model.parameter-controller.group-blend",
+        "cubism.editor-model.parameter-controller.timeline",
         "cubism.editor-model.parameter-controller.select-lock",
         "cubism.editor-model.parameter-definition.write",
         "cubism.editor-model.parameter-groups.read",
@@ -2491,6 +2494,9 @@
         ],
         "cubism.editor-model.animation-resource.write": [
           "declaredGeneration"
+        ],
+        "cubism.editor-model.parameter-controller.timeline": [
+          "declaredGeneration"
         ]
       }
     },
@@ -2947,6 +2953,12 @@
           "declaredGeneration"
         ],
         "cubism.editor-model.animation-resource.write": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.parameter-controller.timeline": [
+          "declaredGeneration"
+        ],
+        "cubism.editor-model.parameter-controller.group-blend": [
           "declaredGeneration"
         ]
       }

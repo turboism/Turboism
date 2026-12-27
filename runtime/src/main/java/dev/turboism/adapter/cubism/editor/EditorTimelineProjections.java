@@ -1998,18 +1998,23 @@ final class EditorTimelineProjections {
                     new ProjectedFormAnimation(core, trackSource, formAnimationSet, sceneSource, fileContent));
         }
 
+        private static final String DEFAULT_PARAM_CTRL_GROUP_BLEND_ATTR_PREFIX = "ParamCtrlGroup_Blend_";
+
         @Override
         public Optional<ParameterControllers> parameterControllers() {
-            if (kind != AnimationTrackKind.LIVE2D_MODEL && kind != AnimationTrackKind.MOC3) {
-                return Optional.empty();
-            }
-            if (!core.parameterControllerReadAuthorized()) {
-                return Optional.empty();
-            }
-            if (!NativeParameterControllerBridge.isParamCtrlSupportedTrack(core.resolver, trackSource)) {
-                return Optional.empty();
-            }
-            return Optional.of(new ScopedParameterControllers(core, sceneSource, trackSource));
+            return EditorHostThread.dispatch("Cubism animation track parameter controllers read", () -> {
+                core.requireCurrent();
+                if (kind != AnimationTrackKind.LIVE2D_MODEL && kind != AnimationTrackKind.MOC3) {
+                    return Optional.empty();
+                }
+                if (!core.parameterControllerReadAuthorized()) {
+                    return Optional.empty();
+                }
+                if (!NativeParameterControllerBridge.isParamCtrlSupportedTrack(core.resolver, trackSource)) {
+                    return Optional.empty();
+                }
+                return Optional.of(new ScopedParameterControllers(core, sceneSource, trackSource));
+            });
         }
 
         @Override
@@ -2047,8 +2052,9 @@ final class EditorTimelineProjections {
                                 "Editor animation effect id");
                 final Object rawBlendPrefix = core.resolver.readStaticField(
                         "cubism.editor-model.param-ctrl-group-effect.blend-attr-id-prefix");
-                final String blendAttrPrefix =
-                        rawBlendPrefix instanceof String s && !s.isEmpty() ? s : "ParamCtrlGroup_Blend_";
+                final String blendAttrPrefix = rawBlendPrefix instanceof String s && !s.isEmpty()
+                        ? s
+                        : DEFAULT_PARAM_CTRL_GROUP_BLEND_ATTR_PREFIX;
 
                 final Map<String, Object> domainGroupsByHeadGuid = new LinkedHashMap<>();
                 final Object groupSet =
@@ -2191,14 +2197,20 @@ final class EditorTimelineProjections {
 
             @Override
             public List<ParameterControllerMarker> controllers() {
-                core.requireCurrent();
-                return NativeParameterControllerBridge.listControllersForTrack(core.resolver, trackSource);
+                return EditorHostThread.dispatch("Cubism animation track parameter controllers read", () -> {
+                    core.requireParameterControllerReadAuthorization();
+                    core.requireCurrent();
+                    return NativeParameterControllerBridge.listControllersForTrack(core.resolver, trackSource);
+                });
             }
 
             @Override
             public List<ParameterControllerPoint> points() {
-                core.requireCurrent();
-                return NativeParameterControllerBridge.listPointsForTrack(core.resolver, trackSource);
+                return EditorHostThread.dispatch("Cubism animation track parameter controller points read", () -> {
+                    core.requireParameterControllerReadAuthorization();
+                    core.requireCurrent();
+                    return NativeParameterControllerBridge.listPointsForTrack(core.resolver, trackSource);
+                });
             }
 
             @Override
@@ -2271,8 +2283,11 @@ final class EditorTimelineProjections {
 
             @Override
             public String exportJson() {
-                core.requireCurrent();
-                return NativeParameterControllerBridge.exportJsonForTrack(core.resolver, trackSource);
+                return EditorHostThread.dispatch("Cubism animation track parameter controllers export", () -> {
+                    core.requireParameterControllerReadAuthorization();
+                    core.requireCurrent();
+                    return NativeParameterControllerBridge.exportJsonForTrack(core.resolver, trackSource);
+                });
             }
 
             @Override
@@ -2333,8 +2348,11 @@ final class EditorTimelineProjections {
 
             @Override
             public List<CalculationOrderEntry> calculationOrder() {
-                core.requireCurrent();
-                return NativeParameterControllerBridge.calculationOrderForScene(core.resolver, sceneSource);
+                return EditorHostThread.dispatch("Cubism animation scene calculation order read", () -> {
+                    core.requireParameterControllerReadAuthorization();
+                    core.requireCurrent();
+                    return NativeParameterControllerBridge.calculationOrderForScene(core.resolver, sceneSource);
+                });
             }
 
             @Override

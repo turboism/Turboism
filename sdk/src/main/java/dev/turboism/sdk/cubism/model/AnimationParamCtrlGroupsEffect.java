@@ -74,5 +74,18 @@ public record AnimationParamCtrlGroupsEffect(
             Objects.requireNonNull(blendAttribute, "blendAttribute");
             controllerGuids = List.copyOf(controllerGuids);
         }
+
+        /**
+         * Returns the optional blend-weight curve attribute projected on Cubism Editor 5.3.00+ via
+         * {@code CMvEffect_ParamCtrlGroups.findParamCtrlGroupBlendAttr}.
+         *
+         * @return the optional blend-weight curve attribute, or empty on Cubism 5.2.00–5.2.03 or
+         *     when no blend attribute exists for the group
+         */
+        @Override
+        @CubismEditor(from = "5.3.00")
+        public Optional<AnimationAttribute> blendAttribute() {
+            return blendAttribute;
+        }
     }
 }

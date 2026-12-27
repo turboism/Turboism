@@ -86,7 +86,7 @@ SDK_FAMILY_BOUNDARIES: tuple[tuple[str, tuple[str, ...]], ...] = (
         ("cubism.editor-model.parameter-controller.select-lock",),
     ),
     (
-        "dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect$Group#blendAttribute",
+        "dev.turboism.sdk.cubism.model.AnimationParamCtrlGroupsEffect.Group#blendAttribute",
         ("cubism.editor-model.parameter-controller.group-blend",),
     ),
     (

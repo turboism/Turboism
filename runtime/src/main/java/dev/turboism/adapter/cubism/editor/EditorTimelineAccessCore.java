@@ -266,6 +266,13 @@ final class EditorTimelineAccessCore {
                 EditorParameterControllerGroupBlendSelectorContract.REQUIRED_ALIASES);
     }
 
+    void requireParameterControllerReadAuthorization() {
+        if (!parameterControllerReadAuthorized()) {
+            throw new UnsupportedOperationException(
+                    "Parameter Controller read access requires Cubism Editor 5.2.00+ verified selectors.");
+        }
+    }
+
     void requireParameterControllerWriteAuthorization() {
         if (!parameterControllerWriteAuthorized()) {
             throw new UnsupportedOperationException(
